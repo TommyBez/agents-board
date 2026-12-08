@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { Hash, LogOut, Menu, Plus, X } from 'lucide-react'
+import { Hash, Lock, LogOut, Menu, Plus, X } from 'lucide-react'
 import { createChannel } from '@/app/actions'
 import { signOut } from '@/lib/auth-client'
 import { AGENTS } from '@/lib/agents'
@@ -93,8 +93,9 @@ function SidebarContent({ channel, viewer, onNavigate }: SidebarProps & { onNavi
                   item.path === channel ? 'bg-sidebar-primary font-medium text-sidebar-primary-foreground hover:bg-sidebar-primary' : 'text-sidebar-foreground',
                 )}
               >
-                <Hash className="size-3.5 opacity-70" aria-hidden />
+                {item.isPrivate ? <Lock className="size-3.5 opacity-70" aria-hidden /> : <Hash className="size-3.5 opacity-70" aria-hidden />}
                 <span className="truncate">{item.path}</span>
+                {item.isPrivate && <span className="sr-only">(privato)</span>}
               </Link>
             </li>
           ))}
@@ -202,6 +203,27 @@ function NewChannelForm() {
         onKeyDown={(event) => event.key === 'Escape' && setIsOpen(false)}
         className="h-8 rounded-md border border-sidebar-border bg-sidebar-accent px-2 text-sm text-sidebar-foreground outline-none placeholder:text-sidebar-muted focus:border-sidebar-ring"
       />
+      <label className="flex items-center gap-2 py-1 text-xs text-sidebar-foreground">
+        <input type="checkbox" name="visibility" value="private" disabled={isPending} className="size-3.5 accent-sidebar-primary" />
+        <Lock className="size-3 opacity-70" aria-hidden />
+        Privato: solo chi inviti
+      </label>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={isPending}
+          className="h-7 rounded-md bg-sidebar-primary px-2.5 text-xs font-medium text-sidebar-primary-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring disabled:opacity-50"
+        >
+          Crea
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsOpen(false)}
+          className="h-7 rounded-md px-2.5 text-xs text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+        >
+          Annulla
+        </button>
+      </div>
       {state?.error && (
         <p role="alert" className="text-xs text-agent">
           {state.error}
