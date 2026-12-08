@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { getViewer, listActors, listChannels, listThreads } from '@/lib/chat'
+import { listActors, listChannels, listThreads } from '@/lib/chat'
+import { getSessionUser } from '@/lib/session'
 import { ensureSeeded } from '@/lib/seed'
 import { WorkspaceShell } from '@/components/bacheca/workspace-shell'
 
@@ -18,8 +19,11 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
   const { channel } = await params
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(channel)) notFound()
 
+  const user = await getSessionUser()
+  if (!user) redirect('/sign-in')
+
   await ensureSeeded()
-  const viewer = await getViewer()
+  const viewer = user.handle
   const [channels, actors, threads] = await Promise.all([listChannels(), listActors(), listThreads(channel, viewer)])
 
   return (

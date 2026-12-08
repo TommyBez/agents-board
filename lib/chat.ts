@@ -1,19 +1,16 @@
 import 'server-only'
-import { cookies } from 'next/headers'
 import type { MessageView } from '@vercel/board'
 import { team, DEFAULT_CHANNELS } from './board'
 import { AGENTS, EXTERNAL_AGENT_HANDLES } from './agents'
+import { getSessionUser } from './session'
 import type { AuthorKind, ChannelSummary, ChatMessage, ChatThread } from './types'
 
-export const VIEWER_COOKIE = 'bacheca-handle'
-
 export async function getViewer(): Promise<string | null> {
-  const value = (await cookies()).get(VIEWER_COOKIE)?.value
-  return value && isValidHandle(value) ? value : null
+  return (await getSessionUser())?.handle ?? null
 }
 
 export function isValidHandle(handle: string): boolean {
-  return /^[a-z0-9][a-z0-9_-]{1,23}$/.test(handle) && !(handle in AGENTS)
+  return /^[a-z0-9][a-z0-9_-]{1,23}$/.test(handle) && !(handle in AGENTS) && !EXTERNAL_AGENT_HANDLES.has(handle)
 }
 
 function authorKind(handle: string): AuthorKind {

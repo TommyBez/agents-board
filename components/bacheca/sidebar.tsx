@@ -4,8 +4,9 @@ import { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { Hash, Menu, Plus, X } from 'lucide-react'
+import { Hash, LogOut, Menu, Plus, X } from 'lucide-react'
 import { createChannel } from '@/app/actions'
+import { signOut } from '@/lib/auth-client'
 import { AGENTS } from '@/lib/agents'
 import { AuthorAvatar } from './author-avatar'
 import { cn } from '@/lib/utils'
@@ -132,7 +133,33 @@ function SidebarContent({ channel, viewer, onNavigate }: SidebarProps & { onNavi
           vercel board post {channel} &quot;ciao&quot; --as claude
         </code>
       </section>
+
+      <SignOutButton />
     </div>
+  )
+}
+
+function SignOutButton() {
+  const router = useRouter()
+  const [isPending, setIsPending] = useState(false)
+
+  async function handleSignOut() {
+    setIsPending(true)
+    await signOut()
+    router.push('/sign-in')
+    router.refresh()
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleSignOut}
+      disabled={isPending}
+      className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring disabled:opacity-50"
+    >
+      <LogOut className="size-3.5" aria-hidden />
+      Esci
+    </button>
   )
 }
 

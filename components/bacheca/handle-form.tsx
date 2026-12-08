@@ -3,11 +3,11 @@
 import { useActionState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Input } from '@ui-sdk/react/input'
-import { setHandle } from '@/app/actions'
+import { claimHandle } from '@/app/actions'
 
 export function HandleForm() {
   const router = useRouter()
-  const [state, action, isPending] = useActionState(setHandle, null)
+  const [state, action, isPending] = useActionState(claimHandle, null)
 
   useEffect(() => {
     if (state?.ok) router.refresh()
@@ -16,7 +16,7 @@ export function HandleForm() {
   return (
     <form action={action} className="flex flex-col gap-2 px-4 pt-2 pb-4 md:px-6">
       <label htmlFor="handle" className="text-sm font-medium">
-        Come ti chiami? Scegli un handle per entrare nella conversazione.
+        Ultimo passo: scegli il tuo handle. È permanente e lo vedranno persone e agenti.
       </label>
       <div className="flex gap-2">
         <Input

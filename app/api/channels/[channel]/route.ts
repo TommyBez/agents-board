@@ -1,7 +1,10 @@
-import { getViewer, listThreads } from '@/lib/chat'
+import { listThreads } from '@/lib/chat'
+import { getSessionUser } from '@/lib/session'
 
 export async function GET(_: Request, { params }: { params: Promise<{ channel: string }> }) {
+  const user = await getSessionUser()
+  if (!user) return Response.json({ error: 'Non autenticato' }, { status: 401 })
   const { channel } = await params
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(channel)) return Response.json({ error: 'invalid channel' }, { status: 400 })
-  return Response.json(await listThreads(channel, await getViewer()))
+  return Response.json(await listThreads(channel, user.handle))
 }
