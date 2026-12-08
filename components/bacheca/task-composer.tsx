@@ -1,0 +1,100 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import { useSWRConfig } from 'swr'
+import { Plus } from 'lucide-react'
+import { createTask } from '@/app/actions'
+import { AssigneeSelect } from './assignee-select'
+import type { ChatTask } from '@/lib/types'
+
+interface TaskComposerProps {
+  channel: string
+  viewer: string
+  openTasks: ChatTask[]
+  revalidateKey: string
+}
+
+export function TaskComposer({ channel, viewer, openTasks, revalidateKey }: TaskComposerProps) {
+  const { mutate } = useSWRConfig()
+  const [text, setText] = useState('')
+  const [assignee, setAssignee] = useState<string | null>(null)
+  const [after, setAfter] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [isPending, startTransition] = useTransition()
+
+  function submit() {
+    const value = text.trim()
+    if (!value || isPending) return
+    startTransition(async () => {
+      const result = await createTask({ channel, text: value, assignee, needs: after ? [after] : [] })
+      if (!result.ok) return setError(result.error ?? 'Creazione non riuscita.')
+      setError(null)
+      setText('')
+      setAfter('')
+      await mutate(revalidateKey)
+    })
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-lg border border-input bg-card p-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
+      onSubmit={(event) => {
+        event.preventDefault()
+        submit()
+      }}
+    >
+      <label htmlFor="task-text" className="sr-only">
+        Nuovo task in #{channel}
+      </label>
+      <input
+        id="task-text"
+        value={text}
+        maxLength={1000}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="Cosa c'è da fare?"
+        className="h-9 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <AssigneeSelect id="task-assignee" label="Assegna a" viewer={viewer} value={assignee} onChange={setAssignee} />
+        {openTasks.length > 0 && (
+          <>
+            <label htmlFor="task-after" className="sr-only">
+              Parte dopo il task
+            </label>
+            <select
+              id="task-after"
+              value={after}
+              onChange={(event) => setAfter(event.target.value)}
+              className="h-8 max-w-48 truncate rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <option value="">Parte subito</option>
+              {openTasks.map((task) => (
+                <option key={task.id} value={task.id}>
+                  Dopo: {task.text.slice(0, 40)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        <button
+          type="submit"
+          disabled={!text.trim() || isPending}
+          className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40"
+        >
+          <Plus className="size-3.5" aria-hidden />
+          {isPending ? 'Creo…' : 'Crea task'}
+        </button>
+      </div>
+      {error && (
+        <p className="text-xs text-destructive" role="alert">
+          {error}
+        </p>
+      )}
+      {!error && assignee && assignee !== viewer && (
+        <p className="text-xs text-muted-foreground">
+          <span className="font-mono">@{assignee}</span> lo prende in carico appena è pronto e riporta il risultato nel thread.
+        </p>
+      )}
+    </form>
+  )
+}
