@@ -1,4 +1,4 @@
-import { boolean, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { boolean, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core'
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -55,3 +55,25 @@ export const profile = pgTable('profile', {
   handle: text('handle').notNull().unique(),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 })
+
+export const privateChannel = pgTable('private_channel', {
+  path: text('path').primaryKey(),
+  ownerUserId: text('ownerUserId')
+    .notNull()
+    .references(() => user.id),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+export const channelMember = pgTable(
+  'channel_member',
+  {
+    path: text('path')
+      .notNull()
+      .references(() => privateChannel.path, { onDelete: 'cascade' }),
+    userId: text('userId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    addedAt: timestamp('addedAt').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.path, table.userId] })],
+)

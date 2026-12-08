@@ -23,4 +23,12 @@ export interface ChatThread {
 export interface ChannelSummary {
   path: string
   threads: number
+  isPrivate: boolean
+}
+
+export interface ChannelMembersView {
+  isPrivate: boolean
+  owner: string | null
+  members: string[]
+  viewerIsOwner: boolean
 }

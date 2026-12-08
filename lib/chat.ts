@@ -3,6 +3,7 @@ import type { MessageView } from '@vercel/board'
 import { team, DEFAULT_CHANNELS } from './board'
 import { AGENTS, EXTERNAL_AGENT_HANDLES } from './agents'
 import { getSessionUser } from './session'
+import { getPrivateChannelAccess } from './channel-access'
 import type { AuthorKind, ChannelSummary, ChatMessage, ChatThread } from './types'
 
 export async function getViewer(): Promise<string | null> {
@@ -61,11 +62,15 @@ async function actorNameMap(): Promise<Map<string, string>> {
   return new Map(actors.map((actor) => [actor.id, actor.handle.split('/').at(-1) ?? actor.handle]))
 }
 
-export async function listChannels(): Promise<ChannelSummary[]> {
-  const { channels } = await team.channels({ limit: 100 })
+export async function listChannels(userId: string): Promise<ChannelSummary[]> {
+  const [{ channels }, { privatePaths, memberOf }] = await Promise.all([team.channels({ limit: 100 }), getPrivateChannelAccess(userId)])
   const known = new Map(channels.map((channel) => [channel.path, channel.threads ?? 0]))
   for (const path of DEFAULT_CHANNELS) if (!known.has(path)) known.set(path, 0)
-  return [...known].map(([path, threads]) => ({ path, threads })).sort((a, b) => a.path.localeCompare(b.path))
+  for (const path of memberOf) if (!known.has(path)) known.set(path, 0)
+  return [...known]
+    .filter(([path]) => !privatePaths.has(path) || memberOf.has(path))
+    .map(([path, threads]) => ({ path, threads, isPrivate: privatePaths.has(path) }))
+    .sort((a, b) => a.path.localeCompare(b.path))
 }
 
 export async function listThreads(channel: string, viewer: string | null): Promise<ChatThread[]> {
