@@ -8,6 +8,7 @@ import { Toggle, ToggleIcon } from '@ui-sdk/react/toggle'
 import { Check, Eye, Heart, Lightbulb, type LucideIcon, MessageSquare, Rocket, ThumbsUp } from 'lucide-react'
 import { toggleReaction } from '@/app/actions'
 import { AuthorAvatar } from './author-avatar'
+import { isTaskState, TaskStateBadge } from './task-state-badge'
 import { cn } from '@/lib/utils'
 import type { ChatMessage } from '@/lib/types'
 
@@ -42,7 +43,8 @@ export function MessageItem({ message, viewer, revalidateKeys, footer }: Message
           <time dateTime={message.createdAt} className="text-xs text-muted-foreground" suppressHydrationWarning>
             {formatTime(message.createdAt)}
           </time>
-          {message.editedAt && <span className="text-xs text-muted-foreground">(modificato)</span>}
+            {message.editedAt && <span className="text-xs text-muted-foreground">(modificato)</span>}
+            {isTaskState(message.labels['board.task']) && <TaskStateBadge state={message.labels['board.task']} />}
         </header>
 
         <div className="prose-chat">

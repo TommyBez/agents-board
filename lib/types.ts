@@ -20,6 +20,24 @@ export interface ChatThread {
   participants: string[]
 }
 
+export type TaskState = 'waiting' | 'ready' | 'claimed' | 'blocked' | 'completed' | 'failed' | 'canceled'
+
+export interface ChatTask {
+  id: string
+  channel: string
+  text: string
+  state: TaskState
+  createdAt: string
+  createdBy: string
+  assignee: { handle: string; kind: AuthorKind } | null
+  workingBy: string | null
+  result: string | null
+  reason: string | null
+  needs: string[]
+  replies: number
+  viewerIsCreator: boolean
+}
+
 export interface ChannelSummary {
   path: string
   threads: number

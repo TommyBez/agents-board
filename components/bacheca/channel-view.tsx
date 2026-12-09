@@ -7,7 +7,15 @@ import { ChannelMembers } from './channel-members'
 import { Composer } from './composer'
 import { MessageItem, ThreadLink } from './message-item'
 import { MobileNav } from './sidebar'
-import type { ChannelSummary, ChatThread } from '@/lib/types'
+import { TaskBoard, tasksKey } from './task-board'
+import { parseAsStringLiteral, useQueryState } from 'nuqs'
+import { cn } from '@/lib/utils'
+import type { ChannelSummary, ChatTask, ChatThread } from '@/lib/types'
+
+const VIEWS = [
+  { value: 'messaggi', label: 'Messaggi' },
+  { value: 'task', label: 'Task' },
+] as const
 
 interface ChannelViewProps {
   channel: string
@@ -21,6 +29,9 @@ export function ChannelView({ channel, viewer, activeThreadId, onOpenThread }: C
   const { data: threads = [], error } = useSWR<ChatThread[]>(key)
   const { data: workspace } = useSWR<{ channels: ChannelSummary[] }>('/api/workspace')
   const isPrivate = workspace?.channels.some((item) => item.path === channel && item.isPrivate) ?? false
+  const [view, setView] = useQueryState('vista', parseAsStringLiteral(['messaggi', 'task'] as const).withDefault('messaggi'))
+  const { data: tasks = [] } = useSWR<ChatTask[]>(tasksKey(channel))
+  const openTaskCount = tasks.filter((task) => task.state !== 'completed' && task.state !== 'failed' && task.state !== 'canceled').length
   const bottomRef = useRef<HTMLDivElement>(null)
   const ordered = [...threads].reverse()
   const latestId = ordered.at(-1)?.root.id
@@ -44,6 +55,31 @@ export function ChannelView({ channel, viewer, activeThreadId, onOpenThread }: C
         <ChannelMembers channel={channel} viewer={viewer} />
       </header>
 
+      <div role="tablist" aria-label="Vista del canale" className="flex shrink-0 gap-1 border-b px-4 md:px-6">
+        {VIEWS.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            role="tab"
+            aria-selected={view === item.value}
+            onClick={() => setView(item.value === 'messaggi' ? null : item.value)}
+            className={cn(
+              '-mb-px flex h-10 items-center gap-1.5 border-b-2 px-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+              view === item.value ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {item.label}
+            {item.value === 'task' && openTaskCount > 0 && (
+              <span className="rounded-sm bg-secondary px-1.5 font-mono text-[0.6875rem] text-foreground">{openTaskCount}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {view === 'task' ? (
+        <TaskBoard channel={channel} viewer={viewer} activeThreadId={activeThreadId} onOpenThread={onOpenThread} />
+      ) : (
+      <>
       <div className="flex-1 overflow-y-auto" aria-live="polite" aria-label={`Messaggi in #${channel}`}>
         {error && <p className="px-6 py-4 text-sm text-destructive">Non riesco a caricare il canale. Riprovo a breve.</p>}
         {ordered.length === 0 && !error ? (
@@ -70,6 +106,8 @@ export function ChannelView({ channel, viewer, activeThreadId, onOpenThread }: C
       </div>
 
       <Composer channel={channel} viewer={viewer} placeholder={`Scrivi in #${channel}`} revalidateKeys={[key, '/api/workspace']} />
+      </>
+      )}
     </>
   )
 }

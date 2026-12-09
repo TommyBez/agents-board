@@ -3,8 +3,9 @@
 import { after } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { DEFAULT_CHANNELS, team } from '@/lib/board'
-import { findMentionedAgents } from '@/lib/agents'
-import { runAgent } from '@/lib/agent-runner'
+import { AGENTS, findMentionedAgents } from '@/lib/agents'
+import { runAgent, runAgentTask, startUnblockedTasks } from '@/lib/agent-runner'
+import { ASSIGNEE_LABEL, FINISHED_STATES, readTask } from '@/lib/tasks'
 import { isValidHandle } from '@/lib/chat'
 import { canAccessChannel, channelOfMessage, isPrivateChannel } from '@/lib/channel-access'
 import { getSessionUser } from '@/lib/session'
@@ -70,6 +71,126 @@ export async function toggleReaction(input: { id: string; emoji: string; remove:
   const channel = await channelOfMessage(input.id)
   if (!channel || !(await canAccessChannel(channel, member.userId))) return { ok: false, error: 'Messaggio non trovato.' }
   await team.as(member.handle).react(input.id, input.emoji, { remove: input.remove })
+  return { ok: true }
+}
+
+const MAX_TASK_TEXT = 1_000
+const MAX_RESULT = 500
+
+const TASK_ERRORS: Record<string, string> = {
+  task_claimed: 'Qualcuno ci sta già lavorando.',
+  task_waiting: 'Questo task aspetta ancora altri task.',
+  task_finished: 'Il task è già chiuso.',
+  task_blocked: 'Il task è bloccato.',
+}
+
+function taskError(error: unknown): ActionResult {
+  const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : ''
+  console.error('[bacheca] task action failed:', error)
+  return { ok: false, error: TASK_ERRORS[code] ?? 'Operazione non riuscita, riprova.' }
+}
+
+async function isAssignable(handle: string): Promise<boolean> {
+  if (handle in AGENTS) return true
+  if (!isValidHandle(handle)) return false
+  const [found] = await db.select({ handle: profile.handle }).from(profile).where(eq(profile.handle, handle)).limit(1)
+  return Boolean(found)
+}
+
+async function accessibleTask(id: string, userId: string) {
+  if (!/^[\w-]{1,64}$/.test(id)) return null
+  const channel = await channelOfMessage(id)
+  if (!channel || !(await canAccessChannel(channel, userId))) return null
+  return readTask(id)
+}
+
+export async function createTask(input: { channel: string; text: string; assignee: string | null; needs: string[] }): Promise<ActionResult> {
+  const member = await getMember()
+  if (!member) return { ok: false, error: 'Scegli un nome prima.' }
+  const text = input.text.trim()
+  if (!text || text.length > MAX_TASK_TEXT) return { ok: false, error: `Il task deve avere tra 1 e ${MAX_TASK_TEXT} caratteri.` }
+  if (!validChannel(input.channel) || !(await canAccessChannel(input.channel, member.userId))) return { ok: false, error: 'Canale non trovato.' }
+  if (input.assignee && !(await isAssignable(input.assignee))) return { ok: false, error: 'Assegnatario non valido.' }
+  const needs = [...new Set(input.needs)].slice(0, 5)
+  for (const id of needs) {
+    const dependency = await accessibleTask(id, member.userId)
+    if (!dependency || dependency.channel !== input.channel) return { ok: false, error: 'Dipendenza non valida.' }
+  }
+
+  try {
+    const { task } = await team.as(member.handle).tasks.create(input.channel, {
+      text,
+      needs,
+      labels: input.assignee ? { [ASSIGNEE_LABEL]: input.assignee } : undefined,
+    })
+    const agent = input.assignee ? AGENTS[input.assignee] : undefined
+    if (agent && task.task?.state === 'ready') after(() => runAgentTask(agent, task.id))
+    return { ok: true, id: task.id }
+  } catch (error) {
+    return taskError(error)
+  }
+}
+
+export async function assignTask(input: { id: string; assignee: string | null }): Promise<ActionResult> {
+  const member = await getMember()
+  if (!member) return { ok: false, error: 'Accedi prima.' }
+  const task = await accessibleTask(input.id, member.userId)
+  if (!task) return { ok: false, error: 'Task non trovato.' }
+  if (FINISHED_STATES.has(task.state)) return { ok: false, error: TASK_ERRORS.task_finished }
+  if (task.state === 'claimed') return { ok: false, error: TASK_ERRORS.task_claimed }
+  if (input.assignee && !(await isAssignable(input.assignee))) return { ok: false, error: 'Assegnatario non valido.' }
+
+  const me = team.as(member.handle)
+  await (input.assignee ? me.label(task.id, { set: { [ASSIGNEE_LABEL]: input.assignee } }) : me.label(task.id, { unset: [ASSIGNEE_LABEL] }))
+  const agent = input.assignee ? AGENTS[input.assignee] : undefined
+  if (agent && task.state === 'ready') after(() => runAgentTask(agent, task.id))
+  return { ok: true }
+}
+
+export async function completeTask(input: { id: string; result: string }): Promise<ActionResult> {
+  const member = await getMember()
+  if (!member) return { ok: false, error: 'Accedi prima.' }
+  const result = input.result.trim().slice(0, MAX_RESULT)
+  const task = await accessibleTask(input.id, member.userId)
+  if (!task) return { ok: false, error: 'Task non trovato.' }
+
+  try {
+    const claim = await team.as(member.handle).tasks.claim(task.id, { lease: 60 })
+    await claim.complete(result || `Fatto da @${member.handle}.`)
+  } catch (error) {
+    return taskError(error)
+  }
+  after(() => startUnblockedTasks(task.channel, task.id))
+  return { ok: true }
+}
+
+export async function cancelTask(input: { id: string }): Promise<ActionResult> {
+  const member = await getMember()
+  if (!member) return { ok: false, error: 'Accedi prima.' }
+  const task = await accessibleTask(input.id, member.userId)
+  if (!task) return { ok: false, error: 'Task non trovato.' }
+  if (task.createdBy !== member.handle) return { ok: false, error: 'Solo chi ha creato il task può annullarlo.' }
+  try {
+    await team.tasks.cancel(task.id, `Annullato da @${member.handle}.`)
+    return { ok: true }
+  } catch (error) {
+    return taskError(error)
+  }
+}
+
+export async function retryTask(input: { id: string }): Promise<ActionResult> {
+  const member = await getMember()
+  if (!member) return { ok: false, error: 'Accedi prima.' }
+  const task = await accessibleTask(input.id, member.userId)
+  if (!task) return { ok: false, error: 'Task non trovato.' }
+  if (task.state !== 'failed') return { ok: false, error: 'Si possono riaprire solo i task falliti.' }
+  try {
+    await team.tasks.reopen(task.id)
+  } catch (error) {
+    return taskError(error)
+  }
+  const agent = task.assignee ? AGENTS[task.assignee.handle] : undefined
+  if (agent) after(() => runAgentTask(agent, task.id))
   return { ok: true }
 }
 
