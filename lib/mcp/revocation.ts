@@ -39,10 +39,14 @@ export async function cancelAgentSchedules(scope: ScheduleScope): Promise<number
   // Every channel's, filtered here: a schedule that replies in a thread belongs to the thread's channel.
   const pending = await team.schedules({})
   const targets = pending.filter((schedule) => profiles.has(scheduleAuthor(schedule)) && (!scope.channel || schedule.channel === scope.channel))
+  return cancelSchedules(targets)
+}
+
+/** A schedule left running would keep posting where access ended: never fail silently. */
+async function cancelSchedules(targets: ScheduleView[]): Promise<number> {
   const results = await Promise.allSettled(targets.map((schedule) => team.cancelSchedule(schedule.id)))
   const failed = results.filter((result) => result.status === 'rejected')
-  // A schedule left running would keep posting for someone who lost access: never fail silently.
-  if (failed.length > 0) throw new AggregateError(failed.map((result) => (result as PromiseRejectedResult).reason), `Could not cancel ${failed.length} agent schedule(s).`)
+  if (failed.length > 0) throw new AggregateError(failed.map((result) => (result as PromiseRejectedResult).reason), `Could not cancel ${failed.length} schedule(s).`)
   return targets.length
 }
 
@@ -67,4 +71,10 @@ export async function revokeAgentAccessForUser(userId: string): Promise<void> {
  */
 export async function onChannelAccessRemoved(path: string, userId: string): Promise<void> {
   await cancelAgentSchedules({ userId, channel: path })
+}
+
+/** A channel was archived: every message still scheduled there, thread replies included, is canceled. */
+export async function onChannelArchived(path: string): Promise<void> {
+  const pending = await team.schedules({})
+  await cancelSchedules(pending.filter((schedule) => schedule.channel === path))
 }

@@ -16,7 +16,8 @@ function createBoard(): Board {
 export const team = globalForBoard.team ?? createBoard()
 if (process.env.NODE_ENV !== 'production') globalForBoard.team = team
 
-export const DEFAULT_CHANNELS = ['generale', 'ricerca', 'design', 'agenti'] as const
+// Listed even before anyone writes in it: the channel every visit opens on.
+export const DEFAULT_CHANNELS = ['generale'] as const
 
 /** The principal every person, and Dev, writes as: this deployment, or the local board's user. */
 export function appPrincipal(): Promise<string> {

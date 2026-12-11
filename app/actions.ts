@@ -9,7 +9,7 @@ import { canManageDevTask, isDevTask, mentionsDev } from '@/lib/dev-agent/author
 import { authorizeDevMessage, nudgeDevAgent, nudgeWaitingDevTasks, retryReadyDevTask, startDevTask, takeTaskFromDev, withdrawDevTask } from '@/lib/dev-agent/dispatch'
 import { ASSIGNEE_LABEL, FINISHED_STATES, toChatTask } from '@/lib/tasks'
 import { canAccessChannel, channelOfMessage, createPrivateChannel, isArchivedChannel, isPrivateChannel } from '@/lib/channel-access'
-import { onChannelAccessRemoved } from '@/lib/mcp/revocation'
+import { onChannelAccessRemoved, onChannelArchived } from '@/lib/mcp/revocation'
 import { boardChannelExists } from '@/lib/chat'
 import { withExactMentions } from '@/lib/people'
 import { isValidPersonHandle } from '@/lib/board-actors'
@@ -336,6 +336,8 @@ export async function archiveChannel(input: { channel: string }): Promise<Action
   if (!validChannel(input.channel)) return { ok: false, error: 'Canale non trovato.' }
   if (input.channel === HOME_CHANNEL) return { ok: false, error: `#${HOME_CHANNEL} non si può archiviare.` }
   await db.insert(archivedChannel).values({ path: input.channel, archivedBy: member.userId }).onConflictDoNothing()
+  // Reads and writes check the archive; what was already scheduled on Board has to be stopped here.
+  await onChannelArchived(input.channel)
   return { ok: true }
 }
 
