@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { Users, X } from 'lucide-react'
 import { addChannelMember, removeChannelMember } from '@/app/actions'
 import { AuthorAvatar } from './author-avatar'
+import { peopleKey } from './mention-menu'
 import type { ChannelMembersView } from '@/lib/types'
 
 interface ChannelMembersProps {
@@ -16,6 +17,7 @@ interface ChannelMembersProps {
 export function ChannelMembers({ channel, viewer }: ChannelMembersProps) {
   const key = `/api/channels/${channel}/members`
   const { data, mutate } = useSWR<ChannelMembersView>(key)
+  const { mutate: mutateKey } = useSWRConfig()
   const router = useRouter()
   const [isOpen, setIsOpen] = useState(false)
   const [handle, setHandle] = useState('')
@@ -30,7 +32,8 @@ export function ChannelMembers({ channel, viewer }: ChannelMembersProps) {
       const result = await addChannelMember({ channel, handle })
       setError(result.error ?? null)
       if (result.ok) setHandle('')
-      await mutate()
+      // Who can be @mentioned here follows the members.
+      await Promise.all([mutate(), mutateKey(peopleKey(channel))])
     })
   }
 
@@ -42,7 +45,7 @@ export function ChannelMembers({ channel, viewer }: ChannelMembersProps) {
         router.push('/c/generale')
         return
       }
-      await mutate()
+      await Promise.all([mutate(), mutateKey(peopleKey(channel))])
     })
   }
 

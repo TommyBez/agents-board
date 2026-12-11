@@ -24,6 +24,11 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts.board/
+next-env.d.ts
 
+# local board backend
 .board/
+
+# eve (developer agent) build and dev artifacts
+.eve/
+.output/

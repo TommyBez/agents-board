@@ -3,10 +3,12 @@
 import { useRef, useState, useTransition } from 'react'
 import { useSWRConfig } from 'swr'
 import { Textarea } from '@ui-sdk/react/textarea'
+import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { SendHorizontal } from 'lucide-react'
 import { sendMessage } from '@/app/actions'
-import { AGENTS } from '@/lib/agents'
+import { unresolvedMentionsNotice } from '@/lib/mentions'
 import { HandleForm } from './handle-form'
+import { MentionButton, MentionMenu } from './mention-menu'
 
 interface ComposerProps {
   channel: string
@@ -20,8 +22,10 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
   const { mutate } = useSWRConfig()
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const [menu] = useState(createTriggerMenuController)
 
   if (!viewer) return <HandleForm />
 
@@ -32,14 +36,11 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
       const result = await sendMessage({ channel, text: value, re, clientId: crypto.randomUUID().replaceAll('-', '') })
       if (!result.ok) return setError(result.error ?? 'Invio non riuscito.')
       setError(null)
+      // Sent either way: handles Board didn't resolve only get a note, so the sender can fix them.
+      setNotice(unresolvedMentionsNotice((result as { unresolvedMentions?: string[] }).unresolvedMentions))
       setText('')
       await Promise.all(revalidateKeys.map((key) => mutate(key)))
     })
-  }
-
-  function mention(handle: string) {
-    setText((current) => `${current}${current && !current.endsWith(' ') ? ' ' : ''}@${handle} `)
-    textareaRef.current?.focus()
   }
 
   return (
@@ -51,36 +52,29 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
       }}
     >
       <div className="flex flex-col rounded-lg border border-input bg-card focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
-        <Textarea
-          ref={textareaRef}
-          aria-label={placeholder}
-          placeholder={placeholder}
-          value={text}
-          rows={2}
-          maxLength={4000}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.shiftKey) return
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return
-            event.preventDefault()
-            submit()
-          }}
-          className="max-h-48 min-h-12 resize-none bg-transparent px-3 pt-2.5 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
-        />
+        <MentionMenu channel={channel} viewer={viewer} controller={menu}>
+          <TriggerMenuInput
+            render={<Textarea />}
+            ref={textareaRef}
+            aria-label={placeholder}
+            placeholder={placeholder}
+            value={text}
+            rows={2}
+            maxLength={4000}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.shiftKey) return
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return
+              // While suggestions are open, Enter chooses one: the menu handles it.
+              if (menu.isOpen()) return
+              event.preventDefault()
+              submit()
+            }}
+            className="max-h-48 min-h-12 resize-none bg-transparent px-3 pt-2.5 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
+          />
+        </MentionMenu>
         <div className="flex items-center justify-between gap-2 px-2 pb-2">
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Menziona un agente">
-            {Object.values(AGENTS).map((agent) => (
-              <button
-                key={agent.handle}
-                type="button"
-                onClick={() => mention(agent.handle)}
-                title={agent.role}
-                className="h-7 rounded-md px-2 font-mono text-xs text-muted-foreground hover:bg-agent-soft hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                @{agent.handle}
-              </button>
-            ))}
-          </div>
+          <MentionButton controller={menu} field={textareaRef} />
           <button
             type="submit"
             disabled={!text.trim() || isPending}
@@ -91,10 +85,16 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
           </button>
         </div>
       </div>
+      {notice && !error && (
+        <p className="rounded-md bg-agent-soft px-2 py-1 text-xs text-foreground" role="status">
+          {notice}
+        </p>
+      )}
       <p className={error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} role={error ? 'alert' : undefined}>
         {error ?? (
           <>
-            Scrivi come <span className="font-medium text-foreground">@{viewer}</span> · Invio per inviare, Maiusc+Invio per andare a capo
+            Scrivi come <span className="font-medium text-foreground">@{viewer}</span> · Invio per inviare, Maiusc+Invio per andare a capo, @ per
+            menzionare
           </>
         )}
       </p>

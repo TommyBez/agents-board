@@ -1,20 +1,65 @@
 import 'server-only'
 import { cache } from 'react'
 import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { profile } from '@/lib/db/schema'
+import { isAdministrator } from '@/lib/admin'
+import { isCompleteProfile } from '@/lib/board-actors'
 
 export interface SessionUser {
   userId: string
   email: string
+  /** The Board identity; null until the person picks one at onboarding. */
   handle: string | null
+  isAdmin: boolean
+  firstName: string | null
+  lastName: string | null
+  onboarded: boolean
 }
 
+// Every gate goes through here: an unverified or banned account counts as signed out.
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() })
-  if (!session?.user) return null
-  const [row] = await db.select({ handle: profile.handle }).from(profile).where(eq(profile.userId, session.user.id)).limit(1)
-  return { userId: session.user.id, email: session.user.email, handle: row?.handle ?? null }
+  if (!session?.user || !session.user.emailVerified || session.user.banned) return null
+  const [row] = await db
+    .select({ handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName })
+    .from(profile)
+    .where(eq(profile.userId, session.user.id))
+    .limit(1)
+  const handle = row?.handle ?? null
+  const firstName = row?.firstName?.trim() || null
+  const lastName = row?.lastName?.trim() || null
+  return {
+    userId: session.user.id,
+    email: session.user.email,
+    handle,
+    isAdmin: isAdministrator(session.user),
+    firstName,
+    lastName,
+    onboarded: isCompleteProfile({ handle, firstName, lastName }),
+  }
 })
+
+/** For pages that need a signed-in user, onboarded or not (e.g. the onboarding page itself). */
+export async function requireSessionUser(): Promise<SessionUser> {
+  const user = await getSessionUser()
+  if (!user) redirect('/sign-in')
+  return user
+}
+
+/** For every page of the board: signed in, verified and through onboarding. */
+export async function requireOnboardedUser(): Promise<SessionUser & { handle: string }> {
+  const user = await requireSessionUser()
+  if (!user.onboarded || !user.handle) redirect('/onboarding')
+  return { ...user, handle: user.handle }
+}
+
+/** For admin-only pages: anyone else gets a 404-like redirect to the board. */
+export async function requireAdminUser(): Promise<SessionUser & { handle: string }> {
+  const user = await requireOnboardedUser()
+  if (!user.isAdmin) redirect('/')
+  return user
+}

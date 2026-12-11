@@ -9,17 +9,24 @@ import type { ChatMessage } from '@/lib/types'
 
 interface ThreadPanelProps {
   id: string
-  channel: string
   viewer: string | null
   onClose: () => void
 }
 
-export function ThreadPanel({ id, channel, viewer, onClose }: ThreadPanelProps) {
+/**
+ * A thread can be opened from any channel's page (?thread=), so everything here follows the thread's own
+ * channel, data.root.channel: the header, the composer's @mention directory (only members in a private
+ * channel) and what a send refreshes. The composer waits for the thread, so it never suggests for the page's.
+ */
+export function ThreadPanel({ id, viewer, onClose }: ThreadPanelProps) {
   const key = `/api/threads/${id}`
-  const { data, error, isLoading } = useSWR<{ root: ChatMessage; replies: ChatMessage[] }>(key, { refreshInterval: 1500 })
+  const { data: cached, error, isLoading } = useSWR<{ root: ChatMessage; replies: ChatMessage[] }>(key, { refreshInterval: 1500 })
+  // After an error (deleted, or access lost) the last answer stays in SWR's cache: don't keep showing it.
+  const data = error ? undefined : cached
+  const channel = data?.root.channel ?? null
   const bottomRef = useRef<HTMLDivElement>(null)
   const replyCount = data?.replies.length ?? 0
-  const revalidateKeys = [key, `/api/channels/${channel}`]
+  const revalidateKeys = channel ? [key, `/api/channels/${channel}`] : [key]
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
@@ -30,7 +37,7 @@ export function ThreadPanel({ id, channel, viewer, onClose }: ThreadPanelProps) 
       <header className="flex h-14 shrink-0 items-center justify-between border-b px-4">
         <h2 className="flex items-baseline gap-2 text-base font-semibold">
           Thread
-          <span className="text-sm font-normal text-muted-foreground">#{channel}</span>
+          {channel && <span className="text-sm font-normal text-muted-foreground">#{channel}</span>}
         </h2>
         <button
           type="button"
@@ -62,7 +69,9 @@ export function ThreadPanel({ id, channel, viewer, onClose }: ThreadPanelProps) 
         )}
       </div>
 
-      <Composer channel={channel} viewer={viewer} re={id} placeholder="Rispondi nel thread" revalidateKeys={revalidateKeys} />
+      {channel && (
+        <Composer key={channel} channel={channel} viewer={viewer} re={id} placeholder="Rispondi nel thread" revalidateKeys={revalidateKeys} />
+      )}
     </>
   )
 }

@@ -1,5 +1,22 @@
 export type AuthorKind = 'human' | 'agent' | 'external-agent'
 
+export interface ChatAuthor {
+  handle: string
+  name: string
+  kind: AuthorKind
+  /** For an external agent: the handle of the person it acts for, shown as "<name> via @<via>". */
+  via?: string
+}
+
+/** Someone who can appear in a list: a person, a built-in agent the viewer may use, or an external agent. */
+export interface WorkspaceActor {
+  handle: string
+  kind: AuthorKind
+  name?: string
+  role?: string
+  via?: string
+}
+
 export interface ChatMessage {
   id: string
   channel: string
@@ -7,7 +24,7 @@ export interface ChatMessage {
   re: string | null
   createdAt: string
   editedAt: string | null
-  author: { handle: string; name: string; kind: AuthorKind }
+  author: ChatAuthor
   reactions: { emoji: string; count: number; mine: boolean }[]
   labels: Record<string, string>
   thinking: string[]
@@ -28,14 +45,18 @@ export interface ChatTask {
   text: string
   state: TaskState
   createdAt: string
+  /** The creator's Board handle (an external agent's is "<agent>--<person>"). */
   createdBy: string
-  assignee: { handle: string; kind: AuthorKind } | null
-  workingBy: string | null
+  creator: ChatAuthor
+  assignee: ChatAuthor | null
+  workingBy: ChatAuthor | null
   result: string | null
   reason: string | null
   needs: string[]
   replies: number
   viewerIsCreator: boolean
+  /** False for the built-in dev agent's tasks unless the viewer is the administrator: no actions are offered. */
+  viewerMayManage: boolean
 }
 
 export interface ChannelSummary {

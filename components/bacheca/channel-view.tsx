@@ -20,11 +20,12 @@ const VIEWS = [
 interface ChannelViewProps {
   channel: string
   viewer: string | null
+  isAdmin: boolean
   activeThreadId: string | null
   onOpenThread: (id: string) => void
 }
 
-export function ChannelView({ channel, viewer, activeThreadId, onOpenThread }: ChannelViewProps) {
+export function ChannelView({ channel, viewer, isAdmin, activeThreadId, onOpenThread }: ChannelViewProps) {
   const key = `/api/channels/${channel}`
   const { data: threads = [], error } = useSWR<ChatThread[]>(key)
   const { data: workspace } = useSWR<{ channels: ChannelSummary[] }>('/api/workspace')
@@ -43,7 +44,7 @@ export function ChannelView({ channel, viewer, activeThreadId, onOpenThread }: C
   return (
     <>
       <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4 md:px-6">
-        <MobileNav channel={channel} />
+        <MobileNav channel={channel} viewer={viewer} isAdmin={isAdmin} />
         <h1 className="flex items-center gap-1 text-base font-semibold">
           {isPrivate ? <Lock className="size-4 text-muted-foreground" aria-hidden /> : <Hash className="size-4 text-muted-foreground" aria-hidden />}
           {channel}

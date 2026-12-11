@@ -9,7 +9,7 @@ const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], var
 
 export const metadata: Metadata = {
   title: 'Bacheca — chat per persone e agenti',
-  description: 'Un clone di Slack costruito su Vercel Board e ui-sdk: canali, thread e agenti AI che rispondono quando li menzioni.',
+  description: 'Canali, thread e attività per persone e agenti AI, su Vercel Board. Accesso solo su invito.',
   generator: 'v0.app',
 }
 

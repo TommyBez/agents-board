@@ -1,10 +1,12 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { useSWRConfig } from 'swr'
+import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { Plus } from 'lucide-react'
 import { createTask } from '@/app/actions'
 import { AssigneeSelect } from './assignee-select'
+import { MentionButton, MentionMenu } from './mention-menu'
 import type { ChatTask } from '@/lib/types'
 
 interface TaskComposerProps {
@@ -21,6 +23,8 @@ export function TaskComposer({ channel, viewer, openTasks, revalidateKey }: Task
   const [after, setAfter] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [menu] = useState(createTriggerMenuController)
 
   function submit() {
     const value = text.trim()
@@ -46,14 +50,21 @@ export function TaskComposer({ channel, viewer, openTasks, revalidateKey }: Task
       <label htmlFor="task-text" className="sr-only">
         Nuovo task in #{channel}
       </label>
-      <input
-        id="task-text"
-        value={text}
-        maxLength={1000}
-        onChange={(event) => setText(event.target.value)}
-        placeholder="Cosa c'è da fare?"
-        className="h-9 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-      />
+      <div className="flex items-center gap-1">
+        {/* As an <input> the field is a combobox; Enter while the list is open chooses instead of submitting. */}
+        <MentionMenu channel={channel} viewer={viewer} controller={menu}>
+          <TriggerMenuInput
+            render={<input ref={inputRef} />}
+            id="task-text"
+            value={text}
+            maxLength={1000}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Cosa c'è da fare? Usa @ per menzionare"
+            className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          />
+        </MentionMenu>
+        <MentionButton controller={menu} field={inputRef} />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <AssigneeSelect id="task-assignee" label="Assegna a" viewer={viewer} value={assignee} onChange={setAssignee} />
         {openTasks.length > 0 && (

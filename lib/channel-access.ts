@@ -87,3 +87,37 @@ export async function getChannelMembers(path: string, userId: string): Promise<C
     viewerIsOwner: channel.ownerUserId === userId,
   }
 }
+
+export type CreatePrivateChannelResult = 'created' | 'exists'
+
+/**
+ * Makes a private channel for the web app and MCP alike. A public channel is never turned private (its
+ * history was visible to everyone), so the exact name is checked on the board first. The private
+ * marker is committed before the board makes the channel, so the channel is never visible as public;
+ * the private_channel primary key serializes two creators of the same name. If the board fails, or
+ * answers that the channel was there already (someone made it public in between), the marker is removed.
+ *
+ * `boardExists` and `createOnBoard` are the caller's, so this module stays free of the board directory.
+ */
+export async function createPrivateChannel(input: {
+  path: string
+  ownerUserId: string
+  boardExists: (path: string) => Promise<boolean>
+  createOnBoard: (path: string) => Promise<{ created: boolean }>
+}): Promise<CreatePrivateChannelResult> {
+  if (await input.boardExists(input.path)) return 'exists'
+  const reserved = await db.transaction(async (tx) => {
+    const inserted = await tx.insert(privateChannel).values({ path: input.path, ownerUserId: input.ownerUserId }).onConflictDoNothing().returning({ path: privateChannel.path })
+    if (inserted.length === 0) return false
+    await tx.insert(channelMember).values({ path: input.path, userId: input.ownerUserId }).onConflictDoNothing()
+    return true
+  })
+  if (!reserved) return 'exists'
+  let created = false
+  try {
+    created = (await input.createOnBoard(input.path)).created
+  } finally {
+    if (!created) await db.delete(privateChannel).where(eq(privateChannel.path, input.path))
+  }
+  return created ? 'created' : 'exists'
+}

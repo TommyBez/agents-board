@@ -15,6 +15,8 @@ const KIND_STYLES: Record<AuthorKind, string> = {
 }
 
 export function AuthorAvatar({ handle, kind, size = 'md' }: AuthorAvatarProps) {
+  // An external agent's profile is "<agent>--<person>": its initial is the agent's.
+  const label = kind === 'external-agent' ? (handle.split('--')[0] ?? handle) : handle
   return (
     <Avatar
       aria-hidden
@@ -24,7 +26,7 @@ export function AuthorAvatar({ handle, kind, size = 'md' }: AuthorAvatarProps) {
         KIND_STYLES[kind],
       )}
     >
-      <AvatarFallback>{handle.slice(0, kind === 'human' ? 2 : 1)}</AvatarFallback>
+      <AvatarFallback>{label.slice(0, kind === 'human' ? 2 : 1)}</AvatarFallback>
     </Avatar>
   )
 }
