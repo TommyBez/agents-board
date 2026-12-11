@@ -201,7 +201,7 @@ export function registerReadingTools(server: McpServer) {
         replies: visible.map((reply) => messageView(reply, context)),
         nextAfter: more ? (page.at(-1)?.id ?? null) : null,
         complete: !more,
-        ...(more ? {} : { newestReply: page.at(-1)?.id ?? thread.message.id }),
+        ...(more ? {} : { newestReply: page.at(-1)?.id ?? start }),
         waitCursor: thread.cursor,
         ...(thread.schedules?.length ? { pendingSchedules: thread.schedules.length } : {}),
       }

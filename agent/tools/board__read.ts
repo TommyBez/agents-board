@@ -19,14 +19,14 @@ export default defineTool({
     const { thread, facts } = await requireAdminThread(ctx.session.auth.current)
     const team = await boardClient()
     if (!team) throw new Error('Il board non è raggiungibile.')
-    const view = await team.thread(thread)
-    const messages = [view.message, ...view.replies].filter((message) => !message.deleted)
-    const start = after ? messages.findIndex((message) => message.id === after) + 1 : 0
+    // The root's id reads from the first reply on, so the first page is the root and `limit` replies.
+    const view = await team.thread(thread, { after: after ?? thread, limit })
+    const messages = [...(after ? [] : [view.message]), ...view.replies].filter((message) => !message.deleted)
     return {
       channel: view.message.channel,
       thread: view.message.id,
       task: view.message.task ? { state: view.message.task.state, result: view.message.task.result, reason: view.message.task.reason } : null,
-      messages: messages.slice(start, start + limit).map((message) => {
+      messages: messages.map((message) => {
         const author = { principal: message.by.principal, profile: message.by.profile }
         const role = isAdminAuthor(author, facts) ? 'administrator' : isDevAuthor(author, facts) ? 'dev' : 'other'
         return { id: message.id, author: message.author?.handle ?? message.by.profile ?? message.by.principal, role, trusted: role !== 'other', createdAt: message.createdAt, text: message.text }
