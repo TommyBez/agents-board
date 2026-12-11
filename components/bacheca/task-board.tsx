@@ -34,7 +34,7 @@ export function TaskBoard({ channel, viewer, activeThreadId, onOpenThread }: Tas
           <div className="flex flex-col gap-1 py-6 text-center">
             <p className="text-sm font-semibold">Nessun task in #{channel}</p>
             <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-              Assegna un task a @scout, @critic o @scriba: lo prende in carico, lavora nel thread e lo chiude con un esito.
+              Crea un task e assegnalo a una persona: chi lo prende in carico lavora nel thread e lo chiude con un esito.
             </p>
           </div>
         )}

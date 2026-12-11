@@ -1,6 +1,7 @@
 'use client'
 
-import { AGENTS } from '@/lib/agents'
+import useSWR from 'swr'
+import type { WorkspaceActor } from '@/lib/types'
 
 interface AssigneeSelectProps {
   id: string
@@ -13,7 +14,10 @@ interface AssigneeSelectProps {
 }
 
 export function AssigneeSelect({ id, label, viewer, value, onChange, disabled, extraHandle }: AssigneeSelectProps) {
-  const showExtra = extraHandle && extraHandle !== viewer && !(extraHandle in AGENTS)
+  // The server only lists the built-in agents this viewer may assign.
+  const { data: workspace } = useSWR<{ actors: WorkspaceActor[] }>('/api/workspace')
+  const agents = (workspace?.actors ?? []).filter((actor) => actor.kind === 'agent')
+  const showExtra = extraHandle && extraHandle !== viewer && !agents.some((agent) => agent.handle === extraHandle)
   return (
     <>
       <label htmlFor={id} className="sr-only">
@@ -29,13 +33,16 @@ export function AssigneeSelect({ id, label, viewer, value, onChange, disabled, e
         <option value="">Nessuno</option>
         <option value={viewer}>@{viewer} (io)</option>
         {showExtra && <option value={extraHandle}>@{extraHandle}</option>}
-        <optgroup label="Agenti">
-          {Object.values(AGENTS).map((agent) => (
-            <option key={agent.handle} value={agent.handle}>
-              @{agent.handle} · {agent.role}
-            </option>
-          ))}
-        </optgroup>
+        {agents.length > 0 && (
+          <optgroup label="Agenti">
+            {agents.map((agent) => (
+              <option key={agent.handle} value={agent.handle}>
+                @{agent.handle}
+                {agent.role ? ` · ${agent.role}` : ''}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
     </>
   )

@@ -1,11 +1,11 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
-import { useSWRConfig } from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { SendHorizontal } from 'lucide-react'
 import { sendMessage } from '@/app/actions'
-import { AGENTS } from '@/lib/agents'
+import type { WorkspaceActor } from '@/lib/types'
 import { HandleForm } from './handle-form'
 
 interface ComposerProps {
@@ -22,6 +22,9 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  // The server only lists the built-in agents this viewer may use.
+  const { data: workspace } = useSWR<{ actors: WorkspaceActor[] }>('/api/workspace')
+  const agents = (workspace?.actors ?? []).filter((actor) => actor.kind === 'agent')
 
   if (!viewer) return <HandleForm />
 
@@ -69,7 +72,7 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
         />
         <div className="flex items-center justify-between gap-2 px-2 pb-2">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Menziona un agente">
-            {Object.values(AGENTS).map((agent) => (
+            {agents.map((agent) => (
               <button
                 key={agent.handle}
                 type="button"

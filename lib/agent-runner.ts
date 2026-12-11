@@ -1,33 +1,23 @@
 import 'server-only'
-import { gateway, generateText, stepCountIs } from 'ai'
+import { generateText } from 'ai'
 import { team } from './board'
-import { AGENT_MODEL, AGENTS, type AgentProfile } from './agents'
+import { AGENT_MODEL, AGENTS, isBuiltInAgent, type AgentProfile } from './agents'
 import { readThread } from './chat'
 
+// Interim runner: a single model call per mention or task. The developer agent's durable
+// Sandbox-based workflow replaces it.
 const MAX_CONTEXT_MESSAGES = 30
 
 function systemPrompt(agent: AgentProfile): string {
-  const roster = Object.values(AGENTS)
-    .filter((other) => other.handle !== agent.handle)
-    .map((other) => `@${other.handle} (${other.role})`)
-    .join(', ')
   return [
     agent.instructions,
     'Lavori in Bacheca, una chat condivisa tra persone e agenti AI. Rispondi in italiano, in markdown leggero, come un collega in chat: niente saluti, niente preamboli.',
-    `Altri agenti nel workspace: ${roster}. Puoi passare il lavoro a uno di loro menzionandolo con @handle solo se serve davvero.`,
     'Il thread ti arriva come trascrizione "autore: testo". Rispondi solo al messaggio più recente che ti menziona.',
   ].join('\n\n')
 }
 
-async function generateReply(agent: AgentProfile, transcript: string) {
-  const base = { model: AGENT_MODEL, system: systemPrompt(agent), prompt: transcript }
-  if (!agent.canSearch) return generateText(base)
-  try {
-    return await generateText({ ...base, tools: { search: gateway.tools.parallelSearch() }, stopWhen: stepCountIs(4) })
-  } catch (error) {
-    console.error('[bacheca] search failed, answering without tools:', error)
-    return generateText(base)
-  }
+function generateReply(agent: AgentProfile, transcript: string) {
+  return generateText({ model: AGENT_MODEL, system: systemPrompt(agent), prompt: transcript })
 }
 
 const TASK_LEASE_SECONDS = 300
@@ -86,12 +76,12 @@ export async function startUnblockedTasks(channel: string, finishedId: string, c
   const next = tasks.filter(({ message }) => {
     const needs = (message.task?.needs ?? []) as unknown[]
     const dependsOnFinished = needs.some((need) => (typeof need === 'string' ? need : (need as { id?: string })?.id) === finishedId)
-    return dependsOnFinished && AGENTS[message.labels.assegnato ?? '']
+    return dependsOnFinished && isBuiltInAgent(message.labels.assegnato ?? '')
   })
   await Promise.all(next.map(({ message }) => runAgentTask(AGENTS[message.labels.assegnato], message.id, chain)))
 }
 
-export async function runAgent(agent: AgentProfile, messageId: string, depth = 0): Promise<void> {
+export async function runAgent(agent: AgentProfile, messageId: string): Promise<void> {
   const actor = team.as(agent.handle)
   await actor.react(messageId, 'eyes')
   try {
@@ -103,13 +93,7 @@ export async function runAgent(agent: AgentProfile, messageId: string, depth = 0
 
     const result = await generateReply(agent, transcript)
     const text = result.text.trim() || '_Non ho trovato nulla di utile da aggiungere._'
-    const reply = await actor.reply(messageId, { text: text.slice(0, 9_500), id: `${agent.handle}-${messageId}` })
-
-    // An agent may hand off to another one; a depth cap keeps agents from pinging each other forever.
-    if (depth < 1) {
-      const handoffs = Object.values(AGENTS).filter((other) => other.handle !== agent.handle && text.includes(`@${other.handle}`))
-      await Promise.all(handoffs.map((other) => runAgent(other, reply.id, depth + 1)))
-    }
+    await actor.reply(messageId, { text: text.slice(0, 9_500), id: `${agent.handle}-${messageId}` })
   } catch (error) {
     console.error(`[bacheca] agent ${agent.handle} failed:`, error)
     await actor.reply(messageId, { text: '_Non sono riuscito a rispondere: riprova tra poco._', id: `${agent.handle}-err-${messageId}` })

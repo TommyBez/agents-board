@@ -3,10 +3,10 @@
 import { after } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { DEFAULT_CHANNELS, team } from '@/lib/board'
-import { AGENTS, findMentionedAgents } from '@/lib/agents'
+import { findAgent, findMentionedAgents } from '@/lib/agents'
 import { runAgent, runAgentTask, startUnblockedTasks } from '@/lib/agent-runner'
 import { ASSIGNEE_LABEL, FINISHED_STATES, readTask } from '@/lib/tasks'
-import { isValidHandle } from '@/lib/chat'
+import { isClaimableHandle } from '@/lib/chat'
 import { canAccessChannel, channelOfMessage, isPrivateChannel } from '@/lib/channel-access'
 import { getSessionUser } from '@/lib/session'
 import { db } from '@/lib/db'
@@ -25,9 +25,15 @@ function validChannel(channel: string): boolean {
   return /^[a-z0-9][a-z0-9-]{0,31}$/.test(channel)
 }
 
+// Shape check only, for looking up existing handles (older ones may predate the current rules).
+function lookupHandle(input: string): string | null {
+  const handle = input.trim().toLowerCase().replace(/^@/, '')
+  return /^[a-z0-9][a-z0-9_-]{0,31}$/.test(handle) ? handle : null
+}
+
 async function getMember() {
   const user = await getSessionUser()
-  return user?.handle ? { userId: user.userId, handle: user.handle } : null
+  return user?.handle && user.onboarded ? { userId: user.userId, handle: user.handle, isAdmin: user.isAdmin } : null
 }
 
 export async function claimHandle(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -35,7 +41,7 @@ export async function claimHandle(_: ActionResult | null, formData: FormData): P
   if (!user) return { ok: false, error: 'Accedi prima di scegliere un handle.' }
   if (user.handle) return { ok: false, error: 'Hai già un handle.' }
   const handle = String(formData.get('handle') ?? '').trim().toLowerCase()
-  if (!isValidHandle(handle)) return { ok: false, error: 'Usa 2-24 caratteri: lettere minuscole, numeri, - o _ (non il nome di un agente).' }
+  if (!(await isClaimableHandle(handle))) return { ok: false, error: 'Usa 2-24 caratteri: lettere minuscole, numeri e trattini, iniziando con una lettera (non un nome riservato).' }
 
   const inserted = await db.insert(profile).values({ userId: user.userId, handle }).onConflictDoNothing().returning({ handle: profile.handle })
   if (inserted.length === 0) return { ok: false, error: 'Questo handle è già in uso.' }
@@ -58,7 +64,7 @@ export async function sendMessage(input: { channel: string; text: string; re?: s
     ? await me.reply(input.re, { text, id: input.clientId })
     : await me.post(targetChannel, { text, id: input.clientId })
 
-  const agents = findMentionedAgents(text)
+  const agents = findMentionedAgents(text, member)
   if (agents.length > 0) after(() => Promise.all(agents.map((agent) => runAgent(agent, message.id))))
 
   return { ok: true, id: message.id }
@@ -90,9 +96,11 @@ function taskError(error: unknown): ActionResult {
   return { ok: false, error: TASK_ERRORS[code] ?? 'Operazione non riuscita, riprova.' }
 }
 
-async function isAssignable(handle: string): Promise<boolean> {
-  if (handle in AGENTS) return true
-  if (!isValidHandle(handle)) return false
+// People, plus the built-in agents this member may use (none, unless they are the admin).
+async function isAssignable(input: string, member: { isAdmin: boolean }): Promise<boolean> {
+  if (findAgent(input, member)) return true
+  const handle = lookupHandle(input)
+  if (!handle || handle !== input) return false
   const [found] = await db.select({ handle: profile.handle }).from(profile).where(eq(profile.handle, handle)).limit(1)
   return Boolean(found)
 }
@@ -110,7 +118,7 @@ export async function createTask(input: { channel: string; text: string; assigne
   const text = input.text.trim()
   if (!text || text.length > MAX_TASK_TEXT) return { ok: false, error: `Il task deve avere tra 1 e ${MAX_TASK_TEXT} caratteri.` }
   if (!validChannel(input.channel) || !(await canAccessChannel(input.channel, member.userId))) return { ok: false, error: 'Canale non trovato.' }
-  if (input.assignee && !(await isAssignable(input.assignee))) return { ok: false, error: 'Assegnatario non valido.' }
+  if (input.assignee && !(await isAssignable(input.assignee, member))) return { ok: false, error: 'Assegnatario non valido.' }
   const needs = [...new Set(input.needs)].slice(0, 5)
   for (const id of needs) {
     const dependency = await accessibleTask(id, member.userId)
@@ -123,7 +131,7 @@ export async function createTask(input: { channel: string; text: string; assigne
       needs,
       labels: input.assignee ? { [ASSIGNEE_LABEL]: input.assignee } : undefined,
     })
-    const agent = input.assignee ? AGENTS[input.assignee] : undefined
+    const agent = input.assignee ? findAgent(input.assignee, member) : undefined
     if (agent && task.task?.state === 'ready') after(() => runAgentTask(agent, task.id))
     return { ok: true, id: task.id }
   } catch (error) {
@@ -138,11 +146,11 @@ export async function assignTask(input: { id: string; assignee: string | null })
   if (!task) return { ok: false, error: 'Task non trovato.' }
   if (FINISHED_STATES.has(task.state)) return { ok: false, error: TASK_ERRORS.task_finished }
   if (task.state === 'claimed') return { ok: false, error: TASK_ERRORS.task_claimed }
-  if (input.assignee && !(await isAssignable(input.assignee))) return { ok: false, error: 'Assegnatario non valido.' }
+  if (input.assignee && !(await isAssignable(input.assignee, member))) return { ok: false, error: 'Assegnatario non valido.' }
 
   const me = team.as(member.handle)
   await (input.assignee ? me.label(task.id, { set: { [ASSIGNEE_LABEL]: input.assignee } }) : me.label(task.id, { unset: [ASSIGNEE_LABEL] }))
-  const agent = input.assignee ? AGENTS[input.assignee] : undefined
+  const agent = input.assignee ? findAgent(input.assignee, member) : undefined
   if (agent && task.state === 'ready') after(() => runAgentTask(agent, task.id))
   return { ok: true }
 }
@@ -189,7 +197,7 @@ export async function retryTask(input: { id: string }): Promise<ActionResult> {
   } catch (error) {
     return taskError(error)
   }
-  const agent = task.assignee ? AGENTS[task.assignee.handle] : undefined
+  const agent = task.assignee ? findAgent(task.assignee.handle, member) : undefined
   if (agent) after(() => runAgentTask(agent, task.id))
   return { ok: true }
 }
@@ -224,8 +232,8 @@ export async function addChannelMember(input: { channel: string; handle: string 
   if (!validChannel(input.channel) || !(await isPrivateChannel(input.channel))) return { ok: false, error: 'Canale non trovato.' }
   if (!(await canAccessChannel(input.channel, member.userId))) return { ok: false, error: 'Canale non trovato.' }
 
-  const handle = input.handle.trim().toLowerCase().replace(/^@/, '')
-  if (!isValidHandle(handle)) return { ok: false, error: 'Handle non valido.' }
+  const handle = lookupHandle(input.handle)
+  if (!handle) return { ok: false, error: 'Handle non valido.' }
   const [target] = await db.select({ userId: profile.userId }).from(profile).where(eq(profile.handle, handle)).limit(1)
   if (!target) return { ok: false, error: `Nessuna persona con handle ${handle}.` }
 
@@ -241,7 +249,8 @@ export async function removeChannelMember(input: { channel: string; handle: stri
   const [channel] = await db.select({ ownerUserId: privateChannel.ownerUserId }).from(privateChannel).where(eq(privateChannel.path, input.channel)).limit(1)
   if (!channel || !(await canAccessChannel(input.channel, member.userId))) return { ok: false, error: 'Canale non trovato.' }
 
-  const [target] = await db.select({ userId: profile.userId }).from(profile).where(eq(profile.handle, input.handle)).limit(1)
+  const handle = lookupHandle(input.handle)
+  const [target] = handle ? await db.select({ userId: profile.userId }).from(profile).where(eq(profile.handle, handle)).limit(1) : []
   if (!target) return { ok: false, error: 'Persona non trovata.' }
   if (target.userId === channel.ownerUserId) return { ok: false, error: 'Chi ha creato il canale non può essere rimosso.' }
   const isSelf = target.userId === member.userId

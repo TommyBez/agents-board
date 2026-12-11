@@ -63,9 +63,6 @@
   --agent: oklch(0.76 0.14 72);
   --agent-foreground: oklch(0.22 0.02 170);
   --agent-soft: oklch(0.96 0.035 80);
-  --agent-scout: oklch(0.76 0.14 72);
-  --agent-critic: oklch(0.76 0.14 72);
-  --agent-scriba: oklch(0.76 0.14 72);
   --destructive: oklch(0.55 0.2 27);
   --border: oklch(0.895 0.01 165);
   --input: oklch(0.86 0.012 165);

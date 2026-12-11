@@ -7,14 +7,13 @@ import useSWR from 'swr'
 import { Hash, Lock, LogOut, Menu, Plus, X } from 'lucide-react'
 import { createChannel } from '@/app/actions'
 import { signOut } from '@/lib/auth-client'
-import { AGENTS } from '@/lib/agents'
 import { AuthorAvatar } from './author-avatar'
 import { cn } from '@/lib/utils'
-import type { AuthorKind, ChannelSummary } from '@/lib/types'
+import type { AuthorKind, ChannelSummary, WorkspaceActor } from '@/lib/types'
 
 interface WorkspaceData {
   channels: ChannelSummary[]
-  actors: { handle: string; kind: AuthorKind }[]
+  actors: WorkspaceActor[]
 }
 
 interface SidebarProps {
@@ -116,7 +115,7 @@ function SidebarContent({ channel, viewer, onNavigate }: SidebarProps & { onNavi
                   <span className={cn('truncate text-sm', member.kind !== 'human' && 'font-mono')}>
                     {member.kind === 'human' ? member.handle : `@${member.handle}`}
                   </span>
-                  {AGENTS[member.handle] && <span className="ml-auto truncate text-xs text-sidebar-muted">{AGENTS[member.handle].role}</span>}
+                  {member.role && <span className="ml-auto truncate text-xs text-sidebar-muted">{member.role}</span>}
                   {member.handle === viewer && <span className="ml-auto text-xs text-sidebar-muted">tu</span>}
                 </li>
               ))}

@@ -2,46 +2,58 @@ export interface AgentProfile {
   handle: string
   name: string
   role: string
-  color: string
+  /** Visible to, mentionable and assignable by the administrator only. */
+  adminOnly: boolean
   instructions: string
-  canSearch: boolean
 }
 
-export const AGENT_MODEL = 'deepseek/deepseek-v4.1-flash-1017'
-
-export const AGENTS: Record<string, AgentProfile> = {
-  scout: {
-    handle: 'scout',
-    name: 'Scout',
-    role: 'Ricerca sul web',
-    color: 'var(--agent-scout)',
-    canSearch: true,
-    instructions:
-      'Sei Scout, un agente di ricerca. Quando ti menzionano cerchi sul web le informazioni più recenti e rispondi con fatti verificati e le fonti (link markdown). Sii conciso: massimo 6 frasi o un elenco breve.',
-  },
-  critic: {
-    handle: 'critic',
-    name: 'Critic',
-    role: 'Revisione critica',
-    color: 'var(--agent-critic)',
-    canSearch: false,
-    instructions:
-      'Sei Critic, un revisore. Trovi i punti deboli, i rischi e le assunzioni non verificate in idee, piani e codice. Elenca al massimo 3 obiezioni concrete, ognuna con una proposta per risolverla. Diretto ma costruttivo.',
-  },
-  scriba: {
-    handle: 'scriba',
-    name: 'Scriba',
-    role: 'Sintesi e decisioni',
-    color: 'var(--agent-scriba)',
-    canSearch: false,
-    instructions:
-      'Sei Scriba. Riassumi il thread in cui ti menzionano: decisioni prese, domande aperte, prossimi passi con chi se ne occupa. Usa titoletti in grassetto e elenchi puntati brevi.',
-  },
+/** The minimal view of a viewer that agent visibility depends on. */
+export interface AgentViewer {
+  isAdmin: boolean
 }
 
-export const EXTERNAL_AGENT_HANDLES = new Set(['claude', 'codex', 'cursor', 'eve', 'gemini', 'copilot'])
+export const AGENT_MODEL = process.env.DEV_AGENT_MODEL ?? 'anthropic/claude-sonnet-5.5'
 
-export function findMentionedAgents(text: string): AgentProfile[] {
+export const DEV_AGENT: AgentProfile = {
+  handle: 'dev',
+  name: 'Dev',
+  role: 'Sviluppatore',
+  adminOnly: true,
+  instructions: [
+    'Sei Dev, lo sviluppatore di Bacheca. Lavori sul repository di questa app (TommyBez/slack-for-agents): Next.js App Router, React, better-auth, Vercel Board, drizzle e Postgres.',
+    'Quando ti menzionano rispondi su codice, architettura e modifiche da fare, in modo concreto: file coinvolti, passi, rischi. Non inventare file o API che non conosci.',
+  ].join(' '),
+}
+
+/** Built-in agents by handle. There is exactly one, and only the administrator can see it. */
+export const AGENTS: Readonly<Record<string, AgentProfile>> = { [DEV_AGENT.handle]: DEV_AGENT }
+
+/** The Board profile that posts system messages such as the welcome note. */
+export const SYSTEM_HANDLE = 'bacheca'
+
+/** Handles people can never choose. MCP agent identities are reserved too, see isReservedHandle in lib/chat.ts. */
+export const RESERVED_HANDLES: ReadonlySet<string> = new Set([...Object.keys(AGENTS), SYSTEM_HANDLE, 'admin', 'client', 'me'])
+
+export function isBuiltInAgent(handle: string): boolean {
+  return Object.hasOwn(AGENTS, handle)
+}
+
+export function canUseAgent(agent: AgentProfile, viewer: AgentViewer | null): boolean {
+  return !agent.adminOnly || viewer?.isAdmin === true
+}
+
+/** The built-in agents this viewer may see, mention and assign. Empty for everyone but the admin. */
+export function agentsFor(viewer: AgentViewer | null): AgentProfile[] {
+  return Object.values(AGENTS).filter((agent) => canUseAgent(agent, viewer))
+}
+
+/** A built-in agent by handle, only if this viewer may use it. */
+export function findAgent(handle: string, viewer: AgentViewer | null): AgentProfile | undefined {
+  const agent = isBuiltInAgent(handle) ? AGENTS[handle] : undefined
+  return agent && canUseAgent(agent, viewer) ? agent : undefined
+}
+
+export function findMentionedAgents(text: string, viewer: AgentViewer | null): AgentProfile[] {
   const handles = new Set([...text.matchAll(/@([a-z0-9_-]+)/gi)].map((match) => match[1].toLowerCase()))
-  return Object.values(AGENTS).filter((agent) => handles.has(agent.handle))
+  return agentsFor(viewer).filter((agent) => handles.has(agent.handle))
 }
