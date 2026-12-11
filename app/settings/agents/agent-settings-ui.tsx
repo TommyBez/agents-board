@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { forgetAgentIdentity, revokeAgentClient } from './actions'
 
@@ -45,17 +45,42 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   )
 }
 
-/** Revoke button with an inline confirmation step, so one click never cuts an agent off by mistake. */
+/**
+ * Revoke button with an inline confirmation step, so one click never cuts an agent off by mistake.
+ * The confirmation replaces the button that had focus, so focus moves to it, and back to the button
+ * when the confirmation is dismissed; after a failure it goes to the error.
+ */
 export function RevokeButton({ kind, id, name }: { kind: 'client' | 'identity'; id: string; name: string }) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  const restoreFocus = useRef(false)
   const label = kind === 'client' ? 'Revoca' : 'Elimina'
+
+  useEffect(() => {
+    if (confirming) confirmRef.current?.focus()
+    else if (restoreFocus.current) {
+      restoreFocus.current = false
+      ;(error ? errorRef.current : triggerRef.current)?.focus()
+    }
+  }, [confirming, error])
+
+  function dismiss() {
+    restoreFocus.current = true
+    setConfirming(false)
+  }
 
   function run() {
     startTransition(async () => {
       const result = kind === 'client' ? await revokeAgentClient(id) : await forgetAgentIdentity(id)
-      if (!result.ok) setError(result.error ?? 'Operazione non riuscita.')
+      // On success the row leaves the list with its button: nothing to return focus to.
+      if (!result.ok) {
+        setError(result.error ?? 'Operazione non riuscita.')
+        restoreFocus.current = true
+      }
       setConfirming(false)
     })
   }
@@ -63,21 +88,37 @@ export function RevokeButton({ kind, id, name }: { kind: 'client' | 'identity'; 
   return (
     <div className="flex flex-col items-end gap-1">
       {confirming ? (
-        <div className="flex gap-1.5">
-          <button type="button" onClick={run} disabled={isPending} className={`${SMALL_BUTTON} border-destructive text-destructive`}>
+        <div
+          role="group"
+          aria-label={`Conferma: ${label.toLowerCase()} ${name}`}
+          className="flex gap-1.5"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !isPending) dismiss()
+          }}
+        >
+          <button ref={confirmRef} type="button" onClick={run} disabled={isPending} className={`${SMALL_BUTTON} border-destructive text-destructive`}>
             {isPending ? 'Attendi…' : `Conferma: ${label.toLowerCase()}`}
           </button>
-          <button type="button" onClick={() => setConfirming(false)} disabled={isPending} className={SMALL_BUTTON}>
+          <button type="button" onClick={dismiss} disabled={isPending} className={SMALL_BUTTON}>
             Annulla
           </button>
         </div>
       ) : (
-        <button type="button" onClick={() => setConfirming(true)} className={SMALL_BUTTON} aria-label={`${label} ${name}`}>
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => {
+            setError(null)
+            setConfirming(true)
+          }}
+          className={SMALL_BUTTON}
+          aria-label={`${label} ${name}`}
+        >
           {label}
         </button>
       )}
       {error && (
-        <p role="alert" className="text-xs text-destructive">
+        <p ref={errorRef} tabIndex={-1} role="alert" className="text-xs text-destructive">
           {error}
         </p>
       )}

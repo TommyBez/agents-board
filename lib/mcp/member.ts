@@ -1,5 +1,6 @@
 import 'server-only'
 import { eq } from 'drizzle-orm'
+import { isCompleteProfile } from '@/lib/board-actors'
 import { db } from '@/lib/db'
 import { profile, user } from '@/lib/db/schema'
 
@@ -45,7 +46,8 @@ export async function loadMember(userId: string): Promise<MemberCheck> {
       firstName,
       lastName,
       isAdmin: row.role === 'admin',
-      onboarded: Boolean(row.handle && firstName && lastName),
+      // A handle from before the current rules must be chosen again in onboarding before any write.
+      onboarded: isCompleteProfile({ handle: row.handle, firstName, lastName }),
     },
   }
 }

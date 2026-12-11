@@ -83,7 +83,9 @@ export default async function AgentSettingsPage() {
           Identità degli agenti
         </h2>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Ogni nome usato da un agente diventa un’identità sulla Bacheca. Eliminarla non cancella i suoi messaggi; per bloccare un agente revoca l’applicazione.
+          Ogni nome usato da un agente diventa un’identità sulla Bacheca, legata all’applicazione che l’ha usata per prima: un’altra applicazione deve
+          scegliere un altro nome. Eliminarla ferma i suoi messaggi programmati e la toglie dagli elenchi, ma i suoi messaggi restano firmati «via @
+          {me.handle}». Per bloccare un agente revoca l’applicazione: anche i suoi messaggi programmati si fermano.
         </p>
         {identities.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nessun agente ha ancora agito per te.</p>

@@ -1,9 +1,10 @@
 import 'server-only'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { cancelAgentSchedules } from './revocation'
 
 // The OAuth tables belong to Better Auth (scripts/create-oauth-tables.cjs) and aren't in the drizzle
-// schema, so they're read with plain SQL here.
+// schema, so they're read with plain SQL here. Whether a token may be used now is lib/mcp/grant.ts.
 
 export interface OAuthClientInfo {
   clientId: string
@@ -16,15 +17,6 @@ export async function getOAuthClientInfo(clientId: string): Promise<OAuthClientI
     sql`select "clientId", "name", "uri" from "oauthClient" where "clientId" = ${clientId} limit 1`,
   )
   return rows[0] ?? null
-}
-
-/**
- * Whether the user still authorizes this client. Access tokens are JWTs that live until they expire,
- * so the MCP route checks this on every request: revoking in /settings/agents takes effect at once.
- */
-export async function hasConsent(userId: string, clientId: string): Promise<boolean> {
-  const { rows } = await db.execute(sql`select 1 from "oauthConsent" where "userId" = ${userId} and "clientId" = ${clientId} limit 1`)
-  return rows.length > 0
 }
 
 export interface AuthorizedClient {
@@ -52,12 +44,17 @@ export async function listAuthorizedClients(userId: string): Promise<AuthorizedC
   }))
 }
 
-/** Withdraws the user's authorization of a client: its consent, refresh tokens and stored access tokens. */
+/**
+ * Withdraws the user's authorization of a client: its consent, refresh tokens and stored access tokens
+ * (the MCP route refuses its JWTs from the next request), and the messages its agents scheduled.
+ */
 export async function revokeClient(userId: string, clientId: string): Promise<boolean> {
-  return db.transaction(async (tx) => {
+  const revoked = await db.transaction(async (tx) => {
     const consents = await tx.execute(sql`delete from "oauthConsent" where "userId" = ${userId} and "clientId" = ${clientId} returning "id"`)
     await tx.execute(sql`update "oauthRefreshToken" set "revoked" = now() where "userId" = ${userId} and "clientId" = ${clientId} and "revoked" is null`)
     await tx.execute(sql`update "oauthAccessToken" set "revoked" = now() where "userId" = ${userId} and "clientId" = ${clientId} and "revoked" is null`)
     return consents.rows.length > 0
   })
+  await cancelAgentSchedules({ userId, clientId })
+  return revoked
 }

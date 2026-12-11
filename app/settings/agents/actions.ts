@@ -10,7 +10,7 @@ export interface AgentSettingsResult {
   error?: string
 }
 
-/** Withdraws a client's access at once: the MCP endpoint checks the consent on every call. */
+/** Withdraws a client's access at once (the MCP endpoint checks the grant on every call) and stops its agents' schedules. */
 export async function revokeAgentClient(clientId: string): Promise<AgentSettingsResult> {
   const user = await getSessionUser()
   if (!user?.onboarded) return { ok: false, error: 'Accedi di nuovo per gestire gli agenti.' }
@@ -25,7 +25,7 @@ export async function revokeAgentClient(clientId: string): Promise<AgentSettings
   }
 }
 
-/** Forgets an agent identity. Its messages stay, and the next call with the same name creates it again. */
+/** Removes an agent identity (soft delete) and stops its schedules. Its messages stay attributed; the next call with the same name revives it. */
 export async function forgetAgentIdentity(profileName: string): Promise<AgentSettingsResult> {
   const user = await getSessionUser()
   if (!user?.onboarded) return { ok: false, error: 'Accedi di nuovo per gestire gli agenti.' }

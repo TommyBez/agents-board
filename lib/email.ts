@@ -20,14 +20,25 @@ function client(): Resend | null {
   return globalForEmail.resend
 }
 
-// Without RESEND_API_KEY the message is printed to the server console, which is enough for local development.
+/** Preview and production deployments: mail must really go out, and links (bearer secrets) never reach the logs. */
+export function isProductionRuntime(): boolean {
+  return process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production'
+}
+
+/**
+ * Sends one message through Resend and resolves once Resend accepted it; throws otherwise.
+ * Without RESEND_API_KEY, local development prints the message (links included) to the server
+ * console; in production that is a configuration error and nothing is printed.
+ */
 export async function sendEmail({ to, subject, html, text }: EmailMessage): Promise<void> {
   const resend = client()
   if (!resend) {
+    if (isProductionRuntime()) throw new Error('RESEND_API_KEY non configurata: impossibile inviare email.')
     console.log(`[email] a: ${to}\n[email] oggetto: ${subject}\n${text}\n[email] fine`)
     return
   }
   const { error } = await resend.emails.send({ from: process.env.EMAIL_FROM ?? DEFAULT_FROM, to, subject, html, text })
+  // Resend's message describes the failure (domain, quota, address), never the body we sent.
   if (error) throw new Error(`Invio email non riuscito: ${error.message}`)
 }
 
@@ -81,5 +92,21 @@ export function inviteRequestNotice(to: string, request: { email: string; name: 
       ...(request.note ? [`Nota: ${request.note}`] : []),
     ],
     { label: 'Gestisci le richieste', url: adminUrl },
+  )
+}
+
+/** The administrator's way in: the link both proves the mailbox and lets them set the password. */
+export function adminAccessEmail(to: string, url: string, expiresAt: Date): EmailMessage {
+  const expires = new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Rome' }).format(expiresAt)
+  return message(
+    to,
+    'Accesso amministratore a Bacheca',
+    [
+      'Ciao,',
+      'qualcuno ha chiesto l’accesso amministratore a Bacheca per questo indirizzo. Con il link qui sotto imposti la password dell’account amministratore.',
+      `Il link funziona una sola volta, entro il ${expires}.`,
+      'Se non l’hai chiesto tu, ignora questo messaggio: senza il link nessuno può usare questo indirizzo.',
+    ],
+    { label: 'Imposta la password', url },
   )
 }

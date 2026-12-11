@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "test": "node --test 'lib/**/*.test.mjs' 'agent/**/*.test.mjs'",
-    "db:setup": "node --env-file-if-exists=.env.local scripts/create-auth-tables.cjs && node --env-file-if-exists=.env.local scripts/create-channel-tables.cjs && node --env-file-if-exists=.env.local scripts/create-oauth-tables.cjs"
+    "db:setup": "node --env-file-if-exists=.env.local scripts/create-auth-tables.cjs && node --env-file-if-exists=.env.local scripts/create-channel-tables.cjs && node --env-file-if-exists=.env.local scripts/create-oauth-tables.cjs && node --env-file-if-exists=.env.local scripts/create-mcp-tables.cjs && node --env-file-if-exists=.env.local scripts/create-dev-agent-tables.cjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
@@ -21,6 +21,7 @@
     "@ui-sdk/react": "0.1.0-beta.24",
     "@vercel/analytics": "1.6.1",
     "@vercel/board": "^0.64.0",
+    "@vercel/connect": "3.0.0",
     "@vercel/oidc": "^6.0.0",
     "ai": "^7.1.4",
     "better-auth": "^1.7.30",

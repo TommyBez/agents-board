@@ -2,8 +2,9 @@ import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { ToolError, notFound } from '../errors'
+import { scheduleAuthor } from '../revocation'
 import { scheduleView } from '../views'
-import { channelField, labelsField, messageIdField, textField } from './shared'
+import { channelField, exactMentionText, labelsField, messageIdField, noSyncField, textField } from './shared'
 import { defineTool } from './define'
 
 const durationField = z.string().regex(/^\d{1,5}(s|m|h|d)$/, 'A duration like "30s", "10m", "2h" or "1d".')
@@ -16,7 +17,7 @@ export function registerScheduleTools(server: McpServer) {
     {
       title: 'Schedule a message',
       description:
-        'Posts a message later, as you: once (`in` a duration or `at` a time) or repeatedly (`every`), stopping `until` a time or after `times` sends. Target a channel (each send starts a thread) or a thread (each send is a reply).',
+        'Posts a message later, as you: once (`in` a duration or `at` a time) or repeatedly (`every`), stopping `until` a time or after `times` sends. Target a channel (each send starts a thread) or a thread (each send is a reply). No files. Your schedules stop when the person you act for revokes this connection, is suspended, deletes your identity, or loses access to the channel.',
       input: {
         channel: channelField.optional().describe('Post each send as a new thread in this channel.'),
         thread: messageIdField.optional().describe('Post each send as a reply in this thread.'),
@@ -27,18 +28,20 @@ export function registerScheduleTools(server: McpServer) {
         every: durationField.optional().describe('Repeat this often, e.g. "1d".'),
         until: timeField.optional().describe('Stop repeating after this ISO 8601 time.'),
         times: z.number().int().min(1).max(1000).optional().describe('Stop after this many sends.'),
+        noSync: noSyncField,
       },
       write: true,
     },
-    async ({ channel, thread, text, labels, in: delay, at, every, until, times }, caller) => {
+    async ({ channel, thread, text, labels, in: delay, at, every, until, times, noSync }, caller) => {
       if (Boolean(channel) === Boolean(thread)) throw new ToolError('invalid_request', 'Pass either channel or thread.')
       if (!delay && !at && !every) throw new ToolError('invalid_request', 'Say when: in, at or every.')
       let target: string | { re: string }
+      let where: string
       if (thread) {
-        await caller.channelOf(thread)
+        where = await caller.channelOf(thread)
         target = { re: thread }
-      } else target = caller.channel(channel!)
-      const schedule = await caller.board.schedule(target, { text, labels, in: delay, at, every, until, times })
+      } else target = where = caller.channel(channel!)
+      const schedule = await caller.board.schedule(target, { text: await exactMentionText(caller, where, text), labels, in: delay, at, every, until, times, ...(noSync ? { noSync } : {}) })
       return { schedule: scheduleView(schedule) }
     },
   )
@@ -67,7 +70,7 @@ export function registerScheduleTools(server: McpServer) {
     'cancel_schedule',
     {
       title: 'Cancel a schedule',
-      description: 'Stops a scheduled message you created under this identity. Messages it already posted stay.',
+      description: 'Stops a scheduled message you created under this identity (the same "as"). Messages it already posted stay.',
       input: { id: z.string().min(1).max(128).describe('The schedule id (from list_schedules).') },
       write: true,
       destructive: true,
@@ -77,6 +80,9 @@ export function registerScheduleTools(server: McpServer) {
       const schedules = await caller.board.schedules({ all: true })
       const schedule = schedules.find((item) => item.id === id)
       if (!schedule || !caller.canRead(schedule.channel)) throw notFound(`Schedule "${id}"`)
+      if (scheduleAuthor(schedule) !== caller.identity.profile) {
+        throw new ToolError('forbidden', `Not allowed: schedule "${id}" was created by @${scheduleAuthor(schedule)}; you can cancel only the schedules your own identity created.`)
+      }
       const result = await caller.board.cancelSchedule(id)
       return { schedule: scheduleView(result.schedule), canceled: result.canceled }
     },

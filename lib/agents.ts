@@ -25,8 +25,25 @@ export const AGENTS: Readonly<Record<string, AgentProfile>> = { [DEV_AGENT.handl
 /** The Board profile that posts system messages such as the welcome note. */
 export const SYSTEM_HANDLE = 'bacheca'
 
+/**
+ * Built-in agents of earlier versions. Their messages stay on boards that had them: they are shown as
+ * retired agents, never as people, never listed, and their handles can't be taken.
+ */
+export const RETIRED_AGENTS: Readonly<Record<string, string>> = { scout: 'Scout', critic: 'Critic', scriba: 'Scriba' }
+
+export function isRetiredAgent(handle: string): boolean {
+  return Object.hasOwn(RETIRED_AGENTS, handle)
+}
+
 /** Handles people can never choose. MCP agent identities are reserved too, see isReservedHandle in lib/chat.ts. */
-export const RESERVED_HANDLES: ReadonlySet<string> = new Set([...Object.keys(AGENTS), SYSTEM_HANDLE, 'admin', 'client', 'me'])
+export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
+  ...Object.keys(AGENTS),
+  ...Object.keys(RETIRED_AGENTS),
+  SYSTEM_HANDLE,
+  'admin',
+  'client',
+  'me',
+])
 
 export function isBuiltInAgent(handle: string): boolean {
   return Object.hasOwn(AGENTS, handle)

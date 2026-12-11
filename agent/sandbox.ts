@@ -1,11 +1,12 @@
 import { defineSandbox } from 'eve/sandbox'
-import { VERCEL_EVE_GIT_SANDBOX_IMAGE, VercelSandbox } from 'eve/sandbox/vercel'
-import { baseNetworkPolicy, usesDefaultImage } from './lib/network'
+import { VercelSandbox } from 'eve/sandbox/vercel'
+import { baseNetworkPolicy } from './lib/network'
 
-// eve's default image plus the GitHub CLI, with no `prepare` step. DEV_AGENT_SANDBOX_IMAGE=default
-// falls back to eve's default image for teams where the eve-git image isn't available (the sandbox
-// API answers 404 "Image not found"); gh is then downloaded at first use.
-export const environment = VercelSandbox.environment(usesDefaultImage ? {} : { image: VERCEL_EVE_GIT_SANDBOX_IMAGE })
+// eve's default image (vcr.vercel.com/vercel/eve/base), which every team can pull. The eve-git image
+// answers 404 to this team's registry (the repository vercel/eve/git isn't available to it), and Dev
+// doesn't need gh: the sandbox only clones the public repository anonymously, and publishing goes
+// through the agent server (tools/publish_pull_request.ts).
+export const environment = VercelSandbox.environment({})
 
 export default defineSandbox(() =>
   environment.open({

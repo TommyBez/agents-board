@@ -26,7 +26,7 @@ export function WorkspaceShell({ channel, viewer, isAdmin, fallback }: Workspace
         </main>
         {threadId && (
           <aside aria-label="Thread" className="flex w-full flex-col border-l bg-card lg:w-[26rem] lg:shrink-0">
-            <ThreadPanel id={threadId} channel={channel} viewer={viewer} onClose={() => setThreadId(null)} />
+            <ThreadPanel key={threadId} id={threadId} viewer={viewer} onClose={() => setThreadId(null)} />
           </aside>
         )}
       </div>

@@ -30,6 +30,8 @@ export interface ToolSpec<Shape extends z.ZodRawShape> {
   idempotent?: boolean
   /** Accepts an `avatar` for the identity (tools that write messages). */
   avatar?: boolean
+  /** This tool's own explanation of board error codes whose meaning depends on the tool. */
+  errors?: Record<string, string>
 }
 
 type Args<Shape extends z.ZodRawShape> = z.infer<z.ZodObject<Shape>>
@@ -72,8 +74,9 @@ export function defineTool<Shape extends z.ZodRawShape>(
         const caller = await buildCaller(ctx.http?.authInfo, { as: args.as, avatar: args.avatar, write: Boolean(spec.write) })
         return json(await run(args, caller, ctx))
       } catch (error) {
-        const failure = toFailure(error)
-        return { isError: true as const, content: [{ type: 'text' as const, text: `${failure.code}: ${failure.message}` }], structuredContent: { error: failure } }
+        const failure = toFailure(error, spec.errors)
+        const text = `${failure.code}: ${failure.message}${failure.detail ? ` (board: ${failure.detail})` : ''}`
+        return { isError: true as const, content: [{ type: 'text' as const, text }], structuredContent: { error: failure } }
       }
     },
   )

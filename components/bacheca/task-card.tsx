@@ -111,7 +111,7 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
       )}
 
       <div className="flex flex-wrap items-center gap-1.5 border-t pt-2.5">
-        {isFinished || task.state === 'claimed' ? (
+        {isFinished || task.state === 'claimed' || !task.viewerMayManage ? (
           task.assignee && (
             <span className="font-mono text-xs text-muted-foreground">
               <AuthorHandle author={task.assignee} />
@@ -130,19 +130,19 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
         )}
 
         <div className="ml-auto flex items-center gap-1">
-          {canWork && !isCompleting && (
+          {canWork && task.viewerMayManage && !isCompleting && (
             <button type="button" disabled={isPending} onClick={() => setIsCompleting(true)} className={GHOST_BUTTON}>
               <Check className="size-3.5" aria-hidden />
               Fatto
             </button>
           )}
-          {task.state === 'failed' && (
+          {task.state === 'failed' && task.viewerMayManage && (
             <button type="button" disabled={isPending} onClick={() => run(() => retryTask({ id: task.id }))} className={GHOST_BUTTON}>
               <RotateCcw className="size-3.5" aria-hidden />
               Riprova
             </button>
           )}
-          {task.viewerIsCreator && !isFinished && task.state !== 'claimed' && (
+          {task.viewerIsCreator && task.viewerMayManage && !isFinished && task.state !== 'claimed' && (
             <button type="button" disabled={isPending} onClick={() => run(() => cancelTask({ id: task.id }))} className={GHOST_BUTTON} aria-label="Annulla task">
               <X className="size-3.5" aria-hidden />
             </button>

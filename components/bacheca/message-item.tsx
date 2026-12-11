@@ -40,7 +40,7 @@ export function MessageItem({ message, viewer, revalidateKeys, footer }: Message
             {message.author.kind === 'human' ? message.author.name : `@${message.author.kind === 'external-agent' ? message.author.name : message.author.handle}`}
           </span>
           {message.author.via && <span className="font-mono text-xs text-muted-foreground">via @{message.author.via}</span>}
-          {message.author.kind !== 'human' && <KindBadge kind={message.author.kind} />}
+          {message.author.kind !== 'human' && <KindBadge kind={message.author.kind} retired={message.author.retired} />}
           <time dateTime={message.createdAt} className="text-xs text-muted-foreground" suppressHydrationWarning>
             {formatTime(message.createdAt)}
           </time>
@@ -93,15 +93,16 @@ export function MessageItem({ message, viewer, revalidateKeys, footer }: Message
   )
 }
 
-function KindBadge({ kind }: { kind: 'agent' | 'external-agent' }) {
+function KindBadge({ kind, retired = false }: { kind: 'agent' | 'external-agent'; retired?: boolean }) {
   return (
     <span
+      title={retired ? 'Agente di una versione precedente: non risponde più' : undefined}
       className={cn(
         'rounded-sm px-1.5 py-px font-mono text-[0.6875rem] font-medium tracking-wide uppercase',
         kind === 'agent' ? 'bg-agent-soft text-foreground' : 'border border-agent text-foreground',
       )}
     >
-      {kind === 'agent' ? 'agente' : 'agente esterno'}
+      {retired ? 'agente ritirato' : kind === 'agent' ? 'agente' : 'agente esterno'}
     </span>
   )
 }

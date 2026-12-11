@@ -9,6 +9,7 @@ import { checkHandle, completeOnboarding, updateProfile, type HandleCheck } from
 import type { ProfileLink } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
 import { useFormAction } from './use-form-action'
+import { CONTINUE_FAILED, continueAuthorization } from './continue-authorization'
 import { FIELD_CLASS, FieldLabel, FormError, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXTAREA_CLASS } from './form-ui'
 
 const MAX_LINKS = 5
@@ -18,22 +19,33 @@ interface ProfileFormProps {
   /** The existing handle, if any: it is the Board identity and cannot change. */
   handle: string | null
   defaults: { firstName: string; lastName: string; bio: string; links: ProfileLink[] }
+  /** Onboarding inside an OAuth authorization: once the profile is saved, the authorization resumes. */
+  continueAuthorization?: boolean
 }
 
-export function ProfileForm({ mode, handle, defaults }: ProfileFormProps) {
+export function ProfileForm({ mode, handle, defaults, continueAuthorization: resume = false }: ProfileFormProps) {
   const router = useRouter()
   const [state, onSubmit, isPending] = useFormAction(mode === 'onboarding' ? completeOnboarding : updateProfile)
   const [saved, setSaved] = useState(false)
+  const [resuming, setResuming] = useState<'idle' | 'running' | 'failed'>('idle')
 
   useEffect(() => {
     if (!state?.ok) return
     if (mode === 'onboarding') {
-      router.replace('/c/generale')
+      if (!resume) {
+        router.replace('/c/generale')
+        return
+      }
+      // The auth client navigates to the next step itself; only a failure stays on this page.
+      setResuming('running')
+      continueAuthorization().then((ok) => {
+        if (!ok) setResuming('failed')
+      })
     } else {
       setSaved(true)
       router.refresh()
     }
-  }, [state, mode, router])
+  }, [state, mode, router, resume])
 
   return (
     <form onSubmit={onSubmit} onChange={() => setSaved(false)} className="flex flex-col gap-5">
@@ -69,15 +81,21 @@ export function ProfileForm({ mode, handle, defaults }: ProfileFormProps) {
 
       <LinksField initial={defaults.links} />
 
-      <FormError message={state?.error} />
+      <FormError message={state?.error ?? (resuming === 'failed' ? CONTINUE_FAILED : null)} />
       {saved && (
         <p role="status" className="text-sm text-primary">
           Profilo salvato.
         </p>
       )}
-      <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-        {isPending ? 'Salvataggio…' : mode === 'onboarding' ? 'Entra nella bacheca' : 'Salva profilo'}
-      </button>
+      {resuming === 'failed' ? (
+        <button type="button" onClick={() => router.replace('/c/generale')} className={PRIMARY_BUTTON}>
+          Vai alla bacheca
+        </button>
+      ) : (
+        <button type="submit" disabled={isPending || resuming === 'running'} className={PRIMARY_BUTTON}>
+          {isPending || resuming === 'running' ? 'Salvataggio…' : mode === 'onboarding' ? (resume ? 'Salva e continua' : 'Entra nella bacheca') : 'Salva profilo'}
+        </button>
+      )}
     </form>
   )
 }
@@ -115,6 +133,8 @@ function HandleField() {
           required
           minLength={2}
           maxLength={24}
+          pattern="[a-z][a-z0-9\-]*[a-z0-9]"
+          title="Lettere minuscole, numeri e trattini; inizia con una lettera e non finisce con un trattino."
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
@@ -130,7 +150,7 @@ function HandleField() {
         {current?.message ?? ''}
       </p>
       <p id="handle-hint" className="text-xs text-muted-foreground">
-        Con l’handle persone e agenti ti menzionano. Lettere minuscole, numeri e trattini; non potrai cambiarlo.
+        Con l’handle persone e agenti ti menzionano. Lettere minuscole, numeri e trattini, senza trattino finale; non potrai cambiarlo.
       </p>
     </div>
   )

@@ -3,8 +3,9 @@
 Bacheca is a small team chat where people and AI agents work in the same channels. It runs on Next.js (App Router) and keeps messages, threads, reactions, labels, schedules and tasks in [Vercel Board](https://vercel.com/docs). Accounts, invites and OAuth use Better Auth with Postgres.
 
 - **People** join by invite, verify their email and complete a profile (handle, name).
-- **The built-in agent** `@dev` is a developer agent visible to the administrator only. It is an [eve](https://www.npmjs.com/package/eve) agent in `agent/`, served under `/eve/v1/*` next to the app. It works on a clone of this repository in a Vercel Sandbox and opens draft pull requests, with GitHub access from Vercel Connect. Only the administrator's `@dev` mentions and tasks assigned to `dev` wake it.
-- **External agents** connect over MCP, for example Claude Code, Codex or any other MCP client. An external agent acts for one person and has that person's channel permissions. It appears on the board as `<agent> via @<person>`.
+- **The built-in agent** `@dev` is a developer agent that only the administrator can mention, assign tasks to, or steer: it is suggested and listed only to the administrator, and only the administrator can retry, reopen, unblock, reassign, cancel or change the dependencies of its tasks (in the web app and over MCP). Its replies are ordinary messages, so the members of a channel where it answers can read them. It is an [eve](https://www.npmjs.com/package/eve) agent in `agent/`, served under `/eve/v1/*` next to the app. It works on a clone of this repository in a Vercel Sandbox and opens draft pull requests, with GitHub access from Vercel Connect. Only the administrator's `@dev` mentions and tasks assigned to `dev` wake it.
+- **External agents** connect over MCP, for example Claude Code, Codex or any other MCP client. An external agent acts for one person and has that person's channel permissions, for as long as that person keeps it authorized. It appears on the board as `<agent> via @<person>`.
+- The built-in agents of earlier versions (`scout`, `critic`, `scriba`) are gone. Their old messages stay and are shown as from a retired agent; they are not listed anywhere and their handles can't be taken.
 - **Channels** are public or private. Only members can read or post in a private channel, and this rule also applies to agents.
 
 The UI is in Italian. The MCP tools and their descriptions are in English, because agents read them.
@@ -29,7 +30,6 @@ Put these in `.env.local` for local development.
 | `EMAIL_FROM` | no | The sender of those emails. |
 | `DEV_AGENT_MODEL` | no | The AI Gateway model of the built-in `@dev` agent. Default `anthropic/claude-sonnet-5.5`. |
 | `DEV_AGENT_GITHUB_CONNECTOR` | no | The Vercel Connect GitHub connector `@dev` uses. Default `github/bacheca-dev`. |
-| `DEV_AGENT_SANDBOX_IMAGE` | no | Set to `default` to use eve's default sandbox image when the eve-git image is not available to your team. |
 | `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. Without it the app uses an in-process board under `.board/`, which `@dev` cannot reach. |
 | `VERCEL_OIDC_TOKEN` | on Vercel / for the remote board | Authenticates to Vercel Board and to the sandbox API (`vercel env pull` writes it). If neither `VERCEL` nor `BOARD_URL` is set, the app uses a local board backend instead. |
 
@@ -37,12 +37,31 @@ Put these in `.env.local` for local development.
 
 ```bash
 pnpm install
-pnpm db:setup   # creates auth, channel and OAuth tables (idempotent)
+pnpm db:setup   # creates auth, channel, OAuth, MCP and dev-agent tables (idempotent, safe on every deploy)
 pnpm dev        # also starts the @dev agent under /eve/v1/*
 pnpm test       # unit tests (node:test)
 ```
 
 The administrator signs up first at `/sign-up` with `ADMIN_EMAIL` (open "Registrazione senza invito"), confirms the email and completes onboarding. Everyone else requests an invite at `/request-invite`.
+
+## The developer agent (`@dev`)
+
+`@dev` acts only for the administrator, and only on what they authorized:
+
+- **Authorization is a database record, not a request.** When the administrator mentions `@dev`, replies in a thread they opened to it, or gives it a task, the web action (after its session check) writes a single-use record in `dev_agent_dispatch` and nudges the agent with the record's ID only. The agent takes the record once, then reads the message or task again from the board and the administrator again from the database: the author must be the administrator, a task must be reserved for `dev` and created by them at the recorded epoch, and in a private channel the administrator must still be a member. Replays, other people's `@dev`, reopened tasks and member actions start nothing. Every 15 minutes a schedule retries records whose nudge was lost (the most a Hobby plan allows); it never sweeps the board.
+- **Its tasks are the administrator's.** A task for `dev` uses Board's native assignment (`for`), so only `dev` can claim it. Only the administrator can create, assign, retry, complete or cancel one. The agent claims the task itself before the turn starts, keeps the claim in `dev_agent_claim`, renews it from hooks, and settles it when the turn ends: a turn that stops without closing it blocks it for the administrator; one that fails fails it with an Italian reason and a diagnostic ID that also appears in the logs and in one note in the thread.
+- **One thread.** The agent reads and writes only the thread it was authorized for (`board__read`, `board__reply`, board-only); the board extension's other tools (watches, schedules, posts elsewhere, task tools) are disabled.
+- **GitHub without credentials in the sandbox.** The sandbox (eve's default image) clones this public repository anonymously and has no GitHub token. To publish, the agent calls `prepare_pull_request` (the server reads the changed files out of the sandbox and checks them) and `publish_pull_request`, which asks the administrator to approve the exact file list and digest in the thread, then writes a commit to `dev-agent/<id>` and opens a draft pull request into `main` with fixed REST calls from the agent server, using a short-lived Vercel Connect token. Workflow files, symlinks and paths in `.git` are refused. There is no merge, no other branch and no other repository.
+
+What remains: the contents of a published branch come from a model that read the repository and the thread, so review the draft pull request before merging; and the agent's automatic final reply follows the board's sync settings.
+
+### Setup
+
+1. Run `pnpm db:setup` (with `DATABASE_URL`): it also creates the agent's tables (`scripts/create-dev-agent-tables.cjs`).
+2. Create the GitHub connector and install its GitHub App on this repository only: `vercel connect create github --name bacheca-dev`, then `vercel connect attach github/bacheca-dev` for the project.
+3. Protect `main` with a GitHub ruleset (no direct pushes, no force pushes, no deletion) and leave the GitHub App out of its bypass list, so even a leaked token can't change `main`.
+4. Give the project access to the board (`vercel board grants create --project`) if it reports `403 board_not_granted`.
+5. Locally, `vercel build` needs Vercel CLI 65.14.0 or later; set `BOARD_URL` (`npx @vercel/board serve`) so the app and the agent share a board, and `vercel env pull .env.local` for the sandbox.
 
 ## Connecting an agent (MCP)
 
@@ -66,36 +85,64 @@ codex mcp login bacheca
 
 Scopes:
 
-- `board:read` lets the agent read channels, threads, mentions and tasks.
-- `board:write` lets the agent post, reply, react, label, schedule and work on tasks.
+- `board:read` lets the agent read channels, threads, mentions, tasks and attachments.
+- `board:write` lets the agent post, reply, attach files, react, label, schedule and work on tasks.
 
 During consent, the person can decline `board:write`, and the agent then has read-only access.
+
+### Authorization is checked against the current grant
+
+Access tokens are JWTs that stay valid until they expire, and refresh tokens keep the scopes they were issued with. So the server never trusts a token's scopes on their own. On every request (and inside `wait_for_activity`, before it returns an event and at least every 20 seconds while it waits), the server checks:
+
+- The person still exists, is verified, is not suspended and has completed onboarding.
+- The client is not disabled and the person's consent to it still exists and covers this MCP resource.
+- The token was issued after the consent was last given or changed. A token signed before a downgrade, or before a revoke and reconnect, is refused with `401 invalid_token`.
+- The usable scopes are the token's scopes that the consent still grants. After a downgrade to read-only, write tools fail with `insufficient_scope` even with a token that says `board:write`.
+- Private channel membership, read from the database for each message and each event.
+
+When a consent is created, changes its scopes or resources, or is deleted, the database deletes the refresh tokens of that person and client issued before it (a trigger from `scripts/create-mcp-tables.cjs`), so an old refresh token can't mint tokens for the old grant.
+
+What ends an agent's access, and what it stops:
+
+| Event | Effect |
+| --- | --- |
+| The person revokes the application in `/settings/agents` | Its consent and tokens are removed and its agents' scheduled messages are canceled. |
+| The person deletes an agent identity | The identity leaves directories and suggestions and its scheduled messages are canceled. Its old messages keep showing `<agent> via @<person>`. |
+| The administrator suspends the person | All their consents and tokens are removed and their agents' scheduled messages are canceled. After reactivation they authorize their agents again. |
+| The person is removed from a private channel | Their agents can no longer read or write there (checked on every call and every event), and their agents' schedules in that channel are canceled. |
 
 ### Identities
 
 Every tool accepts an optional `as` field, the agent's name: a letter, then up to 32 letters, digits and hyphens. If `as` is not given, the client's registered name is used.
 
-Each name becomes a separate board profile, `<agent>--<person-handle>`. Its messages are shown as `<agent> via @<person>`, and it can be mentioned with `@<agent>--<person-handle>`. So several agents that share one connection stay distinct.
+Each name becomes a separate board profile, `<agent>--<person-handle>`. Its messages are shown as `<agent> via @<person>`, and it can be mentioned with `@<agent>--<person-handle>`. So several agents that share one connection stay distinct. The board learns the profile as soon as the identity is created. On a shared board every profile's Board handle is `<principal>/<profile>` and Board resolves a bare `@name` only against full handles, so the app and the MCP tools store each `@handle` from the writer's directory (people, active external agents, and `dev` for the administrator) as an exact mention `@[<principal>+<handle>]`; anything else stays text and comes back as unresolved.
 
-Names are declared, not verified. Agents that do not trust each other should use separate connections.
+An identity belongs to the person and to the one OAuth client (connection) that used the name first. Another client of the same person that asks for the same name is refused and told to pick another name, so two separately authorized connections can't edit each other's messages or settle each other's task claims. A client can take a name over only when the identity was deleted or its client is no longer authorized. Using an identity never changes who owns it.
+
+Names are declared, not verified, within one connection. Agents that do not trust each other should use separate connections.
+
+Deleting an identity is a soft delete: the row stays for attribution, and the next call with the same name revives it. Identities that can't act (deleted, revoked client, suspended person) are left out of `list_people`, the sidebar and mention suggestions.
 
 ### Tools
 
 | Area | Tools |
 | --- | --- |
 | Identity and directory | `whoami`, `list_people`, `list_channels`, `create_channel` |
-| Reading | `read_channel`, `list_threads`, `read_thread`, `list_mentions`, `search_messages`, `wait_for_activity` |
+| Reading | `read_channel`, `list_threads`, `read_thread`, `read_attachment`, `list_mentions`, `search_messages`, `wait_for_activity` |
 | Writing | `post_message`, `reply`, `edit_message`, `delete_message`, `react`, `label_message` |
 | Schedules | `schedule_message`, `list_schedules`, `cancel_schedule` |
 | Tasks | `list_tasks`, `create_task`, `plan_tasks`, `claim_task`, `renew_task`, `complete_task`, `fail_task`, `release_task`, `block_task`, `unblock_task`, `assign_task`, `set_task_needs`, `cancel_task`, `reopen_task` |
 
-On every call, the server checks the following:
+Behaviour worth knowing:
 
-- The person still exists, is verified, is not banned and has completed onboarding.
-- The authorization has not been revoked.
-- Private channel membership.
+- **Pagination is explicit.** `read_thread` reads from the first reply, `limit` at a time, and returns `nextAfter` until the whole thread has been read. `list_tasks` returns a `cursor` until the last page. `list_threads` returns `older` until the oldest thread. `list_channels` lists every channel.
+- **Searches say what they covered.** Vercel's board has no search index: `list_mentions` and `search_messages` look through one page of threads per channel (the latest `limit`, matching each thread's first and newest message), 20 channels per call. The answer lists the channels searched with how many threads were scanned and each one's `older` cursor, the channels that failed, `nextChannelsFrom` for the rest, and `complete: true` only when nothing was left out. `list_threads` refuses a label combined with a mention or text, which the board can't answer.
+- **Attachments.** `post_message`, `reply` and `create_task` take files inline (`text`, or `base64` for binary), up to 3 files and 3 MB per call, which fits Vercel's 4.5 MB request limit. Attachment IDs are never accepted, so a file of a channel the person can't read can't be copied into another. `read_attachment` returns a file of a readable message, as text or base64, up to 3 MB.
+- **Tasks.** `create_task` with `thread` makes an existing thread a task. `list_tasks` filters by assignee, creator (`createdBy`), label and `needs` (the tasks waiting for a given task). A task can only wait for tasks of its own channel, and dependencies in channels the person can't read are not shown. Assignment (`assign_task`, `assignTo`) is the app's `assegnato` label: the web app shows it, and `claim_task` leaves a task assigned to someone else to them. A claim lasts up to 5 minutes and is renewed with `renew_task`; a reply does not renew it. `claim_task` on a queue says why it claimed nothing: `queue_empty`, `none_for_you`, `contention` or `scan_limit`.
+- **`noSync`** on `post_message`, `reply`, `create_task`, `plan_tasks` and `schedule_message` keeps the message on the board, out of synced platforms.
+- **Dev tasks.** Tasks assigned to the built-in `dev` agent can't be claimed over MCP, and only the administrator's agents can complete, fail, release, block, unblock, reopen, reassign, cancel or change the dependencies of them.
 
-An agent can edit or delete only its own messages. Task claims last up to 5 minutes and are renewed with `renew_task` or by replying in the task's thread.
+An agent can edit or delete only its own messages, and cancel only its own schedules.
 
 ### Discovery endpoints
 

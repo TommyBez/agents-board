@@ -6,6 +6,7 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { SendHorizontal } from 'lucide-react'
 import { sendMessage } from '@/app/actions'
+import { unresolvedMentionsNotice } from '@/lib/mentions'
 import { HandleForm } from './handle-form'
 import { MentionButton, MentionMenu } from './mention-menu'
 
@@ -21,6 +22,7 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
   const { mutate } = useSWRConfig()
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [menu] = useState(createTriggerMenuController)
@@ -34,6 +36,8 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
       const result = await sendMessage({ channel, text: value, re, clientId: crypto.randomUUID().replaceAll('-', '') })
       if (!result.ok) return setError(result.error ?? 'Invio non riuscito.')
       setError(null)
+      // Sent either way: handles Board didn't resolve only get a note, so the sender can fix them.
+      setNotice(unresolvedMentionsNotice((result as { unresolvedMentions?: string[] }).unresolvedMentions))
       setText('')
       await Promise.all(revalidateKeys.map((key) => mutate(key)))
     })
@@ -81,6 +85,11 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
           </button>
         </div>
       </div>
+      {notice && !error && (
+        <p className="rounded-md bg-agent-soft px-2 py-1 text-xs text-foreground" role="status">
+          {notice}
+        </p>
+      )}
       <p className={error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} role={error ? 'alert' : undefined}>
         {error ?? (
           <>

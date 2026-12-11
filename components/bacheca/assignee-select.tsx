@@ -1,6 +1,7 @@
 'use client'
 
 import useSWR from 'swr'
+import { actorLabel } from '@/lib/mentions'
 import type { WorkspaceActor } from '@/lib/types'
 
 interface AssigneeSelectProps {
@@ -16,8 +17,11 @@ interface AssigneeSelectProps {
 export function AssigneeSelect({ id, label, viewer, value, onChange, disabled, extraHandle }: AssigneeSelectProps) {
   // The server only lists the built-in agents this viewer may assign.
   const { data: workspace } = useSWR<{ actors: WorkspaceActor[] }>('/api/workspace')
-  const agents = (workspace?.actors ?? []).filter((actor) => actor.kind === 'agent')
+  const actors = workspace?.actors ?? []
+  const agents = actors.filter((actor) => actor.kind === 'agent')
   const showExtra = extraHandle && extraHandle !== viewer && !agents.some((agent) => agent.handle === extraHandle)
+  // The current assignee, named as task cards name it: an external agent as "<name> via @<person>".
+  const extra = showExtra ? (actors.find((actor) => actor.handle === extraHandle) ?? { handle: extraHandle }) : null
   return (
     <>
       <label htmlFor={id} className="sr-only">
@@ -32,7 +36,7 @@ export function AssigneeSelect({ id, label, viewer, value, onChange, disabled, e
       >
         <option value="">Nessuno</option>
         <option value={viewer}>@{viewer} (io)</option>
-        {showExtra && <option value={extraHandle}>@{extraHandle}</option>}
+        {extra && <option value={extra.handle}>{actorLabel(extra)}</option>}
         {agents.length > 0 && (
           <optgroup label="Agenti">
             {agents.map((agent) => (

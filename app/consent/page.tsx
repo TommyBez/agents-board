@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
 import { auth } from '@/lib/auth'
+import { signedOAuthQuery } from '@/lib/app-url'
 import { getSessionUser } from '@/lib/session'
 import { getOAuthClientInfo } from '@/lib/mcp/clients'
 import { MCP_WRITE_SCOPE } from '@/lib/mcp/config'
@@ -12,18 +12,6 @@ import { ConsentForm } from './consent-form'
 export const metadata: Metadata = { title: 'Autorizza un agente — Bacheca' }
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
-
-// The authorization server signs the query it redirects here with (sig, ba_param lists the signed keys).
-// Only those keys are kept, as the client plugin does when it sends the query back.
-function signedQuery(params: Record<string, string | string[] | undefined>): URLSearchParams | null {
-  const all = new URLSearchParams()
-  for (const [key, value] of Object.entries(params)) for (const item of [value ?? []].flat()) all.append(key, item)
-  const names = new Set(all.getAll('ba_param'))
-  if (!all.has('sig') || names.size === 0) return null
-  const signed = new URLSearchParams()
-  for (const [key, value] of all) if (key === 'sig' || key === 'ba_param' || names.has(key)) signed.append(key, value)
-  return signed
-}
 
 function hostOf(url: string | null): string | null {
   if (!url) return null
@@ -35,9 +23,10 @@ function hostOf(url: string | null): string | null {
 }
 
 export default async function ConsentPage({ searchParams }: { searchParams: SearchParams }) {
-  const query = signedQuery(await searchParams)
-  const valid = query ? await verifyOAuthQueryParams(query.toString(), (await auth.$context).secret) : false
-  if (!query || !valid) {
+  // Only the signed keys are kept, as the auth client does when it sends the query back.
+  const signed = signedOAuthQuery(await searchParams)
+  const valid = signed ? await verifyOAuthQueryParams(signed, (await auth.$context).secret) : false
+  if (!signed || !valid) {
     return (
       <ConsentShell title="Richiesta non valida">
         <p className="text-sm leading-relaxed text-muted-foreground">
@@ -47,21 +36,12 @@ export default async function ConsentPage({ searchParams }: { searchParams: Sear
     )
   }
 
+  const query = new URLSearchParams(signed)
   const user = await getSessionUser()
-  if (!user) redirect(`/sign-in?${query.toString()}`)
-  if (!user.onboarded || !user.handle) {
-    return (
-      <ConsentShell title="Completa prima il profilo">
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Un agente scrive sulla Bacheca a nome tuo, quindi serve il tuo profilo completo.{' '}
-          <Link href="/onboarding" className="font-medium text-primary underline-offset-4 hover:underline">
-            Completa il profilo
-          </Link>
-          , poi avvia di nuovo la connessione dall’applicazione.
-        </p>
-      </ConsentShell>
-    )
-  }
+  if (!user) redirect(`/sign-in?${signed}`)
+  // An agent writes on the Board for this person: without a complete profile the authorization
+  // continues through onboarding, which resumes it afterwards.
+  if (!user.onboarded || !user.handle) redirect(`/onboarding?${signed}`)
 
   const clientId = query.get('client_id') ?? ''
   const client = clientId ? await getOAuthClientInfo(clientId) : null

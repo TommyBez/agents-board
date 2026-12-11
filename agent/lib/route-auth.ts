@@ -12,5 +12,8 @@ export const sameDeployment: AuthFn = async (request) => {
   return caller?.principalType === 'runtime' ? caller : null
 }
 
-/** The app's server calling its own agent, or the developer on a local dev server. */
+/**
+ * Who may knock on the dispatch route: this deployment, or the local dev server. Knocking grants
+ * nothing: the route only names a record the web app wrote, and the agent checks the record itself.
+ */
 export const appOnly: readonly AuthFn[] = [sameDeployment, localDev()]

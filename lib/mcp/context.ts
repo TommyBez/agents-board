@@ -7,12 +7,14 @@ import { listExternalAgentIdentities, type ExternalAgentIdentity } from '@/lib/c
 import { APP_URL } from '@/lib/app-url'
 import { MCP_WRITE_SCOPE } from './config'
 import { ToolError, notFound } from './errors'
+import { checkGrant, type TokenFacts } from './grant'
 import { AGENT_NAME_PATTERN, IdentityError, normalizeAgentName, upsertAgentIdentity, type AgentIdentity } from './identity'
 import type { McpMember } from './member'
 
 /** What the route verified, handed to every tool through `authInfo.extra`. */
 export interface McpAuthExtra {
-  userId: string
+  /** The token's claims, to check it against the live grant again during a long call. */
+  token: TokenFacts
   member: McpMember
   /** The name the OAuth client registered with: a claim of its own, used only for the default identity. */
   clientName: string | null
@@ -40,11 +42,19 @@ export interface Caller {
   channel(channel: string): string
   /** The channel of a message (root or reply), if the person can read it; a ToolError otherwise. */
   channelOf(messageId: string): Promise<string>
+  /**
+   * Checks again, against the database as it is now, that the person may still act, the client is
+   * still authorized and still has the scopes this call needs. For calls that outlive the request
+   * check (wait_for_activity): a ToolError when access ended.
+   */
+  revalidate(): Promise<void>
+  /** Whether the person can read the channel now: the database, not the snapshot taken at the call's start. */
+  canReadNow(channel: string): Promise<boolean>
 }
 
 function extraOf(authInfo: AuthInfo | undefined): McpAuthExtra | null {
   const extra = authInfo?.extra as Partial<McpAuthExtra> | undefined
-  return extra?.userId && extra.member ? (extra as McpAuthExtra) : null
+  return extra?.token?.userId && extra.member ? (extra as McpAuthExtra) : null
 }
 
 const READ_PERMISSIONS = ['read'] as const
@@ -108,6 +118,14 @@ export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?
       // Checked against the database again, not only the snapshot: membership can change mid-call.
       if (!channel || !(await canAccessChannel(channel, member.userId))) throw notFound(`Message "${messageId}"`)
       return channel
+    },
+    async revalidate() {
+      const grant = await checkGrant(extra.token)
+      if (!grant.ok) throw new ToolError('unauthorized', `${grant.reason} Nothing more is returned on this call.`)
+      if (options.write && !grant.scopes.includes(MCP_WRITE_SCOPE)) throw new ToolError('insufficient_scope', `The ${MCP_WRITE_SCOPE} scope was withdrawn.`)
+    },
+    canReadNow(channel) {
+      return canAccessChannel(channel, member.userId)
     },
   }
 }

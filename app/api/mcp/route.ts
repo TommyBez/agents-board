@@ -3,10 +3,9 @@ import { createResourceServerChallenge } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth/api'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import { auth } from '@/lib/auth'
-import { getOAuthClientInfo, hasConsent } from '@/lib/mcp/clients'
 import { MCP_READ_SCOPE, MCP_RESOURCE_METADATA_URL, MCP_RESOURCE_URL, MCP_SCOPES } from '@/lib/mcp/config'
 import type { McpAuthExtra } from '@/lib/mcp/context'
-import { loadMember } from '@/lib/mcp/member'
+import { checkGrant, type TokenFacts } from '@/lib/mcp/grant'
 import { mcpHandler } from '@/lib/mcp/server'
 
 export const runtime = 'nodejs'
@@ -41,8 +40,10 @@ function bearerOf(request: Request): string {
 }
 
 // Better Auth verifies the JWT (signature, issuer, audience = this resource, expiry, board:read) and
-// answers 401/403 challenges; then, because the server is stateless, every request re-checks that the
-// person may still act and the client is still authorized, before any tool runs.
+// answers 401/403 challenges; then, because the server is stateless, every request checks the token
+// against the grant as it is now (lib/mcp/grant.ts) before any tool runs: the person may still act,
+// the consent still exists and covers this resource, the token was issued under it, and only the
+// scopes the consent still grants are usable.
 const authorized = requireMcpAuth(
   auth,
   async (request, claims) => {
@@ -50,15 +51,21 @@ const authorized = requireMcpAuth(
     const clientId = typeof claims.azp === 'string' ? claims.azp : null
     if (!userId || !clientId) return invalidToken(request, 'The access token names no user or client.')
 
-    const [check, consent, client] = await Promise.all([loadMember(userId), hasConsent(userId, clientId), getOAuthClientInfo(clientId)])
-    if (!check.ok) return invalidToken(request, check.reason)
-    if (!consent || !client) return invalidToken(request, 'This client is no longer authorized: connect it again.')
+    const token: TokenFacts = {
+      userId,
+      clientId,
+      scopes: typeof claims.scope === 'string' ? claims.scope.split(' ').filter(Boolean) : [],
+      issuedAt: typeof claims.iat === 'number' ? claims.iat : Number.NaN,
+    }
+    const grant = await checkGrant(token)
+    if (!grant.ok) return invalidToken(request, grant.reason)
 
-    const extra: McpAuthExtra = { userId, member: check.member, clientName: client.name }
+    const extra: McpAuthExtra = { token, member: grant.member, clientName: grant.clientName }
     const authInfo: AuthInfo = {
       token: bearerOf(request),
       clientId,
-      scopes: typeof claims.scope === 'string' ? claims.scope.split(' ').filter(Boolean) : [],
+      // What the consent grants now, not what the token was signed with: a downgrade bites at once.
+      scopes: grant.scopes,
       ...(typeof claims.exp === 'number' ? { expiresAt: claims.exp } : {}),
       resource: new URL(MCP_RESOURCE_URL),
       resourceMetadataUrl: MCP_RESOURCE_METADATA_URL,

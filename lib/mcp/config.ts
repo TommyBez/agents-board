@@ -36,6 +36,15 @@ export const MCP_MAX_TEXT = 4_000
 export const MCP_MAX_TASK_TEXT = 1_000
 export const MCP_MAX_RESULT = 1_000
 
+/**
+ * Files an agent attaches, sent inline as base64 or text in the tool call. A function request on
+ * Vercel is at most 4.5 MB, and base64 grows bytes by a third: 3 MB of files per call fits.
+ */
+export const MCP_MAX_ATTACHMENTS = 3
+export const MCP_MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024
+/** Files read_attachment returns inline (as text, or base64 for binary). */
+export const MCP_MAX_DOWNLOAD_BYTES = 3 * 1024 * 1024
+
 /** Task leases an agent may ask for, in seconds (Vercel's board caps them at 300). */
 export const MCP_MIN_LEASE = 30
 export const MCP_MAX_LEASE = 300

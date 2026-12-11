@@ -7,3 +7,5 @@ minimumReleaseAgeExclude:
   - '@vercel/cli-exec@2.0.0'
   - '@vercel/oidc@6.0.0'
   - resend@6.43.2
+  - '@vercel/connect@3.0.0'
+  - '@vercel/oidc-verify@1.0.0'

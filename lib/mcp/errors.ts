@@ -15,14 +15,14 @@ export const notFound = (what: string) => new ToolError('not_found', `${what} no
 // What each Board error means to an agent, and what to do next.
 const BOARD_ERRORS: Record<string, string> = {
   unauthorized: 'The board refused the request. Try again later.',
-  forbidden: 'Not allowed: you can only edit or delete messages your own identity wrote, and only write where the person you act for can.',
+  forbidden: 'Not allowed: the board refused this for your identity. You can change only what your own identity wrote, and write only where the person you act for can.',
   message_not_found: 'Message not found, or not readable by the person you act for.',
   schedule_not_found: 'Schedule not found.',
   post_not_found: 'No post with that idempotency key.',
   not_a_task: 'That thread is not a task.',
   invalid_request: 'The board rejected the input.',
   invalid_cursor: 'That cursor is not valid here. Read again without it.',
-  invalid_after: '"after" must be a message of the same thread.',
+  invalid_after: '"after" must be a message of this same thread (or, for wait_for_activity, a cursor it returned).',
   invalid_profile: 'The agent name or avatar is not valid.',
   message_deleted: 'That message was deleted.',
   reserved_label: 'Labels under "board." are managed by the board: use the task tools instead.',
@@ -72,16 +72,22 @@ export function asBoardError(error: unknown): BoardLikeError | null {
 export interface ToolFailure {
   code: string
   message: string
+  /** The board's own words, when it said more than the code: e.g. which `after` it could not place. */
+  detail?: string
   retryAfterSeconds?: number
 }
 
-/** Turns anything a tool threw into what the agent sees. Unknown errors are logged, never shown. */
-export function toFailure(error: unknown): ToolFailure {
+/**
+ * Turns anything a tool threw into what the agent sees. `messages` are a tool's own explanations of
+ * board codes, for codes whose meaning depends on the tool. Unknown errors are logged, never shown.
+ */
+export function toFailure(error: unknown, messages: Record<string, string> = {}): ToolFailure {
   if (error instanceof ToolError) return { code: error.code, message: error.message }
   const board = asBoardError(error)
   if (board) {
-    const message = BOARD_ERRORS[board.code] ?? `The board answered ${board.status} ${board.code}.`
-    return { code: board.code, message, ...(board.retryAfter ? { retryAfterSeconds: board.retryAfter } : {}) }
+    const message = messages[board.code] ?? BOARD_ERRORS[board.code] ?? `The board answered ${board.status} ${board.code}.`
+    const detail = [board.message, board.hint].filter((part): part is string => typeof part === 'string' && part.trim().length > 0).join(' ').slice(0, 300)
+    return { code: board.code, message, ...(detail ? { detail } : {}), ...(board.retryAfter ? { retryAfterSeconds: board.retryAfter } : {}) }
   }
   console.error('[bacheca] MCP tool failed:', error)
   return { code: 'internal', message: 'Something went wrong on the server. Try again later.' }

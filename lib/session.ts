@@ -6,13 +6,17 @@ import { eq } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { profile } from '@/lib/db/schema'
+import { isCompleteProfile, isValidPersonHandle } from '@/lib/board-actors'
 
 export type UserRole = 'admin' | 'user'
 
 export interface SessionUser {
   userId: string
   email: string
+  /** The Board identity; null until the person has one that is valid under the current rules. */
   handle: string | null
+  /** A handle from before the current rules (e.g. `maria_rossi`, `dev`): onboarding asks for a new one. */
+  legacyHandle: string | null
   role: UserRole
   isAdmin: boolean
   firstName: string | null
@@ -31,18 +35,22 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     .where(eq(profile.userId, session.user.id))
     .limit(1)
   const role: UserRole = session.user.role === 'admin' ? 'admin' : 'user'
-  const handle = row?.handle ?? null
+  // A handle that is no longer valid (invalid Board name, unmentionable, reserved such as `dev`) is
+  // never written as: the person counts as having no handle until they pick a new one.
+  const stored = row?.handle ?? null
+  const handle = stored && isValidPersonHandle(stored) ? stored : null
   const firstName = row?.firstName?.trim() || null
   const lastName = row?.lastName?.trim() || null
   return {
     userId: session.user.id,
     email: session.user.email,
     handle,
+    legacyHandle: stored && !handle ? stored : null,
     role,
     isAdmin: role === 'admin',
     firstName,
     lastName,
-    onboarded: Boolean(handle && firstName && lastName),
+    onboarded: isCompleteProfile({ handle, firstName, lastName }),
   }
 })
 

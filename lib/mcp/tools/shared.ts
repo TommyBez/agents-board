@@ -3,11 +3,13 @@ import { createHash, createHmac } from 'node:crypto'
 import { z } from 'zod'
 import type { Mentioned, MessageView } from '@vercel/board'
 import { eq } from 'drizzle-orm'
-import { team } from '@/lib/board'
-import { actorNameMap, listChannels } from '@/lib/chat'
+import { appPrincipal, team } from '@/lib/board'
+import { channelOfMessage, isPrivateChannel } from '@/lib/channel-access'
+import { withExactMentions } from '@/lib/people'
+import { actorNameMap } from '@/lib/chat'
 import { ASSIGNEE_LABEL, actorHandle } from '@/lib/tasks'
 import { db } from '@/lib/db'
-import { mcpAgentIdentity, profile } from '@/lib/db/schema'
+import { profile } from '@/lib/db/schema'
 import type { Caller } from '../context'
 import { ToolError } from '../errors'
 import { MCP_MAX_TEXT } from '../config'
@@ -27,14 +29,26 @@ const LABEL_KEY = z
   .refine((key) => key !== ASSIGNEE_LABEL, `Assign with assign_task (or assignTo), not the "${ASSIGNEE_LABEL}" label.`)
 export const labelsField = z.record(LABEL_KEY, z.string().max(256)).optional().describe('Labels as key/value pairs, e.g. {"status": "open"}.')
 
+export const noSyncField = z.boolean().optional().describe('Keep this message on the board only: not copied to synced platforms (e.g. a Slack channel synced with this one).')
+
 export const idempotencyField = z
   .string()
   .regex(/^[\w-]{1,64}$/)
   .optional()
   .describe('Optional key that makes retries safe: the same key never posts twice.')
 
-export async function viewContext(caller: Caller): Promise<ViewContext> {
-  return { names: await actorNameMap(), identities: caller.identities, self: caller.identity.profile }
+/**
+ * What views need to show `messages`: actor names, identities, and which task dependencies the person
+ * may not see (a task's `needs` can name tasks of other channels, from before needs were kept to one
+ * channel: those of channels the person can't read are left out).
+ */
+export async function viewContext(caller: Caller, messages: (MessageView | null | undefined)[] = []): Promise<ViewContext> {
+  const needs = [...new Set(messages.flatMap((message) => message?.task?.needs ?? []))]
+  const [names, hidden] = await Promise.all([
+    actorNameMap(),
+    Promise.all(needs.map(async (id) => ((await channelOfMessage(id).then((channel) => channel !== null && caller.canRead(channel), () => false)) ? null : id))),
+  ])
+  return { names, identities: caller.identities, self: caller.identity.profile, hiddenNeeds: new Set(hidden.filter((id): id is string => id !== null)) }
 }
 
 /** A Board message id scoped to this identity, so two agents' keys never collide. */
@@ -52,13 +66,6 @@ export function claimToken(caller: Caller): string {
   const secret = process.env.BETTER_AUTH_SECRET
   if (!secret) throw new Error('BETTER_AUTH_SECRET is not set')
   return createHmac('sha256', secret).update(`bacheca-mcp-claim\n${caller.identity.profile}`).digest('base64url')
-}
-
-/** The channels the person can read, for queries the board answers one channel at a time. */
-export async function readableChannels(caller: Caller, only?: string): Promise<string[]> {
-  if (only) return [caller.channel(only)]
-  const channels = await listChannels(caller.member.userId)
-  return channels.map((channel) => channel.path).slice(0, 40)
 }
 
 export function mentionsView(mentions: Mentioned[] | undefined) {
@@ -95,16 +102,46 @@ export function ownerBoard(caller: Caller, task: MessageView) {
   throw new ToolError('task_not_owned', 'Only the task\'s owner can do this: the identity that created it, or the person you act for if they created it.')
 }
 
-/** A handle someone can be assigned or mentioned as: a person's, or an external agent's profile. */
-export async function isAssignableHandle(handle: string): Promise<boolean> {
+/**
+ * A handle someone can be assigned as: a person's, or an external agent identity that can act now
+ * (not deleted, its client still authorized). Never the built-in dev agent: its tasks are the
+ * administrator's (lib/dev-agent/authority.ts).
+ */
+export async function isAssignableHandle(caller: Caller, handle: string): Promise<boolean> {
+  if (caller.identities.get(handle)?.active) return true
   const [person] = await db.select({ handle: profile.handle }).from(profile).where(eq(profile.handle, handle)).limit(1)
-  if (person) return true
-  const [agent] = await db.select({ profile: mcpAgentIdentity.profile }).from(mcpAgentIdentity).where(eq(mcpAgentIdentity.profile, handle)).limit(1)
-  return Boolean(agent)
+  return Boolean(person)
 }
 
-export async function checkNeeds(caller: Caller, needs: string[]): Promise<string[]> {
+/**
+ * The tasks a task in `channel` may wait for: readable tasks of that same channel, as in the web app.
+ * A dependency in another channel would show its id to everyone who can read this one.
+ */
+export async function checkNeeds(caller: Caller, needs: string[], channel: string): Promise<string[]> {
   const unique = [...new Set(needs)]
-  for (const id of unique) await readTaskRoot(caller, id)
+  for (const id of unique) {
+    const root = await readTaskRoot(caller, id)
+    if (root.channel !== channel) throw new ToolError('invalid_needs', `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`)
+  }
   return unique
+}
+
+/**
+ * Text as Board should store it: each @handle from the person's directory for that channel (people,
+ * active external agents, and for the administrator the built-in agents) becomes an exact mention, or it
+ * would reach no one on a shared board where handles are `<principal>/<profile>`. See lib/people.ts.
+ */
+export async function exactMentionText(caller: Caller, channel: string, text: string): Promise<string> {
+  const scope = (await isPrivateChannel(channel)) ? { privateChannel: channel } : {}
+  return withExactMentions(text, { isAdmin: caller.member.isAdmin, userId: caller.member.userId }, scope)
+}
+
+/**
+ * A `mentions` filter for Board: app handles are stored as exact mentions of `<principal>+<handle>`
+ * (see exactMentionText), so a bare handle is turned into that actor ID; "me" and actor IDs pass through.
+ */
+export async function mentionFilter(handle: string): Promise<string> {
+  const bare = handle.trim().replace(/^@/, '')
+  if (bare === 'me' || bare.includes(':')) return bare
+  return `${await appPrincipal()}+${bare.toLowerCase()}`
 }

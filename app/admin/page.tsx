@@ -65,6 +65,7 @@ export default async function AdminPage() {
               createdAt: i.createdAt.toISOString(),
               expiresAt: i.expiresAt.toISOString(),
               usedAt: i.usedAt?.toISOString() ?? null,
+              sent: i.sentAt !== null,
             }))}
           />
         </section>

@@ -1,11 +1,11 @@
 // Pure checks behind the developer agent's "administrator only" rule. No I/O here, so the
 // node:test suite next to this file can exercise every branch.
+// No imports, so node:test runs it as is: DEV_PROFILE is lib/dev-agent/authority.ts's (the test checks).
 
-/** The Board profile the agent writes as, and the handle people mention. */
+/** The Board profile the agent writes and claims as. */
 export const DEV_PROFILE = 'dev'
-/** The label the app stores a task's assignee in. */
-export const ASSIGNEE_LABEL = 'assegnato'
-/** The authenticator of sessions handed off by agent/channels/bacheca.ts after it verified the author. */
+
+/** The authenticator of sessions handed off by agent/lib/handoff.ts after it consumed a dispatch record. */
 export const HANDOFF_AUTHENTICATOR = 'bacheca'
 
 /** Who wrote a Board message, as the board verified it. */
@@ -23,20 +23,20 @@ export interface CallerLike {
 
 /** Who may make the agent act right now, read fresh from the database and the board. */
 export interface AdminFacts {
-  /** The administrator's handle, or null when there is no onboarded, verified, unbanned admin. */
+  /** The administrator's user ID, or null when there is no onboarded, verified, unbanned admin. */
+  readonly adminUserId: string | null
+  /** Their handle (their Board profile). */
   readonly adminHandle: string | null
   /** The principal the app writes to the board with: the deployment, or the local board's user. */
   readonly appPrincipal: string | null
-  /** True only on a local development server, where eve's localDev() caller is the developer. */
-  readonly localDevelopment: boolean
 }
 
 function same(a: string | null | undefined, b: string | null | undefined): boolean {
   return typeof a === 'string' && typeof b === 'string' && a.length > 0 && a.toLowerCase() === b.toLowerCase()
 }
 
-function attribute(caller: CallerLike, key: string): string | undefined {
-  const value = caller.attributes[key]
+export function attribute(caller: CallerLike | null | undefined, key: string): string | undefined {
+  const value = caller?.attributes[key]
   return typeof value === 'string' ? value : undefined
 }
 
@@ -56,7 +56,7 @@ export function isAdminAuthor(author: BoardAuthor, facts: AdminFacts): boolean {
 }
 
 /** True when the actor ID (`principal+profile`) is the administrator's. */
-export function isAdminActor(actor: string, facts: AdminFacts): boolean {
+export function isAdminActor(actor: string | null | undefined, facts: AdminFacts): boolean {
   return same(actor, adminActorId(facts))
 }
 
@@ -66,36 +66,24 @@ export function isDevAuthor(author: BoardAuthor, facts: AdminFacts): boolean {
 }
 
 /**
- * True when the text mentions the agent: `@dev` as people type it, or a mention the board settled to the
- * agent's actor (`@[<principal>+dev]`). `@developer`, `@dev-ops`, `foo@dev` and `@x/dev` don't count.
- */
-export function mentionsDev(text: string): boolean {
-  const withoutCode = text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' ')
-  return /(^|[^\w@/.-])@dev(?![\w/-])/i.test(withoutCode) || /@\[[^\]]*\+dev\]/i.test(withoutCode)
-}
-
-/**
  * Whether the caller of a turn or tool call may make the agent act. This is the code-enforced gate:
  * the turn.started hook cancels every other turn, and the agent-wide approval policy denies every
- * other tool call, whatever the model was told.
+ * other tool call, whatever the model was told. The only caller is the one agent/lib/handoff.ts
+ * builds after it consumed a dispatch record the web app wrote for the administrator: no board
+ * watch, no local developer, no other authenticator.
  */
 export function isAdminCaller(caller: CallerLike | null | undefined, facts: AdminFacts): boolean {
-  if (!caller || !facts.adminHandle) return false
-  switch (caller.authenticator) {
-    // Handed off by our own route after it read the message from the board and checked its author.
-    case HANDOFF_AUTHENTICATOR:
-      return attribute(caller, 'role') === 'admin' && same(attribute(caller, 'handle'), facts.adminHandle) && isAdminActor(caller.principalId, facts)
-    // A board watch woke the agent (only the administrator can create one): the post must be theirs,
-    // or a check-in the agent scheduled for itself.
-    case 'board-watcher': {
-      const author = { principal: attribute(caller, 'principal') ?? '', profile: attribute(caller, 'profile') ?? null }
-      if (isAdminAuthor(author, facts)) return true
-      return isDevAuthor(author, facts) && attribute(caller, 'self_schedule') === 'true'
-    }
-    // eve's localDev(): only a development server on the developer's own machine authenticates it.
-    case 'local-dev':
-      return facts.localDevelopment
-    default:
-      return false
-  }
+  if (!caller || !facts.adminHandle || !facts.adminUserId) return false
+  if (caller.authenticator !== HANDOFF_AUTHENTICATOR) return false
+  return (
+    attribute(caller, 'role') === 'admin' &&
+    same(attribute(caller, 'handle'), facts.adminHandle) &&
+    same(attribute(caller, 'userId'), facts.adminUserId) &&
+    isAdminActor(caller.principalId, facts)
+  )
+}
+
+/** The thread a handed-off caller was authorized for: tools and hooks act only there. */
+export function authorizedThread(caller: CallerLike | null | undefined): string | null {
+  return attribute(caller, 'thread') ?? null
 }

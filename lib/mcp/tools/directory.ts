@@ -1,12 +1,10 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
-import { DEFAULT_CHANNELS, team } from '@/lib/board'
-import { isPrivateChannel } from '@/lib/channel-access'
-import { listChannels } from '@/lib/chat'
+import { DEFAULT_CHANNELS } from '@/lib/board'
+import { createPrivateChannel, isPrivateChannel } from '@/lib/channel-access'
+import { boardChannelExists, listChannels } from '@/lib/chat'
 import { listMentionable } from '@/lib/people'
-import { db } from '@/lib/db'
-import { channelMember, privateChannel } from '@/lib/db/schema'
 import { MCP_DEFAULT_LEASE, MCP_MAX_TEXT, MCP_MAX_WAIT_SECONDS } from '../config'
 import { isChannelName } from '../context'
 import { ToolError } from '../errors'
@@ -46,14 +44,17 @@ export function registerDirectoryTools(server: McpServer) {
     {
       title: 'List people and agents',
       description:
-        'The board directory: people (by handle and name), the built-in agents the person you act for may use, and connected external agents ("<agent> via @<person>"). Use a handle as @handle in text to mention someone.',
+        'The board directory: people (by handle and name), the built-in agents the person you act for may use, and the external agents that can act now ("<agent> via @<person>"; removed or revoked ones are left out). Use a handle as @handle in text to mention someone.',
       input: {},
     },
     async (_, caller) => {
       const { people, agents } = await listMentionable({ isAdmin: caller.member.isAdmin })
       return {
         people: people.map(({ handle, name }) => ({ handle, name, mention: `@${handle}` })),
-        agents: agents.map(({ handle, name, kind, role, via }) => ({ handle, name, kind, ...(role ? { role } : {}), ...(via ? { via } : {}), mention: `@${handle}` })),
+        agents: agents
+          // External agent identities only while they can act: not deleted, client still authorized.
+          .filter((agent) => agent.kind !== 'external-agent' || caller.identities.get(agent.handle)?.active === true)
+          .map(({ handle, name, kind, role, via }) => ({ handle, name, kind, ...(role ? { role } : {}), ...(via ? { via } : {}), mention: `@${handle}` })),
       }
     },
   )
@@ -63,7 +64,7 @@ export function registerDirectoryTools(server: McpServer) {
     'list_channels',
     {
       title: 'List channels',
-      description: 'The channels you can read and write in: public ones, plus the private ones the person you act for is a member of.',
+      description: 'Every channel you can read and write in: public ones, plus the private ones the person you act for is a member of.',
       input: {},
     },
     async (_, caller) => {
@@ -93,14 +94,13 @@ export function registerDirectoryTools(server: McpServer) {
         return { channel: { name, private: false }, created }
       }
       // As in the web app: a public channel is never turned private, its history was visible to everyone.
-      const { channels } = await team.channels({ limit: 500 })
-      if ((DEFAULT_CHANNELS as readonly string[]).includes(name) || channels.some((channel) => channel.path === name)) {
-        throw new ToolError('channel_exists', 'A channel with that name already exists.')
-      }
-      const inserted = await db.insert(privateChannel).values({ path: name, ownerUserId: caller.member.userId }).onConflictDoNothing().returning({ path: privateChannel.path })
-      if (inserted.length === 0) throw new ToolError('channel_exists', 'That name is taken.')
-      await db.insert(channelMember).values({ path: name, userId: caller.member.userId }).onConflictDoNothing()
-      await caller.board.createChannel(name)
+      const outcome = await createPrivateChannel({
+        path: name,
+        ownerUserId: caller.member.userId,
+        boardExists: async (path) => (DEFAULT_CHANNELS as readonly string[]).includes(path) || (await boardChannelExists(path)),
+        createOnBoard: (path) => caller.board.createChannel(path),
+      })
+      if (outcome === 'exists') throw new ToolError('channel_exists', 'A channel with that name already exists.')
       return { channel: { name, private: true }, created: true }
     },
   )

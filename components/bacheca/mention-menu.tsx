@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import useSWR, { useSWRConfig } from 'swr'
+import { useMemo, type ReactNode, type RefObject } from 'react'
+import useSWR from 'swr'
 import { AtSign } from 'lucide-react'
 import {
   TriggerMenu,
@@ -11,10 +11,8 @@ import {
   TriggerMenuStatus,
   type TriggerDefinition,
   type TriggerMenuController,
-  type TriggerMenuDataItem,
 } from '@ui-sdk/react/trigger-menu'
-import { fetchJson } from '@/lib/fetcher'
-import { mentionCandidates, rankMentions, type MentionCandidate, type PeopleResponse } from '@/lib/mentions'
+import { mentionCandidates, mentionItemScore, rankMentions, type MentionCandidate, type PeopleResponse } from '@/lib/mentions'
 import { cn } from '@/lib/utils'
 import { AuthorAvatar } from './author-avatar'
 
@@ -30,64 +28,55 @@ export function peopleKey(channel: string): string {
   return `/api/people?channel=${encodeURIComponent(channel)}`
 }
 
+class PeopleRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Richiesta fallita (${status})`)
+  }
+}
+
+// Like lib/fetcher, but keeps the status: a 401/403/404 means the cached directory must not be offered.
+async function fetchPeople(url: string): Promise<PeopleResponse> {
+  const response = await fetch(url, { cache: 'no-store' })
+  if (!response.ok) throw new PeopleRequestError(response.status)
+  return response.json() as Promise<PeopleResponse>
+}
+
+const TRIGGERS: TriggerDefinition[] = [
+  {
+    char: '@',
+    boundary: 'word',
+    pattern: /[\p{L}\p{N}\p{M}_.-]/u,
+    maxLength: 40,
+    // No `items`: the list below composes the items, and the menu filters them with this, synchronously,
+    // on every keystroke. A loader would be debounced, and Enter during the pause would pick a stale match.
+    filter: (item, query) => mentionItemScore(item, query),
+    insert: (item) => `@${item.value} `,
+  },
+]
+
 /**
  * @mention suggestions for a composer field, built on ui-sdk's TriggerMenu: it anchors at the caret, owns the
  * keyboard (arrows, Enter/Tab to choose, Escape) and the ARIA, and inserts "@handle " in place of the query.
- * People load on the first "@" and then stay fresh through SWR.
+ * The channel's directory loads with the composer and stays fresh through SWR; the items are rebuilt from it on
+ * every render, so a refresh shows up in an open menu too. Nothing matching closes the menu, so Enter sends.
  */
 export function MentionMenu({ channel, viewer, controller, children }: MentionMenuProps) {
   const key = peopleKey(channel)
-  const { mutate } = useSWRConfig()
-  const [enabled, setEnabled] = useState(false)
-  const { data } = useSWR<PeopleResponse>(enabled ? key : null, { refreshInterval: 60_000, revalidateOnFocus: true })
-  const candidates = useMemo(() => mentionCandidates(data, viewer), [data, viewer])
-
-  // The loader reads these refs, so its identity (and the menu's triggers) stay stable across renders.
-  const candidatesRef = useRef(candidates)
-  candidatesRef.current = candidates
-  const byHandle = useRef(new Map<string, MentionCandidate>())
-  const pending = useRef<Promise<PeopleResponse | undefined> | null>(null)
-
-  const load = useCallback(
-    async (query: string): Promise<TriggerMenuDataItem[]> => {
-      let list = candidatesRef.current
-      if (!list.length) {
-        pending.current ??= mutate<PeopleResponse>(key, fetchJson<PeopleResponse>(key), { revalidate: false }).finally(() => {
-          pending.current = null
-          // From now on SWR keeps the list fresh.
-          setEnabled(true)
-        })
-        list = mentionCandidates(await pending.current.catch(() => undefined), viewer)
-      }
-      const ranked = rankMentions(list, query)
-      for (const candidate of ranked) byHandle.current.set(candidate.handle, candidate)
-      return ranked.map((candidate) => ({ value: candidate.handle, label: candidate.handle }))
-    },
-    [key, mutate, viewer],
-  )
-
-  const triggers = useMemo<TriggerDefinition[]>(
-    () => [
-      {
-        char: '@',
-        boundary: 'word',
-        pattern: /[\p{L}\p{N}\p{M}_.-]/u,
-        maxLength: 40,
-        items: load,
-        insert: (item) => `@${item.value} `,
-      },
-    ],
-    [load],
-  )
+  const { data, error, isLoading } = useSWR<PeopleResponse, PeopleRequestError>(key, fetchPeople, {
+    refreshInterval: 60_000,
+    revalidateOnFocus: true,
+  })
+  const errorStatus = error instanceof PeopleRequestError ? error.status : undefined
+  const candidates = useMemo(() => mentionCandidates(data, viewer, errorStatus), [data, viewer, errorStatus])
+  const loading = isLoading && !candidates.length
 
   return (
-    <TriggerMenu triggers={triggers} controller={controller}>
+    <TriggerMenu triggers={TRIGGERS} controller={controller} status={loading ? 'loading' : 'idle'}>
       {children}
       <TriggerMenuStatus className="sr-only">
         {(state) => {
           if (state.loading) return 'Carico persone e agenti…'
-          if (!state.open) return ''
-          if (!state.count) return 'Nessuna corrispondenza'
+          if (!state.open || !state.count) return ''
           return `${state.count} ${state.count === 1 ? 'suggerimento' : 'suggerimenti'}. Frecce su e giù per scegliere, Invio per inserire`
         }}
       </TriggerMenuStatus>
@@ -103,14 +92,8 @@ export function MentionMenu({ channel, viewer, controller, children }: MentionMe
           className="max-h-80 overflow-y-auto p-1 transition-opacity aria-busy:opacity-60"
         >
           {(state) => {
-            const items = state.items as TriggerMenuDataItem[]
-            if (!items.length && state.status === 'loading') {
-              return <p className="px-2 py-1.5 text-xs text-muted-foreground">Carico…</p>
-            }
-            return items.map((item) => {
-              const candidate = byHandle.current.get(item.value)
-              return candidate ? <MentionOption key={item.value} candidate={candidate} /> : null
-            })
+            if (loading) return <p className="px-2 py-1.5 text-xs text-muted-foreground">Carico…</p>
+            return rankMentions(candidates, state.query).map((candidate) => <MentionOption key={candidate.handle} candidate={candidate} />)
           }}
         </TriggerMenuList>
       </TriggerMenuContent>
@@ -124,6 +107,7 @@ function MentionOption({ candidate }: { candidate: MentionCandidate }) {
     <TriggerMenuItem
       value={candidate.handle}
       label={candidate.handle}
+      keywords={[candidate.name]}
       className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm data-highlighted:bg-muted"
     >
       <AuthorAvatar handle={candidate.handle} kind={candidate.kind === 'person' ? 'human' : candidate.kind} size="sm" />

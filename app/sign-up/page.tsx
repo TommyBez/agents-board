@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getSessionUser } from '@/lib/session'
-import { findUsableInvite } from '@/lib/invites'
-import { SignUpForm } from '@/components/auth-form'
+import { findUsableInvite, inviteReclaimsAdminAccount } from '@/lib/invites'
+import { AdminReclaimForm, SignUpForm } from '@/components/auth-form'
 import { AuthCard, LINK_CLASS } from '@/components/onboarding/form-ui'
 
 export const metadata: Metadata = { title: 'Registrati — Bacheca' }
@@ -35,6 +35,8 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps) {
         </AuthCard>
       )
     }
+    // The administrator's access link, when an unverified account already holds the address.
+    if (await inviteReclaimsAdminAccount(invite.email)) return <AdminReclaimForm token={token} email={invite.email} />
     return (
       <SignUpForm
         invite={{ token, email: invite.email }}
@@ -54,8 +56,7 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps) {
     )
   }
 
-  // No invite: explain how access works. The form stays available behind a disclosure for accounts
-  // that need no invite; the server hook decides, so nothing here reveals which address that is.
+  // No invite: every account, the administrator's included, starts from a link mailed to its address.
   return (
     <AuthCard title="Bacheca è solo su invito" subtitle="Per entrare ti serve il link di invito che ricevi via email.">
       <div className="flex flex-col gap-2 text-sm leading-relaxed">
@@ -72,12 +73,13 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps) {
             Accedi
           </Link>
         </p>
+        <p className="text-muted-foreground">
+          Sei l’amministratore?{' '}
+          <Link href="/sign-up/admin" className={LINK_CLASS}>
+            Ricevi il link di accesso
+          </Link>
+        </p>
       </div>
-      <details className="group rounded-md border border-border p-3">
-        <summary className="cursor-pointer text-sm font-medium">Registrazione senza invito</summary>
-        <p className="mt-2 mb-4 text-xs text-muted-foreground">Riservata agli indirizzi già abilitati.</p>
-        <SignUpForm />
-      </details>
     </AuthCard>
   )
 }

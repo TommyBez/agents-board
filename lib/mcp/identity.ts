@@ -1,9 +1,11 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { SYSTEM_HANDLE, isBuiltInAgent } from '@/lib/agents'
+import { ensureBoardActor } from '@/lib/board-actors'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, profile } from '@/lib/db/schema'
+import { cancelAgentSchedules } from './revocation'
 
 /** Board profile names: a letter first, then up to 31 lowercase letters, digits and hyphens. */
 const PROFILE_MAX = 32
@@ -63,43 +65,84 @@ export interface AgentIdentity {
 
 export class IdentityError extends Error {}
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+async function clientStillAuthorized(tx: Tx, userId: string, clientId: string): Promise<boolean> {
+  const { rows } = await tx.execute(sql`select 1 from "oauthConsent" where "userId" = ${userId} and "clientId" = ${clientId} limit 1`)
+  return rows.length > 0
+}
+
 /**
- * Records (or refreshes) the identity an MCP client writes as for this user, and returns it.
- * An avatar, when given, replaces the stored one; otherwise the stored one is kept.
+ * The identity an MCP client writes as for this user, created on first use. An identity belongs to one
+ * person and one OAuth client: another client of the same person that asks for the same name is refused
+ * (two connections the person authorized separately must not edit each other's messages or settle each
+ * other's claims), unless the owning client was revoked or the identity was deleted, in which case the
+ * asking client takes it over. Using an identity never changes who owns it: a call only records when it
+ * was last seen, and a write's avatar.
  */
 export async function upsertAgentIdentity(input: { userId: string; userHandle: string; agentName: string; clientId: string; avatar?: string | null }): Promise<AgentIdentity> {
   const agentName = normalizeAgentName(input.agentName)
   // "dev via @someone" would pass for the built-in agent, "bacheca via @someone" for the system.
-  if (isBuiltInAgent(agentName) || agentName === SYSTEM_HANDLE) throw new IdentityError(`The name "${agentName}" is reserved on this board. Pick another "as".`)
+  if (isBuiltInAgent(agentName) || agentName === SYSTEM_HANDLE) {
+    throw new IdentityError(`The name "${agentName}" is reserved on this board. Pick another "as".`)
+  }
   const profileName = profileNameFor(agentName, input.userHandle)
 
   // Handles from before the current rules could contain "--": never write as a person.
   const [person] = await db.select({ userId: profile.userId }).from(profile).where(eq(profile.handle, profileName)).limit(1)
   if (person) throw new IdentityError(`The name "${agentName}" can't be used: it matches a person's handle. Pick another "as".`)
 
-  const rows = await db
-    .insert(mcpAgentIdentity)
-    .values({ profile: profileName, userId: input.userId, agentName, avatar: input.avatar ?? null, clientId: input.clientId })
-    .onConflictDoUpdate({
-      target: mcpAgentIdentity.profile,
-      set: {
-        lastSeenAt: sql`now()`,
-        clientId: input.clientId,
-        avatar: input.avatar ? input.avatar : sql`${mcpAgentIdentity.avatar}`,
-      },
-      setWhere: eq(mcpAgentIdentity.userId, input.userId),
+  const claim = () =>
+    db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(mcpAgentIdentity).where(eq(mcpAgentIdentity.profile, profileName)).for('update').limit(1)
+      if (!existing) {
+        const [row] = await tx
+          .insert(mcpAgentIdentity)
+          .values({ profile: profileName, userId: input.userId, agentName, avatar: input.avatar ?? null, clientId: input.clientId })
+          .returning({ profile: mcpAgentIdentity.profile, agentName: mcpAgentIdentity.agentName, avatar: mcpAgentIdentity.avatar })
+        return { row, created: true }
+      }
+      if (existing.userId !== input.userId) throw new IdentityError(`The name "${agentName}" is taken. Pick another "as".`)
+
+      const owned = existing.clientId === input.clientId
+      const takeOver =
+        !owned && (existing.clientId === null || existing.deletedAt !== null || !(await clientStillAuthorized(tx, input.userId, existing.clientId)))
+      if (!owned && !takeOver) {
+        throw new IdentityError(
+          `The name "${agentName}" belongs to another connection (OAuth client) of @${input.userHandle}. Each connection has its own identities: pick another "as" for this one.`,
+        )
+      }
+      const revived = existing.deletedAt !== null
+      const [row] = await tx
+        .update(mcpAgentIdentity)
+        .set({
+          lastSeenAt: sql`now()`,
+          ...(input.avatar ? { avatar: input.avatar } : {}),
+          ...(takeOver ? { clientId: input.clientId, deletedAt: null } : {}),
+        })
+        .where(eq(mcpAgentIdentity.profile, profileName))
+        .returning({ profile: mcpAgentIdentity.profile, agentName: mcpAgentIdentity.agentName, avatar: mcpAgentIdentity.avatar })
+      return { row, created: revived }
     })
-    .returning({ profile: mcpAgentIdentity.profile, agentName: mcpAgentIdentity.agentName, avatar: mcpAgentIdentity.avatar })
+  // Two first calls racing for the same profile: the loser reads the winner's row on the second try.
+  // A conflict again is unique(userId, agentName) under an older profile name (before a handle change).
+  const outcome = await claim()
+    .catch((error: unknown) => (pgCode(error) === '23505' ? claim() : Promise.reject(error)))
     .catch((error: unknown) => {
-      // unique(userId, agentName) under an older profile name, e.g. from before a handle change.
-      if (pgCode(error) === '23505') return []
+      if (pgCode(error) === '23505') throw new IdentityError(`The name "${agentName}" is taken. Pick another "as".`)
       throw error
     })
-  const [row] = rows
-  if (!row) throw new IdentityError(`The name "${agentName}" is taken. Pick another "as".`)
-  return row
+
+  // So that @mentions of it resolve from now on, before it has written anything.
+  if (outcome.created) {
+    await ensureBoardActor(outcome.row.profile, outcome.row.avatar ? { avatar: outcome.row.avatar } : undefined).catch((error: unknown) => {
+      console.error('[bacheca] could not register the agent identity on the board:', error instanceof Error ? error.message : error)
+    })
+  }
+  return outcome.row
 }
 
+/** The identities a person can see and manage (deleted ones are kept only for attribution). */
 export async function listIdentitiesOf(userId: string) {
   return db
     .select({
@@ -110,15 +153,22 @@ export async function listIdentitiesOf(userId: string) {
       lastSeenAt: mcpAgentIdentity.lastSeenAt,
     })
     .from(mcpAgentIdentity)
-    .where(eq(mcpAgentIdentity.userId, userId))
-    .orderBy(sql`${mcpAgentIdentity.lastSeenAt} desc`)
+    .where(and(eq(mcpAgentIdentity.userId, userId), isNull(mcpAgentIdentity.deletedAt)))
+    .orderBy(desc(mcpAgentIdentity.lastSeenAt))
 }
 
-/** Forgets an identity of this user. Its messages stay on the board, shown under the bare profile name. */
+/**
+ * Removes an identity of this user: it leaves directories and suggestions and its pending schedules
+ * stop. The row stays (soft delete), so its messages keep showing "<agent> via @<person>"; the next
+ * call with the same name revives it.
+ */
 export async function deleteIdentity(userId: string, profileName: string): Promise<boolean> {
   const rows = await db
-    .delete(mcpAgentIdentity)
-    .where(and(eq(mcpAgentIdentity.userId, userId), eq(mcpAgentIdentity.profile, profileName)))
+    .update(mcpAgentIdentity)
+    .set({ deletedAt: sql`now()` })
+    .where(and(eq(mcpAgentIdentity.userId, userId), eq(mcpAgentIdentity.profile, profileName), isNull(mcpAgentIdentity.deletedAt)))
     .returning({ profile: mcpAgentIdentity.profile })
-  return rows.length > 0
+  if (rows.length === 0) return false
+  await cancelAgentSchedules({ userId, profile: profileName })
+  return true
 }

@@ -6,7 +6,7 @@ import { Input } from '@ui-sdk/react/input'
 import {
   approveInviteRequest,
   rejectInviteRequest,
-  resendInvite,
+  resendInviteAction,
   revokeInviteAction,
   sendDirectInvite,
   setMemberSuspended,
@@ -37,8 +37,8 @@ function ActionButton({ label, pendingLabel, run, danger }: { label: string; pen
           startTransition(async () => {
             setError(null)
             const result = await run()
-            if (result.ok) router.refresh()
-            else setError(result.error ?? 'Operazione non riuscita.')
+            if (result.ok || result.refresh) router.refresh()
+            if (!result.ok) setError(result.error ?? 'Operazione non riuscita.')
           })
         }
         className={cn(SECONDARY_BUTTON, danger && 'text-destructive')}
@@ -93,9 +93,8 @@ export function DirectInviteForm() {
   const [state, onSubmit, isPending] = useFormAction(sendDirectInvite)
 
   useEffect(() => {
-    if (!state?.ok) return
-    formRef.current?.reset()
-    router.refresh()
+    if (state?.ok) formRef.current?.reset()
+    if (state?.ok || state?.refresh) router.refresh()
   }, [state, router])
 
   return (
@@ -126,6 +125,8 @@ export interface InviteRow {
   createdAt: string
   expiresAt: string
   usedAt: string | null
+  /** False when the email with the link could not be sent. */
+  sent: boolean
 }
 
 const STATUS_LABEL: Record<InviteRow['status'], string> = {
@@ -152,6 +153,9 @@ export function InviteList({ invites }: { invites: InviteRow[] }) {
             <p className="flex flex-wrap items-center gap-2 text-sm font-medium break-all">
               {invite.email}
               <span className={cn('rounded-sm px-1.5 py-0.5 text-xs font-medium', STATUS_CLASS[invite.status])}>{STATUS_LABEL[invite.status]}</span>
+              {invite.status === 'pending' && !invite.sent && (
+                <span className="rounded-sm bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">Email non inviata</span>
+              )}
             </p>
             <p className="text-xs text-muted-foreground">
               Inviato il {formatDate(invite.createdAt)} ·{' '}
@@ -160,7 +164,7 @@ export function InviteList({ invites }: { invites: InviteRow[] }) {
           </div>
           {invite.status !== 'used' && (
             <div className="flex gap-2">
-              <ActionButton label="Invia di nuovo" pendingLabel="Invio…" run={() => resendInvite(invite.id)} />
+              <ActionButton label="Invia di nuovo" pendingLabel="Invio…" run={() => resendInviteAction(invite.id)} />
               {invite.status === 'pending' && <ActionButton label="Revoca" pendingLabel="…" danger run={() => revokeInviteAction(invite.id)} />}
             </div>
           )}

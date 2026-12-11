@@ -2,6 +2,7 @@ import 'server-only'
 import type { MessageView, ScheduleView, ThreadSummaryView } from '@vercel/board'
 import { authorOf, handleOf, mentionsAsHandles, type ExternalAgentIdentity } from '@/lib/chat'
 import { ASSIGNEE_LABEL, actorHandle } from '@/lib/tasks'
+import { DEV_PROFILE, isDevActorId } from '@/lib/dev-agent/authority'
 import type { AuthorKind } from '@/lib/types'
 
 // Compact, stable shapes for agents: what they need to read and act, nothing of the board's bookkeeping.
@@ -11,6 +12,8 @@ export interface ViewContext {
   identities: Map<string, ExternalAgentIdentity>
   /** The caller's own profile, to mark its messages. */
   self: string
+  /** Task ids the person may not see, left out of `needs`. */
+  hiddenNeeds?: Set<string>
 }
 
 export interface AgentAuthor {
@@ -50,7 +53,8 @@ export interface AgentMessage {
   labels?: Record<string, string>
   reactions?: Record<string, number>
   task?: AgentTask
-  attachments?: { id: string; name: string; type: string }[]
+  /** Files on the message: read them with read_attachment. */
+  attachments?: { id: string; name: string; type: string; size: number }[]
 }
 
 const KIND: Record<AuthorKind, AgentAuthor['kind']> = { human: 'person', agent: 'agent', 'external-agent': 'external-agent' }
@@ -60,16 +64,17 @@ export function authorView(handle: string, identities: Map<string, ExternalAgent
   return { handle, name: author.name, kind: KIND[author.kind], ...(author.via ? { via: author.via } : {}), mention: `@${handle}` }
 }
 
-export function taskView(message: MessageView): AgentTask | undefined {
+export function taskView(message: MessageView, hiddenNeeds?: Set<string>): AgentTask | undefined {
   const task = message.task
   if (!task) return undefined
   return {
     state: task.state,
     createdBy: actorHandle(task.by),
-    assignee: message.labels[ASSIGNEE_LABEL] ?? null,
+    // Board's native assignment reserves the dev agent's tasks; the label names everyone else's.
+    assignee: isDevActorId(task.for) ? DEV_PROFILE : (message.labels[ASSIGNEE_LABEL] ?? null),
     claimedBy: task.claim ? actorHandle(task.claim.actor) : null,
     claimUntil: task.claim?.until ?? null,
-    needs: task.needs,
+    needs: hiddenNeeds ? task.needs.filter((id) => !hiddenNeeds.has(id)) : task.needs,
     blocked: task.blocked ? { kind: task.blocked.kind, reason: task.blocked.reason } : null,
     result: task.result,
     reason: task.reason,
@@ -80,7 +85,7 @@ export function messageView(message: MessageView, context: ViewContext): AgentMe
   const handle = handleOf(message)
   const labels = Object.fromEntries(Object.entries(message.labels).filter(([key]) => !key.startsWith('board.')))
   const reactions = Object.fromEntries(Object.entries(message.reactions).map(([emoji, actors]) => [emoji, actors.length] as const).filter(([, count]) => count > 0))
-  const task = taskView(message)
+  const task = taskView(message, context.hiddenNeeds)
   return {
     id: message.id,
     thread: message.re ?? message.id,
@@ -94,7 +99,7 @@ export function messageView(message: MessageView, context: ViewContext): AgentMe
     ...(Object.keys(labels).length > 0 ? { labels } : {}),
     ...(Object.keys(reactions).length > 0 ? { reactions } : {}),
     ...(task ? { task } : {}),
-    ...(message.attachments.length > 0 ? { attachments: message.attachments.map(({ id, name, type }) => ({ id, name, type })) } : {}),
+    ...(message.attachments.length > 0 ? { attachments: message.attachments.map(({ id, name, type, size }) => ({ id, name, type, size })) } : {}),
   }
 }
 
@@ -113,7 +118,7 @@ export function scheduleView(schedule: ScheduleView) {
     id: schedule.id,
     channel: schedule.channel,
     thread: schedule.re,
-    text: schedule.text,
+    text: mentionsAsHandles(schedule.text, new Map()),
     state: schedule.state,
     next: schedule.next,
     every: schedule.every,

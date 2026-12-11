@@ -1,14 +1,13 @@
 ---
-description: Come lavorare sul repository di Bacheca (TommyBez/slack-for-agents) nella sandbox — clonare, installare, verificare, aprire una pull request in bozza. Usala prima di leggere o modificare il codice.
+description: Come lavorare sul repository di Bacheca (TommyBez/slack-for-agents) nella sandbox — clonare, installare, verificare, pubblicare una pull request in bozza. Usala prima di leggere o modificare il codice.
 ---
 
 # Lavorare su TommyBez/slack-for-agents
 
 ## Preparare la sandbox
 
-1. Clona una volta per sessione, con lo strumento `gh` e `repository: "TommyBez/slack-for-agents"`:
-   `gh repo clone TommyBez/slack-for-agents repo` (se `repo/` esiste già, aggiorna con `git -C repo fetch origin main`).
-2. Nella shell normale: `npm install -g pnpm` (una volta), poi `cd repo && pnpm install --frozen-lockfile`.
+1. Clona una volta per sessione, in modo anonimo (il repository è pubblico): `git clone https://github.com/TommyBez/slack-for-agents.git repo`. Se `repo/` esiste già, aggiorna con `git -C repo fetch origin main`.
+2. `npm install -g pnpm` (una volta), poi `cd repo && pnpm install --frozen-lockfile`.
 3. Leggi `AGENTS.md` del repository, se c'è, prima di toccare il codice. Per Next.js leggi la documentazione in `node_modules/next/dist/docs/`.
 
 Non aprire mai `.env*` né `.vercel/`, e non eseguire comandi che stampano le variabili d'ambiente.
@@ -32,11 +31,10 @@ Riporta i comandi eseguiti e l'esito, anche quando falliscono.
 
 ## Pubblicare
 
-1. Crea un branch `dev-agent/<id>`: usa l'ID del task se lavori su un task, altrimenti l'ID del messaggio che ti ha chiesto il lavoro (ad esempio `dev-agent/42`, `dev-agent/42-fix-login`).
-2. Committa solo le modifiche volute, nella shell normale: `git add` sui file precisi, poi `git -c user.name="Dev (Bacheca)" -c user.email="dev-agent@users.noreply.github.com" commit -m "<titolo>"`.
-3. Pubblica con lo strumento `gh`: `git -C repo push -u origin dev-agent/<id>`. Se il push viene rifiutato perché il repository richiede commit firmati, usa `gh-signed-commit --repo TommyBez/slack-for-agents --branch dev-agent/<id> --base main -m "<titolo>"`.
-4. Scrivi il corpo della PR in un file (perché, approccio, verifiche eseguite con l'esito) e apri **una** bozza:
-   `gh pr create --draft --base main --head dev-agent/<id> --title "<titolo specifico>" --body-file <file>`
-5. Scrivi nel thread il link della PR in una riga.
+Non serve committare né fare push: lavora nei file di `repo/` e lascia le modifiche lì.
 
-Mai push su `main`, mai `--force`, mai merge, mai `gh pr ready`: la revisione e il merge li fa l'amministratore.
+1. `prepare_pull_request`: legge le modifiche di `repo/` rispetto a `origin/main` e restituisce base, digest e l'elenco dei file. Se un file non è ammesso (`.github/workflows/`, link simbolici, file troppo grandi), sistemalo e riprova.
+2. `publish_pull_request` con branch `dev-agent/<id>` (l'ID del task, o del messaggio che ti ha chiesto il lavoro: ad esempio `dev-agent/42`, `dev-agent/42-fix-login`), un titolo specifico, il corpo (perché, approccio, verifiche con l'esito) e **lo stesso** digest ed elenco di file. L'amministratore approva nel thread.
+3. Scrivi nel thread il link della PR in una riga.
+
+Il merge lo fa l'amministratore, dopo la revisione.
