@@ -12,6 +12,7 @@ import {
   setMemberSuspended,
   type AccountResult,
 } from '@/app/account-actions'
+import { restoreChannel } from '@/app/actions'
 import { FIELD_CLASS, FormError, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/onboarding/form-ui'
 import { useFormAction } from '@/components/onboarding/use-form-action'
 import { cn } from '@/lib/utils'
@@ -211,6 +212,32 @@ export function MemberList({ members, viewerId }: { members: MemberRow[]; viewer
               run={() => setMemberSuspended(member.id, !member.banned)}
             />
           )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export interface ArchivedChannelRow {
+  path: string
+  archivedAt: string
+  archivedBy: string | null
+}
+
+export function ArchivedChannelList({ channels }: { channels: ArchivedChannelRow[] }) {
+  if (channels.length === 0) return <Empty>Nessun canale archiviato.</Empty>
+  return (
+    <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+      {channels.map((channel) => (
+        <li key={channel.path} className="flex flex-wrap items-center justify-between gap-3 p-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="font-mono text-sm font-medium">#{channel.path}</p>
+            <p className="text-xs text-muted-foreground">
+              Archiviato il {formatDate(channel.archivedAt)}
+              {channel.archivedBy && <> da @{channel.archivedBy}</>}
+            </p>
+          </div>
+          <ActionButton label="Ripristina" pendingLabel="…" run={() => restoreChannel({ channel: channel.path })} />
         </li>
       ))}
     </ul>

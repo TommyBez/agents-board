@@ -9,3 +9,6 @@ minimumReleaseAgeExclude:
   - resend@6.43.2
   - '@vercel/connect@3.0.0'
   - '@vercel/oidc-verify@1.0.0'
+
+allowBuilds:
+  esbuild: false

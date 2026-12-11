@@ -8,14 +8,14 @@ import { DEV_AGENT, findAgent } from '@/lib/agents'
 import { canManageDevTask, isDevTask, mentionsDev } from '@/lib/dev-agent/authority'
 import { authorizeDevMessage, nudgeDevAgent, nudgeWaitingDevTasks, retryReadyDevTask, startDevTask, takeTaskFromDev, withdrawDevTask } from '@/lib/dev-agent/dispatch'
 import { ASSIGNEE_LABEL, FINISHED_STATES, toChatTask } from '@/lib/tasks'
-import { canAccessChannel, channelOfMessage, createPrivateChannel, isPrivateChannel } from '@/lib/channel-access'
+import { canAccessChannel, channelOfMessage, createPrivateChannel, isArchivedChannel, isPrivateChannel } from '@/lib/channel-access'
 import { onChannelAccessRemoved } from '@/lib/mcp/revocation'
 import { boardChannelExists } from '@/lib/chat'
 import { withExactMentions } from '@/lib/people'
 import { isValidPersonHandle } from '@/lib/board-actors'
 import { getSessionUser } from '@/lib/session'
 import { db } from '@/lib/db'
-import { channelMember, privateChannel, profile } from '@/lib/db/schema'
+import { archivedChannel, channelMember, privateChannel, profile } from '@/lib/db/schema'
 
 const MAX_TEXT = 4_000
 const ALLOWED_REACTIONS = new Set(['thumbs_up', 'eyes', 'white_check_mark', 'rocket', 'thinking_face', 'heart'])
@@ -268,6 +268,7 @@ export async function createChannel(_: ActionResult | null, formData: FormData):
   const path = String(formData.get('channel') ?? '').trim().toLowerCase().replace(/^#/, '')
   if (!validChannel(path)) return { ok: false, error: 'Usa lettere minuscole, numeri e trattini.' }
   const isPrivate = formData.get('visibility') === 'private'
+  if (await isArchivedChannel(path)) return { ok: false, error: 'Questo nome è di un canale archiviato.' }
 
   if (!isPrivate) {
     if (await isPrivateChannel(path)) return { ok: false, error: 'Questo nome è già in uso.' }
@@ -323,4 +324,26 @@ export async function removeChannelMember(input: { channel: string; handle: stri
   // Their agents' schedules in the channel stop with their access.
   await onChannelAccessRemoved(input.channel, target.userId)
   return { ok: true }
+}
+
+// The channel every visit opens on and the seed writes in: never archived.
+const HOME_CHANNEL = 'generale'
+
+/** Archives a channel (administrator only): Board can't delete one, so the app hides it and refuses reads and writes in it. */
+export async function archiveChannel(input: { channel: string }): Promise<ActionResult> {
+  const member = await getMember()
+  if (!member?.isAdmin) return { ok: false, error: "Solo l'amministratore può archiviare i canali." }
+  if (!validChannel(input.channel)) return { ok: false, error: 'Canale non trovato.' }
+  if (input.channel === HOME_CHANNEL) return { ok: false, error: `#${HOME_CHANNEL} non si può archiviare.` }
+  await db.insert(archivedChannel).values({ path: input.channel, archivedBy: member.userId }).onConflictDoNothing()
+  return { ok: true }
+}
+
+/** Makes an archived channel visible and usable again (administrator only). */
+export async function restoreChannel(input: { channel: string }): Promise<ActionResult> {
+  const member = await getMember()
+  if (!member?.isAdmin) return { ok: false, error: "Solo l'amministratore può ripristinare i canali." }
+  if (!validChannel(input.channel)) return { ok: false, error: 'Canale non trovato.' }
+  const restored = await db.delete(archivedChannel).where(eq(archivedChannel.path, input.channel)).returning({ path: archivedChannel.path })
+  return restored.length > 0 ? { ok: true } : { ok: false, error: 'Questo canale non è archiviato.' }
 }

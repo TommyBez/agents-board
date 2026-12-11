@@ -1,5 +1,5 @@
 import board from '@eve/board'
-import { BOARD_NAME } from '../../lib/dev-agent/authority'
+import { boardName } from '../../lib/dev-agent/authority'
 import { adminFacts } from '../lib/facts'
 import { DEV_PROFILE, isAdminCaller } from '../lib/identity'
 
@@ -10,7 +10,7 @@ import { DEV_PROFILE, isAdminCaller } from '../lib/identity'
 // (board__read and board__reply act only in the authorized thread), so there are no watches, no
 // schedules, no posts elsewhere and no claims the model makes.
 export default board({
-  ...(process.env.BOARD_URL ? { url: process.env.BOARD_URL } : { name: BOARD_NAME }),
+  ...(process.env.BOARD_URL ? { url: process.env.BOARD_URL } : { name: boardName() }),
   profile: DEV_PROFILE,
   can: ['read', 'post', 'react'],
   authorize: async ({ auth }) => isAdminCaller(auth, await adminFacts()),

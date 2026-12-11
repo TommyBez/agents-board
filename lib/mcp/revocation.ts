@@ -48,7 +48,7 @@ export async function cancelAgentSchedules(scope: ScheduleScope): Promise<number
 
 /**
  * Everything a person granted to external agents ends now: their OAuth consents (the database then
- * deletes the refresh tokens issued under them, see scripts/create-mcp-tables.cjs), their refresh and
+ * deletes the refresh tokens issued under them, see drizzle/0001_end_tokens_of_old_grant.sql), their refresh and
  * access tokens, and the messages their agents scheduled. For suspension: on reactivation the person
  * authorizes their agents again. Idempotent.
  */

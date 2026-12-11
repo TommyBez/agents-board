@@ -3,7 +3,7 @@
 // everything that acts (consuming a dispatch, claiming, publishing) reads them anew.
 import type { Board } from '@vercel/board'
 import { ADMIN_EMAIL } from '../../lib/admin'
-import { BOARD_NAME } from '../../lib/dev-agent/authority'
+import { boardName } from '../../lib/dev-agent/authority'
 import { database } from './db'
 import { DEV_PROFILE, type AdminFacts } from './identity'
 
@@ -22,7 +22,7 @@ export async function boardClient(): Promise<Board | null> {
   if (client !== undefined) return client
   if (!process.env.VERCEL && !process.env.BOARD_URL) return (client = null)
   const { board } = await import('@vercel/board')
-  return (client = board({ name: BOARD_NAME }))
+  return (client = board({ name: boardName() }))
 }
 
 /** The same board as the agent, writing as the `dev` profile. */

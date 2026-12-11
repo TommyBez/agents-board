@@ -2,12 +2,12 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { desc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { profile, user } from '@/lib/db/schema'
+import { archivedChannel, profile, user } from '@/lib/db/schema'
 import { isAdministrator } from '@/lib/admin'
 import { getSessionUser } from '@/lib/session'
 import { listInviteRequests, listInvites } from '@/lib/invites'
 import { AccountMenu } from '@/components/onboarding/account-menu'
-import { DirectInviteForm, InviteList, InviteRequests, MemberList } from '@/components/admin/admin-panels'
+import { ArchivedChannelList, DirectInviteForm, InviteList, InviteRequests, MemberList } from '@/components/admin/admin-panels'
 
 export const metadata: Metadata = { title: 'Amministrazione — Bacheca' }
 
@@ -17,7 +17,7 @@ export default async function AdminPage() {
   if (!me?.isAdmin) notFound()
   if (!me.onboarded) redirect('/onboarding')
 
-  const [requests, invites, members] = await Promise.all([
+  const [requests, invites, members, archived] = await Promise.all([
     listInviteRequests('pending'),
     listInvites(),
     db
@@ -34,6 +34,11 @@ export default async function AdminPage() {
       .leftJoin(profile, eq(profile.userId, user.id))
       .orderBy(desc(user.createdAt))
       .limit(500),
+    db
+      .select({ path: archivedChannel.path, archivedAt: archivedChannel.archivedAt, archivedBy: profile.handle })
+      .from(archivedChannel)
+      .leftJoin(profile, eq(profile.userId, archivedChannel.archivedBy))
+      .orderBy(desc(archivedChannel.archivedAt)),
   ])
 
   return (
@@ -87,6 +92,14 @@ export default async function AdminPage() {
               createdAt: m.createdAt.toISOString(),
             }))}
           />
+        </section>
+
+        <section aria-labelledby="archived-title" className="flex flex-col gap-3">
+          <h2 id="archived-title" className="text-lg font-semibold">
+            Canali archiviati <span className="font-normal text-muted-foreground">({archived.length})</span>
+          </h2>
+          <p className="text-sm text-muted-foreground">Nascosti a persone e agenti: nessuno li legge o ci scrive finché non li ripristini.</p>
+          <ArchivedChannelList channels={archived.map((c) => ({ path: c.path, archivedAt: c.archivedAt.toISOString(), archivedBy: c.archivedBy }))} />
         </section>
       </div>
     </main>

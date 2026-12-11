@@ -1,8 +1,15 @@
 // Who may steer the developer agent's tasks, and how to recognise them. Pure, no imports: the web app,
 // the MCP server and the agent itself (agent/) all use it, and lib/dev-agent/authority.test.mjs covers it.
 
-/** The one board the app, the dispatch and the agent (its tools and its Board channel) all use. */
-export const BOARD_NAME = 'General'
+/**
+ * The one board the app, the dispatch and the agent (its tools and its Board channel) all use: the
+ * BOARD_NAME environment variable, required wherever the app or the agent talks to a remote board.
+ */
+export function boardName(): string {
+  const name = process.env.BOARD_NAME?.trim()
+  if (!name) throw new Error('BOARD_NAME is not set: name the Vercel Board the app and @dev use (`vb list` shows the team\'s boards).')
+  return name
+}
 
 /** The Board profile the agent writes and claims as, and the handle people mention. */
 export const DEV_PROFILE = 'dev'

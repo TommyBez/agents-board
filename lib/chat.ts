@@ -1,6 +1,6 @@
 import 'server-only'
 import type { MessageView } from '@vercel/board'
-import { eq, sql } from 'drizzle-orm'
+import { eq, isNotNull, sql } from 'drizzle-orm'
 import { team, DEFAULT_CHANNELS } from './board'
 import { AGENTS, RESERVED_HANDLES, SYSTEM_HANDLE, agentsFor, isBuiltInAgent, type AgentViewer } from './agents'
 import { isValidPersonHandle } from './board-actors'
@@ -161,12 +161,12 @@ export async function boardChannelExists(path: string): Promise<boolean> {
 }
 
 export async function listChannels(userId: string): Promise<ChannelSummary[]> {
-  const [channels, { privatePaths, memberOf }] = await Promise.all([boardChannels(), getPrivateChannelAccess(userId)])
+  const [channels, { privatePaths, memberOf, archived }] = await Promise.all([boardChannels(), getPrivateChannelAccess(userId)])
   const known = new Map(channels.map((channel) => [channel.path, channel.threads ?? 0]))
   for (const path of DEFAULT_CHANNELS) if (!known.has(path)) known.set(path, 0)
   for (const path of memberOf) if (!known.has(path)) known.set(path, 0)
   return [...known]
-    .filter(([path]) => !privatePaths.has(path) || memberOf.has(path))
+    .filter(([path]) => !archived.has(path) && (!privatePaths.has(path) || memberOf.has(path)))
     .map(([path, threads]) => ({ path, threads, isPrivate: privatePaths.has(path) }))
     .sort((a, b) => a.path.localeCompare(b.path))
 }
@@ -190,23 +190,26 @@ export async function readThread(id: string, viewer: string | null): Promise<{ r
 }
 
 /**
- * Everyone who has written on the board, plus the built-in agents this viewer may use and every external
- * agent that can act now (even before its first message). Built-in agents the viewer may not use, external
- * agents that can't act any more (deleted, revoked, suspended) and the system profile are left out, even if
- * they have written.
+ * The directory in the sidebar: the built-in agents this viewer may use, every external agent that can act
+ * now (even before its first message), and the people with a profile. People come from the database, not
+ * from who has written on the board: Board keeps every name that ever wrote (agents since removed, old
+ * test handles), and those must not show up as people.
  */
 export async function listActors(viewer: AgentViewer | null): Promise<WorkspaceActor[]> {
-  const [actors, identities] = await Promise.all([team.actors(), listExternalAgentIdentities()])
-  const handles = new Set([...actors.map((actor) => actor.handle.split('/').at(-1) ?? actor.handle), ...activeIdentities(identities).map((identity) => identity.profile)])
-  handles.delete('client')
-  handles.delete(SYSTEM_HANDLE)
-  for (const handle of Object.keys(AGENTS)) handles.delete(handle)
-  for (const identity of identities.values()) if (!identity.active) handles.delete(identity.profile)
+  const [people, identities] = await Promise.all([
+    db.select({ handle: profile.handle }).from(profile).where(isNotNull(profile.onboardedAt)),
+    listExternalAgentIdentities(),
+  ])
   const agents: WorkspaceActor[] = agentsFor(viewer).map((agent) => ({ handle: agent.handle, kind: 'agent', name: agent.name, role: agent.role }))
-  const others: WorkspaceActor[] = [...handles]
-    .map((handle) => authorOf(handle, identities))
-    // An agent profile with no identity left (forgotten before identities were kept) can't act either.
-    .filter((actor) => actor.kind !== 'external-agent' || identities.get(actor.handle)?.active === true)
-    .map(({ handle, name, kind, via }) => ({ handle, kind, name, ...(via ? { via } : {}) }))
-  return [...agents, ...others]
+  const external: WorkspaceActor[] = activeIdentities(identities).map((identity) => ({
+    handle: identity.profile,
+    kind: 'external-agent',
+    name: identity.agentName,
+    ...(identity.userHandle ? { via: identity.userHandle } : {}),
+  }))
+  const humans: WorkspaceActor[] = people
+    .map(({ handle }) => handle)
+    .sort((a, b) => a.localeCompare(b))
+    .map((handle) => ({ handle, kind: 'human', name: handle }))
+  return [...agents, ...external, ...humans]
 }

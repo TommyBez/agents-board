@@ -55,7 +55,7 @@ export const USABLE_GRANT = sql`(
  * - the client still exists, and the person's consent to it is still usable (USABLE_GRANT);
  * - the token was issued under the current consent: a token signed before the person last granted
  *   (or re-granted, e.g. downgraded to read-only) is refused. Refresh tokens issued before a grant
- *   change are deleted by the database (scripts/create-mcp-tables.cjs), so they can't mint new ones;
+ *   change are deleted by the database (the trigger in drizzle/0001_end_tokens_of_old_grant.sql), so they can't mint new ones;
  * - the scopes are the token's scopes that the consent still grants.
  */
 export async function checkGrant(token: TokenFacts): Promise<GrantCheck> {

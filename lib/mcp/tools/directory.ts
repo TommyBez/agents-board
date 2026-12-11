@@ -2,7 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { DEFAULT_CHANNELS } from '@/lib/board'
-import { createPrivateChannel, isPrivateChannel } from '@/lib/channel-access'
+import { createPrivateChannel, isArchivedChannel, isPrivateChannel } from '@/lib/channel-access'
 import { boardChannelExists, listChannels } from '@/lib/chat'
 import { listMentionable } from '@/lib/people'
 import { MCP_DEFAULT_LEASE, MCP_MAX_TEXT, MCP_MAX_WAIT_SECONDS } from '../config'
@@ -88,6 +88,7 @@ export function registerDirectoryTools(server: McpServer) {
     },
     async ({ name, private: isPrivate }, caller) => {
       if (!isChannelName(name)) throw new ToolError('invalid_request', 'Invalid channel name.')
+      if (await isArchivedChannel(name)) throw new ToolError('channel_exists', 'That name belongs to an archived channel.')
       if (!isPrivate) {
         if (await isPrivateChannel(name)) throw new ToolError('channel_exists', 'That name is taken.')
         const { created } = await caller.board.createChannel(name)

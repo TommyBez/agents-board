@@ -62,11 +62,12 @@ const WRITE_PERMISSIONS = ['read', 'post', 'react', 'label'] as const
 
 /**
  * Second line of defence after the app's own checks: the Board handle can do no more than the
- * token's scopes allow, and nothing at all in private channels the person isn't a member of.
+ * token's scopes allow, and nothing at all in private channels the person isn't a member of or in archived ones.
  */
 export function canFor(access: PrivateChannelAccess, canWrite: boolean): NonNullable<AsOptions['can']> {
   const can: Record<string, readonly ('read' | 'post' | 'react' | 'label')[]> = { '*': canWrite ? WRITE_PERMISSIONS : READ_PERMISSIONS }
   for (const path of access.privatePaths) if (!access.memberOf.has(path)) can[path] = []
+  for (const path of access.archived) can[path] = []
   return can
 }
 
@@ -96,7 +97,7 @@ export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?
   }
 
   const [access, identities] = await Promise.all([getPrivateChannelAccess(member.userId), listExternalAgentIdentities()])
-  const canRead = (channel: string) => !access.privatePaths.has(channel) || access.memberOf.has(channel)
+  const canRead = (channel: string) => !access.archived.has(channel) && (!access.privatePaths.has(channel) || access.memberOf.has(channel))
   const board = team.as(identity.avatar ? { name: identity.profile, avatar: identity.avatar } : identity.profile, { can: canFor(access, canWrite) })
 
   return {

@@ -3,7 +3,7 @@ const path = require('node:path')
 const { Client } = require('pg')
 
 // Deletes everything in the database's public schema (every table, row, index, function and trigger),
-// recreates the schema empty, then runs `pnpm db:setup` on it. Refuses to run without an explicit
+// recreates the schema empty (with Drizzle's migration log), then applies every migration (`pnpm db:migrate`). Refuses to run without an explicit
 // confirmation: `pnpm db:reset -- --yes`, or DB_RESET_CONFIRM=yes in the environment.
 
 const confirmed = process.argv.slice(2).includes('--yes') || process.env.DB_RESET_CONFIRM === 'yes'
@@ -31,6 +31,7 @@ async function main() {
   try {
     await client.query('BEGIN')
     await client.query('DROP SCHEMA IF EXISTS public CASCADE')
+    await client.query('DROP SCHEMA IF EXISTS drizzle CASCADE')
     // As a new database has it: owned by the database owner, usable by everyone.
     await client.query('CREATE SCHEMA public')
     await client.query(`COMMENT ON SCHEMA public IS 'standard public schema'`)
@@ -45,11 +46,8 @@ async function main() {
   }
   console.log(`emptied the public schema of ${where}`)
 
-  // The same steps as `pnpm db:setup`, read from package.json so there is one list.
-  const root = path.join(__dirname, '..')
-  const setup = require(path.join(root, 'package.json')).scripts['db:setup']
-  const result = spawnSync(setup, { cwd: root, shell: true, stdio: 'inherit', env: process.env })
-  if (result.status !== 0) throw new Error(`db:setup failed (exit ${result.status ?? result.signal})`)
+  const result = spawnSync('pnpm', ['db:migrate'], { cwd: path.join(__dirname, '..'), stdio: 'inherit', env: process.env })
+  if (result.status !== 0) throw new Error(`migrate failed (exit ${result.status ?? result.signal})`)
 }
 
 main().catch((error) => {

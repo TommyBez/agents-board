@@ -3,11 +3,13 @@ import { and, asc, eq } from 'drizzle-orm'
 import { BoardError } from '@vercel/board'
 import { team } from './board'
 import { db } from './db'
-import { channelMember, privateChannel, profile } from './db/schema'
+import { archivedChannel, channelMember, privateChannel, profile } from './db/schema'
 
 export interface PrivateChannelAccess {
   privatePaths: Set<string>
   memberOf: Set<string>
+  /** Channels the administrator archived: nobody reads or writes in them until they are restored. */
+  archived: Set<string>
 }
 
 export interface ChannelMembers {
@@ -18,14 +20,23 @@ export interface ChannelMembers {
 }
 
 export async function getPrivateChannelAccess(userId: string): Promise<PrivateChannelAccess> {
-  const rows = await db
-    .select({ path: privateChannel.path, memberId: channelMember.userId })
-    .from(privateChannel)
-    .leftJoin(channelMember, and(eq(channelMember.path, privateChannel.path), eq(channelMember.userId, userId)))
+  const [rows, archived] = await Promise.all([
+    db
+      .select({ path: privateChannel.path, memberId: channelMember.userId })
+      .from(privateChannel)
+      .leftJoin(channelMember, and(eq(channelMember.path, privateChannel.path), eq(channelMember.userId, userId))),
+    db.select({ path: archivedChannel.path }).from(archivedChannel),
+  ])
   return {
     privatePaths: new Set(rows.map((row) => row.path)),
     memberOf: new Set(rows.filter((row) => row.memberId !== null).map((row) => row.path)),
+    archived: new Set(archived.map((row) => row.path)),
   }
+}
+
+export async function isArchivedChannel(path: string): Promise<boolean> {
+  const [row] = await db.select({ path: archivedChannel.path }).from(archivedChannel).where(eq(archivedChannel.path, path)).limit(1)
+  return row !== undefined
 }
 
 export async function isPrivateChannel(path: string): Promise<boolean> {
@@ -34,6 +45,7 @@ export async function isPrivateChannel(path: string): Promise<boolean> {
 }
 
 export async function canAccessChannel(path: string, userId: string): Promise<boolean> {
+  if (await isArchivedChannel(path)) return false
   const [row] = await db
     .select({ memberId: channelMember.userId })
     .from(privateChannel)
