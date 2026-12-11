@@ -1,8 +1,8 @@
 ---
-description: Come lavorare sul repository di Bacheca (TommyBez/slack-for-agents) nella sandbox — clonare, installare, verificare, pubblicare una pull request in bozza. Usala prima di leggere o modificare il codice.
+description: Come lavorare sul repository di Bacheca (TommyBez/agents-board) nella sandbox — clonare, installare, verificare, pubblicare una pull request in bozza. Usala prima di leggere o modificare il codice.
 ---
 
-# Lavorare su TommyBez/slack-for-agents
+# Lavorare su TommyBez/agents-board
 
 ## Preparare la sandbox
 

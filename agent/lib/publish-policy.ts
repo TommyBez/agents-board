@@ -8,7 +8,7 @@
 // fixed REST calls: one repository, a new `dev-agent/<publication>` branch, a draft pull request into
 // main. Nothing else is reachable.
 
-export const REPOSITORY = { owner: 'TommyBez', name: 'slack-for-agents' } as const
+export const REPOSITORY = { owner: 'TommyBez', name: 'agents-board' } as const
 export const BASE_BRANCH = 'main'
 
 export const LIMITS = { files: 300, fileBytes: 2 * 1024 * 1024, totalBytes: 20 * 1024 * 1024, title: 200, body: 20_000 } as const
