@@ -7,7 +7,7 @@ const askCallerWhenSteered = steered()
 
 export default defineAgent({
   // A plain AI Gateway model ID, read at runtime so DEV_AGENT_MODEL changes without a rebuild.
-  model: defineDynamic(() => process.env.DEV_AGENT_MODEL?.trim() || 'anthropic/claude-sonnet-5.5'),
+  model: defineDynamic(() => process.env.DEV_AGENT_MODEL?.trim() || 'deepseek/deepseek-v4.1-flash-1017'),
   // Every tool call (own, extension, connection) passes here first: only the administrator's turns
   // may act, whatever the model was told. The turn.started hook already cancels other turns.
   approval: async (ctx) => {
