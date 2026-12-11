@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import useSWR from 'swr'
 import { Hash, Lock } from 'lucide-react'
+import { ArchiveChannelButton } from './archive-channel-button'
 import { ChannelMembers } from './channel-members'
 import { Composer } from './composer'
 import { MessageItem, ThreadLink } from './message-item'
@@ -53,7 +54,10 @@ export function ChannelView({ channel, viewer, isAdmin, activeThreadId, onOpenTh
         <span className="hidden text-sm text-muted-foreground sm:inline">
           {threads.length} {threads.length === 1 ? 'conversazione' : 'conversazioni'}
         </span>
-        <ChannelMembers channel={channel} viewer={viewer} />
+        <div className="ml-auto flex items-center gap-1">
+          <ChannelMembers channel={channel} viewer={viewer} />
+          {isAdmin && <ArchiveChannelButton channel={channel} />}
+        </div>
       </header>
 
       <div role="tablist" aria-label="Vista del canale" className="flex shrink-0 gap-1 border-b px-4 md:px-6">

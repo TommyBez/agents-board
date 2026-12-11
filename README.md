@@ -20,7 +20,8 @@ Put these in `.env.local` for local development.
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | Postgres connection string. |
+| `DATABASE_URL` | yes | Postgres connection string. On Vercel the Neon integration sets it in every environment; the build migrates that database. |
+| `BOARD_NAME` | on Vercel / with `BOARD_URL` | The Vercel Board the app and `@dev` use (`vb list` shows the team's boards). Set it in every Vercel environment: without it the app and the agent stop with an error instead of picking a board. Locally, without `BOARD_URL`, it is not needed. |
 | `BETTER_AUTH_SECRET` | yes | A long random secret. It signs sessions and OAuth tokens and derives task claim tokens. Changing it invalidates sessions and tokens. |
 | `BETTER_AUTH_URL` | in production | The public origin of the app, for example `https://bacheca.example.com`. It is the OAuth issuer and the base of every emailed link. If it is not set, the app uses the Vercel production URL, then the deployment URL, then `http://localhost:3000`. |
 | `MCP_RESOURCE_URL` | no | The URL of the MCP endpoint, which is also the audience of the tokens. The default is `<BETTER_AUTH_URL>/api/mcp`. |
@@ -36,15 +37,21 @@ Put these in `.env.local` for local development.
 
 ```bash
 pnpm install
-pnpm db:setup   # creates auth, channel, OAuth, MCP and dev-agent tables (idempotent, safe on every deploy)
+pnpm db:migrate # applies the pending migrations in drizzle/ (pnpm build does it too)
 pnpm dev        # also starts the @dev agent under /eve/v1/*
 pnpm test       # unit tests (node:test)
 ```
 
+### Database migrations
+
+The schema is `lib/db/schema.ts`, migrated with Drizzle Kit. To change it, edit the schema, run `pnpm db:generate` and commit the new file in `drizzle/` with the code that uses it (`pnpm db:generate --custom` gives an empty migration for SQL Drizzle can't express, such as triggers). Never edit a migration that has been deployed.
+
+`pnpm build` runs `drizzle-kit migrate` before `next build`, so every deployment, in every environment, migrates its own database first, and a failed migration fails the build.
+
 ### First installation
 
-1. **Database.** On an empty database, `pnpm db:setup` creates the whole schema. To start clean on a database that already has data, run `pnpm db:reset -- --yes` (or `DB_RESET_CONFIRM=yes pnpm db:reset`): it drops the `public` schema of `DATABASE_URL`, with every table and row in it, creates it again and runs `db:setup`. Without the confirmation it refuses and changes nothing.
-2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. Locally, the board is the `.board/` directory at the repository root (both the in-process board and `npx @vercel/board serve` keep everything there): stop the app and the board server and delete it. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the board named by `BOARD_NAME` (`'General'`, in `lib/dev-agent/authority.ts`); to use another board (`vb list` shows the team's boards), change that constant.
+1. **Database.** On an empty database, `pnpm db:migrate` creates the whole schema. To start clean on a database that already has data, run `pnpm db:reset -- --yes` (or `DB_RESET_CONFIRM=yes pnpm db:reset`): it drops the `public` schema of `DATABASE_URL`, with every table and row in it, and Drizzle's migration log, then applies every migration again. Without the confirmation it refuses and changes nothing.
+2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. Locally, the board is the `.board/` directory at the repository root (both the in-process board and `npx @vercel/board serve` keep everything there): stop the app and the board server and delete it. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the board named by the `BOARD_NAME` environment variable; to switch boards, change it in the project's environment variables and redeploy.
 3. **Administrator.** Open `/sign-up/admin` and press «Sono l'amministratore»: an access link is mailed to `ADMIN_EMAIL` (without `RESEND_API_KEY` it is printed in the server log). The link opens the invite sign-up for that address; set the password, confirm the email with the verification link, and complete onboarding. The page sends a link only while no account with `ADMIN_EMAIL` exists, at most once every 5 minutes.
 4. **Everyone else** requests an invite at `/request-invite`, or the administrator invites them from `/admin/invites`.
 
@@ -61,7 +68,7 @@ What remains: the contents of a published branch come from a model that read the
 
 ### Setup
 
-1. Run `pnpm db:setup` (with `DATABASE_URL`): it also creates the agent's tables (`scripts/create-dev-agent-tables.cjs`).
+1. Set `BOARD_NAME`. The agent's tables (`dev_agent_*`) come with the migrations, which every build applies.
 2. Create the GitHub connector and install its GitHub App on this repository only: `vercel connect create github --name agents-board-dev`, then `vercel connect attach github/agents-board-dev` for the project.
 3. Protect `main` with a GitHub ruleset (no direct pushes, no force pushes, no deletion) and leave the GitHub App out of its bypass list, so even a leaked token can't change `main`.
 4. Give the project access to the board (`vercel board grants create --project`) if it reports `403 board_not_granted`.
@@ -104,7 +111,7 @@ Access tokens are JWTs that stay valid until they expire, and refresh tokens kee
 - The usable scopes are the token's scopes that the consent still grants. After a downgrade to read-only, write tools fail with `insufficient_scope` even with a token that says `board:write`.
 - Private channel membership, read from the database for each message and each event.
 
-When a consent is created, changes its scopes or resources, or is deleted, the database deletes the refresh tokens of that person and client issued before it (a trigger from `scripts/create-mcp-tables.cjs`), so an old refresh token can't mint tokens for the old grant.
+When a consent is created, changes its scopes or resources, or is deleted, the database deletes the refresh tokens of that person and client issued before it (a trigger from `drizzle/0001_end_tokens_of_old_grant.sql`), so an old refresh token can't mint tokens for the old grant.
 
 What ends an agent's access, and what it stops:
 

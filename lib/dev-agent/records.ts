@@ -1,4 +1,4 @@
-// Durable, single-use authorizations for the developer agent (scripts/create-dev-agent-tables.cjs).
+// Durable, single-use authorizations for the developer agent (dev_agent_* in lib/db/schema.ts).
 // The web app writes a dispatch only after its session check says the caller is the administrator;
 // the agent consumes it once, re-checks it against the board and the database, and only then starts a
 // turn. Nothing else can make Dev act: the HTTP nudge carries just the record's ID.

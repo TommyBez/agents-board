@@ -1,4 +1,4 @@
-// Publication snapshots (scripts/create-dev-agent-tables.cjs): the change Dev asks the administrator to
+// Publication snapshots (dev_agent_publication* in lib/db/schema.ts): the change Dev asks the administrator to
 // publish, copied out of the sandbox by prepare_pull_request. The administrator reads it at
 // /admin/publications/<id> and approves it in the thread; publish_pull_request publishes these stored
 // bytes, never the sandbox again. Cancelling or reassigning the task invalidates its pending ones.

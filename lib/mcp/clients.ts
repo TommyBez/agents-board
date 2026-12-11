@@ -3,8 +3,8 @@ import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { cancelAgentSchedules } from './revocation'
 
-// The OAuth tables belong to Better Auth (scripts/create-oauth-tables.cjs) and aren't in the drizzle
-// schema, so they're read with plain SQL here. Whether a token may be used now is lib/mcp/grant.ts.
+// The OAuth tables belong to Better Auth: lib/db/schema.ts declares them only so migrations create
+// them, and they're read with plain SQL here. Whether a token may be used now is lib/mcp/grant.ts.
 
 export interface OAuthClientInfo {
   clientId: string

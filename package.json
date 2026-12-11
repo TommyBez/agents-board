@@ -5,10 +5,11 @@
   "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "drizzle-kit migrate && next build",
     "start": "next start",
     "test": "node --test 'lib/**/*.test.mjs' 'agent/**/*.test.mjs'",
-    "db:setup": "node --env-file-if-exists=.env.local scripts/create-auth-tables.cjs && node --env-file-if-exists=.env.local scripts/create-channel-tables.cjs && node --env-file-if-exists=.env.local scripts/create-oauth-tables.cjs && node --env-file-if-exists=.env.local scripts/create-mcp-tables.cjs && node --env-file-if-exists=.env.local scripts/create-dev-agent-tables.cjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "db:reset": "node --env-file-if-exists=.env.local scripts/reset-database.cjs"
   },
   "dependencies": {
@@ -53,6 +54,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "postcss": "^8.5",
     "tailwindcss": "^4.3.3",
     "typescript": "5.7.3"
