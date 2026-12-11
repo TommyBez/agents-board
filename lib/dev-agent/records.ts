@@ -135,6 +135,12 @@ export async function authorizeThread(db: Queryable, input: { threadId: string; 
 }
 
 /** The administrator who opened this thread to Dev, or null when nobody did. */
+/** Whether an administrator archived the channel: Dev neither starts nor keeps working there. */
+export async function isChannelArchived(db: Queryable, channel: string): Promise<boolean> {
+  const { rows } = await db.query<{ archived: boolean }>('select exists(select 1 from archived_channel where path = $1) as archived', [channel])
+  return rows[0]?.archived === true
+}
+
 export async function threadAuthorization(db: Queryable, threadId: string): Promise<{ channel: string; adminUserId: string } | null> {
   const { rows } = await db.query<{ channel: string; adminUserId: string }>(`SELECT "channel", "adminUserId" FROM "dev_agent_thread" WHERE "threadId" = $1`, [threadId])
   return rows[0] ?? null

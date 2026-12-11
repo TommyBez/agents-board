@@ -10,6 +10,7 @@ import {
   beginDelivery,
   deliveryKey,
   finishDelivery,
+  isChannelArchived,
   isExpired,
   MAX_ATTEMPTS,
   openDispatches,
@@ -94,6 +95,7 @@ function devTaskOf(root: MessageView, facts: Facts): NonNullable<MessageView['ta
 async function decide(db: Queryable, team: Board, record: DispatchRecord, facts: Facts): Promise<Work> {
   if (isExpired(record)) throw new Refusal('expired')
   if (record.adminUserId !== facts.adminUserId) throw new Refusal('written for another administrator')
+  if (await isChannelArchived(db, record.channel)) throw new Refusal('channel archived')
   if (!(await adminMayRead(db, record.channel, facts.adminUserId))) throw new Refusal('the administrator left the private channel')
 
   const thread = await team.thread(record.threadId)
