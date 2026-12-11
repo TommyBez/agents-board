@@ -21,7 +21,7 @@ export interface PeopleResponse {
 
 export const MAX_MENTION_SUGGESTIONS = 8
 
-/** Lowercase without diacritics, so "Inès" matches "ines". */
+/** Lowercase without accents, so "Inès" matches "ines". */
 export function foldText(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 }

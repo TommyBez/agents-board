@@ -3,11 +3,6 @@ const { Client } = require('pg')
 // MCP's own additions to the database, idempotent. Run after create-auth-tables.cjs (which creates
 // mcp_agent_identity) and create-oauth-tables.cjs (Better Auth's OAuth tables).
 const statements = [
-  // An identity is soft-deleted: its messages keep showing "<agent> via @<person>", while it leaves
-  // directories and suggestions. The same name can be used again later.
-  `ALTER TABLE public."mcp_agent_identity" ADD COLUMN IF NOT EXISTS "deletedAt" timestamp`,
-  `CREATE INDEX IF NOT EXISTS "mcp_agent_identity_client_idx" ON public."mcp_agent_identity" ("clientId")`,
-
   // A grant change ends the tokens issued under the previous grant. Better Auth's refresh grant never
   // re-reads the consent, so a refresh token keeps the scopes it was issued with: after a downgrade to
   // read-only, or a revoke and reconnect, an old refresh token would mint write tokens again. When a
@@ -53,7 +48,7 @@ async function main() {
     await client.query('ROLLBACK')
     throw error
   }
-  console.log('mcp: identity soft delete, grant-change trigger')
+  console.log('mcp: grant-change trigger')
   await client.end()
 }
 

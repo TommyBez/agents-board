@@ -9,17 +9,14 @@ import { db } from '@/lib/db'
 import { account, inviteRequest, profile, user, type ProfileLink } from '@/lib/db/schema'
 import { getSessionUser } from '@/lib/session'
 import { isClaimableHandle } from '@/lib/chat'
-import { isAdminEmail } from '@/lib/admin'
 import { signedOAuthQuery } from '@/lib/app-url'
 import { sendEmail, verificationEmail } from '@/lib/email'
 import { PERSON_HANDLE_RULES, ensureBoardActor, isValidPersonHandle } from '@/lib/board-actors'
 import { revokeAgentAccessForUser } from '@/lib/mcp/revocation'
 import {
-  adminAccountCameFromInvite,
   approveRequest,
   createInvite,
   normalizeEmail,
-  reclaimAdminAccount,
   rejectRequest,
   requestAdminAccess,
   requestInvite,
@@ -101,8 +98,8 @@ export async function submitInviteRequest(_: AccountResult | null, formData: For
 // ---------------------------------------------------------------------------
 
 /**
- * «Sono l’amministratore»: mails an access link to ADMIN_EMAIL when the administrator has no verified
- * account yet. Always answers the same, whatever happened, so it reveals nothing.
+ * «Sono l’amministratore»: mails an access link to ADMIN_EMAIL when the administrator has no account
+ * yet. Always answers the same, whatever happened, so it reveals nothing.
  */
 export async function requestAdminAccessAction(_: AccountResult | null, formData: FormData): Promise<AccountResult> {
   try {
@@ -115,35 +112,9 @@ export async function requestAdminAccessAction(_: AccountResult | null, formData
   return { ok: true }
 }
 
-function passwordError(password: string): string | null {
-  if (password.length < 8) return 'La password deve avere almeno 8 caratteri.'
-  if (password.length > 128) return 'La password è troppo lunga.'
-  return null
-}
-
-/** With the access link: sets the password of the unverified administrator account and verifies it. */
-export async function reclaimAdminAccountAction(_: AccountResult | null, formData: FormData): Promise<AccountResult> {
-  try {
-    const password = typeof formData.get('password') === 'string' ? (formData.get('password') as string) : ''
-    const invalid = passwordError(password)
-    if (invalid) return { ok: false, error: invalid }
-    if (throttled(`reclaim:${await clientIp()}`, 10, TEN_MINUTES)) return { ok: false, error: 'Troppi tentativi. Riprova tra qualche minuto.' }
-    const hash = await (await auth.$context).password.hash(password)
-    return await reclaimAdminAccount(field(formData, 'token'), hash)
-  } catch (error) {
-    console.error('[bacheca] admin account reclaim failed:', error instanceof Error ? error.message : error)
-    return { ok: false, error: GENERIC_ERROR }
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Email verification after sign-in (public, but only with the right password)
 // ---------------------------------------------------------------------------
-
-export interface VerificationLinkResult extends AccountResult {
-  /** The administrator account cannot be verified by link: it goes through the access link instead. */
-  adminReclaim?: boolean
-}
 
 const WRONG_CREDENTIALS = 'Email o password non corrette.'
 
@@ -156,7 +127,7 @@ const WRONG_CREDENTIALS = 'Email o password non corrette.'
  * Takes FormData, not an object: the dev server prints the arguments of every server function, and a
  * FormData prints as `{}`, so the password never reaches a log.
  */
-export async function resendVerificationLink(formData: FormData): Promise<VerificationLinkResult> {
+export async function resendVerificationLink(formData: FormData): Promise<AccountResult> {
   try {
     const field = (name: string) => (typeof formData.get(name) === 'string' ? (formData.get(name) as string) : '')
     const email = normalizeEmail(field('email'))
@@ -181,7 +152,6 @@ export async function resendVerificationLink(formData: FormData): Promise<Verifi
     if (!(await ctx.password.verify({ hash: row.hash, password }))) return { ok: false, error: WRONG_CREDENTIALS }
     if (row.banned) return { ok: false, error: 'Il tuo account è sospeso. Per informazioni contatta l’amministratore della bacheca.' }
     if (row.emailVerified) return { ok: false, error: 'Il tuo indirizzo è già confermato: accedi di nuovo.' }
-    if (isAdminEmail(row.email) && !(await adminAccountCameFromInvite(row.id))) return { ok: false, adminReclaim: true }
 
     const signed = oauthQuery ? signedOAuthQuery(oauthQuery) : null
     const continuing = signed && (await verifyOAuthQueryParams(signed, ctx.secret)) ? signed : null
@@ -268,17 +238,12 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  const err = error as { code?: unknown; cause?: { code?: unknown } } | null
-  return (err?.code ?? err?.cause?.code) === '23505'
-}
-
 const HANDLE_TAKEN = 'Questo handle è già in uso: scegline un altro.'
 
 /**
- * Completes the profile. A valid handle is the Board identity and never changes, so the form value
- * is ignored then. Without one (a new account, or a handle from before the current rules) the person
- * picks one here; a second tab that finishes after the first just saves the profile fields.
+ * Completes the profile. A handle is the Board identity and never changes, so the form value is
+ * ignored once there is one. Without one (a new account) the person picks one here; a second tab that
+ * finishes after the first just saves the profile fields.
  */
 export async function completeOnboarding(_: AccountResult | null, formData: FormData): Promise<AccountResult> {
   try {
@@ -311,25 +276,9 @@ export async function completeOnboarding(_: AccountResult | null, formData: Form
         // The conflict is either on the handle (someone else has it) or on our own row.
         const [mine] = await db.select({ handle: profile.handle }).from(profile).where(eq(profile.userId, me.userId)).limit(1)
         if (!mine) return { ok: false, error: HANDLE_TAKEN }
-        if (isValidPersonHandle(mine.handle)) {
-          // Another tab finished onboarding first: keep its handle, save these fields.
-          handle = mine.handle
-          await db.update(profile).set({ ...fields, onboardedAt: sql`coalesce(${profile.onboardedAt}, ${now})` }).where(eq(profile.userId, me.userId))
-        } else {
-          // A handle from before the current rules: replace it, only if it is still the one we saw.
-          try {
-            const replaced = await db
-              .update(profile)
-              .set({ handle: chosen, ...fields, onboardedAt: sql`coalesce(${profile.onboardedAt}, ${now})` })
-              .where(and(eq(profile.userId, me.userId), eq(profile.handle, mine.handle)))
-              .returning({ handle: profile.handle })
-            if (replaced.length === 0) return { ok: false, error: 'Il profilo è cambiato nel frattempo: ricarica la pagina.' }
-          } catch (error) {
-            if (isUniqueViolation(error)) return { ok: false, error: HANDLE_TAKEN }
-            throw error
-          }
-          handle = chosen
-        }
+        // Another tab finished onboarding first: keep its handle, save these fields.
+        handle = mine.handle
+        await db.update(profile).set({ ...fields, onboardedAt: sql`coalesce(${profile.onboardedAt}, ${now})` }).where(eq(profile.userId, me.userId))
       }
     }
     await db.update(user).set({ name: `${fields.firstName} ${fields.lastName}`, updatedAt: now }).where(eq(user.id, me.userId))

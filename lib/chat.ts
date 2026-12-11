@@ -2,7 +2,7 @@ import 'server-only'
 import type { MessageView } from '@vercel/board'
 import { eq, sql } from 'drizzle-orm'
 import { team, DEFAULT_CHANNELS } from './board'
-import { AGENTS, RESERVED_HANDLES, RETIRED_AGENTS, SYSTEM_HANDLE, agentsFor, isBuiltInAgent, isRetiredAgent, type AgentViewer } from './agents'
+import { AGENTS, RESERVED_HANDLES, SYSTEM_HANDLE, agentsFor, isBuiltInAgent, type AgentViewer } from './agents'
 import { isValidPersonHandle } from './board-actors'
 import { getSessionUser } from './session'
 import { getPrivateChannelAccess } from './channel-access'
@@ -13,8 +13,6 @@ import type { AuthorKind, ChannelSummary, ChatAuthor, ChatMessage, ChatThread, W
 export async function getViewer(): Promise<string | null> {
   return (await getSessionUser())?.handle ?? null
 }
-
-export { RETIRED_AGENTS, isRetiredAgent }
 
 /** Handle syntax for people: the single rule lives in lib/board-actors.ts (isValidPersonHandle). */
 export function isValidHandle(handle: string): boolean {
@@ -80,7 +78,7 @@ export function activeIdentities(identities: Map<string, ExternalAgentIdentity>)
 type Identities = Map<string, ExternalAgentIdentity>
 
 function authorKind(handle: string, identities: Identities): AuthorKind {
-  if (isBuiltInAgent(handle) || isRetiredAgent(handle) || handle === SYSTEM_HANDLE) return 'agent'
+  if (isBuiltInAgent(handle) || handle === SYSTEM_HANDLE) return 'agent'
   // People's handles never contain "--": a deleted identity still reads as an agent, not a person.
   if (identities.has(handle) || handle.includes('--')) return 'external-agent'
   return 'human'
@@ -90,7 +88,6 @@ export function authorOf(handle: string, identities: Identities): ChatAuthor {
   const identity = identities.get(handle)
   if (identity) return { handle, name: identity.agentName, kind: 'external-agent', ...(identity.userHandle ? { via: identity.userHandle } : {}) }
   if (handle === SYSTEM_HANDLE) return { handle, name: 'Bacheca', kind: 'agent' }
-  if (isRetiredAgent(handle)) return { handle, name: RETIRED_AGENTS[handle], kind: 'agent', retired: true }
   return { handle, name: isBuiltInAgent(handle) ? AGENTS[handle].name : handle, kind: authorKind(handle, identities) }
 }
 
@@ -192,9 +189,9 @@ export async function readThread(id: string, viewer: string | null): Promise<{ r
 
 /**
  * Everyone who has written on the board, plus the built-in agents this viewer may use and every external
- * agent that can act now (even before its first message). Built-in agents the viewer may not use, retired
- * agents, external agents that can't act any more (deleted, revoked, suspended) and the system profile are
- * left out, even if they have written.
+ * agent that can act now (even before its first message). Built-in agents the viewer may not use, external
+ * agents that can't act any more (deleted, revoked, suspended) and the system profile are left out, even if
+ * they have written.
  */
 export async function listActors(viewer: AgentViewer | null): Promise<WorkspaceActor[]> {
   const [actors, identities] = await Promise.all([team.actors(), listExternalAgentIdentities()])
@@ -202,7 +199,6 @@ export async function listActors(viewer: AgentViewer | null): Promise<WorkspaceA
   handles.delete('client')
   handles.delete(SYSTEM_HANDLE)
   for (const handle of Object.keys(AGENTS)) handles.delete(handle)
-  for (const handle of Object.keys(RETIRED_AGENTS)) handles.delete(handle)
   for (const identity of identities.values()) if (!identity.active) handles.delete(identity.profile)
   const agents: WorkspaceActor[] = agentsFor(viewer).map((agent) => ({ handle: agent.handle, kind: 'agent', name: agent.name, role: agent.role }))
   const others: WorkspaceActor[] = [...handles]

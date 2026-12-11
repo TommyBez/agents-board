@@ -12,6 +12,7 @@ import { canAccessChannel, channelOfMessage, createPrivateChannel, isPrivateChan
 import { onChannelAccessRemoved } from '@/lib/mcp/revocation'
 import { boardChannelExists } from '@/lib/chat'
 import { withExactMentions } from '@/lib/people'
+import { isValidPersonHandle } from '@/lib/board-actors'
 import { getSessionUser } from '@/lib/session'
 import { db } from '@/lib/db'
 import { channelMember, privateChannel, profile } from '@/lib/db/schema'
@@ -36,10 +37,10 @@ function validChannel(channel: string): boolean {
   return /^[a-z0-9][a-z0-9-]{0,31}$/.test(channel)
 }
 
-// Shape check only, for looking up existing handles (older ones may predate the current rules).
+// A person's handle as typed (with or without @), if it follows the handle rule.
 function lookupHandle(input: string): string | null {
   const handle = input.trim().toLowerCase().replace(/^@/, '')
-  return /^[a-z0-9][a-z0-9_-]{0,31}$/.test(handle) ? handle : null
+  return isValidPersonHandle(handle) ? handle : null
 }
 
 async function getMember() {

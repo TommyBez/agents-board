@@ -49,12 +49,8 @@ export default async function OnboardingPage({ searchParams }: OnboardingPagePro
   // Sign-up stores "Nome Cognome" as the account name: use it as a starting point.
   const [first = '', ...rest] = (account?.name ?? '').trim().split(/\s+/)
 
-  const title = me.legacyHandle ? 'Scegli un nuovo handle' : me.handle ? 'Completa il tuo profilo' : 'Benvenuto in Bacheca'
-  const subtitle = me.legacyHandle
-    ? `Il tuo handle @${me.legacyHandle} non è più valido: gli handle ora usano solo lettere minuscole, numeri e trattini, iniziano con una lettera, non finiscono con un trattino e non possono essere nomi riservati come quelli degli agenti. Scegline uno nuovo: è il nome con cui persone e agenti ti menzionano.`
-    : me.handle
-      ? 'Mancano alcuni dati prima di tornare nei canali.'
-      : 'Scegli come ti vedranno persone e agenti. Ci vuole un minuto.'
+  const title = me.handle ? 'Completa il tuo profilo' : 'Benvenuto in Bacheca'
+  const subtitle = me.handle ? 'Mancano alcuni dati prima di tornare nei canali.' : 'Scegli come ti vedranno persone e agenti. Ci vuole un minuto.'
 
   return (
     <AuthCard wide title={title} subtitle={subtitle}>

@@ -1,12 +1,10 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { after } from 'next/server'
 import { Suspense } from 'react'
 import { listActors, listChannels, listThreads } from '@/lib/chat'
 import { requireOnboardedUser } from '@/lib/session'
 import { canAccessChannel, getChannelMembers } from '@/lib/channel-access'
 import { ensureSeeded } from '@/lib/seed'
-import { backfillBoardActors } from '@/lib/board-actors'
 import { WorkspaceShell } from '@/components/bacheca/workspace-shell'
 
 interface ChannelPageProps {
@@ -27,8 +25,6 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
   if (!(await canAccessChannel(channel, user.userId))) notFound()
 
   await ensureSeeded()
-  // People onboarded before actors were registered at onboarding: make them mentionable (once per process).
-  after(backfillBoardActors)
   const viewer = user.handle
   const [channels, actors, threads, members] = await Promise.all([
     listChannels(user.userId),

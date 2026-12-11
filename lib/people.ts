@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { agentsFor, type AgentViewer } from './agents'
-import { isMentionableHandle, isValidPersonHandle } from './board-actors'
+import { isMentionableHandle } from './board-actors'
 import { activeIdentities, listExternalAgentIdentities } from './chat'
 import { db } from './db'
 import { channelMember, profile, user } from './db/schema'
@@ -24,8 +24,7 @@ function mentionable(candidates: MentionCandidate[]): MentionCandidate[] {
 }
 
 /**
- * Everyone who can be mentioned, by name: a handle valid under the current rules (legacy handles wait for
- * re-onboarding), a verified email and no suspension. Never includes emails.
+ * Everyone who can be mentioned, by name: a handle, a verified email and no suspension. Never includes emails.
  */
 export async function listPeople(scope: PeopleScope = {}): Promise<MentionCandidate[]> {
   const columns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName, userId: profile.userId }
@@ -42,9 +41,7 @@ export async function listPeople(scope: PeopleScope = {}): Promise<MentionCandid
         .where(and(eq(channelMember.path, scope.privateChannel), usable))
         .orderBy(asc(profile.handle))
     : await db.select(columns).from(profile).innerJoin(user, eq(user.id, profile.userId)).where(usable).orderBy(asc(profile.handle))
-  return rows
-    .filter((row) => isValidPersonHandle(row.handle))
-    .map((row) => ({ handle: row.handle, name: personName(row.handle, row.firstName, row.lastName), kind: 'person' }))
+  return rows.map((row) => ({ handle: row.handle, name: personName(row.handle, row.firstName, row.lastName), kind: 'person' }))
 }
 
 async function privateMemberIds(path: string): Promise<Set<string>> {

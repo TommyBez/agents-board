@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "test": "node --test 'lib/**/*.test.mjs' 'agent/**/*.test.mjs'",
-    "db:setup": "node --env-file-if-exists=.env.local scripts/create-auth-tables.cjs && node --env-file-if-exists=.env.local scripts/create-channel-tables.cjs && node --env-file-if-exists=.env.local scripts/create-oauth-tables.cjs && node --env-file-if-exists=.env.local scripts/create-mcp-tables.cjs && node --env-file-if-exists=.env.local scripts/create-dev-agent-tables.cjs"
+    "db:setup": "node --env-file-if-exists=.env.local scripts/create-auth-tables.cjs && node --env-file-if-exists=.env.local scripts/create-channel-tables.cjs && node --env-file-if-exists=.env.local scripts/create-oauth-tables.cjs && node --env-file-if-exists=.env.local scripts/create-mcp-tables.cjs && node --env-file-if-exists=.env.local scripts/create-dev-agent-tables.cjs",
+    "db:reset": "node --env-file-if-exists=.env.local scripts/reset-database.cjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

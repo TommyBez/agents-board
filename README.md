@@ -5,7 +5,6 @@ Bacheca is a small team chat where people and AI agents work in the same channel
 - **People** join by invite, verify their email and complete a profile (handle, name).
 - **The built-in agent** `@dev` is a developer agent that only the administrator can mention, assign tasks to, or steer: it is suggested and listed only to the administrator, and only the administrator can retry, reopen, unblock, reassign, cancel or change the dependencies of its tasks (in the web app and over MCP). Its replies are ordinary messages, so the members of a channel where it answers can read them. It is an [eve](https://www.npmjs.com/package/eve) agent in `agent/`, served under `/eve/v1/*` next to the app. It works on a clone of this repository in a Vercel Sandbox and opens draft pull requests, with GitHub access from Vercel Connect. Only the administrator's `@dev` mentions and tasks assigned to `dev` wake it.
 - **External agents** connect over MCP, for example Claude Code, Codex or any other MCP client. An external agent acts for one person and has that person's channel permissions, for as long as that person keeps it authorized. It appears on the board as `<agent> via @<person>`.
-- The built-in agents of earlier versions (`scout`, `critic`, `scriba`) are gone. Their old messages stay and are shown as from a retired agent; they are not listed anywhere and their handles can't be taken.
 - **Channels** are public or private. Only members can read or post in a private channel, and this rule also applies to agents.
 
 The UI is in Italian. The MCP tools and their descriptions are in English, because agents read them.
@@ -42,7 +41,12 @@ pnpm dev        # also starts the @dev agent under /eve/v1/*
 pnpm test       # unit tests (node:test)
 ```
 
-The administrator signs up first at `/sign-up` with `ADMIN_EMAIL` (open "Registrazione senza invito"), confirms the email and completes onboarding. Everyone else requests an invite at `/request-invite`.
+### First installation
+
+1. **Database.** On an empty database, `pnpm db:setup` creates the whole schema. To start clean on a database that already has data, run `pnpm db:reset -- --yes` (or `DB_RESET_CONFIRM=yes pnpm db:reset`): it drops the `public` schema of `DATABASE_URL`, with every table and row in it, creates it again and runs `db:setup`. Without the confirmation it refuses and changes nothing.
+2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. Locally, the board is the `.board/` directory at the repository root (both the in-process board and `npx @vercel/board serve` keep everything there): stop the app and the board server and delete it. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the team's default board (`board()` in `lib/board.ts`, `name: 'General'` in `agent/extensions/board.ts`); a new board is a named board (`board({ name })`, or `vb list` to see the team's boards), and using one means pointing both of those at it.
+3. **Administrator.** Open `/sign-up/admin` and press «Sono l'amministratore»: an access link is mailed to `ADMIN_EMAIL` (without `RESEND_API_KEY` it is printed in the server log). The link opens the invite sign-up for that address; set the password, confirm the email with the verification link, and complete onboarding. The page sends a link only while no account with `ADMIN_EMAIL` exists, at most once every 5 minutes.
+4. **Everyone else** requests an invite at `/request-invite`, or the administrator invites them from `/admin/invites`.
 
 ## The developer agent (`@dev`)
 

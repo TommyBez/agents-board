@@ -4,7 +4,7 @@ import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { SYSTEM_HANDLE, isBuiltInAgent } from '@/lib/agents'
 import { ensureBoardActor } from '@/lib/board-actors'
 import { db } from '@/lib/db'
-import { mcpAgentIdentity, profile } from '@/lib/db/schema'
+import { mcpAgentIdentity } from '@/lib/db/schema'
 import { cancelAgentSchedules } from './revocation'
 
 /** Board profile names: a letter first, then up to 31 lowercase letters, digits and hyphens. */
@@ -88,10 +88,6 @@ export async function upsertAgentIdentity(input: { userId: string; userHandle: s
   }
   const profileName = profileNameFor(agentName, input.userHandle)
 
-  // Handles from before the current rules could contain "--": never write as a person.
-  const [person] = await db.select({ userId: profile.userId }).from(profile).where(eq(profile.handle, profileName)).limit(1)
-  if (person) throw new IdentityError(`The name "${agentName}" can't be used: it matches a person's handle. Pick another "as".`)
-
   const claim = () =>
     db.transaction(async (tx) => {
       const [existing] = await tx.select().from(mcpAgentIdentity).where(eq(mcpAgentIdentity.profile, profileName)).for('update').limit(1)
@@ -125,7 +121,6 @@ export async function upsertAgentIdentity(input: { userId: string; userHandle: s
       return { row, created: revived }
     })
   // Two first calls racing for the same profile: the loser reads the winner's row on the second try.
-  // A conflict again is unique(userId, agentName) under an older profile name (before a handle change).
   const outcome = await claim()
     .catch((error: unknown) => (pgCode(error) === '23505' ? claim() : Promise.reject(error)))
     .catch((error: unknown) => {

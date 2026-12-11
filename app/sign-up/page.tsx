@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getSessionUser } from '@/lib/session'
-import { findUsableInvite, inviteReclaimsAdminAccount } from '@/lib/invites'
-import { AdminReclaimForm, SignUpForm } from '@/components/auth-form'
+import { findUsableInvite } from '@/lib/invites'
+import { SignUpForm } from '@/components/auth-form'
 import { AuthCard, LINK_CLASS } from '@/components/onboarding/form-ui'
 
 export const metadata: Metadata = { title: 'Registrati — Bacheca' }
@@ -35,8 +35,6 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps) {
         </AuthCard>
       )
     }
-    // The administrator's access link, when an unverified account already holds the address.
-    if (await inviteReclaimsAdminAccount(invite.email)) return <AdminReclaimForm token={token} email={invite.email} />
     return (
       <SignUpForm
         invite={{ token, email: invite.email }}

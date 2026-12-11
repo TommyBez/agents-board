@@ -46,7 +46,6 @@ export async function loadMember(userId: string): Promise<MemberCheck> {
       firstName,
       lastName,
       isAdmin: row.role === 'admin',
-      // A handle from before the current rules must be chosen again in onboarding before any write.
       onboarded: isCompleteProfile({ handle: row.handle, firstName, lastName }),
     },
   }

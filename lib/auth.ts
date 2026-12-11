@@ -10,7 +10,7 @@ import { APP_URL } from '@/lib/app-url'
 import { isAdminEmail } from '@/lib/admin'
 import { isCompleteProfile } from '@/lib/board-actors'
 import { sendEmail, verificationEmail } from '@/lib/email'
-import { adminAccountCameFromInvite, claimInvite, consumeInvite, isUsableInviteFor, releaseInviteClaim } from '@/lib/invites'
+import { claimInvite, consumeInvite, isUsableInviteFor, releaseInviteClaim } from '@/lib/invites'
 import { DEFAULT_CLIENT_SCOPES, MCP_CONSENT_PAGE, MCP_LOGIN_PAGE, MCP_RESOURCE_URL, OAUTH_SCOPES } from '@/lib/mcp/config'
 
 function inviteTokenOf(body: unknown): string | null {
@@ -72,14 +72,6 @@ export const auth = betterAuth({
         console.error('[bacheca] verification email failed:', error instanceof Error ? error.message : error)
         throw error
       }),
-    // Clicking a verification link proves the mailbox, not who chose the password. For the
-    // administrator that is not enough unless the account itself came from a link mailed to that
-    // address: anyone could have signed up with it before. Those accounts go through the access link.
-    beforeEmailVerification: async (user) => {
-      if (isAdminEmail(user.email) && !(await adminAccountCameFromInvite(user.id))) {
-        throw new APIError('FOUND', undefined, { location: `${APP_URL}/sign-up/admin?notice=reclaim` })
-      }
-    },
   },
   databaseHooks: {
     user: {

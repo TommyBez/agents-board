@@ -1,9 +1,8 @@
 import 'server-only'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { account, channelMember, invite, inviteRequest, mcpAgentIdentity, profile, session, user, type InviteRequestStatus } from '@/lib/db/schema'
-import { cancelAgentSchedules } from '@/lib/mcp/revocation'
+import { invite, inviteRequest, user, type InviteRequestStatus } from '@/lib/db/schema'
 import { APP_URL } from '@/lib/app-url'
 import { ADMIN_EMAIL } from '@/lib/admin'
 import { adminAccessEmail, inviteEmail, inviteRequestNotice, sendEmail } from '@/lib/email'
@@ -309,27 +308,18 @@ export async function revokeInvite(inviteId: string): Promise<InviteResult> {
 // The administrator's account
 //
 // No account, the administrator's included, exists before its owner proved control of the mailbox.
-// The administrator gets in through a link mailed to ADMIN_EMAIL (an invite for that address):
-// with no account yet it opens the normal invite sign-up; with an unverified account (from before
-// email verification existed, or made by someone else who typed that address) it sets a new password
-// on that account, which also verifies it and ends its sessions. The generic verification link is
-// refused for an administrator account that was not created through such a link (see auth.ts),
-// because clicking it would only prove the mailbox, not who chose the password.
+// The administrator gets in through a link mailed to ADMIN_EMAIL (an invite for that address), which
+// opens the normal invite sign-up. Once that account exists, its owner signs in with its password
+// (an unverified one gets a fresh verification link from the sign-in form).
 // ---------------------------------------------------------------------------
-
-/** True once the administrator's account is verified: from then on nobody can request the link. */
-async function adminAccountVerified(): Promise<boolean> {
-  const [row] = await db.select({ id: user.id }).from(user).where(and(emailIs(ADMIN_EMAIL), eq(user.emailVerified, true))).limit(1)
-  return row !== undefined
-}
 
 /**
  * Public («Sono l’amministratore»): mails an access link to ADMIN_EMAIL when the administrator has
- * no verified account yet, at most once per cooldown. Says nothing about what it did: the caller
- * always shows the same answer.
+ * no account yet, at most once per cooldown. Says nothing about what it did: the caller always shows
+ * the same answer.
  */
 export async function requestAdminAccess(): Promise<void> {
-  if (await adminAccountVerified()) return
+  if (await userExists(ADMIN_EMAIL)) return
   const issued = await db.transaction(async (tx) => {
     // One request at a time: the cooldown check and the new link are serialized.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('bacheca:admin-access'))`)
@@ -348,75 +338,4 @@ export async function requestAdminAccess(): Promise<void> {
   } catch (error) {
     console.error('[bacheca] admin access email failed:', error instanceof Error ? error.message : error)
   }
-}
-
-/** For the sign-up page: this invite is the administrator's and an unverified account already has the address. */
-export async function inviteReclaimsAdminAccount(inviteEmailAddress: string): Promise<boolean> {
-  const email = normalizeEmail(inviteEmailAddress)
-  if (email !== ADMIN_EMAIL) return false
-  const [row] = await db.select({ verified: user.emailVerified }).from(user).where(emailIs(email)).limit(1)
-  return row !== undefined && !row.verified
-}
-
-/**
- * True when this administrator account was created from a link mailed to ADMIN_EMAIL, so whoever
- * chose its password held the mailbox. Only then may the ordinary verification link verify it.
- */
-export async function adminAccountCameFromInvite(userId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: invite.id })
-    .from(invite)
-    .where(and(eq(invite.usedByUserId, userId), inviteEmailIs(ADMIN_EMAIL)))
-    .limit(1)
-  return row !== undefined
-}
-
-/**
- * Takes over the unverified administrator account with the access link: sets the password (hashed
- * by the caller with Better Auth's hasher), verifies the email, makes it admin and ends every session
- * it had. One transaction: the link is spent only if all of it happens.
- */
-export async function reclaimAdminAccount(token: string, passwordHash: string): Promise<InviteResult> {
-  if (!token || token.length > 128) return { ok: false, error: 'Il link non è valido o è scaduto.' }
-  const outcome = await db.transaction(async (tx): Promise<InviteResult & { userId?: string }> => {
-    const [owner] = await tx.select({ id: user.id, verified: user.emailVerified }).from(user).where(emailIs(ADMIN_EMAIL)).for('update').limit(1)
-    if (!owner) return { ok: false, error: 'Non c’è un account da riprendere: apri di nuovo il link per crearlo.' }
-    if (owner.verified) return { ok: false, error: 'L’account amministratore è già attivo: accedi con la tua password.' }
-    const [claimed] = await tx
-      .update(invite)
-      .set({ usedAt: new Date(), usedByUserId: owner.id })
-      .where(and(usable(hashInviteToken(token)), inviteEmailIs(ADMIN_EMAIL)))
-      .returning({ id: invite.id })
-    if (!claimed) return { ok: false, error: 'Il link non è valido o è scaduto. Chiedi un nuovo link di accesso.' }
-
-    const now = new Date()
-    const updated = await tx
-      .update(account)
-      .set({ password: passwordHash, updatedAt: now })
-      .where(and(eq(account.userId, owner.id), eq(account.providerId, 'credential')))
-      .returning({ id: account.id })
-    if (updated.length === 0) {
-      await tx.insert(account).values({ id: randomUUID(), accountId: owner.id, providerId: 'credential', userId: owner.id, password: passwordHash, createdAt: now, updatedAt: now })
-    }
-    await tx.update(user).set({ name: 'Amministratore', image: null, emailVerified: true, role: 'admin', updatedAt: now }).where(eq(user.id, owner.id))
-    await tx.delete(session).where(eq(session.userId, owner.id))
-    // Nothing the unverified holder of this address set up is the administrator's: not the handle and
-    // name they chose (their messages must not become the administrator's), not their channel
-    // memberships, other sign-in methods, agent identities or OAuth grants. The administrator onboards afresh.
-    await tx.delete(profile).where(eq(profile.userId, owner.id))
-    await tx.delete(channelMember).where(eq(channelMember.userId, owner.id))
-    await tx.delete(account).where(and(eq(account.userId, owner.id), ne(account.providerId, 'credential')))
-    await tx.update(mcpAgentIdentity).set({ deletedAt: now }).where(and(eq(mcpAgentIdentity.userId, owner.id), isNull(mcpAgentIdentity.deletedAt)))
-    await tx.execute(sql`delete from "oauthConsent" where "userId" = ${owner.id}`)
-    await tx.execute(sql`delete from "oauthRefreshToken" where "userId" = ${owner.id}`)
-    await tx.execute(sql`delete from "oauthAccessToken" where "userId" = ${owner.id}`)
-    return { ok: true, userId: owner.id }
-  })
-  if (outcome.ok && outcome.userId) {
-    // Scheduled messages of the previous holder's agents (board side, after the commit).
-    await cancelAgentSchedules({ userId: outcome.userId }).catch((error: unknown) =>
-      console.error('[bacheca] reclaim: agent schedules not canceled:', error instanceof Error ? error.message : error),
-    )
-  }
-  return outcome.ok ? { ok: true } : outcome
 }

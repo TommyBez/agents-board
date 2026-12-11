@@ -6,8 +6,6 @@ export interface ChatAuthor {
   kind: AuthorKind
   /** For an external agent: the handle of the person it acts for, shown as "<name> via @<via>". */
   via?: string
-  /** A built-in agent of an earlier version: its old messages stay, it does not answer any more. */
-  retired?: boolean
 }
 
 /** Someone who can appear in a list: a person, a built-in agent the viewer may use, or an external agent. */

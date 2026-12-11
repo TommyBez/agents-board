@@ -6,17 +6,15 @@ import { eq } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { profile } from '@/lib/db/schema'
-import { isCompleteProfile, isValidPersonHandle } from '@/lib/board-actors'
+import { isCompleteProfile } from '@/lib/board-actors'
 
 export type UserRole = 'admin' | 'user'
 
 export interface SessionUser {
   userId: string
   email: string
-  /** The Board identity; null until the person has one that is valid under the current rules. */
+  /** The Board identity; null until the person picks one at onboarding. */
   handle: string | null
-  /** A handle from before the current rules (e.g. `maria_rossi`, `dev`): onboarding asks for a new one. */
-  legacyHandle: string | null
   role: UserRole
   isAdmin: boolean
   firstName: string | null
@@ -24,8 +22,7 @@ export interface SessionUser {
   onboarded: boolean
 }
 
-// Every gate goes through here: an unverified or banned account counts as signed out,
-// including sessions created before email verification was required.
+// Every gate goes through here: an unverified or banned account counts as signed out.
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user || !session.user.emailVerified || session.user.banned) return null
@@ -35,17 +32,13 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     .where(eq(profile.userId, session.user.id))
     .limit(1)
   const role: UserRole = session.user.role === 'admin' ? 'admin' : 'user'
-  // A handle that is no longer valid (invalid Board name, unmentionable, reserved such as `dev`) is
-  // never written as: the person counts as having no handle until they pick a new one.
-  const stored = row?.handle ?? null
-  const handle = stored && isValidPersonHandle(stored) ? stored : null
+  const handle = row?.handle ?? null
   const firstName = row?.firstName?.trim() || null
   const lastName = row?.lastName?.trim() || null
   return {
     userId: session.user.id,
     email: session.user.email,
     handle,
-    legacyHandle: stored && !handle ? stored : null,
     role,
     isAdmin: role === 'admin',
     firstName,

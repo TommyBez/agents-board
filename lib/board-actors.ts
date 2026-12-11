@@ -23,9 +23,9 @@ export function isValidPersonHandle(handle: string): boolean {
 
 export const PERSON_HANDLE_RULES = 'Da 2 a 24 caratteri: lettere minuscole, numeri e trattini; inizia con una lettera e non finisce con un trattino.'
 
-/** A profile that lets its person act on the Board: a handle valid under the current rules, first and last name. */
+/** A profile that lets its person act on the Board: a handle, first and last name. */
 export function isCompleteProfile(row: { handle: string | null; firstName: string | null; lastName: string | null } | null | undefined): boolean {
-  return Boolean(row?.handle && isValidPersonHandle(row.handle) && row.firstName?.trim() && row.lastName?.trim())
+  return Boolean(row?.handle && row.firstName?.trim() && row.lastName?.trim())
 }
 
 // The channel whose latest message carries the no-op label write below. The seed creates it.
@@ -53,37 +53,4 @@ export async function ensureBoardActor(profileName: string, opts: { avatar?: str
   const anchor = [...messages].reverse().find((message) => !message.deleted && !message.task)
   if (!anchor) throw new Error(`no message in #${ANCHOR_CHANNEL} to introduce ${profileName} with`)
   await as.label(anchor.id, { unset: [NEVER_SET_LABEL] })
-}
-
-let backfill: Promise<void> | null = null
-
-/**
- * People who completed onboarding before ensureBoardActor existed (or whose registration failed) are
- * not Board actors until they write, so `@them` stays text. Once per server process, this introduces
- * every verified, unsuspended person with a valid handle that the Board does not know yet. A failure is
- * logged and retried by the next process.
- */
-export function backfillBoardActors(): Promise<void> {
-  backfill ??= (async () => {
-    const [{ team }, { db }, schema, { and, eq, sql }] = await Promise.all([import('./board'), import('./db'), import('./db/schema'), import('drizzle-orm')])
-    const rows = await db
-      .select({ handle: schema.profile.handle, firstName: schema.profile.firstName, lastName: schema.profile.lastName })
-      .from(schema.profile)
-      .innerJoin(schema.user, eq(schema.user.id, schema.profile.userId))
-      .where(
-        and(
-          eq(schema.user.emailVerified, true),
-          sql`not (coalesce(${schema.user.banned}, false) and (${schema.user.banExpires} is null or ${schema.user.banExpires} > now()))`,
-        ),
-      )
-    const known = new Set((await team.actors()).map((actor) => actor.handle.split('/').at(-1) ?? actor.handle))
-    for (const row of rows) {
-      if (!isCompleteProfile(row) || known.has(row.handle)) continue
-      await ensureBoardActor(row.handle)
-    }
-  })().catch((error: unknown) => {
-    backfill = null
-    console.error('[bacheca] board actor backfill failed:', error instanceof Error ? error.message : error)
-  })
-  return backfill
 }

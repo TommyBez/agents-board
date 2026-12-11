@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Input } from '@ui-sdk/react/input'
 import { signIn, signUp } from '@/lib/auth-client'
 import { signedOAuthQuery } from '@/lib/app-url'
-import { reclaimAdminAccountAction, requestAdminAccessAction, resendVerificationLink, type VerificationLinkResult } from '@/app/account-actions'
+import { requestAdminAccessAction, resendVerificationLink, type AccountResult } from '@/app/account-actions'
 import { AuthCard, FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/onboarding/form-ui'
 import { useFormAction } from '@/components/onboarding/use-form-action'
 
@@ -24,7 +24,7 @@ interface SignInFormProps {
   notice?: string | null
 }
 
-type Unverified = { email: string; state: 'sending' | 'sent' | 'admin' | 'error'; error?: string }
+type Unverified = { email: string; state: 'sending' | 'sent' | 'error'; error?: string }
 
 export function SignInForm({ oauth, notice }: SignInFormProps) {
   const router = useRouter()
@@ -38,7 +38,7 @@ export function SignInForm({ oauth, notice }: SignInFormProps) {
     const current = credentials.current
     if (!current) return
     setUnverified({ email: current.email, state: 'sending' })
-    let result: VerificationLinkResult
+    let result: AccountResult
     try {
       const form = new FormData()
       form.set('email', current.email)
@@ -49,8 +49,7 @@ export function SignInForm({ oauth, notice }: SignInFormProps) {
     } catch {
       result = { ok: false, error: 'Invio non riuscito, riprova tra poco.' }
     }
-    if (result.adminReclaim) setUnverified({ email: current.email, state: 'admin' })
-    else if (result.ok) setUnverified({ email: current.email, state: 'sent' })
+    if (result.ok) setUnverified({ email: current.email, state: 'sent' })
     else setUnverified({ email: current.email, state: 'error', error: result.error })
   }
 
@@ -130,19 +129,6 @@ export function SignInForm({ oauth, notice }: SignInFormProps) {
 }
 
 function UnverifiedNotice({ unverified, onResend }: { unverified: Unverified; onResend: () => void }) {
-  if (unverified.state === 'admin') {
-    return (
-      <div role="alert" className="flex flex-col gap-2 rounded-md border border-border bg-card p-3 text-sm leading-relaxed">
-        <p>
-          Questo è l’account dell’amministratore e il suo indirizzo email non è ancora confermato. Per attivarlo serve il link di accesso
-          dell’amministratore: con quello imposti anche la password.
-        </p>
-        <Link href="/sign-up/admin" className={LINK_CLASS}>
-          Richiedi il link di accesso
-        </Link>
-      </div>
-    )
-  }
   return (
     <div role="alert" className="flex flex-col gap-2 rounded-md border border-border bg-card p-3 text-sm leading-relaxed">
       <p>Prima di entrare devi confermare il tuo indirizzo email.</p>
@@ -271,10 +257,10 @@ export function SignUpForm({ invite, card }: SignUpFormProps) {
   )
 }
 
-function PasswordField({ label = 'Password' }: { label?: string }) {
+function PasswordField() {
   return (
     <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor="password">{label}</FieldLabel>
+      <FieldLabel htmlFor="password">Password</FieldLabel>
       <Input
         id="password"
         name="password"
@@ -301,7 +287,7 @@ export function AdminAccessRequestForm() {
       <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
         <p>Richiesta ricevuta.</p>
         <p className="text-muted-foreground">
-          Se l’account amministratore non è ancora attivo, all’indirizzo email dell’amministratore arriva un link per impostare la password. Il link
+          Se l’account amministratore non esiste ancora, all’indirizzo email dell’amministratore arriva un link per crearlo. Il link
           vale un’ora; se non lo trovi, controlla lo spam o riprova tra qualche minuto.
         </p>
       </div>
@@ -318,41 +304,5 @@ export function AdminAccessRequestForm() {
         {isPending ? 'Invio…' : 'Sono l’amministratore'}
       </button>
     </form>
-  )
-}
-
-/** With the access link, when an unverified account already has the administrator's address. */
-export function AdminReclaimForm({ token, email }: { token: string; email: string }) {
-  const [state, onSubmit, isPending] = useFormAction(reclaimAdminAccountAction)
-  if (state?.ok) {
-    return (
-      <AuthCard title="Password impostata">
-        <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed">
-          <p>L’account amministratore è attivo. Accedi con la nuova password.</p>
-          <Link href="/sign-in" className={LINK_CLASS}>
-            Vai all’accesso
-          </Link>
-        </div>
-      </AuthCard>
-    )
-  }
-  return (
-    <AuthCard
-      title="Imposta la password dell’amministratore"
-      subtitle="Esiste già un account non confermato con questo indirizzo. Imposta una nuova password: l’account diventa tuo, viene confermato e ogni sessione aperta su di esso viene chiusa."
-    >
-      <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        <input type="hidden" name="token" value={token} />
-        <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="email">Email</FieldLabel>
-          <Input id="email" name="email" type="email" value={email} readOnly autoComplete="username" className={FIELD_CLASS} />
-        </div>
-        <PasswordField label="Nuova password" />
-        <FormError message={state?.error} />
-        <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-          {isPending ? 'Salvataggio…' : 'Imposta la password'}
-        </button>
-      </form>
-    </AuthCard>
   )
 }

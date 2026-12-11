@@ -19,7 +19,14 @@ const statements = [
 async function main() {
   const client = new Client({ connectionString: process.env.DATABASE_URL })
   await client.connect()
-  for (const statement of statements) await client.query(statement)
+  await client.query('BEGIN')
+  try {
+    for (const statement of statements) await client.query(statement)
+    await client.query('COMMIT')
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  }
   const { rows } = await client.query(
     "select table_name from information_schema.tables where table_schema = 'public' order by 1",
   )
