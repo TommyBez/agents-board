@@ -9,7 +9,6 @@ import { pool } from '@/lib/db'
 import { APP_URL } from '@/lib/app-url'
 import { isAdminEmail } from '@/lib/admin'
 import { isCompleteProfile } from '@/lib/board-actors'
-import { sendEmail, verificationEmail } from '@/lib/email'
 import { claimInvite, consumeInvite, isUsableInviteFor, releaseInviteClaim } from '@/lib/invites'
 import { DEFAULT_CLIENT_SCOPES, MCP_CONSENT_PAGE, MCP_LOGIN_PAGE, MCP_RESOURCE_URL, OAUTH_SCOPES } from '@/lib/mcp/config'
 
@@ -21,9 +20,8 @@ function inviteTokenOf(body: unknown): string | null {
 const INVITE_REQUIRED = { code: 'INVITE_REQUIRED', message: 'Serve un invito valido per questo indirizzo email.' }
 
 /**
- * Better Auth's background tasks (the sign-up verification email): handed to Next's after(), which
- * keeps the function alive until they settle (waitUntil on Vercel), so the response neither waits
- * for nor outlives the email. Outside a request (scripts) they are just left to run.
+ * Better Auth's background tasks: handed to Next's after(), which keeps the function alive until they
+ * settle (waitUntil on Vercel). Outside a request (scripts) they are just left to run.
  */
 function runAfterResponse(task: Promise<unknown>): void {
   try {
@@ -56,22 +54,52 @@ export const auth = betterAuth({
     '/send-verification-email',
     // Every account starts from a link mailed to its address; the admin plugin's direct creation would skip that.
     '/admin/create-user',
+    // Native mutations the app never calls over HTTP. Suspension goes through setMemberSuspended
+    // (auth.api, which disabledPaths doesn't touch) so agent access is revoked with it; roles and
+    // emails never change, so the administrator stays the verified ADMIN_EMAIL account.
+    '/admin/ban-user',
+    '/admin/unban-user',
+    '/admin/set-role',
+    '/admin/update-user',
+    '/admin/set-user-password',
+    '/admin/remove-user',
+    '/admin/impersonate-user',
+    '/admin/stop-impersonating',
+    '/admin/revoke-user-session',
+    '/admin/revoke-user-sessions',
+    '/update-user',
+    '/change-email',
+    '/change-password',
+    '/delete-user',
+    '/delete-user/callback',
+    '/request-password-reset',
+    '/reset-password',
+    '/update-session',
+    '/revoke-session',
+    '/revoke-sessions',
+    '/revoke-other-sessions',
+    '/link-social',
+    '/unlink-account',
+    '/refresh-token',
+    '/get-access-token',
+    // Consents and clients change only through the consent form and the app's own actions, which also
+    // cancel the schedules of an agent that loses access (lib/mcp/revocation.ts).
+    '/oauth2/update-consent',
+    '/oauth2/delete-consent',
+    '/oauth2/create-client',
+    '/oauth2/update-client',
+    '/oauth2/delete-client',
+    '/oauth2/client/rotate-secret',
+    '/oauth2/client/rotate-keys',
   ],
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
   },
+  // Better Auth sends no verification email itself (it would swallow a failed send): the sign-up and
+  // sign-in forms ask resendVerificationLink (app/account-actions.ts), which reports the outcome.
   emailVerification: {
-    sendOnSignUp: true,
-    // An unverified sign-in gets EMAIL_NOT_VERIFIED; the form then asks resendVerificationLink, which
-    // reports a failed send (Better Auth swallows errors of sends it starts itself).
-    sendOnSignIn: false,
     autoSignInAfterVerification: true,
-    sendVerificationEmail: ({ user, url }) =>
-      sendEmail(verificationEmail(user.email, url)).catch((error: unknown) => {
-        console.error('[bacheca] verification email failed:', error instanceof Error ? error.message : error)
-        throw error
-      }),
   },
   databaseHooks: {
     user: {

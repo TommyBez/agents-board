@@ -91,12 +91,11 @@ export async function getChannelMembers(path: string, userId: string): Promise<C
 export type CreatePrivateChannelResult = 'created' | 'exists'
 
 /**
- * Makes a private channel, all or nothing, for the web app and MCP alike. A public channel is never
- * turned private (its history was visible to everyone), so the exact name is checked on the board,
- * every page of it. The rows are written in a transaction that stays open while the board makes the
- * channel: the private_channel primary key serializes two creators of the same name, and if the board
- * fails, or answers that the channel was there already (someone made it public in between), the rows
- * are rolled back and nothing is left behind.
+ * Makes a private channel for the web app and MCP alike. A public channel is never turned private (its
+ * history was visible to everyone), so the exact name is checked on the board first. The private
+ * marker is committed before the board makes the channel, so the channel is never visible as public;
+ * the private_channel primary key serializes two creators of the same name. If the board fails, or
+ * answers that the channel was there already (someone made it public in between), the marker is removed.
  *
  * `boardExists` and `createOnBoard` are the caller's, so this module stays free of the board directory.
  */
@@ -107,20 +106,18 @@ export async function createPrivateChannel(input: {
   createOnBoard: (path: string) => Promise<{ created: boolean }>
 }): Promise<CreatePrivateChannelResult> {
   if (await input.boardExists(input.path)) return 'exists'
-  const outcome = await db
-    .transaction(async (tx) => {
-      const inserted = await tx.insert(privateChannel).values({ path: input.path, ownerUserId: input.ownerUserId }).onConflictDoNothing().returning({ path: privateChannel.path })
-      if (inserted.length === 0) return 'exists' as const
-      await tx.insert(channelMember).values({ path: input.path, userId: input.ownerUserId }).onConflictDoNothing()
-      const { created } = await input.createOnBoard(input.path)
-      if (!created) throw new ChannelExistsRollback()
-      return 'created' as const
-    })
-    .catch((error: unknown) => {
-      if (error instanceof ChannelExistsRollback) return 'exists' as const
-      throw error
-    })
-  return outcome
+  const reserved = await db.transaction(async (tx) => {
+    const inserted = await tx.insert(privateChannel).values({ path: input.path, ownerUserId: input.ownerUserId }).onConflictDoNothing().returning({ path: privateChannel.path })
+    if (inserted.length === 0) return false
+    await tx.insert(channelMember).values({ path: input.path, userId: input.ownerUserId }).onConflictDoNothing()
+    return true
+  })
+  if (!reserved) return 'exists'
+  let created = false
+  try {
+    created = (await input.createOnBoard(input.path)).created
+  } finally {
+    if (!created) await db.delete(privateChannel).where(eq(privateChannel.path, input.path))
+  }
+  return created ? 'created' : 'exists'
 }
-
-class ChannelExistsRollback extends Error {}

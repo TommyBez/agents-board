@@ -1,6 +1,9 @@
 // Who may steer the developer agent's tasks, and how to recognise them. Pure, no imports: the web app,
 // the MCP server and the agent itself (agent/) all use it, and lib/dev-agent/authority.test.mjs covers it.
 
+/** The one board the app, the dispatch and the agent (its tools and its Board channel) all use. */
+export const BOARD_NAME = 'General'
+
 /** The Board profile the agent writes and claims as, and the handle people mention. */
 export const DEV_PROFILE = 'dev'
 /** The label the app shows a task's assignee with (Board's native `for` is what actually reserves it). */

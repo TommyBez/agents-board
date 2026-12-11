@@ -5,6 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { team } from '@/lib/board'
 import { actorNameMap } from '@/lib/chat'
 import { canManageDevTask, isDevTask } from '@/lib/dev-agent/authority'
+import { startDevTask, takeTaskFromDev, withdrawDevTask } from '@/lib/dev-agent/dispatch'
 import { ASSIGNEE_LABEL, FINISHED_STATES, actorHandle } from '@/lib/tasks'
 import type { TaskState } from '@/lib/types'
 import { attachmentsField, uploadAttachments } from '../attachments'
@@ -471,6 +472,8 @@ export function registerTaskTools(server: McpServer) {
       if (FINISHED_STATES.has(state)) throw new ToolError('task_finished', 'This task is already finished.')
       if (state === 'claimed') throw new ToolError('task_claimed', 'Someone is working on this task right now.')
       const assignee = await checkAssignee(caller, assignTo)
+      // As the web app's reassignment: the task stops being Dev's on the board too (native `for`).
+      if (isDevTask(root)) await takeTaskFromDev(root.id, `Riassegnato da @${caller.member.handle}.`)
       await caller.board.label(root.id, assignee ? { set: { [ASSIGNEE_LABEL]: assignee } } : { unset: [ASSIGNEE_LABEL] })
       return { task: await freshTask(caller, id) }
     },
@@ -506,6 +509,7 @@ export function registerTaskTools(server: McpServer) {
     },
     async ({ id, reason }, caller) => {
       const root = await changeableTask(caller, id)
+      if (isDevTask(root)) await withdrawDevTask(root.id, `Annullato da @${caller.member.handle}.`)
       await ownerBoard(caller, root).tasks.cancel(root.id, reason)
       return { task: await freshTask(caller, id) }
     },
@@ -542,7 +546,8 @@ export function registerTaskTools(server: McpServer) {
       if (root.task!.state !== 'failed') throw new ToolError('task_not_failed', 'Only failed tasks can be reopened.')
       // As retryTask in the web app: anyone who can read the channel may retry a failed task, except
       // the dev agent's, which only the administrator may send back to it (changeableTask).
-      await team.tasks.reopen(root.id)
+      const reopened = await team.tasks.reopen(root.id)
+      if (isDevTask(root)) await startDevTask(caller.member.userId, reopened)
       return { task: await freshTask(caller, id) }
     },
   )

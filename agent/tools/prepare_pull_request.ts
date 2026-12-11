@@ -1,18 +1,28 @@
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
+import { APP_URL } from '../../lib/app-url'
+import { createPublication, publicationReviewPath } from '../../lib/dev-agent/publications'
 import { readChange } from '../lib/changes'
-import { describeFiles } from '../lib/publish-policy'
+import { requireDatabase } from '../lib/db'
+import { LIMITS, describeFiles } from '../lib/publish-policy'
 import { requireAdminThread } from '../lib/tool-guard'
 
+// Copies the change out of the sandbox into a publication snapshot on the server: the administrator
+// reads its diff in the app, and publish_pull_request publishes these bytes, not the sandbox's.
 export default defineTool({
   description: [
-    'Prepara la pubblicazione delle modifiche fatte in repo/ (rispetto a origin/main): le legge dalla sandbox,',
-    'le controlla e restituisce base, digest e file. Passa digest e file, identici, a publish_pull_request.',
+    'Prepara la pubblicazione delle modifiche fatte in repo/ (rispetto a origin/main): le copia dalla sandbox in una pubblicazione',
+    'sul server, con il titolo e il corpo della pull request. Restituisce publication, file e il link review in cui l’amministratore legge il diff.',
+    'Passa publication a publish_pull_request. Se cambi ancora i file, preparala di nuovo.',
   ].join(' '),
-  inputSchema: z.object({}),
-  async execute(_input, ctx) {
-    await requireAdminThread(ctx.session.auth.current)
+  inputSchema: z.object({
+    title: z.string().trim().min(1).max(LIMITS.title).describe('Titolo della pull request: specifico.'),
+    body: z.string().max(LIMITS.body).describe('Corpo della pull request: perché, approccio, verifiche eseguite con il loro esito.'),
+  }),
+  async execute({ title, body }, ctx) {
+    const { thread } = await requireAdminThread(ctx.session.auth.current)
     const change = await readChange(await ctx.getSandbox())
-    return { base: change.base, digest: change.digest, files: describeFiles(change.files) }
+    const publication = await createPublication(await requireDatabase(), { threadId: thread, base: change.base, title, body, files: change.files })
+    return { publication: publication.id, base: change.base, files: describeFiles(change.files), review: `${APP_URL}${publicationReviewPath(publication.id)}` }
   },
 })

@@ -1,9 +1,9 @@
 // The only GitHub writes Dev can make, built here on the agent server with a short-lived Vercel
-// Connect token that never enters a sandbox: blobs, one tree, one commit, a `dev-agent/*` branch moved
-// forward only, and a draft pull request into main, all on one repository. No generic API access, no
-// merge, no other branch. See lib/publish-policy.ts for what may be published.
+// Connect token that never enters a sandbox: blobs, one tree, one commit, a new `dev-agent/<publication>`
+// branch (never an existing one), and a draft pull request into main, all on one repository. No generic
+// API access, no merge, no other branch. See lib/publish-policy.ts for what may be published.
 import { getToken } from '@vercel/connect'
-import { BASE_BRANCH, REPOSITORY, isAgentBranch, isCommitSha, type ChangedFile } from './publish-policy'
+import { BASE_BRANCH, REPOSITORY, isCommitSha, publicationBranch, type ChangedFile } from './publish-policy'
 
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
@@ -50,8 +50,9 @@ async function call<T>(auth: string, method: string, path: string, body?: unknow
 }
 
 export interface PublishInput {
+  /** The publication's id: its branch is `dev-agent/<id>`. */
+  readonly id: string
   readonly base: string
-  readonly branch: string
   readonly title: string
   readonly body: string
   readonly files: readonly (ChangedFile & { readonly content: Uint8Array | null })[]
@@ -60,31 +61,18 @@ export interface PublishInput {
 export interface Published {
   readonly url: string
   readonly number: number
-  readonly commit: string
-  readonly created: boolean
+  readonly branch: string
 }
 
 export async function publishDraftPullRequest(input: PublishInput): Promise<Published> {
-  if (!isAgentBranch(input.branch)) throw new Error(`branch must be dev-agent/<id>, not ${input.branch}`)
   if (!isCommitSha(input.base)) throw new Error('bad base commit')
+  const branch = publicationBranch(input.id)
   const auth = await token()
 
   // The base must be a commit of main: the change is reviewed against what main had.
   const comparison = await call<{ status: string }>(auth, 'GET', `/compare/${input.base}...${BASE_BRANCH}`)
   if (comparison.status !== 'ahead' && comparison.status !== 'identical') throw new Error(`base ${input.base} is not on ${BASE_BRANCH}`)
   const baseCommit = await call<{ tree: { sha: string } }>(auth, 'GET', `/git/commits/${input.base}`)
-
-  // An existing dev-agent branch only moves forward: the new commit sits on top of its tip.
-  let parent = input.base
-  let exists = false
-  try {
-    const ref = await call<{ object: { sha: string; type: string } }>(auth, 'GET', `/git/ref/heads/${input.branch}`)
-    if (ref.object.type !== 'commit') throw new Error(`${input.branch} is not a branch`)
-    parent = ref.object.sha
-    exists = true
-  } catch (error) {
-    if (!(error instanceof GitHubError && error.status === 404)) throw error
-  }
 
   const tree: { path: string; mode: string; type: 'blob'; sha: string | null }[] = []
   for (const file of input.files) {
@@ -100,25 +88,22 @@ export async function publishDraftPullRequest(input: PublishInput): Promise<Publ
   const commit = await call<{ sha: string }>(auth, 'POST', '/git/commits', {
     message: input.title,
     tree: newTree.sha,
-    parents: [parent],
+    parents: [input.base],
     author: { name: 'Dev (Bacheca)', email: 'dev-agent@users.noreply.github.com' },
   })
-  if (exists) await call(auth, 'PATCH', `/git/refs/heads/${input.branch}`, { sha: commit.sha, force: false })
-  else await call(auth, 'POST', '/git/refs', { ref: `refs/heads/${input.branch}`, sha: commit.sha })
-
-  const open = await call<{ html_url: string; number: number }[]>(
-    auth,
-    'GET',
-    `/pulls?state=open&base=${BASE_BRANCH}&head=${encodeURIComponent(`${REPOSITORY.owner}:${input.branch}`)}`,
-  )
-  if (open[0]) return { url: open[0].html_url, number: open[0].number, commit: commit.sha, created: false }
+  try {
+    await call(auth, 'POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha })
+  } catch (error) {
+    if (error instanceof GitHubError && error.status === 422) throw new Error(`il branch ${branch} esiste già: prepara una nuova pubblicazione`)
+    throw error
+  }
   const pull = await call<{ html_url: string; number: number }>(auth, 'POST', '/pulls', {
     title: input.title,
     body: input.body,
-    head: input.branch,
+    head: branch,
     base: BASE_BRANCH,
     draft: true,
     maintainer_can_modify: false,
   })
-  return { url: pull.html_url, number: pull.number, commit: commit.sha, created: true }
+  return { url: pull.html_url, number: pull.number, branch }
 }

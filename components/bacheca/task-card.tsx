@@ -7,6 +7,7 @@ import { assignTask, cancelTask, completeTask, retryTask } from '@/app/actions'
 import { AssigneeSelect } from './assignee-select'
 import { TaskStateBadge } from './task-state-badge'
 import { cn } from '@/lib/utils'
+import { DEV_PROFILE } from '@/lib/dev-agent/authority'
 import type { ChatAuthor, ChatTask } from '@/lib/types'
 
 type ActionResult = Awaited<ReturnType<typeof assignTask>>
@@ -136,7 +137,7 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
               Fatto
             </button>
           )}
-          {task.state === 'failed' && task.viewerMayManage && (
+          {(task.state === 'failed' || (canWork && task.assignee?.handle === DEV_PROFILE)) && task.viewerMayManage && (
             <button type="button" disabled={isPending} onClick={() => run(() => retryTask({ id: task.id }))} className={GHOST_BUTTON}>
               <RotateCcw className="size-3.5" aria-hidden />
               Riprova

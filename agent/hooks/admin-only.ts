@@ -19,10 +19,10 @@ function stopRenewing(callId: string): void {
 
 // A turn that ends while Dev still holds its task: the task must never be left claimed. A turn that
 // finished without settling it waits for the administrator; one that failed or was cancelled fails
-// the task, in Italian, with an ID the logs share. The note in the thread comes from the hand-off,
-// which also covers sessions that fail before any hook runs (lib/handoff.ts).
+// the task, in Italian, with an ID the logs share. eve's Board channel posts the failure in the thread;
+// the hand-off also fails the task of a session that failed before any hook ran (lib/handoff.ts).
 async function settleLeftover(threadId: string, dispatch: string | undefined, outcome: string): Promise<void> {
-  // The same ID the hand-off logs and writes in the thread (lib/handoff.ts diagnosticId).
+  // The same ID the hand-off logs (lib/handoff.ts diagnosticId).
   const diagnostic = `dev-${(dispatch ?? 'unknown').slice(0, 8)}`
   try {
     if (outcome === 'completed') {

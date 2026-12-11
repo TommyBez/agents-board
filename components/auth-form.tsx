@@ -10,9 +10,6 @@ import { requestAdminAccessAction, resendVerificationLink, type AccountResult } 
 import { AuthCard, FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/onboarding/form-ui'
 import { useFormAction } from '@/components/onboarding/use-form-action'
 
-// Where the verification link lands: onboarding sends finished profiles on to the board.
-const VERIFY_CALLBACK = '/onboarding'
-
 // Better Auth errors carry `code`; OAuth ones (an expired signed query) carry `error`.
 function errorCode(error: { code?: string; error?: unknown; status?: number } | null | undefined): string | undefined {
   return error?.code ?? (typeof error?.error === 'string' ? error.error : undefined) ?? (error?.status === 429 ? 'TOO_MANY_REQUESTS' : undefined)
@@ -166,7 +163,7 @@ const SIGN_UP_ERRORS: Record<string, string> = {
 
 export function SignUpForm({ invite, card }: SignUpFormProps) {
   const [error, setError] = useState<{ message: string; needsInvite: boolean } | null>(null)
-  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [sent, setSent] = useState<{ to: string; error?: string } | null>(null)
   const [isPending, setIsPending] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -184,26 +181,37 @@ export function SignUpForm({ invite, card }: SignUpFormProps) {
       email: invite.email,
       password,
       name: `${firstName} ${lastName}`,
-      callbackURL: VERIFY_CALLBACK,
       ...extra,
     })
-    setIsPending(false)
     if (result.error) {
+      setIsPending(false)
       const code = errorCode(result.error)
       setError({ message: (code && SIGN_UP_ERRORS[code]) || 'Non è stato possibile creare l’account. Controlla i dati e riprova.', needsInvite: code === 'INVITE_REQUIRED' })
       return
     }
-    setSentTo(invite.email)
+    // The first verification link goes through the same awaited send as a resend, so a failure shows here.
+    const link = new FormData()
+    link.set('email', invite.email)
+    link.set('password', password)
+    const sendResult = await resendVerificationLink(link).catch((): AccountResult => ({ ok: false, error: 'Invio non riuscito.' }))
+    setIsPending(false)
+    setSent({ to: invite.email, ...(sendResult.ok ? {} : { error: sendResult.error }) })
   }
 
-  if (sentTo) {
+  if (sent) {
     return (
       <AuthCard title="Controlla la tua email">
         <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
-          <p>
-            Stiamo inviando un link di conferma a <strong className="font-medium">{sentTo}</strong>. Aprilo per attivare l’account: ti porterà
-            direttamente a completare il profilo.
-          </p>
+          {sent.error ? (
+            <p className="text-destructive">
+              L’account per <strong className="font-medium">{sent.to}</strong> è stato creato. {sent.error}
+            </p>
+          ) : (
+            <p>
+              Ti abbiamo inviato un link di conferma a <strong className="font-medium">{sent.to}</strong>. Aprilo per attivare l’account: ti
+              porterà direttamente a completare il profilo.
+            </p>
+          )}
           <p className="text-muted-foreground">
             Il link vale un’ora. Se non arriva o scade, accedi con email e password: ti diremo se l’invio è riuscito e potrai chiederne un altro.
           </p>

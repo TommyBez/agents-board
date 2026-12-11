@@ -8,6 +8,7 @@ import { getSessionUser } from './session'
 import { getPrivateChannelAccess } from './channel-access'
 import { db } from './db'
 import { mcpAgentIdentity, profile, user } from './db/schema'
+import { USABLE_GRANT } from './mcp/grant'
 import type { AuthorKind, ChannelSummary, ChatAuthor, ChatMessage, ChatThread, WorkspaceActor } from './types'
 
 export async function getViewer(): Promise<string | null> {
@@ -58,9 +59,10 @@ export async function listExternalAgentIdentities(): Promise<Map<string, Externa
         ${mcpAgentIdentity.deletedAt} is null
         and not (coalesce(${user.banned}, false) and (${user.banExpires} is null or ${user.banExpires} > now()))
         and exists (
-          select 1 from "oauthConsent" c
-          where c."userId" = ${mcpAgentIdentity.userId}
-            and (${mcpAgentIdentity.clientId} is null or c."clientId" = ${mcpAgentIdentity.clientId})
+          select 1 from "oauthConsent" s join "oauthClient" c on c."clientId" = s."clientId"
+          where s."userId" = ${mcpAgentIdentity.userId}
+            and (${mcpAgentIdentity.clientId} is null or s."clientId" = ${mcpAgentIdentity.clientId})
+            and ${USABLE_GRANT}
         )
       )`,
     })

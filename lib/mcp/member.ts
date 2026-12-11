@@ -1,5 +1,6 @@
 import 'server-only'
 import { eq } from 'drizzle-orm'
+import { isAdministrator } from '@/lib/admin'
 import { isCompleteProfile } from '@/lib/board-actors'
 import { db } from '@/lib/db'
 import { profile, user } from '@/lib/db/schema'
@@ -21,8 +22,8 @@ export async function loadMember(userId: string): Promise<MemberCheck> {
   const [row] = await db
     .select({
       userId: user.id,
+      email: user.email,
       emailVerified: user.emailVerified,
-      role: user.role,
       banned: user.banned,
       banExpires: user.banExpires,
       handle: profile.handle,
@@ -45,7 +46,7 @@ export async function loadMember(userId: string): Promise<MemberCheck> {
       handle: row.handle,
       firstName,
       lastName,
-      isAdmin: row.role === 'admin',
+      isAdmin: isAdministrator(row),
       onboarded: isCompleteProfile({ handle: row.handle, firstName, lastName }),
     },
   }

@@ -6,7 +6,7 @@ import type { MessageView } from '@vercel/board'
 import { DEFAULT_CHANNELS, devTaskActor, team } from '@/lib/board'
 import { DEV_AGENT, findAgent } from '@/lib/agents'
 import { canManageDevTask, isDevTask, mentionsDev } from '@/lib/dev-agent/authority'
-import { authorizeDevMessage, authorizeDevTask, nudgeDevAgent, nudgeWaitingDevTasks, withdrawDevTask } from '@/lib/dev-agent/dispatch'
+import { authorizeDevMessage, nudgeDevAgent, nudgeWaitingDevTasks, retryReadyDevTask, startDevTask, takeTaskFromDev, withdrawDevTask } from '@/lib/dev-agent/dispatch'
 import { ASSIGNEE_LABEL, FINISHED_STATES, toChatTask } from '@/lib/tasks'
 import { canAccessChannel, channelOfMessage, createPrivateChannel, isPrivateChannel } from '@/lib/channel-access'
 import { onChannelAccessRemoved } from '@/lib/mcp/revocation'
@@ -135,12 +135,6 @@ function isDevTaskView(task: { root: MessageView; assignee: { handle: string } |
   return isDevTask({ labels: task.root.labels, task: task.root.task, assignee: task.assignee })
 }
 
-async function startDevTask(adminUserId: string, root: MessageView): Promise<void> {
-  if (!root.task) return
-  const record = await authorizeDevTask({ adminUserId, taskId: root.id, channel: root.channel, epoch: root.task.epoch })
-  if (record && root.task.state === 'ready') after(nudgeDevAgent(record.id))
-}
-
 export async function createTask(input: { channel: string; text: string; assignee: string | null; needs: string[] }): Promise<ActionResult> {
   const member = await getMember()
   if (!member) return { ok: false, error: 'Scegli un nome prima.' }
@@ -192,10 +186,7 @@ export async function assignTask(input: { id: string; assignee: string | null })
       await startDevTask(member.userId, await team.tasks.assign(task.id, await devTaskActor()))
       return { ok: true }
     }
-    if (wasDev) {
-      await withdrawDevTask(task.id, `Riassegnato da @${member.handle}.`)
-      await team.tasks.assign(task.id, null)
-    }
+    if (wasDev) await takeTaskFromDev(task.id, `Riassegnato da @${member.handle}.`)
     await (input.assignee ? me.label(task.id, { set: { [ASSIGNEE_LABEL]: input.assignee } }) : me.label(task.id, { unset: [ASSIGNEE_LABEL] }))
     return { ok: true }
   } catch (error) {
@@ -252,9 +243,15 @@ export async function retryTask(input: { id: string }): Promise<ActionResult> {
   if (!member) return { ok: false, error: 'Accedi prima.' }
   const task = await accessibleTask(input.id, member.userId)
   if (!task) return { ok: false, error: 'Task non trovato.' }
-  if (task.state !== 'failed') return { ok: false, error: 'Si possono riaprire solo i task falliti.' }
   const devTask = isDevTaskView(task)
   if (devTask && !canManageDevTask(member)) return { ok: false, error: DEV_TASK_ADMIN_ONLY }
+  // A Dev task left ready with no delivery (a send that gave up or a process that stopped after the
+  // claim) is started again as it is now.
+  if (devTask && task.state === 'ready') {
+    await retryReadyDevTask(member.userId, task.root)
+    return { ok: true }
+  }
+  if (task.state !== 'failed') return { ok: false, error: 'Si possono riaprire solo i task falliti.' }
   try {
     const reopened = await team.tasks.reopen(task.id)
     // A new authorization for the task as it is now: the one Dev used before stays spent.

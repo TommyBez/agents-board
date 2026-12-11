@@ -5,6 +5,7 @@ import { and, eq, gt, sql } from 'drizzle-orm'
 import { createEmailVerificationToken } from 'better-auth/api'
 import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
 import { auth } from '@/lib/auth'
+import { isAdminEmail } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { account, inviteRequest, profile, user, type ProfileLink } from '@/lib/db/schema'
 import { getSessionUser } from '@/lib/session'
@@ -117,6 +118,7 @@ export async function requestAdminAccessAction(_: AccountResult | null, formData
 // ---------------------------------------------------------------------------
 
 const WRONG_CREDENTIALS = 'Email o password non corrette.'
+const TOO_MANY_SENDS = 'Troppi invii in poco tempo. Riprova tra qualche minuto.'
 
 /**
  * Sends a fresh verification link to an unverified account, once its password is checked. Unlike a
@@ -134,9 +136,7 @@ export async function resendVerificationLink(formData: FormData): Promise<Accoun
     const password = field('password')
     const oauthQuery = field('oauthQuery') || null
     if (!email || !password) return { ok: false, error: WRONG_CREDENTIALS }
-    if (throttled(`verify-ip:${await clientIp()}`, 10, TEN_MINUTES) || throttled(`verify-email:${email}`, 3, TEN_MINUTES)) {
-      return { ok: false, error: 'Troppi invii in poco tempo. Riprova tra qualche minuto.' }
-    }
+    if (throttled(`verify-ip:${await clientIp()}`, 10, TEN_MINUTES)) return { ok: false, error: TOO_MANY_SENDS }
 
     const ctx = await auth.$context
     const [row] = await db
@@ -150,6 +150,8 @@ export async function resendVerificationLink(formData: FormData): Promise<Accoun
       return { ok: false, error: WRONG_CREDENTIALS }
     }
     if (!(await ctx.password.verify({ hash: row.hash, password }))) return { ok: false, error: WRONG_CREDENTIALS }
+    // Charged only now, so wrong passwords can't use up the address's sends.
+    if (throttled(`verify-email:${email}`, 3, TEN_MINUTES)) return { ok: false, error: TOO_MANY_SENDS }
     if (row.banned) return { ok: false, error: 'Il tuo account è sospeso. Per informazioni contatta l’amministratore della bacheca.' }
     if (row.emailVerified) return { ok: false, error: 'Il tuo indirizzo è già confermato: accedi di nuovo.' }
 
@@ -390,9 +392,9 @@ export async function setMemberSuspended(userId: string, suspended: boolean): Pr
     const me = await getAdmin()
     if (!me) return NOT_ALLOWED
     if (userId === me.userId) return { ok: false, error: 'Non puoi sospendere il tuo account.' }
-    const [target] = await db.select({ role: user.role, banned: user.banned }).from(user).where(eq(user.id, userId)).limit(1)
+    const [target] = await db.select({ email: user.email, banned: user.banned }).from(user).where(eq(user.id, userId)).limit(1)
     if (!target) return { ok: false, error: 'Utente non trovato.' }
-    if (target.role === 'admin') return { ok: false, error: 'Non puoi sospendere un amministratore.' }
+    if (isAdminEmail(target.email)) return { ok: false, error: 'Non puoi sospendere un amministratore.' }
     const requestHeaders = await headers()
     if (!suspended) {
       await auth.api.unbanUser({ body: { userId }, headers: requestHeaders })

@@ -32,13 +32,16 @@ export interface ToolSpec<Shape extends z.ZodRawShape> {
   avatar?: boolean
   /** This tool's own explanation of board error codes whose meaning depends on the tool. */
   errors?: Record<string, string>
+  /** Return the result once, as JSON text without structuredContent: for large results (read_attachment). */
+  textOnly?: boolean
 }
 
 type Args<Shape extends z.ZodRawShape> = z.infer<z.ZodObject<Shape>>
 
-function json(data: unknown) {
+function json(data: unknown, textOnly = false) {
   const structured = (typeof data === 'object' && data !== null && !Array.isArray(data) ? data : { result: data }) as Record<string, unknown>
-  return { content: [{ type: 'text' as const, text: JSON.stringify(structured) }], structuredContent: structured }
+  const content = [{ type: 'text' as const, text: JSON.stringify(structured) }]
+  return textOnly ? { content } : { content, structuredContent: structured }
 }
 
 /**
@@ -72,7 +75,7 @@ export function defineTool<Shape extends z.ZodRawShape>(
       const args = raw as Args<Shape> & { as?: string; avatar?: string }
       try {
         const caller = await buildCaller(ctx.http?.authInfo, { as: args.as, avatar: args.avatar, write: Boolean(spec.write) })
-        return json(await run(args, caller, ctx))
+        return json(await run(args, caller, ctx), spec.textOnly)
       } catch (error) {
         const failure = toFailure(error, spec.errors)
         const text = `${failure.code}: ${failure.message}${failure.detail ? ` (board: ${failure.detail})` : ''}`

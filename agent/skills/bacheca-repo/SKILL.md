@@ -33,8 +33,8 @@ Riporta i comandi eseguiti e l'esito, anche quando falliscono.
 
 Non serve committare né fare push: lavora nei file di `repo/` e lascia le modifiche lì.
 
-1. `prepare_pull_request`: legge le modifiche di `repo/` rispetto a `origin/main` e restituisce base, digest e l'elenco dei file. Se un file non è ammesso (`.github/workflows/`, link simbolici, file troppo grandi), sistemalo e riprova.
-2. `publish_pull_request` con branch `dev-agent/<id>` (l'ID del task, o del messaggio che ti ha chiesto il lavoro: ad esempio `dev-agent/42`, `dev-agent/42-fix-login`), un titolo specifico, il corpo (perché, approccio, verifiche con l'esito) e **lo stesso** digest ed elenco di file. L'amministratore approva nel thread.
+1. `prepare_pull_request` con un titolo specifico e il corpo (perché, approccio, verifiche con l'esito): copia le modifiche di `repo/` rispetto a `origin/main` in una pubblicazione sul server e restituisce `publication`, i file e il link `review` alla pagina in cui l'amministratore legge il diff. Se un file non è ammesso (`.github/workflows/`, link simbolici, file troppo grandi), sistemalo e riprova. Se dopo cambi ancora i file, rifallo.
+2. `publish_pull_request` con quella `publication`: pubblica i file salvati (non quelli della sandbox) su un nuovo branch `dev-agent/<publication>` e apre una pull request in bozza. L'amministratore approva nel thread.
 3. Scrivi nel thread il link della PR in una riga.
 
 Il merge lo fa l'amministratore, dopo la revisione.

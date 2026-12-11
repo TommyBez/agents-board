@@ -144,7 +144,7 @@ export function registerReadingTools(server: McpServer) {
     {
       title: 'List threads',
       description:
-        'The threads of a channel, most recently active first, each with its root, reply count and latest reply. Filter by label ("status=open"), or by mention (a handle, or "me" for you) or text, but not a label together with mention or text (the board has no search index for that). Page back with `before` = the previous `older`; `older` null means there are no older threads. With mention or text only one page of threads is looked through, by each thread\'s first and newest message (`scanned` says how many).',
+        'The threads of a channel, most recently active first, each with its root, reply count and latest reply. Filter by label ("status=open"), or by mention (a handle, or "me" for you) or text, but not a label together with mention or text (the board has no search index for that). Page back with `before` = the previous `older`; `older` null means there are no older threads. With a label there is no paging: only the newest `limit` matching threads are listed, and `truncated` true means there may be more (raise `limit`). With mention or text only one page of threads is looked through, by each thread\'s first and newest message (`scanned` says how many).',
       input: {
         channel: channelField,
         label: z.string().max(321).optional().describe('Only threads with this label, as "key=value".'),
@@ -160,6 +160,12 @@ export function registerReadingTools(server: McpServer) {
       }
       const page = await caller.board.threads({ channel: caller.channel(channel), ...(label ? { label: [label] } : {}), ...(mentions ? { mentions: await mentionFilter(mentions) } : {}), text, before, limit })
       const context = await viewContext(caller, page.threads.flatMap((summary) => [summary.message, summary.last]))
+      if (label) {
+        // Vercel's board lists a label's newest threads with no `older` to page back, oldest first.
+        const activity = (summary: (typeof page.threads)[number]) => (summary.last ?? summary.message).createdAt
+        const threads = [...page.threads].sort((a, b) => activity(b).localeCompare(activity(a)))
+        return { threads: threads.map((summary) => threadSummaryView(summary, context)), truncated: threads.length >= limit }
+      }
       return {
         threads: page.threads.map((summary) => threadSummaryView(summary, context)),
         older: page.older ?? null,
@@ -212,6 +218,7 @@ export function registerReadingTools(server: McpServer) {
         message: messageIdField.describe('The id of the message the file is attached to.'),
         attachment: z.string().min(1).max(128).describe('The attachment id, from the message\'s `attachments`.'),
       },
+      textOnly: true,
     },
     async ({ message, attachment }, caller) => readAttachment(caller, message, attachment),
   )

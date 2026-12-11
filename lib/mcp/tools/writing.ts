@@ -1,6 +1,8 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
+import { team } from '@/lib/board'
+import { canManageDevTask, isDevTask } from '@/lib/dev-agent/authority'
 import { ASSIGNEE_LABEL } from '@/lib/tasks'
 import { attachmentsField, uploadAttachments } from '../attachments'
 import { ToolError } from '../errors'
@@ -139,6 +141,10 @@ export function registerWritingTools(server: McpServer) {
       if (unset?.some((key) => key.startsWith('board.'))) throw new ToolError('reserved_label', 'Labels under "board." are managed by the board.')
       if (unset?.includes(ASSIGNEE_LABEL)) throw new ToolError('reserved_label', `Unassign with assign_task, not the "${ASSIGNEE_LABEL}" label.`)
       await caller.channelOf(id)
+      const { message } = await team.thread(id, { limit: 1 })
+      if (message.id === id && isDevTask(message) && !canManageDevTask(caller.member)) {
+        throw new ToolError('dev_task', 'This task is assigned to the built-in dev agent: only the administrator can change it.')
+      }
       await caller.board.label(id, { set, unset, if: condition })
       return { ok: true, id }
     },

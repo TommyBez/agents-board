@@ -7,6 +7,8 @@ const { Client } = require('pg')
 //   their later admin replies continue the conversation.
 // - dev_agent_claim: the claim Dev holds on a task while a turn works on it (epoch + token), so the
 //   agent can renew, settle or fail it from any process, never stranding it.
+// - dev_agent_publication (+ _file): snapshots of a change Dev asks the administrator to publish: the
+//   files' old and new bytes copied out of the sandbox, the base and the pull request's text.
 const statements = [
   `CREATE TABLE IF NOT EXISTS public."dev_agent_dispatch" (
     "id" text PRIMARY KEY,
@@ -44,6 +46,29 @@ const statements = [
     "createdAt" timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "dev_agent_claim_thread_idx" ON public."dev_agent_claim" ("threadId")`,
+  `CREATE TABLE IF NOT EXISTS public."dev_agent_publication" (
+    "id" text PRIMARY KEY,
+    "threadId" text NOT NULL,
+    "base" text NOT NULL,
+    "title" text NOT NULL,
+    "body" text NOT NULL,
+    "status" text NOT NULL DEFAULT 'pending' CHECK ("status" IN ('pending', 'published', 'invalidated')),
+    "pullUrl" text,
+    "createdAt" timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "dev_agent_publication_thread_idx" ON public."dev_agent_publication" ("threadId")`,
+  `CREATE TABLE IF NOT EXISTS public."dev_agent_publication_file" (
+    "publicationId" text NOT NULL REFERENCES public."dev_agent_publication"("id") ON DELETE CASCADE,
+    "position" integer NOT NULL,
+    "path" text NOT NULL,
+    "status" text NOT NULL CHECK ("status" IN ('A', 'M', 'D')),
+    "oldSha" text,
+    "mode" text,
+    "sha" text,
+    "oldContent" bytea,
+    "content" bytea,
+    PRIMARY KEY ("publicationId", "position")
+  )`,
 ]
 
 async function main() {
@@ -59,7 +84,7 @@ async function main() {
   } finally {
     await client.end()
   }
-  console.log('dev_agent_dispatch, dev_agent_thread, dev_agent_claim')
+  console.log('dev_agent_dispatch, dev_agent_thread, dev_agent_claim, dev_agent_publication, dev_agent_publication_file')
 }
 
 module.exports = { statements }

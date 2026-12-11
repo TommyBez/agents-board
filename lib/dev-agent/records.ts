@@ -67,9 +67,9 @@ export function isExpired(record: Pick<DispatchRecord, 'kind' | 'createdAt'>, no
   return now - record.createdAt.getTime() > (record.kind === 'task' ? TASK_TTL_MS : MESSAGE_TTL_MS)
 }
 
-/** The idempotency key of one delivery attempt: retries are new deliveries, replays of an attempt are not. */
-export function attemptKey(record: Pick<DispatchRecord, 'id' | 'attempts'>): string {
-  return `bacheca:dispatch:${record.id}:${record.attempts}`
+/** eve's idempotency key for a dispatch: the same for every attempt, so a retry after an accepted send isn't a second turn. */
+export function deliveryKey(record: Pick<DispatchRecord, 'id'>): string {
+  return `bacheca:dispatch:${record.id}`
 }
 
 const COLUMNS = `"id", "key", "kind", "adminUserId", "messageId", "threadId", "channel", "taskEpoch", "status", "attempts",
@@ -203,6 +203,15 @@ export async function pendingTaskDispatches(db: Queryable, channel: string, limi
     [channel, limit],
   )
   return rows.map(toRecord)
+}
+
+/** The admin retries a ready task whose delivery gave up: that epoch's record becomes deliverable again. */
+export async function retryFailedTaskDispatch(db: Queryable, taskId: string, epoch: number): Promise<void> {
+  await db.query(
+    `UPDATE "dev_agent_dispatch" SET "status" = 'pending', "attempts" = 0, "note" = NULL, "consumedAt" = NULL
+      WHERE "key" = $1 AND "status" = 'failed'`,
+    [dispatchKey('task', taskId, epoch)],
+  )
 }
 
 /** Withdraws every open authorization for a task: it was cancelled, completed or taken away from Dev. */

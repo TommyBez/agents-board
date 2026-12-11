@@ -7,8 +7,8 @@ import type { ScheduleToFn } from 'eve/schedules'
 import { boardChannel } from '@eve/board/channel'
 import { isDevActorId, mentionsDev } from '../../lib/dev-agent/authority'
 import {
-  attemptKey,
   beginDelivery,
+  deliveryKey,
   finishDelivery,
   isExpired,
   MAX_ATTEMPTS,
@@ -149,8 +149,8 @@ async function noteFailure(threadId: string, text: string): Promise<void> {
 
 /**
  * When the delivery settles: the 👀 goes, and a failed session (one that may have failed before any
- * hook ran, such as a sandbox that couldn't start) neither strands the task's claim nor fails silently:
- * the task fails and the thread gets one Italian note with the diagnostic ID the logs carry.
+ * hook ran, such as a sandbox that couldn't start) doesn't strand the task's claim: the task fails with
+ * the diagnostic ID the logs carry. eve's Board channel already posts the failure in the thread.
  */
 async function afterDelivery(threadId: string, diagnostic: string, failure: string | null): Promise<void> {
   await stopThinking(threadId)
@@ -163,7 +163,6 @@ async function afterDelivery(threadId: string, diagnostic: string, failure: stri
   } catch (error) {
     console.error(`[dev-agent] ${diagnostic} could not fail the task:`, error instanceof Error ? error.message : error)
   }
-  await noteFailure(threadId, `Non sono riuscito a finire: il lavoro si è interrotto. Codice diagnostico: \`${diagnostic}\`. Scrivimi di nuovo per riprovare.`)
 }
 
 /** Takes the record and, if it holds up, starts the turn. Never throws. */
@@ -205,7 +204,7 @@ export async function deliver(to: ScheduleToFn, waitUntil: WaitUntil, id: string
       return { status: 'skipped', reason: error.message }
     }
     console.error(`[dev-agent] ${diagnostic} could not check dispatch:`, error instanceof Error ? error.message : error)
-    await finishDelivery(db, record.id, { status: 'pending', note: 'board error' })
+    await finishDelivery(db, record.id, { status: record.attempts >= MAX_ATTEMPTS ? 'failed' : 'pending', note: 'board error' })
     return { status: 'unavailable', reason: 'board error' }
   }
 
@@ -218,7 +217,7 @@ export async function deliver(to: ScheduleToFn, waitUntil: WaitUntil, id: string
     await startThinking(record.id, work.trigger.id)
     const options: Send = {
       auth: adminAuth(ready, record),
-      idempotencyKey: attemptKey(record),
+      idempotencyKey: deliveryKey(record),
       context: context(work, record, ready),
     }
     const delivery = await to(board, { thread: work.root.id }).send(work.trigger.text, options)

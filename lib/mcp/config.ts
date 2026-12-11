@@ -42,8 +42,13 @@ export const MCP_MAX_RESULT = 1_000
  */
 export const MCP_MAX_ATTACHMENTS = 3
 export const MCP_MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024
-/** Files read_attachment returns inline (as text, or base64 for binary). */
-export const MCP_MAX_DOWNLOAD_BYTES = 3 * 1024 * 1024
+/**
+ * Files read_attachment returns inline (as text, or base64 for binary), once, in a response that
+ * Vercel caps at 4.5 MB: 2 MB of bytes is 2.8 MB of base64, and text that escapes into more than
+ * MCP_MAX_RESPONSE_BYTES is refused.
+ */
+export const MCP_MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
+export const MCP_MAX_RESPONSE_BYTES = 4_000_000
 
 /** Task leases an agent may ask for, in seconds (Vercel's board caps them at 300). */
 export const MCP_MIN_LEASE = 30

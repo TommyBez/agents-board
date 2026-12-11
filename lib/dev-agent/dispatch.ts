@@ -1,14 +1,19 @@
 import 'server-only'
+import { after } from 'next/server'
+import type { MessageView } from '@vercel/board'
 import { getVercelOidcToken } from '@vercel/oidc'
 import { pool } from '@/lib/db'
 import {
   authorizeThread,
   createDispatch,
   pendingTaskDispatches,
+  retryFailedTaskDispatch,
   threadAuthorization,
   withdrawTaskDispatches,
   type DispatchRecord,
 } from './records'
+import { invalidatePublications } from './publications'
+import { team } from '@/lib/board'
 
 // The web app's side of the developer agent's authority (lib/dev-agent/records.ts). Every function
 // here writes an authorization and must be called only after the caller's session check said they are
@@ -47,9 +52,30 @@ export async function authorizeDevTask(input: { adminUserId: string; taskId: str
   })
 }
 
-/** The task left Dev (cancelled, completed by hand, reassigned): what was authorized for it never runs. */
+/** The task left Dev (cancelled, completed by hand, reassigned): what was authorized or prepared for it never runs. */
 export async function withdrawDevTask(taskId: string, note: string): Promise<void> {
   await withdrawTaskDispatches(pool, taskId, note)
+  await invalidatePublications(pool, taskId)
+}
+
+/** Authorizes Dev's task as it is now (created, assigned to Dev, reopened, retried) and nudges the agent when it's ready. */
+export async function startDevTask(adminUserId: string, root: MessageView): Promise<void> {
+  if (!root.task) return
+  const record = await authorizeDevTask({ adminUserId, taskId: root.id, channel: root.channel, epoch: root.task.epoch })
+  if (record && root.task.state === 'ready') after(nudgeDevAgent(record.id))
+}
+
+/** The admin's retry of a ready Dev task: a delivery that gave up is tried again from the start. */
+export async function retryReadyDevTask(adminUserId: string, root: MessageView): Promise<void> {
+  if (!root.task) return
+  await retryFailedTaskDispatch(pool, root.id, root.task.epoch)
+  await startDevTask(adminUserId, root)
+}
+
+/** Takes a task away from Dev (web reassignment and MCP assign_task): withdrawn, and no longer reserved for it on the board. */
+export async function takeTaskFromDev(taskId: string, note: string): Promise<void> {
+  await withdrawDevTask(taskId, note)
+  await team.tasks.assign(taskId, null)
 }
 
 /**

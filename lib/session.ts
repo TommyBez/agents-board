@@ -6,16 +6,14 @@ import { eq } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { profile } from '@/lib/db/schema'
+import { isAdministrator } from '@/lib/admin'
 import { isCompleteProfile } from '@/lib/board-actors'
-
-export type UserRole = 'admin' | 'user'
 
 export interface SessionUser {
   userId: string
   email: string
   /** The Board identity; null until the person picks one at onboarding. */
   handle: string | null
-  role: UserRole
   isAdmin: boolean
   firstName: string | null
   lastName: string | null
@@ -31,7 +29,6 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     .from(profile)
     .where(eq(profile.userId, session.user.id))
     .limit(1)
-  const role: UserRole = session.user.role === 'admin' ? 'admin' : 'user'
   const handle = row?.handle ?? null
   const firstName = row?.firstName?.trim() || null
   const lastName = row?.lastName?.trim() || null
@@ -39,8 +36,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     userId: session.user.id,
     email: session.user.email,
     handle,
-    role,
-    isAdmin: role === 'admin',
+    isAdmin: isAdministrator(session.user),
     firstName,
     lastName,
     onboarded: isCompleteProfile({ handle, firstName, lastName }),

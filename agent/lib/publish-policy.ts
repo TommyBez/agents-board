@@ -3,9 +3,10 @@
 //
 // The sandbox, its git and the repository's own code are not trusted: they could be told by a
 // prompt-injected file to do anything. So the GitHub credential never enters the sandbox. The agent
-// server reads the changed files out of it, checks them here, shows the administrator the exact list
-// and its digest for approval in the thread, and writes them itself with fixed REST calls: one
-// repository, a `dev-agent/*` branch, a draft pull request into main. Nothing else is reachable.
+// server copies the changed files out of it into a publication snapshot in Postgres, the administrator
+// reads its diff in the app and approves it in the thread, and the server publishes the snapshot with
+// fixed REST calls: one repository, a new `dev-agent/<publication>` branch, a draft pull request into
+// main. Nothing else is reachable.
 
 export const REPOSITORY = { owner: 'TommyBez', name: 'slack-for-agents' } as const
 export const BASE_BRANCH = 'main'
@@ -15,6 +16,9 @@ export const LIMITS = { files: 300, fileBytes: 2 * 1024 * 1024, totalBytes: 20 *
 /** One changed file, as `git diff --raw` names it and the server read it. */
 export interface ChangedFile {
   readonly path: string
+  readonly status: 'A' | 'M' | 'D'
+  /** The base's blob, read for the review page; null when the file is added. */
+  readonly oldSha: string | null
   /** `100644` or `100755`; null when the file is deleted. */
   readonly mode: '100644' | '100755' | null
   /** The git blob ID (SHA-1) of the new content; null when deleted. */
@@ -26,9 +30,9 @@ export type Verdict<T> = { readonly ok: true; readonly value: T } | { readonly o
 const SHA = /^[0-9a-f]{40}$/
 const ZERO = '0'.repeat(40)
 
-/** `dev-agent/<id>`: lowercase letters, digits, dots, dashes and underscores, one segment. */
-export function isAgentBranch(branch: string): boolean {
-  return /^dev-agent\/[a-z0-9][a-z0-9._-]{0,62}$/.test(branch) && !branch.includes('..') && !branch.endsWith('.lock') && !branch.endsWith('.')
+/** The branch a publication is published on: one per snapshot, named by the server. */
+export function publicationBranch(publicationId: string): string {
+  return `dev-agent/${publicationId}`
 }
 
 /**
@@ -60,15 +64,16 @@ export function parseRawDiff(raw: string): Verdict<ChangedFile[]> {
     const path = parts[i + 1]
     if (!header) return { ok: false, reason: `unsupported change ${JSON.stringify(parts[i].slice(0, 80))}` }
     if (!isPublishablePath(path)) return { ok: false, reason: `path not allowed: ${JSON.stringify(path.slice(0, 200))}` }
-    const [, , newMode, , newSha, status] = header
+    const [, , newMode, oldSha, newSha, status] = header
+    const old = status === 'A' ? null : oldSha
     if (status === 'D') {
       if (newMode !== '000000' || newSha !== ZERO) return { ok: false, reason: `unexpected deletion of ${path}` }
-      files.push({ path, mode: null, sha: null })
+      files.push({ path, status, oldSha: old, mode: null, sha: null })
       continue
     }
     if (newMode !== '100644' && newMode !== '100755') return { ok: false, reason: `only regular files can be published (${path} is ${newMode})` }
     if (!SHA.test(newSha) || newSha === ZERO) return { ok: false, reason: `bad blob for ${path}` }
-    files.push({ path, mode: newMode, sha: newSha })
+    files.push({ path, status: status as 'A' | 'M', oldSha: old, mode: newMode, sha: newSha })
   }
   if (files.length === 0) return { ok: false, reason: 'no changes to publish' }
   if (files.length > LIMITS.files) return { ok: false, reason: `too many files (${files.length} > ${LIMITS.files})` }
@@ -86,18 +91,11 @@ export async function blobSha(content: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-/** What the administrator approves: the base commit and every file's path, mode and blob, hashed. */
-export async function changeDigest(base: string, files: readonly ChangedFile[]): Promise<string> {
-  const lines = [`base ${base}`, ...files.map((file) => `${file.mode ?? 'deleted'} ${file.sha ?? '-'} ${file.path}`)]
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(lines.join('\n')))
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 16)
-}
-
 export function isCommitSha(value: string): boolean {
   return SHA.test(value)
 }
 
-/** One line per file for the approval prompt and the tool's answer. */
-export function describeFiles(files: readonly ChangedFile[]): string[] {
-  return files.map((file) => `${file.mode ? (file.mode === '100755' ? 'M+x' : 'M') : 'D'} ${file.path}`)
+/** One line per file for the tool's answer. */
+export function describeFiles(files: readonly Pick<ChangedFile, 'path' | 'status' | 'mode'>[]): string[] {
+  return files.map((file) => `${file.status}${file.mode === '100755' ? '+x' : ''} ${file.path}`)
 }

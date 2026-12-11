@@ -5,6 +5,7 @@ import { SYSTEM_HANDLE, isBuiltInAgent } from '@/lib/agents'
 import { ensureBoardActor } from '@/lib/board-actors'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity } from '@/lib/db/schema'
+import { USABLE_GRANT } from './grant'
 import { cancelAgentSchedules } from './revocation'
 
 /** Board profile names: a letter first, then up to 31 lowercase letters, digits and hyphens. */
@@ -68,7 +69,10 @@ export class IdentityError extends Error {}
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 async function clientStillAuthorized(tx: Tx, userId: string, clientId: string): Promise<boolean> {
-  const { rows } = await tx.execute(sql`select 1 from "oauthConsent" where "userId" = ${userId} and "clientId" = ${clientId} limit 1`)
+  const { rows } = await tx.execute(sql`
+    select 1 from "oauthConsent" s join "oauthClient" c on c."clientId" = s."clientId"
+    where s."userId" = ${userId} and s."clientId" = ${clientId} and ${USABLE_GRANT}
+  `)
   return rows.length > 0
 }
 
@@ -77,8 +81,8 @@ async function clientStillAuthorized(tx: Tx, userId: string, clientId: string): 
  * person and one OAuth client: another client of the same person that asks for the same name is refused
  * (two connections the person authorized separately must not edit each other's messages or settle each
  * other's claims), unless the owning client was revoked or the identity was deleted, in which case the
- * asking client takes it over. Using an identity never changes who owns it: a call only records when it
- * was last seen, and a write's avatar.
+ * asking client takes it over. Using an identity never changes who owns it: a call records when it was
+ * last seen and a write's avatar, and brings a deleted identity back.
  */
 export async function upsertAgentIdentity(input: { userId: string; userHandle: string; agentName: string; clientId: string; avatar?: string | null }): Promise<AgentIdentity> {
   const agentName = normalizeAgentName(input.agentName)
@@ -114,7 +118,8 @@ export async function upsertAgentIdentity(input: { userId: string; userHandle: s
         .set({
           lastSeenAt: sql`now()`,
           ...(input.avatar ? { avatar: input.avatar } : {}),
-          ...(takeOver ? { clientId: input.clientId, deletedAt: null } : {}),
+          deletedAt: null,
+          ...(takeOver ? { clientId: input.clientId } : {}),
         })
         .where(eq(mcpAgentIdentity.profile, profileName))
         .returning({ profile: mcpAgentIdentity.profile, agentName: mcpAgentIdentity.agentName, avatar: mcpAgentIdentity.avatar })

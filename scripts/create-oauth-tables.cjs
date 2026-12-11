@@ -140,7 +140,8 @@ const statements = [
   `CREATE INDEX IF NOT EXISTS "oauthAccessToken_authorizationCodeId_idx" ON public."oauthAccessToken" ("authorizationCodeId")`,
   `CREATE INDEX IF NOT EXISTS "oauthAccessToken_refreshId_idx" ON public."oauthAccessToken" ("refreshId")`,
   `CREATE INDEX IF NOT EXISTS "oauthConsent_clientId_idx" ON public."oauthConsent" ("clientId")`,
-  `CREATE INDEX IF NOT EXISTS "oauthConsent_userId_idx" ON public."oauthConsent" ("userId")`,
+  // One consent per person and client: Better Auth looks it up, then inserts, so two concurrent approvals could otherwise make two.
+  `CREATE UNIQUE INDEX IF NOT EXISTS "oauthConsent_userId_clientId_uidx" ON public."oauthConsent" ("userId", "clientId")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "oauthClientResource_clientId_resourceId_uidx" ON public."oauthClientResource" ("clientId", "resourceId")`,
 ]
 

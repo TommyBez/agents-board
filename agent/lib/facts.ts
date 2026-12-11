@@ -2,11 +2,12 @@
 // the app writes to the board with. Hooks and the approval policy may reuse them for a few seconds;
 // everything that acts (consuming a dispatch, claiming, publishing) reads them anew.
 import type { Board } from '@vercel/board'
+import { ADMIN_EMAIL } from '../../lib/admin'
+import { BOARD_NAME } from '../../lib/dev-agent/authority'
 import { database } from './db'
 import { DEV_PROFILE, type AdminFacts } from './identity'
 
 const TTL_MS = 5_000
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL ?? 'tommaso.carnemolla@gmail.com').trim().toLowerCase()
 
 let cached: { at: number; facts: Promise<AdminFacts> } | null = null
 let client: Board | null | undefined
@@ -14,14 +15,14 @@ let principal: Promise<string> | undefined
 
 /**
  * The agent's own handle on the app's board, or null when it can't reach the same board as the app:
- * on Vercel through the deployment's OIDC token (the team's default board, as the app's board()),
+ * on Vercel through the deployment's OIDC token (BOARD_NAME, as the app's board()),
  * locally only through BOARD_URL (`npx @vercel/board serve`).
  */
 export async function boardClient(): Promise<Board | null> {
   if (client !== undefined) return client
   if (!process.env.VERCEL && !process.env.BOARD_URL) return (client = null)
   const { board } = await import('@vercel/board')
-  return (client = board())
+  return (client = board({ name: BOARD_NAME }))
 }
 
 /** The same board as the agent, writing as the `dev` profile. */
@@ -37,11 +38,10 @@ interface AdminRow {
 async function adminRow(): Promise<AdminRow | null> {
   const db = await database()
   if (!db) return null
-  // The same rule the app's session uses (verified, not banned, role admin), pinned to ADMIN_EMAIL.
+  // isAdministrator (lib/admin.ts): the verified account whose email is ADMIN_EMAIL.
   const { rows } = await db.query<AdminRow>(
     `select u.id, p.handle from "user" u join profile p on p."userId" = u.id
-     where lower(u.email) = $1 and u.role = 'admin' and u."emailVerified" = true and coalesce(u.banned, false) = false
-       and p.handle is not null
+     where lower(u.email) = $1 and u."emailVerified" = true and p.handle is not null
      limit 1`,
     [ADMIN_EMAIL],
   )

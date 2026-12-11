@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { desc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { profile, user } from '@/lib/db/schema'
+import { isAdministrator } from '@/lib/admin'
 import { getSessionUser } from '@/lib/session'
 import { listInviteRequests, listInvites } from '@/lib/invites'
 import { AccountMenu } from '@/components/onboarding/account-menu'
@@ -24,7 +25,6 @@ export default async function AdminPage() {
         id: user.id,
         email: user.email,
         name: user.name,
-        role: user.role,
         banned: user.banned,
         emailVerified: user.emailVerified,
         createdAt: user.createdAt,
@@ -81,7 +81,7 @@ export default async function AdminPage() {
               email: m.email,
               name: m.name,
               handle: m.handle,
-              role: m.role === 'admin' ? 'admin' : 'user',
+              role: isAdministrator(m) ? 'admin' : 'user',
               banned: Boolean(m.banned),
               emailVerified: m.emailVerified,
               createdAt: m.createdAt.toISOString(),

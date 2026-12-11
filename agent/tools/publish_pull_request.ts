@@ -1,54 +1,58 @@
 import { defineTool } from 'eve/tools'
 import { always } from 'eve/tools/approval'
 import { z } from 'zod'
-import { readChange } from '../lib/changes'
+import { APP_URL } from '../../lib/app-url'
+import { isDevActorId } from '../../lib/dev-agent/authority'
+import { getPublication, markPublished, publicationFiles, publicationReviewPath } from '../../lib/dev-agent/publications'
+import { requireDatabase } from '../lib/db'
+import { adminFacts, boardClient } from '../lib/facts'
 import { publishDraftPullRequest } from '../lib/github'
-import { LIMITS, REPOSITORY, describeFiles, isAgentBranch } from '../lib/publish-policy'
-import { adminFacts } from '../lib/facts'
 import { isAdminCaller } from '../lib/identity'
+import { REPOSITORY, publicationBranch } from '../lib/publish-policy'
 import { requireAdminThread } from '../lib/tool-guard'
 
-const input = z.object({
-  branch: z.string().refine(isAgentBranch, 'Il branch deve essere dev-agent/<id>.').describe('dev-agent/<id del task o del messaggio>'),
-  title: z.string().trim().min(1).max(LIMITS.title),
-  body: z.string().max(LIMITS.body).describe('Perché, approccio, verifiche eseguite con il loro esito.'),
-  digest: z.string().regex(/^[0-9a-f]{16}$/).describe('Il digest restituito da prepare_pull_request.'),
-  files: z.array(z.string()).min(1).max(LIMITS.files).describe('I file restituiti da prepare_pull_request, identici.'),
-})
+/** When the thread's root is a task, it is still Dev's: reserved for it and claimed (not cancelled, not reassigned). */
+async function stillDevTask(threadId: string): Promise<boolean> {
+  const team = await boardClient()
+  if (!team) return false
+  const task = (await team.thread(threadId, { limit: 1 })).message.task
+  return !task || (task.state === 'claimed' && isDevActorId(task.for))
+}
 
-// The one way Dev writes to GitHub: the change it prepared, exactly as the administrator approved it
-// in the thread, to a dev-agent branch and a draft pull request into main (lib/github.ts).
+// The one way Dev writes to GitHub: a snapshot prepare_pull_request stored, as the administrator read
+// and approved it, to its own new dev-agent branch and a draft pull request into main (lib/github.ts).
 export default defineTool({
   description: [
-    `Pubblica le modifiche preparate su ${REPOSITORY.owner}/${REPOSITORY.name}: un commit sul branch dev-agent/<id> e una pull request in bozza verso main.`,
-    "Chiede l'approvazione dell'amministratore nel thread. Se i file sono cambiati dopo prepare_pull_request, rifiuta: preparali di nuovo.",
+    `Pubblica su ${REPOSITORY.owner}/${REPOSITORY.name} la pubblicazione preparata da prepare_pull_request: un commit su un nuovo branch dev-agent/<publication> e una pull request in bozza verso main.`,
+    "Chiede l'approvazione dell'amministratore nel thread. Pubblica i file salvati nella pubblicazione, non quelli della sandbox.",
   ].join(' '),
-  inputSchema: input,
+  inputSchema: z.object({ publication: z.string().uuid().describe('La publication restituita da prepare_pull_request.') }),
   approval: {
     request: always(),
-    prompt: ({ input: { branch, title, digest, files } }) =>
+    prompt: ({ input: { publication } }) =>
       [
-        `Pubblico su GitHub ${REPOSITORY.owner}/${REPOSITORY.name}, branch \`${branch}\`, pull request in bozza verso main: "${title}".`,
-        `File (${files.length}), digest \`${digest}\`:`,
-        ...files.slice(0, 40).map((file) => `- ${file}`),
-        ...(files.length > 40 ? [`- … e altri ${files.length - 40}`] : []),
+        `Pubblico su GitHub ${REPOSITORY.owner}/${REPOSITORY.name}, branch \`${publicationBranch(publication)}\`, una pull request in bozza verso main.`,
+        `Leggi il diff, il titolo e il corpo prima di rispondere: ${APP_URL}${publicationReviewPath(publication)}`,
       ].join('\n'),
-    // Only the administrator answers, for a call they asked for themselves.
+    // Only the administrator answers, either way, for a call they asked for themselves.
     response: async ({ request, response }) => {
-      if (response.decision === 'deny') return { status: 'allowed' }
-      const facts = await adminFacts()
       const sameCaller = request.principal?.principalId === response.principal.principalId
-      return isAdminCaller(response.principal, facts) && sameCaller ? { status: 'allowed' } : { status: 'rejected', reason: "Solo l'amministratore può approvare." }
+      return isAdminCaller(response.principal, await adminFacts()) && sameCaller
+        ? { status: 'allowed' }
+        : { status: 'rejected', reason: "Solo l'amministratore può rispondere." }
     },
   },
-  async execute({ branch, title, body, digest, files }, ctx) {
-    await requireAdminThread(ctx.session.auth.current)
-    const change = await readChange(await ctx.getSandbox())
-    const described = describeFiles(change.files)
-    if (change.digest !== digest || described.length !== files.length || described.some((file, i) => file !== files[i])) {
-      return { ok: false, error: 'Le modifiche non sono quelle approvate: esegui di nuovo prepare_pull_request e chiedi una nuova approvazione.' }
+  async execute({ publication: id }, ctx) {
+    const { thread } = await requireAdminThread(ctx.session.auth.current)
+    const db = await requireDatabase()
+    const publication = await getPublication(db, id)
+    if (!publication || publication.threadId !== thread) return { ok: false, error: 'Pubblicazione non trovata in questo thread.' }
+    if (publication.status !== 'pending') {
+      return { ok: false, error: `La pubblicazione è ${publication.status === 'published' ? 'già pubblicata' : 'decaduta'}: preparane una nuova.` }
     }
-    const published = await publishDraftPullRequest({ base: change.base, branch, title, body, files: change.files })
-    return { ok: true, url: published.url, number: published.number, commit: published.commit, created: published.created }
+    if (!(await stillDevTask(thread))) return { ok: false, error: 'Il task non è più di Dev (annullato o riassegnato): non pubblico.' }
+    const published = await publishDraftPullRequest({ ...publication, files: await publicationFiles(db, id) })
+    await markPublished(db, id, published.url)
+    return { ok: true, url: published.url, number: published.number, branch: published.branch }
   },
 })

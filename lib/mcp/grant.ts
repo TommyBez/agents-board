@@ -25,10 +25,9 @@ export type GrantCheck =
 
 type GrantRow = {
   scopes: unknown
-  resources: unknown
   updatedAt: Date | string
   clientName: string | null
-  disabled: boolean | null
+  usable: boolean
 }
 
 function strings(value: unknown): string[] {
@@ -36,10 +35,24 @@ function strings(value: unknown): string[] {
 }
 
 /**
+ * Whether a consent still lets its client use the board, as SQL conditions on a consent `s` joined to
+ * its client `c`: the client is not disabled, the consent grants board:read and covers this MCP resource
+ * (when it names resources at all). MCP access, identity takeover and directory activity all use it.
+ */
+export const USABLE_GRANT = sql`(
+  not coalesce(c."disabled", false)
+  and s."scopes" @> jsonb_build_array(${MCP_READ_SCOPE}::text)
+  and (
+    jsonb_typeof(s."resources") is distinct from 'array'
+    or jsonb_array_length(s."resources") = 0
+    or exists (select 1 from jsonb_array_elements_text(s."resources") r where rtrim(r, '/') = ${MCP_RESOURCE_URL})
+  )
+)`
+
+/**
  * The scopes this token may use now, or why it may not be used at all:
  * - the person still exists, is verified and not suspended (loadMember);
- * - the client still exists and is not disabled, and the person's consent to it still exists;
- * - the consent covers this MCP resource (when it names resources at all);
+ * - the client still exists, and the person's consent to it is still usable (USABLE_GRANT);
  * - the token was issued under the current consent: a token signed before the person last granted
  *   (or re-granted, e.g. downgraded to read-only) is refused. Refresh tokens issued before a grant
  *   change are deleted by the database (scripts/create-mcp-tables.cjs), so they can't mint new ones;
@@ -49,22 +62,15 @@ export async function checkGrant(token: TokenFacts): Promise<GrantCheck> {
   const [member, { rows }] = await Promise.all([
     loadMember(token.userId),
     db.execute<GrantRow>(sql`
-      select s."scopes", s."resources", s."updatedAt", c."name" as "clientName", c."disabled"
+      select s."scopes", s."updatedAt", c."name" as "clientName", ${USABLE_GRANT} as "usable"
       from "oauthConsent" s
       join "oauthClient" c on c."clientId" = s."clientId"
       where s."userId" = ${token.userId} and s."clientId" = ${token.clientId}
-      order by s."updatedAt" desc
-      limit 1
     `),
   ])
   if (!member.ok) return { ok: false, reason: member.reason }
   const grant = rows[0]
-  if (!grant || grant.disabled) return { ok: false, reason: 'This client is no longer authorized: connect it again.' }
-
-  const resources = strings(grant.resources)
-  if (resources.length > 0 && !resources.some((resource) => resource.replace(/\/+$/, '') === MCP_RESOURCE_URL)) {
-    return { ok: false, reason: 'This client is not authorized for the board: connect it again.' }
-  }
+  if (!grant?.usable) return { ok: false, reason: 'This client is no longer authorized to use the board: connect it again.' }
 
   const grantedAt = Math.floor(new Date(grant.updatedAt).getTime() / 1000)
   if (!Number.isFinite(token.issuedAt) || token.issuedAt < grantedAt) {

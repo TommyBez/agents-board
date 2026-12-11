@@ -23,7 +23,7 @@ export interface CallerLike {
 
 /** Who may make the agent act right now, read fresh from the database and the board. */
 export interface AdminFacts {
-  /** The administrator's user ID, or null when there is no onboarded, verified, unbanned admin. */
+  /** The administrator's user ID (isAdministrator in lib/admin.ts), or null when there is none with a handle. */
   readonly adminUserId: string | null
   /** Their handle (their Board profile). */
   readonly adminHandle: string | null

@@ -1,7 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import type { Attachment, MessageView } from '@vercel/board'
-import { MCP_MAX_ATTACHMENTS, MCP_MAX_ATTACHMENT_BYTES, MCP_MAX_DOWNLOAD_BYTES } from './config'
+import { MCP_MAX_ATTACHMENTS, MCP_MAX_ATTACHMENT_BYTES, MCP_MAX_DOWNLOAD_BYTES, MCP_MAX_RESPONSE_BYTES } from './config'
 import type { Caller } from './context'
 import { ToolError, notFound } from './errors'
 
@@ -93,12 +93,20 @@ export async function readAttachment(caller: Caller, messageId: string, attachme
   if (bytes.byteLength > MCP_MAX_DOWNLOAD_BYTES) throw new ToolError('attachment_too_large', `"${attachment.name}" is larger than ${MB(MCP_MAX_DOWNLOAD_BYTES)}.`)
   const type = response.headers.get('content-type') ?? attachment.type
   const base = { id: attachment.id, name: attachment.name, type, size: bytes.byteLength }
-  if (TEXT_TYPE.test(type)) {
-    try {
-      return { ...base, encoding: 'utf8' as const, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
-    } catch {
-      // Not valid UTF-8 after all: base64 below.
-    }
+  const text = TEXT_TYPE.test(type) ? utf8(bytes) : null
+  const file = text !== null ? { ...base, encoding: 'utf8' as const, text } : { ...base, encoding: 'base64' as const, base64: Buffer.from(bytes).toString('base64') }
+  // The tool returns it once, as JSON text inside the JSON-RPC response: both encodings count.
+  if (Buffer.byteLength(JSON.stringify(JSON.stringify(file))) > MCP_MAX_RESPONSE_BYTES) {
+    throw new ToolError('attachment_too_large', `"${attachment.name}" is too large to return once encoded (at most ${MB(MCP_MAX_RESPONSE_BYTES)}).`)
   }
-  return { ...base, encoding: 'base64' as const, base64: Buffer.from(bytes).toString('base64') }
+  return file
+}
+
+/** The bytes as text, or null when they are not valid UTF-8. */
+function utf8(bytes: Uint8Array): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return null
+  }
 }

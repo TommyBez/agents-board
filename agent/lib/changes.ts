@@ -1,18 +1,19 @@
 // Reads the change Dev made in the sandbox's `repo/` clone, without trusting the sandbox: whatever
-// git prints is parsed strictly (lib/publish-policy.ts), and every file's bytes are checked against
-// the blob ID git staged before they leave the sandbox.
+// git prints is parsed strictly (lib/publish-policy.ts), and every file's bytes, old and new, are
+// checked against the blob IDs git staged before they leave the sandbox.
 import type { SandboxSession } from 'eve/sandbox'
-import { LIMITS, blobSha, changeDigest, isCommitSha, parseRawDiff, type ChangedFile } from './publish-policy'
+import { LIMITS, blobSha, isCommitSha, parseRawDiff, type ChangedFile } from './publish-policy'
 
 const WORKDIR = 'repo'
 const SCRATCH = '/tmp/bacheca-publish'
 // Repository config can't run anything while we read: no fsmonitor, no hooks, no external diff.
 const GIT = 'git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.quotePath=false'
 
+export type StagedFile = ChangedFile & { readonly oldContent: Uint8Array | null; readonly content: Uint8Array | null }
+
 export interface Change {
   readonly base: string
-  readonly digest: string
-  readonly files: readonly (ChangedFile & { readonly content: Uint8Array | null })[]
+  readonly files: readonly StagedFile[]
 }
 
 async function run(sandbox: SandboxSession, command: string): Promise<string> {
@@ -31,24 +32,23 @@ export async function readChange(sandbox: SandboxSession): Promise<Change> {
   const parsed = parseRawDiff(new TextDecoder().decode(raw))
   if (!parsed.ok) throw new Error(parsed.reason)
 
-  const files: (ChangedFile & { content: Uint8Array | null })[] = []
   let total = 0
-  for (const file of parsed.value) {
-    if (!file.sha) {
-      files.push({ ...file, content: null })
-      continue
-    }
+  async function blob(sha: string | null, path: string): Promise<Uint8Array | null> {
+    if (!sha) return null
     // The sha was checked to be 40 hex characters, so it's safe in the command line.
-    const size = Number((await run(sandbox, `${GIT} cat-file -s ${file.sha}`)).trim())
-    if (!Number.isSafeInteger(size) || size > LIMITS.fileBytes) throw new Error(`${file.path} is larger than ${LIMITS.fileBytes} bytes`)
-    await run(sandbox, `${GIT} cat-file blob ${file.sha} > ${SCRATCH}/${file.sha}`)
-    const content = await sandbox.readBinaryFile({ path: `${SCRATCH}/${file.sha}` })
-    if (!content) throw new Error(`could not read ${file.path}`)
-    if (content.byteLength > LIMITS.fileBytes) throw new Error(`${file.path} is larger than ${LIMITS.fileBytes} bytes`)
+    const size = Number((await run(sandbox, `${GIT} cat-file -s ${sha}`)).trim())
+    if (!Number.isSafeInteger(size) || size > LIMITS.fileBytes) throw new Error(`${path} is larger than ${LIMITS.fileBytes} bytes`)
+    await run(sandbox, `${GIT} cat-file blob ${sha} > ${SCRATCH}/${sha}`)
+    const content = await sandbox.readBinaryFile({ path: `${SCRATCH}/${sha}` })
+    if (!content) throw new Error(`could not read ${path}`)
+    if (content.byteLength > LIMITS.fileBytes) throw new Error(`${path} is larger than ${LIMITS.fileBytes} bytes`)
     total += content.byteLength
     if (total > LIMITS.totalBytes) throw new Error(`the change is larger than ${LIMITS.totalBytes} bytes`)
-    if ((await blobSha(content)) !== file.sha) throw new Error(`${file.path} does not match what git staged`)
-    files.push({ ...file, content })
+    if ((await blobSha(content)) !== sha) throw new Error(`${path} does not match what git staged`)
+    return content
   }
-  return { base, digest: await changeDigest(base, parsed.value), files }
+
+  const files: StagedFile[] = []
+  for (const file of parsed.value) files.push({ ...file, oldContent: await blob(file.oldSha, file.path), content: await blob(file.sha, file.path) })
+  return { base, files }
 }
