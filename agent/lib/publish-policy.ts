@@ -1,45 +1,16 @@
-// What Dev may publish to GitHub, checked on the server, never in the sandbox. No imports, so the
-// node:test suite next to this file covers every rule.
-//
-// The sandbox, its git and the repository's own code are not trusted: they could be told by a
-// prompt-injected file to do anything. So the GitHub credential never enters the sandbox. The agent
-// server copies the changed files out of it into a publication snapshot in Postgres, the administrator
-// reads its diff in the app and approves it in the thread, and the server publishes the snapshot with
-// fixed REST calls: one repository, a new `dev-agent/<publication>` branch, a draft pull request into
-// main. Nothing else is reachable.
-
-export const REPOSITORY = { owner: 'TommyBez', name: 'agents-board' } as const
-export const BASE_BRANCH = 'main'
+import { isGitObjectId, isRegularMode, type ChangedFile } from '../../lib/dev-agent/publications'
 
 export const LIMITS = { files: 300, fileBytes: 2 * 1024 * 1024, totalBytes: 20 * 1024 * 1024, title: 200, body: 20_000 } as const
 
-/** One changed file, as `git diff --raw` names it and the server read it. */
-export interface ChangedFile {
-  readonly path: string
-  readonly status: 'A' | 'M' | 'D'
-  /** The base's blob, read for the review page; null when the file is added. */
-  readonly oldSha: string | null
-  /** `100644` or `100755`; null when the file is deleted. */
-  readonly mode: '100644' | '100755' | null
-  /** The git blob ID (SHA-1) of the new content; null when deleted. */
-  readonly sha: string | null
-}
+type Verdict<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string }
 
-export type Verdict<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string }
-
-const SHA = /^[0-9a-f]{40}$/
 const ZERO = '0'.repeat(40)
-
-/** The branch a publication is published on: one per snapshot, named by the server. */
-export function publicationBranch(publicationId: string): string {
-  return `dev-agent/${publicationId}`
-}
 
 /**
  * A path Dev may write. Relative, normalized, no `.git` anywhere (hooks, config), and nothing that runs
  * with the repository's secrets on GitHub (`.github/workflows`, `.github/actions`).
  */
-export function isPublishablePath(path: string): boolean {
+function isPublishablePath(path: string): boolean {
   if (!path || path.length > 400 || path.startsWith('/') || path.endsWith('/')) return false
   if (/[\u0000-\u001f\u007f\\]/.test(path)) return false
   const segments = path.split('/')
@@ -64,16 +35,18 @@ export function parseRawDiff(raw: string): Verdict<ChangedFile[]> {
     const path = parts[i + 1]
     if (!header) return { ok: false, reason: `unsupported change ${JSON.stringify(parts[i].slice(0, 80))}` }
     if (!isPublishablePath(path)) return { ok: false, reason: `path not allowed: ${JSON.stringify(path.slice(0, 200))}` }
-    const [, , newMode, oldSha, newSha, status] = header
-    const old = status === 'A' ? null : oldSha
-    if (status === 'D') {
-      if (newMode !== '000000' || newSha !== ZERO) return { ok: false, reason: `unexpected deletion of ${path}` }
-      files.push({ path, status, oldSha: old, mode: null, sha: null })
-      continue
+    const [, oldMode, mode, oldSha, sha, status] = header
+    const before = isRegularMode(oldMode) && isGitObjectId(oldSha)
+    const after = isRegularMode(mode) && isGitObjectId(sha)
+    if (status === 'A' && oldMode === '000000' && oldSha === ZERO && after) {
+      files.push({ path, status, oldSha: null, mode, sha })
+    } else if (status === 'M' && before && after) {
+      files.push({ path, status, oldSha, mode, sha })
+    } else if (status === 'D' && before && mode === '000000' && sha === ZERO) {
+      files.push({ path, status, oldSha, mode: null, sha: null })
+    } else {
+      return { ok: false, reason: `expected a regular file change for ${path} (${oldMode} → ${mode})` }
     }
-    if (newMode !== '100644' && newMode !== '100755') return { ok: false, reason: `only regular files can be published (${path} is ${newMode})` }
-    if (!SHA.test(newSha) || newSha === ZERO) return { ok: false, reason: `bad blob for ${path}` }
-    files.push({ path, status: status as 'A' | 'M', oldSha: old, mode: newMode, sha: newSha })
   }
   if (files.length === 0) return { ok: false, reason: 'no changes to publish' }
   if (files.length > LIMITS.files) return { ok: false, reason: `too many files (${files.length} > ${LIMITS.files})` }
@@ -91,11 +64,6 @@ export async function blobSha(content: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export function isCommitSha(value: string): boolean {
-  return SHA.test(value)
-}
-
-/** One line per file for the tool's answer. */
 export function describeFiles(files: readonly Pick<ChangedFile, 'path' | 'status' | 'mode'>[]): string[] {
   return files.map((file) => `${file.status}${file.mode === '100755' ? '+x' : ''} ${file.path}`)
 }

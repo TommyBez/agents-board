@@ -1,41 +1,24 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { getSessionUser } from '@/lib/session'
-import { revokeClient } from '@/lib/mcp/clients'
+import type { AccountResult } from '@/lib/accounts/forms'
 import { deleteIdentity } from '@/lib/mcp/identity'
+import { revokeAgentAccess } from '@/lib/mcp/revocation'
+import { getSessionMember } from '@/lib/session'
 
-export interface AgentSettingsResult {
-  ok: boolean
-  error?: string
-}
-
-/** Withdraws a client's access at once (the MCP endpoint checks the grant on every call) and stops its agents' schedules. */
-export async function revokeAgentClient(clientId: string): Promise<AgentSettingsResult> {
-  const user = await getSessionUser()
-  if (!user?.onboarded) return { ok: false, error: 'Accedi di nuovo per gestire gli agenti.' }
-  if (typeof clientId !== 'string' || !clientId) return { ok: false, error: 'Applicazione non valida.' }
-  try {
-    const revoked = await revokeClient(user.userId, clientId)
-    revalidatePath('/settings/agents')
-    return revoked ? { ok: true } : { ok: false, error: 'Questa applicazione non è più autorizzata.' }
-  } catch (error) {
-    console.error('Revoking an MCP client failed:', error)
-    return { ok: false, error: 'Non è stato possibile revocare l’accesso. Riprova.' }
+export async function disconnectAgent(kind: 'client' | 'identity', id: string): Promise<AccountResult> {
+  const member = await getSessionMember()
+  if (!member) return { ok: false, error: 'Accedi di nuovo per gestire gli agenti.' }
+  if (typeof id !== 'string' || !id || (kind !== 'client' && kind !== 'identity')) {
+    return { ok: false, error: 'Richiesta non valida.' }
   }
-}
-
-/** Removes an agent identity (soft delete) and stops its schedules. Its messages stay attributed; the next call with the same name revives it. */
-export async function forgetAgentIdentity(profileName: string): Promise<AgentSettingsResult> {
-  const user = await getSessionUser()
-  if (!user?.onboarded) return { ok: false, error: 'Accedi di nuovo per gestire gli agenti.' }
-  if (typeof profileName !== 'string' || !profileName) return { ok: false, error: 'Identità non valida.' }
   try {
-    const deleted = await deleteIdentity(user.userId, profileName)
+    if (kind === 'client') await revokeAgentAccess({ userId: member.userId, clientId: id })
+    else if (!(await deleteIdentity(member.userId, id))) return { ok: false, error: 'Questa identità non esiste più.' }
     revalidatePath('/settings/agents')
-    return deleted ? { ok: true } : { ok: false, error: 'Questa identità non esiste più.' }
+    return { ok: true }
   } catch (error) {
-    console.error('Deleting an agent identity failed:', error)
-    return { ok: false, error: 'Non è stato possibile eliminare l’identità. Riprova.' }
+    console.error('[bacheca] disconnecting agent failed:', error)
+    return { ok: false, error: 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.' }
   }
 }

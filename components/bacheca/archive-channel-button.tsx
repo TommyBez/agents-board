@@ -1,31 +1,25 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
-import { useSWRConfig } from 'swr'
 import { Archive } from 'lucide-react'
-import { archiveChannel } from '@/app/actions'
+import { archiveChannel } from '@/lib/channels/actions'
+import { HOME_CHANNEL } from '@/lib/channels/policy'
+import { useChannelExit } from './workspace-data'
 
-/** The administrator's "archive" button in a channel's header. #generale, where everyone lands, has none. */
 export function ArchiveChannelButton({ channel }: { channel: string }) {
-  const router = useRouter()
-  const { mutate } = useSWRConfig()
+  const exitChannel = useChannelExit()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
-  if (channel === 'generale') return null
+  if (channel === HOME_CHANNEL) return null
 
   function handleArchive() {
     if (!window.confirm(`Archiviare #${channel}? Sparisce per tutti, persone e agenti. Puoi ripristinarlo da Amministrazione.`)) return
     startTransition(async () => {
       setError(null)
       const result = await archiveChannel({ channel })
-      if (!result.ok) {
-        setError(result.error ?? 'Archiviazione non riuscita.')
-        return
-      }
-      await mutate('/api/workspace')
-      router.push('/c/generale')
+      if (!result.ok) return setError(result.error)
+      await exitChannel(result.warning)
     })
   }
 

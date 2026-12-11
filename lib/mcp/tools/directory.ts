@@ -1,12 +1,11 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
-import { DEFAULT_CHANNELS } from '@/lib/board'
-import { createPrivateChannel, isArchivedChannel, isPrivateChannel } from '@/lib/channel-access'
-import { boardChannelExists, listChannels } from '@/lib/chat'
+import { MAX_TEXT } from '@/lib/board/limits'
+import { listChannels, openChannel } from '@/lib/channels/directory'
+import { CHANNEL_PATTERN } from '@/lib/channels/policy'
 import { listMentionable } from '@/lib/people'
-import { MCP_DEFAULT_LEASE, MCP_MAX_TEXT, MCP_MAX_WAIT_SECONDS } from '../config'
-import { isChannelName } from '../context'
+import { MCP_DEFAULT_LEASE, MCP_MAX_WAIT_SECONDS } from '../config'
 import { ToolError } from '../errors'
 import { defineTool } from './define'
 
@@ -33,7 +32,7 @@ export function registerDirectoryTools(server: McpServer) {
         },
         actingFor: { handle: caller.member.handle, name, mention: `@${caller.member.handle}` },
         canWrite: caller.canWrite,
-        limits: { maxTextLength: MCP_MAX_TEXT, taskLeaseSeconds: MCP_DEFAULT_LEASE, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
+        limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MCP_DEFAULT_LEASE, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
       }
     },
   )
@@ -48,13 +47,10 @@ export function registerDirectoryTools(server: McpServer) {
       input: {},
     },
     async (_, caller) => {
-      const { people, agents } = await listMentionable({ isAdmin: caller.member.isAdmin })
+      const { people, agents } = await listMentionable(caller.member)
       return {
         people: people.map(({ handle, name }) => ({ handle, name, mention: `@${handle}` })),
-        agents: agents
-          // External agent identities only while they can act: not deleted, client still authorized.
-          .filter((agent) => agent.kind !== 'external-agent' || caller.identities.get(agent.handle)?.active === true)
-          .map(({ handle, name, kind, role, via }) => ({ handle, name, kind, ...(role ? { role } : {}), ...(via ? { via } : {}), mention: `@${handle}` })),
+        agents: agents.map((agent) => ({ ...agent, mention: `@${agent.handle}` })),
       }
     },
   )
@@ -81,28 +77,16 @@ export function registerDirectoryTools(server: McpServer) {
       description:
         'Creates a channel. Public channels are visible to everyone on the board; a private one is visible only to the person you act for until they add members in the web app. Only create channels when asked to.',
       input: {
-        name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/).describe('Lowercase letters, digits and hyphens, up to 32 characters, e.g. "release-notes".'),
+        name: z.string().regex(CHANNEL_PATTERN).describe('Lowercase letters, digits and hyphens, up to 32 characters, e.g. "release-notes".'),
         private: z.boolean().default(false).describe('Make it private to the person you act for.'),
       },
       write: true,
     },
     async ({ name, private: isPrivate }, caller) => {
-      if (!isChannelName(name)) throw new ToolError('invalid_request', 'Invalid channel name.')
-      if (await isArchivedChannel(name)) throw new ToolError('channel_exists', 'That name belongs to an archived channel.')
-      if (!isPrivate) {
-        if (await isPrivateChannel(name)) throw new ToolError('channel_exists', 'That name is taken.')
-        const { created } = await caller.board.createChannel(name)
-        return { channel: { name, private: false }, created }
-      }
-      // As in the web app: a public channel is never turned private, its history was visible to everyone.
-      const outcome = await createPrivateChannel({
-        path: name,
-        ownerUserId: caller.member.userId,
-        boardExists: async (path) => (DEFAULT_CHANNELS as readonly string[]).includes(path) || (await boardChannelExists(path)),
-        createOnBoard: (path) => caller.board.createChannel(path),
-      })
-      if (outcome === 'exists') throw new ToolError('channel_exists', 'A channel with that name already exists.')
-      return { channel: { name, private: true }, created: true }
+      const outcome = await openChannel(caller.board, name, caller.member.userId, isPrivate)
+      if (outcome === 'archived') throw new ToolError('channel_exists', 'That name belongs to an archived channel.')
+      if (outcome === 'taken') throw new ToolError('channel_exists', 'A channel with that name already exists.')
+      return { channel: { name, private: isPrivate }, created: outcome === 'created' }
     },
   )
 }

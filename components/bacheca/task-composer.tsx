@@ -1,27 +1,28 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
-import { useSWRConfig } from 'swr'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { Plus } from 'lucide-react'
-import { createTask } from '@/app/actions'
+import { MAX_TASK_TEXT } from '@/lib/board/limits'
+import { createTask } from '@/lib/tasks/actions'
 import { AssigneeSelect } from './assignee-select'
 import { MentionButton, MentionMenu } from './mention-menu'
+import { useWorkspaceUpdates } from './workspace-data'
 import type { ChatTask } from '@/lib/types'
 
 interface TaskComposerProps {
   channel: string
   viewer: string
   openTasks: ChatTask[]
-  revalidateKey: string
 }
 
-export function TaskComposer({ channel, viewer, openTasks, revalidateKey }: TaskComposerProps) {
-  const { mutate } = useSWRConfig()
+export function TaskComposer({ channel, viewer, openTasks }: TaskComposerProps) {
+  const refresh = useWorkspaceUpdates()
   const [text, setText] = useState('')
   const [assignee, setAssignee] = useState<string | null>(null)
-  const [after, setAfter] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [afterId, setAfterId] = useState('')
+  const after = openTasks.find((task) => task.id === afterId)
+  const [notice, setNotice] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const inputRef = useRef<HTMLInputElement>(null)
   const [menu] = useState(createTriggerMenuController)
@@ -30,12 +31,12 @@ export function TaskComposer({ channel, viewer, openTasks, revalidateKey }: Task
     const value = text.trim()
     if (!value || isPending) return
     startTransition(async () => {
-      const result = await createTask({ channel, text: value, assignee, needs: after ? [after] : [] })
-      if (!result.ok) return setError(result.error ?? 'Creazione non riuscita.')
-      setError(null)
+      const result = await createTask({ channel, text: value, assignee, needs: after ? [after.id] : [] })
+      if (!result.ok) return setNotice(result.error)
+      setNotice(result.warning ?? null)
       setText('')
-      setAfter('')
-      await mutate(revalidateKey)
+      setAfterId('')
+      await refresh.createdTask(channel)
     })
   }
 
@@ -57,7 +58,7 @@ export function TaskComposer({ channel, viewer, openTasks, revalidateKey }: Task
             render={<input ref={inputRef} />}
             id="task-text"
             value={text}
-            maxLength={1000}
+            maxLength={MAX_TASK_TEXT}
             onChange={(event) => setText(event.target.value)}
             placeholder="Cosa c'è da fare? Usa @ per menzionare"
             className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
@@ -74,8 +75,8 @@ export function TaskComposer({ channel, viewer, openTasks, revalidateKey }: Task
             </label>
             <select
               id="task-after"
-              value={after}
-              onChange={(event) => setAfter(event.target.value)}
+              value={after?.id ?? ''}
+              onChange={(event) => setAfterId(event.target.value)}
               className="h-8 max-w-48 truncate rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-ring"
             >
               <option value="">Parte subito</option>
@@ -96,12 +97,12 @@ export function TaskComposer({ channel, viewer, openTasks, revalidateKey }: Task
           {isPending ? 'Creo…' : 'Crea task'}
         </button>
       </div>
-      {error && (
+      {notice && (
         <p className="text-xs text-destructive" role="alert">
-          {error}
+          {notice}
         </p>
       )}
-      {!error && assignee && assignee !== viewer && (
+      {!notice && assignee && assignee !== viewer && (
         <p className="text-xs text-muted-foreground">
           <span className="font-mono">@{assignee}</span> lo prende in carico appena è pronto e riporta il risultato nel thread.
         </p>

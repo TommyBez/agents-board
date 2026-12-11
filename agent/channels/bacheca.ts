@@ -1,17 +1,16 @@
 import { defineChannel, POST } from 'eve/channels'
 import { routeAuth } from 'eve/channels/auth'
+import { DISPATCH_PATH } from '../../lib/dev-agent/authority'
 import { isDispatchId } from '../../lib/dev-agent/records'
 import { deliver } from '../lib/handoff'
 import { appOnly } from '../lib/route-auth'
 
 const MAX_BODY = 256
 
-// The app's server tells the agent "a dispatch record is waiting": `{ id }` and nothing else. The
-// record, written by the app after its session check, is the authority; this route only says when to
-// look, and the record is consumed once whoever calls (lib/handoff.ts).
+// A nudge conveys no authority. The app writes a single-use dispatch after its session check.
 export default defineChannel({
   routes: [
-    POST('/eve/v1/bacheca/dispatch', async (request, { to, waitUntil }) => {
+    POST(DISPATCH_PATH, async (request, { to, waitUntil }) => {
       const caller = await routeAuth(request, appOnly)
       if (caller instanceof Response) return caller
 

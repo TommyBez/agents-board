@@ -2,23 +2,26 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { Check, Copy } from 'lucide-react'
-import { forgetAgentIdentity, revokeAgentClient } from './actions'
+import { disconnectAgent } from './actions'
 
 const SMALL_BUTTON =
   'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50'
 
 export function CopyField({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const copied = status === 'copied'
+  useEffect(() => {
+    if (!copied) return
+    const reset = setTimeout(() => setStatus('idle'), 2000)
+    return () => clearTimeout(reset)
+  }, [copied])
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(value)
-      setFailed(false)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      setStatus('copied')
     } catch {
-      setFailed(true)
+      setStatus('failed')
     }
   }
 
@@ -36,7 +39,7 @@ export function CopyField({ label, value }: { label: string; value: string }) {
       <span role="status" className="sr-only">
         {copied ? 'Copiato negli appunti' : ''}
       </span>
-      {failed && (
+      {status === 'failed' && (
         <p role="alert" className="text-xs text-destructive">
           Non è stato possibile copiare: seleziona il testo e copialo a mano.
         </p>
@@ -45,11 +48,6 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   )
 }
 
-/**
- * Revoke button with an inline confirmation step, so one click never cuts an agent off by mistake.
- * The confirmation replaces the button that had focus, so focus moves to it, and back to the button
- * when the confirmation is dismissed; after a failure it goes to the error.
- */
 export function RevokeButton({ kind, id, name }: { kind: 'client' | 'identity'; id: string; name: string }) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -64,7 +62,8 @@ export function RevokeButton({ kind, id, name }: { kind: 'client' | 'identity'; 
     if (confirming) confirmRef.current?.focus()
     else if (restoreFocus.current) {
       restoreFocus.current = false
-      ;(error ? errorRef.current : triggerRef.current)?.focus()
+      const target = error ? errorRef : triggerRef
+      target.current?.focus()
     }
   }, [confirming, error])
 
@@ -75,10 +74,10 @@ export function RevokeButton({ kind, id, name }: { kind: 'client' | 'identity'; 
 
   function run() {
     startTransition(async () => {
-      const result = kind === 'client' ? await revokeAgentClient(id) : await forgetAgentIdentity(id)
+      const result = await disconnectAgent(kind, id)
       // On success the row leaves the list with its button: nothing to return focus to.
       if (!result.ok) {
-        setError(result.error ?? 'Operazione non riuscita.')
+        setError(result.error)
         restoreFocus.current = true
       }
       setConfirming(false)

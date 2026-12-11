@@ -2,16 +2,15 @@ import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 import { APP_URL } from '../../lib/app-url'
 import { createPublication, publicationReviewPath } from '../../lib/dev-agent/publications'
+import { BASE_BRANCH, WORKDIR } from '../../lib/dev-agent/repository'
 import { readChange } from '../lib/changes'
 import { requireDatabase } from '../lib/db'
 import { LIMITS, describeFiles } from '../lib/publish-policy'
 import { requireAdminThread } from '../lib/tool-guard'
 
-// Copies the change out of the sandbox into a publication snapshot on the server: the administrator
-// reads its diff in the app, and publish_pull_request publishes these bytes, not the sandbox's.
 export default defineTool({
   description: [
-    'Prepara la pubblicazione delle modifiche fatte in repo/ (rispetto a origin/main): le copia dalla sandbox in una pubblicazione',
+    `Prepara la pubblicazione delle modifiche fatte in ${WORKDIR}/ (rispetto a origin/${BASE_BRANCH}): le copia dalla sandbox in una pubblicazione`,
     'sul server, con il titolo e il corpo della pull request. Restituisce publication, file e il link review in cui l’amministratore legge il diff.',
     'Passa publication a publish_pull_request. Se cambi ancora i file, preparala di nuovo.',
   ].join(' '),
@@ -22,7 +21,7 @@ export default defineTool({
   async execute({ title, body }, ctx) {
     const { thread } = await requireAdminThread(ctx.session.auth.current)
     const change = await readChange(await ctx.getSandbox())
-    const publication = await createPublication(await requireDatabase(), { threadId: thread, base: change.base, title, body, files: change.files })
+    const publication = await createPublication(await requireDatabase(), { threadId: thread, title, body, ...change })
     return { publication: publication.id, base: change.base, files: describeFiles(change.files), review: `${APP_URL}${publicationReviewPath(publication.id)}` }
   },
 })

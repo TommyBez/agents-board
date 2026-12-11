@@ -2,45 +2,29 @@ import { betterAuth } from 'better-auth'
 import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api'
 import { admin, jwt } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
+import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
-import { after } from 'next/server'
+import { runAfterResponse } from '@/lib/after-response'
 import { pool } from '@/lib/db'
-import { APP_URL } from '@/lib/app-url'
+import { APP_URL, trustedOrigins } from '@/lib/app-url'
 import { isAdminEmail } from '@/lib/admin'
-import { isCompleteProfile } from '@/lib/board-actors'
-import { claimInvite, consumeInvite, isUsableInviteFor, releaseInviteClaim } from '@/lib/invites'
+import { PASSWORD_LIMITS } from '@/lib/accounts/forms'
+import { profileDetails, readProfile } from '@/lib/accounts/membership'
+import { signedOAuthQuery, type AuthorizationParams } from '@/lib/accounts/oauth-query'
+import { claimInvite, consumeInvite, isInviteToken, isUsableInviteFor, releaseInviteClaim } from '@/lib/invites'
 import { DEFAULT_CLIENT_SCOPES, MCP_CONSENT_PAGE, MCP_LOGIN_PAGE, MCP_RESOURCE_URL, OAUTH_SCOPES } from '@/lib/mcp/config'
 
 function inviteTokenOf(body: unknown): string | null {
   const token = (body as { inviteToken?: unknown } | undefined)?.inviteToken
-  return typeof token === 'string' && token.length > 0 ? token : null
+  return isInviteToken(token) ? token : null
 }
 
 const INVITE_REQUIRED = { code: 'INVITE_REQUIRED', message: 'Serve un invito valido per questo indirizzo email.' }
 
-/**
- * Better Auth's background tasks: handed to Next's after(), which keeps the function alive until they
- * settle (waitUntil on Vercel). Outside a request (scripts) they are just left to run.
- */
-function runAfterResponse(task: Promise<unknown>): void {
-  try {
-    after(task)
-  } catch {
-    void task
-  }
-}
-
-/** Where a person who still has to complete the profile continues an OAuth authorization. */
-export const ONBOARDING_PAGE = '/onboarding'
-
-async function needsOnboarding(userId: string): Promise<boolean> {
-  const { rows } = await pool.query<{ handle: string; firstName: string | null; lastName: string | null }>(
-    'select "handle", "firstName", "lastName" from public."profile" where "userId" = $1',
-    [userId],
-  )
-  return !isCompleteProfile(rows[0])
-}
+// The precheck can succeed for two concurrent signups. Only the request that won the
+// database claim may release it on rollback. Better Auth scopes this context to one request.
+const inviteClaims = new WeakMap<object, string>()
 
 export const auth = betterAuth({
   database: pool,
@@ -49,12 +33,11 @@ export const auth = betterAuth({
     // The JWT plugin's session-token route would share the OAuth signing key; MCP clients never need it.
     '/token',
     // Public "resend" endpoint: anyone could mail links to any unverified address, and its errors
-    // tell which addresses exist. Links are re-sent by resendVerificationLink (app/account-actions.ts),
-    // after the password was checked.
+    // tell which addresses exist. resendVerificationLink first checks the password.
     '/send-verification-email',
     // Every account starts from a link mailed to its address; the admin plugin's direct creation would skip that.
     '/admin/create-user',
-    // Native mutations the app never calls over HTTP. Suspension goes through setMemberSuspended
+    // Native mutations the app never calls over HTTP. Suspension goes through changeMemberAccess
     // (auth.api, which disabledPaths doesn't touch) so agent access is revoked with it; roles and
     // emails never change, so the administrator stays the verified ADMIN_EMAIL account.
     '/admin/ban-user',
@@ -95,26 +78,26 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
+    minPasswordLength: PASSWORD_LIMITS.minLength,
+    maxPasswordLength: PASSWORD_LIMITS.maxLength,
   },
   // Better Auth sends no verification email itself (it would swallow a failed send): the sign-up and
-  // sign-in forms ask resendVerificationLink (app/account-actions.ts), which reports the outcome.
+  // sign-in forms ask resendVerificationLink, which reports the outcome.
   emailVerification: {
     autoSignInAfterVerification: true,
   },
   databaseHooks: {
     user: {
       create: {
-        // Every account, the administrator's included, comes from a valid unused invite for its exact
-        // email: the link was mailed there. Errors must be 400s: a 403 here makes sign-up answer
-        // with a fake success.
+        // A 403 here makes Better Auth answer with a fake success. An invalid invite needs a 400.
         before: async (user, ctx) => {
           const token = inviteTokenOf(ctx?.body)
-          const inviteId = token ? await claimInvite(token, user.email) : null
-          if (!inviteId) throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
+          if (!ctx || !token || !(await claimInvite(token, user.email))) throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
+          inviteClaims.set(ctx.context, token)
           return { data: { role: isAdminEmail(user.email) ? 'admin' : 'user' } }
         },
         after: async (user, ctx) => {
-          const token = inviteTokenOf(ctx?.body)
+          const token = ctx && inviteClaims.get(ctx.context)
           if (token) await consumeInvite(token, user.id)
         },
       },
@@ -131,48 +114,28 @@ export const auth = betterAuth({
         throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
       }
     }),
-    // A sign-up that claimed its invite and then failed (its transaction rolled back) gives the
-    // invite back, so the link still works.
+    // Invite claims use a separate connection and survive a Better Auth transaction rollback.
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== '/sign-up/email' || !isAPIError(ctx.context.returned)) return
-      const token = inviteTokenOf(ctx.body)
+      const token = inviteClaims.get(ctx.context)
       if (token) await releaseInviteClaim(token)
     }),
   },
-  trustedOrigins: [
-    ...(process.env.NODE_ENV === 'development'
-      ? [
-          'http://localhost:3000',
-          ...(process.env.V0_RUNTIME_URL ? [process.env.V0_RUNTIME_URL] : []),
-          ...(process.env.V0_DEV_APP_URL ? [process.env.V0_DEV_APP_URL] : []),
-          ...(process.env.V0_BUILD_URL ? [process.env.V0_BUILD_URL] : []),
-          ...(process.env.V0_SANDBOX_URL ? [process.env.V0_SANDBOX_URL] : []),
-        ]
-      : []),
-    ...(process.env.NODE_ENV === 'production'
-      ? [
-          ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
-          ...(process.env.VERCEL_PROJECT_PRODUCTION_URL ? [`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`] : []),
-        ]
-      : []),
-  ],
+  trustedOrigins: trustedOrigins(),
   session: {
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24,
   },
   plugins: [
     admin({ defaultRole: 'user', adminRoles: ['admin'] }),
-    // Signs the OAuth access tokens (JWT, verified by the MCP route) and serves /api/auth/jwks.
     jwt({ disableSettingJwtHeader: true }),
     mcp({
       resource: MCP_RESOURCE_URL,
       loginPage: MCP_LOGIN_PAGE,
       consentPage: MCP_CONSENT_PAGE,
-      // Signed in but not onboarded: the authorization goes to /onboarding with its signed query,
-      // and the onboarding form resumes it with oauth2.continue({ created: true }).
       signup: {
-        page: ONBOARDING_PAGE,
-        shouldRedirect: async ({ user }) => needsOnboarding(user.id),
+        page: '/onboarding',
+        shouldRedirect: async ({ user }) => !profileDetails(await readProfile(user.id)).onboarded,
       },
       scopes: OAUTH_SCOPES,
       // CIMD is the MCP default; dynamic registration stays on for clients that only speak RFC 7591.
@@ -198,4 +161,11 @@ export const auth = betterAuth({
   },
 })
 
-export type Auth = typeof auth
+type Authorization = { state: 'absent' | 'invalid'; query: null } | { state: 'valid'; query: string }
+
+export async function readAuthorization(params: string | AuthorizationParams): Promise<Authorization> {
+  const query = signedOAuthQuery(params)
+  if (!query) return { state: 'absent', query: null }
+  const valid = await verifyOAuthQueryParams(query, (await auth.$context).secret)
+  return valid ? { state: 'valid', query } : { state: 'invalid', query: null }
+}

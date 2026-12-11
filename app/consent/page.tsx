@@ -1,9 +1,8 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
-import { auth } from '@/lib/auth'
-import { signedOAuthQuery } from '@/lib/app-url'
-import { getSessionUser } from '@/lib/session'
+import { readAuthorization } from '@/lib/auth'
+import type { AuthorizationParams } from '@/lib/accounts/oauth-query'
+import { getSessionUser, isMember } from '@/lib/session'
 import { getOAuthClientInfo } from '@/lib/mcp/clients'
 import { MCP_WRITE_SCOPE } from '@/lib/mcp/config'
 import { scopeLabel } from '@/lib/mcp/scopes'
@@ -11,22 +10,9 @@ import { ConsentForm } from './consent-form'
 
 export const metadata: Metadata = { title: 'Autorizza un agente — Bacheca' }
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>
-
-function hostOf(url: string | null): string | null {
-  if (!url) return null
-  try {
-    return new URL(url).host
-  } catch {
-    return null
-  }
-}
-
-export default async function ConsentPage({ searchParams }: { searchParams: SearchParams }) {
-  // Only the signed keys are kept, as the auth client does when it sends the query back.
-  const signed = signedOAuthQuery(await searchParams)
-  const valid = signed ? await verifyOAuthQueryParams(signed, (await auth.$context).secret) : false
-  if (!signed || !valid) {
+export default async function ConsentPage({ searchParams }: { searchParams: Promise<AuthorizationParams> }) {
+  const { query: signed } = await readAuthorization(await searchParams)
+  if (!signed) {
     return (
       <ConsentShell title="Richiesta non valida">
         <p className="text-sm leading-relaxed text-muted-foreground">
@@ -39,16 +25,14 @@ export default async function ConsentPage({ searchParams }: { searchParams: Sear
   const query = new URLSearchParams(signed)
   const user = await getSessionUser()
   if (!user) redirect(`/sign-in?${signed}`)
-  // An agent writes on the Board for this person: without a complete profile the authorization
-  // continues through onboarding, which resumes it afterwards.
-  if (!user.onboarded || !user.handle) redirect(`/onboarding?${signed}`)
+  if (!isMember(user)) redirect(`/onboarding?${signed}`)
 
   const clientId = query.get('client_id') ?? ''
   const client = clientId ? await getOAuthClientInfo(clientId) : null
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
-  const redirectHost = hostOf(query.get('redirect_uri'))
+  const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host
   // A Client ID Metadata Document client is identified by the URL its metadata came from.
-  const clientIdHost = clientId.startsWith('https://') ? hostOf(clientId) : null
+  const clientIdHost = clientId.startsWith('https://') ? URL.parse(clientId)?.host : null
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ')
 
   return (

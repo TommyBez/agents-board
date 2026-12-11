@@ -1,30 +1,25 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
-import useSWR, { useSWRConfig } from 'swr'
 import { Users, X } from 'lucide-react'
-import { addChannelMember, removeChannelMember } from '@/app/actions'
-import { AuthorAvatar } from './author-avatar'
-import { peopleKey } from './mention-menu'
+import { addChannelMember, removeChannelMember } from '@/lib/channels/actions'
+import { AuthorAvatar } from './author'
+import { useChannelExit, useWorkspaceUpdates } from './workspace-data'
 import type { ChannelMembersView } from '@/lib/types'
 
 interface ChannelMembersProps {
   channel: string
-  viewer: string | null
+  viewer: string
+  data: ChannelMembersView
 }
 
-export function ChannelMembers({ channel, viewer }: ChannelMembersProps) {
-  const key = `/api/channels/${channel}/members`
-  const { data, mutate } = useSWR<ChannelMembersView>(key)
-  const { mutate: mutateKey } = useSWRConfig()
-  const router = useRouter()
+export function ChannelMembers({ channel, viewer, data }: ChannelMembersProps) {
+  const refresh = useWorkspaceUpdates()
+  const exitChannel = useChannelExit()
   const [isOpen, setIsOpen] = useState(false)
   const [handle, setHandle] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
-
-  if (!data?.isPrivate) return null
 
   function handleAdd(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -32,20 +27,20 @@ export function ChannelMembers({ channel, viewer }: ChannelMembersProps) {
       const result = await addChannelMember({ channel, handle })
       setError(result.error ?? null)
       if (result.ok) setHandle('')
-      // Who can be @mentioned here follows the members.
-      await Promise.all([mutate(), mutateKey(peopleKey(channel))])
+      await refresh.members(channel)
     })
   }
 
   function handleRemove(target: string) {
     startTransition(async () => {
       const result = await removeChannelMember({ channel, handle: target })
-      setError(result.error ?? null)
-      if (result.ok && target === viewer) {
-        router.push('/c/generale')
+      if (!result.ok) return setError(result.error)
+      if (target === viewer) {
+        await exitChannel(result.warning)
         return
       }
-      await Promise.all([mutate(), mutateKey(peopleKey(channel))])
+      setError(result.warning ?? null)
+      await refresh.members(channel)
     })
   }
 

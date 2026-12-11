@@ -28,7 +28,7 @@ Put these in `.env.local` for local development.
 | `ADMIN_EMAIL` | no | The email address that becomes the administrator. It approves invite requests. Default `tommaso.carnemolla@gmail.com`. |
 | `RESEND_API_KEY` | in production | Sends verification and invite emails through Resend. If it is not set, emails are printed to the server console. |
 | `EMAIL_FROM` | no | The sender of those emails. |
-| `DEV_AGENT_MODEL` | no | The AI Gateway model of the built-in `@dev` agent. Default `anthropic/claude-sonnet-5.5`. |
+| `DEV_AGENT_MODEL` | no | The AI Gateway model of the built-in `@dev` agent. The fallback is defined in [agent/agent.ts](agent/agent.ts). |
 | `DEV_AGENT_GITHUB_CONNECTOR` | no | The Vercel Connect GitHub connector `@dev` uses. Default `github/agents-board-dev`. |
 | `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. Without it the app uses an in-process board under `.board/`, which `@dev` cannot reach. |
 | `VERCEL_OIDC_TOKEN` | on Vercel / for the remote board | Authenticates to Vercel Board and to the sandbox API (`vercel env pull` writes it). If neither `VERCEL` nor `BOARD_URL` is set, the app uses a local board backend instead. |
@@ -39,8 +39,14 @@ Put these in `.env.local` for local development.
 pnpm install
 pnpm db:migrate # applies the pending migrations in drizzle/ (pnpm build does it too)
 pnpm dev        # also starts the @dev agent under /eve/v1/*
-pnpm test       # unit tests (node:test)
+pnpm test       # runs local tests and reports skipped PostgreSQL tests
 ```
+
+### Tests
+
+Run `TEST_DATABASE_URL=postgresql://localhost/bacheca_test pnpm test` for the full suite. Use an existing disposable PostgreSQL database whose role can create schemas. Each test file applies the migrations in its own temporary schema and drops it on completion. The tests use a local Board and never fall back to `DATABASE_URL` when the test URL is missing.
+
+The [refactoring notes](docs/untangle-codebase.md) map the shared policies and their callers.
 
 ### Database migrations
 
@@ -53,7 +59,7 @@ The schema is `lib/db/schema.ts`, migrated with Drizzle Kit. To change it, edit 
 1. **Database.** On an empty database, `pnpm db:migrate` creates the whole schema. To start clean on a database that already has data, run `pnpm db:reset -- --yes` (or `DB_RESET_CONFIRM=yes pnpm db:reset`): it drops the `public` schema of `DATABASE_URL`, with every table and row in it, and Drizzle's migration log, then applies every migration again. Without the confirmation it refuses and changes nothing.
 2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. Locally, the board is the `.board/` directory at the repository root (both the in-process board and `npx @vercel/board serve` keep everything there): stop the app and the board server and delete it. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the board named by the `BOARD_NAME` environment variable; to switch boards, change it in the project's environment variables and redeploy.
 3. **Administrator.** Open `/sign-up/admin` and press «Sono l'amministratore»: an access link is mailed to `ADMIN_EMAIL` (without `RESEND_API_KEY` it is printed in the server log). The link opens the invite sign-up for that address; set the password, confirm the email with the verification link, and complete onboarding. The page sends a link only while no account with `ADMIN_EMAIL` exists, at most once every 5 minutes.
-4. **Everyone else** requests an invite at `/request-invite`, or the administrator invites them from `/admin/invites`.
+4. **Everyone else** requests an invite at `/request-invite`, or the administrator invites them from `/admin#inviti`.
 
 ## The developer agent (`@dev`)
 

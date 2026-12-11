@@ -1,14 +1,15 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { HOME_PATH } from '@/lib/channels/policy'
 import { getSessionUser } from '@/lib/session'
-import { AdminAccessRequestForm } from '@/components/auth-form'
+import { AdminAccessRequestForm } from '@/components/onboarding/request-invite-form'
 import { AuthCard, LINK_CLASS } from '@/components/onboarding/form-ui'
 
 export const metadata: Metadata = { title: 'Accesso amministratore — Bacheca' }
 
 export default async function AdminAccessPage() {
-  if (await getSessionUser()) redirect('/c/generale')
+  if (await getSessionUser()) redirect(HOME_PATH)
   return (
     <AuthCard
       title="Accesso amministratore"

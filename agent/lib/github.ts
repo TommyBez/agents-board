@@ -1,16 +1,12 @@
-// The only GitHub writes Dev can make, built here on the agent server with a short-lived Vercel
-// Connect token that never enters a sandbox: blobs, one tree, one commit, a new `dev-agent/<publication>`
-// branch (never an existing one), and a draft pull request into main, all on one repository. No generic
-// API access, no merge, no other branch. See lib/publish-policy.ts for what may be published.
+// Only the server obtains write credentials. The sandbox has a separate, read-only Connect lease.
 import { getToken } from '@vercel/connect'
-import { BASE_BRANCH, REPOSITORY, isCommitSha, publicationBranch, type ChangedFile } from './publish-policy'
+import { isGitObjectId, type Publication, type PublicationFile } from '../../lib/dev-agent/publications'
+import { BASE_BRANCH, GITHUB_CONNECTOR, REPOSITORY, REPOSITORY_SLUG, publicationBranch } from '../../lib/dev-agent/repository'
 
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
 
-export const GITHUB_CONNECTOR = process.env.DEV_AGENT_GITHUB_CONNECTOR?.trim() || 'github/agents-board-dev'
-
-export class GitHubError extends Error {
+class GitHubError extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -30,7 +26,7 @@ async function token(): Promise<string> {
 }
 
 async function call<T>(auth: string, method: string, path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${API}/repos/${REPOSITORY.owner}/${REPOSITORY.name}${path}`, {
+  const response = await fetch(`${API}/repos/${REPOSITORY_SLUG}${path}`, {
     method,
     headers: {
       accept: 'application/vnd.github+json',
@@ -49,34 +45,28 @@ async function call<T>(auth: string, method: string, path: string, body?: unknow
   return (await response.json()) as T
 }
 
-export interface PublishInput {
-  /** The publication's id: its branch is `dev-agent/<id>`. */
-  readonly id: string
-  readonly base: string
-  readonly title: string
-  readonly body: string
-  readonly files: readonly (ChangedFile & { readonly content: Uint8Array | null })[]
-}
+type PublishInput = Pick<Publication, 'id' | 'base' | 'title' | 'body'> & { readonly files: readonly PublicationFile[] }
 
-export interface Published {
+interface Published {
   readonly url: string
   readonly number: number
   readonly branch: string
 }
 
 export async function publishDraftPullRequest(input: PublishInput): Promise<Published> {
-  if (!isCommitSha(input.base)) throw new Error('bad base commit')
+  if (!isGitObjectId(input.base)) throw new Error('bad base commit')
+  if (!input.files.length) throw new Error('no files to publish')
   const branch = publicationBranch(input.id)
   const auth = await token()
 
-  // The base must be a commit of main: the change is reviewed against what main had.
+  // The target may have advanced during approval, but the reviewed base must still be its ancestor.
   const comparison = await call<{ status: string }>(auth, 'GET', `/compare/${input.base}...${BASE_BRANCH}`)
   if (comparison.status !== 'ahead' && comparison.status !== 'identical') throw new Error(`base ${input.base} is not on ${BASE_BRANCH}`)
   const baseCommit = await call<{ tree: { sha: string } }>(auth, 'GET', `/git/commits/${input.base}`)
 
   const tree: { path: string; mode: string; type: 'blob'; sha: string | null }[] = []
   for (const file of input.files) {
-    if (!file.sha || !file.content || !file.mode) {
+    if (file.status === 'D') {
       tree.push({ path: file.path, mode: '100644', type: 'blob', sha: null })
       continue
     }

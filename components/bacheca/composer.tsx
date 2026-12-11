@@ -1,33 +1,30 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
-import { useSWRConfig } from 'swr'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { SendHorizontal } from 'lucide-react'
-import { sendMessage } from '@/app/actions'
+import { MAX_TEXT } from '@/lib/board/limits'
+import { sendMessage } from '@/lib/messages/actions'
 import { unresolvedMentionsNotice } from '@/lib/mentions'
-import { HandleForm } from './handle-form'
 import { MentionButton, MentionMenu } from './mention-menu'
+import { useWorkspaceUpdates } from './workspace-data'
 
 interface ComposerProps {
   channel: string
-  viewer: string | null
+  viewer: string
   re?: string
-  placeholder: string
-  revalidateKeys: string[]
 }
 
-export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: ComposerProps) {
-  const { mutate } = useSWRConfig()
+export function Composer({ channel, viewer, re }: ComposerProps) {
+  const refresh = useWorkspaceUpdates()
+  const placeholder = re ? 'Rispondi nel thread' : `Scrivi in #${channel}`
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [menu] = useState(createTriggerMenuController)
-
-  if (!viewer) return <HandleForm />
 
   function submit() {
     const value = text.trim()
@@ -36,10 +33,9 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
       const result = await sendMessage({ channel, text: value, re, clientId: crypto.randomUUID().replaceAll('-', '') })
       if (!result.ok) return setError(result.error ?? 'Invio non riuscito.')
       setError(null)
-      // Sent either way: handles Board didn't resolve only get a note, so the sender can fix them.
-      setNotice(unresolvedMentionsNotice((result as { unresolvedMentions?: string[] }).unresolvedMentions))
+      setNotice(unresolvedMentionsNotice(result.unresolvedMentions))
       setText('')
-      await Promise.all(revalidateKeys.map((key) => mutate(key)))
+      await refresh.posted(channel, re)
     })
   }
 
@@ -60,7 +56,7 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
             placeholder={placeholder}
             value={text}
             rows={2}
-            maxLength={4000}
+            maxLength={MAX_TEXT}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.shiftKey) return

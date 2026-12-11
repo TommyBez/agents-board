@@ -1,13 +1,11 @@
 'use client'
 
 import { createAuthClient } from 'better-auth/react'
-import { adminClient } from 'better-auth/client/plugins'
 import { oauthProviderClient } from '@better-auth/oauth-provider/client'
 
-// oauthProviderClient carries the signed OAuth query from /sign-in and /consent back to the
-// authorization server, so signing in during an MCP authorization continues that flow.
+// The provider adds the signed page query to sign-in, onboarding and consent requests and follows redirects.
 export const authClient = createAuthClient({
-  plugins: [adminClient(), oauthProviderClient()],
+  plugins: [oauthProviderClient()],
 })
 
 export const { signIn, signUp, signOut } = authClient

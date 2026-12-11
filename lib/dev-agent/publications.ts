@@ -1,21 +1,52 @@
-// Publication snapshots (dev_agent_publication* in lib/db/schema.ts): the change Dev asks the administrator to
-// publish, copied out of the sandbox by prepare_pull_request. The administrator reads it at
-// /admin/publications/<id> and approves it in the thread; publish_pull_request publishes these stored
-// bytes, never the sandbox again. Cancelling or reassigning the task invalidates its pending ones.
-//
-// Only type imports, plain SQL over any `pg`-compatible client: the app and the agent share it.
-import type { Queryable } from './records'
+// The review page and the GitHub publisher must use the same bytes, even if the sandbox has changed.
+import type { Queryable } from '../db/queryable'
 
 export type PublicationStatus = 'pending' | 'published' | 'invalidated'
 
-export interface PublicationFile {
+type FileMode = '100644' | '100755'
+
+export type ChangedFile = Readonly<{ path: string } & (
+  | { status: 'A'; oldSha: null; mode: FileMode; sha: string }
+  | { status: 'M'; oldSha: string; mode: FileMode; sha: string }
+  | { status: 'D'; oldSha: string; mode: null; sha: null }
+)>
+
+export type PublicationFile = ChangedFile & Readonly<
+  | { status: 'A'; oldContent: null; content: Uint8Array }
+  | { status: 'M'; oldContent: Uint8Array; content: Uint8Array }
+  | { status: 'D'; oldContent: Uint8Array; content: null }
+>
+
+export function isRegularMode(mode: string | null): mode is FileMode {
+  return mode === '100644' || mode === '100755'
+}
+
+export function isGitObjectId(sha: string | null): sha is string {
+  return typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha) && sha !== '0'.repeat(40)
+}
+
+// The storage columns are nullable independently. A zero-byte file and a missing blob are different.
+interface FileRow {
   path: string
-  status: 'A' | 'M' | 'D'
+  status: string
   oldSha: string | null
-  mode: '100644' | '100755' | null
+  mode: string | null
   sha: string | null
   oldContent: Uint8Array | null
   content: Uint8Array | null
+}
+
+function isComplete(file: FileRow): file is PublicationFile {
+  const before = isGitObjectId(file.oldSha) && file.oldContent instanceof Uint8Array
+  const after = isRegularMode(file.mode) && isGitObjectId(file.sha) && file.content instanceof Uint8Array
+  if (file.status === 'A') return file.oldSha === null && file.oldContent === null && after
+  if (file.status === 'M') return before && after
+  return file.status === 'D' && before && file.mode === null && file.sha === null && file.content === null
+}
+
+export function publicationFile(file: FileRow): PublicationFile {
+  if (!isComplete(file)) throw new Error(`Incomplete or inconsistent publication file: ${file.path}`)
+  return file
 }
 
 export interface Publication {
@@ -31,33 +62,18 @@ export interface Publication {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-/** The app page where the administrator reads a snapshot before approving it (app/admin/publications/[id]). */
 export function publicationReviewPath(id: string): string {
   return `/admin/publications/${id}`
 }
 
 const COLUMNS = `"id", "threadId", "base", "title", "body", "status", "pullUrl", "createdAt"`
 
-function toPublication(row: Record<string, unknown>): Publication {
-  return {
-    id: String(row.id),
-    threadId: String(row.threadId),
-    base: String(row.base),
-    title: String(row.title),
-    body: String(row.body),
-    status: row.status as PublicationStatus,
-    pullUrl: (row.pullUrl as string | null) ?? null,
-    createdAt: new Date(row.createdAt as string),
-  }
-}
-
-/** Stores a snapshot and all its files in one statement. */
 export async function createPublication(
   db: Queryable,
   input: { threadId: string; base: string; title: string; body: string; files: readonly PublicationFile[] },
 ): Promise<Publication> {
   const { files } = input
-  const { rows } = await db.query(
+  const { rows } = await db.query<Publication>(
     `WITH inserted AS (
        INSERT INTO "dev_agent_publication" ("id", "threadId", "base", "title", "body") VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}
      ),
@@ -83,37 +99,29 @@ export async function createPublication(
       files.map((file) => file.content),
     ],
   )
-  return toPublication(rows[0])
+  return rows[0]
 }
 
 export async function getPublication(db: Queryable, id: string): Promise<Publication | null> {
   if (!UUID.test(id)) return null
-  const { rows } = await db.query(`SELECT ${COLUMNS} FROM "dev_agent_publication" WHERE "id" = $1`, [id])
-  return rows[0] ? toPublication(rows[0]) : null
+  const { rows } = await db.query<Publication>(`SELECT ${COLUMNS} FROM "dev_agent_publication" WHERE "id" = $1`, [id])
+  return rows[0] ?? null
 }
 
 export async function publicationFiles(db: Queryable, id: string): Promise<PublicationFile[]> {
-  const { rows } = await db.query(
+  const { rows } = await db.query<FileRow>(
     `SELECT "path", "status", "oldSha", "mode", "sha", "oldContent", "content" FROM "dev_agent_publication_file" WHERE "publicationId" = $1 ORDER BY "position"`,
     [id],
   )
-  const bytes = (value: unknown) => (value ? new Uint8Array(value as Uint8Array) : null)
-  return rows.map((row) => ({
-    path: String(row.path),
-    status: row.status as PublicationFile['status'],
-    oldSha: (row.oldSha as string | null) ?? null,
-    mode: (row.mode as PublicationFile['mode']) ?? null,
-    sha: (row.sha as string | null) ?? null,
-    oldContent: bytes(row.oldContent),
-    content: bytes(row.content),
-  }))
+  // pg returns Buffer for bytea. The snapshot contract uses plain Uint8Array, including for empty files.
+  const bytes = (value: Uint8Array | null) => value instanceof Uint8Array ? new Uint8Array(value) : value
+  return rows.map((file) => publicationFile({ ...file, oldContent: bytes(file.oldContent), content: bytes(file.content) }))
 }
 
 export async function markPublished(db: Queryable, id: string, pullUrl: string): Promise<void> {
   await db.query(`UPDATE "dev_agent_publication" SET "status" = 'published', "pullUrl" = $2 WHERE "id" = $1`, [id, pullUrl])
 }
 
-/** The task left Dev (cancelled, reassigned, completed by hand): nothing prepared in its thread is published. */
 export async function invalidatePublications(db: Queryable, threadId: string): Promise<void> {
   await db.query(`UPDATE "dev_agent_publication" SET "status" = 'invalidated' WHERE "threadId" = $1 AND "status" = 'pending'`, [threadId])
 }

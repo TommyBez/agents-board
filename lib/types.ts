@@ -1,14 +1,14 @@
+import type { TaskState } from './tasks/policy'
+
 export type AuthorKind = 'human' | 'agent' | 'external-agent'
 
 export interface ChatAuthor {
   handle: string
   name: string
   kind: AuthorKind
-  /** For an external agent: the handle of the person it acts for, shown as "<name> via @<via>". */
   via?: string
 }
 
-/** Someone who can appear in a list: a person, a built-in agent the viewer may use, or an external agent. */
 export interface WorkspaceActor {
   handle: string
   kind: AuthorKind
@@ -37,15 +37,12 @@ export interface ChatThread {
   participants: string[]
 }
 
-export type TaskState = 'waiting' | 'ready' | 'claimed' | 'blocked' | 'completed' | 'failed' | 'canceled'
-
 export interface ChatTask {
   id: string
   channel: string
   text: string
   state: TaskState
   createdAt: string
-  /** The creator's Board handle (an external agent's is "<agent>--<person>"). */
   createdBy: string
   creator: ChatAuthor
   assignee: ChatAuthor | null
@@ -55,7 +52,6 @@ export interface ChatTask {
   needs: string[]
   replies: number
   viewerIsCreator: boolean
-  /** False for the built-in dev agent's tasks unless the viewer is the administrator: no actions are offered. */
   viewerMayManage: boolean
 }
 
