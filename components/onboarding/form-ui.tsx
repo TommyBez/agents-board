@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { Input } from '@ui-sdk/react/input'
+import { PROFILE_LIMITS } from '@/lib/accounts/forms'
 import { cn } from '@/lib/utils'
 
 export const FIELD_CLASS =
@@ -15,7 +17,6 @@ export const SECONDARY_BUTTON =
 
 export const LINK_CLASS = 'font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring'
 
-/** The centered card used by every page outside the board (sign-in, sign-up, invites, onboarding). */
 export function AuthCard({ title, subtitle, children, wide }: { title: string; subtitle?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-sidebar px-4 py-12">
@@ -37,6 +38,21 @@ export function FieldLabel({ htmlFor, children, optional }: { htmlFor: string; c
       {children}
       {optional && <span className="font-normal text-muted-foreground"> (facoltativo)</span>}
     </label>
+  )
+}
+
+export function NameFields({ firstName, lastName }: { firstName?: string; lastName?: string }) {
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <FieldLabel htmlFor="firstName">Nome</FieldLabel>
+        <Input id="firstName" name="firstName" required maxLength={PROFILE_LIMITS.name} autoComplete="given-name" defaultValue={firstName} className={FIELD_CLASS} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <FieldLabel htmlFor="lastName">Cognome</FieldLabel>
+        <Input id="lastName" name="lastName" required maxLength={PROFILE_LIMITS.name} autoComplete="family-name" defaultValue={lastName} className={FIELD_CLASS} />
+      </div>
+    </>
   )
 }
 

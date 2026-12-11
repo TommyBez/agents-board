@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { HOME_PATH } from '@/lib/channels/policy'
 import { getSessionUser } from '@/lib/session'
 import { findUsableInvite } from '@/lib/invites'
 import { SignUpForm } from '@/components/auth-form'
@@ -13,7 +14,7 @@ interface SignUpPageProps {
 }
 
 export default async function SignUpPage({ searchParams }: SignUpPageProps) {
-  if (await getSessionUser()) redirect('/c/generale')
+  if (await getSessionUser()) redirect(HOME_PATH)
   const { invite: token } = await searchParams
 
   if (typeof token === 'string' && token) {
@@ -35,26 +36,9 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps) {
         </AuthCard>
       )
     }
-    return (
-      <SignUpForm
-        invite={{ token, email: invite.email }}
-        card={{
-          title: 'Crea il tuo account',
-          subtitle: 'Sei stato invitato a Bacheca. Dopo la conferma dell’email sceglierai il tuo handle.',
-          footer: (
-            <p className="text-sm text-muted-foreground">
-              Hai già un account?{' '}
-              <Link href="/sign-in" className={LINK_CLASS}>
-                Accedi
-              </Link>
-            </p>
-          ),
-        }}
-      />
-    )
+    return <SignUpForm invite={{ token, email: invite.email }} />
   }
 
-  // No invite: every account, the administrator's included, starts from a link mailed to its address.
   return (
     <AuthCard title="Bacheca è solo su invito" subtitle="Per entrare ti serve il link di invito che ricevi via email.">
       <div className="flex flex-col gap-2 text-sm leading-relaxed">

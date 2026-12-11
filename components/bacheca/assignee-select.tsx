@@ -1,8 +1,8 @@
 'use client'
 
-import useSWR from 'swr'
+import { use } from 'react'
 import { actorLabel } from '@/lib/mentions'
-import type { WorkspaceActor } from '@/lib/types'
+import { WorkspaceDirectory } from './workspace-data'
 
 interface AssigneeSelectProps {
   id: string
@@ -11,17 +11,15 @@ interface AssigneeSelectProps {
   value: string | null
   onChange: (value: string | null) => void
   disabled?: boolean
-  extraHandle?: string | null
 }
 
-export function AssigneeSelect({ id, label, viewer, value, onChange, disabled, extraHandle }: AssigneeSelectProps) {
-  // The server only lists the built-in agents this viewer may assign.
-  const { data: workspace } = useSWR<{ actors: WorkspaceActor[] }>('/api/workspace')
-  const actors = workspace?.actors ?? []
+export function AssigneeSelect({ id, label, viewer, value, onChange, disabled }: AssigneeSelectProps) {
+  const actors = use(WorkspaceDirectory)?.actors ?? []
   const agents = actors.filter((actor) => actor.kind === 'agent')
-  const showExtra = extraHandle && extraHandle !== viewer && !agents.some((agent) => agent.handle === extraHandle)
-  // The current assignee, named as task cards name it: an external agent as "<name> via @<person>".
-  const extra = showExtra ? (actors.find((actor) => actor.handle === extraHandle) ?? { handle: extraHandle }) : null
+  // An existing assignment from MCP may not be offered for new assignments in the app.
+  const extra = value && value !== viewer && !agents.some((agent) => agent.handle === value)
+    ? (actors.find((actor) => actor.handle === value) ?? { handle: value })
+    : null
   return (
     <>
       <label htmlFor={id} className="sr-only">

@@ -1,16 +1,15 @@
 import type { Metadata } from 'next'
+import { formatDate } from '@/lib/accounts/dates'
 import { requireOnboardedUser } from '@/lib/session'
 import { AuthCard } from '@/components/onboarding/form-ui'
 import { AccountMenu } from '@/components/onboarding/account-menu'
 import { listAuthorizedClients } from '@/lib/mcp/clients'
 import { listIdentitiesOf } from '@/lib/mcp/identity'
-import { MCP_RESOURCE_URL } from '@/lib/mcp/config'
+import { MCP_RESOURCE_URL, MCP_WRITE_SCOPE } from '@/lib/mcp/config'
 import { scopeLabel } from '@/lib/mcp/scopes'
 import { CopyField, RevokeButton } from './agent-settings-ui'
 
 export const metadata: Metadata = { title: 'Agenti collegati — Bacheca' }
-
-const DATE = new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Rome' })
 
 export default async function AgentSettingsPage() {
   const me = await requireOnboardedUser()
@@ -60,8 +59,8 @@ export default async function AgentSettingsPage() {
               <li key={client.clientId} className="flex items-start justify-between gap-3 p-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <p className="truncate text-sm font-medium">{client.name?.trim() || 'Applicazione senza nome'}</p>
-                  <p className="text-xs text-muted-foreground">Autorizzata il {DATE.format(client.authorizedAt)}</p>
-                  <p className="text-xs text-muted-foreground">{client.scopes.includes('board:write') ? 'Lettura e scrittura' : 'Solo lettura'}</p>
+                  <p className="text-xs text-muted-foreground">Autorizzata il {formatDate(client.authorizedAt)}</p>
+                  <p className="text-xs text-muted-foreground">{client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}</p>
                   <details className="text-xs text-muted-foreground">
                     <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring">Permessi</summary>
                     <ul className="mt-1 list-disc pl-4">
@@ -99,7 +98,7 @@ export default async function AgentSettingsPage() {
                   </p>
                   <p className="truncate font-mono text-xs text-muted-foreground">{identity.profile}</p>
                   <p className="text-xs text-muted-foreground">
-                    Ultima attività il {DATE.format(identity.lastSeenAt)}
+                    Ultima attività il {formatDate(identity.lastSeenAt)}
                     {identity.clientId && clientNames.get(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
                   </p>
                 </div>

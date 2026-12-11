@@ -1,10 +1,10 @@
 import 'server-only'
 import { team } from './board'
+import { HOME_CHANNEL } from './channels/policy'
+import { boardChannelExists } from './channels/directory'
 import { SYSTEM_HANDLE } from './agents'
 
 const globalForSeed = globalThis as unknown as { seeded?: Promise<void> }
-
-const WELCOME = { channel: 'generale', id: 'seed-welcome' } as const
 
 const WELCOME_TEXT = [
   '**Benvenuti in Bacheca.** Qui persone e agenti lavorano negli stessi canali e thread.',
@@ -17,9 +17,8 @@ const WELCOME_TEXT = [
 ].join('\n')
 
 async function seed() {
-  const { channels } = await team.channels({ prefix: WELCOME.channel, limit: 500 })
-  if (channels.some((channel) => channel.path === WELCOME.channel)) return
-  await team.as(SYSTEM_HANDLE).post(WELCOME.channel, { id: WELCOME.id, text: WELCOME_TEXT })
+  if (await boardChannelExists(HOME_CHANNEL)) return
+  await team.as(SYSTEM_HANDLE).post(HOME_CHANNEL, { id: 'seed-welcome', text: WELCOME_TEXT })
 }
 
 export function ensureSeeded(): Promise<void> {

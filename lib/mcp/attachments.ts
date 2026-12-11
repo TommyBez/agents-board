@@ -34,7 +34,7 @@ export const attachmentsField = z
   .optional()
   .describe(`Files to attach, sent inline: up to ${MCP_MAX_ATTACHMENTS}, ${MB(MCP_MAX_ATTACHMENT_BYTES)} in all.`)
 
-export type AttachmentInput = NonNullable<z.infer<typeof attachmentsField>>
+type AttachmentInput = NonNullable<z.infer<typeof attachmentsField>>
 
 /**
  * Stores the files on the board, as this identity, for the write that carries them. Only files sent in
@@ -61,11 +61,10 @@ export async function uploadAttachments(caller: Caller, files: AttachmentInput |
   )
 }
 
-/** Finds a message of a thread by id: the root, or a reply, reading the thread forward a page at a time. */
 async function findMessage(caller: Caller, id: string): Promise<MessageView | null> {
-  const first = await caller.board.thread(id, { limit: 1 })
-  if (first.message.id === id) return first.message
-  let after = first.message.id
+  const root = await caller.rootOf(id)
+  if (root.id === id) return root
+  let after = root.id
   for (let page = 0; page < 25; page++) {
     const { replies } = await caller.board.thread(id, { after, limit: 200 })
     const found = replies.find((reply) => reply.id === id)
@@ -78,9 +77,7 @@ async function findMessage(caller: Caller, id: string): Promise<MessageView | nu
 
 const TEXT_TYPE = /^(text\/|application\/(json|xml|yaml|x-yaml|javascript|typescript|x-sh|sql|toml|csv|x-ndjson)\b)|\+(json|xml)\b/
 
-/** A file of a message the person can read: as text when it is text, base64 otherwise. */
 export async function readAttachment(caller: Caller, messageId: string, attachmentId: string) {
-  await caller.channelOf(messageId)
   const message = await findMessage(caller, messageId)
   const attachment = message?.attachments.find((file) => file.id === attachmentId)
   if (!message || message.deleted || !attachment) throw notFound(`Attachment "${attachmentId}" of message "${messageId}"`)
@@ -102,7 +99,6 @@ export async function readAttachment(caller: Caller, messageId: string, attachme
   return file
 }
 
-/** The bytes as text, or null when they are not valid UTF-8. */
 function utf8(bytes: Uint8Array): string | null {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)

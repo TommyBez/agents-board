@@ -2,9 +2,9 @@ import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { ToolError, notFound } from '../errors'
-import { scheduleAuthor } from '../revocation'
+import { scheduleAuthor } from '@/lib/board/actors'
 import { scheduleView } from '../views'
-import { channelField, exactMentionText, labelsField, messageIdField, noSyncField, textField } from './shared'
+import { channelField, labelsField, messageIdField, noSyncField, textField } from './shared'
 import { defineTool } from './define'
 
 const durationField = z.string().regex(/^\d{1,5}(s|m|h|d)$/, 'A duration like "30s", "10m", "2h" or "1d".')
@@ -38,10 +38,10 @@ export function registerScheduleTools(server: McpServer) {
       let target: string | { re: string }
       let where: string
       if (thread) {
-        where = await caller.channelOf(thread)
+        where = (await caller.rootOf(thread)).channel
         target = { re: thread }
       } else target = where = caller.channel(channel!)
-      const schedule = await caller.board.schedule(target, { text: await exactMentionText(caller, where, text), labels, in: delay, at, every, until, times, ...(noSync ? { noSync } : {}) })
+      const schedule = await caller.board.schedule(target, { text: await caller.writeText(where, text), labels, in: delay, at, every, until, times, ...(noSync ? { noSync } : {}) })
       return { schedule: scheduleView(schedule) }
     },
   )
@@ -59,7 +59,7 @@ export function registerScheduleTools(server: McpServer) {
       },
     },
     async ({ channel, thread, all }, caller) => {
-      if (thread) await caller.channelOf(thread)
+      if (thread) await caller.rootOf(thread)
       const schedules = await caller.board.schedules({ ...(channel ? { channel: caller.channel(channel) } : {}), ...(thread ? { re: thread } : {}), all })
       return { schedules: schedules.filter((schedule) => caller.canRead(schedule.channel)).map(scheduleView) }
     },
@@ -80,8 +80,9 @@ export function registerScheduleTools(server: McpServer) {
       const schedules = await caller.board.schedules({ all: true })
       const schedule = schedules.find((item) => item.id === id)
       if (!schedule || !caller.canRead(schedule.channel)) throw notFound(`Schedule "${id}"`)
-      if (scheduleAuthor(schedule) !== caller.identity.profile) {
-        throw new ToolError('forbidden', `Not allowed: schedule "${id}" was created by @${scheduleAuthor(schedule)}; you can cancel only the schedules your own identity created.`)
+      const author = scheduleAuthor(schedule)
+      if (author !== caller.identity.profile) {
+        throw new ToolError('forbidden', `Not allowed: schedule "${id}" was created by @${author}; you can cancel only the schedules your own identity created.`)
       }
       const result = await caller.board.cancelSchedule(id)
       return { schedule: scheduleView(result.schedule), canceled: result.canceled }

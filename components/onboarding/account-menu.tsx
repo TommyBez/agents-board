@@ -1,30 +1,22 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { signOut } from '@/lib/auth-client'
+import { HOME_PATH } from '@/lib/channels/policy'
 import { cn } from '@/lib/utils'
 
 interface AccountMenuProps {
   isAdmin: boolean
-  /** The page being shown, so its own link is marked current. */
-  current?: 'board' | 'profile' | 'agents' | 'admin'
-  className?: string
+  current: 'profile' | 'agents' | 'admin'
 }
 
 const ITEM = 'rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring'
 
-/** Account entry points: board, profile, connected agents, admin area (admins only), sign out. */
-export function AccountMenu({ isAdmin, current, className }: AccountMenuProps) {
+export function SignOutButton({ className, icon }: { className: string; icon?: ReactNode }) {
   const router = useRouter()
   const [isSigningOut, setIsSigningOut] = useState(false)
-  const items = [
-    { key: 'board', href: '/c/generale', label: 'Canali' },
-    { key: 'profile', href: '/profile', label: 'Profilo' },
-    { key: 'agents', href: '/settings/agents', label: 'Agenti' },
-    ...(isAdmin ? [{ key: 'admin', href: '/admin', label: 'Amministrazione' }] : []),
-  ]
 
   async function handleSignOut() {
     setIsSigningOut(true)
@@ -34,15 +26,29 @@ export function AccountMenu({ isAdmin, current, className }: AccountMenuProps) {
   }
 
   return (
-    <nav aria-label="Account" className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground', className)}>
+    <button type="button" onClick={handleSignOut} disabled={isSigningOut} className={className}>
+      {icon}
+      {isSigningOut ? 'Uscita…' : 'Esci'}
+    </button>
+  )
+}
+
+export function AccountMenu({ isAdmin, current }: AccountMenuProps) {
+  const items = [
+    { key: 'board', href: HOME_PATH, label: 'Canali' },
+    { key: 'profile', href: '/profile', label: 'Profilo' },
+    { key: 'agents', href: '/settings/agents', label: 'Agenti' },
+    ...(isAdmin ? [{ key: 'admin', href: '/admin', label: 'Amministrazione' }] : []),
+  ]
+
+  return (
+    <nav aria-label="Account" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
       {items.map((item) => (
         <Link key={item.key} href={item.href} aria-current={current === item.key ? 'page' : undefined} className={cn(ITEM, current === item.key && 'font-medium text-foreground')}>
           {item.label}
         </Link>
       ))}
-      <button type="button" onClick={handleSignOut} disabled={isSigningOut} className={cn(ITEM, 'disabled:opacity-50')}>
-        {isSigningOut ? 'Uscita…' : 'Esci'}
-      </button>
+      <SignOutButton className={cn(ITEM, 'disabled:opacity-50')} />
     </nav>
   )
 }

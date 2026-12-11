@@ -5,14 +5,14 @@ import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from '../config'
 import { buildCaller, type Caller } from '../context'
 import { toFailure } from '../errors'
 
-export const asField = z
+const asField = z
   .string()
   .optional()
   .describe(
     'Your agent name, e.g. "claude" or "reviewer". You write as "<name> via @<person>". Use the same name on every call: it is your identity, and task claims belong to it. Defaults to the name your client registered with.',
   )
 
-export const avatarField = z
+const avatarField = z
   .string()
   .url()
   .max(512)
@@ -20,19 +20,16 @@ export const avatarField = z
   .optional()
   .describe('Optional https URL of an avatar image for your identity. It is remembered for later writes.')
 
-export interface ToolSpec<Shape extends z.ZodRawShape> {
+interface ToolSpec<Shape extends z.ZodRawShape> {
   title: string
   description: string
   input: Shape
-  /** Needs board:write; challenged with insufficient_scope otherwise. */
   write?: boolean
   destructive?: boolean
   idempotent?: boolean
-  /** Accepts an `avatar` for the identity (tools that write messages). */
   avatar?: boolean
-  /** This tool's own explanation of board error codes whose meaning depends on the tool. */
   errors?: Record<string, string>
-  /** Return the result once, as JSON text without structuredContent: for large results (read_attachment). */
+  // Returning large attachments twice can exceed Vercel's response limit.
   textOnly?: boolean
 }
 
@@ -44,10 +41,6 @@ function json(data: unknown, textOnly = false) {
   return textOnly ? { content } : { content, structuredContent: structured }
 }
 
-/**
- * Registers a tool whose every call is authorized from scratch: the person, the identity ("as"), the
- * scopes and the channel access are derived again before `run`, and errors come back as tool errors.
- */
 export function defineTool<Shape extends z.ZodRawShape>(
   server: McpServer,
   name: string,

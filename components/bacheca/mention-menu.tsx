@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, type ReactNode, type RefObject } from 'react'
-import useSWR from 'swr'
 import { AtSign } from 'lucide-react'
 import {
   TriggerMenu,
@@ -12,33 +11,15 @@ import {
   type TriggerDefinition,
   type TriggerMenuController,
 } from '@ui-sdk/react/trigger-menu'
-import { mentionCandidates, mentionItemScore, rankMentions, type MentionCandidate, type PeopleResponse } from '@/lib/mentions'
-import { cn } from '@/lib/utils'
-import { AuthorAvatar } from './author-avatar'
+import { mentionCandidates, mentionItemScore, rankMentions, type MentionCandidate } from '@/lib/mentions'
+import { AuthorAvatar } from './author'
+import { usePeople } from './workspace-data'
 
 interface MentionMenuProps {
   channel: string
-  viewer: string | null
+  viewer: string
   controller: TriggerMenuController
-  /** The field: a TriggerMenuInput, as a textarea or an input. */
   children: ReactNode
-}
-
-export function peopleKey(channel: string): string {
-  return `/api/people?channel=${encodeURIComponent(channel)}`
-}
-
-class PeopleRequestError extends Error {
-  constructor(readonly status: number) {
-    super(`Richiesta fallita (${status})`)
-  }
-}
-
-// Like lib/fetcher, but keeps the status: a 401/403/404 means the cached directory must not be offered.
-async function fetchPeople(url: string): Promise<PeopleResponse> {
-  const response = await fetch(url, { cache: 'no-store' })
-  if (!response.ok) throw new PeopleRequestError(response.status)
-  return response.json() as Promise<PeopleResponse>
 }
 
 const TRIGGERS: TriggerDefinition[] = [
@@ -47,27 +28,15 @@ const TRIGGERS: TriggerDefinition[] = [
     boundary: 'word',
     pattern: /[\p{L}\p{N}\p{M}_.-]/u,
     maxLength: 40,
-    // No `items`: the list below composes the items, and the menu filters them with this, synchronously,
-    // on every keystroke. A loader would be debounced, and Enter during the pause would pick a stale match.
-    filter: (item, query) => mentionItemScore(item, query),
+    // The SDK debounces a loader, so Enter could select a stale match before the next load.
+    filter: mentionItemScore,
     insert: (item) => `@${item.value} `,
   },
 ]
 
-/**
- * @mention suggestions for a composer field, built on ui-sdk's TriggerMenu: it anchors at the caret, owns the
- * keyboard (arrows, Enter/Tab to choose, Escape) and the ARIA, and inserts "@handle " in place of the query.
- * The channel's directory loads with the composer and stays fresh through SWR; the items are rebuilt from it on
- * every render, so a refresh shows up in an open menu too. Nothing matching closes the menu, so Enter sends.
- */
 export function MentionMenu({ channel, viewer, controller, children }: MentionMenuProps) {
-  const key = peopleKey(channel)
-  const { data, error, isLoading } = useSWR<PeopleResponse, PeopleRequestError>(key, fetchPeople, {
-    refreshInterval: 60_000,
-    revalidateOnFocus: true,
-  })
-  const errorStatus = error instanceof PeopleRequestError ? error.status : undefined
-  const candidates = useMemo(() => mentionCandidates(data, viewer, errorStatus), [data, viewer, errorStatus])
+  const { data, isLoading } = usePeople(channel)
+  const candidates = useMemo(() => mentionCandidates(data, viewer), [data, viewer])
   const loading = isLoading && !candidates.length
 
   return (
@@ -130,11 +99,9 @@ function MentionOption({ candidate }: { candidate: MentionCandidate }) {
 interface MentionButtonProps {
   controller: TriggerMenuController
   field: RefObject<HTMLTextAreaElement | HTMLInputElement | null>
-  className?: string
 }
 
-/** Opens the suggestions without typing "@", for people who don't know the shortcut. */
-export function MentionButton({ controller, field, className }: MentionButtonProps) {
+export function MentionButton({ controller, field }: MentionButtonProps) {
   return (
     <button
       type="button"
@@ -156,10 +123,7 @@ export function MentionButton({ controller, field, className }: MentionButtonPro
         }
         void controller.open({ trigger: '@' })
       }}
-      className={cn(
-        'flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
-        className,
-      )}
+      className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
     >
       <AtSign className="size-4" aria-hidden />
     </button>

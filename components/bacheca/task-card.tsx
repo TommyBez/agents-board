@@ -1,13 +1,15 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useSWRConfig } from 'swr'
 import { ArrowUpRight, Check, Link2, RotateCcw, X } from 'lucide-react'
-import { assignTask, cancelTask, completeTask, retryTask } from '@/app/actions'
+import { MAX_TASK_RESULT } from '@/lib/board/limits'
+import { assignTask, cancelTask, completeTask, retryTask } from '@/lib/tasks/actions'
+import { canAssign, canRetry } from '@/lib/tasks/policy'
 import { AssigneeSelect } from './assignee-select'
+import { authorTag } from './author'
 import { TaskStateBadge } from './task-state-badge'
+import { useWorkspaceUpdates } from './workspace-data'
 import { cn } from '@/lib/utils'
-import { DEV_PROFILE } from '@/lib/dev-agent/authority'
 import type { ChatAuthor, ChatTask } from '@/lib/types'
 
 type ActionResult = Awaited<ReturnType<typeof assignTask>>
@@ -16,26 +18,27 @@ interface TaskCardProps {
   task: ChatTask
   viewer: string
   dependencies: ChatTask[]
-  revalidateKey: string
   isActive: boolean
   onOpenThread: () => void
 }
 
-export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, onOpenThread }: TaskCardProps) {
-  const { mutate } = useSWRConfig()
+export function TaskCard({ task, viewer, dependencies, isActive, onOpenThread }: TaskCardProps) {
+  const refresh = useWorkspaceUpdates()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [isCompleting, setIsCompleting] = useState(false)
   const [result, setResult] = useState('')
-  const isFinished = task.state === 'completed' || task.state === 'failed' || task.state === 'canceled'
-  const canWork = task.state === 'ready'
+  const editable = task.viewerMayManage && canAssign(task.state)
+  const mayCancel = editable && task.viewerIsCreator
+  const mayComplete = task.viewerMayManage && task.state === 'ready'
+  const assignee = task.assignee?.handle ?? null
 
   function run(action: () => Promise<ActionResult>) {
     startTransition(async () => {
       const outcome = await action()
       setError(outcome.ok ? null : (outcome.error ?? 'Operazione non riuscita.'))
       if (outcome.ok) setIsCompleting(false)
-      await mutate(revalidateKey)
+      await refresh.changedTask(task)
     })
   }
 
@@ -82,7 +85,7 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
       )}
       {task.state === 'failed' && task.reason && <p className="text-xs leading-relaxed text-destructive">{task.reason}</p>}
 
-      {isCompleting && (
+      {mayComplete && isCompleting && (
         <form
           className="flex items-center gap-2"
           onSubmit={(event) => {
@@ -97,7 +100,7 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
             id={`result-${task.id}`}
             autoFocus
             value={result}
-            maxLength={500}
+            maxLength={MAX_TASK_RESULT}
             onChange={(event) => setResult(event.target.value)}
             placeholder="Esito (facoltativo)"
             className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:border-primary"
@@ -112,7 +115,7 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
       )}
 
       <div className="flex flex-wrap items-center gap-1.5 border-t pt-2.5">
-        {isFinished || task.state === 'claimed' || !task.viewerMayManage ? (
+        {!editable ? (
           task.assignee && (
             <span className="font-mono text-xs text-muted-foreground">
               <AuthorHandle author={task.assignee} />
@@ -123,27 +126,26 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
             id={`assignee-${task.id}`}
             label="Assegnatario"
             viewer={viewer}
-            value={task.assignee?.handle ?? null}
-            extraHandle={task.assignee?.handle}
+            value={assignee}
             disabled={isPending}
             onChange={(assignee) => run(() => assignTask({ id: task.id, assignee }))}
           />
         )}
 
         <div className="ml-auto flex items-center gap-1">
-          {canWork && task.viewerMayManage && !isCompleting && (
+          {mayComplete && !isCompleting && (
             <button type="button" disabled={isPending} onClick={() => setIsCompleting(true)} className={GHOST_BUTTON}>
               <Check className="size-3.5" aria-hidden />
               Fatto
             </button>
           )}
-          {(task.state === 'failed' || (canWork && task.assignee?.handle === DEV_PROFILE)) && task.viewerMayManage && (
+          {task.viewerMayManage && canRetry(task.state, assignee) && (
             <button type="button" disabled={isPending} onClick={() => run(() => retryTask({ id: task.id }))} className={GHOST_BUTTON}>
               <RotateCcw className="size-3.5" aria-hidden />
               Riprova
             </button>
           )}
-          {task.viewerIsCreator && task.viewerMayManage && !isFinished && task.state !== 'claimed' && (
+          {mayCancel && (
             <button type="button" disabled={isPending} onClick={() => run(() => cancelTask({ id: task.id }))} className={GHOST_BUTTON} aria-label="Annulla task">
               <X className="size-3.5" aria-hidden />
             </button>
@@ -169,12 +171,10 @@ const GHOST_BUTTON =
 const PRIMARY_BUTTON =
   'inline-flex h-8 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40'
 
-/** "@handle", or for an external agent "@<agent> via @<person>", as in the message list. */
 function AuthorHandle({ author }: { author: ChatAuthor }) {
-  if (author.kind !== 'external-agent') return <>@{author.handle}</>
   return (
     <>
-      @{author.name}
+      {authorTag(author)}
       {author.via && <span className="font-normal"> via @{author.via}</span>}
     </>
   )

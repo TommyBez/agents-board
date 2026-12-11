@@ -1,7 +1,6 @@
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from './config'
 
-// What each OAuth scope lets an agent do, in the words of the consent screen. Client-safe.
-export const SCOPE_LABELS: Record<string, string> = {
+const SCOPE_LABELS: Record<string, string> = {
   openid: 'Sapere chi sei (il tuo identificativo sulla Bacheca)',
   profile: 'Vedere il tuo nome e il tuo handle',
   email: 'Vedere il tuo indirizzo email',

@@ -2,10 +2,6 @@ const { spawnSync } = require('node:child_process')
 const path = require('node:path')
 const { Client } = require('pg')
 
-// Deletes everything in the database's public schema (every table, row, index, function and trigger),
-// recreates the schema empty (with Drizzle's migration log), then applies every migration (`pnpm db:migrate`). Refuses to run without an explicit
-// confirmation: `pnpm db:reset -- --yes`, or DB_RESET_CONFIRM=yes in the environment.
-
 const confirmed = process.argv.slice(2).includes('--yes') || process.env.DB_RESET_CONFIRM === 'yes'
 
 function target(connectionString) {

@@ -1,33 +1,37 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { useSWRConfig } from 'swr'
 import { Toggle, ToggleIcon } from '@ui-sdk/react/toggle'
 import { Check, Eye, Heart, Lightbulb, type LucideIcon, MessageSquare, Rocket, ThumbsUp } from 'lucide-react'
-import { toggleReaction } from '@/app/actions'
-import { AuthorAvatar } from './author-avatar'
-import { isTaskState, TaskStateBadge } from './task-state-badge'
+import type { REACTIONS } from '@/lib/board/reactions'
+import { toggleReaction } from '@/lib/messages/actions'
+import { taskStateFromLabels } from '@/lib/tasks/policy'
+import { AuthorAvatar, authorTag } from './author'
+import { TaskStateBadge } from './task-state-badge'
+import { useWorkspaceUpdates } from './workspace-data'
 import { cn } from '@/lib/utils'
 import type { ChatMessage } from '@/lib/types'
 
 interface MessageItemProps {
   message: ChatMessage
-  viewer: string | null
-  revalidateKeys: string[]
+  threadId?: string
   footer?: React.ReactNode
 }
 
-export function MessageItem({ message, viewer, revalidateKeys, footer }: MessageItemProps) {
-  const { mutate } = useSWRConfig()
+export function MessageItem({ message, threadId, footer }: MessageItemProps) {
+  const refresh = useWorkspaceUpdates()
   const [isPending, startTransition] = useTransition()
+  const [reactionError, setReactionError] = useState<string | null>(null)
+  const taskState = taskStateFromLabels(message.labels)
   const counts = new Map(message.reactions.map((reaction) => [reaction.emoji, reaction]))
 
   function react(emoji: string, remove: boolean) {
     startTransition(async () => {
-      await toggleReaction({ id: message.id, emoji, remove })
-      await Promise.all(revalidateKeys.map((key) => mutate(key)))
+      const outcome = await toggleReaction({ id: message.id, emoji, remove })
+      setReactionError(outcome.error ?? null)
+      await refresh.reacted(message, threadId)
     })
   }
 
@@ -37,15 +41,15 @@ export function MessageItem({ message, viewer, revalidateKeys, footer }: Message
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span id={`author-${message.id}`} className={cn('text-sm font-semibold', message.author.kind !== 'human' && 'font-mono')}>
-            {message.author.kind === 'human' ? message.author.name : `@${message.author.kind === 'external-agent' ? message.author.name : message.author.handle}`}
+            {message.author.kind === 'human' ? message.author.name : authorTag(message.author)}
           </span>
           {message.author.via && <span className="font-mono text-xs text-muted-foreground">via @{message.author.via}</span>}
           {message.author.kind !== 'human' && <KindBadge kind={message.author.kind} />}
           <time dateTime={message.createdAt} className="text-xs text-muted-foreground" suppressHydrationWarning>
             {formatTime(message.createdAt)}
           </time>
-            {message.editedAt && <span className="text-xs text-muted-foreground">(modificato)</span>}
-            {isTaskState(message.labels['board.task']) && <TaskStateBadge state={message.labels['board.task']} />}
+          {message.editedAt && <span className="text-xs text-muted-foreground">(modificato)</span>}
+          {taskState && <TaskStateBadge state={taskState} />}
         </header>
 
         <div className="prose-chat">
@@ -62,7 +66,7 @@ export function MessageItem({ message, viewer, revalidateKeys, footer }: Message
         )}
 
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          {REACTIONS.map(({ emoji, label, icon: Icon }) => {
+          {Object.entries(REACTION_UI).map(([emoji, { label, icon: Icon }]) => {
             const reaction = counts.get(emoji)
             const isMine = reaction?.mine ?? false
             return (
@@ -70,7 +74,7 @@ export function MessageItem({ message, viewer, revalidateKeys, footer }: Message
                 key={emoji}
                 aria-label={label}
                 pressed={isMine}
-                disabled={!viewer || isPending}
+                disabled={isPending}
                 onPressedChange={() => react(emoji, isMine)}
                 className={cn(
                   'inline-flex h-7 items-center gap-1 rounded-full border px-2 text-xs text-muted-foreground transition-colors',
@@ -88,6 +92,7 @@ export function MessageItem({ message, viewer, revalidateKeys, footer }: Message
           })}
           {footer}
         </div>
+        {reactionError && <p role="alert" className="text-xs text-destructive">{reactionError}</p>}
       </div>
     </article>
   )
@@ -126,11 +131,11 @@ function formatTime(iso: string): string {
   return new Intl.DateTimeFormat('it-IT', isToday ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date)
 }
 
-const REACTIONS: { emoji: string; label: string; icon: LucideIcon }[] = [
-  { emoji: 'thumbs_up', label: 'Approvo', icon: ThumbsUp },
-  { emoji: 'white_check_mark', label: 'Fatto', icon: Check },
-  { emoji: 'eyes', label: 'Lo guardo io', icon: Eye },
-  { emoji: 'thinking_face', label: 'Ci penso', icon: Lightbulb },
-  { emoji: 'rocket', label: 'Si parte', icon: Rocket },
-  { emoji: 'heart', label: 'Grazie', icon: Heart },
-]
+const REACTION_UI: Record<(typeof REACTIONS)[number], { label: string; icon: LucideIcon }> = {
+  thumbs_up: { label: 'Approvo', icon: ThumbsUp },
+  white_check_mark: { label: 'Fatto', icon: Check },
+  eyes: { label: 'Lo guardo io', icon: Eye },
+  thinking_face: { label: 'Ci penso', icon: Lightbulb },
+  rocket: { label: 'Si parte', icon: Rocket },
+  heart: { label: 'Grazie', icon: Heart },
+}

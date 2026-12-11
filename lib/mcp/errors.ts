@@ -1,6 +1,6 @@
 import 'server-only'
+import { asBoardError } from '@/lib/board/errors'
 
-/** A failure the tool explains to the agent: `code` to branch on, `message` saying what to do. */
 export class ToolError extends Error {
   constructor(
     readonly code: string,
@@ -12,7 +12,6 @@ export class ToolError extends Error {
 
 export const notFound = (what: string) => new ToolError('not_found', `${what} not found, or not readable by the person you act for.`)
 
-// What each Board error means to an agent, and what to do next.
 const BOARD_ERRORS: Record<string, string> = {
   unauthorized: 'The board refused the request. Try again later.',
   forbidden: 'Not allowed: the board refused this for your identity. You can change only what your own identity wrote, and write only where the person you act for can.',
@@ -54,33 +53,14 @@ const BOARD_ERRORS: Record<string, string> = {
   unavailable: 'The board is busy: try again.',
 }
 
-interface BoardLikeError {
-  code: string
-  status: number
-  message: string
-  hint?: string
-  retryAfter?: number
-}
-
-// Duck-typed because the bundler can load @vercel/board twice, which breaks `instanceof BoardError`.
-export function asBoardError(error: unknown): BoardLikeError | null {
-  if (typeof error !== 'object' || error === null) return null
-  if (!('name' in error) || error.name !== 'BoardError' || !('code' in error) || typeof error.code !== 'string') return null
-  return error as unknown as BoardLikeError
-}
-
-export interface ToolFailure {
+interface ToolFailure {
   code: string
   message: string
-  /** The board's own words, when it said more than the code: e.g. which `after` it could not place. */
   detail?: string
   retryAfterSeconds?: number
 }
 
-/**
- * Turns anything a tool threw into what the agent sees. `messages` are a tool's own explanations of
- * board codes, for codes whose meaning depends on the tool. Unknown errors are logged, never shown.
- */
+// Board error codes are stable. Keep unexpected server errors out of agent responses.
 export function toFailure(error: unknown, messages: Record<string, string> = {}): ToolFailure {
   if (error instanceof ToolError) return { code: error.code, message: error.message }
   const board = asBoardError(error)

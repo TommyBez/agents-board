@@ -1,65 +1,82 @@
-// Run with: node --test agent/lib/*.test.mjs (Node 23.6+ strips the types of the .ts modules by itself)
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEV_PROFILE, adminActorId, authorizedThread, isAdminActor, isAdminAuthor, isAdminCaller, isDevAuthor } from './identity.ts'
-import { DEV_PROFILE as SHARED_DEV_PROFILE } from '../../lib/dev-agent/authority.ts'
+import { test } from 'node:test'
+import { adminAuth, authorizedTurn, devTaskOf, isAdminAuthor, isAdminCaller, isDevAuthor, mayPublishFrom } from './identity.ts'
 
 const app = 'vercel:project:prj_1:production'
+const preview = 'vercel:project:prj_1:preview'
 const facts = { adminUserId: 'u_admin', adminHandle: 'tommaso', appPrincipal: app }
-const handoff = (overrides = {}) => ({
-  authenticator: 'bacheca',
-  principalId: `${app}+tommaso`,
-  attributes: { role: 'admin', handle: 'tommaso', userId: 'u_admin', thread: '42' },
-  ...overrides,
-})
+const author = { principal: app, profile: 'tommaso' }
+const turn = {
+  thread: '42',
+  channel: 'generale',
+  dispatch: { id: '00000000-0000-4000-8000-000000000001', attempt: '2026-01-02 12:34:56.123456+00' },
+  claimEpoch: 7,
+}
 
-test('the agent profile is the one the app reserves tasks for', () => {
-  assert.equal(DEV_PROFILE, SHARED_DEV_PROFILE)
-})
-
-test('the admin is the app principal writing as the admin handle', () => {
-  assert.equal(adminActorId(facts), `${app}+tommaso`)
-  assert.equal(isAdminAuthor({ principal: app, profile: 'tommaso' }, facts), true)
-  assert.equal(isAdminAuthor({ principal: app, profile: 'mara' }, facts), false)
-  // An MCP identity, another project or a preview writing as the same handle is not the admin.
-  assert.equal(isAdminAuthor({ principal: 'vercel:project:prj_2:production', profile: 'tommaso' }, facts), false)
-  assert.equal(isAdminAuthor({ principal: 'vercel:project:prj_1:preview', profile: 'tommaso' }, facts), false)
-  assert.equal(isAdminAuthor({ principal: app, profile: null }, facts), false)
-  assert.equal(isAdminActor(`${app}+tommaso`, facts), true)
-  assert.equal(isAdminActor(`${app}+mara`, facts), false)
+test('Board authors must match the profile and deployment', () => {
+  assert.equal(isAdminAuthor(author, facts), true)
+  assert.equal(isAdminAuthor({ ...author, profile: 'mara' }, facts), false)
+  assert.equal(isAdminAuthor({ ...author, profile: null }, facts), false)
+  assert.equal(isAdminAuthor({ ...author, principal: preview }, facts), false)
+  assert.equal(isAdminAuthor(author, { ...facts, adminHandle: null }), false)
   assert.equal(isDevAuthor({ principal: app, profile: 'dev' }, facts), true)
+  assert.equal(isDevAuthor({ principal: preview, profile: 'dev' }, facts), false)
 })
 
-test('nobody is the admin when there is no admin or no app principal', () => {
-  const none = { adminUserId: null, adminHandle: null, appPrincipal: app }
-  assert.equal(isAdminAuthor({ principal: app, profile: 'tommaso' }, none), false)
-  assert.equal(adminActorId({ ...facts, appPrincipal: null }), null)
-  assert.equal(isAdminCaller(handoff(), none), false)
-  assert.equal(isAdminCaller(handoff(), { ...facts, adminUserId: null }), false)
+test('promoting another author’s message does not grant Dev permission to follow it', () => {
+  const task = { owner: app, by: `${app}+tommaso`, for: `${app}+dev` }
+  const root = { by: author, task }
+  assert.deepEqual(devTaskOf(root, facts), task)
+  assert.equal(devTaskOf({ ...root, by: { principal: task.by, profile: null } }, facts), null)
+  assert.equal(devTaskOf({ ...root, task: { ...task, owner: preview } }, facts), null)
+  assert.equal(devTaskOf({ ...root, by: { ...author, profile: 'mara' } }, facts), null)
+  assert.equal(devTaskOf({ ...root, task: { ...task, by: `${app}+mara` } }, facts), null)
+  assert.equal(devTaskOf({ ...root, task: { ...task, for: `${preview}+dev` } }, facts), null)
+})
+
+test('the handoff preserves the precise delivery attempt and any held claim', () => {
+  for (const claimEpoch of [7, null]) {
+    const input = { ...turn, claimEpoch }
+    const caller = adminAuth(facts, input)
+    assert.equal(caller.principalId, `${app}+tommaso`)
+    assert.equal(isAdminCaller(caller, facts), true)
+    assert.deepEqual(authorizedTurn(caller), input)
+  }
+})
+
+test('only the current administrator can act through a Bacheca handoff', () => {
+  const caller = adminAuth(facts, turn)
+  for (const changed of [{ adminUserId: 'u_mara' }, { adminHandle: 'mara' }, { adminUserId: null }, { appPrincipal: null }]) {
+    assert.equal(isAdminCaller(caller, { ...facts, ...changed }), false)
+  }
+  for (const changed of [{ role: 'user' }, { handle: 'mara' }, { userId: 'u_mara' }]) {
+    assert.equal(isAdminCaller({ ...caller, attributes: { ...caller.attributes, ...changed } }, facts), false)
+  }
+  assert.equal(isAdminCaller({ ...caller, principalId: `${preview}+tommaso` }, facts), false)
   assert.equal(isAdminCaller(null, facts), false)
+  for (const authenticator of ['board-watcher', 'local-dev', 'vercel-oidc']) {
+    const foreign = { ...caller, authenticator }
+    assert.equal(isAdminCaller(foreign, facts), false)
+    assert.equal(authorizedTurn(foreign), null)
+  }
 })
 
-test('handed-off turns must carry the current admin', () => {
-  assert.equal(isAdminCaller(handoff(), facts), true)
-  assert.equal(isAdminCaller(handoff({ attributes: { role: 'user', handle: 'tommaso', userId: 'u_admin' } }), facts), false)
-  assert.equal(isAdminCaller(handoff({ attributes: { role: 'admin', handle: 'mara', userId: 'u_admin' } }), facts), false)
-  assert.equal(isAdminCaller(handoff({ attributes: { role: 'admin', handle: 'tommaso', userId: 'u_other' } }), facts), false)
-  assert.equal(isAdminCaller(handoff({ principalId: `${app}+mara` }), facts), false)
-  // After the admin role moves, old sessions stop acting.
-  assert.equal(isAdminCaller(handoff(), { ...facts, adminHandle: 'mara' }), false)
-  assert.equal(isAdminCaller(handoff(), { ...facts, adminUserId: 'u_mara' }), false)
+test('an incomplete handoff or invalid claim epoch cannot address a turn', () => {
+  const caller = adminAuth(facts, turn)
+  const invalid = [{ channel: '' }, { thread: ['42'] }, { dispatch: undefined }, { attempt: '' }]
+  for (const claimEpoch of ['0', '-1', '1.5', 'not-an-epoch', ['7']]) invalid.push({ claimEpoch })
+  for (const changed of invalid) {
+    assert.equal(authorizedTurn({ ...caller, attributes: { ...caller.attributes, ...changed } }), null)
+  }
 })
 
-test('no other caller acts: board watches, a local developer, other authenticators', () => {
-  const admin = { principal: app, profile: 'tommaso' }
-  assert.equal(isAdminCaller({ authenticator: 'board-watcher', principalId: 'x', attributes: admin }, facts), false)
-  assert.equal(isAdminCaller({ authenticator: 'board-watcher', principalId: 'x', attributes: { principal: app, profile: 'dev', self_schedule: 'true' } }, facts), false)
-  assert.equal(isAdminCaller({ authenticator: 'local-dev', principalId: 'local', attributes: {} }, facts), false)
-  assert.equal(isAdminCaller(handoff({ authenticator: 'vercel-oidc' }), facts), false)
-})
-
-test('the authorized thread comes from the handed-off caller', () => {
-  assert.equal(authorizedThread(handoff()), '42')
-  assert.equal(authorizedThread(handoff({ attributes: { role: 'admin' } })), null)
-  assert.equal(authorizedThread(null), null)
+test('publication needs a live claim by Dev on the authorized task, even after a new approval', () => {
+  const now = Date.parse('2026-04-04T10:00:00Z')
+  const task = { state: 'claimed', owner: app, by: `${app}+tommaso`, for: `${app}+dev` }
+  const check = (actor, expiry) => mayPublishFrom({ by: author, task: { ...task, claim: { actor, until: new Date(expiry).toISOString() } } }, facts, now)
+  assert.equal(check(task.for, now + 60_000), true)
+  assert.equal(check(task.for, now), false)
+  assert.equal(check(`${app}+other`, now + 60_000), false)
+  assert.equal(mayPublishFrom({ by: author, task: null }, facts), true)
+  assert.equal(mayPublishFrom({ by: author, task: null, deleted: true }, facts), false)
 })

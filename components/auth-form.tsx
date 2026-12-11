@@ -1,29 +1,38 @@
 'use client'
 
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Input } from '@ui-sdk/react/input'
 import { signIn, signUp } from '@/lib/auth-client'
-import { signedOAuthQuery } from '@/lib/app-url'
-import { requestAdminAccessAction, resendVerificationLink, type AccountResult } from '@/app/account-actions'
-import { AuthCard, FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/onboarding/form-ui'
-import { useFormAction } from '@/components/onboarding/use-form-action'
+import { ACCOUNT_SUSPENDED, PASSWORD_LIMITS, WRONG_CREDENTIALS, field, type AccountResult } from '@/lib/accounts/forms'
+import { HOME_PATH } from '@/lib/channels/policy'
+import { resendVerificationLink } from '@/app/sign-in/actions'
+import { AuthCard, FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, NameFields, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/onboarding/form-ui'
+
+const TOO_MANY_REQUESTS = 'Troppi tentativi. Aspetta un momento e riprova.'
 
 // Better Auth errors carry `code`; OAuth ones (an expired signed query) carry `error`.
 function errorCode(error: { code?: string; error?: unknown; status?: number } | null | undefined): string | undefined {
   return error?.code ?? (typeof error?.error === 'string' ? error.error : undefined) ?? (error?.status === 429 ? 'TOO_MANY_REQUESTS' : undefined)
 }
 
+async function sendVerification(email: string, password: string, oauthQuery?: string | null) {
+  const form = new FormData()
+  form.set('email', email)
+  form.set('password', password)
+  if (oauthQuery) form.set('oauthQuery', oauthQuery)
+  return resendVerificationLink(form)
+}
+
 interface SignInFormProps {
-  /** True when the page carries a signed OAuth query: Better Auth continues the authorization after sign-in. */
-  oauth: boolean
-  notice?: string | null
+  oauthQuery: string | null
+  notice: string | null
 }
 
 type Unverified = { email: string; state: 'sending' | 'sent' | 'error'; error?: string }
 
-export function SignInForm({ oauth, notice }: SignInFormProps) {
+export function SignInForm({ oauthQuery, notice }: SignInFormProps) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [unverified, setUnverified] = useState<Unverified | null>(null)
@@ -35,17 +44,9 @@ export function SignInForm({ oauth, notice }: SignInFormProps) {
     const current = credentials.current
     if (!current) return
     setUnverified({ email: current.email, state: 'sending' })
-    let result: AccountResult
-    try {
-      const form = new FormData()
-      form.set('email', current.email)
-      form.set('password', current.password)
-      const query = oauth ? signedOAuthQuery(window.location.search) : null
-      if (query) form.set('oauthQuery', query)
-      result = await resendVerificationLink(form)
-    } catch {
-      result = { ok: false, error: 'Invio non riuscito, riprova tra poco.' }
-    }
+    const result = await sendVerification(current.email, current.password, oauthQuery).catch(
+      (): AccountResult => ({ ok: false, error: 'Invio non riuscito, riprova tra poco.' }),
+    )
     if (result.ok) setUnverified({ email: current.email, state: 'sent' })
     else setUnverified({ email: current.email, state: 'error', error: result.error })
   }
@@ -56,11 +57,9 @@ export function SignInForm({ oauth, notice }: SignInFormProps) {
     setUnverified(null)
     setIsPending(true)
     const form = new FormData(event.currentTarget)
-    const email = String(form.get('email') ?? '').trim()
+    const email = field(form, 'email')
     const password = String(form.get('password') ?? '')
 
-    // In an OAuth authorization the auth client adds the signed query (oauth_query) to this request,
-    // and the server answers with where the authorization continues.
     const result = await signIn.email({ email, password })
     if (result.error) {
       const code = errorCode(result.error)
@@ -69,27 +68,27 @@ export function SignInForm({ oauth, notice }: SignInFormProps) {
         credentials.current = { email, password }
         await sendLink()
       } else if (code === 'BANNED_USER') {
-        setError('Il tuo account è sospeso. Per informazioni contatta l’amministratore della bacheca.')
+        setError(ACCOUNT_SUSPENDED)
       } else if (code === 'TOO_MANY_REQUESTS') {
-        setError('Troppi tentativi. Aspetta un momento e riprova.')
+        setError(TOO_MANY_REQUESTS)
       } else if (code === 'invalid_signature') {
         setError('La richiesta di autorizzazione è scaduta. Avvia di nuovo la connessione dall’applicazione.')
       } else {
-        setError('Email o password non corrette.')
+        setError(WRONG_CREDENTIALS)
       }
       return
     }
     credentials.current = null
-    // { redirect: true, url }: the auth client navigates there itself (the next OAuth step).
+    // The OAuth plugin follows the redirect itself.
     if (result.data && 'redirect' in result.data && result.data.redirect && 'url' in result.data && result.data.url) return
-    router.push('/c/generale')
+    router.push(HOME_PATH)
     router.refresh()
   }
 
   return (
     <AuthCard
       title="Bentornato"
-      subtitle={oauth ? 'Accedi per autorizzare l’agente che vuole collegarsi alla bacheca.' : 'Accedi per entrare nei canali con persone e agenti.'}
+      subtitle={oauthQuery ? 'Accedi per autorizzare l’agente che vuole collegarsi alla bacheca.' : 'Accedi per entrare nei canali con persone e agenti.'}
     >
       {notice && (
         <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm">
@@ -103,7 +102,7 @@ export function SignInForm({ oauth, notice }: SignInFormProps) {
         </div>
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="password">Password</FieldLabel>
-          <Input id="password" name="password" type="password" required maxLength={128} autoComplete="current-password" className={FIELD_CLASS} />
+          <Input id="password" name="password" type="password" required maxLength={PASSWORD_LIMITS.maxLength} autoComplete="current-password" className={FIELD_CLASS} />
         </div>
 
         <FormError message={error} />
@@ -147,21 +146,15 @@ function UnverifiedNotice({ unverified, onResend }: { unverified: Unverified; on
   )
 }
 
-interface SignUpFormProps {
-  /** The invite the page was opened from; the email is fixed. */
-  invite: { token: string; email: string }
-  card: { title: string; subtitle?: string; footer?: ReactNode }
-}
-
 const SIGN_UP_ERRORS: Record<string, string> = {
   INVITE_REQUIRED: 'Questo invito non è più valido. Chiedine uno nuovo.',
-  PASSWORD_TOO_SHORT: 'La password deve avere almeno 8 caratteri.',
+  PASSWORD_TOO_SHORT: `La password deve avere almeno ${PASSWORD_LIMITS.minLength} caratteri.`,
   PASSWORD_TOO_LONG: 'La password è troppo lunga.',
   INVALID_EMAIL: 'Indirizzo email non valido.',
-  TOO_MANY_REQUESTS: 'Troppi tentativi. Aspetta un momento e riprova.',
+  TOO_MANY_REQUESTS,
 }
 
-export function SignUpForm({ invite, card }: SignUpFormProps) {
+export function SignUpForm({ invite }: { invite: { token: string; email: string } }) {
   const [error, setError] = useState<{ message: string; needsInvite: boolean } | null>(null)
   const [sent, setSent] = useState<{ to: string; error?: string } | null>(null)
   const [isPending, setIsPending] = useState(false)
@@ -171,8 +164,8 @@ export function SignUpForm({ invite, card }: SignUpFormProps) {
     setError(null)
     setIsPending(true)
     const form = new FormData(event.currentTarget)
-    const firstName = String(form.get('firstName') ?? '').trim()
-    const lastName = String(form.get('lastName') ?? '').trim()
+    const firstName = field(form, 'firstName')
+    const lastName = field(form, 'lastName')
     const password = String(form.get('password') ?? '')
 
     // inviteToken is not a user field: the server checks it before anything else and claims the invite.
@@ -189,11 +182,7 @@ export function SignUpForm({ invite, card }: SignUpFormProps) {
       setError({ message: (code && SIGN_UP_ERRORS[code]) || 'Non è stato possibile creare l’account. Controlla i dati e riprova.', needsInvite: code === 'INVITE_REQUIRED' })
       return
     }
-    // The first verification link goes through the same awaited send as a resend, so a failure shows here.
-    const link = new FormData()
-    link.set('email', invite.email)
-    link.set('password', password)
-    const sendResult = await resendVerificationLink(link).catch((): AccountResult => ({ ok: false, error: 'Invio non riuscito.' }))
+    const sendResult = await sendVerification(invite.email, password).catch((): AccountResult => ({ ok: false, error: 'Invio non riuscito.' }))
     setIsPending(false)
     setSent({ to: invite.email, ...(sendResult.ok ? {} : { error: sendResult.error }) })
   }
@@ -224,7 +213,7 @@ export function SignUpForm({ invite, card }: SignUpFormProps) {
   }
 
   return (
-    <AuthCard title={card.title} subtitle={card.subtitle}>
+    <AuthCard title="Crea il tuo account" subtitle="Sei stato invitato a Bacheca. Dopo la conferma dell’email sceglierai il tuo handle.">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -234,14 +223,7 @@ export function SignUpForm({ invite, card }: SignUpFormProps) {
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
-            <FieldLabel htmlFor="firstName">Nome</FieldLabel>
-            <Input id="firstName" name="firstName" required maxLength={60} autoComplete="given-name" className={FIELD_CLASS} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <FieldLabel htmlFor="lastName">Cognome</FieldLabel>
-            <Input id="lastName" name="lastName" required maxLength={60} autoComplete="family-name" className={FIELD_CLASS} />
-          </div>
+          <NameFields />
         </div>
         <PasswordField />
 
@@ -260,7 +242,12 @@ export function SignUpForm({ invite, card }: SignUpFormProps) {
           {isPending ? 'Creazione…' : 'Crea account'}
         </button>
       </form>
-      {card.footer}
+      <p className="text-sm text-muted-foreground">
+        Hai già un account?{' '}
+        <Link href="/sign-in" className={LINK_CLASS}>
+          Accedi
+        </Link>
+      </p>
     </AuthCard>
   )
 }
@@ -274,43 +261,14 @@ function PasswordField() {
         name="password"
         type="password"
         required
-        minLength={8}
-        maxLength={128}
+        {...PASSWORD_LIMITS}
         autoComplete="new-password"
         aria-describedby="password-hint"
         className={FIELD_CLASS}
       />
       <p id="password-hint" className="text-xs text-muted-foreground">
-        Almeno 8 caratteri.
+        Almeno {PASSWORD_LIMITS.minLength} caratteri.
       </p>
     </div>
-  )
-}
-
-/** «Sono l’amministratore»: asks for the access link. The answer is the same whatever happened. */
-export function AdminAccessRequestForm() {
-  const [state, onSubmit, isPending] = useFormAction(requestAdminAccessAction)
-  if (state?.ok) {
-    return (
-      <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
-        <p>Richiesta ricevuta.</p>
-        <p className="text-muted-foreground">
-          Se l’account amministratore non esiste ancora, all’indirizzo email dell’amministratore arriva un link per crearlo. Il link
-          vale un’ora; se non lo trovi, controlla lo spam o riprova tra qualche minuto.
-        </p>
-      </div>
-    )
-  }
-  return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      {/* Honeypot: hidden from people and assistive tech, bots tend to fill it. */}
-      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-        <label htmlFor="website">Sito web</label>
-        <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
-      </div>
-      <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-        {isPending ? 'Invio…' : 'Sono l’amministratore'}
-      </button>
-    </form>
   )
 }

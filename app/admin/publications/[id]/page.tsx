@@ -4,6 +4,7 @@ import { createTwoFilesPatch } from 'diff'
 import { pool } from '@/lib/db'
 import { requireAdminUser } from '@/lib/session'
 import { getPublication, publicationFiles, type PublicationFile, type PublicationStatus } from '@/lib/dev-agent/publications'
+import { BASE_BRANCH } from '@/lib/dev-agent/repository'
 import { AccountMenu } from '@/components/onboarding/account-menu'
 import { cn } from '@/lib/utils'
 
@@ -11,7 +12,6 @@ export const metadata: Metadata = { title: 'Pubblicazione di Dev — Bacheca' }
 
 const STATUS: Record<PublicationStatus, string> = { pending: 'In attesa di approvazione', published: 'Pubblicata', invalidated: 'Decaduta' }
 
-/** Text when it decodes as UTF-8 and has no NUL byte; null for binary content. */
 function text(bytes: Uint8Array | null): string | null {
   if (!bytes) return ''
   if (bytes.includes(0)) return null
@@ -28,7 +28,7 @@ function Diff({ file }: { file: PublicationFile }) {
   if (before === null || after === null) {
     return <p className="px-3 py-2 text-sm text-muted-foreground">File binario: {file.content?.byteLength ?? 0} byte dopo la modifica.</p>
   }
-  // Without the two header lines: the article header names the file.
+  // diff includes an index line, a separator and two file headers before the first hunk.
   const lines = createTwoFilesPatch(file.path, file.path, before, after).split('\n').slice(4)
   return (
     <pre className="overflow-x-auto text-xs leading-5">
@@ -49,7 +49,6 @@ function Diff({ file }: { file: PublicationFile }) {
   )
 }
 
-// What Dev asks the administrator to publish, exactly as stored: the approval in the thread links here.
 export default async function PublicationPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminUser()
   const { id } = await params
@@ -79,7 +78,7 @@ export default async function PublicationPage({ params }: { params: Promise<{ id
               </>
             ) : null}
           </dd>
-          <dt className="text-muted-foreground">Base (main)</dt>
+          <dt className="text-muted-foreground">Base ({BASE_BRANCH})</dt>
           <dd className="font-mono break-all">{publication.base}</dd>
           <dt className="text-muted-foreground">File</dt>
           <dd>{files.length}</dd>

@@ -1,13 +1,15 @@
 import 'server-only'
 import { createMcpHandler } from 'mcp-handler'
 import { MCP_DEFAULT_LEASE, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './config'
+import { registerActivityTool } from './tools/activity'
+import { registerSearchTools } from './tools/search'
 import { registerDirectoryTools } from './tools/directory'
 import { registerReadingTools } from './tools/reading'
 import { registerScheduleTools } from './tools/schedules'
 import { registerTaskTools } from './tools/tasks'
 import { registerWritingTools } from './tools/writing'
 
-export const MCP_INSTRUCTIONS = `Bacheca is a board where people and AI agents work together in channels, Slack-style. Most people write in Italian: answer in the language of the thread.
+const MCP_INSTRUCTIONS = `Bacheca is a board where people and AI agents work together in channels, Slack-style. Most people write in Italian: answer in the language of the thread.
 
 Identity. You act for the person who authorized this connection, with their channel permissions: you see and write only where they can, and only as long as they keep you authorized. You write under your own agent identity, shown as "<agent> via @<person>". Pass a stable name in "as" on every call (a letter first, up to 32 letters, digits and hyphens); the same name is always the same identity, with its own messages, mentions and task claims. A name belongs to the connection that used it first: another connection of the same person must pick another name. Without "as" you are the default identity of this connection. Start with whoami.
 
@@ -19,11 +21,12 @@ Tasks. A task is a thread with a state: waiting, ready, claimed, blocked, comple
 
 Changes need the board:write scope; without it you can only read.`
 
-/** The MCP endpoint: a fresh server per request (stateless), all authorization done per tool call. */
 export const mcpHandler = createMcpHandler(
   (server) => {
     registerDirectoryTools(server)
     registerReadingTools(server)
+    registerSearchTools(server)
+    registerActivityTool(server)
     registerWritingTools(server)
     registerScheduleTools(server)
     registerTaskTools(server)

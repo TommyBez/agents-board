@@ -1,37 +1,32 @@
 'use client'
 
-import { useActionState, useEffect, useState } from 'react'
+import { use, useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import useSWR from 'swr'
 import { Bot, Hash, Lock, LogOut, Menu, Plus, ShieldCheck, UserRound, X } from 'lucide-react'
-import { createChannel } from '@/app/actions'
-import { signOut } from '@/lib/auth-client'
-import { AuthorAvatar } from './author-avatar'
+import { SignOutButton } from '@/components/onboarding/account-menu'
+import { createChannel } from '@/lib/channels/actions'
+import { channelPath } from '@/lib/channels/policy'
+import { AuthorAvatar, authorTag } from './author'
+import { WorkspaceDirectory } from './workspace-data'
 import { cn } from '@/lib/utils'
-import type { AuthorKind, ChannelSummary, WorkspaceActor } from '@/lib/types'
-
-interface WorkspaceData {
-  channels: ChannelSummary[]
-  actors: WorkspaceActor[]
-}
+import type { AuthorKind } from '@/lib/types'
 
 interface SidebarProps {
   channel: string
-  viewer: string | null
-  /** Shows the link to the administration area. */
-  isAdmin?: boolean
+  viewer: string
+  isAdmin: boolean
 }
 
-export function Sidebar({ channel, viewer, isAdmin = false }: SidebarProps) {
+export function Sidebar(props: SidebarProps) {
   return (
     <nav aria-label="Workspace" className="hidden w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
-      <SidebarContent channel={channel} viewer={viewer} isAdmin={isAdmin} />
+      <SidebarContent {...props} />
     </nav>
   )
 }
 
-export function MobileNav({ channel, viewer, isAdmin = false }: SidebarProps) {
+export function MobileNav(props: SidebarProps) {
   const [isOpen, setIsOpen] = useState(false)
   return (
     <div className="md:hidden">
@@ -54,7 +49,7 @@ export function MobileNav({ channel, viewer, isAdmin = false }: SidebarProps) {
           >
             <X className="size-5" aria-hidden />
           </button>
-          <SidebarContent channel={channel} viewer={viewer} isAdmin={isAdmin} onNavigate={() => setIsOpen(false)} />
+          <SidebarContent {...props} onNavigate={() => setIsOpen(false)} />
         </nav>
       )}
     </div>
@@ -62,7 +57,7 @@ export function MobileNav({ channel, viewer, isAdmin = false }: SidebarProps) {
 }
 
 function SidebarContent({ channel, viewer, isAdmin, onNavigate }: SidebarProps & { onNavigate?: () => void }) {
-  const { data } = useSWR<WorkspaceData>('/api/workspace', { refreshInterval: 10_000 })
+  const data = use(WorkspaceDirectory)
   const channels = data?.channels ?? []
   const actors = data?.actors ?? []
   const groups: { kind: AuthorKind; title: string }[] = [
@@ -86,7 +81,7 @@ function SidebarContent({ channel, viewer, isAdmin, onNavigate }: SidebarProps &
           {channels.map((item) => (
             <li key={item.path}>
               <Link
-                href={`/c/${item.path}`}
+                href={channelPath(item.path)}
                 onClick={onNavigate}
                 aria-current={item.path === channel ? 'page' : undefined}
                 className={cn(
@@ -101,7 +96,7 @@ function SidebarContent({ channel, viewer, isAdmin, onNavigate }: SidebarProps &
             </li>
           ))}
         </ul>
-        {viewer && <NewChannelForm />}
+        <NewChannelForm />
       </section>
 
       {groups.map(({ kind, title }) => {
@@ -115,7 +110,7 @@ function SidebarContent({ channel, viewer, isAdmin, onNavigate }: SidebarProps &
                 <li key={member.handle} className="flex items-center gap-2 px-2 py-1">
                   <AuthorAvatar handle={member.handle} kind={member.kind} size="sm" />
                   <span className={cn('min-w-0 truncate text-sm', member.kind !== 'human' && 'font-mono')} title={`@${member.handle}`}>
-                    {member.kind === 'human' ? member.handle : `@${member.kind === 'external-agent' ? (member.name ?? member.handle) : member.handle}`}
+                    {member.kind === 'human' ? member.handle : authorTag(member)}
                     {member.via && <span className="text-xs text-sidebar-muted"> via @{member.via}</span>}
                   </span>
                   {member.role && <span className="ml-auto truncate text-xs text-sidebar-muted">{member.role}</span>}
@@ -149,7 +144,7 @@ function SidebarContent({ channel, viewer, isAdmin, onNavigate }: SidebarProps &
             Amministrazione
           </Link>
         )}
-        <SignOutButton />
+        <SignOutButton className={ACCOUNT_ITEM} icon={<LogOut className="size-3.5" aria-hidden />} />
       </section>
     </div>
   )
@@ -157,30 +152,6 @@ function SidebarContent({ channel, viewer, isAdmin, onNavigate }: SidebarProps &
 
 const ACCOUNT_ITEM =
   'flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring disabled:opacity-50'
-
-function SignOutButton() {
-  const router = useRouter()
-  const [isPending, setIsPending] = useState(false)
-
-  async function handleSignOut() {
-    setIsPending(true)
-    await signOut()
-    router.push('/sign-in')
-    router.refresh()
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={handleSignOut}
-      disabled={isPending}
-      className={ACCOUNT_ITEM}
-    >
-      <LogOut className="size-3.5" aria-hidden />
-      Esci
-    </button>
-  )
-}
 
 function NewChannelForm() {
   const router = useRouter()
@@ -190,7 +161,7 @@ function NewChannelForm() {
   useEffect(() => {
     if (state?.ok && state.id) {
       setIsOpen(false)
-      router.push(`/c/${state.id}`)
+      router.push(channelPath(state.id))
     }
   }, [state, router])
 

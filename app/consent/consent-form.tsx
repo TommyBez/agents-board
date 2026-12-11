@@ -2,10 +2,10 @@
 
 import { useState } from 'react'
 import { authClient } from '@/lib/auth-client'
+import { FormError, PRIMARY_BUTTON } from '@/components/onboarding/form-ui'
 
 interface ConsentFormProps {
   scopes: { scope: string; label: string }[]
-  /** The write scope, when requested: the person may grant read-only access instead. */
   writeScope: string | null
 }
 
@@ -14,7 +14,6 @@ export function ConsentForm({ scopes, writeScope }: ConsentFormProps) {
   const [pending, setPending] = useState<'accept' | 'deny' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  // The client plugin adds the signed query to the request and follows the redirect it answers.
   async function decide(accept: boolean) {
     setPending(accept ? 'accept' : 'deny')
     setError(null)
@@ -70,17 +69,13 @@ export function ConsentForm({ scopes, writeScope }: ConsentFormProps) {
           type="button"
           onClick={() => decide(true)}
           disabled={pending !== null}
-          className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+          className={PRIMARY_BUTTON}
         >
           {pending === 'accept' ? 'Autorizzo…' : 'Autorizza'}
         </button>
       </div>
 
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <FormError message={error} />
     </div>
   )
 }

@@ -26,7 +26,6 @@ function withCors(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
-/** A 401 with the RFC 9728 challenge, for a valid token whose user or client lost access since it was issued. */
 function invalidToken(request: Request, description: string): Response {
   const error = new APIError('UNAUTHORIZED', { error: 'invalid_token', error_description: description })
   const challenge = createResourceServerChallenge(error, MCP_RESOURCE_URL, { request, challengeScopes: [...MCP_SCOPES] })
@@ -39,11 +38,7 @@ function bearerOf(request: Request): string {
   return request.headers.get('authorization')?.replace(/^(Bearer|DPoP)\s+/i, '') ?? ''
 }
 
-// Better Auth verifies the JWT (signature, issuer, audience = this resource, expiry, board:read) and
-// answers 401/403 challenges; then, because the server is stateless, every request checks the token
-// against the grant as it is now (lib/mcp/grant.ts) before any tool runs: the person may still act,
-// the consent still exists and covers this resource, the token was issued under it, and only the
-// scopes the consent still grants are usable.
+// Better Auth authenticates the JWT. Its signature can outlive a narrower or revoked consent.
 const authorized = requireMcpAuth(
   auth,
   async (request, claims) => {
@@ -64,7 +59,6 @@ const authorized = requireMcpAuth(
     const authInfo: AuthInfo = {
       token: bearerOf(request),
       clientId,
-      // What the consent grants now, not what the token was signed with: a downgrade bites at once.
       scopes: grant.scopes,
       ...(typeof claims.exp === 'number' ? { expiresAt: claims.exp } : {}),
       resource: new URL(MCP_RESOURCE_URL),

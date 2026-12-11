@@ -1,92 +1,72 @@
 import 'server-only'
-import { and, asc, eq, sql } from 'drizzle-orm'
-import { agentsFor, type AgentViewer } from './agents'
-import { isMentionableHandle } from './board-actors'
-import { activeIdentities, listExternalAgentIdentities } from './chat'
-import { db } from './db'
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { isMentionableHandle } from './accounts/handles'
+import { accountNotSuspended, profileColumns } from './accounts/membership'
+import { agentsFor } from './agents'
+import { team } from './board'
+import { externalAuthor, type Identities } from './board/actors'
+import { boardPrincipal, profileActor } from './board/connection'
+import { toExactMentions } from './board/mention-text'
+import { readableChannel, type ReadableChannel } from './channels/visibility'
+import { db, pool } from './db'
 import { channelMember, profile, user } from './db/schema'
-import { personName, toExactMentions, type MentionCandidate, type PeopleResponse } from './mentions'
-import { appPrincipal } from './board'
+import { listExternalAgentIdentities } from './mcp/directory'
+import { personName, type PeopleResponse } from './mentions'
+import type { WorkspaceActor } from './types'
 
-export interface PeopleScope {
-  /** A private channel's path: only its members, and the external agents acting for them, are listed. */
-  privateChannel?: string | null
+type Viewer = { userId: string; isAdmin: boolean }
+
+function visibleAgents(viewer: Viewer, identities: Identities, members?: Set<string>) {
+  const builtIn = !members || members.has(viewer.userId) ? agentsFor(viewer) : []
+  const external = [...identities.values()]
+    .filter((identity) => identity.active && (!members || members.has(identity.userId)))
+    .map(externalAuthor)
+  return [...builtIn, ...external]
 }
 
-/** Who is asking: the built-in agents they may use depend on `isAdmin`; in a private channel, on `userId` too. */
-export interface PeopleViewer extends AgentViewer {
-  userId?: string
+// Board retains every historical author. The sidebar lists people who completed onboarding.
+export async function listActors(viewer: Viewer): Promise<WorkspaceActor[]> {
+  const [people, identities] = await Promise.all([
+    db.select({ handle: profile.handle }).from(profile).where(isNotNull(profile.onboardedAt)),
+    listExternalAgentIdentities(),
+  ])
+  const humans = people
+    .sort((a, b) => a.handle.localeCompare(b.handle))
+    .map(({ handle }) => ({ handle, kind: 'human' as const, name: handle }))
+  return [...visibleAgents(viewer, identities), ...humans]
 }
 
-// Only handles Board can turn into a mention: anything else would be inserted and then stay plain text.
-function mentionable(candidates: MentionCandidate[]): MentionCandidate[] {
-  return candidates.filter((candidate) => isMentionableHandle(candidate.handle))
-}
-
-/**
- * Everyone who can be mentioned, by name: a handle, a verified email and no suspension. Never includes emails.
- */
-export async function listPeople(scope: PeopleScope = {}): Promise<MentionCandidate[]> {
-  const columns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName, userId: profile.userId }
-  const usable = and(
-    eq(user.emailVerified, true),
-    sql`not (coalesce(${user.banned}, false) and (${user.banExpires} is null or ${user.banExpires} > now()))`,
-  )
-  const rows = scope.privateChannel
-    ? await db
-        .select(columns)
-        .from(channelMember)
-        .innerJoin(profile, eq(profile.userId, channelMember.userId))
-        .innerJoin(user, eq(user.id, profile.userId))
-        .where(and(eq(channelMember.path, scope.privateChannel), usable))
-        .orderBy(asc(profile.handle))
-    : await db.select(columns).from(profile).innerJoin(user, eq(user.id, profile.userId)).where(usable).orderBy(asc(profile.handle))
-  return rows.map((row) => ({ handle: row.handle, name: personName(row.handle, row.firstName, row.lastName), kind: 'person' }))
-}
-
-async function privateMemberIds(path: string): Promise<Set<string>> {
+async function memberIds(path: string) {
   const rows = await db.select({ userId: channelMember.userId }).from(channelMember).where(eq(channelMember.path, path))
   return new Set(rows.map((row) => row.userId))
 }
 
-/**
- * Built-in agents the viewer may use, plus active external MCP agents (restricted to members' agents in a
- * private channel). In a private channel the developer agent is offered only when the administrator (the
- * only one who may use it) is a member, as the agent itself only acts there for a member administrator.
- */
-export async function listMentionableAgents(viewer: PeopleViewer, scope: PeopleScope = {}): Promise<MentionCandidate[]> {
-  const [identities, members] = await Promise.all([
-    listExternalAgentIdentities().then(activeIdentities),
-    scope.privateChannel ? privateMemberIds(scope.privateChannel) : Promise.resolve(null),
+export async function listMentionable(
+  viewer: Viewer,
+  channel?: ReadableChannel,
+  loadIdentities = listExternalAgentIdentities,
+): Promise<PeopleResponse> {
+  const members = channel?.isPrivate ? await memberIds(channel.path) : undefined
+  const [rows, identities] = await Promise.all([
+    db.select(profileColumns)
+      .from(profile)
+      .innerJoin(user, eq(user.id, profile.userId))
+      .where(and(eq(user.emailVerified, true), accountNotSuspended, members && inArray(profile.userId, [...members])))
+      .orderBy(asc(profile.handle)),
+    loadIdentities(),
   ])
-  const builtIn: MentionCandidate[] =
-    members && !(viewer.userId && members.has(viewer.userId))
-      ? []
-      : agentsFor(viewer).map((agent) => ({ handle: agent.handle, name: agent.name, kind: 'agent', role: agent.role }))
-  const external: MentionCandidate[] = identities
-    .filter((identity) => !members || members.has(identity.userId))
-    .map((identity) => ({
-      handle: identity.profile,
-      name: identity.agentName,
-      kind: 'external-agent',
-      ...(identity.userHandle ? { via: identity.userHandle } : {}),
-    }))
-  return mentionable([...builtIn, ...external])
+  return {
+    people: rows.map(({ handle, firstName, lastName }) => ({ handle, name: personName(handle, firstName, lastName), kind: 'person' })),
+    agents: visibleAgents(viewer, identities, members).filter((agent) => isMentionableHandle(agent.handle)),
+  }
 }
 
-export async function listMentionable(viewer: PeopleViewer, scope: PeopleScope = {}): Promise<PeopleResponse> {
-  const [people, agents] = await Promise.all([listPeople(scope), listMentionableAgents(viewer, scope)])
-  return { people, agents }
-}
-
-/**
- * The text as Board should store it: every @handle the writer could pick from their directory (the same
- * scope the composer suggests) becomes an exact `@[actor-id]`, since all app profiles write under the
- * app's principal. Anything else stays as written, and Board reports it back as unresolved.
- */
-export async function withExactMentions(text: string, viewer: PeopleViewer, scope: PeopleScope = {}): Promise<string> {
+// On a shared Board a bare @handle can be ambiguous. Only resolve handles in the writer's directory.
+export async function withExactMentions(text: string, viewer: Viewer, path: string, loadIdentities = listExternalAgentIdentities): Promise<string> {
   if (!text.includes('@')) return text
-  const [{ people, agents }, principal] = await Promise.all([listMentionable(viewer, scope), appPrincipal()])
+  const channel = await readableChannel(pool, path, viewer.userId)
+  if (!channel) throw new Error('Channel access was withdrawn')
+  const [{ people, agents }, principal] = await Promise.all([listMentionable(viewer, channel, loadIdentities), boardPrincipal(team)])
   const handles = new Set([...people, ...agents].map((candidate) => candidate.handle))
-  return toExactMentions(text, (handle) => (handles.has(handle) ? `${principal}+${handle}` : null))
+  return toExactMentions(text, (handle) => (handles.has(handle) ? profileActor(principal, handle) : null))
 }

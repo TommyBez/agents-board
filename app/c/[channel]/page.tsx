@@ -1,9 +1,14 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { listActors, listChannels, listThreads } from '@/lib/chat'
+import { getChannelMembers } from '@/lib/channels/members'
+import { CHANNEL_PATTERN } from '@/lib/channels/policy'
+import { channelVisibility, isReadable } from '@/lib/channels/visibility'
+import { pool } from '@/lib/db'
+import { listThreads } from '@/lib/messages/queries'
+import { channelKey, membersKey, workspaceKey } from '@/lib/workspace'
+import { loadWorkspace } from '@/lib/workspace-query'
 import { requireOnboardedUser } from '@/lib/session'
-import { canAccessChannel, getChannelMembers } from '@/lib/channel-access'
 import { ensureSeeded } from '@/lib/seed'
 import { WorkspaceShell } from '@/components/bacheca/workspace-shell'
 
@@ -18,18 +23,16 @@ export async function generateMetadata({ params }: ChannelPageProps): Promise<Me
 
 export default async function ChannelPage({ params }: ChannelPageProps) {
   const { channel } = await params
-  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(channel)) notFound()
+  if (!CHANNEL_PATTERN.test(channel)) notFound()
 
   const user = await requireOnboardedUser()
 
-  if (!(await canAccessChannel(channel, user.userId))) notFound()
+  if (!isReadable(await channelVisibility(pool, channel, user.userId))) notFound()
 
   await ensureSeeded()
-  const viewer = user.handle
-  const [channels, actors, threads, members] = await Promise.all([
-    listChannels(user.userId),
-    listActors(user),
-    listThreads(channel, viewer),
+  const [workspace, threads, members] = await Promise.all([
+    loadWorkspace(user),
+    listThreads(channel, user.handle),
     getChannelMembers(channel, user.userId),
   ])
 
@@ -37,12 +40,12 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
     <Suspense>
       <WorkspaceShell
         channel={channel}
-        viewer={viewer}
+        viewer={user.handle}
         isAdmin={user.isAdmin}
         fallback={{
-          '/api/workspace': { channels, actors },
-          [`/api/channels/${channel}`]: threads,
-          [`/api/channels/${channel}/members`]: members,
+          [workspaceKey]: workspace,
+          [channelKey(channel)]: threads,
+          [membersKey(channel)]: members,
         }}
       />
     </Suspense>

@@ -4,8 +4,6 @@ import { boardClient } from '../lib/facts'
 import { isAdminAuthor, isDevAuthor } from '../lib/identity'
 import { requireAdminThread } from '../lib/tool-guard'
 
-// Replaces @eve/board's read: only the thread the administrator opened to Dev, never another channel
-// or thread, and every message marked by who wrote it, so others' text is read as data.
 export default defineTool({
   description: [
     'Legge il thread su cui stai lavorando: il primo messaggio e le risposte, dal più vecchio.',
@@ -27,8 +25,7 @@ export default defineTool({
       thread: view.message.id,
       task: view.message.task ? { state: view.message.task.state, result: view.message.task.result, reason: view.message.task.reason } : null,
       messages: messages.map((message) => {
-        const author = { principal: message.by.principal, profile: message.by.profile }
-        const role = isAdminAuthor(author, facts) ? 'administrator' : isDevAuthor(author, facts) ? 'dev' : 'other'
+        const role = isAdminAuthor(message.by, facts) ? 'administrator' : isDevAuthor(message.by, facts) ? 'dev' : 'other'
         return { id: message.id, author: message.author?.handle ?? message.by.profile ?? message.by.principal, role, trusted: role !== 'other', createdAt: message.createdAt, text: message.text }
       }),
     }
