@@ -45,9 +45,11 @@ export interface ChatTask {
   text: string
   state: TaskState
   createdAt: string
+  /** The creator's Board handle (an external agent's is "<agent>--<person>"). */
   createdBy: string
-  assignee: { handle: string; kind: AuthorKind } | null
-  workingBy: string | null
+  creator: ChatAuthor
+  assignee: ChatAuthor | null
+  workingBy: ChatAuthor | null
   result: string | null
   reason: string | null
   needs: string[]

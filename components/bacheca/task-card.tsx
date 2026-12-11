@@ -7,7 +7,7 @@ import { assignTask, cancelTask, completeTask, retryTask } from '@/app/actions'
 import { AssigneeSelect } from './assignee-select'
 import { TaskStateBadge } from './task-state-badge'
 import { cn } from '@/lib/utils'
-import type { ChatTask } from '@/lib/types'
+import type { ChatAuthor, ChatTask } from '@/lib/types'
 
 type ActionResult = Awaited<ReturnType<typeof assignTask>>
 
@@ -49,7 +49,9 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
     >
       <div className="flex items-start justify-between gap-2">
         <TaskStateBadge state={task.state} />
-        <span className="font-mono text-[0.6875rem] text-muted-foreground">da @{task.createdBy}</span>
+        <span className="font-mono text-[0.6875rem] text-muted-foreground">
+          da <AuthorHandle author={task.creator} />
+        </span>
       </div>
 
       <p className={cn('text-sm leading-relaxed text-pretty', task.state === 'canceled' && 'line-through')}>{task.text}</p>
@@ -68,7 +70,10 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
 
       {task.state === 'claimed' && task.workingBy && (
         <p className="rounded-md bg-agent-soft px-2 py-1.5 text-xs">
-          <span className="font-mono font-medium">@{task.workingBy}</span> ci sta lavorando…
+          <span className="font-mono font-medium">
+            <AuthorHandle author={task.workingBy} />
+          </span>{' '}
+          ci sta lavorando…
         </p>
       )}
       {task.state === 'completed' && task.result && (
@@ -107,7 +112,11 @@ export function TaskCard({ task, viewer, dependencies, revalidateKey, isActive, 
 
       <div className="flex flex-wrap items-center gap-1.5 border-t pt-2.5">
         {isFinished || task.state === 'claimed' ? (
-          task.assignee && <span className="font-mono text-xs text-muted-foreground">@{task.assignee.handle}</span>
+          task.assignee && (
+            <span className="font-mono text-xs text-muted-foreground">
+              <AuthorHandle author={task.assignee} />
+            </span>
+          )
         ) : (
           <AssigneeSelect
             id={`assignee-${task.id}`}
@@ -158,3 +167,14 @@ const GHOST_BUTTON =
   'inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40'
 const PRIMARY_BUTTON =
   'inline-flex h-8 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40'
+
+/** "@handle", or for an external agent "@<agent> via @<person>", as in the message list. */
+function AuthorHandle({ author }: { author: ChatAuthor }) {
+  if (author.kind !== 'external-agent') return <>@{author.handle}</>
+  return (
+    <>
+      @{author.name}
+      {author.via && <span className="font-normal"> via @{author.via}</span>}
+    </>
+  )
+}

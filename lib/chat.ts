@@ -60,7 +60,8 @@ type Identities = Map<string, ExternalAgentIdentity>
 
 function authorKind(handle: string, identities: Identities): AuthorKind {
   if (isBuiltInAgent(handle) || handle === SYSTEM_HANDLE) return 'agent'
-  if (identities.has(handle)) return 'external-agent'
+  // People's handles never contain "--": a deleted identity still reads as an agent, not a person.
+  if (identities.has(handle) || handle.includes('--')) return 'external-agent'
   return 'human'
 }
 
@@ -79,14 +80,20 @@ function isAgentActor(actor: string): boolean {
   return Object.keys(AGENTS).some((agent) => actorIs(actor, agent))
 }
 
-function handleOf(message: MessageView): string {
+/** The handle a message is shown under: a person's handle, a built-in agent's, or an external agent's profile. */
+export function handleOf(message: MessageView): string {
   const profile = message.by.profile ?? message.by.actor.split(':').at(-1) ?? 'sconosciuto'
   return message.author?.handle?.split('/').at(-1) ?? profile
 }
 
+/** The text with each stored mention (`@[actor-id]`) written back as the `@handle` people type. */
+export function mentionsAsHandles(text: string, actorNames: Map<string, string>): string {
+  return text.replace(/@\[([^\]]+)\]/g, (_, id: string) => `@${actorNames.get(id) ?? id.split(/[:+/]/).at(-1)}`)
+}
+
 export function toChatMessage(message: MessageView, actorNames: Map<string, string>, viewer: string | null, identities: Identities = new Map()): ChatMessage {
   const handle = handleOf(message)
-  const text = message.text.replace(/@\[([^\]]+)\]/g, (_, id: string) => `@${actorNames.get(id) ?? id.split(':').at(-1)}`)
+  const text = mentionsAsHandles(message.text, actorNames)
   return {
     id: message.id,
     channel: message.channel,
@@ -108,7 +115,8 @@ export function toChatMessage(message: MessageView, actorNames: Map<string, stri
   }
 }
 
-async function actorNameMap(): Promise<Map<string, string>> {
+/** Board actor IDs to the handle the app shows, for turning stored mentions (`@[actor-id]`) back into `@handle`. */
+export async function actorNameMap(): Promise<Map<string, string>> {
   const actors = await team.actors()
   return new Map(actors.map((actor) => [actor.id, actor.handle.split('/').at(-1) ?? actor.handle]))
 }
@@ -143,12 +151,13 @@ export async function readThread(id: string, viewer: string | null): Promise<{ r
 }
 
 /**
- * Everyone who has written on the board, plus the built-in agents this viewer may use. Built-in agents
- * the viewer may not use and the system profile are left out, even if they have written.
+ * Everyone who has written on the board, plus the built-in agents this viewer may use and every connected
+ * external agent (even before its first message). Built-in agents the viewer may not use and the system
+ * profile are left out, even if they have written.
  */
 export async function listActors(viewer: AgentViewer | null): Promise<WorkspaceActor[]> {
   const [actors, identities] = await Promise.all([team.actors(), listExternalAgentIdentities()])
-  const handles = new Set(actors.map((actor) => actor.handle.split('/').at(-1) ?? actor.handle))
+  const handles = new Set([...actors.map((actor) => actor.handle.split('/').at(-1) ?? actor.handle), ...identities.keys()])
   handles.delete('client')
   handles.delete(SYSTEM_HANDLE)
   for (const handle of Object.keys(AGENTS)) handles.delete(handle)

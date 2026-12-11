@@ -1,11 +1,8 @@
-import type { Metadata } from 'next'
-import { requireAdminUser } from '@/lib/session'
-import { PlaceholderPage } from '@/components/placeholder-page'
+import { notFound, redirect } from 'next/navigation'
+import { getSessionUser } from '@/lib/session'
 
-export const metadata: Metadata = { title: 'Inviti — Bacheca' }
-
-// Placeholder: the admin view of invite requests and invites replaces this page.
+// Old address (used in the admin notification email): the invites live on the admin page.
 export default async function AdminInvitesPage() {
-  await requireAdminUser()
-  return <PlaceholderPage title="Inviti" description="La gestione di richieste e inviti sarà disponibile a breve." />
+  if (!(await getSessionUser())?.isAdmin) notFound()
+  redirect('/admin#inviti')
 }

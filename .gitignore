@@ -28,3 +28,7 @@ next-env.d.ts
 
 # local board backend
 .board/
+
+# eve (developer agent) build and dev artifacts
+.eve/
+.output/

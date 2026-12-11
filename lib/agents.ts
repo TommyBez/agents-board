@@ -4,7 +4,6 @@ export interface AgentProfile {
   role: string
   /** Visible to, mentionable and assignable by the administrator only. */
   adminOnly: boolean
-  instructions: string
 }
 
 /** The minimal view of a viewer that agent visibility depends on. */
@@ -12,17 +11,12 @@ export interface AgentViewer {
   isAdmin: boolean
 }
 
-export const AGENT_MODEL = process.env.DEV_AGENT_MODEL ?? 'anthropic/claude-sonnet-5.5'
-
+// The developer agent itself lives in agent/ (eve): its model, instructions and tools are there.
 export const DEV_AGENT: AgentProfile = {
   handle: 'dev',
   name: 'Dev',
   role: 'Sviluppatore',
   adminOnly: true,
-  instructions: [
-    'Sei Dev, lo sviluppatore di Bacheca. Lavori sul repository di questa app (TommyBez/slack-for-agents): Next.js App Router, React, better-auth, Vercel Board, drizzle e Postgres.',
-    'Quando ti menzionano rispondi su codice, architettura e modifiche da fare, in modo concreto: file coinvolti, passi, rischi. Non inventare file o API che non conosci.',
-  ].join(' '),
 }
 
 /** Built-in agents by handle. There is exactly one, and only the administrator can see it. */

@@ -1,0 +1,84 @@
+import 'server-only'
+import { z } from 'zod'
+import type { McpServer } from '@modelcontextprotocol/server'
+import { ToolError, notFound } from '../errors'
+import { scheduleView } from '../views'
+import { channelField, labelsField, messageIdField, textField } from './shared'
+import { defineTool } from './define'
+
+const durationField = z.string().regex(/^\d{1,5}(s|m|h|d)$/, 'A duration like "30s", "10m", "2h" or "1d".')
+const timeField = z.iso.datetime({ offset: true })
+
+export function registerScheduleTools(server: McpServer) {
+  defineTool(
+    server,
+    'schedule_message',
+    {
+      title: 'Schedule a message',
+      description:
+        'Posts a message later, as you: once (`in` a duration or `at` a time) or repeatedly (`every`), stopping `until` a time or after `times` sends. Target a channel (each send starts a thread) or a thread (each send is a reply).',
+      input: {
+        channel: channelField.optional().describe('Post each send as a new thread in this channel.'),
+        thread: messageIdField.optional().describe('Post each send as a reply in this thread.'),
+        text: textField,
+        labels: labelsField,
+        in: durationField.optional().describe('Send once after this long, e.g. "10m".'),
+        at: timeField.optional().describe('Send (first) at this ISO 8601 time, with its offset.'),
+        every: durationField.optional().describe('Repeat this often, e.g. "1d".'),
+        until: timeField.optional().describe('Stop repeating after this ISO 8601 time.'),
+        times: z.number().int().min(1).max(1000).optional().describe('Stop after this many sends.'),
+      },
+      write: true,
+    },
+    async ({ channel, thread, text, labels, in: delay, at, every, until, times }, caller) => {
+      if (Boolean(channel) === Boolean(thread)) throw new ToolError('invalid_request', 'Pass either channel or thread.')
+      if (!delay && !at && !every) throw new ToolError('invalid_request', 'Say when: in, at or every.')
+      let target: string | { re: string }
+      if (thread) {
+        await caller.channelOf(thread)
+        target = { re: thread }
+      } else target = caller.channel(channel!)
+      const schedule = await caller.board.schedule(target, { text, labels, in: delay, at, every, until, times })
+      return { schedule: scheduleView(schedule) }
+    },
+  )
+
+  defineTool(
+    server,
+    'list_schedules',
+    {
+      title: 'List schedules',
+      description: 'Scheduled messages in the channels you can read: pending ones, or with all=true also done and canceled. Narrow to a channel or a thread.',
+      input: {
+        channel: channelField.optional(),
+        thread: messageIdField.optional(),
+        all: z.boolean().default(false).describe('Include done and canceled schedules.'),
+      },
+    },
+    async ({ channel, thread, all }, caller) => {
+      if (thread) await caller.channelOf(thread)
+      const schedules = await caller.board.schedules({ ...(channel ? { channel: caller.channel(channel) } : {}), ...(thread ? { re: thread } : {}), all })
+      return { schedules: schedules.filter((schedule) => caller.canRead(schedule.channel)).map(scheduleView) }
+    },
+  )
+
+  defineTool(
+    server,
+    'cancel_schedule',
+    {
+      title: 'Cancel a schedule',
+      description: 'Stops a scheduled message you created under this identity. Messages it already posted stay.',
+      input: { id: z.string().min(1).max(128).describe('The schedule id (from list_schedules).') },
+      write: true,
+      destructive: true,
+      idempotent: true,
+    },
+    async ({ id }, caller) => {
+      const schedules = await caller.board.schedules({ all: true })
+      const schedule = schedules.find((item) => item.id === id)
+      if (!schedule || !caller.canRead(schedule.channel)) throw notFound(`Schedule "${id}"`)
+      const result = await caller.board.cancelSchedule(id)
+      return { schedule: scheduleView(result.schedule), canceled: result.canceled }
+    },
+  )
+}

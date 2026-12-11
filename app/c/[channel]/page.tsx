@@ -38,6 +38,7 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
       <WorkspaceShell
         channel={channel}
         viewer={viewer}
+        isAdmin={user.isAdmin}
         fallback={{
           '/api/workspace': { channels, actors },
           [`/api/channels/${channel}`]: threads,

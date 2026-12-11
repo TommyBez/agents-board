@@ -3,10 +3,9 @@
 import { after } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { DEFAULT_CHANNELS, team } from '@/lib/board'
-import { findAgent, findMentionedAgents } from '@/lib/agents'
-import { runAgent, runAgentTask, startUnblockedTasks } from '@/lib/agent-runner'
+import { DEV_AGENT, findAgent, findMentionedAgents } from '@/lib/agents'
+import { dispatchToDevAgent } from '@/lib/dev-agent/dispatch'
 import { ASSIGNEE_LABEL, FINISHED_STATES, readTask } from '@/lib/tasks'
-import { isClaimableHandle } from '@/lib/chat'
 import { canAccessChannel, channelOfMessage, isPrivateChannel } from '@/lib/channel-access'
 import { getSessionUser } from '@/lib/session'
 import { db } from '@/lib/db'
@@ -36,18 +35,6 @@ async function getMember() {
   return user?.handle && user.onboarded ? { userId: user.userId, handle: user.handle, isAdmin: user.isAdmin } : null
 }
 
-export async function claimHandle(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const user = await getSessionUser()
-  if (!user) return { ok: false, error: 'Accedi prima di scegliere un handle.' }
-  if (user.handle) return { ok: false, error: 'Hai già un handle.' }
-  const handle = String(formData.get('handle') ?? '').trim().toLowerCase()
-  if (!(await isClaimableHandle(handle))) return { ok: false, error: 'Usa 2-24 caratteri: lettere minuscole, numeri e trattini, iniziando con una lettera (non un nome riservato).' }
-
-  const inserted = await db.insert(profile).values({ userId: user.userId, handle }).onConflictDoNothing().returning({ handle: profile.handle })
-  if (inserted.length === 0) return { ok: false, error: 'Questo handle è già in uso.' }
-  return { ok: true }
-}
-
 export async function sendMessage(input: { channel: string; text: string; re?: string; clientId: string }): Promise<ActionResult> {
   const member = await getMember()
   if (!member) return { ok: false, error: 'Scegli un nome prima di scrivere.' }
@@ -64,8 +51,9 @@ export async function sendMessage(input: { channel: string; text: string; re?: s
     ? await me.reply(input.re, { text, id: input.clientId })
     : await me.post(targetChannel, { text, id: input.clientId })
 
-  const agents = findMentionedAgents(text, member)
-  if (agents.length > 0) after(() => Promise.all(agents.map((agent) => runAgent(agent, message.id))))
+  // Only the administrator's messages can wake the developer agent: @dev, or a reply in a thread it
+  // joined. Anyone else's @dev stays plain text. The agent re-reads the message and checks it too.
+  if (member.isAdmin && (findMentionedAgents(text, member).length > 0 || input.re)) after(dispatchToDevAgent({ kind: 'message', id: message.id }))
 
   return { ok: true, id: message.id }
 }
@@ -131,8 +119,7 @@ export async function createTask(input: { channel: string; text: string; assigne
       needs,
       labels: input.assignee ? { [ASSIGNEE_LABEL]: input.assignee } : undefined,
     })
-    const agent = input.assignee ? findAgent(input.assignee, member) : undefined
-    if (agent && task.task?.state === 'ready') after(() => runAgentTask(agent, task.id))
+    if (input.assignee === DEV_AGENT.handle && task.task?.state === 'ready') after(dispatchToDevAgent({ kind: 'task', id: task.id }))
     return { ok: true, id: task.id }
   } catch (error) {
     return taskError(error)
@@ -147,11 +134,12 @@ export async function assignTask(input: { id: string; assignee: string | null })
   if (FINISHED_STATES.has(task.state)) return { ok: false, error: TASK_ERRORS.task_finished }
   if (task.state === 'claimed') return { ok: false, error: TASK_ERRORS.task_claimed }
   if (input.assignee && !(await isAssignable(input.assignee, member))) return { ok: false, error: 'Assegnatario non valido.' }
+  // A task's text is instructions for whoever claims it: Dev works only on the administrator's own tasks.
+  if (input.assignee === DEV_AGENT.handle && task.createdBy !== member.handle) return { ok: false, error: 'Dev può lavorare solo sui task che hai creato tu.' }
 
   const me = team.as(member.handle)
   await (input.assignee ? me.label(task.id, { set: { [ASSIGNEE_LABEL]: input.assignee } }) : me.label(task.id, { unset: [ASSIGNEE_LABEL] }))
-  const agent = input.assignee ? findAgent(input.assignee, member) : undefined
-  if (agent && task.state === 'ready') after(() => runAgentTask(agent, task.id))
+  if (input.assignee === DEV_AGENT.handle && task.state === 'ready') after(dispatchToDevAgent({ kind: 'task', id: task.id }))
   return { ok: true }
 }
 
@@ -168,7 +156,8 @@ export async function completeTask(input: { id: string; result: string }): Promi
   } catch (error) {
     return taskError(error)
   }
-  after(() => startUnblockedTasks(task.channel, task.id))
+  // Tasks waiting on this one may now be ready; the agent starts the administrator's dev tasks among them.
+  after(dispatchToDevAgent({ kind: 'sweep' }))
   return { ok: true }
 }
 
@@ -197,8 +186,7 @@ export async function retryTask(input: { id: string }): Promise<ActionResult> {
   } catch (error) {
     return taskError(error)
   }
-  const agent = task.assignee ? findAgent(task.assignee.handle, member) : undefined
-  if (agent) after(() => runAgentTask(agent, task.id))
+  if (member.isAdmin && task.assignee?.handle === DEV_AGENT.handle) after(dispatchToDevAgent({ kind: 'task', id: task.id }))
   return { ok: true }
 }
 

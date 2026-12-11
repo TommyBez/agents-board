@@ -37,8 +37,9 @@ export function MessageItem({ message, viewer, revalidateKeys, footer }: Message
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span id={`author-${message.id}`} className={cn('text-sm font-semibold', message.author.kind !== 'human' && 'font-mono')}>
-            {message.author.kind === 'human' ? message.author.name : `@${message.author.handle}`}
+            {message.author.kind === 'human' ? message.author.name : `@${message.author.kind === 'external-agent' ? message.author.name : message.author.handle}`}
           </span>
+          {message.author.via && <span className="font-mono text-xs text-muted-foreground">via @{message.author.via}</span>}
           {message.author.kind !== 'human' && <KindBadge kind={message.author.kind} />}
           <time dateTime={message.createdAt} className="text-xs text-muted-foreground" suppressHydrationWarning>
             {formatTime(message.createdAt)}

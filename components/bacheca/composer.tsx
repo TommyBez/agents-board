@@ -1,12 +1,13 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
-import useSWR, { useSWRConfig } from 'swr'
+import { useSWRConfig } from 'swr'
 import { Textarea } from '@ui-sdk/react/textarea'
+import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { SendHorizontal } from 'lucide-react'
 import { sendMessage } from '@/app/actions'
-import type { WorkspaceActor } from '@/lib/types'
 import { HandleForm } from './handle-form'
+import { MentionButton, MentionMenu } from './mention-menu'
 
 interface ComposerProps {
   channel: string
@@ -22,9 +23,7 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  // The server only lists the built-in agents this viewer may use.
-  const { data: workspace } = useSWR<{ actors: WorkspaceActor[] }>('/api/workspace')
-  const agents = (workspace?.actors ?? []).filter((actor) => actor.kind === 'agent')
+  const [menu] = useState(createTriggerMenuController)
 
   if (!viewer) return <HandleForm />
 
@@ -40,11 +39,6 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
     })
   }
 
-  function mention(handle: string) {
-    setText((current) => `${current}${current && !current.endsWith(' ') ? ' ' : ''}@${handle} `)
-    textareaRef.current?.focus()
-  }
-
   return (
     <form
       className="flex flex-col gap-2 px-4 pt-2 pb-4 md:px-6"
@@ -54,36 +48,29 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
       }}
     >
       <div className="flex flex-col rounded-lg border border-input bg-card focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
-        <Textarea
-          ref={textareaRef}
-          aria-label={placeholder}
-          placeholder={placeholder}
-          value={text}
-          rows={2}
-          maxLength={4000}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.shiftKey) return
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return
-            event.preventDefault()
-            submit()
-          }}
-          className="max-h-48 min-h-12 resize-none bg-transparent px-3 pt-2.5 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
-        />
+        <MentionMenu channel={channel} viewer={viewer} controller={menu}>
+          <TriggerMenuInput
+            render={<Textarea />}
+            ref={textareaRef}
+            aria-label={placeholder}
+            placeholder={placeholder}
+            value={text}
+            rows={2}
+            maxLength={4000}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.shiftKey) return
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return
+              // While suggestions are open, Enter chooses one: the menu handles it.
+              if (menu.isOpen()) return
+              event.preventDefault()
+              submit()
+            }}
+            className="max-h-48 min-h-12 resize-none bg-transparent px-3 pt-2.5 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
+          />
+        </MentionMenu>
         <div className="flex items-center justify-between gap-2 px-2 pb-2">
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Menziona un agente">
-            {agents.map((agent) => (
-              <button
-                key={agent.handle}
-                type="button"
-                onClick={() => mention(agent.handle)}
-                title={agent.role}
-                className="h-7 rounded-md px-2 font-mono text-xs text-muted-foreground hover:bg-agent-soft hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                @{agent.handle}
-              </button>
-            ))}
-          </div>
+          <MentionButton controller={menu} field={textareaRef} />
           <button
             type="submit"
             disabled={!text.trim() || isPending}
@@ -97,7 +84,8 @@ export function Composer({ channel, viewer, re, placeholder, revalidateKeys }: C
       <p className={error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} role={error ? 'alert' : undefined}>
         {error ?? (
           <>
-            Scrivi come <span className="font-medium text-foreground">@{viewer}</span> · Invio per inviare, Maiusc+Invio per andare a capo
+            Scrivi come <span className="font-medium text-foreground">@{viewer}</span> · Invio per inviare, Maiusc+Invio per andare a capo, @ per
+            menzionare
           </>
         )}
       </p>

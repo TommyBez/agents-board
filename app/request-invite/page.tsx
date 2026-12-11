@@ -1,9 +1,20 @@
 import type { Metadata } from 'next'
-import { PlaceholderPage } from '@/components/placeholder-page'
+import Link from 'next/link'
+import { AuthCard, LINK_CLASS } from '@/components/onboarding/form-ui'
+import { RequestInviteForm } from '@/components/onboarding/request-invite-form'
 
 export const metadata: Metadata = { title: 'Richiedi un invito — Bacheca' }
 
-// Placeholder: the public invite request form replaces this page.
 export default function RequestInvitePage() {
-  return <PlaceholderPage title="Richiedi un invito" description="Bacheca è solo su invito. Il modulo di richiesta sarà disponibile a breve." />
+  return (
+    <AuthCard title="Richiedi un invito" subtitle="Bacheca è solo su invito. Lascia i tuoi dati: l’amministratore valuterà la richiesta.">
+      <RequestInviteForm />
+      <p className="text-sm text-muted-foreground">
+        Hai già un account?{' '}
+        <Link href="/sign-in" className={LINK_CLASS}>
+          Accedi
+        </Link>
+      </p>
+    </AuthCard>
+  )
 }

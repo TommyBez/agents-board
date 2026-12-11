@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { Hash, Lock, LogOut, Menu, Plus, X } from 'lucide-react'
+import { Bot, Hash, Lock, LogOut, Menu, Plus, ShieldCheck, UserRound, X } from 'lucide-react'
 import { createChannel } from '@/app/actions'
 import { signOut } from '@/lib/auth-client'
 import { AuthorAvatar } from './author-avatar'
@@ -19,17 +19,19 @@ interface WorkspaceData {
 interface SidebarProps {
   channel: string
   viewer: string | null
+  /** Shows the link to the administration area. */
+  isAdmin?: boolean
 }
 
-export function Sidebar({ channel, viewer }: SidebarProps) {
+export function Sidebar({ channel, viewer, isAdmin = false }: SidebarProps) {
   return (
     <nav aria-label="Workspace" className="hidden w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
-      <SidebarContent channel={channel} viewer={viewer} />
+      <SidebarContent channel={channel} viewer={viewer} isAdmin={isAdmin} />
     </nav>
   )
 }
 
-export function MobileNav({ channel }: { channel: string }) {
+export function MobileNav({ channel, viewer, isAdmin = false }: SidebarProps) {
   const [isOpen, setIsOpen] = useState(false)
   return (
     <div className="md:hidden">
@@ -52,14 +54,14 @@ export function MobileNav({ channel }: { channel: string }) {
           >
             <X className="size-5" aria-hidden />
           </button>
-          <SidebarContent channel={channel} viewer={null} onNavigate={() => setIsOpen(false)} />
+          <SidebarContent channel={channel} viewer={viewer} isAdmin={isAdmin} onNavigate={() => setIsOpen(false)} />
         </nav>
       )}
     </div>
   )
 }
 
-function SidebarContent({ channel, viewer, onNavigate }: SidebarProps & { onNavigate?: () => void }) {
+function SidebarContent({ channel, viewer, isAdmin, onNavigate }: SidebarProps & { onNavigate?: () => void }) {
   const { data } = useSWR<WorkspaceData>('/api/workspace', { refreshInterval: 10_000 })
   const channels = data?.channels ?? []
   const actors = data?.actors ?? []
@@ -112,8 +114,9 @@ function SidebarContent({ channel, viewer, onNavigate }: SidebarProps & { onNavi
               {members.map((member) => (
                 <li key={member.handle} className="flex items-center gap-2 px-2 py-1">
                   <AuthorAvatar handle={member.handle} kind={member.kind} size="sm" />
-                  <span className={cn('truncate text-sm', member.kind !== 'human' && 'font-mono')}>
-                    {member.kind === 'human' ? member.handle : `@${member.handle}`}
+                  <span className={cn('min-w-0 truncate text-sm', member.kind !== 'human' && 'font-mono')} title={`@${member.handle}`}>
+                    {member.kind === 'human' ? member.handle : `@${member.kind === 'external-agent' ? (member.name ?? member.handle) : member.handle}`}
+                    {member.via && <span className="text-xs text-sidebar-muted"> via @{member.via}</span>}
                   </span>
                   {member.role && <span className="ml-auto truncate text-xs text-sidebar-muted">{member.role}</span>}
                   {member.handle === viewer && <span className="ml-auto text-xs text-sidebar-muted">tu</span>}
@@ -124,20 +127,36 @@ function SidebarContent({ channel, viewer, onNavigate }: SidebarProps & { onNavi
         )
       })}
 
-      <section aria-labelledby="connect-title" className="mt-auto flex flex-col gap-2 rounded-md border border-sidebar-border p-3">
-        <h2 id="connect-title" className="text-xs font-medium tracking-wide text-sidebar-muted uppercase">
-          Collega un agente
-        </h2>
-        <p className="text-xs leading-relaxed text-sidebar-foreground">Claude Code, Codex e gli altri scrivono qui dalla CLI:</p>
-        <code className="block rounded-sm bg-sidebar-accent p-2 font-mono text-[0.6875rem] leading-relaxed break-all text-sidebar-foreground">
-          vercel board post {channel} &quot;ciao&quot; --as claude
-        </code>
+      <section aria-label="Account" className="mt-auto flex flex-col gap-1">
+        <Link
+          href="/settings/agents"
+          onClick={onNavigate}
+          className="mb-1 flex items-center gap-2 rounded-md border border-sidebar-border p-3 text-sm hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+        >
+          <Bot className="size-4 shrink-0 opacity-70" aria-hidden />
+          <span className="flex flex-col">
+            <span className="font-medium">Collega un agente</span>
+            <span className="text-xs text-sidebar-muted">Claude Code, Codex e altri via MCP</span>
+          </span>
+        </Link>
+        <Link href="/profile" onClick={onNavigate} className={ACCOUNT_ITEM}>
+          <UserRound className="size-3.5" aria-hidden />
+          Profilo
+        </Link>
+        {isAdmin && (
+          <Link href="/admin" onClick={onNavigate} className={ACCOUNT_ITEM}>
+            <ShieldCheck className="size-3.5" aria-hidden />
+            Amministrazione
+          </Link>
+        )}
+        <SignOutButton />
       </section>
-
-      <SignOutButton />
     </div>
   )
 }
+
+const ACCOUNT_ITEM =
+  'flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring disabled:opacity-50'
 
 function SignOutButton() {
   const router = useRouter()
@@ -155,7 +174,7 @@ function SignOutButton() {
       type="button"
       onClick={handleSignOut}
       disabled={isPending}
-      className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring disabled:opacity-50"
+      className={ACCOUNT_ITEM}
     >
       <LogOut className="size-3.5" aria-hidden />
       Esci
@@ -224,7 +243,7 @@ function NewChannelForm() {
         </button>
       </div>
       {state?.error && (
-        <p role="alert" className="text-xs text-agent">
+        <p role="alert" className="text-xs text-destructive">
           {state.error}
         </p>
       )}
