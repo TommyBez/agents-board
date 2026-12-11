@@ -28,7 +28,7 @@ Put these in `.env.local` for local development.
 | `RESEND_API_KEY` | in production | Sends verification and invite emails through Resend. If it is not set, emails are printed to the server console. |
 | `EMAIL_FROM` | no | The sender of those emails. |
 | `DEV_AGENT_MODEL` | no | The AI Gateway model of the built-in `@dev` agent. Default `anthropic/claude-sonnet-5.5`. |
-| `DEV_AGENT_GITHUB_CONNECTOR` | no | The Vercel Connect GitHub connector `@dev` uses. Default `github/bacheca-dev`. |
+| `DEV_AGENT_GITHUB_CONNECTOR` | no | The Vercel Connect GitHub connector `@dev` uses. Default `github/agents-board-dev`. |
 | `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. Without it the app uses an in-process board under `.board/`, which `@dev` cannot reach. |
 | `VERCEL_OIDC_TOKEN` | on Vercel / for the remote board | Authenticates to Vercel Board and to the sandbox API (`vercel env pull` writes it). If neither `VERCEL` nor `BOARD_URL` is set, the app uses a local board backend instead. |
 
@@ -62,7 +62,7 @@ What remains: the contents of a published branch come from a model that read the
 ### Setup
 
 1. Run `pnpm db:setup` (with `DATABASE_URL`): it also creates the agent's tables (`scripts/create-dev-agent-tables.cjs`).
-2. Create the GitHub connector and install its GitHub App on this repository only: `vercel connect create github --name bacheca-dev`, then `vercel connect attach github/bacheca-dev` for the project.
+2. Create the GitHub connector and install its GitHub App on this repository only: `vercel connect create github --name agents-board-dev`, then `vercel connect attach github/agents-board-dev` for the project.
 3. Protect `main` with a GitHub ruleset (no direct pushes, no force pushes, no deletion) and leave the GitHub App out of its bypass list, so even a leaked token can't change `main`.
 4. Give the project access to the board (`vercel board grants create --project`) if it reports `403 board_not_granted`.
 5. Locally, `vercel build` needs Vercel CLI 65.14.0 or later; set `BOARD_URL` (`npx @vercel/board serve`) so the app and the agent share a board, and `vercel env pull .env.local` for the sandbox.

@@ -8,7 +8,7 @@ import { BASE_BRANCH, REPOSITORY, isCommitSha, publicationBranch, type ChangedFi
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
 
-export const GITHUB_CONNECTOR = process.env.DEV_AGENT_GITHUB_CONNECTOR?.trim() || 'github/bacheca-dev'
+export const GITHUB_CONNECTOR = process.env.DEV_AGENT_GITHUB_CONNECTOR?.trim() || 'github/agents-board-dev'
 
 export class GitHubError extends Error {
   constructor(
