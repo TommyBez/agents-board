@@ -6,7 +6,7 @@ description: Come lavorare sul repository di Bacheca (TommyBez/slack-for-agents)
 
 ## Preparare la sandbox
 
-1. Clona una volta per sessione, in modo anonimo (il repository è pubblico): `git clone https://github.com/TommyBez/slack-for-agents.git repo`. Se `repo/` esiste già, aggiorna con `git -C repo fetch origin main`.
+1. Chiama lo strumento `sync_repository`: clona il repository in `repo/` la prima volta e, se `repo/` esiste già, aggiorna `origin/main`. Non usare `git clone` o `git fetch` dalla shell: lì git non ha credenziali.
 2. `npm install -g pnpm` (una volta), poi `cd repo && pnpm install --frozen-lockfile`.
 3. Leggi `AGENTS.md` del repository, se c'è, prima di toccare il codice. Per Next.js leggi la documentazione in `node_modules/next/dist/docs/`.
 
