@@ -2,32 +2,42 @@
 
 import { createContext, use, useLayoutEffect, useRef, useState } from 'react'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
-import { CalendarClock, FolderKanban, Inbox, ListChecks } from 'lucide-react'
-import type { WorkspaceActor } from '@/lib/types'
+import { CalendarClock, FolderKanban, Inbox, ListChecks, type LucideIcon } from 'lucide-react'
+import { ROUTE_KEYS, WORKSPACE_VIEWS, type WorkspaceView } from '@/lib/channels/routes'
 
-const VIEWS = ['messaggi', 'task', 'posta', 'lavoro', 'progetti', 'programmati'] as const
-export type View = (typeof VIEWS)[number]
-export type DirectoryScope = 'agents' | 'people' | 'channel'
-export const DESTINATIONS = [
-  { key: 'posta', title: 'In arrivo', icon: Inbox },
-  { key: 'lavoro', title: 'Il mio lavoro', icon: ListChecks },
-  { key: 'progetti', title: 'Progetti', icon: FolderKanban },
-  { key: 'programmati', title: 'Programmati', icon: CalendarClock },
-] as const
+type View = WorkspaceView
+type Pane = 'channel' | 'inbox' | 'tasks' | 'scheduled'
+/** Which tasks a task board lists. */
+type TaskScope = 'channel' | 'mine' | 'all'
 
-export function useLocationState() {
+/** Where each view renders. Destinations also appear in the sidebar and in search. */
+export const VIEWS: Record<View, { pane: Pane; tasks?: TaskScope; title?: string; icon?: LucideIcon }> = {
+  messaggi: { pane: 'channel' },
+  task: { pane: 'channel', tasks: 'channel' },
+  posta: { pane: 'inbox', title: 'In arrivo', icon: Inbox },
+  lavoro: { pane: 'tasks', tasks: 'mine', title: 'Il mio lavoro', icon: ListChecks },
+  progetti: { pane: 'tasks', tasks: 'all', title: 'Progetti', icon: FolderKanban },
+  programmati: { pane: 'scheduled', title: 'Programmati', icon: CalendarClock },
+}
+
+export const DESTINATIONS = WORKSPACE_VIEWS.flatMap((key) => {
+  const { title, icon } = VIEWS[key]
+  return title && icon ? [{ key, title, icon }] : []
+})
+
+export function useRouteState(channel: string) {
   // Jump positions belong to this window. A copied URL contains only the ID,
   // never the private text used to find it or the viewer's unread position.
   const [jump, setJump] = useState<{ id: string; match?: string; unread?: string } | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const [location, change] = useQueryStates(
     {
-      vista: parseAsStringLiteral(VIEWS).withDefault('messaggi'),
+      view: parseAsStringLiteral(WORKSPACE_VIEWS).withDefault('messaggi'),
       thread: parseAsString,
-      progetto: parseAsString,
-      persona: parseAsString,
+      project: parseAsString,
+      actor: parseAsString,
     },
-    { history: 'push' },
+    { history: 'push', urlKeys: ROUTE_KEYS },
   )
   useLayoutEffect(() => {
     if (location.thread) return
@@ -36,11 +46,12 @@ export function useLocationState() {
     if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true })
   }, [location.thread])
   return {
+    channel,
     ...location,
     jump: jump?.id === location.thread ? jump : null,
-    go: (vista: View, options?: { project?: string; actor?: string }) => {
+    go: (view: View, options?: { project?: string; actor?: string }) => {
       setJump(null)
-      void change({ vista, thread: null, progetto: options?.project ?? null, persona: options?.actor ?? null })
+      void change({ view, thread: null, project: options?.project ?? null, actor: options?.actor ?? null })
     },
     openThread: (thread: string | null, options?: { match?: string; unread?: string }) => {
       if (thread && !location.thread) {
@@ -53,26 +64,11 @@ export function useLocationState() {
   }
 }
 
-interface WorkspaceContext extends ReturnType<typeof useLocationState> {
-  channel: string
-  viewer: string
-  isAdmin: boolean
-  scheduledFiles: boolean
-  today: string | null
-  compactMenus: boolean
-  activity: 'connecting' | 'live' | 'offline'
-  search: (inChannel?: boolean) => void
-  directory: (scope: DirectoryScope) => void
-  writeTo: (actor: WorkspaceActor, channel?: string) => void
-  create: (initial?: { channel?: string; project?: string; assignee?: string }) => void
-  newChannel: () => void
-  showNav: () => void
-}
+export const Route = createContext<ReturnType<typeof useRouteState> | null>(null)
 
-export const Navigation = createContext<WorkspaceContext | null>(null)
-
-export function useWorkspace() {
-  const workspace = use(Navigation)
-  if (!workspace) throw new Error('Missing workspace')
-  return workspace
+/** The channel in the path and the view, thread, project and actor in the query. */
+export function useRoute() {
+  const route = use(Route)
+  if (!route) throw new Error('Missing route')
+  return route
 }

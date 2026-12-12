@@ -1,24 +1,31 @@
 import type { Board, MessageView } from '@vercel/board'
 import type { Queryable } from '../../lib/db/queryable'
 import { isDevActorId } from '../../lib/agents'
-import type { AttemptRef } from '../../lib/dev-agent/records'
-import { claimForThread, dropClaim, renewedClaim, replaceExpiredClaim, saveClaim, type ClaimRecord } from '../../lib/dev-agent/claim-store'
+import { sameActor } from '../../lib/board/connection'
+import { asBoardError } from '../../lib/board/errors'
+import {
+  claimForTask,
+  dropClaim,
+  renewedClaim,
+  replaceExpiredClaim,
+  saveClaim,
+  type AttemptRef,
+  type ClaimRecord,
+} from '../../lib/dev-agent/records'
+import { LEASE_CHECK_MS } from '../../lib/dev-agent/timing'
+import { MAX_LEASE_SECONDS } from '../../lib/tasks/limits'
+import { currentTask } from '../../lib/tasks/state'
+import { devClient } from './board'
 import { requireDatabase } from './db'
-import { devClient } from './facts'
-import type { Turn } from './identity'
-
-// Vercel Board grants at most five minutes. Check often enough to renew in the final third.
-const LEASE_SECONDS = 300
-const renewalWindow = (seconds: number) => (seconds * 1000) / 3
-export const LEASE_CHECK_MS = renewalWindow(LEASE_SECONDS)
+import type { Turn } from './session'
 
 export type Settlement =
   | { action: 'complete'; text: string }
   | { action: 'block'; text: string; kind: 'needs_input' | 'awaiting_approval' }
   | { action: 'fail'; text: string }
 
-export function claimDue(claim: Pick<ClaimRecord, 'until' | 'leaseSeconds'>, now = Date.now()): boolean {
-  return claim.until.getTime() - now <= renewalWindow(claim.leaseSeconds)
+export function claimDue(claim: Pick<ClaimRecord, 'until'>, now = Date.now()): boolean {
+  return claim.until.getTime() - now <= LEASE_CHECK_MS
 }
 
 export class ReleasedClaimError extends Error {
@@ -27,29 +34,25 @@ export class ReleasedClaimError extends Error {
   }
 }
 
-export async function claimTask(db: Queryable, board: Board, root: MessageView, source: AttemptRef | ClaimRecord): Promise<ClaimRecord> {
+// Board accepts a task ID without an expected epoch. Check its receipt for an intervening change,
+// and give the lease back whenever the proof cannot be saved.
+async function takeClaim(board: Board, root: MessageView, save: (record: ClaimRecord) => Promise<boolean>): Promise<ClaimRecord> {
   const task = root.task
   if (!task || !isDevActorId(task.for)) throw new Error('task no longer reserved for Dev')
-  const claim = await board.tasks.claim(root.id, { lease: LEASE_SECONDS })
-  const record: ClaimRecord = {
-    taskId: root.id,
-    threadId: root.id,
-    dispatchId: 'attempt' in source ? source.id : source.dispatchId,
-    epoch: claim.epoch,
-    token: claim.token,
-    until: new Date(claim.until),
-    leaseSeconds: LEASE_SECONDS,
-  }
-  // Board accepts a task ID without an expected epoch. Check its receipt for an intervening change.
-  if (claim.epoch !== task.epoch + 1 || claim.task.task?.for !== task.for) {
+  const claim = await board.tasks.claim(root.id, { lease: MAX_LEASE_SECONDS })
+  if (claim.epoch !== task.epoch + 1 || !sameActor(claim.task.task?.for, task.for)) {
     await claim.release()
     throw new Error('task changed before it could be claimed')
   }
+  const record: ClaimRecord = {
+    taskId: root.id,
+    epoch: claim.epoch,
+    token: claim.token,
+    until: new Date(claim.until),
+  }
   let saved: boolean
   try {
-    saved = 'attempt' in source
-      ? await saveClaim(db, record, source.attempt)
-      : await replaceExpiredClaim(db, source, record)
+    saved = await save(record)
   } catch (error) {
     await claim.release()
     throw new ReleasedClaimError(claim.epoch, error)
@@ -61,9 +64,13 @@ export async function claimTask(db: Queryable, board: Board, root: MessageView, 
   return record
 }
 
+export function claimTask(db: Queryable, board: Board, root: MessageView, attempt: AttemptRef): Promise<ClaimRecord> {
+  return takeClaim(board, root, (record) => saveClaim(db, record, attempt))
+}
+
 async function claimForTurn(turn: Turn): Promise<ClaimRecord | null> {
   if (turn.claimEpoch === null) return null
-  const claim = await claimForThread(await requireDatabase(), turn.thread)
+  const claim = await claimForTask(await requireDatabase(), turn.thread)
   return claim?.epoch === turn.claimEpoch ? claim : null
 }
 
@@ -72,7 +79,7 @@ export async function renewClaim(turn: Turn): Promise<void> {
     const claim = await claimForTurn(turn)
     if (!claim || !claimDue(claim)) return
     const board = await devClient()
-    const renewed = await board.tasks.held(claim.taskId, claim).renew(claim.leaseSeconds)
+    const renewed = await board.tasks.held(claim.taskId, claim).renew(MAX_LEASE_SECONDS)
     await renewedClaim(await requireDatabase(), claim, new Date(renewed.until))
   } catch (error) {
     console.warn('[dev-agent] claim renewal failed:', error instanceof Error ? error.message : error)
@@ -93,17 +100,15 @@ export async function settleClaim(db: Queryable, board: Board, claim: ClaimRecor
   try {
     await apply(board, claim, settlement)
   } catch (error) {
-    if (typeof error !== 'object' || !error || !('code' in error) || error.code !== 'claim_lost') throw error
-    const { message: root } = await board.thread(claim.taskId, { limit: 1 })
+    if (asBoardError(error)?.code !== 'claim_lost') throw error
+    const root = currentTask((await board.thread(claim.taskId, { limit: 1 })).message)
     const task = root.task
-    // A Board without a scheduler can still show an expired lease as claimed.
-    const expired = task?.state === 'claimed' && task.claim && Date.parse(task.claim.until) <= Date.now()
-    if (!task || task.epoch !== claim.epoch || !isDevActorId(task.for) || (task.state !== 'ready' && !expired)) {
+    if (!task || task.epoch !== claim.epoch || !isDevActorId(task.for) || task.state !== 'ready') {
       await dropClaim(db, claim.taskId, claim.epoch)
       return false
     }
-    if ((await claimForThread(db, claim.threadId))?.token !== claim.token) return false
-    current = await claimTask(db, board, root, claim)
+    if ((await claimForTask(db, claim.taskId))?.token !== claim.token) return false
+    current = await takeClaim(board, root, (record) => replaceExpiredClaim(db, claim, record))
     await apply(board, current, settlement)
   }
   await dropClaim(db, current.taskId, current.epoch)

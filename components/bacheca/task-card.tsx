@@ -1,13 +1,17 @@
 'use client'
 
-import { CalendarDays, Flag, GitBranch, MessageSquare, UserRound } from 'lucide-react'
-import { PRIORITY_NAMES } from '@/lib/tasks/fields'
+import { CalendarDays, ChevronRight, Flag, GitBranch, MessageSquare, UserRound } from 'lucide-react'
+import { viaPerson } from '@/lib/mentions'
 import { overdue } from '@/lib/tasks/overview'
-import type { ChatTask } from '@/lib/types'
+import { needsReview } from '@/lib/tasks/state'
+import type { ChatMessage, ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { AuthorAvatar, useActor } from './author'
-import { dayLabel, snippet } from './format'
-import { useWorkspace } from './navigation'
+import { useDates } from './dates'
+import { useEnvironment } from './environment'
+import { snippet } from './format'
+import { useRoute } from './navigation'
+import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
 import { TaskStateBadge } from './task-state-badge'
 
 export function TaskPerson({ task }: { task: ChatTask }) {
@@ -27,24 +31,19 @@ export function TaskPerson({ task }: { task: ChatTask }) {
       <AuthorAvatar {...person} size="xs" />
       <span className="truncate">
         {actor?.name ?? person.name}
-        {person.via && <span className="text-muted-foreground"> via @{person.via}</span>}
+        {person.via && <span className="text-muted-foreground"> {viaPerson(person.via)}</span>}
       </span>
     </span>
   )
 }
 
 export function TaskMeta({ task, className }: { task: ChatTask; className?: string }) {
-  const { today } = useWorkspace()
+  const { today } = useEnvironment()
+  const { dueDay } = useDates()
   return (
     <span className={cn('inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground', className)}>
       {task.priority !== 'normal' && (
-        <span
-          className={cn(
-            'inline-flex items-center gap-1 font-medium',
-            task.priority === 'urgent' && 'text-destructive',
-            task.priority === 'high' && 'text-amber-700',
-          )}
-        >
+        <span className={cn('inline-flex items-center gap-1 font-medium', PRIORITY_TONES[task.priority])}>
           <Flag size={12} fill="currentColor" />
           {PRIORITY_NAMES[task.priority]}
         </span>
@@ -55,7 +54,7 @@ export function TaskMeta({ task, className }: { task: ChatTask; className?: stri
           title={task.due}
         >
           <CalendarDays size={13} />
-          <time dateTime={task.due}>{today ? dayLabel(task.due + 'T12:00:00') : task.due}</time>
+          <time dateTime={task.due}>{dueDay(task.due)}</time>
         </span>
       )}
       {task.needs.length > 0 && (
@@ -75,7 +74,7 @@ export function TaskMeta({ task, className }: { task: ChatTask; className?: stri
 }
 
 export function TaskCard({ task, row = false }: { task: ChatTask; row?: boolean }) {
-  const { openThread, thread, vista, progetto } = useWorkspace()
+  const { openThread, thread, view, project } = useRoute()
   const info = task.blocked?.reason || task.reason || task.result
   return (
     <button
@@ -92,7 +91,7 @@ export function TaskCard({ task, row = false }: { task: ChatTask; row?: boolean 
     >
       <div className={cn('flex min-w-0 items-center gap-2', row ? '@2xl:w-24' : 'w-full')}>
         <TaskStateBadge state={task.state} />
-        {vista !== 'task' && (
+        {view !== 'task' && (
           <span className={cn('truncate text-[12px] text-muted-foreground', row && '@2xl:hidden')}>#{task.channel}</span>
         )}
       </div>
@@ -111,21 +110,45 @@ export function TaskCard({ task, row = false }: { task: ChatTask; row?: boolean 
             className={cn(
               'mt-1 text-[13px] leading-[1.4] wrap-anywhere',
               row ? 'line-clamp-1' : 'line-clamp-2',
-              task.blocked || task.state === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+              needsReview(task.state) ? 'text-destructive' : 'text-muted-foreground',
             )}
           >
             {snippet(info)}
           </p>
         )}
         <div className="mt-1 flex min-w-0 items-center gap-2 text-[12px] text-muted-foreground empty:hidden">
-          {row && vista !== 'task' && <span className="hidden truncate @2xl:inline">#{task.channel}</span>}
-          {!progetto && task.project && <span className="max-w-full truncate text-primary">{task.project}</span>}
+          {row && view !== 'task' && <span className="hidden truncate @2xl:inline">#{task.channel}</span>}
+          {!project && task.project && <span className="max-w-full truncate text-primary">{task.project}</span>}
         </div>
       </div>
       <div className={cn('flex min-w-0 flex-wrap items-center justify-between gap-2', !row && 'w-full', row && '@2xl:w-[37%]')}>
         <TaskPerson task={task} />
         <TaskMeta task={task} className="min-w-0 max-w-full justify-end empty:hidden" />
       </div>
+    </button>
+  )
+}
+
+export function TaskChip({ root, task }: { root: ChatMessage; task: NonNullable<ChatMessage['task']> }) {
+  const { openThread, thread } = useRoute()
+  const assigned = useActor(task.assignee ?? '')
+  return (
+    <button
+      type="button"
+      onClick={() => openThread(root.id)}
+      aria-current={thread === root.id || undefined}
+      className="inline-flex min-w-0 items-center gap-2 rounded-lg border bg-card px-1.5 py-1 text-[13px] font-medium text-secondary-foreground hover:border-primary/40 hover:text-primary"
+    >
+      <span className="sr-only">Apri task · {snippet(root.text).slice(0, 100)} · </span>
+      <TaskStateBadge state={task.state} />
+      {assigned && <AuthorAvatar {...assigned} size="xs" />}
+      <span className="min-w-0 truncate">{assigned?.name ?? task.assignee ?? 'Da assegnare'}</span>
+      {task.project && (
+        <span className="hidden max-w-[13em] truncate border-l pl-2 text-[12px] font-normal text-muted-foreground sm:block">
+          {task.project}
+        </span>
+      )}
+      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
     </button>
   )
 }

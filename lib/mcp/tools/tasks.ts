@@ -1,21 +1,19 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
-import { cancelOwnedTask, reassignTask, retryTaskWork } from '@/lib/tasks/commands'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { channelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
-import { PRIORITIES, taskFields } from '@/lib/tasks/fields'
-import { replyAndUnblock } from '@/lib/tasks/decisions'
+import { team } from '@/lib/board'
+import { boardPrincipal, profileActor } from '@/lib/board/connection'
+import { assignTask, cancelTask, reopenTask, setNeeds, unblockTask } from '@/lib/tasks/commands'
+import { fieldFilter, PRIORITIES } from '@/lib/tasks/labels'
 import { progressOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
-import { canAssign, TASK_STATES, taskAssignee } from '@/lib/tasks/policy'
+import { TASK_STATES } from '@/lib/tasks/state'
 import { ToolError } from '../errors'
-import { changeableTask, checkAssignee, checkNeeds, ownerBoard, readTaskRoot, resolveAssignee } from '../tasks/access'
+import { assigneeInput, callerActor, readTaskRoot, resolveAssignee } from '../tasks/access'
 import { compactTask, freshTask, taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
-import { channelField, cursorField, idempotencyField, idempotentId, limitField, messageIdField, projectField } from './shared'
+import { channelField, cursorField, idempotencyField, idempotentId, idString, limitField, messageIdField, projectField, labelFilterField } from './shared'
 import { registerTaskClaims } from './task-claims'
 import { registerTaskCreation } from './task-creation'
 import { assignField, epochField, needsField, reasonField, taskIdField } from './task-fields'
@@ -43,30 +41,22 @@ export function registerTaskTools(server: McpServer) {
           .max(64)
           .optional()
           .describe('Only tasks created by this handle ("me" for you): a person, or an agent identity.'),
-        needs: z.string().min(1).max(128).optional().describe('Only tasks that wait for this task id.'),
-        label: z.string().max(321).optional().describe('Only tasks with this label, as "key=value".'),
+        needs: idString.optional().describe('Only tasks that wait for this task id.'),
+        label: labelFilterField.optional().describe('Only tasks with this label, as "key=value".'),
         after: cursorField.describe('The `cursor` of a previous page.'),
         limit: limitField(100, 30),
       },
     },
     async ({ channel, state, project, priority, compact, assignedTo, createdBy, needs, label, after, limit }, caller) => {
-      const labels = label ? [label] : []
-      if (project) labels.push(`project=${project}`)
-      if (priority && priority !== 'normal') labels.push(`priority=${priority}`)
+      const filter = fieldFilter({ project, priority }, label ? [label] : [])
       if (needs) await readTaskRoot(caller, needs)
-      // The board takes a creator by actor ID: a handle can name several actors across principals.
-      let by: string | undefined
-      if (createdBy) {
-        const handle = resolveAssignee(caller, createdBy)
-        by = [...(await caller.actorNames())].find(([, name]) => name === handle)?.[0]
-        if (!by) return { tasks: [], cursor: null, note: `Nobody with handle "${handle}" has written on the board yet.` }
-      }
+      const by = createdBy ? profileActor(await boardPrincipal(team), resolveAssignee(caller, createdBy)) : undefined
       const page = await taskQueuePage(
         caller.board,
         {
           ...(channel ? { channel: caller.channel(channel) } : {}),
           state,
-          ...(labels.length ? { label: labels } : {}),
+          ...(filter.label ? { label: filter.label } : {}),
           ...(by ? { by } : {}),
           ...(needs ? { needs } : {}),
           after,
@@ -74,17 +64,11 @@ export function registerTaskTools(server: McpServer) {
         },
         assignedTo ? resolveAssignee(caller, assignedTo) : undefined,
       )
-      const access = await channelAccess(pool, caller.member.userId)
-      const roots = page.tasks.filter(
-        ({ message }) =>
-          CHANNEL_PATTERN.test(message.channel) &&
-          caller.canRead(message.channel) &&
-          access.canRead(message.channel) &&
-          (!priority || taskFields(message.labels).priority === priority),
-      )
+      const live = await caller.access.recheck()
+      const roots = page.tasks.filter(({ message }) => live.canRead(message.channel) && filter.matches(message.labels))
       if (compact) {
-        const names = await caller.actorNames()
-        const tasks = roots.flatMap((row) => compactTask(caller, row, names) ?? [])
+        const context = await viewContext(caller, [])
+        const tasks = roots.flatMap((row) => compactTask(caller, row, context) ?? [])
         return { tasks, pageProgress: progressOf(tasks), cursor: page.next }
       }
       const context = await viewContext(
@@ -118,22 +102,12 @@ export function registerTaskTools(server: McpServer) {
       },
       write: true,
       idempotent: true,
+      errors: { task_claimed: 'Someone is working on this task right now.', task_finished: 'This task is already finished.' },
     },
     async ({ id, assignTo, expectedAssignee }, caller) => {
-      const root = await changeableTask(caller, id)
-      const { state } = root.task
-      if (!canAssign(state)) {
-        if (state === 'claimed') throw new ToolError('task_claimed', 'Someone is working on this task right now.')
-        throw new ToolError('task_finished', 'This task is already finished.')
-      }
-      if (
-        expectedAssignee !== undefined &&
-        taskAssignee(root) !== (expectedAssignee === null ? null : resolveAssignee(caller, expectedAssignee))
-      ) {
-        throw new ToolError('assignee_changed', 'This task has a different assignee. Read it again before reassigning.')
-      }
-      const assignee = await checkAssignee(caller, assignTo, root.channel)
-      const { mirrored } = await reassignTask(caller.board, root, assignee, caller.member.handle)
+      const root = await readTaskRoot(caller, id)
+      const expected = expectedAssignee === undefined ? undefined : assigneeInput(caller, expectedAssignee)
+      const { mirrored } = await assignTask(callerActor(caller), root, assigneeInput(caller, assignTo), expected)
       return {
         task: await freshTask(caller, id),
         ...(!mirrored && {
@@ -155,9 +129,7 @@ export function registerTaskTools(server: McpServer) {
       idempotent: true,
     },
     async ({ id, needs }, caller) => {
-      const root = await changeableTask(caller, id)
-      const ids = await checkNeeds(caller, needs, root.channel)
-      await ownerBoard(caller, root).tasks.needs(root.id, ids)
+      await setNeeds(callerActor(caller), await readTaskRoot(caller, id), needs)
       return { task: await freshTask(caller, id) }
     },
   )
@@ -174,8 +146,7 @@ export function registerTaskTools(server: McpServer) {
       destructive: true,
     },
     async ({ id, reason }, caller) => {
-      const root = await changeableTask(caller, id)
-      await cancelOwnedTask(ownerBoard(caller, root), root, reason, caller.member.handle)
+      await cancelTask(callerActor(caller), await readTaskRoot(caller, id), reason)
       return { task: await freshTask(caller, id) }
     },
   )
@@ -198,24 +169,15 @@ export function registerTaskTools(server: McpServer) {
       idempotent: true,
     },
     async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
-      const root = await changeableTask(caller, id)
-      const owner = ownerBoard(caller, root)
-      if (epoch !== undefined && root.task.epoch !== epoch)
-        throw new ToolError('task_changed', 'Task changed. Read the thread again before answering.')
-      if (answer !== undefined) {
-        if (epoch === undefined || !after || !idempotencyKey)
-          throw new ToolError('invalid_request', 'An answer requires epoch, after and idempotencyKey.')
-        if (root.task.state !== 'blocked') throw new ToolError('task_changed', 'The task is no longer blocked. Check the existing replies.')
-        const result = await replyAndUnblock(caller.board, owner, root, {
-          text: await caller.writeText(root.channel, answer),
-          id: idempotentId(caller, idempotencyKey)!,
-          after,
-        })
-        return { task: await freshTask(caller, root.id), ...result }
-      }
-      if (after || idempotencyKey) throw new ToolError('invalid_request', 'Only use after and idempotencyKey with an answer.')
-      await owner.tasks.unblock(root.id)
-      return { task: await freshTask(caller, id) }
+      if (answer !== undefined && (epoch === undefined || !after || !idempotencyKey))
+        throw new ToolError('invalid_request', 'An answer requires epoch, after and idempotencyKey.')
+      if (answer === undefined && (after || idempotencyKey))
+        throw new ToolError('invalid_request', 'Only use after and idempotencyKey with an answer.')
+      const root = await readTaskRoot(caller, id)
+      const reply = answer !== undefined ? { id: idempotentId(caller, idempotencyKey)!, text: answer, after } : undefined
+      const { outcome, ...result } = await unblockTask(callerActor(caller), root, { epoch, answer: reply })
+      if (!reply) return { task: await freshTask(caller, id) }
+      return { task: await freshTask(caller, root.id), ...result, outcome }
     },
   )
 
@@ -230,10 +192,8 @@ export function registerTaskTools(server: McpServer) {
       write: true,
     },
     async ({ id }, caller) => {
-      const root = await changeableTask(caller, id)
-      if (root.task.state !== 'failed') throw new ToolError('task_not_failed', 'Only failed tasks can be reopened.')
-      if (!(await retryTaskWork(root, caller.member)))
-        throw new ToolError('dev_task', 'Dev can only work on tasks created by the administrator.')
+      const root = await readTaskRoot(caller, id)
+      await reopenTask(callerActor(caller), root)
       return { task: await freshTask(caller, id) }
     },
   )

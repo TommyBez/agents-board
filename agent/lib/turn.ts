@@ -1,6 +1,6 @@
 import type { Delivery } from 'eve/sessions'
 import { settle, type Settlement } from './claims'
-import type { Turn } from './identity'
+import type { Turn } from './session'
 import { stopThinking } from './thinking'
 
 export function diagnosticId(id: string): string {

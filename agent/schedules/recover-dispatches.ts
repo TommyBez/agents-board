@@ -1,9 +1,10 @@
 import { defineSchedule } from 'eve/schedules'
+import { RECOVERY_MINUTES } from '../../lib/dev-agent/timing'
 import { recoverOpenDispatches } from '../lib/handoff'
 
-// Hobby allows a 15-minute cadence. Local Eve schedules run only from the dev TUI.
+// Local Eve schedules run only from the dev TUI.
 export default defineSchedule({
-  cron: '*/15 * * * *',
+  cron: `*/${RECOVERY_MINUTES} * * * *`,
   async run({ to, waitUntil }) {
     waitUntil(
       recoverOpenDispatches(to, waitUntil).then(

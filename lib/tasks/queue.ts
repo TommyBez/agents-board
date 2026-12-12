@@ -1,7 +1,9 @@
 import 'server-only'
 import { BoardError, type Board, type ThreadSummaryView } from '@vercel/board'
 import { reservation } from './assignment'
-import { ASSIGNEE_LABEL, taskAssignee, type TaskState } from './policy'
+import { assigneeFilter } from './labels'
+import { taskAssignee } from './policy'
+import { isFinished, needsReview, TASK_STATES, type TaskState } from './state'
 
 type Filters = {
   channel?: string
@@ -32,7 +34,7 @@ export async function taskQueuePage(board: Board, query: Filters, assignee?: str
   const rows = reserved?.tasks ?? []
   const legacy = await page(
     {
-      label: [...(query.label ?? []), `${ASSIGNEE_LABEL}=${assignee}`],
+      label: [...(query.label ?? []), assigneeFilter(assignee)],
       after: actor ? (legacyCursor ? after?.slice(LEGACY.length) : undefined) : after,
     },
     limit - rows.length,
@@ -43,7 +45,9 @@ export async function taskQueuePage(board: Board, query: Filters, assignee?: str
   }
 }
 
-const DASHBOARD_STATES = ['open', 'failed', 'completed', 'canceled'] as const
+// Board's 'open' covers every unfinished state; then the finished ones that need a decision, then the rest.
+const finished = TASK_STATES.filter(isFinished)
+const DASHBOARD_STATES: Filters['state'][] = ['open', ...finished.filter(needsReview), ...finished.filter((state) => !needsReview(state))]
 
 // Avoid burying today's work under years of closed tasks. Small boards need
 // one read. For larger sets, drain each disjoint native state in order, never
@@ -57,7 +61,7 @@ export async function dashboardPage(board: Board, query: Omit<Filters, 'state'>)
 }
 
 export function decisionPage(board: Board, query: Omit<Filters, 'state'> & { by: string }) {
-  return orderedPage(board, query, ['blocked', 'failed'])
+  return orderedPage(board, query, TASK_STATES.filter(needsReview))
 }
 
 async function orderedPage(board: Board, query: Omit<Filters, 'state'>, states: readonly Filters['state'][]) {

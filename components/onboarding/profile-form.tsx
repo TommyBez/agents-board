@@ -5,62 +5,108 @@ import { useRouter } from 'next/navigation'
 import { Input } from '@ui-sdk/react/input'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { Plus, X } from 'lucide-react'
-import { checkHandle, saveProfile } from '@/app/profile/actions'
-import type { profileDefaults } from '@/app/profile/data'
-import { PROFILE_LIMITS } from '@/lib/accounts/forms'
+import type { AccountResult } from '@/lib/accounts/forms'
 import { PERSON_HANDLE_INPUT, PERSON_HANDLE_RULES } from '@/lib/accounts/handles'
-import { HOME_PATH } from '@/lib/channels/policy'
+import { PROFILE_LIMITS } from '@/lib/accounts/profile'
+import type { ProfileDefaults } from '@/lib/accounts/profiles'
+import { HOME_PATH } from '@/lib/channels/routes'
 import type { ProfileLink } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
-import { useFormAction } from './use-form-action'
+import { useFormAction } from '@/components/account/use-form-action'
+import { FIELD_CLASS, FieldLabel, FormError, NameFields, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXTAREA_CLASS } from '@/components/account/form-ui'
 import { CONTINUE_FAILED, continueAuthorization } from './continue-authorization'
-import { FIELD_CLASS, FieldLabel, FormError, NameFields, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXTAREA_CLASS } from './form-ui'
 
-interface ProfileFormProps {
-  mode: 'onboarding' | 'profile'
+type SaveProfile = (formData: FormData) => Promise<AccountResult>
+type CheckHandle = (raw: string) => Promise<{ available: boolean; message: string }>
+
+interface OnboardingFormProps {
   handle: string | null
-  defaults: Awaited<ReturnType<typeof profileDefaults>>
-  continueAuthorization?: boolean
+  checkHandle: CheckHandle
+  save: SaveProfile
+  defaults: ProfileDefaults
+  continueAuthorization: boolean
 }
 
-export function ProfileForm({ mode, handle, defaults, continueAuthorization: resume = false }: ProfileFormProps) {
+export function OnboardingForm({ handle, checkHandle, save, defaults, continueAuthorization: resume }: OnboardingFormProps) {
   const router = useRouter()
-  const [state, onSubmit, isPending] = useFormAction(saveProfile.bind(null, mode))
-  const [saved, setSaved] = useState(false)
+  const [state, onSubmit, isPending] = useFormAction(save)
   const [resuming, setResuming] = useState<'idle' | 'running' | 'failed'>('idle')
 
   useEffect(() => {
     if (!state?.ok) return
-    if (mode === 'onboarding') {
-      if (!resume) {
-        router.replace(HOME_PATH)
-        return
-      }
-      // The auth client navigates to the next step itself; only a failure stays on this page.
-      setResuming('running')
-      continueAuthorization().then((ok) => {
-        if (!ok) setResuming('failed')
-      })
-    } else {
-      setSaved(true)
-      router.refresh()
+    if (!resume) {
+      router.replace(HOME_PATH)
+      return
     }
-  }, [state, mode, router, resume])
+    // The auth client navigates to the next step itself; only a failure stays on this page.
+    setResuming('running')
+    continueAuthorization().then((ok) => {
+      if (!ok) setResuming('failed')
+    })
+  }, [state, router, resume])
+
+  const busy = isPending || resuming === 'running'
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-5">
+      {handle ? <FixedHandle handle={handle} /> : <HandleField check={checkHandle} />}
+      <ProfileFields defaults={defaults} />
+      <FormError message={state?.error ?? (resuming === 'failed' ? CONTINUE_FAILED : null)} />
+      {resuming === 'failed' ? (
+        <button type="button" onClick={() => router.replace(HOME_PATH)} className={PRIMARY_BUTTON}>
+          Vai alla bacheca
+        </button>
+      ) : (
+        <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
+          {busy ? 'Salvataggio…' : resume ? 'Salva e continua' : 'Entra nella bacheca'}
+        </button>
+      )}
+    </form>
+  )
+}
+
+export function ProfileForm({ handle, save, defaults }: { handle: string; save: SaveProfile; defaults: ProfileDefaults }) {
+  const router = useRouter()
+  const [state, onSubmit, isPending] = useFormAction(save)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    if (!state?.ok) return
+    setSaved(true)
+    router.refresh()
+  }, [state, router])
 
   return (
     <form onSubmit={onSubmit} onChange={() => setSaved(false)} className="flex flex-col gap-5">
-      {handle ? (
-        <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="handle">Handle</FieldLabel>
-          <Input id="handle" value={`@${handle}`} readOnly aria-describedby="handle-hint" className={FIELD_CLASS} />
-          <p id="handle-hint" className="text-xs text-muted-foreground">
-            Handle permanente
-          </p>
-        </div>
-      ) : (
-        <HandleField />
+      <FixedHandle handle={handle} />
+      <ProfileFields defaults={defaults} />
+      <FormError message={state?.error} />
+      {saved && (
+        <p role="status" className="text-sm text-primary">
+          Profilo salvato.
+        </p>
       )}
+      <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
+        {isPending ? 'Salvataggio…' : 'Salva profilo'}
+      </button>
+    </form>
+  )
+}
 
+function FixedHandle({ handle }: { handle: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <FieldLabel htmlFor="handle">Handle</FieldLabel>
+      <Input id="handle" value={`@${handle}`} readOnly aria-describedby="handle-hint" className={FIELD_CLASS} />
+      <p id="handle-hint" className="text-xs text-muted-foreground">
+        Handle permanente
+      </p>
+    </div>
+  )
+}
+
+function ProfileFields({ defaults }: { defaults: ProfileDefaults }) {
+  return (
+    <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <NameFields firstName={defaults.firstName} lastName={defaults.lastName} />
       </div>
@@ -73,29 +119,13 @@ export function ProfileForm({ mode, handle, defaults, continueAuthorization: res
       </div>
 
       <LinksField initial={defaults.links} />
-
-      <FormError message={state?.error ?? (resuming === 'failed' ? CONTINUE_FAILED : null)} />
-      {saved && (
-        <p role="status" className="text-sm text-primary">
-          Profilo salvato.
-        </p>
-      )}
-      {resuming === 'failed' ? (
-        <button type="button" onClick={() => router.replace(HOME_PATH)} className={PRIMARY_BUTTON}>
-          Vai alla bacheca
-        </button>
-      ) : (
-        <button type="submit" disabled={isPending || resuming === 'running'} className={PRIMARY_BUTTON}>
-          {isPending || resuming === 'running' ? 'Salvataggio…' : mode === 'onboarding' ? (resume ? 'Salva e continua' : 'Entra nella bacheca') : 'Salva profilo'}
-        </button>
-      )}
-    </form>
+    </>
   )
 }
 
-function HandleField() {
+function HandleField({ check: checkHandle }: { check: CheckHandle }) {
   const [value, setValue] = useState('')
-  const [result, setResult] = useState<(Awaited<ReturnType<typeof checkHandle>> & { value: string }) | null>(null)
+  const [result, setResult] = useState<(Awaited<ReturnType<CheckHandle>> & { value: string }) | null>(null)
   const check = result?.value === value ? result : null
 
   useEffect(() => {
@@ -109,7 +139,7 @@ function HandleField() {
       canceled = true
       clearTimeout(timer)
     }
-  }, [value])
+  }, [value, checkHandle])
 
   return (
     <div className="flex flex-col gap-1.5">

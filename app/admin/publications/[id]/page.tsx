@@ -3,9 +3,10 @@ import { notFound } from 'next/navigation'
 import { createTwoFilesPatch } from 'diff'
 import { pool } from '@/lib/db'
 import { requireAdminUser } from '@/lib/session'
-import { getPublication, publicationFiles, type PublicationFile, type PublicationStatus } from '@/lib/dev-agent/publications'
+import type { PublicationFile } from '@/lib/dev-agent/git-files'
+import { getPublication, publicationFiles, type PublicationStatus } from '@/lib/dev-agent/publications'
 import { BASE_BRANCH } from '@/lib/dev-agent/repository'
-import { AccountMenu } from '@/components/onboarding/account-menu'
+import { AccountMenu } from '@/components/account/account-menu'
 import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = { title: 'Pubblicazione di Dev — Bacheca' }

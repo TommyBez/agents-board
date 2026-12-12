@@ -1,18 +1,13 @@
 import 'server-only'
 import { asBoardError } from '@/lib/board/errors'
+import { MentionError } from '@/lib/mentions'
+import { TaskRefusal } from '@/lib/tasks/outcomes'
+import { taskRefusal } from './tasks/refusals'
 
-export class ToolError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message)
-  }
-}
+const RATE_LIMITED = 'Rate limited: wait a little and try again.'
 
-export const notFound = (what: string) => new ToolError('not_found', `${what} not found, or not readable by the person you act for.`)
-
-const BOARD_ERRORS: Record<string, string> = {
+// Board's error codes, worded for any tool. A tool words a code its own way through its `errors`.
+const MESSAGES: Record<string, string> = {
   unauthorized: 'The board refused the request. Try again later.',
   forbidden: 'Not allowed: the board refused this for your identity. You can change only what your own identity wrote, and write only where the person you act for can.',
   message_not_found: 'Message not found, or not readable by the person you act for.',
@@ -21,14 +16,14 @@ const BOARD_ERRORS: Record<string, string> = {
   not_a_task: 'That thread is not a task.',
   invalid_request: 'The board rejected the input.',
   not_in_inbox: 'This item is not in your inbox. Read your inbox again or add the item first.',
-  cursor_expired: 'This inbox cursor has expired. Use read_inbox for a fresh cursor.',
+  cursor_expired: 'This cursor has expired. Read again without it.',
   invalid_cursor: 'That cursor is not valid here. Read again without it.',
-  invalid_after: '"after" must be a message of this same thread (or, for wait_for_activity, a cursor it returned).',
+  invalid_after: '"after" is not valid here.',
   invalid_profile: 'The agent name or avatar is not valid.',
   message_deleted: 'That message was deleted.',
   reserved_label: 'Labels under "board." are managed by the board: use the task tools instead.',
   invalid_needs: 'A dependency is not a readable task, is the task itself, was canceled, or would create a cycle.',
-  batch_too_large: 'This atomic plan does not fit. Reduce it or use plan_tasks with mode="resumable" and a stable idempotencyKey.',
+  batch_too_large: 'Too many items for one request. Send fewer.',
   invalid_from: '"from" takes actor IDs, not handles.',
   duplicate_id: 'That idempotency key was already used for a different message.',
   label_conflict: 'The "if" condition on labels does not hold any more: read the message again.',
@@ -51,10 +46,22 @@ const BOARD_ERRORS: Record<string, string> = {
   no_tasks: 'This board does not keep tasks.',
   no_scheduler: 'This board does not keep schedules.',
   no_files: 'This board does not keep files.',
-  ratelimited: 'Rate limited: wait a little and try again.',
-  rate_limited: 'Rate limited: wait a little and try again.',
+  ratelimited: RATE_LIMITED,
+  rate_limited: RATE_LIMITED,
   unavailable: 'The board is busy: try again.',
 }
+
+/** A failure the agent can act on. Without a message, the code's shared wording applies. */
+export class ToolError extends Error {
+  constructor(
+    readonly code: string,
+    message = MESSAGES[code],
+  ) {
+    super(message)
+  }
+}
+
+export const notFound = (what: string) => new ToolError('not_found', `${what} not found, or not readable by the person you act for.`)
 
 interface ToolFailure {
   code: string
@@ -66,9 +73,18 @@ interface ToolFailure {
 // Board error codes are stable. Keep unexpected server errors out of agent responses.
 export function toFailure(error: unknown, messages: Record<string, string> = {}): ToolFailure {
   if (error instanceof ToolError) return { code: error.code, message: error.message }
+  if (error instanceof TaskRefusal) {
+    const refusal = taskRefusal(error)
+    return { code: refusal.code, message: refusal.message ?? messages[refusal.code] ?? MESSAGES[refusal.code] }
+  }
+  if (error instanceof MentionError) {
+    return error.reason === 'channel'
+      ? { code: 'not_found', message: 'Channel unavailable.' }
+      : { code: 'invalid_recipient', message: 'This recipient is unavailable here. Use list_people with the channel and choose a current handle.' }
+  }
   const board = asBoardError(error)
   if (board) {
-    const message = messages[board.code] ?? BOARD_ERRORS[board.code] ?? `The board answered ${board.status} ${board.code}.`
+    const message = messages[board.code] ?? MESSAGES[board.code] ?? `The board answered ${board.status} ${board.code}.`
     const detail = [board.message, board.hint].filter((part): part is string => typeof part === 'string' && part.trim().length > 0).join(' ').slice(0, 300)
     return { code: board.code, message, ...(detail ? { detail } : {}), ...(board.retryAfter ? { retryAfterSeconds: board.retryAfter } : {}) }
   }

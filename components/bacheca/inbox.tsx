@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { toast } from '@ui-sdk/react/toast'
-import useSWR from 'swr'
 import {
   AlarmClock,
   AlarmClockOff,
@@ -19,16 +18,20 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { channelPath } from '@/lib/channels/policy'
-import { updateInbox } from '@/lib/inbox/actions'
+import { channelPath } from '@/lib/channels/routes'
 import { isUnread, type InboxChange, type InboxRow, type InboxView } from '@/lib/inbox/model'
-import { cancelScheduledMessage } from '@/lib/messages/actions'
+import { viaPerson } from '@/lib/mentions'
+import { repeatName } from '@/lib/messages/repeats'
 import { cn } from '@/lib/utils'
+import type { Schedule } from '@/lib/workspace'
 import { AuthorAvatar, useActor } from './author'
-import { fullDate, shortDate, snippet, tomorrow } from './format'
-import { useWorkspace } from './navigation'
-import { Empty, ErrorNote, Loading, MenuButton, Modal, More, Options, useAction } from './ui'
-import { useInbox, useWorkspaceUpdates } from './workspace-data'
+import { useDates } from './dates'
+import { snippet, tomorrow } from './format'
+import { useMutations } from './mutations'
+import { useRoute } from './navigation'
+import { MenuButton, useOverlays } from './overlays'
+import { ConfirmDialog, Empty, ErrorNote, Loading, More, Options, useAction } from './ui'
+import { useInbox, useSchedules } from './workspace-data'
 
 const views = [
   { key: 'all', title: 'Tutti' },
@@ -44,7 +47,7 @@ const reasons: Record<string, string> = {
 }
 
 export function Inbox() {
-  const { search } = useWorkspace()
+  const { search } = useOverlays()
   const [view, setView] = useState<InboxView>('all')
   const list = useInbox(view)
   return (
@@ -103,9 +106,10 @@ export function Inbox() {
 }
 
 function InboxItem({ row }: { row: InboxRow }) {
-  const { openThread, thread } = useWorkspace()
-  const refresh = useWorkspaceUpdates()
+  const { openThread, thread } = useRoute()
+  const { updateInbox } = useMutations()
   const { pending, run, error } = useAction()
+  const { fullDate, shortDate } = useDates()
   const author = row.last.author
   const actor = useActor(author.handle)
   const unread = isUnread(row)
@@ -119,7 +123,6 @@ function InboxItem({ row }: { row: InboxRow }) {
     run(
       () => updateInbox(input),
       () => {
-        void refresh.inbox()
         if (input.action === 'remove' || input.action === 'snooze') {
           const removed = input.action === 'remove'
           toast(removed ? 'Rimosso dalla posta' : 'Conversazione posticipata', {
@@ -128,7 +131,6 @@ function InboxItem({ row }: { row: InboxRow }) {
               onAction: async () => {
                 const outcome = await updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' })
                 if (!outcome.ok) toast(outcome.error)
-                await refresh.inbox()
               },
             },
           })
@@ -177,7 +179,7 @@ function InboxItem({ row }: { row: InboxRow }) {
           </span>
           <span className="truncate text-sm text-muted-foreground">
             {actor?.name ?? author.name}
-            {author.via && ` via @${author.via}`}
+            {author.via && ` ${viaPerson(author.via)}`}
             {row.last.id !== row.first.id && ` · ${snippet(row.last.text)}`}
           </span>
           {row.snoozed && (
@@ -243,21 +245,13 @@ function InboxItem({ row }: { row: InboxRow }) {
   )
 }
 
-interface Schedule {
-  id: string
-  channel: string
-  thread: string | null
-  text: string
-  next: string
-  every: number | null
-  files: number
-}
-
 export function Scheduled() {
-  const { data, error, mutate } = useSWR<Schedule[] | null>('/api/schedules')
-  const { openThread } = useWorkspace()
+  const { data, error, mutate } = useSchedules()
+  const { openThread } = useRoute()
+  const { cancelScheduledMessage } = useMutations()
   const [removing, setRemoving] = useState<Schedule | null>(null)
   const action = useAction()
+  const { fullDate } = useDates()
   return (
     <>
       <header className="panel-header">
@@ -282,11 +276,7 @@ export function Scheduled() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                       <span className="font-semibold">{fullDate(schedule.next)}</span>
-                      {schedule.every && (
-                        <span className="subtle">
-                          {schedule.every === 86400000 ? 'Ogni giorno' : schedule.every === 604800000 ? 'Ogni settimana' : 'Ricorrente'}
-                        </span>
-                      )}
+                      {schedule.every && <span className="subtle">{repeatName(schedule.every)}</span>}
                       {schedule.thread ? (
                         <button className="font-medium text-primary hover:underline" onClick={() => openThread(schedule.thread)}>
                           Risposta in #{schedule.channel}
@@ -324,37 +314,25 @@ export function Scheduled() {
         </div>
       </div>
       {removing && (
-        <Modal title="Annullare l’invio?" onClose={() => setRemoving(null)} busy={action.pending}>
-          <div className="space-y-4 p-5 text-sm">
-            <p>
-              Il messaggio previsto per il {fullDate(removing.next)} in #{removing.channel} verrà eliminato
-              {removing.every ? ' insieme a tutte le ripetizioni future' : ''}.
-            </p>
-            <ErrorNote error={action.error} />
-            <div className="flex justify-end gap-2">
-              <button type="button" className="button" disabled={action.pending} onClick={() => setRemoving(null)}>
-                Indietro
-              </button>
-              <button
-                type="button"
-                className="button danger"
-                disabled={action.pending}
-                onClick={() =>
-                  action.run(
-                    () => cancelScheduledMessage(removing.id),
-                    () => {
-                      setRemoving(null)
-                      toast('Invio annullato')
-                      void mutate()
-                    },
-                  )
-                }
-              >
-                Annulla invio
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <ConfirmDialog
+          title="Annullare l’invio?"
+          confirm="Annulla invio"
+          cancel="Indietro"
+          action={action}
+          onClose={() => setRemoving(null)}
+          onConfirm={() =>
+            action.run(
+              () => cancelScheduledMessage(removing.id),
+              () => {
+                setRemoving(null)
+                toast('Invio annullato')
+              },
+            )
+          }
+        >
+          Il messaggio previsto per il {fullDate(removing.next)} in #{removing.channel} verrà eliminato
+          {removing.every ? ' insieme a tutte le ripetizioni future' : ''}.
+        </ConfirmDialog>
       )}
     </>
   )

@@ -3,14 +3,15 @@
 import { and, eq } from 'drizzle-orm'
 import { isValidPersonHandle, normalizeHandle } from '@/lib/accounts/handles'
 import { team } from '@/lib/board'
-import { asMember, type ActionResult } from '@/lib/board/action'
+import { asMember, type ActionResult } from '@/lib/member-action'
 import { cancelSchedules } from '@/lib/board/schedules'
+import { scheduleOwners } from '@/lib/external-agents'
 import { db, pool } from '@/lib/db'
 import { archivedChannel, channelMember, privateChannel } from '@/lib/db/schema'
 import { personId } from '@/lib/accounts/membership'
 import type { SessionMember } from '@/lib/session'
 import { openChannel } from './directory'
-import { CHANNEL_PATTERN, HOME_CHANNEL } from './policy'
+import { CHANNEL_PATTERN, HOME_CHANNEL, mayArchiveChannel, memberRemovalRefusal } from './policy'
 import { channelVisibility } from './visibility'
 
 const NOT_FOUND = { ok: false, error: 'Canale non trovato.' } as const
@@ -54,10 +55,8 @@ export async function removeChannelMember(input: MemberInput): Promise<ActionRes
   return changeMembership(input, async (member, userId) => {
     const [channel] = await db.select({ owner: privateChannel.ownerUserId }).from(privateChannel).where(eq(privateChannel.path, input.channel))
     if (!channel) return NOT_FOUND
-    if (userId === channel.owner) return { ok: false, error: 'Chi ha creato il canale non può essere rimosso.' }
-    if (userId !== member.userId && channel.owner !== member.userId) {
-      return { ok: false, error: 'Solo chi ha creato il canale può rimuovere altre persone.' }
-    }
+    const refusal = memberRemovalRefusal(channel.owner, member.userId, userId)
+    if (refusal) return { ok: false, error: refusal }
     await db.delete(channelMember).where(and(eq(channelMember.path, input.channel), eq(channelMember.userId, userId)))
     return stopSchedules(input.channel, userId)
   })
@@ -66,7 +65,7 @@ export async function removeChannelMember(input: MemberInput): Promise<ActionRes
 // The access change is committed even if Board is temporarily unavailable.
 async function stopSchedules(channel: string, userId?: string): Promise<ActionResult> {
   try {
-    await cancelSchedules(userId ? { channel, userId } : { channel })
+    await cancelSchedules({ channel, profiles: userId ? await scheduleOwners(userId) : undefined })
     return { ok: true }
   } catch (error) {
     console.error('[bacheca] channel schedule cancellation failed:', error)
@@ -77,9 +76,10 @@ async function stopSchedules(channel: string, userId?: string): Promise<ActionRe
 
 export async function archiveChannel({ channel }: { channel: string }): Promise<ActionResult> {
   return asMember(async (member) => {
-    if (!member.isAdmin) return { ok: false, error: "Solo l'amministratore può archiviare i canali." }
+    if (!mayArchiveChannel(member, channel)) {
+      return { ok: false, error: member.isAdmin ? `#${HOME_CHANNEL} non si può archiviare.` : "Solo l'amministratore può archiviare i canali." }
+    }
     if (!CHANNEL_PATTERN.test(channel)) return NOT_FOUND
-    if (channel === HOME_CHANNEL) return { ok: false, error: `#${HOME_CHANNEL} non si può archiviare.` }
     await db.insert(archivedChannel).values({ path: channel, archivedBy: member.userId }).onConflictDoNothing()
     return stopSchedules(channel)
   })

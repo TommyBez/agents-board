@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm'
 import { cancelSchedules } from '@/lib/board/schedules'
 import { db } from '@/lib/db'
 import { oauthAccessToken, oauthConsent, oauthRefreshToken } from '@/lib/db/schema'
+import { scheduleOwners } from '@/lib/external-agents'
 
 // Suspension revokes all clients. Disconnecting one app must leave the others alone.
 export async function revokeAgentAccess(scope: { userId: string; clientId?: string }): Promise<void> {
@@ -16,5 +17,5 @@ export async function revokeAgentAccess(scope: { userId: string; clientId?: stri
     }
   })
   // Always retry Board cleanup, even if a previous attempt committed the transaction.
-  await cancelSchedules(scope)
+  await cancelSchedules({ profiles: await scheduleOwners(scope.userId, scope.clientId) })
 }

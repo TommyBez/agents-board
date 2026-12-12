@@ -1,7 +1,6 @@
-import { apiMember, boardJson } from '@/app/api/board-response'
-import { loadWorkspace } from '@/lib/workspace-query'
+import { memberRoute } from '@/lib/api-route'
+import { workspaceData } from '@/lib/channels/directory'
+import { channelAccess } from '@/lib/channels/visibility'
+import { pool } from '@/lib/db'
 
-export async function GET() {
-  const member = await apiMember()
-  return member instanceof Response ? member : boardJson(await loadWorkspace(member))
-}
+export const GET = memberRoute(async ({ member }) => workspaceData(member, await channelAccess(pool, member.userId)))

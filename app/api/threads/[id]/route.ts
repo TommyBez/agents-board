@@ -1,18 +1,12 @@
-import { apiMember, boardJson } from '@/app/api/board-response'
-import { asBoardError } from '@/lib/board/errors'
+import { hidden, invalid, memberRoute } from '@/lib/api-route'
+import { MESSAGE_ID_PATTERN } from '@/lib/inputs'
 import { readThread } from '@/lib/messages/queries'
+import type { ThreadData } from '@/lib/workspace'
 
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const member = await apiMember()
-  if (member instanceof Response) return member
-  const { id } = await params
-  const after = new URL(request.url).searchParams.get('after') || undefined
-  if (after && !/^[\w-]{1,128}$/.test(after)) return boardJson({ error: 'Pagina non valida' }, 400)
-  try {
-    const thread = await readThread(id, member, after)
-    return thread ? boardJson(thread) : boardJson({ error: 'not found' }, 404)
-  } catch (error) {
-    if (asBoardError(error)?.code === 'invalid_after') return boardJson({ error: 'Pagina non disponibile' }, 400)
-    throw error
-  }
-}
+export const GET = memberRoute<{ id: string }>(async ({ member, query }, { id }): Promise<ThreadData> => {
+  const after = query.get('after') || undefined
+  if (after && !MESSAGE_ID_PATTERN.test(after)) throw invalid('Pagina non valida')
+  const thread = await readThread(id, member, after)
+  if (!thread) throw hidden('Conversazione non disponibile')
+  return thread
+})

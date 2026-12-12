@@ -3,24 +3,26 @@ import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
 import type { Mentioned, MessageView, Written } from '@vercel/board'
 import { mentionedActors } from '@vercel/board/schemas'
-import { actorHandle } from '@/lib/board/actors'
-import { resolveMessageText } from '@/lib/people'
-import { REACTIONS } from '@/lib/board/reactions'
-import { ASSIGNEE_LABEL } from '@/lib/tasks/policy'
+import { actorHandle } from '@/lib/board/connection'
+import { REACTIONS } from '@/lib/messages/reactions'
+import { assertMayManage } from '@/lib/tasks/commands'
 import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
 import { ToolError } from '../errors'
-import { assertMayManageTask } from '../tasks/access'
 import { messageView, viewContext } from '../views'
 import {
   channelField,
   idempotencyField,
   idempotentId,
+  idString,
   labelsField,
   taskLabelsField,
   messageIdField,
   noSyncField,
+  reservedLabelIssue,
   textField,
+  labelKeyField,
+  labelValueField,
 } from './shared'
 import { defineTool } from './define'
 
@@ -40,14 +42,9 @@ const messageInput = z.object({
 })
 
 async function messagePayload(caller: Caller, channel: string, input: z.infer<typeof messageInput>) {
-  const text = await resolveMessageText(input.text, caller.member, channel, input.to, caller.identities)
-  if (!text)
-    throw new ToolError(
-      'invalid_recipient',
-      'This recipient is unavailable here. Use list_people with the channel and choose a current handle.',
-    )
+  const text = await caller.writeText(channel, input.text, input.to)
   const files = await uploadAttachments(caller, input.attachments)
-  if (files && !(await caller.canReadNow(channel))) throw new ToolError('not_found', 'Channel unavailable.')
+  if (files && !(await caller.live()).canRead(channel)) throw new ToolError('not_found', 'Channel unavailable.')
   return {
     text,
     labels: input.labels,
@@ -136,7 +133,7 @@ export function registerWritingTools(server: McpServer) {
       input: {
         id: messageIdField,
         ...messageInput.shape,
-        after: z.string().min(1).max(128).optional().describe('The id of the newest message you read in this thread.'),
+        after: idString.optional().describe('The id of the newest message you read in this thread.'),
       },
       write: true,
       avatar: true,
@@ -226,9 +223,9 @@ export function registerWritingTools(server: McpServer) {
       input: {
         id: messageIdField,
         set: labelsField,
-        unset: z.array(z.string().max(64)).max(20).optional().describe('Label keys to remove.'),
+        unset: z.array(labelKeyField).max(20).optional().describe('Label keys to remove.'),
         if: z
-          .record(z.string().max(64), z.string().max(256).nullable())
+          .record(labelKeyField, labelValueField.nullable())
           .optional()
           .describe('Expected current labels: a value, or null for "not set".'),
       },
@@ -236,15 +233,13 @@ export function registerWritingTools(server: McpServer) {
       idempotent: true,
     },
     async ({ id, set, unset, if: condition }, caller) => {
-      if (unset?.some((key) => key.startsWith('board.')))
-        throw new ToolError('reserved_label', 'Labels under "board." are managed by the board.')
-      if (unset?.includes(ASSIGNEE_LABEL))
-        throw new ToolError('reserved_label', `Unassign with assign_task, not the "${ASSIGNEE_LABEL}" label.`)
+      const reserved = unset?.map(reservedLabelIssue).find(Boolean)
+      if (reserved) throw new ToolError('reserved_label', reserved)
       const root = await caller.rootOf(id)
       if (root.id === id) {
-        assertMayManageTask(caller, root)
-        if (root.task && !taskLabelsField.safeParse(set).success)
-          throw new ToolError('invalid_request', 'Use a valid project name, priority (urgent/high/normal/low) and due date (YYYY-MM-DD).')
+        assertMayManage(caller.member, root)
+        const fields = root.task ? taskLabelsField.safeParse(set) : null
+        if (fields && !fields.success) throw new ToolError('invalid_request', fields.error.issues.map((issue) => issue.message).join(' '))
       }
       await caller.board.label(id, { set, unset, if: condition })
       return { ok: true, id }

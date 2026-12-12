@@ -1,8 +1,7 @@
 import 'server-only'
 import type { Board, InboxItemView, MessageView } from '@vercel/board'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { channelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { pages } from '@/lib/board/pages'
+import type { ChannelAccess } from '@/lib/channels/visibility'
 import type { InboxChange, InboxView } from './model'
 
 export function inboxItem<T>(item: InboxItemView, render: (message: InboxItemView['first']) => T) {
@@ -20,25 +19,28 @@ export function inboxItem<T>(item: InboxItemView, render: (message: InboxItemVie
   }
 }
 
-export async function inboxPage(board: Board, userId: string, view: InboxView, limit: number, before?: string) {
+export async function inboxPage(board: Board, access: ChannelAccess, view: InboxView, limit: number, before?: string) {
   const page = await board.inbox.items({ limit, before, unread: view === 'unread', snoozed: view === 'snoozed' })
   // On managed Board, page.unread counts even channels excluded by the profile's 'can'.
   // Report only items the person can still read. A short page may still have an older cursor.
-  const access = await channelAccess(pool, userId)
-  const items = page.items.filter(({ first }) => CHANNEL_PATTERN.test(first.channel) && access.canRead(first.channel))
+  const live = await access.recheck()
+  const items = page.items.filter(({ first }) => live.canRead(first.channel))
   return { items, cursor: page.cursor, older: page.older }
 }
 
 // Callers authorize the target using their session or OAuth grant. The SDK acts only as the
 // current profile. A saved reply is its own item, so don't substitute the thread's root here.
 export async function changeInbox(board: Board, input: InboxChange) {
-  const { action } = input
-  if (action === 'follow' || action === 'unfollow') {
-    await board.inbox[action]('channel' in input ? { channel: input.channel } : { thread: input.id })
+  if ('channel' in input) {
+    await board.inbox[input.action]({ channel: input.channel })
     return
   }
-  if (!('id' in input)) throw new Error('Missing inbox item')
+  const { action } = input
   switch (action) {
+    case 'follow':
+    case 'unfollow':
+      await board.inbox[action]({ thread: input.id })
+      break
     case 'add':
       await board.inbox.add(input.id)
       break
@@ -61,14 +63,13 @@ export async function changeInbox(board: Board, input: InboxChange) {
 // Board lists explicit thread subscriptions newest first, including the ones
 // created by a post or mention. A follow cannot predate the root.
 export async function followsThread(board: Board, root: Pick<MessageView, 'id' | 'createdAt'>, signal?: AbortSignal) {
-  let before: string | undefined
-  do {
+  const all = pages(async (before) => {
     signal?.throwIfAborted()
     const { follows, older } = await board.inbox.follows({ limit: 100, before })
-    if (follows.some((row) => row.thread === root.id)) return true
-    if (!older || older === before || follows.some((row) => row.thread && row.at < root.createdAt)) return false
-    before = older
-  } while (before)
+    const done = !older || older === before || follows.some((row) => row.thread && row.at < root.createdAt)
+    return { items: follows, cursor: done ? null : older }
+  })
+  for await (const follows of all) if (follows.some((row) => row.thread === root.id)) return true
   return false
 }
 

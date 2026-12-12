@@ -397,7 +397,7 @@ export const mcpAgentIdentity = pgTable(
   ],
 )
 
-// The developer agent's authority (lib/dev-agent/records.ts): what the administrator asked Dev to do,
+// The developer agent's authority (lib/dev-agent/records.ts, publications.ts): what the administrator asked Dev to do,
 // consumed once; the threads they opened to it; the claims it holds; the pull requests it prepared.
 export const devAgentDispatch = pgTable(
   'dev_agent_dispatch',
@@ -443,18 +443,11 @@ export const devAgentClaim = pgTable(
   'dev_agent_claim',
   {
     taskId: text('taskId').primaryKey(),
-    threadId: text('threadId').notNull(),
-    dispatchId: text('dispatchId'),
     epoch: integer('epoch').notNull(),
     token: text('token').notNull(),
     until: timestamp('until', { withTimezone: true }).notNull(),
-    leaseSeconds: integer('leaseSeconds').notNull(),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [
-    index('dev_agent_claim_thread_idx').on(table.threadId),
-    foreignKey({ name: 'dev_agent_claim_dispatchId_fkey', columns: [table.dispatchId], foreignColumns: [devAgentDispatch.id] }).onDelete('set null'),
-  ],
 )
 
 export const devAgentPublication = pgTable(

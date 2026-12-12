@@ -6,7 +6,7 @@ import { BASE_BRANCH, WORKDIR } from '../../lib/dev-agent/repository'
 import { readChange } from '../lib/changes'
 import { requireDatabase } from '../lib/db'
 import { LIMITS, describeFiles } from '../lib/publish-policy'
-import { requireAdminThread } from '../lib/tool-guard'
+import { admittedTurn } from '../lib/session'
 
 export default defineTool({
   description: [
@@ -19,7 +19,7 @@ export default defineTool({
     body: z.string().max(LIMITS.body).describe('Corpo della pull request: perché, approccio, verifiche eseguite con il loro esito.'),
   }),
   async execute({ title, body }, ctx) {
-    const { thread } = await requireAdminThread(ctx.session.auth.current)
+    const { thread } = admittedTurn(ctx.session.auth.current)
     const change = await readChange(await ctx.getSandbox())
     const publication = await createPublication(await requireDatabase(), { threadId: thread, title, body, ...change })
     return { publication: publication.id, base: change.base, files: describeFiles(change.files), review: `${APP_URL}${publicationReviewPath(publication.id)}` }

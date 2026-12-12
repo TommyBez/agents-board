@@ -7,16 +7,18 @@ import { SWRConfig } from 'swr'
 import { fetchJson } from '@/lib/fetcher'
 import type { WorkspaceActor } from '@/lib/types'
 import { ChannelView } from './channel-view'
-import { Composer } from './composer'
-import { Directory } from './directory'
+import { DirectMessageDialog } from './composer'
+import { EnvironmentContext } from './environment'
 import { Inbox, Scheduled } from './inbox'
-import { Navigation, useLocationState, type DirectoryScope } from './navigation'
+import { useLocalDay } from './dates'
+import { Route, useRouteState, VIEWS } from './navigation'
+import { Overlays, type OverlayOpeners, type PeopleScope, type TaskSeed } from './overlays'
+import { PeopleDialog } from './people-dialog'
 import { Search } from './search'
 import { NewChannel, Sidebar } from './sidebar'
 import { TaskBoard } from './task-board'
-import { TaskComposer, type TaskSeed } from './task-composer'
+import { TaskComposer } from './task-composer'
 import { ThreadPanel } from './thread-panel'
-import { useLocalDay } from './use-local-day'
 import { useMedia } from './use-media'
 import { Notifications } from './ui'
 import { DirectoryProvider, useActivity } from './workspace-data'
@@ -32,14 +34,14 @@ type Overlay =
   | { kind: 'task'; seed: TaskSeed }
   | { kind: 'channel' }
   | { kind: 'navigation' }
-  | { kind: 'directory'; scope: DirectoryScope }
+  | { kind: 'people'; scope: PeopleScope }
   | { kind: 'message'; actor: WorkspaceActor; channel: string }
 
 export function WorkspaceShell({ fallback, ...props }: ShellProps & { fallback: Record<string, unknown> }) {
   return (
     <SWRConfig
       key={props.viewer}
-      value={{ provider: () => new Map(), fallback, fetcher: fetchJson, refreshInterval: 60_000, dedupingInterval: 1_000 }}
+      value={{ provider: () => new Map(), fallback, fetcher: fetchJson, dedupingInterval: 1_000 }}
     >
       <DirectoryProvider>
         <Workspace key={props.channel} {...props} />
@@ -48,83 +50,80 @@ export function WorkspaceShell({ fallback, ...props }: ShellProps & { fallback: 
   )
 }
 
-function Workspace(props: ShellProps) {
-  const location = useLocationState()
+function Workspace({ channel, ...props }: ShellProps) {
+  const route = useRouteState(channel)
   const standalone = useMedia('(width < 64rem)')
   const compactMenus = useMedia('(hover: none), (pointer: coarse), (max-width: 767px)')
   const activity = useActivity()
   const today = useLocalDay()
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const close = () => setOverlay(null)
-  const search = (scoped = false) => setOverlay({ kind: 'search', scoped })
-  const create = (seed: TaskSeed = {}) => setOverlay({ kind: 'task', seed })
-  useShortcut('mod+k', () => search(), { when: () => !overlay, description: 'Cerca in Bacheca' })
-  useShortcut('mod+shift+enter', () => create(), { when: () => !overlay, description: 'Crea un task' })
-  const { thread, vista } = location
+  const openers: OverlayOpeners = {
+    search: (scoped = false) => setOverlay({ kind: 'search', scoped }),
+    create: (seed = {}) => setOverlay({ kind: 'task', seed }),
+    showPeople: (scope) => setOverlay({ kind: 'people', scope }),
+    writeTo: (actor, to = channel) => setOverlay({ kind: 'message', actor, channel: to }),
+    newChannel: () => setOverlay({ kind: 'channel' }),
+    showNav: () => setOverlay({ kind: 'navigation' }),
+  }
+  useShortcut('mod+k', () => openers.search(), { when: () => !overlay, description: 'Cerca in Bacheca' })
+  useShortcut('mod+shift+enter', () => openers.create(), { when: () => !overlay, description: 'Crea un task' })
+  const { thread, view } = route
+  const { pane } = VIEWS[view]
   return (
-    <Navigation
-      value={{
-        ...props,
-        ...location,
-        activity,
-        today,
-        compactMenus,
-        search,
-        create,
-        directory: (scope) => setOverlay({ kind: 'directory', scope }),
-        writeTo: (actor, channel = props.channel) => setOverlay({ kind: 'message', actor, channel }),
-        newChannel: () => setOverlay({ kind: 'channel' }),
-        showNav: () => setOverlay({ kind: 'navigation' }),
-      }}
-    >
-      <div className="flex h-dvh min-h-0 overflow-hidden bg-background">
-        <nav
-          className="hidden w-[226px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex xl:w-[248px]"
-          aria-label="Workspace"
-        >
-          <Sidebar />
-        </nav>
-        <main className={`min-w-0 flex-1 flex-col ${thread ? 'hidden lg:flex' : 'flex'}`}>
-          {vista === 'posta' ? (
-            <Inbox />
-          ) : vista === 'programmati' ? (
-            <Scheduled />
-          ) : vista === 'progetti' || vista === 'lavoro' ? (
-            <TaskBoard key={JSON.stringify([vista, location.persona, location.progetto])} />
-          ) : (
-            <ChannelView />
-          )}
-        </main>
-        {thread && (
-          <div
-            role={standalone ? 'main' : 'complementary'}
-            aria-label="Conversazione"
-            className="flex min-w-0 flex-1 flex-col border-l bg-card lg:w-[clamp(390px,35vw,590px)] lg:shrink-0 lg:flex-none"
-          >
-            <ThreadPanel key={JSON.stringify([thread, location.jump])} id={thread} standalone={standalone} />
+    <EnvironmentContext value={{ ...props, activity, today, compactMenus }}>
+      <Route value={route}>
+        <Overlays value={openers}>
+          <div className="flex h-dvh min-h-0 overflow-hidden bg-background">
+            <nav
+              className="hidden w-[226px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex xl:w-[248px]"
+              aria-label="Workspace"
+            >
+              <Sidebar />
+            </nav>
+            <main className={`min-w-0 flex-1 flex-col ${thread ? 'hidden lg:flex' : 'flex'}`}>
+              {pane === 'inbox' ? (
+                <Inbox />
+              ) : pane === 'scheduled' ? (
+                <Scheduled />
+              ) : pane === 'tasks' ? (
+                <TaskBoard key={JSON.stringify([view, route.actor, route.project])} />
+              ) : (
+                <ChannelView />
+              )}
+            </main>
+            {thread && (
+              <div
+                role={standalone ? 'main' : 'complementary'}
+                aria-label="Conversazione"
+                className="flex min-w-0 flex-1 flex-col border-l bg-card lg:w-[clamp(390px,35vw,590px)] lg:shrink-0 lg:flex-none"
+              >
+                <ThreadPanel key={JSON.stringify([thread, route.jump])} id={thread} standalone={standalone} />
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      {overlay?.kind === 'navigation' && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) close()
-          }}
-        >
-          <DialogBackdrop className="overlay" />
-          <DialogContent className="fixed inset-y-0 left-0 z-50 m-0 flex h-dvh w-[min(88vw,320px)] flex-col border-r bg-sidebar outline-none">
-            <DialogTitle className="sr-only">Navigazione</DialogTitle>
-            <Sidebar onNavigate={close} />
-          </DialogContent>
-        </Dialog>
-      )}
-      {overlay?.kind === 'search' && <Search inChannel={overlay.scoped} onClose={close} />}
-      {overlay?.kind === 'directory' && <Directory scope={overlay.scope} onClose={close} />}
-      {overlay?.kind === 'message' && <Composer channel={overlay.channel} address={{ actor: overlay.actor, onClose: close }} />}
-      {overlay?.kind === 'task' && <TaskComposer seed={overlay.seed} onClose={close} />}
-      {overlay?.kind === 'channel' && <NewChannel onClose={close} />}
-      <Notifications />
-    </Navigation>
+          {overlay?.kind === 'navigation' && (
+            <Dialog
+              open
+              onOpenChange={(open) => {
+                if (!open) close()
+              }}
+            >
+              <DialogBackdrop className="overlay" />
+              <DialogContent className="fixed inset-y-0 left-0 z-50 m-0 flex h-dvh w-[min(88vw,320px)] flex-col border-r bg-sidebar outline-none">
+                <DialogTitle className="sr-only">Navigazione</DialogTitle>
+                <Sidebar onNavigate={close} />
+              </DialogContent>
+            </Dialog>
+          )}
+          {overlay?.kind === 'search' && <Search inChannel={overlay.scoped} onClose={close} />}
+          {overlay?.kind === 'people' && <PeopleDialog scope={overlay.scope} onClose={close} />}
+          {overlay?.kind === 'message' && <DirectMessageDialog actor={overlay.actor} channel={overlay.channel} onClose={close} />}
+          {overlay?.kind === 'task' && <TaskComposer seed={overlay.seed} onClose={close} />}
+          {overlay?.kind === 'channel' && <NewChannel onClose={close} />}
+          <Notifications />
+        </Overlays>
+      </Route>
+    </EnvironmentContext>
   )
 }

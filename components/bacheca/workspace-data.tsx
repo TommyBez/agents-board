@@ -5,20 +5,26 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import useSWR, { useSWRConfig } from 'swr'
 import useSWRInfinite, { unstable_serialize } from 'swr/infinite'
-import { toast } from '@ui-sdk/react/toast'
-import { HOME_PATH } from '@/lib/channels/policy'
+import { HOME_PATH } from '@/lib/channels/routes'
 import { fetchJson } from '@/lib/fetcher'
 import type { InboxData, InboxView } from '@/lib/inbox/model'
 import type { PeopleResponse } from '@/lib/mentions'
 import type { ChannelMembersView, WorkspaceActor } from '@/lib/types'
 import {
+  activityKey,
+  channelKey,
+  followsKey,
   inboxKey,
   membersKey,
   peopleKey,
-  streamKey,
-  taskPageKey,
+  REFRESH,
+  schedulesKey,
+  tasksKey,
+  threadFollowKey,
   threadKey,
   workspaceKey,
+  type ActivityPage,
+  type Schedule,
   type TasksPage,
   type ThreadData,
   type ThreadPage,
@@ -109,14 +115,14 @@ export function usePages<T extends { items: unknown[] }>(url: (cursor?: string) 
 
 export function useStream(channel: string) {
   return usePages<ThreadPage>(
-    (before) => streamKey(channel, before),
+    (before) => channelKey(channel, before),
     (page) => page.older,
   )
 }
 
 export function useTasks(channel = '', project?: string) {
   return usePages<TasksPage>(
-    (after) => taskPageKey(channel, after, project),
+    (after) => tasksKey(channel, after, project),
     (page) => page.next,
   )
 }
@@ -153,38 +159,42 @@ export function usePeople(channel: string | null) {
   return { data: data ?? undefined, isLoading, error }
 }
 
+export function useFollowedChannels() {
+  return useSWR<string[] | null>(followsKey).data
+}
+
+export function useThreadFollow(id: string | undefined) {
+  return useSWR<boolean | null>(id ? threadFollowKey(id) : null).data
+}
+
+export function useSchedules() {
+  return useSWR<Schedule[] | null>(schedulesKey)
+}
+
 export function useChannelExit() {
   const router = useRouter()
-  const { mutate } = useSWRConfig()
-  return (warning?: string) => {
-    if (warning) toast(warning)
-    router.replace(HOME_PATH)
-    return mutate(workspaceKey)
-  }
+  return () => router.replace(HOME_PATH)
 }
 
-export function useWorkspaceUpdates() {
+export function useRefresh() {
   const { mutate } = useSWRConfig()
   const lists = use(Lists)
-  return useMemo(() => {
-    const refresh = (...prefixes: string[]) => {
-      const match = (key: unknown) =>
-        typeof key === 'string' && key.startsWith('/api/') && (!prefixes.length || prefixes.some((prefix) => key.startsWith(prefix)))
+  return useCallback(
+    (prefixes: readonly string[]) => {
+      const match = (key: unknown) => typeof key === 'string' && prefixes.some((prefix) => key.startsWith(prefix))
       const pages = Array.from(lists?.keys() ?? []).filter(match)
       return Promise.allSettled([mutate(match), ...pages.map((key) => lists?.get(key)?.() ?? mutate(unstable_serialize(() => key)))])
-    }
-    return {
-      all: () => refresh(),
-      members: (channel: string) => refresh(membersKey(channel), peopleKey(channel), workspaceKey),
-      conversations: () => refresh('/api/channels/', '/api/threads/', '/api/tasks', '/api/inbox', '/api/follows', workspaceKey),
-      inbox: () => refresh('/api/inbox', '/api/follows'),
-      schedules: () => refresh('/api/schedules'),
-    }
-  }, [mutate, lists])
+    },
+    [mutate, lists],
+  )
 }
 
+// Board events cannot announce changes kept only in this app's database, such as private channel
+// members or new people. Without a Board change, sweep everything once in this interval.
+const SWEEP_MS = 60_000
+
 export function useActivity() {
-  const { all } = useWorkspaceUpdates()
+  const refresh = useRefresh()
   const [state, setState] = useState<'connecting' | 'live' | 'offline'>('connecting')
   const connect = useCallback(() => {
     const controller = new AbortController()
@@ -192,29 +202,34 @@ export function useActivity() {
     let cursor = ''
     let failures = 0
     let timer: ReturnType<typeof setTimeout>
-    let refresh: ReturnType<typeof setTimeout> | undefined
+    let pending: ReturnType<typeof setTimeout> | undefined
+    let swept = Date.now()
+    const all = () => {
+      swept = Date.now()
+      void refresh(REFRESH.all)
+    }
     async function poll() {
       const start = Date.now()
       let delay = 0
       try {
-        const response = await fetch('/api/activity?after=' + encodeURIComponent(cursor), { cache: 'no-store', signal })
+        const response = await fetch(activityKey(cursor), { cache: 'no-store', signal })
         if (signal.aborted) return
         if (response.status === 401 || response.status === 403) {
-          void all()
+          all()
           return
         }
         if (!response.ok) throw new Error('Aggiornamenti non disponibili')
-        const page: { cursor: string | null; changed: boolean } = await response.json()
+        const page: ActivityPage = await response.json()
         if (signal.aborted) return
         cursor = page.cursor ?? ''
         failures = 0
         setState('live')
-        if (page.changed && !refresh) {
-          refresh = setTimeout(() => {
-            refresh = undefined
-            void all()
+        if (page.changed && !pending) {
+          pending = setTimeout(() => {
+            pending = undefined
+            all()
           }, 350)
-        }
+        } else if (!pending && Date.now() - swept >= SWEEP_MS) all()
         // Some backends answer an empty wait immediately. Never busy-loop.
         delay = Math.max(0, (page.changed && cursor ? 250 : 2500) - (Date.now() - start))
       } catch {
@@ -228,9 +243,9 @@ export function useActivity() {
     return () => {
       controller.abort()
       clearTimeout(timer)
-      clearTimeout(refresh)
+      clearTimeout(pending)
     }
-  }, [all])
+  }, [refresh])
 
   useEffect(() => {
     let stop: (() => void) | undefined

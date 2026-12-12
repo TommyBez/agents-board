@@ -1,7 +1,8 @@
 import 'server-only'
 import { boardGrant } from './clients'
-import { MCP_READ_SCOPE } from './config'
-import { loadMember, type McpMember } from './member'
+import { MCP_READ_SCOPE } from './scopes'
+import type { Member } from '@/lib/accounts/membership'
+import { loadMember } from './member'
 
 export interface TokenFacts {
   userId: string
@@ -11,7 +12,7 @@ export interface TokenFacts {
 }
 
 type GrantCheck =
-  | { ok: true; member: McpMember; clientName: string | null; scopes: string[]; consentId: string; authorizedAt: Date }
+  | { ok: true; member: Member; clientName: string | null; scopes: string[]; consentId: string; authorizedAt: Date }
   | { ok: false; reason: string }
 
 // The trigger in migration 0001 ends old refresh tokens. Issued JWTs can still be valid.

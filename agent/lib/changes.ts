@@ -1,5 +1,5 @@
 import type { SandboxSession } from 'eve/sandbox'
-import { isGitObjectId, publicationFile, type PublicationFile } from '../../lib/dev-agent/publications'
+import { isGitObjectId, publicationFile, type PublicationFile } from '../../lib/dev-agent/git-files'
 import { BASE_BRANCH, WORKDIR } from '../../lib/dev-agent/repository'
 import { LIMITS, blobSha, parseRawDiff } from './publish-policy'
 

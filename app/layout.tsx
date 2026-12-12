@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { IBM_Plex_Sans, IBM_Plex_Mono } from 'next/font/google'
 import { NuqsAdapter } from 'nuqs/adapters/next/app'
+import { isProduction } from '@/lib/app-url'
 import './globals.css'
 
 const plexSans = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-plex-sans' })
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="it" className={`bg-background ${plexSans.variable} ${plexMono.variable}`}>
       <body className="font-sans antialiased">
         <NuqsAdapter>{children}</NuqsAdapter>
-        {process.env.VERCEL && process.env.NODE_ENV === 'production' && <Analytics />}
+        {process.env.VERCEL && isProduction() && <Analytics />}
       </body>
     </html>
   )

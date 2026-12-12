@@ -1,7 +1,6 @@
 'use client'
 
 import { use, useState } from 'react'
-import { toast } from '@ui-sdk/react/toast'
 import {
   CalendarDays,
   ChevronLeft,
@@ -18,47 +17,53 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
-import { compareTasks, concerns, LANES, laneFor, mine, needsDecision, overdue, projectsOf, progressOf } from '@/lib/tasks/overview'
-import { isFinished } from '@/lib/tasks/policy'
+import { viaPerson } from '@/lib/mentions'
+import { compareTasks, concerns, mine, needsDecision, overdue, projectsOf, progressOf } from '@/lib/tasks/overview'
+import { projectPath } from '@/lib/channels/routes'
+import { isFinished, LANES, laneFor, TASK_STATE, type TaskState } from '@/lib/tasks/state'
 import type { ChatTask } from '@/lib/types'
-import { projectPath } from '@/lib/workspace'
-import { dayLabel } from './format'
 import { cn } from '@/lib/utils'
 import { AuthorAvatar, useActor } from './author'
 import { Choice } from './choice'
-import { useWorkspace } from './navigation'
+import { useDates } from './dates'
+import { useEnvironment } from './environment'
+import { useRoute, VIEWS } from './navigation'
+import { MenuButton, useOverlays } from './overlays'
 import { TaskCard } from './task-card'
-import { Empty, ErrorNote, Loading, MenuButton, More } from './ui'
+import { copyLink, Empty, ErrorNote, Loading, More } from './ui'
 import { useMedia } from './use-media'
 import { useTasks, WorkspaceDirectory } from './workspace-data'
+
+const STATE_FILTERS = ['ready', 'claimed', 'waiting', 'blocked', 'failed'] as const satisfies readonly TaskState[]
+type StateFilter = (typeof STATE_FILTERS)[number]
+const byState = <S extends StateFilter>(state: S) => [state, TASK_STATE[state].plural] as const
 
 const filters = [
   ['all', 'Tutti'],
   ['open', 'Aperti'],
   ['mine', 'Assegnati a me'],
   ['agents', 'I miei agenti'],
-  ['ready', 'Pronti'],
-  ['claimed', 'In corso'],
-  ['waiting', 'In attesa'],
-  ['blocked', 'Bloccati'],
+  byState('ready'),
+  byState('claimed'),
+  byState('waiting'),
+  byState('blocked'),
   ['decision', 'Da decidere'],
   ['overdue', 'In ritardo'],
   ['urgent', 'Urgenti'],
-  ['failed', 'Falliti'],
+  byState('failed'),
   ['done', 'Chiusi'],
 ] as const
 type Filter = (typeof filters)[number][0]
 
+function isStateFilter(filter: Filter): filter is StateFilter {
+  return (STATE_FILTERS as readonly string[]).includes(filter)
+}
+
 function matches(task: ChatTask, filter: Filter, viewer: string, today: string) {
+  if (isStateFilter(filter)) return task.state === filter
   switch (filter) {
-    case 'ready':
-    case 'claimed':
-    case 'waiting':
-    case 'blocked':
-    case 'failed':
-      return task.state === filter
     case 'open':
-      return !isFinished(task.state) || (task.state === 'failed' && needsDecision(task))
+      return !isFinished(task.state) || needsDecision(task)
     case 'mine':
       return concerns(task, viewer) && !isFinished(task.state)
     case 'agents':
@@ -77,11 +82,14 @@ function matches(task: ChatTask, filter: Filter, viewer: string, today: string) 
 }
 
 export function TaskBoard() {
-  const { viewer, channel, vista, persona, progetto, go, create, thread, writeTo } = useWorkspace()
+  const { viewer, today: localDay } = useEnvironment()
+  const { dueDay } = useDates()
+  const { channel, view, actor: persona, project: progetto, go, thread } = useRoute()
+  const { create, writeTo } = useOverlays()
   const directory = use(WorkspaceDirectory)
   const actor = useActor(persona ?? '')
-  const personal = vista === 'lavoro'
-  const inChannel = vista === 'task'
+  const personal = VIEWS[view].tasks === 'mine'
+  const inChannel = VIEWS[view].tasks === 'channel'
   const [scope, setScope] = useState('')
   const wide = useMedia(thread ? '(min-width: 1740px)' : '(min-width: 1152px)')
   const [preferred, setLayout] = useState<'list' | 'kanban' | null>(null)
@@ -91,7 +99,7 @@ export function TaskBoard() {
   const [project, setProject] = useState('')
   const [extra, setExtra] = useState(false)
   const list = useTasks(inChannel ? channel : scope, progetto ?? undefined)
-  const today = useWorkspace().today ?? ''
+  const today = localDay ?? ''
   const tasks = (list.denied ? [] : list.items).filter(
     (task) => (!personal || mine(task, viewer)) && (!persona || concerns(task, persona)) && (!progetto || task.project === progetto),
   )
@@ -150,7 +158,7 @@ export function TaskBoard() {
           )}
           {actor && <AuthorAvatar {...actor} size="sm" />}
           <h1 className="panel-title">{heading}</h1>
-          {actor?.via && <span className="subtle hidden truncate sm:inline">via @{actor.via}</span>}
+          {actor?.via && <span className="subtle hidden truncate sm:inline">{viaPerson(actor.via)}</span>}
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {progetto && (
               <button
@@ -158,14 +166,7 @@ export function TaskBoard() {
                 className="icon-btn"
                 aria-label="Copia link al progetto"
                 title="Copia link al progetto"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(new URL(projectPath(progetto), window.location.origin).href)
-                    toast('Link copiato')
-                  } catch {
-                    toast('Copia del link non riuscita.')
-                  }
-                }}
+                onClick={() => void copyLink(projectPath(progetto))}
               >
                 <Link2 />
               </button>
@@ -252,7 +253,7 @@ export function TaskBoard() {
                           className={cn('ml-auto inline-flex items-center gap-1', nextDue < today && 'font-medium text-destructive')}
                         >
                           <CalendarDays size={13} />
-                          {dayLabel(nextDue + 'T12:00:00')}
+                          {dueDay(nextDue)}
                         </time>
                       )
                     )}
@@ -279,7 +280,7 @@ export function TaskBoard() {
                 label="Stato e priorità"
                 value={filter}
                 onChange={(value) => setFilter(value as Filter)}
-                className="choice-compact @xl:w-[165px]"
+                compact className="@xl:w-[165px]"
                 items={filters.map(([value, label]) => ({ value, label }))}
               />
               <button
@@ -319,7 +320,7 @@ export function TaskBoard() {
               <div className="flex flex-wrap gap-2">
                 {!inChannel && (
                   <Choice
-                    className="choice-compact min-w-40 flex-1"
+                    compact className="min-w-40 flex-1"
                     label="Filtra per canale"
                     value={scope}
                     onChange={(value) => {
@@ -335,7 +336,7 @@ export function TaskBoard() {
                 )}
                 {!persona && (
                   <Choice
-                    className="choice-compact min-w-44 flex-1"
+                    compact className="min-w-44 flex-1"
                     label="Filtra per responsabile"
                     value={person}
                     onChange={setPerson}
@@ -346,7 +347,7 @@ export function TaskBoard() {
                         .filter((actor) => related.has(actor.handle))
                         .map((actor) => ({
                           value: actor.handle,
-                          label: (actor.name ?? actor.handle) + (actor.via ? ' via @' + actor.via : ''),
+                          label: actor.name + (actor.via ? ' ' + viaPerson(actor.via) : ''),
                           icon: <AuthorAvatar {...actor} size="xs" />,
                         })),
                     ]}
@@ -354,7 +355,7 @@ export function TaskBoard() {
                 )}
                 {!progetto && (
                   <Choice
-                    className="choice-compact min-w-40 flex-1"
+                    compact className="min-w-40 flex-1"
                     label="Filtra per progetto"
                     value={project}
                     onChange={setProject}
@@ -459,12 +460,10 @@ function ProjectStatus({ items, partial }: { items: ChatTask[]; partial: boolean
   )
 }
 
-const tones = { todo: 'bg-slate-400', doing: 'bg-primary', hold: 'bg-amber-500', closed: 'bg-emerald-500' }
-
 function Kanban({ tasks }: { tasks: ChatTask[] }) {
   return (
     <div className="flex snap-x items-start gap-3 overflow-x-auto pb-4 @4xl:grid @4xl:grid-cols-4">
-      {LANES.map(({ id, name }) => {
+      {LANES.map(({ id, name, tone }) => {
         const items = tasks.filter((task) => laneFor(task.state).id === id)
         return (
           <section
@@ -472,7 +471,7 @@ function Kanban({ tasks }: { tasks: ChatTask[] }) {
             className="min-h-36 w-[min(77vw,258px)] min-w-0 shrink-0 snap-start space-y-2.5 rounded-2xl bg-[#f5f6fa] p-2.5 @4xl:w-auto"
           >
             <h2 className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
-              <span className={cn('size-2 rounded-full', tones[id])} />
+              <span className={cn('size-2 rounded-full', tone)} />
               {name}
               <span className="ml-auto text-[12px] font-medium text-muted-foreground tabular-nums">{items.length}</span>
             </h2>

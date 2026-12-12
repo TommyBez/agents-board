@@ -7,23 +7,35 @@ import { workspace } from './workspace.mjs'
 const { db, skip } = await testDatabase()
 if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
 
-async function checkChoices(page) {
+const CHOICES = ['Canale', 'Assegna a', 'Priorità']
+
+// Each select shows its value and a chevron inside the field: the chevron keeps
+// clear of the right edge and of the value, and sits on the field's midline.
+async function checkChoices(page, dialog) {
   await page.evaluate(() => document.fonts.ready)
-  const controls = await page.locator('.choice-trigger:visible').evaluateAll((buttons) =>
-    buttons.map((button) => {
-      const field = button.getBoundingClientRect()
-      const arrow = button.querySelector('.choice-chevron').getBoundingClientRect()
-      const label = button.querySelector('.choice-chevron').previousElementSibling.getBoundingClientRect()
-      return {
-        padding: field.right - arrow.right,
-        gap: arrow.left - label.right,
-        offset: (field.top + field.bottom - arrow.top - arrow.bottom) / 2,
+  for (const name of CHOICES) {
+    const control = await dialog.getByRole('combobox', { name, exact: true }).evaluate((field) => {
+      const box = field.getBoundingClientRect()
+      const icons = field.querySelectorAll('svg')
+      const arrow = icons[icons.length - 1].getBoundingClientRect()
+      let text = -Infinity
+      const range = document.createRange()
+      const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        const node = walker.currentNode
+        if (!node.textContent.trim()) continue
+        range.selectNodeContents(node)
+        const visible = node.parentElement.getBoundingClientRect().right
+        for (const rect of range.getClientRects()) text = Math.max(text, Math.min(rect.right, visible))
       }
-    }),
-  )
-  assert(controls.length >= 3)
-  for (const control of controls) {
-    assert(control.padding >= 12 && control.gap >= 8 && Math.abs(control.offset) <= 1, JSON.stringify(control))
+      return {
+        inside: box.left >= 0 && box.right <= innerWidth,
+        padding: box.right - arrow.right,
+        gap: arrow.left - text,
+        offset: (box.top + box.bottom - arrow.top - arrow.bottom) / 2,
+      }
+    })
+    assert(control.inside && control.padding >= 12 && control.gap >= 8 && Math.abs(control.offset) <= 1, name + ' ' + JSON.stringify(control))
   }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
 }
@@ -41,15 +53,16 @@ test(
     const modal = page.getByRole('dialog')
     await page.goto('/c/generale')
     await button('Nuovo task').click()
-    await modal.locator('#step-text').waitFor()
+    const step = modal.getByLabel(/^(Cosa c’è da fare\?|Passaggio \d+)$/)
+    await step.waitFor()
     for (const width of [1440, 320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      await checkChoices(page)
+      await checkChoices(page, modal)
     }
 
     async function assign(text, name) {
-      await modal.locator('#step-text').fill(text)
-      await modal.locator('.choice-trigger').nth(1).click()
+      await step.fill(text)
+      await modal.getByRole('combobox', { name: 'Assegna a', exact: true }).click()
       await page.getByRole('option', { name: new RegExp(name + ' via') }).click()
     }
     await assign('Preparare le note', 'editor')

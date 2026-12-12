@@ -1,6 +1,7 @@
 // Only the server obtains write credentials. The sandbox has a separate, read-only Connect lease.
 import { getToken } from '@vercel/connect'
-import { isGitObjectId, type Publication, type PublicationFile } from '../../lib/dev-agent/publications'
+import { isGitObjectId, type PublicationFile } from '../../lib/dev-agent/git-files'
+import type { Publication } from '../../lib/dev-agent/publications'
 import { BASE_BRANCH, GITHUB_CONNECTOR, REPOSITORY, REPOSITORY_SLUG, publicationBranch } from '../../lib/dev-agent/repository'
 
 const API = 'https://api.github.com'

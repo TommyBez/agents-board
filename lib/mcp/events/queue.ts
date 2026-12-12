@@ -1,24 +1,21 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { Queue } from '@vercel/queue'
-import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
-import { and, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
-import { db } from '@/lib/db'
-import { archivedChannel, channelMember, mcpEventSubscription as subscriptions, oauthConsent, privateChannel } from '@/lib/db/schema'
-import type { EventPointer } from './policy'
-import { MESSAGE_POSTED, TASK_CHANGED, workspaceId } from './source'
-import { encryptionKey, liveSubscriptions } from './store'
+import type { BoardEventView } from '@vercel/board'
+import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm'
+import { CHANNEL_PATTERN } from '@/lib/channels/policy'
+import { channelReaders } from '@/lib/channels/visibility'
+import { db, pool } from '@/lib/db'
+import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
+import { MESSAGE_POSTED, prefilter, TASK_CHANGED, taskChange, type PointerNotice } from './contract'
+import { seal, unseal } from './crypto'
+import { eventsEnabled, localQueueBroker, workspaceId } from './source'
+import { liveSubscriptions } from './store'
 
-export const TOPIC = 'bacheca-board-event'
+const TOPIC = 'bacheca-board-event'
 export const eventQueue = new Queue({ routing: 'follow', ...(!process.env.VERCEL_REGION && { region: 'iad1' }) })
 
-interface Notice {
-  eventId: string
-  name: typeof MESSAGE_POSTED | typeof TASK_CHANGED
-  timestamp: string
-  data: EventPointer
-  cursor: null
-}
+type Notice = PointerNotice & { eventId: string; timestamp: string; cursor: null }
 
 interface Delivery {
   id: string
@@ -32,7 +29,7 @@ export type Publish = (topic: string, batch: Batch) => Promise<{ status: string 
 
 async function enqueue(topic: string, batch: Batch) {
   // The local CLI broker serves only the single-message endpoint.
-  if (batch.length === 1 || (process.env.NODE_ENV === 'development' && process.env.VERCEL_QUEUE_BASE_URL)) {
+  if (batch.length === 1 || localQueueBroker()) {
     return Promise.all(
       batch.map(async ({ payload, idempotencyKey }) => {
         const result = await eventQueue.send(topic, payload, { idempotencyKey })
@@ -45,7 +42,7 @@ async function enqueue(topic: string, batch: Batch) {
 
 async function queued(job: Delivery, idempotencyKey: string) {
   // Authenticate jobs and keep channel names out of Queue diagnostics.
-  const payload = await symmetricEncrypt({ key: encryptionKey(TOPIC), data: JSON.stringify(job) })
+  const payload = await seal(TOPIC, JSON.stringify(job))
   return { payload, idempotencyKey }
 }
 
@@ -56,56 +53,68 @@ async function submit(batch: Batch, publish: Publish) {
 }
 
 export async function decodeJob(payload: string): Promise<Delivery> {
-  const data = await symmetricDecrypt({ key: encryptionKey(TOPIC), data: payload })
-  return JSON.parse(data)
+  return JSON.parse(await unseal(TOPIC, payload))
+}
+
+// A watcher receives the full Board message. Only a pointer can cross the queue
+// boundary. The native cursor identifies a change, never a client replay position.
+function noticeFor(event: BoardEventView): Notice | null {
+  const { message, type } = event
+  if (!message || message.deleted || !CHANNEL_PATTERN.test(message.channel)) return null
+  const hash = createHash('sha256')
+    .update(JSON.stringify([workspaceId(), type, message.id, type === 'message.posted' ? null : event.cursor]))
+    .digest('hex')
+  const common = {
+    change_id: `evt_${hash}`,
+    message_id: message.id,
+    thread_id: message.re ?? message.id,
+    channel_name: message.channel,
+    created_at: Date.parse(event.createdAt),
+  }
+  const envelope = { eventId: common.change_id, timestamp: new Date(common.created_at).toISOString(), cursor: null }
+  if (type === 'message.posted') return { ...envelope, name: MESSAGE_POSTED, data: { ...common, is_root: !message.re } }
+  const kind = taskChange.safeParse(type)
+  if (!kind.success || !message.task) return null
+  return { ...envelope, name: TASK_CHANGED, data: { ...common, kind: kind.data, state: message.task.state } }
+}
+
+export async function publishBoardEvent(event: BoardEventView, publish: Publish = enqueue) {
+  if (!eventsEnabled()) return
+  const notice = noticeFor(event)
+  if (notice) await distribute(notice, publish)
 }
 
 // Board supplies the canonical root in message.re. Filter before queueing
 // and recheck all permissions at delivery. An unmatched event costs no send.
-export async function distribute(pointer: EventPointer, publish: Publish = enqueue) {
+async function distribute(notice: Notice, publish: Publish) {
   const sourceId = workspaceId()
-  const notice: Notice = {
-    name: 'is_root' in pointer ? MESSAGE_POSTED : TASK_CHANGED,
-    eventId: pointer.change_id,
-    timestamp: new Date(pointer.created_at).toISOString(),
-    data: pointer,
-    cursor: null,
-  }
-  const filters = subscriptions.arguments
+  const pointer = notice.data
+  // A wildcard must not fan out private activity to every app on the Board.
+  const readers = await channelReaders(pool, pointer.channel_name)
+  if (readers !== 'everyone' && !readers.size) return
   let after = ''
   for (;;) {
     const recipients = await db
-      .select({ id: subscriptions.id, generation: subscriptions.generation })
+      .select({ id: subscriptions.id, generation: sql<string>`${subscriptions.generation}` })
       .from(subscriptions)
-      // A wildcard must not fan out private activity to every app on the Board.
       .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
-      .leftJoin(archivedChannel, eq(archivedChannel.path, pointer.channel_name))
-      .leftJoin(privateChannel, eq(privateChannel.path, pointer.channel_name))
-      .leftJoin(channelMember, and(eq(channelMember.path, privateChannel.path), eq(channelMember.userId, oauthConsent.userId)))
       .where(
         and(
           liveSubscriptions(sourceId),
-          isNull(archivedChannel.path),
-          or(isNull(privateChannel.path), isNotNull(channelMember.userId)),
+          readers === 'everyone' ? undefined : inArray(oauthConsent.userId, [...readers]),
           gt(subscriptions.id, after),
           eq(subscriptions.name, notice.name),
           lte(subscriptions.activatedAt, new Date(pointer.created_at)),
-          sql`(${filters}->>'channel' is null or ${filters}->>'channel' = ${pointer.channel_name})`,
-          sql`(${filters}->>'thread_id' is null or ${filters}->>'thread_id' = ${pointer.thread_id})`,
-          'is_root' in pointer && !pointer.is_root ? sql`${filters}->>'roots_only' is distinct from 'true'` : undefined,
-          'state' in pointer ? sql`(${filters}->>'state' is null or ${filters}->>'state' = ${pointer.state})` : undefined,
+          prefilter(notice),
         ),
       )
       .orderBy(subscriptions.id)
       .limit(100)
     if (!recipients.length) return
     const batch = await Promise.all(
-      recipients.map(async (recipient) => {
-        if (!recipient.generation) throw new Error('Unverified subscription')
-        const id = createHash('sha256')
-          .update(JSON.stringify([sourceId, recipient.id, recipient.generation, notice.eventId]))
-          .digest('hex')
-        return queued({ id, sourceId, subscriptionId: recipient.id, generation: recipient.generation, notice }, id)
+      recipients.map(async ({ id: subscriptionId, generation }) => {
+        const id = createHash('sha256').update(JSON.stringify([sourceId, subscriptionId, generation, notice.eventId])).digest('hex')
+        return queued({ id, sourceId, subscriptionId, generation, notice }, id)
       }),
     )
     await submit(batch, publish)

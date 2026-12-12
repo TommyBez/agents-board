@@ -1,53 +1,10 @@
+// Eve imports this module by relative path: no 'server-only', no '@/' alias.
 // The review page and the GitHub publisher must use the same bytes, even if the sandbox has changed.
+import { ACCOUNT_PATHS } from '../accounts/routes'
 import type { Queryable } from '../db/queryable'
+import { publicationFile, type LooseFile, type PublicationFile } from './git-files'
 
 export type PublicationStatus = 'pending' | 'published' | 'invalidated'
-
-type FileMode = '100644' | '100755'
-
-export type ChangedFile = Readonly<{ path: string } & (
-  | { status: 'A'; oldSha: null; mode: FileMode; sha: string }
-  | { status: 'M'; oldSha: string; mode: FileMode; sha: string }
-  | { status: 'D'; oldSha: string; mode: null; sha: null }
-)>
-
-export type PublicationFile = ChangedFile & Readonly<
-  | { status: 'A'; oldContent: null; content: Uint8Array }
-  | { status: 'M'; oldContent: Uint8Array; content: Uint8Array }
-  | { status: 'D'; oldContent: Uint8Array; content: null }
->
-
-export function isRegularMode(mode: string | null): mode is FileMode {
-  return mode === '100644' || mode === '100755'
-}
-
-export function isGitObjectId(sha: string | null): sha is string {
-  return typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha) && sha !== '0'.repeat(40)
-}
-
-// The storage columns are nullable independently. A zero-byte file and a missing blob are different.
-interface FileRow {
-  path: string
-  status: string
-  oldSha: string | null
-  mode: string | null
-  sha: string | null
-  oldContent: Uint8Array | null
-  content: Uint8Array | null
-}
-
-function isComplete(file: FileRow): file is PublicationFile {
-  const before = isGitObjectId(file.oldSha) && file.oldContent instanceof Uint8Array
-  const after = isRegularMode(file.mode) && isGitObjectId(file.sha) && file.content instanceof Uint8Array
-  if (file.status === 'A') return file.oldSha === null && file.oldContent === null && after
-  if (file.status === 'M') return before && after
-  return file.status === 'D' && before && file.mode === null && file.sha === null && file.content === null
-}
-
-export function publicationFile(file: FileRow): PublicationFile {
-  if (!isComplete(file)) throw new Error(`Incomplete or inconsistent publication file: ${file.path}`)
-  return file
-}
 
 export interface Publication {
   id: string
@@ -57,16 +14,15 @@ export interface Publication {
   body: string
   status: PublicationStatus
   pullUrl: string | null
-  createdAt: Date
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export function publicationReviewPath(id: string): string {
-  return `/admin/publications/${id}`
+  return `${ACCOUNT_PATHS.admin}/publications/${id}`
 }
 
-const COLUMNS = `"id", "threadId", "base", "title", "body", "status", "pullUrl", "createdAt"`
+const COLUMNS = `"id", "threadId", "base", "title", "body", "status", "pullUrl"`
 
 export async function createPublication(
   db: Queryable,
@@ -109,7 +65,7 @@ export async function getPublication(db: Queryable, id: string): Promise<Publica
 }
 
 export async function publicationFiles(db: Queryable, id: string): Promise<PublicationFile[]> {
-  const { rows } = await db.query<FileRow>(
+  const { rows } = await db.query<LooseFile>(
     `SELECT "path", "status", "oldSha", "mode", "sha", "oldContent", "content" FROM "dev_agent_publication_file" WHERE "publicationId" = $1 ORDER BY "position"`,
     [id],
   )

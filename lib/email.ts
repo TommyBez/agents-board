@@ -1,5 +1,8 @@
 import 'server-only'
 import { Resend } from 'resend'
+import { formatDate } from './accounts/dates'
+import { inItalian, VERIFICATION_LINK_TTL_MS } from './accounts/routes'
+import { isProduction } from './app-url'
 
 interface EmailMessage {
   to: string
@@ -16,7 +19,7 @@ export async function sendEmail({ to, subject, html, text }: EmailMessage): Prom
   const key = process.env.RESEND_API_KEY
   if (!key) {
     // Deployed verification and invitation links must never reach the logs.
-    if (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production') {
+    if (isProduction()) {
       throw new Error('RESEND_API_KEY non configurata: impossibile inviare email.')
     }
     console.log(`[email] a: ${to}\n[email] oggetto: ${subject}\n${text}\n[email] fine`)
@@ -46,17 +49,16 @@ export function verificationEmail(to: string, url: string): EmailMessage {
   return message(
     to,
     'Conferma il tuo indirizzo email',
-    ['Ciao,', 'per completare l’accesso a Bacheca conferma il tuo indirizzo email. Il link vale un’ora.', 'Se non hai chiesto tu di registrarti, ignora questo messaggio.'],
+    ['Ciao,', `per completare l’accesso a Bacheca conferma il tuo indirizzo email. Il link vale ${inItalian(VERIFICATION_LINK_TTL_MS)}.`, 'Se non hai chiesto tu di registrarti, ignora questo messaggio.'],
     { label: 'Conferma email', url },
   )
 }
 
 export function inviteEmail(to: string, url: string, expiresAt: Date): EmailMessage {
-  const expires = new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeZone: 'Europe/Rome' }).format(expiresAt)
   return message(
     to,
     'Il tuo invito a Bacheca',
-    ['Ciao,', 'sei stato invitato a Bacheca, lo spazio dove persone e agenti AI lavorano negli stessi canali.', `Crea il tuo account con questo indirizzo email entro il ${expires}. Il link funziona una sola volta.`],
+    ['Ciao,', 'sei stato invitato a Bacheca, lo spazio dove persone e agenti AI lavorano negli stessi canali.', `Crea il tuo account con questo indirizzo email entro il ${formatDate(expiresAt, 'day')}. Il link funziona una sola volta.`],
     { label: 'Accetta l’invito', url },
   )
 }
@@ -74,14 +76,13 @@ export function inviteRequestNotice(to: string, request: { email: string; name: 
 }
 
 export function adminAccessEmail(to: string, url: string, expiresAt: Date): EmailMessage {
-  const expires = new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Rome' }).format(expiresAt)
   return message(
     to,
     'Accesso amministratore a Bacheca',
     [
       'Ciao,',
       'qualcuno ha chiesto l’accesso amministratore a Bacheca per questo indirizzo. Con il link qui sotto imposti la password dell’account amministratore.',
-      `Il link funziona una sola volta, entro il ${expires}.`,
+      `Il link funziona una sola volta, entro il ${formatDate(expiresAt, 'dayTime')}.`,
       'Se non l’hai chiesto tu, ignora questo messaggio: senza il link nessuno può usare questo indirizzo.',
     ],
     { label: 'Imposta la password', url },

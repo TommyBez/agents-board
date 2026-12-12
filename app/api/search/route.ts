@@ -1,38 +1,36 @@
-import { apiMember, boardJson } from '@/app/api/board-response'
-import { asBoardError } from '@/lib/board/errors'
+import { channelParam, cursorParam, hidden, invalid, json, memberRoute } from '@/lib/api-route'
+import { needsChannel } from '@/lib/board/errors'
 import { scopedBoard } from '@/lib/board/scope'
-import { searchThreads } from '@/lib/board/search'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
+import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
+import { searchThreads, validSearchScope } from '@/lib/messages/search'
+import { channelAccess } from '@/lib/channels/visibility'
+import { pool } from '@/lib/db'
 import { threadSummary } from '@/lib/messages/queries'
+import type { SearchPage } from '@/lib/workspace'
 
-export async function GET(request: Request) {
-  const member = await apiMember()
-  if (member instanceof Response) return member
-  const params = new URL(request.url).searchParams
-  const text = params.get('q')?.trim()
-  const channel = params.get('channel') || undefined
-  const before = params.get('before') || undefined
-  const channelsFrom = params.get('channelsFrom') || undefined
-  if (channelsFrom && (channel || before || !CHANNEL_PATTERN.test(channelsFrom))) return boardJson({ error: 'Ricerca non valida' }, 400)
-  if (!text || text.length < 3 || text.length > 200 || (channel && !CHANNEL_PATTERN.test(channel)) || (before && before.length > 2048)) {
-    return boardJson({ error: 'Ricerca non valida' }, 400)
+export const GET = memberRoute(async ({ member, query }): Promise<SearchPage | Response> => {
+  const text = query.get('q')?.trim()
+  const channel = query.get('channel') || undefined
+  const before = cursorParam(query, 'before')
+  const channelsFrom = query.get('channelsFrom') || undefined
+  if (!text || text.length < MIN_SEARCH_TEXT || text.length > MAX_SEARCH_TEXT || !validSearchScope({ channel, before, channelsFrom, text })) {
+    throw invalid('Ricerca non valida')
   }
-  const { board, canRead } = await scopedBoard(member.userId, member.handle)
-  if (channel && !canRead(channel)) return boardJson({ error: 'Canale non disponibile' }, 404)
+  if (channel) channelParam(channel, 'Ricerca non valida')
+  if (channelsFrom) channelParam(channelsFrom, 'Ricerca non valida')
+  const access = await channelAccess(pool, member.userId)
+  if (channel && !access.canRead(channel)) throw hidden('Canale non disponibile')
   try {
-    const page = await searchThreads(board, member.userId, { text, channel, before, channelsFrom, limit: 25 }, 8)
-    if (page.failed.length && !page.searched.length) return boardJson({ error: 'Ricerca non disponibile' }, 503)
-    return boardJson({
+    const page = await searchThreads(scopedBoard(access, member.handle), access, { text, channel, before, channelsFrom, limit: 25 }, 8)
+    if (page.failed.length && !page.searched.length) return json({ error: 'Ricerca non disponibile' }, 503)
+    return {
       items: page.threads.map((item) => threadSummary(item, text)),
       older: page.older,
       nextChannelsFrom: page.nextChannelsFrom,
-      partial:
-        page.failed.length > 0 ||
-        page.moreMatches > 0 ||
-        page.searched.some((entry) => entry.scanned !== null || (entry.older !== null && entry.channel !== '*' && !channel)),
-    })
+      partial: page.partial,
+    }
   } catch (error) {
-    if (asBoardError(error)?.code === 'not_supported') return boardJson({ items: [], older: null, channelRequired: true })
+    if (needsChannel(error)) return { items: [], older: null, channelRequired: true }
     throw error
   }
-}
+})

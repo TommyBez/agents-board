@@ -8,9 +8,11 @@ import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sd
 import { ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { signIn, signUp } from '@/lib/auth-client'
-import { ACCOUNT_SUSPENDED, PASSWORD_LIMITS, WRONG_CREDENTIALS, field, type AccountResult } from '@/lib/accounts/forms'
-import { HOME_PATH } from '@/lib/channels/policy'
-import { resendVerificationLink } from '@/app/sign-in/actions'
+import { ACCOUNT_SUSPENDED, INVITE_REQUIRED, PASSWORD_LIMITS, WRONG_CREDENTIALS } from '@/lib/accounts/credentials'
+import { field, type AccountResult } from '@/lib/accounts/forms'
+import { fullName } from '@/lib/accounts/profile'
+import { ACCOUNT_PATHS, inItalian, VERIFICATION_LINK_TTL_MS } from '@/lib/accounts/routes'
+import { HOME_PATH } from '@/lib/channels/routes'
 import {
   AuthCard,
   FIELD_CLASS,
@@ -20,7 +22,7 @@ import {
   NameFields,
   PRIMARY_BUTTON,
   SECONDARY_BUTTON,
-} from '@/components/onboarding/form-ui'
+} from '@/components/account/form-ui'
 
 const TOO_MANY_REQUESTS = 'Troppi tentativi. Aspetta un momento e riprova.'
 
@@ -31,22 +33,27 @@ function errorCode(error: { code?: string; error?: unknown; status?: number } | 
   )
 }
 
-async function sendVerification(email: string, password: string, oauthQuery?: string | null) {
+const LINK_LIFETIME = inItalian(VERIFICATION_LINK_TTL_MS)
+
+type SendVerification = (formData: FormData) => Promise<AccountResult>
+
+function sendVerification(send: SendVerification, email: string, password: string, oauthQuery?: string | null) {
   const form = new FormData()
   form.set('email', email)
   form.set('password', password)
   if (oauthQuery) form.set('oauthQuery', oauthQuery)
-  return resendVerificationLink(form)
+  return send(form)
 }
 
 interface SignInFormProps {
   oauthQuery: string | null
   notice: string | null
+  sendVerificationLink: SendVerification
 }
 
 type Unverified = { email: string; state: 'sending' | 'sent' | 'error'; error?: string }
 
-export function SignInForm({ oauthQuery, notice }: SignInFormProps) {
+export function SignInForm({ oauthQuery, notice, sendVerificationLink }: SignInFormProps) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [unverified, setUnverified] = useState<Unverified | null>(null)
@@ -58,7 +65,7 @@ export function SignInForm({ oauthQuery, notice }: SignInFormProps) {
     const current = credentials.current
     if (!current) return
     setUnverified({ email: current.email, state: 'sending' })
-    const result = await sendVerification(current.email, current.password, oauthQuery).catch((): AccountResult => ({
+    const result = await sendVerification(sendVerificationLink, current.email, current.password, oauthQuery).catch((): AccountResult => ({
       ok: false,
       error: 'Invio non riuscito, riprova tra poco.',
     }))
@@ -131,7 +138,7 @@ export function SignInForm({ oauthQuery, notice }: SignInFormProps) {
         </button>
       </form>
 
-      <Link href="/request-invite" className={cn(LINK_CLASS, 'w-fit text-sm')}>
+      <Link href={ACCOUNT_PATHS.requestInvite} className={cn(LINK_CLASS, 'w-fit text-sm')}>
         Richiedi un invito
       </Link>
     </AuthCard>
@@ -146,7 +153,7 @@ function UnverifiedNotice({ unverified, onResend }: { unverified: Unverified; on
         {unverified.state === 'sending' && 'Invio del link di conferma…'}
         {unverified.state === 'sent' && (
           <>
-            Link di attivazione inviato a <strong className="font-medium">{unverified.email}</strong>. Scade tra un’ora.
+            Link di attivazione inviato a <strong className="font-medium">{unverified.email}</strong>. Scade tra {LINK_LIFETIME}.
           </>
         )}
         {unverified.state === 'error' && (
@@ -163,14 +170,14 @@ function UnverifiedNotice({ unverified, onResend }: { unverified: Unverified; on
 }
 
 const SIGN_UP_ERRORS: Record<string, string> = {
-  INVITE_REQUIRED: 'Questo invito non è più valido. Chiedine uno nuovo.',
+  [INVITE_REQUIRED.code]: 'Questo invito non è più valido. Chiedine uno nuovo.',
   PASSWORD_TOO_SHORT: `La password deve avere almeno ${PASSWORD_LIMITS.minLength} caratteri.`,
   PASSWORD_TOO_LONG: 'La password è troppo lunga.',
   INVALID_EMAIL: 'Indirizzo email non valido.',
   TOO_MANY_REQUESTS,
 }
 
-export function SignUpForm({ invite }: { invite: { token: string; email: string } }) {
+export function SignUpForm({ invite, sendVerificationLink }: { invite: { token: string; email: string }; sendVerificationLink: SendVerification }) {
   const [error, setError] = useState<{ message: string; needsInvite: boolean } | null>(null)
   const [sent, setSent] = useState<{ to: string; error?: string } | null>(null)
   const [isPending, setIsPending] = useState(false)
@@ -180,8 +187,6 @@ export function SignUpForm({ invite }: { invite: { token: string; email: string 
     setError(null)
     setIsPending(true)
     const form = new FormData(event.currentTarget)
-    const firstName = field(form, 'firstName')
-    const lastName = field(form, 'lastName')
     const password = String(form.get('password') ?? '')
 
     // inviteToken is not a user field: the server checks it before anything else and claims the invite.
@@ -189,7 +194,7 @@ export function SignUpForm({ invite }: { invite: { token: string; email: string 
     const result = await signUp.email({
       email: invite.email,
       password,
-      name: `${firstName} ${lastName}`,
+      name: fullName(field(form, 'firstName'), field(form, 'lastName')),
       ...extra,
     })
     if (result.error) {
@@ -197,11 +202,11 @@ export function SignUpForm({ invite }: { invite: { token: string; email: string 
       const code = errorCode(result.error)
       setError({
         message: (code && SIGN_UP_ERRORS[code]) || 'Non è stato possibile creare l’account. Controlla i dati e riprova.',
-        needsInvite: code === 'INVITE_REQUIRED',
+        needsInvite: code === INVITE_REQUIRED.code,
       })
       return
     }
-    const sendResult = await sendVerification(invite.email, password).catch((): AccountResult => ({
+    const sendResult = await sendVerification(sendVerificationLink, invite.email, password).catch((): AccountResult => ({
       ok: false,
       error: 'Invio non riuscito.',
     }))
@@ -222,8 +227,8 @@ export function SignUpForm({ invite }: { invite: { token: string; email: string 
               Link di attivazione inviato a <strong className="font-medium">{sent.to}</strong>.
             </p>
           )}
-          <p className="text-muted-foreground">Il link scade tra un’ora.</p>
-          <Link href="/sign-in" className={LINK_CLASS}>
+          <p className="text-muted-foreground">Il link scade tra {LINK_LIFETIME}.</p>
+          <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
             Vai all’accesso
           </Link>
         </div>
@@ -250,7 +255,7 @@ export function SignUpForm({ invite }: { invite: { token: string; email: string 
           <p role="alert" className="text-sm text-destructive">
             {error.message}{' '}
             {error.needsInvite && (
-              <Link href="/request-invite" className={LINK_CLASS}>
+              <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
                 Richiedi un invito
               </Link>
             )}
@@ -261,7 +266,7 @@ export function SignUpForm({ invite }: { invite: { token: string; email: string 
           {isPending ? 'Creazione…' : 'Crea account'}
         </button>
       </form>
-      <Link href="/sign-in" className={cn(LINK_CLASS, 'w-fit text-sm')}>
+      <Link href={ACCOUNT_PATHS.signIn} className={cn(LINK_CLASS, 'w-fit text-sm')}>
         Accedi
       </Link>
     </AuthCard>

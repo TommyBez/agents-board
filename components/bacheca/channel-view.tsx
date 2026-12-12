@@ -2,7 +2,6 @@
 
 import { Fragment, use, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '@ui-sdk/react/toast'
-import useSWR from 'swr'
 import {
   ArrowDown,
   ArrowRight,
@@ -18,34 +17,40 @@ import {
   Search,
   Users,
 } from 'lucide-react'
-import { updateInbox } from '@/lib/inbox/actions'
-import { compareTasks } from '@/lib/tasks/overview'
-import { isFinished } from '@/lib/tasks/policy'
+import { compareTasks, progressOf } from '@/lib/tasks/overview'
+import { isFinished, needsReview } from '@/lib/tasks/state'
 import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { ArchiveChannelButton } from './archive-channel-button'
 import { AuthorAvatar } from './author'
 import { ChannelMembers } from './channel-members'
-import { Composer } from './composer'
-import { dateKey, dayLabel, snippet } from './format'
-import { useTyping } from './typing'
-import { MessageItem } from './message-item'
-import { useWorkspace } from './navigation'
+import { ChannelComposer } from './composer'
+import { DayBreak } from './dates'
+import { useEnvironment } from './environment'
+import { snippet } from './format'
+import { FeedMessage } from './message-item'
+import { useMutations } from './mutations'
+import { useRoute } from './navigation'
+import { MenuButton, useOverlays } from './overlays'
 import { TaskBoard } from './task-board'
 import { TaskMeta, TaskPerson } from './task-card'
 import { TaskStateBadge } from './task-state-badge'
-import { Empty, ErrorNote, Loading, MenuButton, More, useAction } from './ui'
-import { useMembers, usePeople, useStream, useTasks, useWorkspaceUpdates, WorkspaceDirectory } from './workspace-data'
+import { useTyping } from './typing'
+import { Empty, ErrorNote, Loading, More, useAction } from './ui'
+import { useStickToBottom } from './use-stick-to-bottom'
+import { useFollowedChannels, useMembers, usePeople, useStream, useTasks, WorkspaceDirectory } from './workspace-data'
 
 export function ChannelView() {
-  const { viewer, channel, thread, isAdmin, vista, go, search, create, directory: showDirectory } = useWorkspace()
+  const { viewer } = useEnvironment()
+  const { channel, thread, view, go } = useRoute()
+  const { search, create, showPeople } = useOverlays()
   const directory = use(WorkspaceDirectory)
   const { data: members, error, mutate } = useMembers(channel)
   const list = useTasks(channel)
-  const { data: follows } = useSWR<string[] | null>('/api/follows')
+  const follows = useFollowedChannels()
   const following = follows?.includes(channel)
   const action = useAction()
-  const refresh = useWorkspaceUpdates()
+  const { updateInbox } = useMutations()
   const active = list.items.filter((task) => !isFinished(task.state)).sort(compareTasks)
   const restricted = members?.isPrivate ?? directory?.channels.find((item) => item.path === channel)?.isPrivate
   if (members === null || list.denied)
@@ -58,10 +63,7 @@ export function ChannelView() {
   const toggle = () =>
     action.run(
       () => updateInbox({ action: following ? 'unfollow' : 'follow', channel }),
-      () => {
-        void refresh.inbox()
-        toast(following ? 'Hai smesso di seguire il canale' : `Ora segui #${channel}`)
-      },
+      () => toast(following ? 'Hai smesso di seguire il canale' : `Ora segui #${channel}`),
     )
   return (
     <>
@@ -94,7 +96,7 @@ export function ChannelView() {
                 {following ? <BellRing /> : <Bell />}
               </button>
             )}
-            {isAdmin && <ArchiveChannelButton channel={channel} />}
+            {members?.viewerMayArchive && <ArchiveChannelButton channel={channel} />}
             <button
               className="button primary ml-1.5 px-2.5 @md:ml-3 @md:px-3"
               type="button"
@@ -108,11 +110,11 @@ export function ChannelView() {
           </div>
         </div>
         <div className="flex items-center gap-6 px-4 sm:px-6">
-          <button type="button" className="tab" onClick={() => go('messaggi')} aria-current={vista === 'messaggi' ? 'page' : undefined}>
+          <button type="button" className="tab" onClick={() => go('messaggi')} aria-current={view === 'messaggi' ? 'page' : undefined}>
             <MessageSquare />
             Messaggi
           </button>
-          <button type="button" className="tab" onClick={() => go('task')} aria-current={vista === 'task' ? 'page' : undefined}>
+          <button type="button" className="tab" onClick={() => go('task')} aria-current={view === 'task' ? 'page' : undefined}>
             <ListChecks />
             Task
             {active.length > 0 && (
@@ -127,8 +129,8 @@ export function ChannelView() {
             aria-label="Persone e agenti nel canale"
             title="Persone e agenti nel canale"
             aria-haspopup="dialog"
-            className={cn('icon-btn ml-auto', !thread && vista === 'messaggi' && 'xl:hidden')}
-            onClick={() => showDirectory('channel')}
+            className={cn('icon-btn ml-auto', !thread && view === 'messaggi' && 'xl:hidden')}
+            onClick={() => showPeople('channel')}
           >
             <Users />
           </button>
@@ -136,7 +138,7 @@ export function ChannelView() {
       </header>
       {error && <ErrorNote error="Non riesco ad aggiornare i membri." retry={() => void mutate()} />}
       <ErrorNote error={action.error} />
-      {vista === 'task' ? (
+      {view === 'task' ? (
         <TaskBoard />
       ) : (
         <div className="flex min-h-0 min-w-0 flex-1">
@@ -149,37 +151,35 @@ export function ChannelView() {
 }
 
 function ChannelMessages() {
-  const { channel, today } = useWorkspace()
+  const { channel } = useRoute()
+  const { today } = useEnvironment()
   const list = useStream(channel)
   const typing = useTyping(channel)
   const threads = useMemo(() => {
     const unique = new Map(list.items.map((row) => [row.root.id, row]))
     return Array.from(unique.values()).sort((a, b) => a.root.createdAt.localeCompare(b.root.createdAt))
   }, [list.items])
-  const scroller = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
+  const stick = useStickToBottom(true)
+  const { scroller } = stick
   const anchor = useRef<{ top: number; height: number } | null>(null)
   const [unseen, setUnseen] = useState(false)
   const latest = threads.at(-1)?.root.id
   function bottom() {
-    stick.current = true
-    if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
+    stick.toBottom()
     setUnseen(false)
   }
   useLayoutEffect(() => {
     if (!latest || anchor.current) return
-    if (stick.current) bottom()
+    if (stick.stuck.current) bottom()
     else setUnseen(true)
   }, [latest])
-  useLayoutEffect(() => {
-    if (stick.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
-  }, [typing, today])
+  useLayoutEffect(() => stick.follow(), [stick, typing, today])
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el || !anchor.current || list.loadingMore) return
     el.scrollTop = anchor.current.top + (el.scrollHeight - anchor.current.height)
     anchor.current = null
-  }, [list.loadingMore, threads])
+  }, [scroller, list.loadingMore, threads])
   if (list.denied) return <ErrorNote error="Non hai più accesso a questo canale." />
   return (
     <div className="relative flex min-w-0 flex-1 flex-col">
@@ -188,9 +188,8 @@ function ChannelMessages() {
         ref={scroller}
         aria-label={`Messaggi in #${channel}`}
         onScroll={(event) => {
-          const el = event.currentTarget
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72
-          if (stick.current && unseen) setUnseen(false)
+          stick.onScroll(event)
+          if (stick.stuck.current && unseen) setUnseen(false)
         }}
       >
         {list.loading ? (
@@ -209,16 +208,12 @@ function ChannelMessages() {
               }}
             />
             {!list.failed && threads.length === 0 && <Empty icon={Hash} title={`Nessun messaggio in #${channel}`} />}
-            {threads.map((row, index) => {
-              const at = row.root.createdAt
-              const newDay = !index || dateKey(at, !!today) !== dateKey(threads[index - 1].root.createdAt, !!today)
-              return (
-                <Fragment key={row.root.id}>
-                  {newDay && <DateLine at={at} />}
-                  <MessageItem message={row.root} summary={row} typing={typing} />
-                </Fragment>
-              )
-            })}
+            {threads.map((row, index) => (
+              <Fragment key={row.root.id}>
+                <DayBreak at={row.root.createdAt} previous={threads[index - 1]?.root.createdAt} />
+                <FeedMessage summary={row} typing={typing} />
+              </Fragment>
+            ))}
           </div>
         )}
       </div>
@@ -230,20 +225,7 @@ function ChannelMessages() {
           </button>
         </div>
       )}
-      <Composer channel={channel} onPosted={bottom} />
-    </div>
-  )
-}
-
-export function DateLine({ at }: { at: string }) {
-  const { today } = useWorkspace()
-  return (
-    <div className="flex items-center gap-3 px-5 py-3 sm:px-6">
-      <span className="h-px flex-1 bg-border" />
-      <time className="text-[12px] font-medium text-muted-foreground" dateTime={at}>
-        {dayLabel(at, !!today)}
-      </time>
-      <span className="h-px flex-1 bg-border" />
+      <ChannelComposer channel={channel} onPosted={bottom} />
     </div>
   )
 }
@@ -261,15 +243,15 @@ function ChannelSummary({
   loading: boolean
   failed: boolean
 }) {
-  const { channel, go, openThread, create, directory } = useWorkspace()
+  const { channel, go, openThread } = useRoute()
+  const { create, showPeople } = useOverlays()
   const { data } = usePeople(channel)
   const { people = [], agents = [] } = data ?? {}
   const count = people.length + agents.length
   const bots = agents.slice(0, 18 - Math.min(9, people.length))
   const members = [...bots, ...people.slice(0, 18 - bots.length)]
-  const completed = tasks.filter((item) => item.state === 'completed').length
-  const total = tasks.filter((item) => item.state !== 'canceled').length
-  const issues = tasks.filter((item) => item.state === 'failed' || item.state === 'blocked')
+  const { done: completed, total, progress } = progressOf(tasks)
+  const issues = tasks.filter((item) => needsReview(item.state))
   return (
     <aside
       aria-label="Riepilogo del canale"
@@ -293,7 +275,7 @@ function ChannelSummary({
                 <CircleCheckBig size={14} />
                 {completed} di {total} completati
               </span>
-              <span className="font-semibold text-foreground">{Math.round((completed / total) * 100)}%</span>
+              <span className="font-semibold text-foreground">{progress}%</span>
             </div>
             <div className="mt-2 mb-5 flex h-1.5 overflow-hidden rounded-full bg-[#e7eaf3]">
               <span className="bg-[#20ae82]" style={{ width: (completed / total) * 100 + '%' }} />
@@ -348,7 +330,7 @@ function ChannelSummary({
               type="button"
               aria-label={`Persone e agenti nel canale ${count}`}
               aria-haspopup="dialog"
-              onClick={() => directory('channel')}
+              onClick={() => showPeople('channel')}
             >
               <Users size={15} className="text-muted-foreground" /> Nel canale{' '}
               <span className="text-xs font-normal text-muted-foreground">{count}</span>
@@ -365,7 +347,7 @@ function ChannelSummary({
                 aria-label={`Task di @${member.handle}`}
                 onClick={() => go('progetti', { actor: member.handle })}
               >
-                <AuthorAvatar {...member} kind={member.kind === 'person' ? 'human' : member.kind} size="sm" />
+                <AuthorAvatar {...member} size="sm" />
               </button>
             ))}
             {count > members.length && (
@@ -374,7 +356,7 @@ function ChannelSummary({
                 type="button"
                 aria-label={`+${count - members.length} · Mostra tutti i partecipanti`}
                 aria-haspopup="dialog"
-                onClick={() => directory('channel')}
+                onClick={() => showPeople('channel')}
               >
                 +{count - members.length}
               </button>

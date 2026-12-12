@@ -11,8 +11,10 @@ import {
   type TriggerDefinition,
   type TriggerMenuController,
 } from '@ui-sdk/react/trigger-menu'
-import { mentionCandidates, mentionItemScore, rankMentions, type MentionCandidate } from '@/lib/mentions'
-import { AuthorAvatar } from './author'
+import { MAX_MENTION_SUGGESTIONS, mentionCandidates, mentionItemScore, rankActors, viaPerson } from '@/lib/mentions'
+import type { WorkspaceActor } from '@/lib/types'
+import { AuthorAvatar, KindBadge } from './author'
+import { plural } from './format'
 import { usePeople } from './workspace-data'
 
 interface MentionMenuProps {
@@ -46,7 +48,7 @@ export function MentionMenu({ channel, viewer, controller, children }: MentionMe
         {(state) => {
           if (state.loading) return 'Carico persone e agenti…'
           if (!state.open || !state.count) return ''
-          return `${state.count} ${state.count === 1 ? 'suggerimento' : 'suggerimenti'}. Frecce su e giù per scegliere, Invio per inserire`
+          return `${plural(state.count, 'suggerimento', 'suggerimenti')}. Frecce su e giù per scegliere, Invio per inserire`
         }}
       </TriggerMenuStatus>
       <TriggerMenuContent
@@ -62,7 +64,7 @@ export function MentionMenu({ channel, viewer, controller, children }: MentionMe
         >
           {(state) => {
             if (loading) return <p className="px-2 py-1.5 text-xs text-muted-foreground">Carico…</p>
-            return rankMentions(candidates, state.query).map((candidate) => <MentionOption key={candidate.handle} candidate={candidate} />)
+            return rankActors(candidates, state.query, MAX_MENTION_SUGGESTIONS).map((candidate) => <MentionOption key={candidate.handle} candidate={candidate} />)
           }}
         </TriggerMenuList>
       </TriggerMenuContent>
@@ -70,8 +72,7 @@ export function MentionMenu({ channel, viewer, controller, children }: MentionMe
   )
 }
 
-function MentionOption({ candidate }: { candidate: MentionCandidate }) {
-  const isAgent = candidate.kind !== 'person'
+function MentionOption({ candidate }: { candidate: WorkspaceActor }) {
   return (
     <TriggerMenuItem
       value={candidate.handle}
@@ -79,19 +80,15 @@ function MentionOption({ candidate }: { candidate: MentionCandidate }) {
       keywords={[candidate.name]}
       className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm data-highlighted:bg-muted"
     >
-      <AuthorAvatar handle={candidate.handle} kind={candidate.kind === 'person' ? 'human' : candidate.kind} size="sm" />
+      <AuthorAvatar handle={candidate.handle} kind={candidate.kind} size="sm" />
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span className="truncate font-medium">
           {candidate.name}
-          {candidate.via && <span className="font-normal text-muted-foreground"> via @{candidate.via}</span>}
+          {candidate.via && <span className="font-normal text-muted-foreground"> {viaPerson(candidate.via)}</span>}
         </span>
         <span className="truncate font-mono text-xs text-muted-foreground">@{candidate.handle}</span>
       </span>
-      {isAgent && (
-        <span className="shrink-0 rounded-sm bg-agent-soft px-1.5 py-0.5 text-[11px] font-medium text-foreground">
-          {candidate.kind === 'external-agent' ? 'Agente esterno' : 'Agente'}
-        </span>
-      )}
+      <KindBadge kind={candidate.kind} className="shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-medium" />
     </TriggerMenuItem>
   )
 }

@@ -6,29 +6,30 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
-import { planTasks } from '@/lib/tasks/actions'
-import { DEFAULT_FIELDS, MAX_NEEDS, MAX_PLAN, withoutStep, type PlanStep } from '@/lib/tasks/fields'
+import { DEFAULT_FIELDS } from '@/lib/tasks/labels'
+import { MAX_ATOMIC_PLAN as MAX_PLAN, MAX_NEEDS } from '@/lib/tasks/limits'
+import type { PlanStep } from '@/lib/tasks/web'
 import { cn } from '@/lib/utils'
-import { AssigneeSelect, FieldInputs, NeedsInput } from './assignee-select'
+import { AssigneeSelect } from './assignee-select'
+import { FieldInputs, NeedsInput } from './task-fields'
 import { Choice } from './choice'
-import { readPlanDraft, savePlanDraft, type PlanDraft } from './drafts'
+import { readPlanDraft, savePlanDraft, withoutStep, type PlanDraft } from './drafts'
 import { snippet } from './format'
+import { useEnvironment } from './environment'
 import { MentionButton, MentionMenu } from './mention-menu'
-import { useWorkspace } from './navigation'
+import { useMutations } from './mutations'
+import { useRoute } from './navigation'
+import { useOverlays, type TaskSeed } from './overlays'
 import { ErrorNote, Modal, More, useAction } from './ui'
-import { useTasks, useWorkspaceUpdates, WorkspaceDirectory } from './workspace-data'
-
-export interface TaskSeed {
-  channel?: string
-  project?: string
-  assignee?: string
-}
+import { useTasks, WorkspaceDirectory } from './workspace-data'
 
 export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () => void }) {
-  const workspace = useWorkspace()
+  const { viewer } = useEnvironment()
+  const route = useRoute()
+  const { create } = useOverlays()
   const directory = use(WorkspaceDirectory)
-  const initialChannel = seed.channel || workspace.channel
-  const draftKey = JSON.stringify([workspace.viewer, initialChannel, seed.project, seed.assignee])
+  const initialChannel = seed.channel || route.channel
+  const draftKey = JSON.stringify([viewer, initialChannel, seed.project, seed.assignee])
   const [draft, setDraft] = useState<PlanDraft>(() => {
     const saved = readPlanDraft(draftKey)
     if (saved && directory?.channels.some(({ path }) => path === saved.channel)) return saved
@@ -51,7 +52,7 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
     step.assignee !== (seed.assignee ?? null) ||
     step.project !== (seed.project ?? '')
   const tooMany = steps.findIndex((item) => item.needs.length > MAX_NEEDS)
-  const refresh = useWorkspaceUpdates()
+  const { planTasks } = useMutations()
   const list = useTasks(channel)
   const { run, pending, error, clear } = useAction()
 
@@ -85,7 +86,7 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
           onAction: () => {
             if (readPlanDraft(draftKey)) return
             savePlanDraft(draftKey, draft)
-            workspace.create({ ...seed, channel: initialChannel })
+            create({ ...seed, channel: initialChannel })
           },
         },
       })
@@ -103,8 +104,7 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
       (result) => {
         if (readPlanDraft(draftKey)?.clientId === clientId) savePlanDraft(draftKey)
         onClose()
-        void refresh.conversations()
-        if (result.id) workspace.openThread(result.id)
+        if (result.id) route.openThread(result.id)
       },
     )
   }
@@ -132,7 +132,7 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
               <Choice
                 label="Canale"
                 value={channel}
-                className="choice-compact min-w-0 flex-1 sm:max-w-[245px]"
+                compact className="min-w-0 flex-1 sm:max-w-[245px]"
                 items={(directory?.channels ?? []).map(({ path }) => ({ value: path, label: '#' + path }))}
                 onChange={(next) => {
                   update({
@@ -244,7 +244,7 @@ function StepText({
 }) {
   const [menu] = useState(createTriggerMenuController)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const { viewer } = useWorkspace()
+  const { viewer } = useEnvironment()
   return (
     <div className="label">
       <label htmlFor="step-text">{index ? `Passaggio ${index}` : 'Cosa c’è da fare?'}</label>

@@ -1,4 +1,4 @@
-import { HOME_PATH } from '@/lib/channels/policy'
+import { HOME_PATH } from '@/lib/channels/routes'
 import { redirect } from 'next/navigation'
 import { requireOnboardedUser } from '@/lib/session'
 

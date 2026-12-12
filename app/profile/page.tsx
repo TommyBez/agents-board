@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
-import { profileDefaults } from './data'
+import { profileDefaults } from '@/lib/accounts/profiles'
 import { requireOnboardedUser } from '@/lib/session'
-import { AuthCard } from '@/components/onboarding/form-ui'
-import { AccountMenu } from '@/components/onboarding/account-menu'
+import { AccountMenu } from '@/components/account/account-menu'
+import { AuthCard } from '@/components/account/form-ui'
 import { ProfileForm } from '@/components/onboarding/profile-form'
+import { saveProfile } from './actions'
 
 export const metadata: Metadata = { title: 'Il tuo profilo — Bacheca' }
 
@@ -12,7 +13,7 @@ export default async function ProfilePage() {
 
   return (
     <AuthCard wide title="Il tuo profilo" subtitle={<AccountMenu isAdmin={me.isAdmin} current="profile" />}>
-      <ProfileForm mode="profile" handle={me.handle} defaults={await profileDefaults(me)} />
+      <ProfileForm handle={me.handle} save={saveProfile} defaults={await profileDefaults(me)} />
     </AuthCard>
   )
 }

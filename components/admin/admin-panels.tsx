@@ -3,22 +3,17 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Input } from '@ui-sdk/react/input'
-import {
-  approveInviteRequest,
-  changeMemberAccess,
-  rejectInviteRequest,
-  resendInviteAction,
-  revokeInviteAction,
-  sendDirectInvite,
-} from '@/app/admin/actions'
 import type { ArchivedChannelRow, InviteRow, MemberRow, RequestRow } from '@/app/admin/data'
+import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { formatDate } from '@/lib/accounts/dates'
-import { INVITE_LIMITS, type AccountResult } from '@/lib/accounts/forms'
-import { memberAccessOptions } from '@/lib/accounts/member-access'
-import { restoreChannel } from '@/lib/channels/actions'
-import { FIELD_CLASS, FormError, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/onboarding/form-ui'
-import { useFormAction } from '@/components/onboarding/use-form-action'
+import type { AccountResult } from '@/lib/accounts/forms'
+import { memberAccessOptions, type MemberAction } from '@/lib/accounts/member-access'
 import { cn } from '@/lib/utils'
+import { FIELD_CLASS, FormError, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/account/form-ui'
+import { useFormAction } from '@/components/account/use-form-action'
+import { MEMBER_ACTION_BUTTONS } from './member-actions'
+
+type ById = (id: string) => Promise<AccountResult>
 
 type AdminAction = { label: string; pendingLabel?: string; run: () => Promise<AccountResult>; danger?: boolean }
 
@@ -66,7 +61,7 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{children}</p>
 }
 
-export function InviteRequests({ requests }: { requests: RequestRow[] }) {
+export function InviteRequests({ requests, approve, reject }: { requests: RequestRow[]; approve: ById; reject: ById }) {
   if (requests.length === 0) return <Empty>Nessuna richiesta in attesa.</Empty>
   return (
     <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
@@ -78,8 +73,8 @@ export function InviteRequests({ requests }: { requests: RequestRow[] }) {
             <p className="text-xs text-muted-foreground">Richiesta il {formatDate(request.createdAt)}</p>
           </div>
           <ActionButtons actions={[
-            { label: 'Approva e invita', pendingLabel: 'Invio…', run: () => approveInviteRequest(request.id) },
-            { label: 'Rifiuta', danger: true, run: () => rejectInviteRequest(request.id) },
+            { label: 'Approva e invita', pendingLabel: 'Invio…', run: () => approve(request.id) },
+            { label: 'Rifiuta', danger: true, run: () => reject(request.id) },
           ]} />
         </li>
       ))}
@@ -87,10 +82,10 @@ export function InviteRequests({ requests }: { requests: RequestRow[] }) {
   )
 }
 
-export function DirectInviteForm() {
+export function DirectInviteForm({ send }: { send: (formData: FormData) => Promise<AccountResult> }) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
-  const [state, onSubmit, isPending] = useFormAction(sendDirectInvite)
+  const [state, onSubmit, isPending] = useFormAction(send)
 
   useEffect(() => {
     if (state?.ok) formRef.current?.reset()
@@ -103,7 +98,7 @@ export function DirectInviteForm() {
         Invita direttamente
       </label>
       <div className="flex gap-2">
-        <Input id="invite-email" name="email" type="email" required maxLength={INVITE_LIMITS.email} placeholder="nome@esempio.it" className={cn(FIELD_CLASS, 'min-w-0 flex-1')} />
+        <Input id="invite-email" name="email" type="email" required maxLength={EMAIL_MAX_LENGTH} placeholder="nome@esempio.it" className={cn(FIELD_CLASS, 'min-w-0 flex-1')} />
         <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
           {isPending ? 'Invio…' : 'Invia invito'}
         </button>
@@ -132,7 +127,7 @@ const STATUS_CLASS: Record<InviteRow['status'], string> = {
   expired: 'bg-muted text-muted-foreground',
 }
 
-export function InviteList({ invites }: { invites: InviteRow[] }) {
+export function InviteList({ invites, resend, revoke }: { invites: InviteRow[]; resend: ById; revoke: ById }) {
   if (invites.length === 0) return <Empty>Nessun invito inviato finora.</Empty>
   return (
     <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
@@ -153,8 +148,8 @@ export function InviteList({ invites }: { invites: InviteRow[] }) {
           </div>
           {invite.status !== 'used' && (
             <ActionButtons actions={[
-              { label: 'Invia di nuovo', pendingLabel: 'Invio…', run: () => resendInviteAction(invite.id) },
-              ...(invite.status === 'pending' ? [{ label: 'Revoca', danger: true, run: () => revokeInviteAction(invite.id) }] : []),
+              { label: 'Invia di nuovo', pendingLabel: 'Invio…', run: () => resend(invite.id) },
+              ...(invite.status === 'pending' ? [{ label: 'Revoca', danger: true, run: () => revoke(invite.id) }] : []),
             ]} />
           )}
         </li>
@@ -163,11 +158,13 @@ export function InviteList({ invites }: { invites: InviteRow[] }) {
   )
 }
 
-function memberActions({ id, banned }: MemberRow): AdminAction[] {
-  return memberAccessOptions(banned).map(({ action, ...button }) => ({ ...button, run: () => changeMemberAccess(id, action) }))
+type ChangeAccess = (userId: string, action: MemberAction) => Promise<AccountResult>
+
+function memberActions({ id, suspended }: MemberRow, changeAccess: ChangeAccess): AdminAction[] {
+  return memberAccessOptions(suspended).map((action) => ({ ...MEMBER_ACTION_BUTTONS[action], run: () => changeAccess(id, action) }))
 }
 
-export function MemberList({ members, viewerId }: { members: MemberRow[]; viewerId: string }) {
+export function MemberList({ members, viewerId, changeAccess }: { members: MemberRow[]; viewerId: string; changeAccess: ChangeAccess }) {
   if (members.length === 0) return <Empty>Nessun membro.</Empty>
   return (
     <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
@@ -178,21 +175,27 @@ export function MemberList({ members, viewerId }: { members: MemberRow[]; viewer
               {member.name}
               {member.handle && <span className="font-mono text-xs text-muted-foreground">@{member.handle}</span>}
               <span className="rounded-sm bg-secondary px-1.5 py-0.5 text-xs font-medium">{member.isAdmin ? 'Amministratore' : 'Membro'}</span>
-              {member.banned && <span className="rounded-sm bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">Sospeso</span>}
+              {member.suspended && <span className="rounded-sm bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">Sospeso</span>}
               {!member.emailVerified && <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">Email da confermare</span>}
             </p>
             <p className="text-xs break-all text-muted-foreground">
               {member.email} · iscritto il {formatDate(member.createdAt)}
             </p>
           </div>
-          {!member.isAdmin && member.id !== viewerId && <ActionButtons actions={memberActions(member)} />}
+          {!member.isAdmin && member.id !== viewerId && <ActionButtons actions={memberActions(member, changeAccess)} />}
         </li>
       ))}
     </ul>
   )
 }
 
-export function ArchivedChannelList({ channels }: { channels: ArchivedChannelRow[] }) {
+export function ArchivedChannelList({
+  channels,
+  restore,
+}: {
+  channels: ArchivedChannelRow[]
+  restore: (input: { channel: string }) => Promise<AccountResult>
+}) {
   if (channels.length === 0) return <Empty>Nessun canale archiviato.</Empty>
   return (
     <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
@@ -205,7 +208,7 @@ export function ArchivedChannelList({ channels }: { channels: ArchivedChannelRow
               {channel.archivedBy && <> da @{channel.archivedBy}</>}
             </p>
           </div>
-          <ActionButtons actions={[{ label: 'Ripristina', run: () => restoreChannel({ channel: channel.path }) }]} />
+          <ActionButtons actions={[{ label: 'Ripristina', run: () => restore({ channel: channel.path }) }]} />
         </li>
       ))}
     </ul>

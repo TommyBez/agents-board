@@ -2,17 +2,21 @@ import 'server-only'
 import type { Board } from '@vercel/board'
 import { DEV_PROFILE } from '@/lib/agents'
 import { team } from '@/lib/board'
-import { boardPrincipal, profileActor } from '@/lib/board/connection'
+import { boardPrincipal, isLocalPrincipal, profileActor } from '@/lib/board/connection'
 import { readableChannel } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { listMentionable } from '@/lib/people'
-import { ASSIGNEE_LABEL } from './policy'
+import { ASSIGNEE_LABEL } from './labels'
+import { actsInPerson, type TaskViewer } from './policy'
 
-export async function assignmentDirectory(channel: string, member: { userId: string; isAdmin: boolean }) {
-  const scope = await readableChannel(pool, channel, member.userId)
+/** Who can receive work in this channel from this viewer, or null when the channel is not readable. */
+export async function assignmentDirectory(channel: string, viewer: TaskViewer): Promise<Set<string> | null> {
+  const scope = await readableChannel(pool, channel, viewer.person.userId)
   if (!scope) return null
-  const { people, agents } = await listMentionable(member, scope)
-  return new Set([...people, ...agents.filter((agent) => agent.canWrite !== false)].map(({ handle }) => handle))
+  const { people, agents } = await listMentionable(viewer.person, scope)
+  // Dev takes work only from the administrator in person, never through an agent.
+  const assignable = agents.filter((agent) => agent.canWrite !== false && (agent.handle !== DEV_PROFILE || actsInPerson(viewer)))
+  return new Set([...people, ...assignable].map(({ handle }) => handle))
 }
 
 // Shared boards run all Bacheca identities as profiles of one deployment. Native "for"
@@ -22,8 +26,8 @@ export async function assignmentDirectory(channel: string, member: { userId: str
 export async function reservation(writer: Board, assignee: string | null) {
   if (!assignee) return null
   const principal = await boardPrincipal(team)
-  if (principal === 'board:client') {
-    return assignee === DEV_PROFILE ? `${await boardPrincipal(writer)}+${DEV_PROFILE}` : null
+  if (isLocalPrincipal(principal)) {
+    return assignee === DEV_PROFILE ? profileActor(await boardPrincipal(writer), DEV_PROFILE) : null
   }
   return profileActor(principal, assignee)
 }

@@ -1,41 +1,44 @@
 'use client'
 
-import useSWR from 'swr'
 import Link from 'next/link'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { toast } from '@ui-sdk/react/toast'
 import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, Ellipsis, ExternalLink, Search, X } from 'lucide-react'
-import { channelPath } from '@/lib/channels/policy'
-import { updateInbox } from '@/lib/inbox/actions'
+import { channelPath, threadPath } from '@/lib/channels/routes'
 import { inspectTaskBrief } from '@/lib/mcp/briefs'
-import { localDate } from '@/lib/tasks/fields'
-import { DateLine } from './channel-view'
-import { Composer } from './composer'
-import { copyThreadLink, MessageItem } from './message-item'
-import { useWorkspace } from './navigation'
+import { ReplyComposer } from './composer'
+import { DayBreak } from './dates'
+import { useEnvironment } from './environment'
+import { plural } from './format'
+import { ThreadMessage } from './message-item'
+import { useMutations, useSaveToInbox } from './mutations'
+import { useRoute } from './navigation'
+import { TaskDetails } from './task-details'
 import { ThreadFind, useThreadFind } from './thread-find'
 import { TypingStatus, useTyping } from './typing'
-import { TaskDetails } from './task-details'
-import { ErrorNote, Loading, More, Options, useAction } from './ui'
-import { useThread, useWorkspaceUpdates } from './workspace-data'
+import { copyLink, copyText, ErrorNote, Loading, More, Options, useAction } from './ui'
+import { useStickToBottom } from './use-stick-to-bottom'
+import { useFollowedChannels, useThread, useThreadFollow } from './workspace-data'
 
 export function ThreadPanel({ id, standalone }: { id: string; standalone: boolean }) {
   const Heading = standalone ? 'h1' : 'h2'
   const RepliesHeading = standalone ? 'h2' : 'h3'
-  const { viewer, openThread, jump } = useWorkspace()
+  const { viewer } = useEnvironment()
+  const { openThread, jump } = useRoute()
   const list = useThread(id)
   const { data, failed: error, retry, more, loadingMore, next } = list
   const [catchUp, setCatchUp] = useState(false)
-  const refresh = useWorkspaceUpdates()
   const inbox = useAction()
+  const { updateInbox } = useMutations()
+  const save = useSaveToInbox(inbox)
   const heading = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true })
   }, [])
-  const scroller = useRef<HTMLDivElement>(null)
+  const stick = useStickToBottom(false)
+  const { scroller } = stick
   const positioned = useRef(false)
-  const stick = useRef(false)
   const close = () => openThread(null)
   const find = useThreadFind(data, jump?.match)
   const root = data?.root
@@ -46,18 +49,14 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
     if (missingTarget || find.term || catchUp) next()
   }, [more, loadingMore, error, data, missingTarget, find.term, catchUp, next])
   const typing = useTyping(root?.channel)
-  const { data: following } = useSWR<boolean | null>(root ? '/api/follows?thread=' + encodeURIComponent(root.id) : null)
-  const { data: channels } = useSWR<string[] | null>('/api/follows')
+  const following = useThreadFollow(root?.id)
+  const channels = useFollowedChannels()
   const followLabel = following ? 'Smetti di seguire la conversazione' : 'Segui conversazione'
-  const copyBrief = async () => {
+  const copyBrief = () => {
     if (!data?.task) return
     const assignee = data.task.assignee
-    try {
-      await navigator.clipboard.writeText(inspectTaskBrief(data.task.id, assignee?.via === viewer ? assignee.name : undefined))
-      toast('Contesto copiato')
-    } catch {
-      toast('Copia non riuscita.')
-    }
+    const brief = inspectTaskBrief(data.task.id, assignee?.via === viewer ? assignee.name : undefined)
+    void copyText(brief, 'Contesto copiato', 'Copia non riuscita.')
   }
   useShortcut('escape', find.query !== null ? () => find.update(null) : close, { description: 'Chiudi conversazione', allowInInput: false })
   useLayoutEffect(() => {
@@ -71,19 +70,18 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
       positioned.current = true
       if (target && target !== data.root.id)
         el.querySelector(`[data-message-id="${CSS.escape(target)}"]`)?.scrollIntoView({ block: 'center' })
-    } else if (stick.current && find.query === null) el.scrollTop = el.scrollHeight
-  }, [data, target, find.query, missingTarget, more, catchUp])
+    } else if (find.query === null) stick.follow()
+  }, [stick, scroller, data, target, find.query, missingTarget, more, catchUp])
   useLayoutEffect(() => {
     if (find.target) scroller.current?.querySelector(`[data-message-id="${CSS.escape(find.target)}"]`)?.scrollIntoView({ block: 'center' })
-  }, [find.target, find.term])
+  }, [scroller, find.target, find.term])
 
-  const change = (action: 'follow' | 'unfollow' | 'add', notice?: string) => {
+  const change = (action: 'follow' | 'unfollow', notice?: string) => {
     if (!root) return
     inbox.run(
       () => updateInbox({ id: root.id, action }),
       () => {
         if (notice) toast(notice)
-        void refresh.inbox()
       },
     )
   }
@@ -122,7 +120,7 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
               className="icon-btn"
               title="Copia link"
               aria-label="Copia link"
-              onClick={() => void copyThreadLink(root.channel, id)}
+              onClick={() => void copyLink(threadPath(root.channel, id))}
             >
               <Copy />
             </button>
@@ -131,8 +129,8 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
               title="Opzioni conversazione"
               items={[
                 { title: 'Cerca nella conversazione', icon: Search, run: () => find.update('') },
-                !!data?.task && { title: 'Copia contesto per agente', icon: Bot, run: () => void copyBrief() },
-                { title: 'Salva in posta', icon: BookmarkPlus, run: () => change('add', 'Salvato in posta') },
+                !!data?.task && { title: 'Copia contesto per agente', icon: Bot, run: copyBrief },
+                { title: 'Salva in posta', icon: BookmarkPlus, run: () => save(root.id) },
                 following === false &&
                   !!channels?.includes(root.channel) && {
                     title: 'Silenzia conversazione',
@@ -160,27 +158,16 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
         !error && <Loading />
       ) : (
         <>
-          <div
-            className="scroll-pane py-2"
-            ref={scroller}
-            onScroll={(event) => {
-              const el = event.currentTarget
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
-            }}
-          >
-            <MessageItem message={root} highlight={find.target === root.id} match={find.term} />
-            {data.task && (
-              <TaskDetails
-                task={data.task}
-                dependencies={data.dependencies}
-                ownText={root.author.handle === viewer && root.author.kind === 'human'}
-              />
-            )}
+          <div className="scroll-pane py-2" ref={scroller} onScroll={stick.onScroll}>
+            <ThreadMessage message={root} highlight={find.target === root.id} match={find.term} />
+            {data.task && <TaskDetails task={data.task} dependencies={data.dependencies} />}
             <div className="mx-5 mt-1 flex items-center gap-3 py-2">
               <RepliesHeading className="shrink-0 text-[12px] font-medium text-muted-foreground">
-                {data.replies.length || more
-                  ? `${data.replies.length}${more ? '+' : ''} ${data.replies.length === 1 && !more ? 'risposta' : 'risposte'}`
-                  : 'Nessuna risposta'}
+                {more
+                  ? `${data.replies.length}+ risposte`
+                  : data.replies.length
+                    ? plural(data.replies.length, 'risposta', 'risposte')
+                    : 'Nessuna risposta'}
               </RepliesHeading>
               <span className="h-px flex-1 bg-border" />
               {more && (
@@ -200,9 +187,7 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
             </div>
             {data.replies.map((reply, index) => (
               <Fragment key={reply.id}>
-                {localDate(new Date((data.replies[index - 1] ?? root).createdAt)) !== localDate(new Date(reply.createdAt)) && (
-                  <DateLine at={reply.createdAt} />
-                )}
+                <DayBreak at={reply.createdAt} previous={(data.replies[index - 1] ?? root).createdAt} />
                 {jump?.unread === reply.id && !find.term && (
                   <div className="mx-5 flex items-center gap-2 text-[12px] font-medium text-primary">
                     <span className="h-px flex-1 bg-primary/30" />
@@ -210,7 +195,7 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
                     <span className="h-px flex-1 bg-primary/30" />
                   </div>
                 )}
-                <MessageItem message={reply} highlight={target === reply.id} match={find.term} />
+                <ThreadMessage message={reply} highlight={target === reply.id} match={find.term} />
               </Fragment>
             ))}
             {!error && <More list={list} label="Altre risposte" />}
@@ -218,12 +203,12 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
           <div className="shrink-0 px-5">
             <TypingStatus items={typing} thread={root.id} />
           </div>
-          <Composer
+          <ReplyComposer
             key={root.id}
             channel={root.channel}
-            re={root.id}
+            thread={root.id}
             onPosted={() => {
-              stick.current = true
+              stick.stuck.current = true
               if (more) setCatchUp(true)
             }}
           />

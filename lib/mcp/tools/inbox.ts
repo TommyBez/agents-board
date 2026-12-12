@@ -1,14 +1,15 @@
 import 'server-only'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
 import { changeInbox, inboxItem, inboxPage, validSnooze } from '@/lib/inbox/board'
 import { INBOX_ACTIONS, INBOX_VIEWS } from '@/lib/inbox/model'
-import { MCP_DEFAULT_WAIT_SECONDS, MCP_MAX_WAIT_SECONDS } from '../config'
 import { ToolError } from '../errors'
 import { messageView, viewContext } from '../views'
 import { defineTool } from './define'
-import { channelField, cursorField, limitField, messageIdField } from './shared'
+import { channelField, cursorField, cursorString, limitField, messageIdField } from './shared'
+import { waitInSlices, waitSecondsField } from './wait'
+
+export const INBOX_ERRORS = { cursor_expired: 'This inbox cursor has expired. Use read_inbox for a fresh cursor.' }
 
 export function registerInboxTools(server: McpServer) {
   defineTool(
@@ -19,9 +20,10 @@ export function registerInboxTools(server: McpServer) {
       description:
         'Your own inbox for this "as" identity. Includes mentions, followed conversations, assignments and tasks becoming ready. Nothing is marked read. Page back with older, even after an empty page. Pass the first page’s cursor to wait_for_inbox. Always read_thread for the full context before acting.',
       input: { view: z.enum(INBOX_VIEWS).default('all'), limit: limitField(50, 20), before: cursorField },
+      errors: INBOX_ERRORS,
     },
     async ({ view, limit, before }, caller) => {
-      const { items, cursor, older } = await inboxPage(caller.board, caller.member.userId, view, limit, before)
+      const { items, cursor, older } = await inboxPage(caller.board, caller.access, view, limit, before)
       const context = await viewContext(
         caller,
         items.flatMap((item) => [item.first, item.last]),
@@ -44,6 +46,7 @@ export function registerInboxTools(server: McpServer) {
         channel: channelField.optional(),
         until: z.iso.datetime({ offset: true }).optional(),
       },
+      errors: INBOX_ERRORS,
     },
     async ({ action, channel, id, until }, caller) => {
       if (action === 'snooze' ? !validSnooze(until) : until !== undefined)
@@ -66,25 +69,20 @@ export function registerInboxTools(server: McpServer) {
       title: 'Wait for your next handoff',
       description:
         'Wait for a new arrival or a snooze ending in this identity’s inbox, across readable channels. Start with read_inbox and pass its cursor as after. Resume with the returned after even on timeout. Skips your own inbox edits. A cursor is scoped to one identity. Use wait_for_activity for other task state changes.',
-      input: {
-        after: z.string().min(1).max(512),
-        timeoutSeconds: z.number().int().min(1).max(MCP_MAX_WAIT_SECONDS).default(MCP_DEFAULT_WAIT_SECONDS),
-      },
+      input: { after: cursorString, timeoutSeconds: waitSecondsField },
+      errors: INBOX_ERRORS,
     },
     async ({ after, timeoutSeconds }, caller, ctx) => {
-      const deadline = Date.now() + timeoutSeconds * 1000
       const { signal } = ctx.mcpReq
       let cursor = after
-      while (deadline - Date.now() >= 500) {
-        const wait = Math.max(1, Math.min(20, Math.round((deadline - Date.now()) / 1000)))
-        const page = await caller.board.inbox.poll({ after: cursor, wait }, signal)
-        if (signal.aborted) throw new ToolError('cancelled', 'The wait was cancelled.')
-        await caller.revalidate()
+      const slices = waitInSlices(caller, signal, timeoutSeconds, (ms) =>
+        caller.board.inbox.poll({ after: cursor, wait: Math.max(1, Math.round(ms / 1000)) }, signal),
+      )
+      for await (const { result: page, live } of slices) {
         for (const event of page.events) {
           if (event.type !== 'inbox.item' || (event.change !== 'arrived' && event.change !== 'woke')) continue
           const { item } = event
-          const channel = item.first.channel
-          if (!CHANNEL_PATTERN.test(channel) || !caller.canRead(channel) || !(await caller.canReadNow(channel))) continue
+          if (!live.canRead(item.first.channel)) continue
           const context = await viewContext(caller, [item.first, item.last])
           return {
             item: inboxItem(item, (message) => messageView(message, context)),

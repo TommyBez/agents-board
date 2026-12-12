@@ -1,4 +1,5 @@
-import { isGitObjectId, isRegularMode, type ChangedFile } from '../../lib/dev-agent/publications'
+import { isGitObjectId, isRegularMode, type ChangedFile } from '../../lib/dev-agent/git-files'
+import { FORBIDDEN_DIRECTORIES } from '../../lib/dev-agent/repository'
 
 export const LIMITS = { files: 300, fileBytes: 2 * 1024 * 1024, totalBytes: 20 * 1024 * 1024, title: 200, body: 20_000 } as const
 
@@ -6,18 +7,14 @@ type Verdict<T> = { readonly ok: true; readonly value: T } | { readonly ok: fals
 
 const ZERO = '0'.repeat(40)
 
-/**
- * A path Dev may write. Relative, normalized, no `.git` anywhere (hooks, config), and nothing that runs
- * with the repository's secrets on GitHub (`.github/workflows`, `.github/actions`).
- */
+/** A path Dev may write: relative, normalized, no `.git` anywhere (hooks, config), and outside the forbidden directories. */
 function isPublishablePath(path: string): boolean {
   if (!path || path.length > 400 || path.startsWith('/') || path.endsWith('/')) return false
   if (/[\u0000-\u001f\u007f\\]/.test(path)) return false
   const segments = path.split('/')
   if (segments.some((segment) => segment === '' || segment === '.' || segment === '..' || segment.toLowerCase() === '.git')) return false
   const lower = path.toLowerCase()
-  if (lower.startsWith('.github/workflows/') || lower.startsWith('.github/actions/')) return false
-  return true
+  return !FORBIDDEN_DIRECTORIES.some((directory) => lower.startsWith(directory))
 }
 
 /**

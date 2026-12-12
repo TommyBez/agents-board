@@ -1,30 +1,22 @@
 import type { ChatTask } from '@/lib/types'
-import { PRIORITIES } from './fields'
-import { isFinished, type TaskState } from './policy'
+import { PRIORITIES } from './labels'
+import { isFinished, laneFor, needsReview, type TaskState } from './state'
 
-export const LANES = [
-  { id: 'todo', name: 'Da fare', states: ['ready'] },
-  { id: 'doing', name: 'In corso', states: ['claimed'] },
-  { id: 'hold', name: 'In attesa', states: ['blocked', 'waiting', 'failed'] },
-  { id: 'closed', name: 'Chiusi', states: ['completed', 'canceled'] },
-] as const satisfies readonly { id: string; name: string; states: TaskState[] }[]
-
-export function laneFor(state: TaskState) {
-  return LANES.find((lane) => lane.states.some((value) => value === state))!
-}
+/** Sorts undated work last. */
+const NO_DATE = '9999-12-31'
 
 export function concerns(task: ChatTask, actor: string) {
   return task.assignee?.handle === actor || task.workingBy?.handle === actor
 }
 
 export function needsDecision(task: ChatTask) {
-  return task.viewerCanDecide && (task.state === 'blocked' || task.state === 'failed')
+  return task.can.owner && needsReview(task.state)
 }
 
 export function mine(task: ChatTask, viewer: string) {
   return (
     concerns(task, viewer) ||
-    task.viewerIsCreator ||
+    task.createdBy === viewer ||
     needsDecision(task) ||
     task.creator.via === viewer ||
     task.assignee?.via === viewer ||
@@ -41,7 +33,7 @@ export function compareTasks(a: ChatTask, b: ChatTask) {
     Number(needsDecision(b)) - Number(needsDecision(a)) ||
     Number(laneFor(a.state).id === 'closed') - Number(laneFor(b.state).id === 'closed') ||
     PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) ||
-    (a.due || '9999-12-31').localeCompare(b.due || '9999-12-31') ||
+    (a.due || NO_DATE).localeCompare(b.due || NO_DATE) ||
     a.createdAt.localeCompare(b.createdAt)
   )
 }
@@ -49,7 +41,7 @@ export function compareTasks(a: ChatTask, b: ChatTask) {
 export function progressOf(items: { state: TaskState }[]) {
   const total = items.filter((task) => task.state !== 'canceled').length
   const done = items.filter((task) => task.state === 'completed').length
-  const blocked = items.filter((task) => task.state === 'blocked' || task.state === 'failed').length
+  const blocked = items.filter((task) => needsReview(task.state)).length
   return { total, done, blocked, progress: total ? Math.round((done / total) * 100) : 0 }
 }
 
@@ -79,13 +71,13 @@ export function projectsOf(tasks: ProjectTask[]) {
       inProgress: active.filter((task) => task.state === 'claimed').length,
       waiting: active.filter((task) => task.state === 'waiting').length,
       readyIds: active.filter((task) => task.state === 'ready').map(({ id }) => id),
-      reviewIds: items.filter((task) => task.state === 'failed' || task.state === 'blocked').map(({ id }) => id),
+      reviewIds: items.filter((task) => needsReview(task.state)).map(({ id }) => id),
     }
   }).sort(
     (a, b) =>
       b.blocked - a.blocked ||
       b.urgent - a.urgent ||
-      (a.nextDue ?? '9999-12-31').localeCompare(b.nextDue ?? '9999-12-31') ||
+      (a.nextDue ?? NO_DATE).localeCompare(b.nextDue ?? NO_DATE) ||
       a.progress - b.progress ||
       a.name.localeCompare(b.name, 'it'),
   )

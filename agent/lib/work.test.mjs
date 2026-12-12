@@ -3,7 +3,7 @@ import { before, test } from 'node:test'
 import { storeClaim } from '../../lib/testing/claims.mjs'
 import { authorizeThread, beginDelivery, createDispatch, finishDelivery, pendingTaskDispatches } from '../../lib/dev-agent/records.ts'
 import { testDatabase } from '../../lib/testing/database.mjs'
-import { prepareDispatch } from './work.ts'
+import { mayPublishFrom, prepareDispatch } from './work.ts'
 
 const facts = { adminUserId: 'u_admin', adminHandle: 'anna', appPrincipal: 'team' }
 const admin = { principal: 'team', profile: 'anna' }
@@ -78,7 +78,7 @@ test('an authorized reply keeps its retry budget while an unblocked task waits o
 test('an authorized reply steers only the matching held claim', { skip }, async () => {
   const inspect = (state, epoch) => prepareDispatch(db, board({ ...root, task: { ...task, state, epoch } }, reply), request, facts)
   await storeClaim(db, {
-    taskId: root.id, threadId: root.id, epoch: 3, token: 'proof', until: new Date(Date.now() + 300_000), leaseSeconds: 300,
+    taskId: root.id, epoch: 3, token: 'proof', until: new Date(Date.now() + 300_000),
   })
   const held = await inspect('claimed', 3)
   assert.equal(held.task, 'held')
@@ -97,4 +97,18 @@ test('private membership and archive state are checked before reading an authori
   assert.equal((await prepareDispatch(db, team, record, facts)).status, 'ready')
   await db.query(`INSERT INTO archived_channel (path) VALUES ($1)`, [channel])
   assert.equal((await prepareDispatch(db, {}, record, facts)).status, 'refused')
+})
+
+test('publication needs a live claim by Dev on the authorized task, even after a new approval', () => {
+  const app = 'vercel:project:prj_1:production'
+  const facts = { adminUserId: 'u_admin', adminHandle: 'tommaso', appPrincipal: app }
+  const author = { principal: app, profile: 'tommaso' }
+  const now = Date.parse('2026-04-04T10:00:00Z')
+  const task = { state: 'claimed', owner: app, by: `${app}+tommaso`, for: `${app}+dev` }
+  const check = (actor, expiry) => mayPublishFrom({ by: author, task: { ...task, claim: { actor, until: new Date(expiry).toISOString() } } }, facts, now)
+  assert.equal(check(task.for, now + 60_000), true)
+  assert.equal(check(task.for, now), false)
+  assert.equal(check(`${app}+other`, now + 60_000), false)
+  assert.equal(mayPublishFrom({ by: author, task: null }, facts, now), true)
+  assert.equal(mayPublishFrom({ by: author, task: null, deleted: true }, facts, now), false)
 })

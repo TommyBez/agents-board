@@ -1,7 +1,7 @@
 import 'server-only'
 import { desc, eq } from 'drizzle-orm'
-import { accountSuspended } from '@/lib/accounts/membership'
-import { isAdministrator } from '@/lib/admin'
+import { suspended } from '@/lib/accounts/membership'
+import { isAdministrator } from '@/lib/accounts/status'
 import { db } from '@/lib/db'
 import { archivedChannel, invite, inviteRequest, profile, user } from '@/lib/db/schema'
 
@@ -47,7 +47,7 @@ export async function listMembers() {
       id: user.id,
       email: user.email,
       name: user.name,
-      banned: accountSuspended,
+      suspended,
       emailVerified: user.emailVerified,
       createdAt: user.createdAt,
       handle: profile.handle,

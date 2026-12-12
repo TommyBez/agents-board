@@ -18,20 +18,23 @@ import {
   UserRound,
 } from 'lucide-react'
 import { DEV_PROFILE } from '@/lib/agents'
-import type { ActionResult } from '@/lib/board/action'
+import type { ActionResult } from '@/lib/member-action'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
-import { assignTask, cancelTask, retryTask, setTaskNeeds, taskWork, updateTaskFields } from '@/lib/tasks/actions'
-import { canAssign, canRetry, isFinished } from '@/lib/tasks/policy'
-import type { ChatTask } from '@/lib/types'
-import type { ThreadData } from '@/lib/workspace'
-import { AssigneeSelect, FieldInputs, NeedsInput } from './assignee-select'
-import { fullDate, snippet } from './format'
+import { viaPerson } from '@/lib/mentions'
+import type { ChatMessage, ChatTask } from '@/lib/types'
+import { REFRESH, type ThreadData } from '@/lib/workspace'
+import { AssigneeSelect } from './assignee-select'
+import { useDates } from './dates'
+import { useEnvironment } from './environment'
+import { snippet } from './format'
 import { MessageBody } from './message-body'
-import { useWorkspace } from './navigation'
+import { useMutations } from './mutations'
+import { useRoute } from './navigation'
 import { TaskMeta, TaskPerson } from './task-card'
+import { FieldInputs, NeedsInput } from './task-fields'
 import { TaskStateBadge } from './task-state-badge'
 import { ErrorNote, Modal, More, Options, useAction } from './ui'
-import { useTasks, useWorkspaceUpdates } from './workspace-data'
+import { useRefresh, useTasks } from './workspace-data'
 
 const titles = {
   assign: 'Assegna task',
@@ -44,42 +47,28 @@ const titles = {
 }
 type Edit = keyof typeof titles
 
-export function TaskDetails({
-  task,
-  dependencies,
-  ownText,
-}: {
-  task: ChatTask
-  dependencies: ThreadData['dependencies']
-  ownText: boolean
-}) {
-  const { openThread, go } = useWorkspace()
-  const refresh = useWorkspaceUpdates()
+export function TaskDetails({ task, dependencies }: { task: ChatTask; dependencies: ThreadData['dependencies'] }) {
+  const { openThread, go } = useRoute()
+  const { taskWork, retryTask } = useMutations()
   const { run, pending, error } = useAction()
   const [dialog, setDialog] = useState<{ type: Edit; task: ChatTask } | null>(null)
   const edit = (type: Edit) => setDialog({ type, task })
+  const { can } = task
   const dev = task.assignee?.handle === DEV_PROFILE
-  const working = task.viewerOwnsClaim
-  const ready = task.state === 'ready'
-  const mayClaim = ready && task.viewerMayClaim
-  const mayComplete = working || mayClaim || (ready && dev && task.viewerMayManage)
-  const mayBlock = working || (task.viewerCanDecide && !dev && (ready || task.state === 'waiting'))
-  const mayCancel = task.viewerIsCreator || dev
   const change = (action: 'claim' | 'renew' | 'release' | 'unblock') =>
     run(
       () => taskWork({ id: task.id, epoch: task.epoch, action }),
       () => {
         if (action === 'renew') toast('Presa in carico rinnovata')
-        void refresh.conversations()
       },
     )
   const menu = [
     { title: titles.fields, icon: Pencil, run: () => edit('fields') },
-    canAssign(task.state) && { title: titles.assign, icon: UserRound, run: () => edit('assign') },
-    canAssign(task.state) && task.viewerCanDecide && { title: titles.needs, icon: GitBranch, run: () => edit('needs') },
-    mayBlock && { title: titles.block, icon: CirclePause, run: () => edit('block') },
-    working && { title: 'Rilascia task', icon: Hand, run: () => change('release') },
-    mayCancel && { title: titles.cancel, icon: Ban, danger: true, run: () => edit('cancel') },
+    can.assign && { title: titles.assign, icon: UserRound, run: () => edit('assign') },
+    can.needs && { title: titles.needs, icon: GitBranch, run: () => edit('needs') },
+    can.block && { title: titles.block, icon: CirclePause, run: () => edit('block') },
+    can.held && { title: 'Rilascia task', icon: Hand, run: () => change('release') },
+    can.cancel && { title: titles.cancel, icon: Ban, danger: true, run: () => edit('cancel') },
   ]
   return (
     <section className="mx-4 mb-4 space-y-3 rounded-xl border bg-[#fafbfe] p-3.5 text-sm" aria-label="Dettagli task">
@@ -93,7 +82,7 @@ export function TaskDetails({
             {task.project}
           </button>
         )}
-        {task.viewerMayManage && !isFinished(task.state) && (
+        {can.edit && (
           <div className="ml-auto">
             <Options items={menu} title="Opzioni task" disabled={pending}>
               <Ellipsis />
@@ -102,7 +91,7 @@ export function TaskDetails({
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {task.viewerMayManage && canAssign(task.state) ? (
+        {can.assign ? (
           <button
             type="button"
             className="flex min-w-0 items-center gap-1.5 hover:text-primary"
@@ -119,7 +108,7 @@ export function TaskDetails({
       </div>
       <p className="subtle text-[12px]">
         Creato da @{task.createdBy}
-        {task.creator.via && ` via @${task.creator.via}`}
+        {task.creator.via && ` ${viaPerson(task.creator.via)}`}
       </p>
       {task.claimUntil && <Lease until={task.claimUntil} />}
       {dependencies.length > 0 && (
@@ -148,7 +137,7 @@ export function TaskDetails({
             {task.blocked.kind === 'awaiting_approval' ? 'Approvazione richiesta' : 'Serve una risposta'}
           </p>
           <p className="mt-1 wrap-anywhere whitespace-pre-wrap">{task.blocked.reason}</p>
-          {dev && task.viewerMayManage && (
+          {dev && can.manage && (
             <button type="button" className="button small mt-2" onClick={() => document.getElementById('thread-reply')?.focus()}>
               Rispondi a Dev
             </button>
@@ -162,18 +151,18 @@ export function TaskDetails({
         </div>
       )}
       {task.reason && <p className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">{task.reason}</p>}
-      {task.viewerMayManage && (
+      {can.manage && (
         <div className="flex flex-wrap gap-2 empty:hidden">
-          {mayClaim && (
+          {can.claim && (
             <button type="button" className="button small primary" disabled={pending} onClick={() => change('claim')}>
               <Play />
               Prendi in carico
             </button>
           )}
-          {mayComplete && (
+          {can.complete && (
             <button
               type="button"
-              className={working ? 'button small primary' : 'button small'}
+              className={can.held ? 'button small primary' : 'button small'}
               disabled={pending}
               onClick={() => edit('complete')}
             >
@@ -181,13 +170,13 @@ export function TaskDetails({
               Completa
             </button>
           )}
-          {working && (
+          {can.held && (
             <button type="button" className="button small" onClick={() => change('renew')} disabled={pending}>
               <Clock />
               Rinnova
             </button>
           )}
-          {task.state === 'blocked' && task.viewerCanDecide && !dev && (
+          {can.unblock && (
             <>
               <button type="button" className="button small primary" onClick={() => edit('answer')} disabled={pending}>
                 Rispondi e sblocca
@@ -197,25 +186,13 @@ export function TaskDetails({
               </button>
             </>
           )}
-          {canRetry(task.state, task.assignee?.handle ?? null) && (!dev || task.viewerIsCreator) && (
-            <button
-              type="button"
-              className="button small"
-              disabled={pending}
-              onClick={() =>
-                run(
-                  () => retryTask({ id: task.id }),
-                  () => {
-                    void refresh.conversations()
-                  },
-                )
-              }
-            >
+          {(can.reopen || can.redispatch) && (
+            <button type="button" className="button small" disabled={pending} onClick={() => run(() => retryTask({ id: task.id }))}>
               <RotateCw />
               {dev ? 'Riprova con Dev' : 'Riapri'}
             </button>
           )}
-          {canAssign(task.state) && (
+          {can.assign && (
             <button type="button" className="button small" onClick={() => edit('fields')}>
               <Flag />
               Dettagli
@@ -224,20 +201,21 @@ export function TaskDetails({
         </div>
       )}
       <ErrorNote error={error} />
-      {dialog && <TaskEditor type={dialog.type} task={dialog.task} ownText={ownText} close={() => setDialog(null)} />}
+      {dialog && <TaskEditor type={dialog.type} task={dialog.task} close={() => setDialog(null)} />}
     </section>
   )
 }
 
 function Lease({ until }: { until: string }) {
   const [now, setNow] = useState(Date.now)
-  const refresh = useWorkspaceUpdates()
+  const refresh = useRefresh()
+  const { fullDate } = useDates()
   useEffect(() => {
     const interval = setInterval(() => {
       setNow(Date.now())
       if (Date.now() >= Date.parse(until)) {
         clearInterval(interval)
-        void refresh.conversations()
+        void refresh(REFRESH.conversations)
       }
     }, 1000)
     return () => clearInterval(interval)
@@ -251,17 +229,17 @@ function Lease({ until }: { until: string }) {
   )
 }
 
-function TaskEditor({ type, task, ownText, close }: { type: Edit; task: ChatTask; ownText: boolean; close: () => void }) {
+function TaskEditor({ type, task, close }: { type: Edit; task: ChatTask; close: () => void }) {
   const [assignee, setAssignee] = useState(task.assignee?.handle ?? null)
   const [fields, setFields] = useState({ project: task.project, priority: task.priority, due: task.due })
   const [needs, setNeeds] = useState(task.needs)
   const [text, setText] = useState('')
   const [askOwner, setAskOwner] = useState(false)
-  const { viewer } = useWorkspace()
+  const { viewer } = useEnvironment()
   const owner = task.creator.via ?? task.creator.handle
   const client = useRef<string | null>(null)
   const { pending, run, error } = useAction()
-  const refresh = useWorkspaceUpdates()
+  const { assignTask, cancelTask, setTaskNeeds, taskWork, updateTaskFields } = useMutations()
   const { id, epoch } = task
 
   function save(): Promise<ActionResult> {
@@ -296,18 +274,13 @@ function TaskEditor({ type, task, ownText, close }: { type: Edit; task: ChatTask
         className="scroll-pane space-y-4 p-5"
         onSubmit={(event) => {
           event.preventDefault()
-          run(save, () => {
-            close()
-            void refresh.conversations()
-          })
+          run(save, close)
         }}
       >
         <p className="line-clamp-3 text-sm font-medium wrap-anywhere">{snippet(task.text)}</p>
         <fieldset className="min-w-0 space-y-4" disabled={pending}>
           {type === 'assign' && (
-            <>
-              <AssigneeSelect channel={task.channel} value={assignee} onChange={setAssignee} allowDev={ownText && task.viewerIsCreator} />
-            </>
+            <AssigneeSelect channel={task.channel} value={assignee} onChange={setAssignee} allowDev={task.can.handToDev} />
           )}
           {(type === 'fields' || type === 'needs') && (
             <TaskProperties
@@ -393,5 +366,42 @@ function TaskProperties({
       {!choices.length && !needs.length && <p className="subtle">Non ci sono altri task disponibili in questo canale.</p>}
       <More list={list} />
     </>
+  )
+}
+
+export function ConvertToTaskDialog({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
+  const { openThread } = useRoute()
+  const { pending, run, error } = useAction()
+  const { convertToTask } = useMutations()
+  const [assignee, setAssignee] = useState<string | null>(null)
+  return (
+    <Modal title="Trasforma in task" onClose={onClose} busy={pending}>
+      <form
+        className="scroll-pane space-y-4 p-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          run(
+            () => convertToTask({ id: message.id, assignee }),
+            () => {
+              onClose()
+              openThread(message.id)
+            },
+          )
+        }}
+      >
+        <p className="line-clamp-5 rounded-xl bg-muted p-3 text-sm wrap-anywhere">{snippet(message.text)}</p>
+        {/* Dev takes only its author's own instructions; on a plain message, that is who may edit it. */}
+        <AssigneeSelect value={assignee} onChange={setAssignee} channel={message.channel} allowDev={message.viewerMayEdit} disabled={pending} />
+        <ErrorNote error={error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className="button" disabled={pending} onClick={onClose}>
+            Annulla
+          </button>
+          <button type="submit" className="button primary" disabled={pending}>
+            Crea task
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }

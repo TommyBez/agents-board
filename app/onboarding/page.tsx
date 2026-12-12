@@ -2,12 +2,14 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { readAuthorization } from '@/lib/auth'
 import type { AuthorizationParams } from '@/lib/accounts/oauth-query'
-import { HOME_PATH } from '@/lib/channels/policy'
-import { profileDefaults } from '@/app/profile/data'
+import { profileDefaults } from '@/lib/accounts/profiles'
+import { signInPath } from '@/lib/accounts/routes'
+import { HOME_PATH } from '@/lib/channels/routes'
 import { getSessionUser } from '@/lib/session'
-import { AuthCard } from '@/components/onboarding/form-ui'
-import { ProfileForm } from '@/components/onboarding/profile-form'
+import { AuthCard } from '@/components/account/form-ui'
 import { ContinueAuthorization } from '@/components/onboarding/continue-authorization'
+import { OnboardingForm } from '@/components/onboarding/profile-form'
+import { checkHandle, completeOnboarding } from './actions'
 
 export const metadata: Metadata = { title: 'Benvenuto — Bacheca' }
 
@@ -16,13 +18,8 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const authorization = await readAuthorization(params)
 
   const me = await getSessionUser()
-  if (!me) {
-    // The email verification link redirects here with ?error=… when its token is invalid or expired.
-    const signIn = new URLSearchParams(authorization.query ?? '')
-    if (params.error) signIn.set('notice', 'verify-failed')
-    const rest = signIn.toString()
-    redirect(rest ? `/sign-in?${rest}` : '/sign-in')
-  }
+  // The email verification link redirects here with ?error=… when its token is invalid or expired.
+  if (!me) redirect(signInPath(authorization.query, params.error ? 'verify-failed' : undefined))
   if (me.onboarded) {
     if (!authorization.query) redirect(HOME_PATH)
     return (
@@ -32,16 +29,20 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     )
   }
 
-  const title = me.handle ? 'Completa il tuo profilo' : 'Benvenuto in Bacheca'
-
   return (
-    <AuthCard wide title={title}>
+    <AuthCard wide title={me.handle ? 'Completa il tuo profilo' : 'Benvenuto in Bacheca'}>
       {authorization.state === 'invalid' && (
         <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm leading-relaxed">
           Richiesta di collegamento scaduta. Riconnetti l’agente dopo la registrazione.
         </p>
       )}
-      <ProfileForm mode="onboarding" handle={me.handle} continueAuthorization={authorization.state === 'valid'} defaults={await profileDefaults(me)} />
+      <OnboardingForm
+        handle={me.handle}
+        checkHandle={checkHandle}
+        save={completeOnboarding}
+        continueAuthorization={authorization.state === 'valid'}
+        defaults={await profileDefaults(me)}
+      />
     </AuthCard>
   )
 }

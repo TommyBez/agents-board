@@ -27,60 +27,166 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
-import { fileProblem, MAX_FILES, MAX_FILE_BYTES, MAX_TEXT } from '@/lib/board/limits'
-import { signalTyping } from './typing'
-import { sendMessage } from '@/lib/messages/actions'
-import type { WorkspaceActor } from '@/lib/types'
-import { AuthorAvatar } from './author'
+import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT } from '@/lib/board/limits'
 import { unresolvedMentionsNotice } from '@/lib/mentions'
+import { fileProblem, MAX_FILES_SIZE } from '@/lib/messages/attachments'
+import { REPEATS, scheduleProblem } from '@/lib/messages/repeats'
+import type { WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { AuthorAvatar } from './author'
 import { Choice } from './choice'
 import { emptyDraft, readDraft, saveDraft, type Draft } from './drafts'
+import { useEnvironment } from './environment'
 import { localInput, tomorrow } from './format'
 import { MentionButton, MentionMenu } from './mention-menu'
-import { useWorkspace } from './navigation'
+import { useMutations } from './mutations'
+import { useRoute } from './navigation'
+import { signalTyping } from './typing'
 import { ErrorNote, Modal } from './ui'
-import { usePeople, useWorkspaceUpdates, WorkspaceDirectory } from './workspace-data'
+import { usePeople, WorkspaceDirectory } from './workspace-data'
 
-interface ComposerProps {
-  channel: string
-  re?: string
-  onPosted?: () => void
-  address?: { actor: WorkspaceActor; onClose: () => void }
+export function ChannelComposer({ channel, onPosted }: { channel: string; onPosted: () => void }) {
+  const composer = useDraft({ channel })
+  return (
+    <MessageField
+      composer={composer}
+      id="channel-message"
+      placeholder={`Scrivi in #${composer.channel}…`}
+      className="sm:px-6"
+      onSent={(_, scheduled) => {
+        if (!scheduled) onPosted()
+      }}
+    />
+  )
 }
 
-export function Composer({ channel: initialChannel, re, onPosted, address }: ComposerProps) {
-  const { viewer, go, openThread, scheduledFiles } = useWorkspace()
+export function ReplyComposer({ channel, thread, onPosted }: { channel: string; thread: string; onPosted: () => void }) {
+  const composer = useDraft({ channel, re: thread })
+  const { noSync, at } = composer.draft
+  return (
+    <MessageField
+      composer={composer}
+      id="thread-reply"
+      placeholder="Rispondi nella conversazione…"
+      className="sm:px-4"
+      onType={(text) => {
+        if (!noSync && !at && text.trim()) signalTyping(channel, thread)
+      }}
+      onSent={(_, scheduled) => {
+        if (!scheduled) onPosted()
+      }}
+    />
+  )
+}
+
+/** Writes to someone in a channel of the viewer's choice, then opens the new conversation. */
+export function DirectMessageDialog({ actor, channel, onClose }: { actor: WorkspaceActor; channel: string; onClose: () => void }) {
+  const { openThread } = useRoute()
   const directory = use(WorkspaceDirectory)
-  const to = address?.actor.handle
-  const key = JSON.stringify([viewer, initialChannel, re, to])
+  const composer = useDraft({ channel, to: actor.handle })
+  const { data: people, isLoading } = usePeople(composer.channel)
+  const available = Boolean(people && [...people.people, ...people.agents].some(({ handle }) => handle === actor.handle))
+  return (
+    <Modal title="Nuovo messaggio" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
+      <div className="scroll-pane">
+        <div className="space-y-3 px-4 pt-4 pb-1 sm:px-5">
+          <Choice
+            label="Canale"
+            showLabel
+            value={composer.channel}
+            disabled={composer.pending}
+            onChange={(destination) => composer.change({ destination })}
+            placeholder="Scegli un canale"
+            items={(directory?.channels ?? []).map(({ path, isPrivate }) => ({
+              value: path,
+              label: '#' + path,
+              icon: isPrivate ? <LockKeyhole className="size-4 shrink-0" /> : undefined,
+            }))}
+          />
+          <div className="flex items-center gap-2 text-sm">
+            <AuthorAvatar {...actor} size="sm" />
+            <strong className="min-w-0 truncate font-medium">{actor.name}</strong>
+            <span className="truncate text-[13px] text-muted-foreground">@{actor.handle}</span>
+          </div>
+          {!isLoading && !available && <ErrorNote error="Destinatario non disponibile in questo canale." />}
+        </div>
+        <MessageField
+          composer={composer}
+          id="recipient-message"
+          placeholder={`Scrivi in #${composer.channel}…`}
+          className="px-4 sm:px-5"
+          autoFocus
+          available={available}
+          onSent={(id, scheduled) => {
+            onClose()
+            if (id && !scheduled) openThread(id)
+          }}
+        />
+      </div>
+    </Modal>
+  )
+}
+
+/** The unsent message for one destination, kept across navigation in this tab. */
+function useDraft({ channel, re, to }: { channel: string; re?: string; to?: string }) {
+  const { viewer } = useEnvironment()
+  const key = JSON.stringify([viewer, channel, re, to])
   const [draft, setDraft] = useState(() => readDraft(key))
-  const { text, files, noSync, at, every } = draft
-  const channel = draft.destination ?? initialChannel
-  const { data: people, isLoading } = usePeople(channel)
-  const available = !to || (people && [...people.people, ...people.agents].some((actor) => actor.handle === to))
-  const refresh = useWorkspaceUpdates()
-  const placeholder = re ? 'Rispondi nella conversazione…' : `Scrivi in #${channel}…`
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
-  const textarea = useRef<HTMLTextAreaElement>(null)
-  const lastSignal = useRef(0)
-  function write(value: string) {
-    change({ text: value })
-    if (!re || noSync || at || !value.trim() || Date.now() - lastSignal.current < 3500) return
-    lastSignal.current = Date.now()
-    signalTyping(channel, re)
-  }
-  const [menu] = useState(createTriggerMenuController)
-  const filesDisabled = !scheduledFiles && at !== null
-  const scheduleDisabled = !scheduledFiles && files.length > 0
-  const canSend = !pending && available && Boolean(text.trim() || files.length)
   function change(patch: Partial<Draft>) {
     const next = { ...draft, clientId: undefined, ...patch }
     saveDraft(key, next)
     setDraft(next)
     setError(null)
   }
+  return {
+    key,
+    draft,
+    channel: draft.destination ?? channel,
+    re,
+    to,
+    change,
+    error,
+    setError,
+    pending,
+    start,
+    clear() {
+      setDraft(emptyDraft)
+    },
+  }
+}
+
+function MessageField({
+  composer,
+  id,
+  placeholder,
+  className,
+  autoFocus,
+  available = true,
+  onType,
+  onSent,
+}: {
+  composer: ReturnType<typeof useDraft>
+  id: string
+  placeholder: string
+  className: string
+  autoFocus?: boolean
+  /** False while the recipient cannot read the chosen channel. */
+  available?: boolean
+  onType?: (text: string) => void
+  onSent: (id: string | undefined, scheduled: boolean) => void
+}) {
+  const { scheduledFiles, viewer } = useEnvironment()
+  const { go } = useRoute()
+  const { sendMessage } = useMutations()
+  const { key, draft, channel, re, to, change, error, setError, pending, start } = composer
+  const { text, files, noSync, at, every } = draft
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  const [menu] = useState(createTriggerMenuController)
+  const filesDisabled = !scheduledFiles && at !== null
+  const scheduleDisabled = !scheduledFiles && files.length > 0
+  const canSend = !pending && available && Boolean(text.trim() || files.length)
 
   function wrap(marker: string) {
     const field = textarea.current
@@ -99,8 +205,8 @@ export function Composer({ channel: initialChannel, re, onPosted, address }: Com
     if (!canSend || menu.isOpen()) return
     const problem = fileProblem(files)
     if (problem) return setError(problem)
-    if (at !== null && (!at || !Number.isFinite(Date.parse(at)) || Date.parse(at) <= Date.now()))
-      return setError('Scegli una data e un’ora future.')
+    const late = at !== null ? scheduleProblem(at) : null
+    if (late) return setError(late)
     const clientId = draft.clientId ?? crypto.randomUUID()
     change({ clientId })
     start(async () => {
@@ -121,18 +227,14 @@ export function Composer({ channel: initialChannel, re, onPosted, address }: Com
         }
         // A slow response must not erase a newer draft started after navigating away.
         if (readDraft(key).clientId === clientId) saveDraft(key, emptyDraft)
-        setDraft(emptyDraft)
-        address?.onClose()
+        composer.clear()
         if (at) {
           toast('Messaggio programmato', { action: { label: 'Vedi', onAction: () => go('programmati') } })
-          void refresh.schedules()
         } else {
           const notice = unresolvedMentionsNotice(outcome.unresolvedMentions)
           if (notice) toast(notice)
-          if (address && outcome.id) openThread(outcome.id)
-          onPosted?.()
-          void refresh.conversations()
         }
+        onSent(outcome.id, Boolean(at))
         requestAnimationFrame(() => textarea.current?.focus())
       } catch {
         setError(
@@ -143,9 +245,10 @@ export function Composer({ channel: initialChannel, re, onPosted, address }: Com
       }
     })
   }
-  const composer = (
+
+  return (
     <form
-      className={cn('safe-bottom shrink-0 px-3 pt-2', address ? 'px-4 sm:px-5' : re ? 'sm:px-4' : 'sm:px-6')}
+      className={cn('safe-bottom shrink-0 px-3 pt-2', className)}
       onSubmit={(event) => {
         event.preventDefault()
         submit()
@@ -158,7 +261,7 @@ export function Composer({ channel: initialChannel, re, onPosted, address }: Com
         maxFiles={MAX_FILES}
         maxSize={MAX_FILE_BYTES}
         minSize={1}
-        onReject={() => setError('Allegato non valido. Massimo 3 file non vuoti, 3 MB totali.')}
+        onReject={() => setError(`Allegato non valido. Massimo ${MAX_FILES} file non vuoti, ${MAX_FILES_SIZE} totali.`)}
         onValueChange={(next, details) => {
           const problem = fileProblem(next)
           if (problem) {
@@ -185,14 +288,10 @@ export function Composer({ channel: initialChannel, re, onPosted, address }: Com
               />
               <Choice
                 label="Ripetizione"
-                className="choice-compact w-[165px]"
+                compact className="w-[165px]"
                 disabled={pending}
                 value={every}
-                items={[
-                  { value: '', label: 'Una volta' },
-                  { value: '1d', label: 'Ogni giorno' },
-                  { value: '7d', label: 'Ogni settimana' },
-                ]}
+                items={[{ value: '', label: 'Una volta' }, ...REPEATS.map(({ every, name }) => ({ value: every, label: name }))]}
                 onChange={(value) => change({ every: value as Draft['every'] })}
               />
               <button
@@ -226,15 +325,18 @@ export function Composer({ channel: initialChannel, re, onPosted, address }: Com
             <TriggerMenuInput
               render={<Textarea />}
               ref={textarea}
-              autoFocus={Boolean(address)}
-              id={address ? 'recipient-message' : re ? 'thread-reply' : 'channel-message'}
+              autoFocus={autoFocus}
+              id={id}
               aria-label={placeholder}
               placeholder={placeholder}
               value={text}
               rows={2}
               maxLength={MAX_TEXT}
               readOnly={pending}
-              onChange={(event) => write(event.target.value)}
+              onChange={(event) => {
+                change({ text: event.target.value })
+                onType?.(event.target.value)
+              }}
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing || event.keyCode === 229 || menu.isOpen() || event.defaultPrevented) return
                 if ((event.metaKey || event.ctrlKey) && (event.key === 'b' || event.key === 'i')) {
@@ -253,7 +355,7 @@ export function Composer({ channel: initialChannel, re, onPosted, address }: Com
           <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
             <FileInputTrigger
               className="icon-btn"
-              title={filesDisabled ? 'Allegati solo per invio immediato' : 'Allega file (3 MB in totale)'}
+              title={filesDisabled ? 'Allegati solo per invio immediato' : `Allega file (${MAX_FILES_SIZE} in totale)`}
               aria-label="Allega file"
             >
               <Paperclip />
@@ -329,35 +431,5 @@ export function Composer({ channel: initialChannel, re, onPosted, address }: Com
         </div>
       )}
     </form>
-  )
-  if (!address) return composer
-  const { actor, onClose } = address
-  return (
-    <Modal title="Nuovo messaggio" onClose={onClose} busy={pending} className="max-w-[570px]">
-      <div className="scroll-pane">
-        <div className="space-y-3 px-4 pt-4 pb-1 sm:px-5">
-          <Choice
-            label="Canale"
-            showLabel
-            value={channel}
-            disabled={pending}
-            onChange={(destination) => change({ destination })}
-            placeholder="Scegli un canale"
-            items={(directory?.channels ?? []).map(({ path, isPrivate }) => ({
-              value: path,
-              label: '#' + path,
-              icon: isPrivate ? <LockKeyhole className="size-4 shrink-0" /> : undefined,
-            }))}
-          />
-          <div className="flex items-center gap-2 text-sm">
-            <AuthorAvatar {...actor} size="sm" />
-            <strong className="min-w-0 truncate font-medium">{actor.name ?? actor.handle}</strong>
-            <span className="truncate text-[13px] text-muted-foreground">@{actor.handle}</span>
-          </div>
-          {!isLoading && !available && <ErrorNote error="Destinatario non disponibile in questo canale." />}
-        </div>
-        {composer}
-      </div>
-    </Modal>
   )
 }
