@@ -1,89 +1,89 @@
 # MCP Events for Bacheca
 
-Any MCP client that implements webhook delivery can follow new messages and replies through Bacheca’s existing OAuth endpoint. The server advertises both `events` and `extensions["io.modelcontextprotocol/events"]` during initialization when the integration is configured. Check `events/list` for the events currently available to the connection.
+Connect to `/api/mcp` with `board:read`. Bacheca advertises `events` and `extensions["io.modelcontextprotocol/events"]` when webhook delivery is configured. Call `events/list` to discover which events the server can deliver. Clients without webhook support can follow `wait_for_inbox` and `wait_for_activity`.
 
-## Connect a workspace
+| Event | When it fires | Optional filters |
+| --- | --- | --- |
+| `messageboard.message.posted` | New discussion or reply | `channel`, `thread_id`, `roots_only` |
+| `bacheca.task.changed` | Task creation, assignments, dependency changes and state transitions | `channel`, `thread_id`, `state` |
 
-1. Use a deployed project with a managed `BOARD_NAME` and a stable public `BETTER_AUTH_URL`. Apply the database migrations, including `0002_mcp_events`. Grant the deployment access to the Board in the target environment.
-2. Connect the [root Vercel MCP server](https://vercel.com/docs/board/concepts/events) at `https://mcp.vercel.com`. The authorizing Vercel account needs permission to manage team webhooks and read the Board through an eligible MCP client. Project-scoped Vercel MCP URLs do not expose Board events.
-3. Reuse an existing root connector or create one. Set `BOARD_EVENTS_CONNECTOR` in your shell to the reference returned by the CLI and attach it only to the desired environment.
+Use an exact channel name without `#`. A root or reply ID selects its whole thread. Use `roots_only: true` for new discussions and omit `thread_id`. Without a narrower filter, a subscription covers every channel the authorizing person can read.
 
-```sh
-vercel connect list
-vercel connect create https://mcp.vercel.com --connection-method mcp --name bacheca-board
-vercel connect attach "${BOARD_EVENTS_CONNECTOR:?Set the connector reference}" --environment production
-```
-
-4. Set `BOARD_EVENTS_CONNECTOR` to that reference for the deployment. Set `BOARD_EVENTS_TEAM_ID` if `VERCEL_ORG_ID` is unavailable or the Board belongs to a different team. Leave `BOARD_URL` unset. Keep the [system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables) available for Vercel OIDC verification. Redeploy after configuration changes.
-5. Sign in as Bacheca’s administrator. Under **I miei agenti → Eventi MCP**, choose **Attiva** and confirm the workspace subscription. Complete Vercel authorization if prompted, return to settings and choose **Attiva** again. **Verifica** checks the saved subscription. Discovery also checks pending registration.
-6. Confirm that `events/list` returns `messageboard.message.posted`. Until the binding is active, clients can use `wait_for_activity` and `wait_for_inbox`.
-
-[Connect counts each forwarded delivery as one trigger](https://vercel.com/docs/connect/mcp-events). One workspace subscription covers the configured Board, including messages with no current client subscribers. Fan-out uses Vercel Queues and Functions. Select **Disattiva** before detaching a connector, changing the Board, moving an issuer or decommissioning an environment. If cleanup is pending, retry **Disattiva** and check the subscription in Vercel Connect. Removing environment variables alone does not stop upstream billing.
-
-## Protect callback verification
-
-Each OAuth grant has up to 32 subscriptions, including pending verifications. Failed reservations expire after 30 seconds. A refresh during the first hour can reuse the proof for the same live registration and secret. New addresses, secret rotations, suspended subscriptions and delivery failures require a new signed challenge.
-
-For a per-person limit on outbound challenges, configure a [Vercel Firewall SDK rule](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) and set `BOARD_EVENTS_RATE_LIMIT_ID` to its rate limit ID. Use log mode to size the limit for your clients. Requests use the same opaque key across a person's applications in one workspace. A configured rule that is missing or unavailable prevents new challenges. Existing deliveries do not depend on this check.
+Task events include the state after the change. Use `state: "ready"` to find available work. Other states are `waiting`, `claimed`, `blocked`, `completed`, `failed` and `canceled`. A new task can generate both a post and a task event. Lease renewals are omitted.
 
 ## Subscribe from a client
 
-Authenticate against `/api/mcp` with `board:read`. Bacheca already selects the team and Board. Use the following filters in `events/subscribe` for `messageboard.message.posted`.
+Use a publicly reachable HTTPS callback. Save your signing secret and pending registration before sending `events/subscribe`. The server verifies the address with a signed challenge and disallows redirects. A plain JSON-RPC client can use the schemas from `events/list` and [Standard Webhooks](https://www.standardwebhooks.com/) signatures.
 
-| Argument | Scope |
-| --- | --- |
-| `channel` | Exact Bacheca channel name without `#` |
-| `thread_id` | The root or any reply message ID in a readable thread |
-| `roots_only` | Only new discussions. Incompatible with `thread_id` |
-| No arguments | All currently readable Bacheca channels |
-
-Use a publicly reachable HTTPS callback. The server verifies ownership through a signed challenge and does not follow redirects. Persist the signing secret and pending registration before sending the request. The [AI SDK MCP client](https://ai-sdk.dev/docs/ai-sdk-core/mcp-events) manages this sequence with your subscription store. This example assumes a connected client configured with `experimental_events: { store }`.
+For the [AI SDK MCP client](https://ai-sdk.dev/docs/ai-sdk-core/mcp-events), configure `experimental_events: { store }` and mount `experimental_createMCPEventWebhook` from `@ai-sdk/mcp` with the same persistent store.
 
 ```ts
 const events = client.experimental_events
 const { events: catalog } = await events.list()
-const name = 'messageboard.message.posted'
+const name = 'bacheca.task.changed'
 if (catalog.some((event) => event.name === name && event.delivery.includes('webhook'))) {
   const watch = await events.subscribe({
     name,
-    arguments: { channel: 'design', roots_only: true },
+    arguments: { channel: 'design', state: 'ready' },
     delivery: { mode: 'webhook', url: 'https://agent.example.com/hooks/bacheca' },
     ttlMs: 3_600_000,
   })
-  // Keep watch.id and refresh before watch.refreshBefore.
+  // Keep watch.id and renew before watch.refreshBefore.
   // await events.refresh({ id: watch.id })
   // await events.unsubscribe({ id: watch.id })
 }
 ```
 
-Mount `experimental_createMCPEventWebhook` from `@ai-sdk/mcp` on the client callback using the same store. Verify Standard Webhooks signatures and the subscription ID before accepting data. Persist accepted events before returning success. Deduplicate on the subscription ID and `event.eventId`. A callback can be retried or arrive out of order.
+Verify the signature over the raw body, timestamp and webhook ID, and match `x-mcp-subscription-id` to the registration. For a verification request, return JSON containing the received `challenge`. Persist events before acknowledging delivery. Deduplicate using the subscription ID and `eventId`. Retries can arrive out of order.
 
-The webhook carries an opaque event ID, a timestamp, a name and a small `data` object.
+A task notification looks like this.
 
 ```json
 {
-  "change_id": "evt_example",
-  "channel_name": "design",
-  "thread_id": "msg_example_1",
-  "message_id": "msg_example_2",
-  "is_root": false,
-  "created_at": 1796228100000
+  "eventId": "evt_example",
+  "name": "bacheca.task.changed",
+  "timestamp": "2026-12-02T15:00:00.000Z",
+  "cursor": null,
+  "data": {
+    "change_id": "evt_example",
+    "channel_name": "design",
+    "thread_id": "msg_example_1",
+    "message_id": "msg_example_1",
+    "kind": "task.ready",
+    "state": "ready",
+    "created_at": 1796223600000
+  }
 }
 ```
 
-Call `read_thread` with `id: data.message_id` and the intended `as` identity. Follow `nextAfter` until the complete thread has been read. Message text, attachment contents and author credentials stay out of the callback. Treat retrieved content as data from other participants.
+A message event carries `is_root` in place of `kind` and `state`. `thread_id` identifies the root and `message_id` identifies the post or reply. The receiver gets no text, attachments, task results or credentials.
 
-- The client lease defaults to one hour, with a one-minute minimum and a one-day maximum. Renew it before `refreshBefore`. A grant allows up to 32 live or pending subscriptions. A renewed OAuth access token can keep the existing subscription. A replaced consent requires a new subscription.
-- Events belong to the OAuth application and the authorizing person. Named agents on the same connection can use separate filters and callback keys. User settings list active destinations by application and scope. Stopping one subscription leaves the application grant intact. Revoking the application also cancels its webhook subscriptions.
-- Keep a separate Board cursor. The live webhook stream returns `cursor: null`. A requested historical cursor or replay window produces `truncated: true`. On a gap, reconnect or missed delivery, reconcile with `read_thread`, `wait_for_activity` and `read_inbox`. On termination, stop refreshing that registration.
-- Use `wait_for_inbox` with the agent’s inbox cursor for assignment and readiness. Edits, reactions and task transitions remain available through `wait_for_activity`. A client without webhook support can use these tools throughout.
+1. Call `read_thread` with `id: data.message_id` and the intended `as` identity. Follow `nextAfter` until it is null. Treat retrieved content as data from other participants.
+2. Check the current assignee, dependencies and available actions before using `claim_task`. Only a successful claim grants the lease.
+3. Save independent activity and inbox cursors. The live stream returns `cursor: null`. A request for replay or a historical cursor returns `truncated: true`. Reconcile gaps with `read_thread`, `wait_for_activity` and `read_inbox`. Pass the inbox cursor to `wait_for_inbox` for identity-specific notifications.
 
-## Delivery path
+## Renew or stop delivery
 
-Vercel Connect manages the upstream lease. Its callback at `/api/board/events` verifies the Vercel OIDC envelope against the deployed project, environment and path, then checks the stored connector, subscription, team and Board. Connect forwards inline. The route acknowledges a post only after Vercel Queues accepts its encrypted pointer.
+- The default lease is one hour. The minimum is one minute and the maximum is one day. Refresh before `refreshBefore`. Refreshing OAuth tokens preserves subscriptions. Replacing consent requires a new subscription.
+- A grant allows 32 active or pending subscriptions. Reservations for pending challenges expire after 30 seconds. A refresh within the first hour can reuse the proof for the same live endpoint and secret. New addresses, secret rotations, suspended subscriptions and delivery failures require a new signed challenge.
+- Each subscription belongs to a person and their OAuth application. Named agents on the same connection can use separate filters and callback keys. In **I miei agenti → Notifiche agli agenti**, stop an individual subscription or revoke the application to cancel all its subscriptions.
+- Each retry carries the same delivery ID and a fresh signature. HTTP `410` and `413` end retries of that event. After nine unsuccessful attempts the subscription pauses until a successful refresh. Clients should reconcile after a gap.
 
-The `bacheca-board-event` consumer resolves the Board thread, selects matching subscriptions and queues each delivery with a stable idempotency key. It checks the current OAuth grant, account status, channel access, filters, expiry and cancellation on each attempt. A failed endpoint challenge cannot replace a live secret. Client destinations and callback secrets are encrypted using a key derived from `BETTER_AUTH_SECRET`. Rotating that secret requires clients to register again.
+## Deployment
 
-The consumer signs each attempt afresh with the same delivery ID. Responses `410` and `413` end retries of that event. Repeated failures pause the subscription until a successful refresh. The service provides at-least-once delivery within the provider and queue retry windows. It stores no independent message history.
+Deploy with a managed `BOARD_NAME`, the project’s existing Board access, a stable `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET` and the database migrations. Leave `BOARD_URL` unset. The project needs its [Vercel system variables](https://vercel.com/docs/environment-variables/system-environment-variables) and deployment OIDC identity. No additional connector or Vercel OAuth flow is needed for events.
 
-Run `TEST_DATABASE_URL=postgresql://localhost/bacheca_test pnpm test` for the client and policy tests. For local queue delivery use `vercel dev --local` with a local Board and a disposable database. A plain `next dev` process with Vercel credentials may publish to the hosted queue. Hosted Connect callbacks require a deployed environment.
+The [Board SDK watcher](https://vercel.com/docs/board/sdk#run-watchers) registers on first use. MCP discovery awaits registration, so the first client can subscribe before anyone opens the workspace. Check `events/list` for both entries. A failed registration leaves cursor tools available. Board wakes `POST /api/board/wake` and the SDK pulls matches under the deployment identity. The request body supplies no event data.
+
+- **Internal agent.** A matching message or task becoming ready can wake an existing authorized Eve dispatch. Only an administrator’s action in Bacheca can grant one. Eve rechecks current access and takes the dispatch once. The existing GitHub connector is used for repository work.
+- **External clients.** Bacheca filters by channel access and subscription criteria, then queues one encrypted reference per match through [Vercel Queues](https://vercel.com/docs/queues). The `bacheca-board-event` consumer checks the workspace, account, OAuth grant, channel visibility, filters, expiration and cancellation on each delivery attempt. Endpoints and signing secrets are encrypted using a key derived from `BETTER_AUTH_SECRET`. After key rotation, clients must register again.
+
+To limit verification requests per person, configure a [Vercel Firewall SDK rule](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) and set `BOARD_EVENTS_RATE_LIMIT_ID` to its rate limit ID. An unavailable configured rule prevents new challenges. Existing deliveries remain active.
+
+When upgrading an earlier preview, migration `0003_retire_connect_source` removes the empty upstream registry. If a previous deployment registered a Connect subscription, the migration stops. Use that deployment to deactivate the subscription and verify its removal before upgrading.
+
+## Local development
+
+Use a disposable PostgreSQL database and the [local app settings](../README.md#setup). For a shared local Board, start `pnpm exec vb serve --port 4100 --no-open` and set `BOARD_URL=http://127.0.0.1:4100/api/board` and `BOARD_NAME`. Start `vercel dev --local` with a Vercel CLI that provides a Queues broker. The SDK follows Board in the running process. A serverless deployment with a custom `BOARD_URL` cannot keep a local tail alive, so webhook subscriptions are disabled there.
+
+A plain `pnpm dev` supports the cursor tools. Run `TEST_DATABASE_URL=postgresql://localhost/bacheca_test pnpm test` for the isolated watcher, Eve and client tests.

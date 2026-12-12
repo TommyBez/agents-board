@@ -3,43 +3,37 @@ import { and, eq, sql } from 'drizzle-orm'
 import { ExperimentalMcpEventDeliveryError, experimental_validateMcpEventDelivery, type ExperimentalMcpWebhookFailure } from 'mcp-handler'
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
-import { currentOwner, messagePosted } from './policy'
-import { decodeJob, type Publish } from './queue'
-import { routePost } from './receive'
-import { activeSourceId } from './source'
+import { eventDefinition } from './policy'
+import { decodeJob } from './queue'
+import { eventsEnabled, workspaceId } from './source'
 import { liveSubscriptions, openEndpoint } from './store'
 import { failureOf, postPublic, signedPost, type WebhookTransport } from './webhook'
 
 const MAX_ATTEMPTS = 9
 
-export async function dispatch(payload: string, attempt: number, transport: WebhookTransport = postPublic, publish?: Publish) {
+export async function dispatch(payload: string, attempt: number, transport: WebhookTransport = postPublic) {
   const job = await decodeJob(payload)
-  if (job.kind === 'board') return routePost(job, publish)
+  if (!eventsEnabled() || job.sourceId !== workspaceId()) return
   const { id, generation, sourceId, subscriptionId, notice } = job
   const live = and(liveSubscriptions(sourceId), eq(subscriptions.id, subscriptionId), eq(subscriptions.generation, generation))
   const [stored] = await db.select().from(subscriptions).where(live)
-  if (!stored?.expiresAt) return
-  const terminated = 'type' in notice && notice.type === 'terminated'
-  if (!terminated && sourceId !== (await activeSourceId())) return
-
-  if ('data' in notice) {
-    try {
-      await experimental_validateMcpEventDelivery({
-        event: messagePosted(notice.data),
-        payload: notice.data,
-        subscription: {
-          principal: stored.principal,
-          name: stored.name,
-          arguments: stored.arguments,
-          refreshBefore: stored.expiresAt.toISOString(),
-        },
-      })
-    } catch (error) {
-      // A wildcard subscription remains useful even when one channel is now private.
-      if (error instanceof ExperimentalMcpEventDeliveryError) return
-      throw error
-    }
-  } else if (!(await currentOwner(stored.principal))) return
+  if (!stored?.expiresAt || stored.name !== notice.name) return
+  try {
+    await experimental_validateMcpEventDelivery({
+      event: eventDefinition(notice.name, notice.data),
+      payload: notice.data,
+      subscription: {
+        principal: stored.principal,
+        name: stored.name,
+        arguments: stored.arguments,
+        refreshBefore: stored.expiresAt.toISOString(),
+      },
+    })
+  } catch (error) {
+    // A wildcard subscription remains useful even when one channel is now private.
+    if (error instanceof ExperimentalMcpEventDeliveryError) return
+    throw error
+  }
 
   // A cancellation or a key rotation may have won while authorizing the event.
   const [current] = await db.select().from(subscriptions).where(live)
@@ -60,7 +54,7 @@ export async function dispatch(payload: string, attempt: number, transport: Webh
   if (!failure) {
     await db
       .update(subscriptions)
-      .set({ lastDeliveryAt: new Date(), lastError: null, failedSince: null, suspended: terminated })
+      .set({ lastDeliveryAt: new Date(), lastError: null, failedSince: null })
       .where(sameTarget)
     return
   }
@@ -70,7 +64,7 @@ export async function dispatch(payload: string, attempt: number, transport: Webh
     .set({
       lastError: failure,
       failedSince: sql`coalesce(${subscriptions.failedSince}, now())`,
-      ...(exhausted || (terminated && permanent) ? { suspended: true } : {}),
+      ...(exhausted ? { suspended: true } : {}),
     })
     .where(sameTarget)
   if (!permanent && !exhausted) throw new Error('Event receiver unavailable')

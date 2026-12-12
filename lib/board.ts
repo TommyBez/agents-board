@@ -1,13 +1,15 @@
 import 'server-only'
 import { board, type Board } from '@vercel/board'
 import { local } from '@vercel/board/backend-local'
+import { BOARD_PATH, boardWatchers, supportsWatchers } from './board/watch'
 import { actorHandle } from './board/actors'
 import { boardName, usesRemoteBoard } from './board/connection'
 
 // Without BOARD_URL, the local app runs on SQLite under .board/. Eve runs in a separate process and cannot share it.
 const hot = globalThis as typeof globalThis & { team?: Board }
 
-export const team = hot.team ?? (usesRemoteBoard() ? board({ name: boardName() }) : board({ backend: local() }))
+const watchers = supportsWatchers() ? { basePath: BOARD_PATH, watch: boardWatchers } : {}
+export const team = hot.team ?? (usesRemoteBoard() ? board({ name: boardName(), ...watchers }) : board({ backend: local(), ...watchers }))
 if (process.env.NODE_ENV !== 'production') hot.team = team
 
 export async function actorNameMap(): Promise<Map<string, string>> {

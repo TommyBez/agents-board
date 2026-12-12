@@ -6,9 +6,9 @@ import { and, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import type { ExperimentalMcpSubscriptionStore, ExperimentalMcpWebhookFailure } from 'mcp-handler'
 import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
-import { mcpEventSource, mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
-import { eventFilters, eventOwner, messagePosted } from './policy'
-import { activeSourceId } from './source'
+import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
+import { eventDefinition, eventOwner, parseFilters } from './policy'
+import { eventsEnabled, workspaceId } from './source'
 
 export type Subscription = typeof subscriptions.$inferSelect
 const MAX_SUBSCRIPTIONS = 32
@@ -68,20 +68,14 @@ function state(row: Subscription, truncated: boolean) {
 export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
   async prepare(key, context) {
     const owner = eventOwner(key.principal)
-    const sourceId = await activeSourceId()
-    if (!sourceId) return denied()
+    const sourceId = workspaceId()
+    if (!eventsEnabled()) return denied()
     if (key.url.length > 4096) throw new ProtocolError(-32602, 'Callback URL too long')
     const operationId = randomUUID()
     await db.transaction(async (tx) => {
       // The OAuth row serializes quota checks across all endpoints of this grant.
       const [grant] = await tx.select().from(oauthConsent).where(eq(oauthConsent.id, owner.consentId)).for('update')
       if (!grant || grant.updatedAt.getTime() !== owner.authorizedAt) return denied()
-      const [source] = await tx
-        .select({ id: mcpEventSource.subscriptionId })
-        .from(mcpEventSource)
-        .where(and(eq(mcpEventSource.key, owner.workspace), eq(mcpEventSource.status, 'active')))
-        .for('share')
-      if (source?.id !== sourceId) return denied()
       const now = new Date()
       const reservedUntil = new Date(now.getTime() + RESERVATION_MS)
       const sameGrant = eq(subscriptions.consentId, owner.consentId)
@@ -89,12 +83,9 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
         or(isNull(subscriptions.expiresAt), lte(subscriptions.expiresAt, now)),
         or(isNull(subscriptions.reservedUntil), lte(subscriptions.reservedUntil, now)),
       )
-      // Replaced sources and earlier authorizations can never deliver again.
-      // Keep other workspaces that happen to share the same OAuth database.
-      const replaced = and(
-        sql`(${subscriptions.principal}::jsonb->>'workspace') = ${owner.workspace}`,
-        or(ne(subscriptions.sourceId, sourceId), ne(subscriptions.principal, key.principal)),
-      )
+      // A replaced consent can never deliver again. Keep other workspaces
+      // sharing the OAuth database outside this authorization.
+      const replaced = and(eq(subscriptions.sourceId, sourceId), ne(subscriptions.principal, key.principal))
       await tx.delete(subscriptions).where(and(sameGrant, or(expired, replaced)))
       const entries = await tx.select({ id: subscriptions.id }).from(subscriptions).where(sameGrant)
       if (entries.length >= MAX_SUBSCRIPTIONS && !entries.some((entry) => entry.id === key.id)) {
@@ -119,11 +110,12 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
   },
   async upsert(subscription, context, operationId) {
     const { id, url, secret, refreshBefore } = subscription
-    const sourceId = await activeSourceId()
-    if (!sourceId || !refreshBefore || !(await messagePosted().authorize(subscription.arguments, context))) return denied()
+    const sourceId = workspaceId()
+    if (!eventsEnabled() || !refreshBefore || !(await eventDefinition(subscription.name).authorize(subscription.arguments, context)))
+      return denied()
     // The protocol key still uses the original arguments for renewals and cancellation.
     // Normalize a reply filter to its root once, so unrelated events never enter its queue.
-    const filters = eventFilters.parse(subscription.arguments)
+    const filters = parseFilters(subscription.name, subscription.arguments)
     if (filters.thread_id) {
       const root = await readableRoot(filters.thread_id, eventOwner(context.principal).userId)
       if (!root || (filters.channel && filters.channel !== root.channel)) return denied()

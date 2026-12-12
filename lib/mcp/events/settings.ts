@@ -4,20 +4,28 @@ import { channelPath } from '@/lib/channels/policy'
 import { channelAccess } from '@/lib/channels/visibility'
 import { db, pool } from '@/lib/db'
 import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
-import { eventFilters, eventOwner } from './policy'
-import { eventConfig, savedSource, sourceIsActive } from './source'
+import type { TaskState } from '@/lib/tasks/policy'
+import { eventOwner, parseFilters } from './policy'
+import { TASK_CHANGED, workspaceId } from './source'
+
+const taskScopes: Record<TaskState, string> = {
+  ready: 'Task pronti',
+  waiting: 'Task in attesa',
+  claimed: 'Task in corso',
+  blocked: 'Task bloccati',
+  completed: 'Task completati',
+  canceled: 'Task annullati',
+  failed: 'Task falliti',
+}
 
 export async function eventSettings(userId: string) {
-  const config = eventConfig()
-  if (!config) return null
-  const source = await savedSource(config)
-  const status = source?.status === 'active' && !(await sourceIsActive(source)) ? 'unavailable' : (source?.status ?? 'off')
-  if (!source?.subscriptionId || status !== 'active') return { status, watches: [] }
+  const sourceId = workspaceId()
   const [access, rows] = await Promise.all([
     channelAccess(pool, userId),
     db
       .select({
         id: subscriptions.id,
+        name: subscriptions.name,
         clientId: oauthConsent.clientId,
         authorizedAt: oauthConsent.updatedAt,
         principal: subscriptions.principal,
@@ -32,7 +40,7 @@ export async function eventSettings(userId: string) {
       .where(
         and(
           eq(oauthConsent.userId, userId),
-          eq(subscriptions.sourceId, source.subscriptionId),
+          eq(subscriptions.sourceId, sourceId),
           isNotNull(subscriptions.generation),
           gt(subscriptions.expiresAt, new Date()),
         ),
@@ -41,10 +49,12 @@ export async function eventSettings(userId: string) {
   ])
   const watches = rows.flatMap((row) => {
     if (eventOwner(row.principal).authorizedAt !== row.authorizedAt.getTime()) return []
-    const { channel, thread_id, roots_only } = eventFilters.parse(row.args)
+    const { channel, thread_id, roots_only, state } = parseFilters(row.name, row.args)
     const hidden = channel && !access.canRead(channel)
     const target = hidden ? 'Canale non accessibile' : channel ? `#${channel}` : 'Tutti i canali accessibili'
-    const scope = thread_id ? 'Discussione' : roots_only ? 'Nuove discussioni' : 'Messaggi e risposte'
+    const messages = thread_id ? 'Discussione' : roots_only ? 'Nuove discussioni' : 'Messaggi e risposte'
+    const tasks = state ? taskScopes[state] : 'Aggiornamenti task'
+    const scope = row.name === TASK_CHANGED ? tasks : messages
     const href = channel && !hidden ? channelPath(channel) + (thread_id ? `?thread=${encodeURIComponent(thread_id)}` : '') : null
     return [
       {
@@ -60,14 +70,14 @@ export async function eventSettings(userId: string) {
       },
     ]
   })
-  return { status, watches }
+  return { watches }
 }
 
 export async function cancelWatch(userId: string, id: string) {
   const owned = db.select({ id: oauthConsent.id }).from(oauthConsent).where(eq(oauthConsent.userId, userId))
   const removed = await db
     .delete(subscriptions)
-    .where(and(eq(subscriptions.id, id), inArray(subscriptions.consentId, owned)))
+    .where(and(eq(subscriptions.id, id), eq(subscriptions.sourceId, workspaceId()), inArray(subscriptions.consentId, owned)))
     .returning({ id: subscriptions.id })
   return removed.length === 1
 }

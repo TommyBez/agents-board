@@ -495,25 +495,13 @@ export const devAgentPublicationFile = pgTable(
   ],
 )
 
-// One Vercel Connect subscription per configured Board. Keep its ownership binding for
-// explicit teardown even if the administrator's account has since been deleted.
-export const mcpEventSource = pgTable('mcp_event_source', {
-  key: text('key').primaryKey(),
-  ownerId: text('ownerId').notNull(),
-  intentId: text('intentId').notNull(),
-  connectorId: text('connectorId'),
-  subscriptionId: text('subscriptionId'),
-  status: text('status').notNull(),
-  expiresAt: timestamp('expiresAt', { withTimezone: true }),
-  updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull().defaultNow(),
-})
-
 // A reservation fences a pending endpoint challenge. The old verified endpoint
 // stays live until the replacement proves consent. Neither URL nor secret is plaintext.
 export const mcpEventSubscription = pgTable(
   'mcp_event_subscription',
   {
     id: text('id').primaryKey(),
+    // Stable across deployments of the same workspace, scoped to the Board and environment.
     sourceId: text('sourceId').notNull(),
     consentId: text('consentId').notNull(),
     principal: text('principal').notNull(),

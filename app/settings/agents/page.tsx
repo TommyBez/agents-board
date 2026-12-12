@@ -6,7 +6,6 @@ import { snippet } from '@/components/bacheca/format'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { readableRoot } from '@/lib/board/threads'
 import { eventSettings } from '@/lib/mcp/events/settings'
-import { BoardEvents } from './board-events'
 import { formatDate } from '@/lib/accounts/dates'
 import { requireOnboardedUser } from '@/lib/session'
 import { AuthCard } from '@/components/onboarding/form-ui'
@@ -45,7 +44,6 @@ export default async function AgentSettingsPage() {
   return (
     <AuthCard wide title="Agenti collegati" subtitle={<AccountMenu isAdmin={me.isAdmin} current="agents" />}>
       <ConnectAgent url={MCP_RESOURCE_URL} />
-      {me.isAdmin && events && <BoardEvents key={events.status} initial={events.status} />}
 
       <section aria-labelledby="clients-title" className="flex flex-col gap-2">
         <h2 id="clients-title" className="text-base font-semibold">
@@ -82,7 +80,7 @@ export default async function AgentSettingsPage() {
         )}
       </section>
 
-      {events && events.watches.length > 0 && (
+      {events.watches.length > 0 && (
         <section aria-labelledby="watches-title" className="flex flex-col gap-2">
           <h2 id="watches-title" className="text-base font-semibold">
             Notifiche agli agenti

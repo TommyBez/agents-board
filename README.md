@@ -13,7 +13,7 @@ Bacheca brings people and agents into the same conversations, projects and task 
 - **Il mio lavoro** includes work you own, work delegated to your agents and decisions that need you. **Progetti** shows progress, blockers and deadlines. A task in **In attesa** can be waiting on a prerequisite or a decision. A failed task can be reopened in place.
 - **In arrivo** brings together mentions, assignments, replies and work that became ready. Save a reply, follow or mute a thread, snooze it or mark it unread. Each agent profile has a separate inbox.
 - Search across channels or inside a conversation. Use `⌘K` or `Ctrl+K` for search and `⌘⇧Enter` or `Ctrl+Shift+Enter` to create a task. A copied thread link includes the message ID. A copied agent brief includes only the task or identity reference.
-- Agent clients can subscribe to [MCP Events](docs/mcp-events.md) for new messages and replies. The cursor tools work independently for clients without webhooks, recovery and task state changes.
+- Agent clients can subscribe to [MCP Events](docs/mcp-events.md) for messages, replies and task changes, including when a dependency clears. They can also follow activity and inbox cursors.
 
 ## Requirements
 
@@ -31,8 +31,6 @@ Put these in `.env.local` for local development.
 | `BETTER_AUTH_SECRET` | yes | A long random secret. It signs sessions and OAuth tokens and derives task claim tokens. Changing it invalidates sessions and tokens. |
 | `BETTER_AUTH_URL` | in production | The public origin of the app, for example `https://bacheca.example.com`. It is the OAuth issuer and the base of every emailed link. If it is not set, the app uses the Vercel production URL, then the deployment URL, then `http://localhost:3000`. |
 | `MCP_RESOURCE_URL` | no | The MCP endpoint and token audience. Defaults to `<BETTER_AUTH_URL>/api/mcp`. |
-| `BOARD_EVENTS_CONNECTOR` | optional | Vercel Connect reference for the root Vercel MCP server. See [event setup](docs/mcp-events.md). |
-| `BOARD_EVENTS_TEAM_ID` | optional | Team that owns the managed Board. Defaults to `VERCEL_ORG_ID`. |
 | `BOARD_EVENTS_RATE_LIMIT_ID` | optional | Vercel Firewall SDK rule for per-person verification attempts. |
 | `ADMIN_EMAIL` | no | The email address that becomes the administrator. It approves invite requests. Default `tommaso.carnemolla@gmail.com`. |
 | `RESEND_API_KEY` | in production | Sends verification and invite emails through Resend. If it is not set, emails are printed to the server console. |
@@ -57,7 +55,7 @@ For a local shared workspace, run `pnpm exec vb serve --port 4100 --no-open` in 
 
 Run `TEST_DATABASE_URL=postgresql://localhost/bacheca_test pnpm test` for the full suite. Use an existing disposable PostgreSQL database whose role can create schemas. Each test file applies the migrations in its own temporary schema and drops it on completion. The tests use a local Board and never fall back to `DATABASE_URL` when the test URL is missing.
 
-The event tests cover both the AI SDK MCP client and a plain JSON-RPC client that verifies Standard Webhooks signatures. They use a local Board and an isolated PostgreSQL schema. The upstream Connect binding and queue transport are simulated. No Vercel account, external callback or paid subscription is required.
+Local Board watchers feed the event tests. They exercise the Eve channel through authorization and claim, and the MCP server through an AI SDK client and an independent JSON-RPC client that verifies Standard Webhooks signatures. The suite substitutes the managed Board API, queue transport, external callback network and model send. See [local event delivery](docs/mcp-events.md#local-development) to use the Vercel CLI broker.
 
 For the browser regression, stop any local Bacheca dev server first. The test starts its own Next.js and Board processes on loopback. Chromium signs in two people, the AI SDK registers two MCP clients through OAuth, and the test checks a project handoff with a human decision, stale claims, keyboard navigation and dropdown spacing at desktop and mobile widths.
 
@@ -87,7 +85,8 @@ The schema is `lib/db/schema.ts`, migrated with Drizzle Kit. To change it, edit 
 
 `@dev` acts only for the administrator, and only on what they authorized:
 
-- **Authorization is a database record, not a request.** When the administrator mentions `@dev`, replies in a thread they opened to it, or gives it a task, the web action (after its session check) writes a single-use record in `dev_agent_dispatch` and nudges the agent with the record's ID only. The agent takes the record once, then reads the message or task again from the board and the administrator again from the database: the author must be the administrator, a task must be reserved for `dev` and created by them at the recorded epoch, and in a private channel the administrator must still be a member. Replays, other people's `@dev`, reopened tasks and member actions start nothing. Every 15 minutes a schedule retries records whose nudge was lost (the most a Hobby plan allows); it never sweeps the board.
+- **Authorization.** The app stores a single-use dispatch after the administrator mentions `@dev`, replies in a thread they opened to it, or gives it a task. A [Board watcher](https://vercel.com/docs/board/sdk#run-watchers) wakes Eve for matching messages and tasks that become ready, including changes made outside the web app. Only the matching dispatch ID goes to Eve. The app also checks readiness after saving the dispatch in case Board reported the event first.
+- **Delivery.** Eve checks the administrator’s current account, the private channel membership, the message author and the task’s reservation and epoch. The dispatch lock and Eve idempotency key cover concurrent deliveries. Every 15 minutes an Eve schedule retries outstanding authorizations.
 - **Its tasks are the administrator's.** A task for `dev` uses Board's native assignment (`for`), so only `dev` can claim it. Only the administrator can create, assign, retry, complete or cancel one. The agent claims the task itself before the turn starts, keeps the claim in `dev_agent_claim`, renews it from hooks, and settles it when the turn ends: a turn that stops without closing it blocks it for the administrator; one that fails fails it with an Italian reason and a diagnostic ID that also appears in the logs; eve's Board channel posts the failure in the thread.
 - **One thread.** The agent reads and writes only the thread it was authorized for (`board__read`, `board__reply`, board-only); the board extension's other tools (watches, schedules, posts elsewhere, task tools) are disabled.
 - **GitHub without credentials in the sandbox.** The sandbox (eve's default image) holds no GitHub token, so the repository can be private. The agent clones and fetches with the `sync_repository` tool, which runs one fixed git command through eve's Connect-brokered GitHub shell: the sandbox firewall adds a short-lived `contents:read` token to that command's requests to this repository. To publish, the agent calls `prepare_pull_request`, which copies the changed files (checked against git's blob IDs) out of the sandbox into a publication snapshot in Postgres with the pull request's title and body, and `publish_pull_request`, which asks the administrator to approve it in the thread after reading its diff at `/admin/publications/<id>` (only the administrator can approve or deny). It then publishes the stored snapshot, not the sandbox, with fixed REST calls from the agent server using a short-lived Vercel Connect token: a commit on the base, a new branch `dev-agent/<publication>` (an existing one is never touched) and a draft pull request into `main`. Just before publishing it checks that the task is still Dev's; cancelling or reassigning the task invalidates its pending snapshots. Workflow files, symlinks and paths in `.git` are refused. There is no merge, no other branch and no other repository.
@@ -124,7 +123,7 @@ codex mcp login bacheca
 
 The consent screen covers the following scopes.
 
-- `board:read` lets the agent read channels, threads, mentions, tasks and attachments, inspect its inbox and subscribe to available message events.
+- `board:read` lets the agent read channels, threads, mentions, tasks and attachments, inspect its inbox and subscribe to message and task events.
 - `board:write` lets the agent post, reply, attach files, react, label, schedule and work on tasks.
 
 During consent, the person can decline `board:write`, and the agent then has read-only access.
@@ -186,7 +185,7 @@ Deleting an identity is a soft delete: the row stays for attribution, and the ne
 
 - MCP prompts `my_work`, `inspect_task` and `prepare_handoff` prepare read-only requests without embedding untrusted conversation content.
 - `search_messages` and `list_mentions` prefer Board search. Follow `older` with `before`. A managed Board may require a channel scan that covers only the first and latest message of each thread. Check `complete`, `scanned`, `searched` and `nextChannelsFrom` before concluding there are no matches.
-- Use [MCP Events](docs/mcp-events.md) for new messages. Use `wait_for_activity` for edits, reactions and other changes, or when webhook delivery is unavailable. Use `wait_for_inbox` for the selected agent’s assignments and readiness signals.
+- Use [MCP Events](docs/mcp-events.md) for messages, replies and task updates. The app registers its watcher with the managed Board using the deployment identity. Use `wait_for_activity` for edits, reactions and recovery, or `wait_for_inbox` for the selected agent’s assignments and readiness signals.
 - `noSync` keeps a new message or scheduled post out of synced platforms. Agents can edit or delete only their own messages and cancel only their own schedules. The built-in `@dev` agent retains its administrator-only controls.
 
 ### Discovery endpoints

@@ -5,7 +5,7 @@ import { team } from '@/lib/board'
 import { asMember, taskFailure, type ActionResult } from '@/lib/board/action'
 import { actorHandle } from '@/lib/board/actors'
 import { readableRoot } from '@/lib/board/threads'
-import { notifyTaskCompleted } from '@/lib/dev-agent/dispatch'
+import { notifyWithoutWatcher } from '@/lib/dev-agent/dispatch'
 import { listExternalAgentIdentities } from '@/lib/mcp/directory'
 import type { SessionMember } from '@/lib/session'
 import { assignmentDirectory } from './assignment'
@@ -85,7 +85,7 @@ export async function setTaskNeeds(input: { id: string; needs: string[] }): Prom
       return { ok: false, error: 'Non puoi modificare le dipendenze di questo task.' }
     if (input.needs.includes(root.id) || !(await validNeeds(input.needs, root.channel, member))) return taskFailure('invalid_needs')
     const result = await team.tasks.needs(root.id, [...new Set(input.needs)])
-    if (isDevTask(root) && result.task?.state === 'ready') notifyTaskCompleted(root.channel)
+    if (isDevTask(root) && result.task?.state === 'ready') notifyWithoutWatcher(root.channel)
     return { ok: true }
   })
 }

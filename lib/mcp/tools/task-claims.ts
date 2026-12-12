@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { ownerQuestion, postQuestion } from '@/lib/tasks/decisions'
 import { ToolError } from '../errors'
-import { notifyTaskCompleted } from '@/lib/dev-agent/dispatch'
+import { notifyWithoutWatcher } from '@/lib/dev-agent/dispatch'
 import { changeableTask, ownerBoard } from '../tasks/access'
 import { checkClaimEpoch, claimInfo, claimTask, heldByYou, heldClaim, heldTask } from '../tasks/claims'
 import { freshTask, taskResult } from '../tasks/view'
@@ -65,7 +65,7 @@ export function registerTaskClaims(server: McpServer) {
     async ({ id, result, epoch }, caller) => {
       const { root, held } = await heldTask(caller, id, epoch)
       await held.complete(result)
-      notifyTaskCompleted(root.channel)
+      notifyWithoutWatcher(root.channel)
       return { task: await freshTask(caller, id) }
     },
   )

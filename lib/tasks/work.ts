@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto'
 import { team } from '@/lib/board'
 import type { ActionResult } from '@/lib/board/action'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
-import { notifyTaskCompleted } from '@/lib/dev-agent/dispatch'
+import { notifyWithoutWatcher } from '@/lib/dev-agent/dispatch'
 import { withExactMentions } from '@/lib/people'
 import { listExternalAgentIdentities } from '@/lib/mcp/directory'
 import { releaseDevReservation } from './commands'
@@ -87,7 +87,7 @@ export async function workOnTask(root: TaskRoot, member: TaskViewer, input: Work
         const claim = await me.tasks.claim(root.id, { lease: 60, token })
         await claim.complete(result)
       }
-      notifyTaskCompleted(root.channel)
+      notifyWithoutWatcher(root.channel)
       break
     }
     default:

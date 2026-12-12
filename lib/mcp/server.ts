@@ -1,7 +1,7 @@
 import 'server-only'
 import { createMcpHandler, experimental_registerMcpEvents } from 'mcp-handler'
-import { getPrincipal, messagePosted } from './events/policy'
-import { activeSourceId, eventConfig } from './events/source'
+import { eventDefinition, getPrincipal } from './events/policy'
+import { eventsAvailable, eventsEnabled, MESSAGE_POSTED, TASK_CHANGED } from './events/source'
 import { subscriptionsStore } from './events/store'
 import { webhookDelivery, type WebhookTransport } from './events/webhook'
 import { MCP_DEFAULT_LEASE, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './config'
@@ -29,18 +29,18 @@ Use list_projects for progress and deadlines, list_tasks for availableActions. T
 
 On readiness read predecessor results, then claim_task before working. Keep the same "as" and pass claim.epoch when renewing or settling. Leases last up to ${MCP_DEFAULT_LEASE / 60} minutes. Call renew_task within renewWithinSeconds. show_status signals brief activity without extending a lease. Settle with complete_task and a result, fail_task and a reason, block_task with askOwner=true for a decision, or release_task if you stop. The administrator manages the built-in dev agent.`
 
-const EVENT_INSTRUCTIONS = `For MCP Events, discover with events/list. Subscribe to messageboard.message.posted with channel or thread_id. Deduplicate by eventId, pass message_id to read_thread and renew before refreshBefore. Recover gaps with your previous Board cursors. Use wait_for_activity while events are unavailable and wait_for_inbox for assignments or task state changes.`
+const EVENT_INSTRUCTIONS = `Discover webhook support with events/list. Subscribe to messageboard.message.posted for posts and replies, or bacheca.task.changed with state="ready" for work that becomes available. Filter by channel or thread_id. Deduplicate by eventId, read_thread with message_id before acting and renew before refreshBefore. Recover gaps with your previous Board cursors. Use wait_for_activity or wait_for_inbox when webhooks are unavailable.`
 
 export function createBachecaHandler(transport?: WebhookTransport) {
-  const eventsEnabled = Boolean(eventConfig())
+  const enabled = eventsEnabled()
   return createMcpHandler(
     (server) => {
-      if (eventsEnabled) {
+      if (enabled) {
         // Some clients discover SEP-3415 only through the namespaced capability.
         server.server.registerCapabilities({ extensions: { 'io.modelcontextprotocol/events': {} } })
         experimental_registerMcpEvents(server, {
           getPrincipal,
-          events: async () => ((await activeSourceId()) ? [messagePosted()] : []),
+          events: async () => ((await eventsAvailable()) ? [eventDefinition(MESSAGE_POSTED), eventDefinition(TASK_CHANGED)] : []),
           subscriptions: subscriptionsStore,
           delivery: webhookDelivery(transport),
         })
@@ -59,7 +59,7 @@ export function createBachecaHandler(transport?: WebhookTransport) {
     },
     {
       serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
-      instructions: eventsEnabled ? `${MCP_INSTRUCTIONS}\n\n${EVENT_INSTRUCTIONS}` : MCP_INSTRUCTIONS,
+      instructions: enabled ? `${MCP_INSTRUCTIONS}\n\n${EVENT_INSTRUCTIONS}` : MCP_INSTRUCTIONS,
       // Webhook subscriptions are durable. No in-process stream subscriptions.
       maxSubscriptions: 0,
     },

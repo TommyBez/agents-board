@@ -5,7 +5,6 @@ import type { AccountResult } from '@/lib/accounts/forms'
 import { deleteIdentity } from '@/lib/mcp/identity'
 import { revokeAgentAccess } from '@/lib/mcp/revocation'
 import { getSessionMember } from '@/lib/session'
-import { manageSource, type EventAction } from '@/lib/mcp/events/manage'
 import { cancelWatch } from '@/lib/mcp/events/settings'
 
 export async function disconnectAgent(kind: 'client' | 'identity', id: string): Promise<AccountResult> {
@@ -22,20 +21,6 @@ export async function disconnectAgent(kind: 'client' | 'identity', id: string): 
   } catch (error) {
     console.error('[bacheca] disconnecting agent failed:', error)
     return { ok: false, error: 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.' }
-  }
-}
-
-export async function changeBoardEvents(action: EventAction) {
-  const member = await getSessionMember()
-  if (!member?.isAdmin || !['start', 'stop', 'check'].includes(action)) return { error: 'Accesso negato.' }
-  try {
-    const result = await manageSource(member.userId, action)
-    if (result.status === 'unsupported') return { error: 'Eventi di Board non disponibili per questo account o connettore.' }
-    if (result.status === 'unavailable') return { error: 'Eventi MCP temporaneamente non disponibili. Riprova.' }
-    revalidatePath('/settings/agents')
-    return result
-  } catch {
-    return { error: 'Connessione a Vercel non riuscita. Riprova.' }
   }
 }
 
