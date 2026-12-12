@@ -2,7 +2,7 @@ import 'server-only'
 import { and, desc, eq, exists, isNull, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, oauthClient, oauthConsent } from '@/lib/db/schema'
-import { MCP_READ_SCOPE, MCP_RESOURCE_URL } from './config'
+import { MCP_READ_SCOPE, MCP_RESOURCE_URL, MCP_WRITE_SCOPE } from './config'
 
 export async function getOAuthClientInfo(clientId: string) {
   const [client] = await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId))
@@ -33,6 +33,7 @@ export function listAuthorizedClients(userId: string) {
 // Token checks, directory visibility and identity takeover all use this exact relation.
 const boardGrants = db
   .select({
+    consentId: oauthConsent.id,
     userId: oauthConsent.userId,
     clientId: oauthConsent.clientId,
     clientName: oauthClient.name,
@@ -52,15 +53,21 @@ const boardGrants = db
   `)
   .as('board_grant')
 
-export const identityHasGrant = exists(
-  db
-    .select({ one: sql`1` })
-    .from(boardGrants)
-    .where(and(
-      eq(boardGrants.userId, mcpAgentIdentity.userId),
-      or(isNull(mcpAgentIdentity.clientId), eq(boardGrants.clientId, mcpAgentIdentity.clientId)),
-    )),
-)
+function hasGrant(write = false) {
+  return exists(
+    db
+      .select({ one: sql`1` })
+      .from(boardGrants)
+      .where(and(
+        eq(boardGrants.userId, mcpAgentIdentity.userId),
+        write ? sql`${boardGrants.scopes} @> jsonb_build_array(${MCP_WRITE_SCOPE}::text)` : undefined,
+        or(isNull(mcpAgentIdentity.clientId), eq(boardGrants.clientId, mcpAgentIdentity.clientId)),
+      )),
+  )
+}
+
+export const identityHasGrant = hasGrant()
+export const identityCanWrite = hasGrant(true)
 
 export async function boardGrant(userId: string, clientId: string) {
   const [grant] = await db

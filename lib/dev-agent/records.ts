@@ -144,6 +144,23 @@ export async function openDispatches(db: Queryable, options: { limit: number; af
   return rows
 }
 
+// A resume can be an administrator's answer bound to the task by bindTaskResume.
+export async function pendingForEvent(
+  db: Queryable,
+  channel: string,
+  threadId: string,
+  match: { messageId: string } | { epoch: number },
+): Promise<string[]> {
+  const message = 'messageId' in match
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT "id" FROM "dev_agent_dispatch"
+      WHERE "status" = 'pending' AND "channel" = $1 AND "threadId" = $2
+        AND ${message ? `"kind" = 'message' AND "messageId" = $3` : '"taskEpoch" = $3'}`,
+    [channel, threadId, message ? match.messageId : match.epoch],
+  )
+  return rows.map(({ id }) => id)
+}
+
 export async function pendingTaskDispatches(db: Queryable, channel: string, limit = 20): Promise<DispatchRecord[]> {
   const { rows } = await db.query<DispatchRecord>(
     `SELECT ${COLUMNS} FROM "dev_agent_dispatch" WHERE "taskEpoch" IS NOT NULL AND "status" = 'pending' AND "channel" = $1 ORDER BY "createdAt" LIMIT $2`,

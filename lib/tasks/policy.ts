@@ -38,9 +38,25 @@ export function isTaskRoot(root: MessageView): root is TaskRoot {
   return Boolean(root.task)
 }
 
+// A managed Board thread can still say "claimed" after its lease has
+// expired, until the next task list/write. Never show an expired owner or
+// suggest a renewal. The native claim still arbitrates every new attempt.
+export function currentTask(root: MessageView, now = Date.now()): MessageView {
+  const { task } = root
+  if (task?.state !== 'claimed' || !task.claim || Date.parse(task.claim.until) > now) return root
+  return {
+    ...root, labels: { ...root.labels, 'board.task': 'ready' },
+    task: { ...task, state: 'ready', claim: null },
+  }
+}
+
 // A native reservation is binding even if a concurrent label change has not reached this view.
 export function taskAssignee(root: Pick<MessageView, 'labels' | 'task'>): string | null {
-  return isDevActorId(root.task?.for) ? DEV_PROFILE : (root.labels[ASSIGNEE_LABEL] ?? null)
+  const actor = root.task?.for
+  if (isDevActorId(actor)) return DEV_PROFILE
+  const prefix = `${root.task?.owner}+`
+  if (actor?.startsWith(prefix)) return actor.slice(prefix.length)
+  return root.labels[ASSIGNEE_LABEL] ?? null
 }
 
 export function isDevTask(root: Pick<MessageView, 'labels' | 'task'>): boolean {

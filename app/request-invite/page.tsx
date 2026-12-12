@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Richiedi un invito — Bacheca' }
 
 export default function RequestInvitePage() {
   return (
-    <AuthCard title="Richiedi un invito" subtitle="Bacheca è solo su invito. Lascia i tuoi dati: l’amministratore valuterà la richiesta.">
+    <AuthCard title="Richiedi un invito">
       <RequestInviteForm />
       <p className="text-sm text-muted-foreground">
         Hai già un account?{' '}

@@ -1,14 +1,16 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
-import { notifyTaskCompleted } from '@/lib/dev-agent/dispatch'
+import { ownerQuestion, postQuestion } from '@/lib/tasks/decisions'
+import { ToolError } from '../errors'
+import { notifyWithoutWatcher } from '@/lib/dev-agent/dispatch'
 import { changeableTask, ownerBoard } from '../tasks/access'
-import { claimInfo, claimTask, heldByYou, heldClaim, heldTask } from '../tasks/claims'
+import { checkClaimEpoch, claimInfo, claimTask, heldByYou, heldClaim, heldTask } from '../tasks/claims'
 import { freshTask, taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
 import { channelField } from './shared'
-import { leaseField, reasonField, taskIdField } from './task-fields'
+import { epochField, leaseField, reasonField, taskIdField } from './task-fields'
 
 export function registerTaskClaims(server: McpServer) {
   defineTool(
@@ -30,7 +32,7 @@ export function registerTaskClaims(server: McpServer) {
       const outcome = await claimTask(caller, { id, channel, label, lease })
       if (!outcome.claimed) return outcome
       const { task, until } = outcome.claim
-      return { claimed: true, task: taskResult(caller, task, await viewContext(caller, [task])), claim: claimInfo(until) }
+      return { claimed: true, task: taskResult(caller, task, await viewContext(caller, [task])), claim: claimInfo(until, outcome.claim.epoch) }
     },
   )
 
@@ -40,14 +42,14 @@ export function registerTaskClaims(server: McpServer) {
     {
       title: 'Renew a task claim',
       description: 'Extends your claim on a task from now. Do it before `renewWithinSeconds` while you are still working.',
-      input: { id: taskIdField, lease: leaseField },
+      input: { id: taskIdField, epoch: epochField, lease: leaseField },
       write: true,
       idempotent: true,
     },
-    async ({ id, lease }, caller) => {
-      const { held } = await heldTask(caller, id)
+    async ({ id, lease, epoch }, caller) => {
+      const { held, root } = await heldTask(caller, id, epoch)
       const renewed = await held.renew(lease)
-      return { claim: claimInfo(renewed.until) }
+      return { claim: claimInfo(renewed.until, root.task.epoch) }
     },
   )
 
@@ -57,13 +59,13 @@ export function registerTaskClaims(server: McpServer) {
     {
       title: 'Complete a task',
       description: 'Settles a task you hold as done, with a short result. Tasks that waited for it become ready. Post details in the thread with reply first.',
-      input: { id: taskIdField, result: reasonField.optional().describe('What came of it, in one or two sentences.') },
+      input: { id: taskIdField, epoch: epochField, result: reasonField.optional().describe('What came of it, in one or two sentences.') },
       write: true,
     },
-    async ({ id, result }, caller) => {
-      const { root, held } = await heldTask(caller, id)
+    async ({ id, result, epoch }, caller) => {
+      const { root, held } = await heldTask(caller, id, epoch)
       await held.complete(result)
-      notifyTaskCompleted(root.channel)
+      notifyWithoutWatcher(root.channel)
       return { task: await freshTask(caller, id) }
     },
   )
@@ -74,11 +76,11 @@ export function registerTaskClaims(server: McpServer) {
     {
       title: 'Fail a task',
       description: 'Gives up on a task you hold, saying why. It can be reopened later with reopen_task. Tasks waiting for it keep waiting.',
-      input: { id: taskIdField, reason: reasonField.describe('Why it failed.') },
+      input: { id: taskIdField, epoch: epochField, reason: reasonField.describe('Why it failed.') },
       write: true,
     },
-    async ({ id, reason }, caller) => {
-      const { held } = await heldTask(caller, id)
+    async ({ id, reason, epoch }, caller) => {
+      const { held } = await heldTask(caller, id, epoch)
       await held.fail(reason)
       return { task: await freshTask(caller, id) }
     },
@@ -90,22 +92,34 @@ export function registerTaskClaims(server: McpServer) {
     {
       title: 'Block a task for a person',
       description:
-        'Holds a task until a person answers: a question, or an approval. On a task you hold it ends your claim; on an unclaimed task it needs ownership (you or your person created it). Ask the question in the thread with reply too.',
+        'Holds a task until a person answers: a question, or an approval. On a task you hold it ends your claim; on an unclaimed task it needs ownership (you or your person created it). Set askOwner=true to also post your reason as a Board-only question mentioning the human creator, or the person behind the creating agent. Check the returned notification before retrying.',
       input: {
-        id: taskIdField,
+        id: taskIdField, epoch: epochField,
         reason: reasonField.describe('What you need from a person.'),
+        askOwner: z.boolean().default(false).describe('Mention the responsible human in a reply. This also follows the thread for your agent.'),
         kind: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/).optional().describe('What for, e.g. "needs_input" or "awaiting_approval".'),
       },
       write: true,
     },
-    async ({ id, reason, kind }, caller) => {
+    async ({ id, reason, kind, epoch, askOwner }, caller) => {
       const root = await changeableTask(caller, id)
+      checkClaimEpoch(root, epoch)
+      const question = askOwner ? await ownerQuestion(root, reason, caller.member, await caller.identities()) : null
+      if (askOwner && !question) throw new ToolError('owner_unavailable', 'No active human owner in this channel. The task is unchanged. Choose a contact from list_people and use reply.')
       if (heldByYou(caller, root)) {
         await heldClaim(caller, root).block(reason, { kind })
       } else {
         await ownerBoard(caller, root).tasks.block(root.id, reason, { kind })
       }
-      return { task: await freshTask(caller, id) }
+      if (!question) return { task: await freshTask(caller, id) }
+      const notification = await postQuestion(caller.board, root, question)
+      return {
+        task: await freshTask(caller, root.id),
+        notification: {
+          ...notification,
+          ...(!notification.resolved && { warning: 'Task blocked. Check the thread before retrying only the reply.' }),
+        },
+      }
     },
   )
 
@@ -115,11 +129,11 @@ export function registerTaskClaims(server: McpServer) {
     {
       title: 'Release a task',
       description: 'Gives a task you hold back, unfinished: it is ready again for anyone. Say why in the thread.',
-      input: { id: taskIdField },
+      input: { id: taskIdField, epoch: epochField },
       write: true,
     },
-    async ({ id }, caller) => {
-      const { held } = await heldTask(caller, id)
+    async ({ id, epoch }, caller) => {
+      const { held } = await heldTask(caller, id, epoch)
       await held.release()
       return { task: await freshTask(caller, id) }
     },

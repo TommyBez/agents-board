@@ -1,11 +1,46 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Check, Copy } from 'lucide-react'
-import { disconnectAgent } from './actions'
+import { Modal, ErrorNote } from '@/components/bacheca/ui'
+import { disconnectAgent, stopWatch } from './actions'
 
-const SMALL_BUTTON =
-  'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50'
+const SMALL_BUTTON = 'button small'
+
+export function ConnectAgent({ url }: { url: string }) {
+  const commands = [
+    { client: 'MCP', command: url, label: 'Indirizzo MCP' },
+    { client: 'Codex', command: `codex mcp add bacheca --url ${url}`, label: 'Comando per Codex', login: 'codex mcp login bacheca' },
+    { client: 'Claude Code', command: `claude mcp add --transport http bacheca ${url}`, label: 'Comando per Claude Code', login: '/mcp' },
+  ]
+  return (
+    <section aria-labelledby="connect-title" className="flex min-w-0 flex-col gap-3">
+      <h2 id="connect-title" className="text-base font-semibold">
+        Collega un agente
+      </h2>
+      <Tabs defaultValue="MCP">
+        <TabsList aria-label="Client" className="flex w-fit max-w-full rounded-lg bg-muted p-1">
+          {commands.map(({ client }) => (
+            <TabsTab
+              key={client}
+              value={client}
+              className="min-h-8 rounded-md px-2.5 text-[13px] font-medium text-muted-foreground aria-selected:bg-white aria-selected:text-foreground aria-selected:shadow-sm"
+            >
+              {client}
+            </TabsTab>
+          ))}
+        </TabsList>
+        {commands.map(({ client, command, label, login }) => (
+          <TabsPanel key={client} value={client} className="mt-3 space-y-3">
+            <CopyField label={label} value={command} />
+            {login && <CopyField label={`Accesso · ${client}`} value={login} />}
+          </TabsPanel>
+        ))}
+      </Tabs>
+    </section>
+  )
+}
 
 export function CopyField({ label, value }: { label: string; value: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -27,13 +62,16 @@ export function CopyField({ label, value }: { label: string; value: string }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-start gap-2">
-        <code aria-label={label} className="min-w-0 flex-1 rounded-md bg-muted px-2.5 py-2 font-mono text-xs leading-relaxed break-all">
+      <div className="flex items-center gap-2">
+        <code
+          aria-label={label}
+          className="min-w-0 flex-1 rounded-lg border bg-sidebar px-3 py-2.5 font-mono text-[13px] leading-relaxed wrap-anywhere select-all"
+        >
           {value}
         </code>
         <button type="button" onClick={copy} className={SMALL_BUTTON} aria-label={`Copia: ${label}`}>
           {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-          {copied ? 'Copiato' : 'Copia'}
+          <span className="hidden sm:inline">{copied ? 'Copiato' : 'Copia'}</span>
         </button>
       </div>
       <span role="status" className="sr-only">
@@ -41,86 +79,74 @@ export function CopyField({ label, value }: { label: string; value: string }) {
       </span>
       {status === 'failed' && (
         <p role="alert" className="text-xs text-destructive">
-          Non è stato possibile copiare: seleziona il testo e copialo a mano.
+          Copia non riuscita.
         </p>
       )}
     </div>
   )
 }
 
-export function RevokeButton({ kind, id, name }: { kind: 'client' | 'identity'; id: string; name: string }) {
+export function RevokeButton({ kind, id, name }: { kind: 'client' | 'identity' | 'watch'; id: string; name: string }) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const confirmRef = useRef<HTMLButtonElement>(null)
-  const errorRef = useRef<HTMLParagraphElement>(null)
-  const restoreFocus = useRef(false)
-  const label = kind === 'client' ? 'Revoca' : 'Elimina'
-
-  useEffect(() => {
-    if (confirming) confirmRef.current?.focus()
-    else if (restoreFocus.current) {
-      restoreFocus.current = false
-      const target = error ? errorRef : triggerRef
-      target.current?.focus()
-    }
-  }, [confirming, error])
-
-  function dismiss() {
-    restoreFocus.current = true
-    setConfirming(false)
-  }
+  const client = kind === 'client'
+  const watch = kind === 'watch'
+  const label = watch ? 'Interrompi' : client ? 'Revoca' : 'Elimina'
 
   function run() {
     startTransition(async () => {
-      const result = await disconnectAgent(kind, id)
-      // On success the row leaves the list with its button: nothing to return focus to.
-      if (!result.ok) {
-        setError(result.error)
-        restoreFocus.current = true
+      try {
+        const result = watch ? await stopWatch(id) : await disconnectAgent(kind, id)
+        if (!result.ok) setError(result.error)
+        else setConfirming(false)
+      } catch {
+        setError('Connessione interrotta. Verifica gli accessi prima di riprovare.')
       }
-      setConfirming(false)
     })
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      {confirming ? (
-        <div
-          role="group"
-          aria-label={`Conferma: ${label.toLowerCase()} ${name}`}
-          className="flex gap-1.5"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && !isPending) dismiss()
-          }}
+    <>
+      <button
+        type="button"
+        className={SMALL_BUTTON}
+        aria-label={`${label} ${name}`}
+        aria-haspopup="dialog"
+        onClick={() => {
+          setError(null)
+          setConfirming(true)
+        }}
+      >
+        {label}
+      </button>
+      {confirming && (
+        <Modal
+          title={watch ? 'Interrompere le notifiche?' : client ? 'Revocare l’accesso?' : 'Eliminare l’identità?'}
+          onClose={() => setConfirming(false)}
+          busy={isPending}
         >
-          <button ref={confirmRef} type="button" onClick={run} disabled={isPending} className={`${SMALL_BUTTON} border-destructive text-destructive`}>
-            {isPending ? 'Attendi…' : `Conferma: ${label.toLowerCase()}`}
-          </button>
-          <button type="button" onClick={dismiss} disabled={isPending} className={SMALL_BUTTON}>
-            Annulla
-          </button>
-        </div>
-      ) : (
-        <button
-          ref={triggerRef}
-          type="button"
-          onClick={() => {
-            setError(null)
-            setConfirming(true)
-          }}
-          className={SMALL_BUTTON}
-          aria-label={`${label} ${name}`}
-        >
-          {label}
-        </button>
+          <div className="scroll-pane space-y-4 p-5 text-sm wrap-anywhere">
+            <p className="font-semibold">{name}</p>
+            <p className="text-secondary-foreground">
+              {watch
+                ? 'L’applicazione manterrà l’accesso ai messaggi.'
+                : client
+                  ? 'L’applicazione e i suoi agenti perderanno l’accesso. I loro invii programmati verranno annullati.'
+                  : 'Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili. L’applicazione manterrà l’accesso.'}
+            </p>
+            <ErrorNote error={error} />
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={isPending} className="button" onClick={() => setConfirming(false)}>
+                Annulla
+              </button>
+              <button type="button" disabled={isPending} className="button danger" onClick={run}>
+                {isPending ? 'Attendi…' : label}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
-      {error && (
-        <p ref={errorRef} tabIndex={-1} role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
+    </>
   )
 }

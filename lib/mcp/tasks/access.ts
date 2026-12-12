@@ -1,7 +1,7 @@
 import 'server-only'
 import type { MessageView } from '@vercel/board'
 import { normalizeHandle } from '@/lib/accounts/handles'
-import { personId } from '@/lib/accounts/membership'
+import { assignmentDirectory } from '@/lib/tasks/assignment'
 import { team } from '@/lib/board'
 import { actorHandle } from '@/lib/board/actors'
 import { isTaskRoot, mayManageTask, type TaskRoot } from '@/lib/tasks/policy'
@@ -45,11 +45,12 @@ export function resolveAssignee(caller: Caller, input: string): string {
   return handle === 'me' ? caller.identity.profile : handle
 }
 
-export async function checkAssignee(caller: Caller, input: string | null | undefined): Promise<string | null> {
+export async function checkAssignee(caller: Caller, input: string | null | undefined, channel: string, directory?: Set<string> | null): Promise<string | null> {
   if (!input) return null
   const handle = resolveAssignee(caller, input)
-  if (handle === caller.identity.profile || (await caller.identities()).get(handle)?.active || (await personId(handle))) return handle
-  throw new ToolError('invalid_assignee', `No person or external agent with handle "${handle}" (see list_people).`)
+  const allowed = directory ?? await assignmentDirectory(channel, { ...caller.member, isAdmin: false })
+  if (allowed?.has(handle)) return handle
+  throw new ToolError('invalid_assignee', `No active person or write-enabled external agent with handle "${handle}" in this channel (see list_people).`)
 }
 
 // A cross-channel dependency could reveal the ID to people who cannot see the other task.
@@ -57,6 +58,7 @@ export async function checkNeeds(caller: Caller, needs: string[], channel: strin
   const unique = [...new Set(needs)]
   for (const id of unique) {
     const root = await readTaskRoot(caller, id)
+    if (root.id !== id) throw new ToolError('invalid_needs', 'Pass the root id of the task, not a reply.')
     if (root.channel !== channel) throw new ToolError('invalid_needs', `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`)
   }
   return unique

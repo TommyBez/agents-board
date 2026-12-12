@@ -1,112 +1,272 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
+import { use, useRef, useState } from 'react'
+import { toast } from '@ui-sdk/react/toast'
+import { Textarea } from '@ui-sdk/react/textarea'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
-import { Plus } from 'lucide-react'
+import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
-import { createTask } from '@/lib/tasks/actions'
-import { AssigneeSelect } from './assignee-select'
+import { planTasks } from '@/lib/tasks/actions'
+import { DEFAULT_FIELDS, MAX_NEEDS, MAX_PLAN, withoutStep, type PlanStep } from '@/lib/tasks/fields'
+import { cn } from '@/lib/utils'
+import { AssigneeSelect, FieldInputs, NeedsInput } from './assignee-select'
+import { Choice } from './choice'
+import { readPlanDraft, savePlanDraft, type PlanDraft } from './drafts'
+import { snippet } from './format'
 import { MentionButton, MentionMenu } from './mention-menu'
-import { useWorkspaceUpdates } from './workspace-data'
-import type { ChatTask } from '@/lib/types'
+import { useWorkspace } from './navigation'
+import { ErrorNote, Modal, More, useAction } from './ui'
+import { useTasks, useWorkspaceUpdates, WorkspaceDirectory } from './workspace-data'
 
-interface TaskComposerProps {
-  channel: string
-  viewer: string
-  openTasks: ChatTask[]
+export interface TaskSeed {
+  channel?: string
+  project?: string
+  assignee?: string
 }
 
-export function TaskComposer({ channel, viewer, openTasks }: TaskComposerProps) {
+export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () => void }) {
+  const workspace = useWorkspace()
+  const directory = use(WorkspaceDirectory)
+  const initialChannel = seed.channel || workspace.channel
+  const draftKey = JSON.stringify([workspace.viewer, initialChannel, seed.project, seed.assignee])
+  const [draft, setDraft] = useState<PlanDraft>(() => {
+    const saved = readPlanDraft(draftKey)
+    if (saved && directory?.channels.some(({ path }) => path === saved.channel)) return saved
+    return {
+      channel: initialChannel,
+      active: 0,
+      steps: [{ ...DEFAULT_FIELDS, key: 's1', text: '', needs: [], project: seed.project ?? '', assignee: seed.assignee ?? null }],
+    }
+  })
+  const { channel, steps, active } = draft
+  const step = steps[active]
+  const multi = steps.length > 1
+  const hasDraft =
+    multi ||
+    !!step.text.trim() ||
+    !!step.needs.length ||
+    !!step.due ||
+    step.priority !== 'normal' ||
+    channel !== initialChannel ||
+    step.assignee !== (seed.assignee ?? null) ||
+    step.project !== (seed.project ?? '')
+  const tooMany = steps.findIndex((item) => item.needs.length > MAX_NEEDS)
   const refresh = useWorkspaceUpdates()
-  const [text, setText] = useState('')
-  const [assignee, setAssignee] = useState<string | null>(null)
-  const [afterId, setAfterId] = useState('')
-  const after = openTasks.find((task) => task.id === afterId)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [isPending, startTransition] = useTransition()
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [menu] = useState(createTriggerMenuController)
+  const list = useTasks(channel)
+  const { run, pending, error, clear } = useAction()
 
-  function submit() {
-    const value = text.trim()
-    if (!value || isPending) return
-    startTransition(async () => {
-      const result = await createTask({ channel, text: value, assignee, needs: after ? [after.id] : [] })
-      if (!result.ok) return setNotice(result.error)
-      setNotice(result.warning ?? null)
-      setText('')
-      setAfterId('')
-      await refresh.createdTask(channel)
+  function update(patch: Partial<PlanDraft>) {
+    const next = { ...draft, ...(patch.steps ? { clientId: undefined } : {}), ...patch }
+    clear()
+    savePlanDraft(draftKey, next)
+    setDraft(next)
+  }
+  function change(patch: Partial<PlanStep>) {
+    update({ steps: steps.map((item, index) => (index === active ? { ...item, ...patch } : item)) })
+  }
+  function add() {
+    const last = steps[steps.length - 1]
+    const key = 's' + (Number(last.key.slice(1)) + 1)
+    update({
+      steps: [...steps, { ...DEFAULT_FIELDS, key, text: '', assignee: null, project: last.project, needs: [last.key] }],
+      active: steps.length,
     })
   }
-
+  function remove() {
+    update({ steps: withoutStep(steps, step), active: Math.max(0, active - 1) })
+  }
+  function discard() {
+    savePlanDraft(draftKey)
+    onClose()
+    if (hasDraft)
+      toast('Bozza eliminata', {
+        action: {
+          label: 'Annulla',
+          onAction: () => {
+            if (readPlanDraft(draftKey)) return
+            savePlanDraft(draftKey, draft)
+            workspace.create({ ...seed, channel: initialChannel })
+          },
+        },
+      })
+  }
+  function submit() {
+    const empty = steps.findIndex((item) => !item.text.trim())
+    if (empty >= 0 || tooMany >= 0) {
+      update({ active: empty >= 0 ? empty : tooMany })
+      return
+    }
+    const clientId = draft.clientId ?? crypto.randomUUID()
+    update({ clientId })
+    run(
+      () => planTasks({ channel, clientId, steps }),
+      (result) => {
+        if (readPlanDraft(draftKey)?.clientId === clientId) savePlanDraft(draftKey)
+        onClose()
+        void refresh.conversations()
+        if (result.id) workspace.openThread(result.id)
+      },
+    )
+  }
+  const choices = [
+    ...steps.slice(0, active).map((item, index) => ({ id: item.key, text: `Passaggio ${index + 1} · ${item.text || 'Senza titolo'}` })),
+    ...list.items.filter((item) => item.state !== 'canceled'),
+  ]
   return (
-    <form
-      className="flex flex-col gap-2 rounded-lg border border-input bg-card p-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
-      onSubmit={(event) => {
-        event.preventDefault()
-        submit()
-      }}
+    <Modal
+      title={multi ? 'Nuovo piano' : 'Nuovo task'}
+      onClose={onClose}
+      busy={pending}
+      className={multi ? 'max-w-[810px]' : 'max-w-[580px]'}
     >
-      <label htmlFor="task-text" className="sr-only">
-        Nuovo task in #{channel}
-      </label>
-      <div className="flex items-center gap-1">
-        {/* As an <input> the field is a combobox; Enter while the list is open chooses instead of submitting. */}
+      <form
+        className="flex min-h-0 flex-1 flex-col"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+      >
+        <div className="scroll-pane">
+          <fieldset disabled={pending} className="min-w-0 space-y-4 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <Choice
+                label="Canale"
+                value={channel}
+                className="choice-compact min-w-0 flex-1 sm:max-w-[245px]"
+                items={(directory?.channels ?? []).map(({ path }) => ({ value: path, label: '#' + path }))}
+                onChange={(next) => {
+                  update({
+                    channel: next,
+                    steps: steps.map((item) => ({
+                      ...item,
+                      assignee: null,
+                      needs: item.needs.filter((id) => steps.some((s) => s.key === id)),
+                    })),
+                  })
+                }}
+              />
+              <button
+                type="button"
+                className="button small max-sm:min-h-[42px]"
+                onClick={add}
+                disabled={steps.length >= MAX_PLAN}
+                aria-label="Aggiungi passaggio"
+              >
+                <Plus />
+                <span className="sm:hidden">Passaggio</span>
+                <span className="hidden sm:inline">Aggiungi passaggio</span>
+              </button>
+            </div>
+            <div className={cn(multi && 'grid items-start gap-5 md:grid-cols-[200px_1fr]')}>
+              {multi && (
+                <div className="flex max-w-full gap-1 overflow-x-auto md:flex-col">
+                  {steps.map((item, index) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className={cn(
+                        'flex min-h-11 w-40 shrink-0 items-center gap-2 rounded-lg border p-2 text-left text-[13px] md:w-full',
+                        active === index ? 'border-primary/25 bg-accent text-primary' : 'border-transparent hover:bg-muted',
+                      )}
+                      onClick={() => update({ active: index })}
+                      aria-pressed={active === index}
+                    >
+                      <span className="grid size-5 shrink-0 place-items-center rounded-md border bg-white font-mono text-[11px]">
+                        {index + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{snippet(item.text) || 'Senza titolo'}</span>
+                        <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                          {item.needs.length ? <ArrowDown className="size-3 shrink-0" /> : <GitBranch className="size-3 shrink-0" />}
+                          <span className="truncate">
+                            {item.assignee ? '@' + item.assignee : item.needs.length ? 'Dopo le dipendenze' : 'Indipendente'}
+                          </span>
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="min-w-0 space-y-4" key={step.key}>
+                <StepText channel={channel} value={step.text} onChange={(text) => change({ text })} index={multi ? active + 1 : 0} />
+                <div className="grid gap-3.5 min-[460px]:grid-cols-2">
+                  <AssigneeSelect channel={channel} value={step.assignee} onChange={(assignee) => change({ assignee })} />
+                  <FieldInputs fields={step} onChange={change} tasks={list.items} />
+                </div>
+                <NeedsInput choices={choices} value={step.needs} onChange={(needs) => change({ needs })} />
+                <More list={list} label="Altri task del canale" />
+                {multi && (
+                  <div className="flex justify-end">
+                    <button type="button" className="filter-btn text-destructive" onClick={remove}>
+                      <Trash2 />
+                      Rimuovi passaggio
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </fieldset>
+        </div>
+        <div className="shrink-0 space-y-3 border-t bg-white px-5 py-4">
+          <ErrorNote
+            error={
+              list.denied ? 'Canale non disponibile.' : tooMany >= 0 ? `Passaggio ${tooMany + 1} · massimo ${MAX_NEEDS} dipendenze.` : error
+            }
+          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" className="button" disabled={pending} onClick={discard}>
+              {hasDraft ? 'Elimina bozza' : 'Annulla'}
+            </button>
+            <button
+              type="submit"
+              className="button primary"
+              disabled={pending || list.denied || tooMany >= 0 || steps.some((item) => !item.text.trim())}
+            >
+              {pending ? 'Creazione…' : multi ? `Crea ${steps.length} task` : 'Crea task'}
+            </button>
+          </div>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function StepText({
+  channel,
+  value,
+  onChange,
+  index,
+}: {
+  channel: string
+  value: string
+  onChange: (value: string) => void
+  index: number
+}) {
+  const [menu] = useState(createTriggerMenuController)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const { viewer } = useWorkspace()
+  return (
+    <div className="label">
+      <label htmlFor="step-text">{index ? `Passaggio ${index}` : 'Cosa c’è da fare?'}</label>
+      <div className="relative">
         <MentionMenu channel={channel} viewer={viewer} controller={menu}>
           <TriggerMenuInput
-            render={<input ref={inputRef} />}
-            id="task-text"
-            value={text}
+            render={<Textarea />}
+            ref={inputRef}
+            id="step-text"
+            value={value}
+            autoFocus
+            rows={3}
             maxLength={MAX_TASK_TEXT}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Cosa c'è da fare? Usa @ per menzionare"
-            className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            onChange={(e) => onChange(e.target.value)}
+            placeholder="Risultato atteso…"
+            className="field max-h-56 min-h-24 resize-y pt-2.5 pr-10 text-[15px]"
           />
         </MentionMenu>
-        <MentionButton controller={menu} field={inputRef} />
+        <div className="absolute right-2 bottom-2">
+          <MentionButton controller={menu} field={inputRef} />
+        </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <AssigneeSelect id="task-assignee" label="Assegna a" viewer={viewer} value={assignee} onChange={setAssignee} />
-        {openTasks.length > 0 && (
-          <>
-            <label htmlFor="task-after" className="sr-only">
-              Parte dopo il task
-            </label>
-            <select
-              id="task-after"
-              value={after?.id ?? ''}
-              onChange={(event) => setAfterId(event.target.value)}
-              className="h-8 max-w-48 truncate rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <option value="">Parte subito</option>
-              {openTasks.map((task) => (
-                <option key={task.id} value={task.id}>
-                  Dopo: {task.text.slice(0, 40)}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-        <button
-          type="submit"
-          disabled={!text.trim() || isPending}
-          className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40"
-        >
-          <Plus className="size-3.5" aria-hidden />
-          {isPending ? 'Creo…' : 'Crea task'}
-        </button>
-      </div>
-      {notice && (
-        <p className="text-xs text-destructive" role="alert">
-          {notice}
-        </p>
-      )}
-      {!notice && assignee && assignee !== viewer && (
-        <p className="text-xs text-muted-foreground">
-          <span className="font-mono">@{assignee}</span> lo prende in carico appena è pronto e riporta il risultato nel thread.
-        </p>
-      )}
-    </form>
+    </div>
   )
 }

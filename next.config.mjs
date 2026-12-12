@@ -4,6 +4,10 @@ import { withEve } from 'eve/next'
 const nextConfig = {
   // `next dev` would otherwise write an AGENTS.md at the repo root on every start.
   agentRules: false,
+  // Keep the mobile attachment button clear of the development overlay.
+  devIndicators: false,
+  // At most 3 MiB of Board files plus the multipart action envelope.
+  experimental: { serverActions: { bodySizeLimit: '4mb' } },
   images: {
     unoptimized: true,
   },

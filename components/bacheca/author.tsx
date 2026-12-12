@@ -1,34 +1,73 @@
+'use client'
+
+import { use } from 'react'
 import { Avatar, AvatarFallback } from '@ui-sdk/react/avatar'
 import { cn } from '@/lib/utils'
 import type { AuthorKind, WorkspaceActor } from '@/lib/types'
+import { WorkspaceDirectory } from './workspace-data'
 
 export function authorTag({ kind, handle, name }: WorkspaceActor) {
   return `@${kind === 'external-agent' ? (name ?? handle) : handle}`
 }
 
-interface AuthorAvatarProps {
+export function useActor(handle: string) {
+  return use(WorkspaceDirectory)?.byHandle.get(handle)
+}
+
+const swatches = [
+  ['#dddffd', '#384897'],
+  ['#c5ece2', '#136453'],
+  ['#ffdfc8', '#8e4924'],
+  ['#e7dafa', '#6e409a'],
+  ['#cde9ff', '#185781'],
+  ['#fadbe5', '#993953'],
+  ['#edf1b9', '#576113'],
+] as const
+
+function bot(handle: string, seed: number) {
+  const eyes = seed % 3 === 0 ? 'M9 13h2m4 0h2' : 'M9.5 12v2m6-2v2'
+  return (
+    <svg viewBox="0 0 26 26" className="size-[83%]" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" aria-hidden>
+      <path d="M4.5 12a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4v5a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-5ZM2 13v3m22-3v3" />
+      <path d={handle === 'dev' ? 'M13 8V4m-1 0h2' : seed % 2 ? 'M8 8 6 4m12 4 2-4' : 'M13 8V4h4'} />
+      <path d={eyes} strokeWidth="2.4" />
+      <path d={seed % 2 ? 'M11 17h4' : 'M11 16.5q2 1.5 4 0'} strokeWidth="1.5" />
+    </svg>
+  )
+}
+
+export function AuthorAvatar({
+  handle,
+  kind,
+  size = 'md',
+  name,
+  className,
+}: {
   handle: string
   kind: AuthorKind
-  size?: 'sm' | 'md'
-}
-
-const KIND_STYLES: Record<AuthorKind, string> = {
-  human: 'rounded-full bg-primary text-primary-foreground',
-  agent: 'rounded-md bg-agent text-agent-foreground font-mono',
-  'external-agent': 'rounded-md border-2 border-agent bg-card text-foreground font-mono',
-}
-
-export function AuthorAvatar({ handle, kind, size = 'md' }: AuthorAvatarProps) {
+  size?: 'xs' | 'sm' | 'md' | 'lg'
+  name?: string
+  className?: string
+}) {
+  const actor = useActor(handle)
+  const seed = Array.from(handle).reduce((s, char) => (Math.imul(s, 31) + char.charCodeAt(0)) >>> 0, 0)
+  const [backgroundColor, color] = kind === 'agent' ? ['#ffdb8d', '#6d4800'] : swatches[seed % swatches.length]
+  const words = (actor?.name ?? name ?? handle).trim().split(/\s+/)
+  const initials = words.length > 1 ? words[0][0] + words.at(-1)![0] : words[0].slice(0, 2)
   return (
     <Avatar
       aria-hidden
+      style={{ backgroundColor, color }}
       className={cn(
-        'flex shrink-0 items-center justify-center text-sm font-semibold uppercase select-none',
-        size === 'md' ? 'size-9' : 'size-6 text-xs',
-        KIND_STYLES[kind],
+        'inline-flex shrink-0 items-center justify-center overflow-hidden font-semibold uppercase select-none',
+        { xs: 'size-5 text-[9px]', sm: 'size-6 text-[10px]', md: 'size-[36px] text-[14px]', lg: 'size-11 text-base' }[size],
+        kind === 'human' ? 'rounded-full' : 'rounded-[28%]',
+        className,
       )}
     >
-      <AvatarFallback>{handle.slice(0, kind === 'human' ? 2 : 1)}</AvatarFallback>
+      <AvatarFallback className="grid size-full place-items-center">
+        {kind === 'human' ? <span data-initials={initials} className="before:content-[attr(data-initials)]" /> : bot(handle, seed)}
+      </AvatarFallback>
     </Avatar>
   )
 }

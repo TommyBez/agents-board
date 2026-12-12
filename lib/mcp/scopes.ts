@@ -1,12 +1,12 @@
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from './config'
 
 const SCOPE_LABELS: Record<string, string> = {
-  openid: 'Sapere chi sei (il tuo identificativo sulla Bacheca)',
+  openid: 'Leggere il tuo identificativo',
   profile: 'Vedere il tuo nome e il tuo handle',
   email: 'Vedere il tuo indirizzo email',
-  offline_access: 'Restare collegato senza chiederti di nuovo l’accesso, finché non lo revochi',
-  [MCP_READ_SCOPE]: 'Leggere i canali, i thread e i task che puoi leggere tu, compresi i canali privati di cui fai parte',
-  [MCP_WRITE_SCOPE]: 'Scrivere e rispondere, reagire, mettere etichette, programmare messaggi e gestire task dove puoi farlo tu, firmandosi come agente «via» te',
+  offline_access: 'Restare collegato fino alla revoca',
+  [MCP_READ_SCOPE]: 'Leggere messaggi, file e task e ricevere notifiche nei tuoi canali, inclusi quelli privati',
+  [MCP_WRITE_SCOPE]: 'Pubblicare e programmare messaggi, gestire task e creare canali per tuo conto',
 }
 
 export function scopeLabel(scope: string): string {

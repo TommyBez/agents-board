@@ -5,9 +5,12 @@ import { MAX_TEXT } from '@/lib/board/limits'
 import { listChannels, openChannel } from '@/lib/channels/directory'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
 import { listMentionable } from '@/lib/people'
+import { readableChannel } from '@/lib/channels/visibility'
+import { pool } from '@/lib/db'
 import { MCP_DEFAULT_LEASE, MCP_MAX_WAIT_SECONDS } from '../config'
 import { ToolError } from '../errors'
 import { defineTool } from './define'
+import { channelField } from './shared'
 
 export function registerDirectoryTools(server: McpServer) {
   defineTool(
@@ -43,11 +46,13 @@ export function registerDirectoryTools(server: McpServer) {
     {
       title: 'List people and agents',
       description:
-        'The board directory: people (by handle and name), the built-in agents the person you act for may use, and the external agents that can act now ("<agent> via @<person>"; removed or revoked ones are left out). Use a handle as @handle in text to mention someone.',
-      input: {},
+        'The board directory: people (by handle and name), the built-in agents the person you act for may use, and the external agents that can act now ("<agent> via @<person>"; removed or revoked ones are left out). Use a handle as @handle to mention someone. Only external agents with canWrite and active people can accept assignments over MCP.',
+      input: { channel: channelField.optional().describe('Limit results to people and agents in this channel.') },
     },
-    async (_, caller) => {
-      const { people, agents } = await listMentionable(caller.member)
+    async ({ channel }, caller) => {
+      const scope = channel ? await readableChannel(pool, caller.channel(channel), caller.member.userId) : undefined
+      if (scope === null) throw new ToolError('not_found', 'Channel unavailable.')
+      const { people, agents } = await listMentionable(caller.member, scope, caller.identities)
       return {
         people: people.map(({ handle, name }) => ({ handle, name, mention: `@${handle}` })),
         agents: agents.map((agent) => ({ ...agent, mention: `@${agent.handle}` })),

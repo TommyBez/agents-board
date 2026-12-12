@@ -9,7 +9,7 @@ export async function ensureBoardActor(name: string, opts: { avatar?: string } =
   try {
     const as = opts.avatar ? team.as({ name, avatar: opts.avatar }) : team.as(name)
     const me = await as.me()
-    const [known] = await team.actors({ id: [me.actor] })
+    const { actors: [known] } = await team.actors({ id: [me.actor] })
     if (known && (!opts.avatar || known.avatar === opts.avatar)) return
 
     await ensureSeeded()

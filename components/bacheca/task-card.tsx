@@ -1,181 +1,131 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-import { ArrowUpRight, Check, Link2, RotateCcw, X } from 'lucide-react'
-import { MAX_TASK_RESULT } from '@/lib/board/limits'
-import { assignTask, cancelTask, completeTask, retryTask } from '@/lib/tasks/actions'
-import { canAssign, canRetry } from '@/lib/tasks/policy'
-import { AssigneeSelect } from './assignee-select'
-import { authorTag } from './author'
-import { TaskStateBadge } from './task-state-badge'
-import { useWorkspaceUpdates } from './workspace-data'
+import { CalendarDays, Flag, GitBranch, MessageSquare, UserRound } from 'lucide-react'
+import { PRIORITY_NAMES } from '@/lib/tasks/fields'
+import { overdue } from '@/lib/tasks/overview'
+import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import type { ChatAuthor, ChatTask } from '@/lib/types'
+import { AuthorAvatar, useActor } from './author'
+import { dayLabel, snippet } from './format'
+import { useWorkspace } from './navigation'
+import { TaskStateBadge } from './task-state-badge'
 
-type ActionResult = Awaited<ReturnType<typeof assignTask>>
-
-interface TaskCardProps {
-  task: ChatTask
-  viewer: string
-  dependencies: ChatTask[]
-  isActive: boolean
-  onOpenThread: () => void
-}
-
-export function TaskCard({ task, viewer, dependencies, isActive, onOpenThread }: TaskCardProps) {
-  const refresh = useWorkspaceUpdates()
-  const [isPending, startTransition] = useTransition()
-  const [error, setError] = useState<string | null>(null)
-  const [isCompleting, setIsCompleting] = useState(false)
-  const [result, setResult] = useState('')
-  const editable = task.viewerMayManage && canAssign(task.state)
-  const mayCancel = editable && task.viewerIsCreator
-  const mayComplete = task.viewerMayManage && task.state === 'ready'
-  const assignee = task.assignee?.handle ?? null
-
-  function run(action: () => Promise<ActionResult>) {
-    startTransition(async () => {
-      const outcome = await action()
-      setError(outcome.ok ? null : (outcome.error ?? 'Operazione non riuscita.'))
-      if (outcome.ok) setIsCompleting(false)
-      await refresh.changedTask(task)
-    })
-  }
-
-  return (
-    <article
-      className={cn(
-        'flex flex-col gap-2.5 rounded-lg border bg-card p-3 transition-colors',
-        isActive && 'border-primary ring-2 ring-primary/20',
-        task.state === 'canceled' && 'opacity-60',
-      )}
-      aria-busy={isPending}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <TaskStateBadge state={task.state} />
-        <span className="font-mono text-[0.6875rem] text-muted-foreground">
-          da <AuthorHandle author={task.creator} />
+export function TaskPerson({ task }: { task: ChatTask }) {
+  const person = task.workingBy ?? task.assignee
+  const actor = useActor(person?.handle ?? '')
+  if (!person)
+    return (
+      <span className="subtle inline-flex min-w-0 items-center gap-1.5">
+        <span className="grid size-5 place-items-center rounded-full border border-dashed border-input">
+          <UserRound size={12} />
         </span>
-      </div>
-
-      <p className={cn('text-sm leading-relaxed text-pretty', task.state === 'canceled' && 'line-through')}>{task.text}</p>
-
-      {dependencies.length > 0 && (
-        <ul className="flex flex-col gap-1">
-          {dependencies.map((dependency) => (
-            <li key={dependency.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Link2 className="size-3 shrink-0" aria-hidden />
-              <span className="truncate">Dopo: {dependency.text}</span>
-              <TaskStateBadge state={dependency.state} className="ml-auto shrink-0" />
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {task.state === 'claimed' && task.workingBy && (
-        <p className="rounded-md bg-agent-soft px-2 py-1.5 text-xs">
-          <span className="font-mono font-medium">
-            <AuthorHandle author={task.workingBy} />
-          </span>{' '}
-          ci sta lavorando…
-        </p>
-      )}
-      {task.state === 'completed' && task.result && (
-        <p className="rounded-md bg-primary/5 px-2 py-1.5 text-xs leading-relaxed text-foreground">{task.result}</p>
-      )}
-      {task.state === 'failed' && task.reason && <p className="text-xs leading-relaxed text-destructive">{task.reason}</p>}
-
-      {mayComplete && isCompleting && (
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            run(() => completeTask({ id: task.id, result }))
-          }}
-        >
-          <label htmlFor={`result-${task.id}`} className="sr-only">
-            Esito del task
-          </label>
-          <input
-            id={`result-${task.id}`}
-            autoFocus
-            value={result}
-            maxLength={MAX_TASK_RESULT}
-            onChange={(event) => setResult(event.target.value)}
-            placeholder="Esito (facoltativo)"
-            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:border-primary"
-          />
-          <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-            Conferma
-          </button>
-          <button type="button" onClick={() => setIsCompleting(false)} className={GHOST_BUTTON} aria-label="Annulla completamento">
-            <X className="size-3.5" aria-hidden />
-          </button>
-        </form>
-      )}
-
-      <div className="flex flex-wrap items-center gap-1.5 border-t pt-2.5">
-        {!editable ? (
-          task.assignee && (
-            <span className="font-mono text-xs text-muted-foreground">
-              <AuthorHandle author={task.assignee} />
-            </span>
-          )
-        ) : (
-          <AssigneeSelect
-            id={`assignee-${task.id}`}
-            label="Assegnatario"
-            viewer={viewer}
-            value={assignee}
-            disabled={isPending}
-            onChange={(assignee) => run(() => assignTask({ id: task.id, assignee }))}
-          />
-        )}
-
-        <div className="ml-auto flex items-center gap-1">
-          {mayComplete && !isCompleting && (
-            <button type="button" disabled={isPending} onClick={() => setIsCompleting(true)} className={GHOST_BUTTON}>
-              <Check className="size-3.5" aria-hidden />
-              Fatto
-            </button>
-          )}
-          {task.viewerMayManage && canRetry(task.state, assignee) && (
-            <button type="button" disabled={isPending} onClick={() => run(() => retryTask({ id: task.id }))} className={GHOST_BUTTON}>
-              <RotateCcw className="size-3.5" aria-hidden />
-              Riprova
-            </button>
-          )}
-          {mayCancel && (
-            <button type="button" disabled={isPending} onClick={() => run(() => cancelTask({ id: task.id }))} className={GHOST_BUTTON} aria-label="Annulla task">
-              <X className="size-3.5" aria-hidden />
-            </button>
-          )}
-          <button type="button" onClick={onOpenThread} className={GHOST_BUTTON} aria-label={`Apri il thread del task, ${task.replies} risposte`}>
-            {task.replies > 0 && <span className="font-mono">{task.replies}</span>}
-            <ArrowUpRight className="size-3.5" aria-hidden />
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <p className="text-xs text-destructive" role="alert">
-          {error}
-        </p>
-      )}
-    </article>
+        Chiunque
+      </span>
+    )
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px]" title={`@${person.handle}`}>
+      <AuthorAvatar {...person} size="xs" />
+      <span className="truncate">
+        {actor?.name ?? person.name}
+        {person.via && <span className="text-muted-foreground"> via @{person.via}</span>}
+      </span>
+    </span>
   )
 }
 
-const GHOST_BUTTON =
-  'inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40'
-const PRIMARY_BUTTON =
-  'inline-flex h-8 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40'
-
-function AuthorHandle({ author }: { author: ChatAuthor }) {
+export function TaskMeta({ task, className }: { task: ChatTask; className?: string }) {
+  const { today } = useWorkspace()
   return (
-    <>
-      {authorTag(author)}
-      {author.via && <span className="font-normal"> via @{author.via}</span>}
-    </>
+    <span className={cn('inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground', className)}>
+      {task.priority !== 'normal' && (
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 font-medium',
+            task.priority === 'urgent' && 'text-destructive',
+            task.priority === 'high' && 'text-amber-700',
+          )}
+        >
+          <Flag size={12} fill="currentColor" />
+          {PRIORITY_NAMES[task.priority]}
+        </span>
+      )}
+      {task.due && (
+        <span
+          className={cn('inline-flex items-center gap-1', today && overdue(task, today) && 'font-medium text-destructive')}
+          title={task.due}
+        >
+          <CalendarDays size={13} />
+          <time dateTime={task.due}>{today ? dayLabel(task.due + 'T12:00:00') : task.due}</time>
+        </span>
+      )}
+      {task.needs.length > 0 && (
+        <span className="inline-flex items-center gap-1" title="Dipendenze">
+          <GitBranch size={13} />
+          {task.needs.length}
+        </span>
+      )}
+      {task.replies > 0 && (
+        <span className="inline-flex items-center gap-1" title="Risposte">
+          <MessageSquare size={13} />
+          {task.replies}
+        </span>
+      )}
+    </span>
+  )
+}
+
+export function TaskCard({ task, row = false }: { task: ChatTask; row?: boolean }) {
+  const { openThread, thread, vista, progetto } = useWorkspace()
+  const info = task.blocked?.reason || task.reason || task.result
+  return (
+    <button
+      type="button"
+      className={cn(
+        'flex min-w-0 w-full flex-col gap-2.5 text-left',
+        row
+          ? 'px-2 py-3.5 hover:bg-muted/70 @2xl:flex-row @2xl:items-center @2xl:gap-4 @2xl:px-3'
+          : 'rounded-xl border bg-card p-3.5 shadow-[0_1px_2px_#30375208] hover:border-primary/35 hover:shadow-[0_3px_8px_#3037520c]',
+        thread === task.id && (row ? 'bg-accent/65' : 'border-primary/50 ring-2 ring-primary/10'),
+      )}
+      onClick={() => openThread(task.id)}
+      aria-current={thread === task.id ? 'true' : undefined}
+    >
+      <div className={cn('flex min-w-0 items-center gap-2', row ? '@2xl:w-24' : 'w-full')}>
+        <TaskStateBadge state={task.state} />
+        {vista !== 'task' && (
+          <span className={cn('truncate text-[12px] text-muted-foreground', row && '@2xl:hidden')}>#{task.channel}</span>
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p
+          className={cn(
+            'text-[14px] leading-[1.45] font-medium wrap-anywhere',
+            row ? 'line-clamp-2' : 'line-clamp-4',
+            task.state === 'canceled' && 'text-muted-foreground line-through',
+          )}
+        >
+          {snippet(task.text)}
+        </p>
+        {info && (
+          <p
+            className={cn(
+              'mt-1 text-[13px] leading-[1.4] wrap-anywhere',
+              row ? 'line-clamp-1' : 'line-clamp-2',
+              task.blocked || task.state === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+            )}
+          >
+            {snippet(info)}
+          </p>
+        )}
+        <div className="mt-1 flex min-w-0 items-center gap-2 text-[12px] text-muted-foreground empty:hidden">
+          {row && vista !== 'task' && <span className="hidden truncate @2xl:inline">#{task.channel}</span>}
+          {!progetto && task.project && <span className="max-w-full truncate text-primary">{task.project}</span>}
+        </div>
+      </div>
+      <div className={cn('flex min-w-0 flex-wrap items-center justify-between gap-2', !row && 'w-full', row && '@2xl:w-[37%]')}>
+        <TaskPerson task={task} />
+        <TaskMeta task={task} className="min-w-0 max-w-full justify-end empty:hidden" />
+      </div>
+    </button>
   )
 }

@@ -11,7 +11,7 @@ export interface TokenFacts {
 }
 
 type GrantCheck =
-  | { ok: true; member: McpMember; clientName: string | null; scopes: string[] }
+  | { ok: true; member: McpMember; clientName: string | null; scopes: string[]; consentId: string; authorizedAt: Date }
   | { ok: false; reason: string }
 
 // The trigger in migration 0001 ends old refresh tokens. Issued JWTs can still be valid.
@@ -27,5 +27,5 @@ export async function checkGrant(token: TokenFacts): Promise<GrantCheck> {
 
   const scopes = token.scopes.filter((scope) => grant.scopes.includes(scope))
   if (!scopes.includes(MCP_READ_SCOPE)) return { ok: false, reason: 'This client is no longer authorized to read the board: connect it again.' }
-  return { ok: true, member: member.member, clientName: grant.clientName, scopes }
+  return { ok: true, member: member.member, clientName: grant.clientName, scopes, consentId: grant.consentId, authorizedAt: grant.updatedAt }
 }

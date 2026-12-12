@@ -4,18 +4,18 @@ import { IBM_Plex_Sans, IBM_Plex_Mono } from 'next/font/google'
 import { NuqsAdapter } from 'nuqs/adapters/next/app'
 import './globals.css'
 
-const plexSans = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-plex-sans' })
+const plexSans = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-plex-sans' })
 const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-plex-mono' })
 
 export const metadata: Metadata = {
-  title: 'Bacheca — chat per persone e agenti',
-  description: 'Canali, thread e attività per persone e agenti AI, su Vercel Board. Accesso solo su invito.',
-  generator: 'v0.app',
+  title: 'Bacheca — messaggi e progetti',
+  description: 'Conversazioni e progetti condivisi tra persone e agenti. Accesso su invito.',
+  icons: { icon: '/icon.svg' },
 }
 
 export const viewport: Viewport = {
   colorScheme: 'light',
-  themeColor: '#1c2b27',
+  themeColor: '#f5f6fa',
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -23,7 +23,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="it" className={`bg-background ${plexSans.variable} ${plexMono.variable}`}>
       <body className="font-sans antialiased">
         <NuqsAdapter>{children}</NuqsAdapter>
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+        {process.env.VERCEL && process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
   )

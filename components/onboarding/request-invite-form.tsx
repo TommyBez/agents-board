@@ -23,13 +23,9 @@ export function RequestInviteForm() {
   if (state?.ok) {
     return (
       <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed">
-        <p>Grazie, abbiamo ricevuto la tua richiesta.</p>
+        <p>Richiesta ricevuta.</p>
         <p className="text-muted-foreground">
-          Se l’invito verrà approvato riceverai un’email con il link per creare l’account. Se hai già un account puoi{' '}
-          <Link href="/sign-in" className={LINK_CLASS}>
-            accedere
-          </Link>
-          .
+          In caso di approvazione riceverai l’invito via email. <Link href="/sign-in" className={LINK_CLASS}>Accedi</Link>
         </p>
       </div>
     )
@@ -68,8 +64,7 @@ export function AdminAccessRequestForm() {
       <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
         <p>Richiesta ricevuta.</p>
         <p className="text-muted-foreground">
-          Se l’account amministratore non esiste ancora, all’indirizzo email dell’amministratore arriva un link per crearlo. Il link
-          vale un’ora; se non lo trovi, controlla lo spam o riprova tra qualche minuto.
+          Se manca l’account amministratore, il link per crearlo arriverà via email. Scade dopo un’ora.
         </p>
       </div>
     )

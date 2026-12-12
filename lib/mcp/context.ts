@@ -1,12 +1,13 @@
 import 'server-only'
-import type { AsOptions, Board, MessageView } from '@vercel/board'
+import type { Board, MessageView } from '@vercel/board'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import { APP_URL } from '@/lib/app-url'
-import { actorNameMap, team } from '@/lib/board'
+import { actorNameMap } from '@/lib/board'
+import { scopedBoard } from '@/lib/board/scope'
 import type { Identities } from '@/lib/board/actors'
 import { readableRoot } from '@/lib/board/threads'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { channelAccess, channelVisibility, isReadable } from '@/lib/channels/visibility'
+import { channelVisibility, isReadable } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { withExactMentions } from '@/lib/people'
 import { MCP_WRITE_SCOPE } from './config'
@@ -38,14 +39,6 @@ export interface Caller {
   canReadNow(channel: string): Promise<boolean>
 }
 
-function permissions(denied: Set<string>, canWrite: boolean): NonNullable<AsOptions['can']> {
-  const can: Record<string, readonly ('read' | 'post' | 'react' | 'label')[]> = {
-    '*': canWrite ? ['read', 'post', 'react', 'label'] : ['read'],
-  }
-  for (const path of denied) can[path] = []
-  return can
-}
-
 export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?: string; avatar?: string; write: boolean }): Promise<Caller> {
   const extra = authInfo?.extra as Partial<McpAuthExtra> | undefined
   if (!authInfo || !extra?.token?.userId || !extra.member) throw new ToolError('unauthorized', 'Missing authorization. Reconnect the client.')
@@ -73,8 +66,8 @@ export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?
     throw error
   }
 
-  const access = await channelAccess(pool, member.userId)
   const profile = identity.avatar ? { name: identity.profile, avatar: identity.avatar } : identity.profile
+  const access = await scopedBoard(member.userId, profile, canWrite)
   let directory: Promise<Identities> | undefined
   let names: ReturnType<typeof actorNameMap> | undefined
   const identities = () => (directory ??= listExternalAgentIdentities())
@@ -82,7 +75,7 @@ export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?
     member: { ...member, handle: member.handle },
     canWrite,
     identity,
-    board: team.as(profile, { can: permissions(access.denied, canWrite) }),
+    board: access.board,
     identities,
     actorNames: () => (names ??= actorNameMap()),
     writeText: (channel, text) => withExactMentions(text, member, channel, identities),

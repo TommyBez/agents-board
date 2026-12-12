@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto'
 import type { MessageView } from '@vercel/board'
 import { actorHandle } from '@/lib/board/actors'
 import { asBoardError } from '@/lib/board/errors'
+import { taskQueuePage } from '@/lib/tasks/queue'
 import { isDevTask, taskAssignee, type TaskRoot } from '@/lib/tasks/policy'
 import type { Caller } from '../context'
 import { ToolError } from '../errors'
@@ -20,9 +21,9 @@ export function claimToken(caller: Caller): string {
   return createHmac('sha256', secret).update(`bacheca-mcp-claim\n${caller.identity.profile}`).digest('base64url')
 }
 
-export function claimInfo(until: string) {
+export function claimInfo(until: string, epoch: number) {
   const seconds = Math.max(0, Math.round((new Date(until).getTime() - Date.now()) / 1000))
-  return { until, renewWithinSeconds: Math.floor(seconds * 0.6) }
+  return { until, epoch, renewWithinSeconds: Math.floor(seconds * 0.6) }
 }
 
 export function heldByYou(caller: Caller, root: TaskRoot): boolean {
@@ -34,8 +35,13 @@ export function heldClaim(caller: Caller, root: TaskRoot) {
   return caller.board.tasks.held(root.id, { epoch: root.task.epoch, token: claimToken(caller) })
 }
 
-export async function heldTask(caller: Caller, id: string) {
+export function checkClaimEpoch(root: TaskRoot, epoch?: number) {
+  if (epoch !== undefined && root.task.epoch !== epoch) throw new ToolError('claim_lost', 'This lease is over. Read the thread before doing anything with a newer claim.')
+}
+
+export async function heldTask(caller: Caller, id: string, epoch?: number) {
   const root = await changeableTask(caller, id)
+  checkClaimEpoch(root, epoch)
   if (!heldByYou(caller, root)) {
     throw new ToolError('claim_not_held', 'You hold no live claim on this task under this identity: claim it first (with the same "as"), or check its state with read_thread.')
   }
@@ -45,16 +51,25 @@ export async function heldTask(caller: Caller, id: string) {
 export function mayClaim(caller: Caller, root: MessageView): boolean {
   if (isDevTask(root)) return false
   const assignee = taskAssignee(root)
-  return !assignee || assignee === caller.identity.profile || assignee === caller.member.handle
+  return !assignee || assignee === caller.identity.profile || (!root.task?.for && assignee === caller.member.handle)
 }
 
 async function candidatesFor(caller: Caller, channel: string, label?: string) {
+  // Ask the native reservation index first. A backlog of unrelated work must
+  // never hide a handoff, even when the shared pool needs several pages.
+  const direct = await taskQueuePage(caller.board, {
+    channel, state: 'ready', label: label ? [label] : undefined, limit: CLAIM_ATTEMPTS,
+  }, caller.identity.profile)
+  const ids = direct.tasks.filter(({ message }) => mayClaim(caller, message)).map(({ message }) => message.id)
+  if (ids.length) return { ids, ready: direct.tasks.length, exhausted: !direct.next }
+
   const assigned: string[] = []
   const open: string[] = []
   let ready = 0
   let after: string | undefined
   let exhausted = false
-  // Board returns the oldest ready tasks first. Prefer work assigned to us within this bounded scan.
+  // Older tasks use labels instead of reservations, including jobs delegated
+  // to our person. Guard those before claiming any unreserved task.
   for (let page = 0; page < CLAIM_SCAN_PAGES; page++) {
     const { tasks, cursor } = await caller.board.tasks.list({
       channel, state: 'ready', label: label ? [label] : undefined, limit: CLAIM_PAGE, after,

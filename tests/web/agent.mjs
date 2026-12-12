@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { auth, createMCPClient } from '@ai-sdk/mcp'
+
+// Exercise discovery, dynamic registration, PKCE and consent via the public client.
+// Intercept the loopback redirect in Chromium. Credentials never leave this process.
+export async function connect({ origin, cleanup }, page, name) {
+  const serverUrl = origin + '/api/mcp'
+  const redirectUrl = 'http://127.0.0.1:53194/callback'
+  const scope = 'board:read board:write'
+  const local = {}
+  const provider = {
+    redirectUrl,
+    clientMetadata: {
+      client_name: name,
+      redirect_uris: [redirectUrl],
+      application_type: 'native',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+      scope,
+    },
+    clientInformation: () => local.client,
+    saveClientInformation: (client) => {
+      local.client = client
+    },
+    saveAuthorizationServerInformation: (issuer) => {
+      local.issuer = issuer
+    },
+    authorizationServerInformation: () => local.issuer,
+    tokens: () => local.tokens,
+    saveTokens: (tokens) => {
+      local.tokens = tokens
+    },
+    saveCodeVerifier: (verifier) => {
+      local.verifier = verifier
+    },
+    codeVerifier: () => local.verifier,
+    state: randomUUID,
+    storedState: () => local.state,
+    saveState: (state) => {
+      local.state = state
+    },
+    redirectToAuthorization: (url) => {
+      local.redirect = url
+    },
+  }
+  assert.equal(await auth(provider, { serverUrl, scope }), 'REDIRECT')
+  assert.equal(local.redirect.origin, origin)
+  let callback
+  await page.route(
+    redirectUrl + '**',
+    async (route) => {
+      callback = new URL(route.request().url()).searchParams
+      await route.fulfill({ status: 200, body: 'OK' })
+    },
+    { times: 1 },
+  )
+  await page.goto(local.redirect.href)
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Autorizza', exact: true }).click()
+  await page.waitForURL(redirectUrl + '**')
+  assert(callback?.has('code'))
+  assert.equal(
+    await auth(provider, {
+      serverUrl,
+      scope,
+      authorizationCode: callback.get('code'),
+      callbackState: callback.get('state'),
+      callbackIssuer: callback.get('iss') ?? undefined,
+    }),
+    'AUTHORIZED',
+  )
+  const client = await createMCPClient({ transport: { type: 'http', url: serverUrl, authProvider: provider } })
+  cleanup.push(() => client.close())
+  return async (tool, args = {}) => {
+    const result = await client.callTool({ name: tool, arguments: { as: name, ...args } })
+    if (result.structuredContent) return result.structuredContent
+    return JSON.parse(result.content[0].text)
+  }
+}

@@ -1,45 +1,61 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { Archive } from 'lucide-react'
 import { archiveChannel } from '@/lib/channels/actions'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
+import { ErrorNote, Modal, useAction } from './ui'
 import { useChannelExit } from './workspace-data'
 
 export function ArchiveChannelButton({ channel }: { channel: string }) {
-  const exitChannel = useChannelExit()
-  const [isPending, startTransition] = useTransition()
-  const [error, setError] = useState<string | null>(null)
-
+  const exit = useChannelExit()
+  const [open, setOpen] = useState(false)
+  const { run, pending, error, clear } = useAction()
   if (channel === HOME_CHANNEL) return null
-
-  function handleArchive() {
-    if (!window.confirm(`Archiviare #${channel}? Sparisce per tutti, persone e agenti. Puoi ripristinarlo da Amministrazione.`)) return
-    startTransition(async () => {
-      setError(null)
-      const result = await archiveChannel({ channel })
-      if (!result.ok) return setError(result.error)
-      await exitChannel(result.warning)
-    })
-  }
-
   return (
-    <span className="flex items-center gap-2">
-      {error && (
-        <span role="alert" className="text-xs text-destructive">
-          {error}
-        </span>
-      )}
+    <>
       <button
         type="button"
-        onClick={handleArchive}
-        disabled={isPending}
+        className="icon-btn"
+        onClick={() => {
+          clear()
+          setOpen(true)
+        }}
         aria-label={`Archivia #${channel}`}
         title="Archivia canale"
-        className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+        aria-haspopup="dialog"
       >
-        <Archive className="size-4" aria-hidden />
+        <Archive />
       </button>
-    </span>
+      {open && (
+        <Modal title={`Archiviare #${channel}?`} onClose={() => setOpen(false)} busy={pending}>
+          <div className="space-y-4 p-5">
+            <p className="text-sm text-secondary-foreground">Il canale sarà nascosto a tutti. Gli invii programmati verranno annullati.</p>
+            <ErrorNote error={error} />
+            <div className="flex justify-end gap-2">
+              <button type="button" className="button" disabled={pending} onClick={() => setOpen(false)}>
+                Annulla
+              </button>
+              <button
+                type="button"
+                className="button danger"
+                disabled={pending}
+                onClick={() =>
+                  run(
+                    () => archiveChannel({ channel }),
+                    () => {
+                      setOpen(false)
+                      void exit()
+                    },
+                  )
+                }
+              >
+                Archivia canale
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
   )
 }

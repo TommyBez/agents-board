@@ -494,3 +494,33 @@ export const devAgentPublicationFile = pgTable(
     check('dev_agent_publication_file_status_check', sql`${table.status} IN ('A', 'M', 'D')`),
   ],
 )
+
+// A reservation fences a pending endpoint challenge. The old verified endpoint
+// stays live until the replacement proves consent. Neither URL nor secret is plaintext.
+export const mcpEventSubscription = pgTable(
+  'mcp_event_subscription',
+  {
+    id: text('id').primaryKey(),
+    // Stable across deployments of the same workspace, scoped to the Board and environment.
+    sourceId: text('sourceId').notNull(),
+    consentId: text('consentId').notNull(),
+    principal: text('principal').notNull(),
+    name: text('name').notNull(),
+    arguments: jsonb('arguments').$type<Record<string, unknown>>().notNull(),
+    operationId: text('operationId').notNull(),
+    reservedUntil: timestamp('reservedUntil', { withTimezone: true }),
+    generation: text('generation'),
+    endpoint: text('endpoint'),
+    activatedAt: timestamp('activatedAt', { withTimezone: true }),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }),
+    lastDeliveryAt: timestamp('lastDeliveryAt', { withTimezone: true }),
+    failedSince: timestamp('failedSince', { withTimezone: true }),
+    lastError: text('lastError'),
+    suspended: boolean('suspended').notNull().default(false),
+  },
+  (table) => [
+    index('mcp_event_subscription_consent_idx').on(table.consentId),
+    index('mcp_event_subscription_source_idx').on(table.sourceId, table.expiresAt),
+    foreignKey({ name: 'mcp_event_subscription_consent_fkey', columns: [table.consentId], foreignColumns: [oauthConsent.id] }).onDelete('cascade'),
+  ],
+)

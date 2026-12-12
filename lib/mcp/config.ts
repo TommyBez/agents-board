@@ -1,3 +1,4 @@
+import { MAX_FILES, MAX_FILE_BYTES } from '@/lib/board/limits'
 import { APP_URL } from '@/lib/app-url'
 
 // Tokens are audience-bound to this URL: it must be https, or http on localhost.
@@ -22,7 +23,7 @@ export const MCP_LOGIN_PAGE = '/sign-in'
 export const MCP_CONSENT_PAGE = '/consent'
 
 export const MCP_SERVER_NAME = 'bacheca'
-export const MCP_SERVER_VERSION = '1.0.0'
+export const MCP_SERVER_VERSION = '1.2.0'
 
 export const MCP_MAX_WAIT_SECONDS = 240
 export const MCP_DEFAULT_WAIT_SECONDS = 60
@@ -33,8 +34,8 @@ export const MCP_MAX_RESULT = 1_000
  * Files an agent attaches, sent inline as base64 or text in the tool call. A function request on
  * Vercel is at most 4.5 MB, and base64 grows bytes by a third: 3 MB of files per call fits.
  */
-export const MCP_MAX_ATTACHMENTS = 3
-export const MCP_MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024
+export const MCP_MAX_ATTACHMENTS = MAX_FILES
+export const MCP_MAX_ATTACHMENT_BYTES = MAX_FILE_BYTES
 /**
  * Files read_attachment returns inline (as text, or base64 for binary), once, in a response that
  * Vercel caps at 4.5 MB: 2 MB of bytes is 2.8 MB of base64, and text that escapes into more than

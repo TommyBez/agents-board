@@ -1,74 +1,163 @@
 'use client'
 
-import { createContext, type ReactNode } from 'react'
+import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import useSWR, { useSWRConfig } from 'swr'
+import useSWRInfinite, { unstable_serialize } from 'swr/infinite'
+import { toast } from '@ui-sdk/react/toast'
 import { HOME_PATH } from '@/lib/channels/policy'
+import { fetchJson } from '@/lib/fetcher'
+import type { InboxData, InboxView } from '@/lib/inbox/model'
 import type { PeopleResponse } from '@/lib/mentions'
-import { isFinished } from '@/lib/tasks/policy'
-import type { ChannelMembersView, ChatMessage, ChatTask, ChatThread } from '@/lib/types'
-import { channelKey, membersKey, peopleKey, tasksKey, threadKey, workspaceKey, type ThreadData, type WorkspaceData } from '@/lib/workspace'
+import type { ChannelMembersView, WorkspaceActor } from '@/lib/types'
+import {
+  inboxKey,
+  membersKey,
+  peopleKey,
+  streamKey,
+  taskPageKey,
+  threadKey,
+  workspaceKey,
+  type TasksPage,
+  type ThreadData,
+  type ThreadPage,
+  type WorkspaceData,
+} from '@/lib/workspace'
 
-export const WorkspaceDirectory = createContext<WorkspaceData | undefined>(undefined)
+type DirectoryData = WorkspaceData & { byHandle: ReadonlyMap<string, WorkspaceActor> }
+export const WorkspaceDirectory = createContext<DirectoryData | undefined>(undefined)
+type ListRefresh = () => Promise<unknown>
+const Lists = createContext<Map<string, ListRefresh | null> | null>(null)
 
 export function DirectoryProvider({ children }: { children: ReactNode }) {
+  const [lists] = useState(() => new Map<string, ListRefresh | null>())
   const { data } = useSWR<WorkspaceData | null>(workspaceKey)
+  const directory = useMemo(
+    () => (data ? { ...data, byHandle: new Map(data.actors.map((actor) => [actor.handle, actor])) } : undefined),
+    [data],
+  )
   if (data === null) {
     return (
       <p className="p-6 text-sm" role="alert">
-        <Link href="/" className="underline">Accedi di nuovo per aprire la bacheca.</Link>
+        <Link href="/" className="underline">
+          Accedi di nuovo per aprire la bacheca.
+        </Link>
       </p>
     )
   }
-  return <WorkspaceDirectory value={data}>{children}</WorkspaceDirectory>
+  return (
+    <WorkspaceDirectory value={directory}>
+      <Lists value={lists}>{children}</Lists>
+    </WorkspaceDirectory>
+  )
 }
 
-export interface TaskList {
-  items: ChatTask[]
-  open: ChatTask[]
-  loading: boolean
-  failed: boolean
-}
-
-function taskRefreshInterval(tasks?: ChatTask[] | null) {
-  return tasks?.some((task) => task.state === 'claimed') ? 2_000 : 5_000
-}
-
-export function useChannel(channel: string) {
-  const threads = useSWR<ChatThread[] | null>(channelKey(channel))
-  const members = useSWR<ChannelMembersView | null>(membersKey(channel))
-  const tasks = useSWR<ChatTask[] | null>(tasksKey(channel), { refreshInterval: taskRefreshInterval })
-
-  if (threads.data === null || members.data === null || tasks.data === null) return null
-  const items = tasks.data ?? []
+// Cursors are opaque and can move after a new message. Revalidate the whole loaded
+// sequence so the next page always starts where the previous one actually ended.
+function useCursorPages<T>(url: (cursor?: string) => string, cursor: (page: T) => string | null, stable = false) {
+  const lists = use(Lists)
+  const { fallback } = useSWRConfig()
+  const key = url()
+  const { data, error, mutate, size, setSize, isValidating } = useSWRInfinite<T | null>(
+    (index, previous) => {
+      if (!index) return key
+      const next = previous && cursor(previous)
+      return next ? url(next) : null
+    },
+    fetchJson<T>,
+    {
+      revalidateAll: !stable,
+      revalidateFirstPage: !stable,
+      revalidateOnMount: true,
+      fallbackData: fallback?.[key] ? [fallback[key]] : undefined,
+    },
+  )
+  // SWR excludes infinite lists from filtered mutations. Keep their keys for
+  // this viewer, including inactive tabs. Invalidating those also drops any
+  // deduped request made before an item was moved from another tab.
+  // The bound infinite mutator refreshes every loaded page on a live change.
+  // Stable reply cursors can still append a page without refetching the whole thread.
+  useEffect(() => {
+    lists?.set(key, mutate)
+    return () => {
+      if (lists?.get(key) === mutate) lists.set(key, null)
+    }
+  }, [key, lists, mutate])
+  const pages = useMemo(() => data?.filter((page): page is T => page !== null) ?? [], [data])
+  const last = pages.at(-1)
   return {
-    members: members.data,
-    threads: threads.data ?? [],
-    failed: Boolean(threads.error),
-    tasks: {
-      items,
-      open: items.filter((task) => !isFinished(task.state)),
-      loading: tasks.isLoading,
-      failed: Boolean(tasks.error),
-    } satisfies TaskList,
+    pages,
+    first: pages[0],
+    denied: Boolean(data?.includes(null)),
+    loading: !data && !error,
+    failed: Boolean(error),
+    loadingMore: Boolean(isValidating && size > pages.length),
+    more: Boolean(last && cursor(last)),
+    next: useCallback(() => {
+      void setSize(size + 1)
+    }, [setSize, size]),
+    retry: () => void mutate(),
   }
 }
 
-export function useThread(id: string) {
-  return useSWR<ThreadData | null>(threadKey(id), { refreshInterval: 1_500 })
+export function usePages<T extends { items: unknown[] }>(url: (cursor?: string) => string, cursor: (page: T) => string | null) {
+  const list = useCursorPages(url, cursor)
+  const items = useMemo(() => list.pages.flatMap((page) => page.items) as T['items'], [list.pages])
+  return { ...list, items }
 }
 
-export function usePeople(channel: string) {
-  const { data, isLoading } = useSWR<PeopleResponse | null>(peopleKey(channel), { refreshInterval: 60_000 })
-  return { data: data ?? undefined, isLoading }
+export function useStream(channel: string) {
+  return usePages<ThreadPage>(
+    (before) => streamKey(channel, before),
+    (page) => page.older,
+  )
+}
+
+export function useTasks(channel = '', project?: string) {
+  return usePages<TasksPage>(
+    (after) => taskPageKey(channel, after, project),
+    (page) => page.next,
+  )
+}
+
+export function useInbox(view: InboxView) {
+  return usePages<InboxData>(
+    (before) => inboxKey(view, before),
+    (page) => page.older,
+  )
+}
+
+export function useMembers(channel: string) {
+  return useSWR<ChannelMembersView | null>(membersKey(channel))
+}
+
+export function useThread(id: string) {
+  const list = useCursorPages<ThreadData>(
+    (after) => threadKey(id, after),
+    (page) => page.nextAfter,
+    true,
+  )
+  const { pages, denied } = list
+  const data = useMemo(() => {
+    if (denied) return null
+    if (!pages.length) return undefined
+    const replies = Array.from(new Map(pages.flatMap((page) => page.replies).map((reply) => [reply.id, reply])).values())
+    return { ...pages[0], replies, nextAfter: pages.at(-1)!.nextAfter }
+  }, [pages, denied])
+  return { ...list, data }
+}
+
+export function usePeople(channel: string | null) {
+  const { data, isLoading, error } = useSWR<PeopleResponse | null>(channel ? peopleKey(channel) : null)
+  return { data: data ?? undefined, isLoading, error }
 }
 
 export function useChannelExit() {
   const router = useRouter()
   const { mutate } = useSWRConfig()
   return (warning?: string) => {
-    if (warning) window.alert(warning)
+    if (warning) toast(warning)
     router.replace(HOME_PATH)
     return mutate(workspaceKey)
   }
@@ -76,14 +165,94 @@ export function useChannelExit() {
 
 export function useWorkspaceUpdates() {
   const { mutate } = useSWRConfig()
-  const refresh = (...keys: string[]) => Promise.all(keys.map((key) => mutate(key)))
-  return {
-    members: (channel: string) => refresh(membersKey(channel), peopleKey(channel)),
-    posted: (channel: string, replyTo?: string) =>
-      replyTo ? refresh(channelKey(channel), threadKey(replyTo), tasksKey(channel)) : refresh(channelKey(channel), workspaceKey),
-    reacted: (message: ChatMessage, threadId?: string) =>
-      refresh(channelKey(message.channel), threadKey(threadId ?? message.re ?? message.id)),
-    createdTask: (channel: string) => refresh(tasksKey(channel), channelKey(channel), workspaceKey),
-    changedTask: (task: ChatTask) => refresh(tasksKey(task.channel), channelKey(task.channel), threadKey(task.id)),
-  }
+  const lists = use(Lists)
+  return useMemo(() => {
+    const refresh = (...prefixes: string[]) => {
+      const match = (key: unknown) =>
+        typeof key === 'string' && key.startsWith('/api/') && (!prefixes.length || prefixes.some((prefix) => key.startsWith(prefix)))
+      const pages = Array.from(lists?.keys() ?? []).filter(match)
+      return Promise.allSettled([mutate(match), ...pages.map((key) => lists?.get(key)?.() ?? mutate(unstable_serialize(() => key)))])
+    }
+    return {
+      all: () => refresh(),
+      members: (channel: string) => refresh(membersKey(channel), peopleKey(channel), workspaceKey),
+      conversations: () => refresh('/api/channels/', '/api/threads/', '/api/tasks', '/api/inbox', '/api/follows', workspaceKey),
+      inbox: () => refresh('/api/inbox', '/api/follows'),
+      schedules: () => refresh('/api/schedules'),
+    }
+  }, [mutate, lists])
+}
+
+export function useActivity() {
+  const { all } = useWorkspaceUpdates()
+  const [state, setState] = useState<'connecting' | 'live' | 'offline'>('connecting')
+  const connect = useCallback(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    let cursor = ''
+    let failures = 0
+    let timer: ReturnType<typeof setTimeout>
+    let refresh: ReturnType<typeof setTimeout> | undefined
+    async function poll() {
+      const start = Date.now()
+      let delay = 0
+      try {
+        const response = await fetch('/api/activity?after=' + encodeURIComponent(cursor), { cache: 'no-store', signal })
+        if (signal.aborted) return
+        if (response.status === 401 || response.status === 403) {
+          void all()
+          return
+        }
+        if (!response.ok) throw new Error('Aggiornamenti non disponibili')
+        const page: { cursor: string | null; changed: boolean } = await response.json()
+        if (signal.aborted) return
+        cursor = page.cursor ?? ''
+        failures = 0
+        setState('live')
+        if (page.changed && !refresh) {
+          refresh = setTimeout(() => {
+            refresh = undefined
+            void all()
+          }, 350)
+        }
+        // Some backends answer an empty wait immediately. Never busy-loop.
+        delay = Math.max(0, (page.changed && cursor ? 250 : 2500) - (Date.now() - start))
+      } catch {
+        if (signal.aborted) return
+        setState('offline')
+        delay = Math.min(30000, 1000 * 2 ** failures++)
+      }
+      timer = setTimeout(poll, delay)
+    }
+    void poll()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+      clearTimeout(refresh)
+    }
+  }, [all])
+
+  useEffect(() => {
+    let stop: (() => void) | undefined
+    const reset = () => {
+      stop?.()
+      if (document.hidden) return
+      if (!navigator.onLine) {
+        setState('offline')
+        return
+      }
+      stop = connect()
+    }
+    reset()
+    document.addEventListener('visibilitychange', reset)
+    window.addEventListener('online', reset)
+    window.addEventListener('offline', reset)
+    return () => {
+      stop?.()
+      document.removeEventListener('visibilitychange', reset)
+      window.removeEventListener('online', reset)
+      window.removeEventListener('offline', reset)
+    }
+  }, [connect])
+  return state
 }

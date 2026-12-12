@@ -1,6 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
-import type { Attachment, MessageView } from '@vercel/board'
+import type { Attachment } from '@vercel/board'
+import { findMessage } from '@/lib/board/threads'
 import { MCP_MAX_ATTACHMENTS, MCP_MAX_ATTACHMENT_BYTES, MCP_MAX_DOWNLOAD_BYTES, MCP_MAX_RESPONSE_BYTES } from './config'
 import type { Caller } from './context'
 import { ToolError, notFound } from './errors'
@@ -61,24 +62,10 @@ export async function uploadAttachments(caller: Caller, files: AttachmentInput |
   )
 }
 
-async function findMessage(caller: Caller, id: string): Promise<MessageView | null> {
-  const root = await caller.rootOf(id)
-  if (root.id === id) return root
-  let after = root.id
-  for (let page = 0; page < 25; page++) {
-    const { replies } = await caller.board.thread(id, { after, limit: 200 })
-    const found = replies.find((reply) => reply.id === id)
-    if (found) return found
-    if (replies.length < 200) return null
-    after = replies.at(-1)!.id
-  }
-  return null
-}
-
 const TEXT_TYPE = /^(text\/|application\/(json|xml|yaml|x-yaml|javascript|typescript|x-sh|sql|toml|csv|x-ndjson)\b)|\+(json|xml)\b/
 
 export async function readAttachment(caller: Caller, messageId: string, attachmentId: string) {
-  const message = await findMessage(caller, messageId)
+  const message = await findMessage(caller.board, await caller.rootOf(messageId), messageId)
   const attachment = message?.attachments.find((file) => file.id === attachmentId)
   if (!message || message.deleted || !attachment) throw notFound(`Attachment "${attachmentId}" of message "${messageId}"`)
   if (attachment.size > MCP_MAX_DOWNLOAD_BYTES) {

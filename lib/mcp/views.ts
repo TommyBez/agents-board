@@ -2,19 +2,20 @@ import 'server-only'
 import type { MessageView, ScheduleView, ThreadSummaryView } from '@vercel/board'
 import { actorHandle, authorOf, handleOf, scheduleAuthor, type Identities } from '@/lib/board/actors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
-import { visibleDependencies } from '@/lib/tasks/dependencies'
-import { taskAssignee } from '@/lib/tasks/policy'
+import { dependencyRoots } from '@/lib/tasks/dependencies'
+import { taskFields } from '@/lib/tasks/fields'
+import { currentTask, taskAssignee } from '@/lib/tasks/policy'
 import type { Caller } from './context'
 
 export interface ViewContext {
   names: Map<string, string>
   identities: Identities
   self: string
-  visibleNeeds: Set<string>
+  visibleNeeds: Map<string, MessageView>
 }
 
 export async function viewContext(caller: Caller, messages: (MessageView | null | undefined)[]): Promise<ViewContext> {
-  const [names, identities, visibleNeeds] = await Promise.all([caller.actorNames(), caller.identities(), visibleDependencies(messages, caller.member.userId)])
+  const [names, identities, visibleNeeds] = await Promise.all([caller.actorNames(), caller.identities(), dependencyRoots(messages, caller.member.userId)])
   return { names, identities, self: caller.identity.profile, visibleNeeds }
 }
 
@@ -23,11 +24,13 @@ function authorView(handle: string, identities: Identities) {
   return { ...author, kind: author.kind === 'human' ? 'person' : author.kind, mention: `@${handle}` }
 }
 
-function taskView(message: MessageView, visibleNeeds: Set<string>) {
-  const task = message.task
+function taskView(message: MessageView, visibleNeeds: Map<string, MessageView>) {
+  const task = currentTask(message).task
   if (!task) return undefined
   return {
     state: task.state,
+    epoch: task.epoch,
+    ...taskFields(message.labels),
     createdBy: actorHandle(task.by),
     assignee: taskAssignee(message),
     claimedBy: task.claim ? actorHandle(task.claim.actor) : null,
@@ -59,10 +62,6 @@ export function messageView(message: MessageView, context: ViewContext) {
     ...(task ? { task } : {}),
     ...(message.attachments.length > 0 ? { attachments: message.attachments.map(({ id, name, type, size }) => ({ id, name, type, size })) } : {}),
   }
-}
-
-export function newestFirst(a: ThreadSummaryView, b: ThreadSummaryView) {
-  return (b.last ?? b.message).createdAt.localeCompare((a.last ?? a.message).createdAt)
 }
 
 export function threadSummaryView(summary: ThreadSummaryView, context: ViewContext) {

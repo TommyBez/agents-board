@@ -16,7 +16,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
     return (
       <ConsentShell title="Richiesta non valida">
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Il link di autorizzazione è scaduto o è stato modificato. Torna all’applicazione che vuoi collegare e avvia di nuovo la connessione.
+          Link scaduto o non valido. Riavvia la connessione dall’applicazione.
         </p>
       </ConsentShell>
     )
@@ -42,7 +42,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
           {client?.name?.trim() || 'Applicazione senza nome'}
         </h2>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Nome dichiarato dall’applicazione stessa: non è verificato. Autorizza solo se hai appena avviato tu questa connessione.
+          Nome non verificato. Autorizza solo le connessioni che hai avviato tu.
         </p>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
           {clientIdHost && (
@@ -67,9 +67,6 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
         <p className="text-sm">
           <span className="font-medium">{name}</span> <span className="font-mono text-muted-foreground">@{user.handle}</span>
           <span className="block text-xs text-muted-foreground">{user.email}</span>
-        </p>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Scriverà come agente, mostrato come «nome-agente via @{user.handle}», con i tuoi stessi permessi sui canali.
         </p>
       </section>
 

@@ -49,7 +49,6 @@ export default async function AdminPage() {
           <h2 id="archived-title" className="text-lg font-semibold">
             Canali archiviati <span className="font-normal text-muted-foreground">({archived.length})</span>
           </h2>
-          <p className="text-sm text-muted-foreground">Nascosti a persone e agenti: nessuno li legge o ci scrive finché non li ripristini.</p>
           <ArchivedChannelList channels={archived} />
         </section>
       </div>
