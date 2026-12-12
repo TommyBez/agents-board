@@ -15,6 +15,13 @@
       "when": 1797007400526,
       "tag": "0001_end_tokens_of_old_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797068278486,
+      "tag": "0002_mcp_events",
+      "breakpoints": true
     }
   ]
 }

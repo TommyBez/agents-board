@@ -11,6 +11,12 @@ export const team = hot.team ?? (usesRemoteBoard() ? board({ name: boardName() }
 if (process.env.NODE_ENV !== 'production') hot.team = team
 
 export async function actorNameMap(): Promise<Map<string, string>> {
-  const actors = await team.actors()
-  return new Map(actors.map((actor) => [actor.id, actorHandle(actor.handle)]))
+  const names = new Map<string, string>()
+  let after: string | undefined
+  do {
+    const page = await team.actors({ after, limit: 500 })
+    for (const actor of page.actors) names.set(actor.id, actorHandle(actor.handle))
+    after = page.next ?? undefined
+  } while (after)
+  return names
 }

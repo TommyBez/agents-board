@@ -1,6 +1,7 @@
 import 'server-only'
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
-import { isMentionableHandle } from './accounts/handles'
+import { mentionedActors } from '@vercel/board/schemas'
+import { isMentionableHandle, normalizeHandle } from './accounts/handles'
 import { accountNotSuspended, profileColumns } from './accounts/membership'
 import { agentsFor } from './agents'
 import { team } from './board'
@@ -20,19 +21,20 @@ function visibleAgents(viewer: Viewer, identities: Identities, members?: Set<str
   const builtIn = !members || members.has(viewer.userId) ? agentsFor(viewer) : []
   const external = [...identities.values()]
     .filter((identity) => identity.active && (!members || members.has(identity.userId)))
-    .map(externalAuthor)
+    .map((identity) => ({ ...externalAuthor(identity), canWrite: identity.canWrite }))
   return [...builtIn, ...external]
 }
 
 // Board retains every historical author. The sidebar lists people who completed onboarding.
 export async function listActors(viewer: Viewer): Promise<WorkspaceActor[]> {
   const [people, identities] = await Promise.all([
-    db.select({ handle: profile.handle }).from(profile).where(isNotNull(profile.onboardedAt)),
+    db.select(profileColumns).from(profile).innerJoin(user, eq(user.id, profile.userId))
+      .where(and(isNotNull(profile.onboardedAt), eq(user.emailVerified, true), accountNotSuspended)),
     listExternalAgentIdentities(),
   ])
   const humans = people
     .sort((a, b) => a.handle.localeCompare(b.handle))
-    .map(({ handle }) => ({ handle, kind: 'human' as const, name: handle }))
+    .map(({ handle, firstName, lastName }) => ({ handle, kind: 'human' as const, name: personName(handle, firstName, lastName) }))
   return [...visibleAgents(viewer, identities), ...humans]
 }
 
@@ -51,7 +53,7 @@ export async function listMentionable(
     db.select(profileColumns)
       .from(profile)
       .innerJoin(user, eq(user.id, profile.userId))
-      .where(and(eq(user.emailVerified, true), accountNotSuspended, members && inArray(profile.userId, [...members])))
+      .where(and(isNotNull(profile.onboardedAt), eq(user.emailVerified, true), accountNotSuspended, members && inArray(profile.userId, [...members])))
       .orderBy(asc(profile.handle)),
     loadIdentities(),
   ])
@@ -63,10 +65,24 @@ export async function listMentionable(
 
 // On a shared Board a bare @handle can be ambiguous. Only resolve handles in the writer's directory.
 export async function withExactMentions(text: string, viewer: Viewer, path: string, loadIdentities = listExternalAgentIdentities): Promise<string> {
-  if (!text.includes('@')) return text
+  const resolved = await resolveMessageText(text, viewer, path, undefined, loadIdentities)
+  if (resolved === null) throw new Error('Channel access was withdrawn')
+  return resolved
+}
+
+// An explicit recipient must be addressable in this channel, including on
+// retry. Do not let an unresolved handle fall back to a general announcement.
+export async function resolveMessageText(text: string, viewer: Viewer, path: string, to?: string, loadIdentities = listExternalAgentIdentities) {
+  if (to === undefined && !text.includes('@')) return text
   const channel = await readableChannel(pool, path, viewer.userId)
-  if (!channel) throw new Error('Channel access was withdrawn')
+  if (!channel) return null
   const [{ people, agents }, principal] = await Promise.all([listMentionable(viewer, channel, loadIdentities), boardPrincipal(team)])
   const handles = new Set([...people, ...agents].map((candidate) => candidate.handle))
-  return toExactMentions(text, (handle) => (handles.has(handle) ? profileActor(principal, handle) : null))
+  const resolved = toExactMentions(text, (handle) => (handles.has(handle) ? profileActor(principal, handle) : null))
+  if (to === undefined) return resolved
+  if (typeof to !== 'string') return null
+  const handle = normalizeHandle(to)
+  if (!isMentionableHandle(handle) || !handles.has(handle)) return null
+  const actor = profileActor(principal, handle)
+  return mentionedActors(resolved).includes(actor) ? resolved : `@[${actor}] ${resolved}`
 }

@@ -2,7 +2,7 @@ import 'server-only'
 import { and, eq } from 'drizzle-orm'
 import { team } from '@/lib/board'
 import { db } from '@/lib/db'
-import { mcpAgentIdentity } from '@/lib/db/schema'
+import { mcpAgentIdentity, profile } from '@/lib/db/schema'
 import { scheduleAuthor } from './actors'
 
 type ScheduleScope =
@@ -23,8 +23,14 @@ export async function cancelSchedules(scope: ScheduleScope): Promise<void> {
         eq(mcpAgentIdentity.userId, scope.userId),
         scope.clientId !== undefined ? eq(mcpAgentIdentity.clientId, scope.clientId) : undefined,
       ))
-    if (!rows.length) return
     profiles = new Set(rows.map((row) => row.profile))
+    // Losing the channel or the account stops human schedules too. Revoking a
+    // single OAuth client must leave that person's own scheduled messages intact.
+    if (scope.clientId === undefined) {
+      const [person] = await db.select({ handle: profile.handle }).from(profile).where(eq(profile.userId, scope.userId))
+      if (person) profiles.add(person.handle)
+    }
+    if (!profiles.size) return
   }
 
   const pending = await team.schedules({})

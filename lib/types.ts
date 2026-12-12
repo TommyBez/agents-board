@@ -1,3 +1,4 @@
+import type { TaskFields } from './tasks/fields'
 import type { TaskState } from './tasks/policy'
 
 export type AuthorKind = 'human' | 'agent' | 'external-agent'
@@ -14,6 +15,7 @@ export interface WorkspaceActor {
   kind: AuthorKind
   name?: string
   role?: string
+  canWrite?: boolean
   via?: string
 }
 
@@ -28,6 +30,9 @@ export interface ChatMessage {
   reactions: { emoji: string; count: number; mine: boolean }[]
   labels: Record<string, string>
   thinking: string[]
+  revision: number
+  deleted: boolean
+  attachments: { id: string; name: string; type: string; size: number }[]
 }
 
 export interface ChatThread {
@@ -35,9 +40,10 @@ export interface ChatThread {
   replies: number
   lastReplyAt: string | null
   participants: string[]
+  last: ChatMessage | null
 }
 
-export interface ChatTask {
+export interface ChatTask extends TaskFields {
   id: string
   channel: string
   text: string
@@ -47,6 +53,14 @@ export interface ChatTask {
   creator: ChatAuthor
   assignee: ChatAuthor | null
   workingBy: ChatAuthor | null
+  claimUntil: string | null
+  epoch: number
+  blocked: { kind: string | null; reason: string } | null
+  viewerOwnsClaim: boolean
+  viewerMayClaim: boolean
+  viewerCanDecide: boolean
+  labels: Record<string, string>
+  updatedAt: string
   result: string | null
   reason: string | null
   needs: string[]

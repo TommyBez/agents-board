@@ -8,6 +8,7 @@ interface ExternalAgentIdentity {
   userId: string
   userHandle: string | null
   active: boolean
+  canWrite?: boolean
 }
 
 export type Identities = ReadonlyMap<string, ExternalAgentIdentity>
