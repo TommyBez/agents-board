@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { clearDrafts } from '@/components/bacheca/drafts'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { signOut } from '@/lib/auth-client'
@@ -20,6 +21,7 @@ export function SignOutButton({ className, icon }: { className: string; icon?: R
 
   async function handleSignOut() {
     setIsSigningOut(true)
+    clearDrafts()
     await signOut()
     router.push('/sign-in')
     router.refresh()

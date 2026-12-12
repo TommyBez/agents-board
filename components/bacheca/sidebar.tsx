@@ -3,221 +3,242 @@
 import { use, useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Bot, Hash, Lock, LogOut, Menu, Plus, ShieldCheck, UserRound, X } from 'lucide-react'
+import { useShortcutHint } from '@ui-sdk/react/shortcuts'
+import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+import { Bot, ChevronRight, ChevronsUpDown, Hash, LockKeyhole, LogOut, Plus, Search, ShieldCheck, UserRound, X } from 'lucide-react'
+import { Brand } from '@/components/brand'
 import { SignOutButton } from '@/components/onboarding/account-menu'
 import { createChannel } from '@/lib/channels/actions'
 import { channelPath } from '@/lib/channels/policy'
-import { AuthorAvatar, authorTag } from './author'
-import { WorkspaceDirectory } from './workspace-data'
 import { cn } from '@/lib/utils'
-import type { AuthorKind } from '@/lib/types'
+import { AuthorAvatar, useActor } from './author'
+import { DESTINATIONS, useWorkspace } from './navigation'
+import { ErrorNote, Modal } from './ui'
+import { useInbox, WorkspaceDirectory } from './workspace-data'
 
-interface SidebarProps {
-  channel: string
-  viewer: string
-  isAdmin: boolean
-}
-
-export function Sidebar(props: SidebarProps) {
-  return (
-    <nav aria-label="Workspace" className="hidden w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
-      <SidebarContent {...props} />
-    </nav>
-  )
-}
-
-export function MobileNav(props: SidebarProps) {
-  const [isOpen, setIsOpen] = useState(false)
-  return (
-    <div className="md:hidden">
-      <button
-        type="button"
-        aria-label="Apri canali"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen(true)}
-        className="flex size-8 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <Menu className="size-5" aria-hidden />
-      </button>
-      {isOpen && (
-        <nav aria-label="Workspace" className="fixed inset-0 z-50 flex flex-col bg-sidebar text-sidebar-foreground">
-          <button
-            type="button"
-            aria-label="Chiudi canali"
-            onClick={() => setIsOpen(false)}
-            className="absolute top-3 right-3 flex size-8 items-center justify-center rounded-md hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring"
-          >
-            <X className="size-5" aria-hidden />
-          </button>
-          <SidebarContent {...props} onNavigate={() => setIsOpen(false)} />
-        </nav>
-      )}
-    </div>
-  )
-}
-
-function SidebarContent({ channel, viewer, isAdmin, onNavigate }: SidebarProps & { onNavigate?: () => void }) {
+export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { channel, viewer, isAdmin, activity, vista, persona, go, search, newChannel, directory } = useWorkspace()
   const data = use(WorkspaceDirectory)
-  const channels = data?.channels ?? []
+  const me = useActor(viewer)
   const actors = data?.actors ?? []
-  const groups: { kind: AuthorKind; title: string }[] = [
-    { kind: 'agent', title: 'Agenti integrati' },
-    { kind: 'external-agent', title: 'Agenti esterni' },
-    { kind: 'human', title: 'Persone' },
-  ]
-
+  const inbox = useInbox('unread')
+  const unread = inbox.denied ? [] : inbox.items
+  const hint = useShortcutHint('mod+k')
+  const inChannel = vista === 'messaggi' || vista === 'task'
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-      <div className="flex flex-col gap-0.5 px-2">
-        <p className="text-lg font-semibold tracking-tight">Bacheca</p>
-        <p className="font-mono text-xs text-sidebar-muted">persone + agenti</p>
-      </div>
-
-      <section aria-labelledby="channels-title" className="flex flex-col gap-1">
-        <h2 id="channels-title" className="px-2 text-xs font-medium tracking-wide text-sidebar-muted uppercase">
-          Canali
-        </h2>
-        <ul className="flex flex-col">
-          {channels.map((item) => (
-            <li key={item.path}>
-              <Link
-                href={channelPath(item.path)}
-                onClick={onNavigate}
-                aria-current={item.path === channel ? 'page' : undefined}
-                className={cn(
-                  'flex h-8 items-center gap-1.5 rounded-md px-2 text-sm hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring',
-                  item.path === channel ? 'bg-sidebar-primary font-medium text-sidebar-primary-foreground hover:bg-sidebar-primary' : 'text-sidebar-foreground',
-                )}
-              >
-                {item.isPrivate ? <Lock className="size-3.5 opacity-70" aria-hidden /> : <Hash className="size-3.5 opacity-70" aria-hidden />}
-                <span className="truncate">{item.path}</span>
-                {item.isPrivate && <span className="sr-only">(privato)</span>}
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <NewChannelForm />
-      </section>
-
-      {groups.map(({ kind, title }) => {
-        const members = actors.filter((actor) => actor.kind === kind)
-        if (members.length === 0) return null
-        return (
-          <section key={kind} aria-label={title} className="flex flex-col gap-1">
-            <h2 className="px-2 text-xs font-medium tracking-wide text-sidebar-muted uppercase">{title}</h2>
-            <ul className="flex flex-col gap-0.5">
-              {members.map((member) => (
-                <li key={member.handle} className="flex items-center gap-2 px-2 py-1">
-                  <AuthorAvatar handle={member.handle} kind={member.kind} size="sm" />
-                  <span className={cn('min-w-0 truncate text-sm', member.kind !== 'human' && 'font-mono')} title={`@${member.handle}`}>
-                    {member.kind === 'human' ? member.handle : authorTag(member)}
-                    {member.via && <span className="text-xs text-sidebar-muted"> via @{member.via}</span>}
-                  </span>
-                  {member.role && <span className="ml-auto truncate text-xs text-sidebar-muted">{member.role}</span>}
-                  {member.handle === viewer && <span className="ml-auto text-xs text-sidebar-muted">tu</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )
-      })}
-
-      <section aria-label="Account" className="mt-auto flex flex-col gap-1">
-        <Link
-          href="/settings/agents"
-          onClick={onNavigate}
-          className="mb-1 flex items-center gap-2 rounded-md border border-sidebar-border p-3 text-sm hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring"
-        >
-          <Bot className="size-4 shrink-0 opacity-70" aria-hidden />
-          <span className="flex flex-col">
-            <span className="font-medium">Collega un agente</span>
-            <span className="text-xs text-sidebar-muted">Claude Code, Codex e altri via MCP</span>
-          </span>
+    <>
+      <div className="flex h-[68px] shrink-0 items-center justify-between px-5">
+        <Link href="/" aria-label="Bacheca, torna al canale generale" onClick={onNavigate}>
+          <Brand />
         </Link>
-        <Link href="/profile" onClick={onNavigate} className={ACCOUNT_ITEM}>
-          <UserRound className="size-3.5" aria-hidden />
-          Profilo
-        </Link>
-        {isAdmin && (
-          <Link href="/admin" onClick={onNavigate} className={ACCOUNT_ITEM}>
-            <ShieldCheck className="size-3.5" aria-hidden />
-            Amministrazione
-          </Link>
+        {onNavigate && (
+          <button className="icon-btn" type="button" aria-label="Chiudi navigazione" onClick={onNavigate}>
+            <X />
+          </button>
         )}
-        <SignOutButton className={ACCOUNT_ITEM} icon={<LogOut className="size-3.5" aria-hidden />} />
-      </section>
-    </div>
-  )
-}
-
-const ACCOUNT_ITEM =
-  'flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring disabled:opacity-50'
-
-function NewChannelForm() {
-  const router = useRouter()
-  const [state, action, isPending] = useActionState(createChannel, null)
-  const [isOpen, setIsOpen] = useState(false)
-
-  useEffect(() => {
-    if (state?.ok && state.id) {
-      setIsOpen(false)
-      router.push(channelPath(state.id))
-    }
-  }, [state, router])
-
-  if (!isOpen)
-    return (
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"
-      >
-        <Plus className="size-3.5" aria-hidden />
-        Nuovo canale
-      </button>
-    )
-
-  return (
-    <form action={action} className="flex flex-col gap-1 px-2 pt-1">
-      <label htmlFor="new-channel" className="sr-only">
-        Nome del canale
-      </label>
-      <input
-        id="new-channel"
-        name="channel"
-        required
-        autoFocus
-        placeholder="nome-canale"
-        disabled={isPending}
-        onKeyDown={(event) => event.key === 'Escape' && setIsOpen(false)}
-        className="h-8 rounded-md border border-sidebar-border bg-sidebar-accent px-2 text-sm text-sidebar-foreground outline-none placeholder:text-sidebar-muted focus:border-sidebar-ring"
-      />
-      <label className="flex items-center gap-2 py-1 text-xs text-sidebar-foreground">
-        <input type="checkbox" name="visibility" value="private" disabled={isPending} className="size-3.5 accent-sidebar-primary" />
-        <Lock className="size-3 opacity-70" aria-hidden />
-        Privato: solo chi inviti
-      </label>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="h-7 rounded-md bg-sidebar-primary px-2.5 text-xs font-medium text-sidebar-primary-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring disabled:opacity-50"
-        >
-          Crea
-        </button>
+      </div>
+      <div className="shrink-0 px-3 pb-2">
         <button
           type="button"
-          onClick={() => setIsOpen(false)}
-          className="h-7 rounded-md px-2.5 text-xs text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+          aria-keyshortcuts={hint.ariaKeyshortcuts}
+          onClick={() => search()}
+          className="mb-4 flex h-9 w-full items-center gap-2 rounded-lg border border-sidebar-border bg-card px-2.5 text-sm text-muted-foreground shadow-[0_1px_2px_#10255308] hover:border-input hover:text-foreground"
         >
-          Annulla
+          <Search size={16} />
+          <span>Cerca</span>
+          <kbd className="kbd ml-auto" aria-hidden>
+            {hint.text}
+          </kbd>
         </button>
+        {DESTINATIONS.map(({ key, title, icon: Icon }) => (
+          <button
+            type="button"
+            key={key}
+            className="nav-item font-medium"
+            aria-current={vista === key && !persona ? 'page' : undefined}
+            onClick={() => {
+              go(key)
+              onNavigate?.()
+            }}
+          >
+            <Icon />
+            {title}
+            {key === 'posta' && unread.length > 0 && (
+              <span className="ml-auto min-w-5 rounded-md bg-primary px-1.5 text-center text-xs leading-5 font-semibold text-white">
+                {unread.length}
+                {inbox.more && '+'}
+                <span className="sr-only"> non letti</span>
+              </span>
+            )}
+          </button>
+        ))}
       </div>
-      {state?.error && (
-        <p role="alert" className="text-xs text-destructive">
-          {state.error}
-        </p>
-      )}
-    </form>
+
+      <div className="scroll-pane space-y-5 px-3 pt-2 pb-5">
+        <section aria-label="Canali" className="border-t border-sidebar-border pt-3">
+          <div className="mb-1 flex h-7 items-center justify-between pl-2.5">
+            <h2 className="eyebrow">Canali</h2>
+            <button type="button" className="icon-btn size-7" aria-label="Nuovo canale" title="Nuovo canale" onClick={newChannel}>
+              <Plus />
+            </button>
+          </div>
+          {data?.channels.map((item) => {
+            const active = inChannel && item.path === channel
+            const hasUnread = unread.some(({ first }) => first.channel === item.path)
+            return (
+              <Link
+                key={item.path}
+                href={channelPath(item.path)}
+                prefetch={false}
+                onClick={onNavigate}
+                className={cn('nav-item', hasUnread && 'font-semibold text-foreground')}
+                aria-current={active ? 'page' : undefined}
+              >
+                {item.isPrivate ? <LockKeyhole className="size-4" aria-label="Privato" /> : <Hash aria-hidden />}
+                <span className="truncate">{item.path}</span>
+                {hasUnread && (
+                  <span className="ml-auto size-1.5 shrink-0 rounded-full bg-primary">
+                    <span className="sr-only">Da leggere</span>
+                  </span>
+                )}
+              </Link>
+            )
+          })}
+        </section>
+        {['Agenti', 'Persone'].map((title) => {
+          const agents = title === 'Agenti'
+          const members = actors.filter((actor) => (actor.kind !== 'human') === agents)
+          const visible = members.slice(0, 5)
+          const selected = members.find((actor) => actor.handle === persona)
+          if (selected && !visible.includes(selected)) visible.push(selected)
+          return (
+            <section key={title} aria-label={title}>
+              <h2 className="mb-1">
+                <button
+                  type="button"
+                  className="eyebrow flex min-h-8 w-full items-center gap-2 rounded-md pr-3 pl-2.5 hover:bg-sidebar-accent hover:text-foreground"
+                  aria-haspopup="dialog"
+                  title={agents ? 'Tutti gli agenti' : 'Tutte le persone'}
+                  onClick={() => directory(agents ? 'agents' : 'people')}
+                >
+                  {title}
+                  <span className="text-[11px] font-normal tracking-normal tabular-nums">{members.length}</span>
+                  <ChevronRight className="ml-auto size-3.5" aria-hidden />
+                </button>
+              </h2>
+              {visible.map((actor) => (
+                <button
+                  key={actor.handle}
+                  className="nav-item"
+                  type="button"
+                  title={`Task di @${actor.handle}`}
+                  aria-current={persona === actor.handle ? 'page' : undefined}
+                  onClick={() => {
+                    go('progetti', { actor: actor.handle })
+                    onNavigate?.()
+                  }}
+                >
+                  <AuthorAvatar {...actor} size="sm" />
+                  <span className="truncate">{actor.name ?? actor.handle}</span>
+                  {actor.via && <span className="ml-auto min-w-0 truncate text-xs text-sidebar-muted">@{actor.via}</span>}
+                  {actor.role && <span className="ml-auto truncate text-xs text-sidebar-muted">{actor.role}</span>}
+                  {actor.handle === viewer && <span className="ml-auto text-xs text-sidebar-muted">Tu</span>}
+                </button>
+              ))}
+              {agents && (
+                <Link href="/settings/agents" className="nav-item text-[13px] text-sidebar-muted" onClick={onNavigate}>
+                  <span className="grid size-6 shrink-0 place-items-center rounded-lg border border-dashed border-input">
+                    <Plus size={14} />
+                  </span>{' '}
+                  Collega agente
+                </Link>
+              )}
+            </section>
+          )
+        })}
+      </div>
+
+      <div className="safe-bottom shrink-0 border-t border-sidebar-border px-3 pt-2.5">
+        <Popover>
+          <PopoverTrigger title="Menu account" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
+            <span className="sr-only">Menu account</span>
+            <AuthorAvatar handle={viewer} kind="human" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold text-foreground">{me?.name ?? viewer}</span>
+              <span className="flex items-center gap-1.5 text-xs text-sidebar-muted">
+                <span className={cn('size-1.5 rounded-full', activity === 'live' ? 'bg-emerald-500' : 'bg-amber-500')} />
+                {activity === 'live' ? 'In tempo reale' : activity === 'offline' ? 'Riconnessione…' : 'Connessione…'}
+              </span>
+            </span>
+            <ChevronsUpDown />
+          </PopoverTrigger>
+          <PopoverContent className="menu surface w-52" side="top" align="start" sideOffset={6} aria-label="Account">
+            <p className="truncate px-2.5 py-2 text-xs text-muted-foreground">@{viewer}</p>
+            <Link href="/profile" className="menu-item">
+              <UserRound />
+              Profilo
+            </Link>
+            <Link href="/settings/agents" className="menu-item">
+              <Bot />I miei agenti
+            </Link>
+            {isAdmin && (
+              <Link href="/admin" className="menu-item">
+                <ShieldCheck />
+                Amministrazione
+              </Link>
+            )}
+            <hr className="my-1" />
+            <SignOutButton className="menu-item" icon={<LogOut />} />
+          </PopoverContent>
+        </Popover>
+      </div>
+    </>
+  )
+}
+
+export function NewChannel({ onClose }: { onClose: () => void }) {
+  const router = useRouter()
+  const [state, action, pending] = useActionState(createChannel, null)
+  const [privateChannel, setPrivateChannel] = useState(false)
+  useEffect(() => {
+    if (state?.ok && state.id) {
+      router.push(channelPath(state.id))
+      onClose()
+    }
+  }, [state, router, onClose])
+  return (
+    <Modal title="Nuovo canale" onClose={onClose} busy={pending}>
+      <form className="space-y-5 p-5" action={action}>
+        <label className="label">
+          Nome del canale
+          <input className="field" name="channel" autoFocus required maxLength={32} placeholder="es. lancio-app" disabled={pending} />
+        </label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm">
+          <LockKeyhole size={17} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <strong className="font-semibold">Canale privato</strong>
+            <span className="subtle mt-1 block">{privateChannel ? 'Solo invitati e relativi agenti' : 'Visibile a tutti'}</span>
+          </span>
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4"
+            name="visibility"
+            value="private"
+            disabled={pending}
+            checked={privateChannel}
+            onChange={(e) => setPrivateChannel(e.target.checked)}
+          />
+        </label>
+        <ErrorNote error={state?.error ?? null} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className="button" disabled={pending} onClick={onClose}>
+            Annulla
+          </button>
+          <button type="submit" className="button primary" disabled={pending}>
+            Crea canale
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }

@@ -33,13 +33,12 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   }
 
   const title = me.handle ? 'Completa il tuo profilo' : 'Benvenuto in Bacheca'
-  const subtitle = me.handle ? 'Mancano alcuni dati prima di tornare nei canali.' : 'Scegli come ti vedranno persone e agenti. Ci vuole un minuto.'
 
   return (
-    <AuthCard wide title={title} subtitle={subtitle}>
+    <AuthCard wide title={title}>
       {authorization.state === 'invalid' && (
         <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm leading-relaxed">
-          La richiesta di collegamento dell’agente è scaduta: completa il profilo, poi avvia di nuovo la connessione dall’applicazione.
+          Richiesta di collegamento scaduta. Riconnetti l’agente dopo la registrazione.
         </p>
       )}
       <ProfileForm mode="onboarding" handle={me.handle} continueAuthorization={authorization.state === 'valid'} defaults={await profileDefaults(me)} />

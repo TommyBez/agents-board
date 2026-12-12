@@ -9,6 +9,9 @@ minimumReleaseAgeExclude:
   - resend@6.43.2
   - '@vercel/connect@3.0.0'
   - '@vercel/oidc-verify@1.0.0'
+  - '@vercel/board@0.78.0'
+  - '@ai-sdk/mcp@2.0.115'
+  - '@ai-sdk/provider-utils@5.0.92'
 
 allowBuilds:
   esbuild: false

@@ -5,6 +5,16 @@ import { asBoardError } from './errors'
 export type ActionResult = { ok: true; id?: string; warning?: string; error?: never } | { ok: false; error: string }
 
 const BOARD_ERRORS = {
+  invalid_needs: 'Dipendenza non valida. Controlla il canale e verifica che non si crei un ciclo.',
+  batch_too_large: 'Piano troppo grande. Nessun task creato.',
+  duplicate_id: 'Questa richiesta è già stata usata. Verifica prima di riprovare.',
+  task_assigned: 'Il task è riservato a un’altra persona o agente.',
+  claim_lost: 'La presa in carico è scaduta. Riapri il task per proseguire.',
+  label_conflict: 'Qualcuno ha cambiato il task. Rileggilo prima di salvare.',
+  revision_conflict: 'Il messaggio è stato modificato. Rileggilo prima di salvare.',
+  not_in_inbox: 'La conversazione non è più nella tua posta.',
+  already_a_task: 'Questa conversazione è già un task.',
+  rate_limited: 'Troppe richieste. Riprova tra poco.',
   task_claimed: 'Qualcuno ci sta già lavorando.',
   task_waiting: 'Questo task aspetta ancora altri task.',
   task_finished: 'Il task è già chiuso.',

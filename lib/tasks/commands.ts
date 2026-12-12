@@ -5,6 +5,7 @@ import { boardPrincipal } from '@/lib/board/connection'
 import { DEV_PROFILE } from '@/lib/agents'
 import { devActor, ownsTaskInstructions } from '@/lib/dev-agent/authority'
 import { startDevTask, withdrawDevTask } from '@/lib/dev-agent/dispatch'
+import { reservation } from './assignment'
 import { ASSIGNEE_LABEL, isDevTask, type TaskRoot } from './policy'
 
 type Member = { userId: string; handle: string; isAdmin: boolean }
@@ -28,8 +29,31 @@ export async function releaseDevReservation(root: TaskRoot, note: string) {
 }
 
 export async function reassignTask(board: Board, root: TaskRoot, assignee: string | null, by: string) {
-  if (isDevTask(root)) await releaseDevReservation(root, `Riassegnato da @${by}.`)
-  await board.label(root.id, assignee ? { set: { [ASSIGNEE_LABEL]: assignee } } : { unset: [ASSIGNEE_LABEL] })
+  const actor = await reservation(board, assignee)
+  const before = root.labels[ASSIGNEE_LABEL] ?? null
+  const mirror = async () => {
+    if (before === assignee) return
+    await board.label(root.id, {
+      ...(assignee ? { set: { [ASSIGNEE_LABEL]: assignee } } : { unset: [ASSIGNEE_LABEL] }),
+      if: { [ASSIGNEE_LABEL]: before },
+    })
+  }
+  // Clear a legacy route while the native reservation still protects the work.
+  // Never leave an old label as the only assignee after unreserving a task.
+  if (!actor) await mirror()
+  if (root.task.for !== actor) await team.tasks.assign(root.id, actor)
+  if (isDevTask(root)) await withdrawDevTask(root.id, `Riassegnato da @${by}.`)
+  if (actor) {
+    try {
+      await mirror()
+    } catch (error) {
+      // Board has already routed the work. Do not retry an assignment over
+      // someone else's subsequent change merely to repair a display label.
+      console.error('[bacheca] could not mirror assignment:', error)
+      return { mirrored: false }
+    }
+  }
+  return { mirrored: true }
 }
 
 export async function cancelOwnedTask(owner: Board, root: TaskRoot, reason: string, by: string) {

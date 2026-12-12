@@ -35,6 +35,7 @@ async function adminRow(): Promise<AdminRow | null> {
   const { rows } = await db.query<AdminRow>(
     `select u.id, p.handle from "user" u join profile p on p."userId" = u.id
      where lower(u.email) = $1 and u."emailVerified" = true and p.handle is not null
+       and (not coalesce(u.banned, false) or u."banExpires" <= now())
      limit 1`,
     [ADMIN_EMAIL],
   )

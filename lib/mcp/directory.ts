@@ -4,7 +4,7 @@ import { accountNotSuspended } from '@/lib/accounts/membership'
 import type { Identities } from '@/lib/board/actors'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, profile, user } from '@/lib/db/schema'
-import { identityHasGrant } from './clients'
+import { identityCanWrite, identityHasGrant } from './clients'
 
 // Keep inactive identities for attribution. Only active ones belong in pickers and directories.
 export async function listExternalAgentIdentities(): Promise<Identities> {
@@ -14,6 +14,7 @@ export async function listExternalAgentIdentities(): Promise<Identities> {
       agentName: mcpAgentIdentity.agentName,
       userId: mcpAgentIdentity.userId,
       userHandle: profile.handle,
+      canWrite: sql<boolean>`${identityCanWrite}`,
       active: sql<boolean>`${mcpAgentIdentity.deletedAt} is null and ${accountNotSuspended} and ${identityHasGrant}`,
     })
     .from(mcpAgentIdentity)

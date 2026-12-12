@@ -1,11 +1,13 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-import { Users, X } from 'lucide-react'
+import { use, useState } from 'react'
+import { UserPlus, Users } from 'lucide-react'
 import { addChannelMember, removeChannelMember } from '@/lib/channels/actions'
-import { AuthorAvatar } from './author'
-import { useChannelExit, useWorkspaceUpdates } from './workspace-data'
 import type { ChannelMembersView } from '@/lib/types'
+import { AuthorAvatar } from './author'
+import { Choice } from './choice'
+import { ErrorNote, Modal, useAction } from './ui'
+import { useChannelExit, useWorkspaceUpdates, WorkspaceDirectory } from './workspace-data'
 
 interface ChannelMembersProps {
   channel: string
@@ -13,123 +15,164 @@ interface ChannelMembersProps {
   data: ChannelMembersView
 }
 
-export function ChannelMembers({ channel, viewer, data }: ChannelMembersProps) {
-  const refresh = useWorkspaceUpdates()
-  const exitChannel = useChannelExit()
-  const [isOpen, setIsOpen] = useState(false)
-  const [handle, setHandle] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [isPending, startTransition] = useTransition()
-
-  function handleAdd(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    startTransition(async () => {
-      const result = await addChannelMember({ channel, handle })
-      setError(result.error ?? null)
-      if (result.ok) setHandle('')
-      await refresh.members(channel)
-    })
-  }
-
-  function handleRemove(target: string) {
-    startTransition(async () => {
-      const result = await removeChannelMember({ channel, handle: target })
-      if (!result.ok) return setError(result.error)
-      if (target === viewer) {
-        await exitChannel(result.warning)
-        return
-      }
-      setError(result.warning ?? null)
-      await refresh.members(channel)
-    })
-  }
-
+export function ChannelMembers(props: ChannelMembersProps) {
+  const [open, setOpen] = useState(false)
+  const count = props.data.members.length
   return (
-    <div className="relative ml-auto">
+    <>
       <button
         type="button"
-        aria-expanded={isOpen}
-        aria-controls="channel-members"
-        onClick={() => setIsOpen((open) => !open)}
-        className="flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        className="button small mr-1 text-muted-foreground"
+        aria-haspopup="dialog"
+        aria-label={`Membri di #${props.channel} (${count})`}
+        title="Membri del canale"
+        onClick={() => setOpen(true)}
       >
-        <Users className="size-4" aria-hidden />
-        {data.members.length}
-        <span className="sr-only">{data.members.length === 1 ? 'membro' : 'membri'}, gestisci</span>
+        <Users />
+        {count}
       </button>
+      {open && <MemberDialog {...props} close={() => setOpen(false)} />}
+    </>
+  )
+}
 
-      {isOpen && (
-        <section
-          id="channel-members"
-          aria-label={`Membri di #${channel}`}
-          className="absolute top-10 right-0 z-40 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Canale privato</h2>
-            <button
-              type="button"
-              aria-label="Chiudi"
-              onClick={() => setIsOpen(false)}
-              className="flex size-7 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <X className="size-4" aria-hidden />
-            </button>
-          </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">Solo i membri vedono questo canale, i suoi thread e le risposte degli agenti.</p>
+function MemberDialog({ channel, viewer, data, close }: ChannelMembersProps & { close: () => void }) {
+  const { run, pending, error, clear } = useAction()
+  const directory = use(WorkspaceDirectory)
+  const refresh = useWorkspaceUpdates()
+  const exit = useChannelExit()
+  const [handle, select] = useState('')
+  const [removing, confirm] = useState<string | null>(null)
+  const people = directory?.actors.filter((actor) => actor.kind === 'human') ?? []
+  const candidates = people.filter((actor) => !data.members.includes(actor.handle))
+  const leaving = removing === viewer
 
-          <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-            {data.members.map((member) => {
-              const isOwner = member === data.owner
-              const canRemove = !isOwner && (data.viewerIsOwner || member === viewer)
-              return (
-                <li key={member} className="flex items-center gap-2 py-1">
-                  <AuthorAvatar handle={member} kind="human" size="sm" />
-                  <span className="truncate text-sm">{member}</span>
-                  {isOwner && <span className="text-xs text-muted-foreground">creatore</span>}
-                  {member === viewer && !isOwner && <span className="text-xs text-muted-foreground">tu</span>}
-                  {canRemove && (
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => handleRemove(member)}
-                      className="ml-auto rounded-md px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
-                    >
-                      {member === viewer ? 'Esci' : 'Rimuovi'}
-                    </button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-
-          <form onSubmit={handleAdd} className="flex gap-2">
-            <label htmlFor="add-member" className="sr-only">
-              Handle da aggiungere
-            </label>
-            <input
-              id="add-member"
-              value={handle}
-              onChange={(event) => setHandle(event.target.value)}
-              placeholder="handle"
-              required
-              disabled={isPending}
-              className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus:border-ring"
-            />
-            <button
-              type="submit"
-              disabled={isPending || !handle.trim()}
-              className="h-8 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
-            >
-              Aggiungi
-            </button>
-          </form>
-          {error && (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
+  return (
+    <Modal
+      title={removing ? (leaving ? `Uscire da #${channel}?` : `Rimuovere @${removing}?`) : `Membri di #${channel}`}
+      onClose={close}
+      busy={pending}
+    >
+      <div className="scroll-pane space-y-4 p-5">
+        {removing ? (
+          <>
+            <p className="text-sm text-secondary-foreground">
+              {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii
+              programmati nel canale verranno annullati per questo account.
             </p>
-          )}
-        </section>
-      )}
-    </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="button"
+                disabled={pending}
+                onClick={() => {
+                  confirm(null)
+                  clear()
+                }}
+              >
+                Annulla
+              </button>
+              <button
+                type="button"
+                className="button danger"
+                disabled={pending}
+                onClick={() =>
+                  run(
+                    () => removeChannelMember({ channel, handle: removing }),
+                    () => {
+                      confirm(null)
+                      if (leaving) {
+                        close()
+                        void exit()
+                      } else void refresh.members(channel)
+                    },
+                  )
+                }
+              >
+                {leaving ? 'Esci dal canale' : 'Rimuovi dal canale'}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {candidates.length > 0 && (
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (handle)
+                    run(
+                      () => addChannelMember({ channel, handle }),
+                      () => {
+                        select('')
+                        void refresh.members(channel)
+                      },
+                    )
+                }}
+              >
+                <Choice
+                  label="Aggiungi persona"
+                  placeholder="Nome o handle"
+                  className="flex-1"
+                  searchable
+                  items={candidates.map((person) => ({
+                    value: person.handle,
+                    label: `${person.name} (@${person.handle})`,
+                    icon: <AuthorAvatar {...person} size="xs" />,
+                  }))}
+                  value={handle}
+                  onChange={(value) => {
+                    select(value)
+                    clear()
+                  }}
+                  disabled={pending}
+                />
+                <button className="button primary h-10" type="submit" disabled={!handle || pending} aria-label="Aggiungi">
+                  <UserPlus />
+                  <span className="hidden sm:inline">Aggiungi</span>
+                </button>
+              </form>
+            )}
+            <ul className="divide-y">
+              {data.members.map((member) => {
+                const owner = member === data.owner
+                const person = people.find((actor) => actor.handle === member)
+                return (
+                  <li key={member} className="flex items-center gap-3 py-2.5">
+                    <AuthorAvatar handle={member} kind="human" />
+                    <div className="min-w-0 flex-1 text-sm">
+                      <div className="truncate font-medium">{person?.name ?? member}</div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        @{member}
+                        {member === viewer && ' · Tu'}
+                      </div>
+                    </div>
+                    {owner ? (
+                      <span className="subtle">Creatore</span>
+                    ) : (
+                      (data.viewerIsOwner || member === viewer) && (
+                        <button
+                          type="button"
+                          className="filter-btn"
+                          disabled={pending}
+                          onClick={() => {
+                            confirm(member)
+                            clear()
+                          }}
+                          aria-label={member === viewer ? 'Esci' : `Rimuovi @${member}`}
+                        >
+                          {member === viewer ? 'Esci' : 'Rimuovi'}
+                        </button>
+                      )
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
+        <ErrorNote error={error} />
+      </div>
+    </Modal>
   )
 }

@@ -54,7 +54,7 @@ export function ProfileForm({ mode, handle, defaults, continueAuthorization: res
           <FieldLabel htmlFor="handle">Handle</FieldLabel>
           <Input id="handle" value={`@${handle}`} readOnly aria-describedby="handle-hint" className={FIELD_CLASS} />
           <p id="handle-hint" className="text-xs text-muted-foreground">
-            È la tua identità nei canali e non si può cambiare.
+            Handle permanente
           </p>
         </div>
       ) : (
@@ -139,7 +139,7 @@ function HandleField() {
         {check?.message ?? ''}
       </p>
       <p id="handle-hint" className="text-xs text-muted-foreground">
-        Con l’handle persone e agenti ti menzionano. Lettere minuscole, numeri e trattini, senza trattino finale; non potrai cambiarlo.
+        Permanente · lettere minuscole, numeri e trattini.
       </p>
     </div>
   )

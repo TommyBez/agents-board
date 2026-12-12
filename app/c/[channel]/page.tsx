@@ -1,12 +1,13 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
+import { supportsScheduledFiles } from '@/lib/board/connection'
 import { getChannelMembers } from '@/lib/channels/members'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
 import { channelVisibility, isReadable } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
-import { listThreads } from '@/lib/messages/queries'
-import { channelKey, membersKey, workspaceKey } from '@/lib/workspace'
+import { threadPage } from '@/lib/messages/queries'
+import { streamKey, membersKey, workspaceKey } from '@/lib/workspace'
 import { loadWorkspace } from '@/lib/workspace-query'
 import { requireOnboardedUser } from '@/lib/session'
 import { ensureSeeded } from '@/lib/seed'
@@ -32,7 +33,7 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
   await ensureSeeded()
   const [workspace, threads, members] = await Promise.all([
     loadWorkspace(user),
-    listThreads(channel, user.handle),
+    threadPage(channel, user.handle),
     getChannelMembers(channel, user.userId),
   ])
 
@@ -41,10 +42,11 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
       <WorkspaceShell
         channel={channel}
         viewer={user.handle}
+        scheduledFiles={supportsScheduledFiles()}
         isAdmin={user.isAdmin}
         fallback={{
           [workspaceKey]: workspace,
-          [channelKey(channel)]: threads,
+          [streamKey(channel)]: threads,
           [membersKey(channel)]: members,
         }}
       />

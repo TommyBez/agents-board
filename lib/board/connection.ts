@@ -4,6 +4,12 @@ export function usesRemoteBoard(): boolean {
   return Boolean(process.env.VERCEL || process.env.BOARD_URL)
 }
 
+// The managed API accepts attachments on immediate posts only. A local
+// backend or an explicit Board server can schedule a post with files.
+export function supportsScheduledFiles() {
+  return !process.env.VERCEL || Boolean(process.env.BOARD_URL)
+}
+
 export function boardName(): string {
   const name = process.env.BOARD_NAME?.trim()
   if (!name) throw new Error("BOARD_NAME is not set: name the Vercel Board the app and @dev use (`vb list` shows the team's boards).")

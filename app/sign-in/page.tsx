@@ -11,7 +11,7 @@ import { AuthCard } from '@/components/onboarding/form-ui'
 export const metadata: Metadata = { title: 'Accedi — Bacheca' }
 
 const NOTICES: Record<string, string> = {
-  'verify-failed': 'Il link di conferma non è valido o è scaduto. Accedi: ti invieremo un nuovo link.',
+  'verify-failed': 'Link di conferma non valido o scaduto. Accedi per riceverne un altro.',
   suspended: ACCOUNT_SUSPENDED,
 }
 
@@ -22,7 +22,8 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     return (
       <AuthCard title="Richiesta scaduta">
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Il link di autorizzazione è scaduto o è stato modificato. Torna all’applicazione che vuoi collegare e avvia di nuovo la connessione.
+          Il link di autorizzazione è scaduto o è stato modificato. Torna all’applicazione che vuoi collegare e avvia di nuovo la
+          connessione.
         </p>
       </AuthCard>
     )
