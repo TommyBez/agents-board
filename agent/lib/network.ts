@@ -1,5 +1,5 @@
 // The sandbox's network policy. No credential of any kind is in it: GitHub writes happen on the agent
-// server (lib/github.ts), and the read-only token that clones the repository is added by the firewall
+// server (agent/lib/github.ts), and the read-only token that clones the repository is added by the firewall
 // only while tools/sync_repository.ts runs git, so a prompt-injected command has nothing to steal.
 import type { GitHubLeaseBroker } from 'eve/extensions/git'
 import type { SandboxNetworkPolicy, SandboxNetworkRule } from 'eve/sandbox'

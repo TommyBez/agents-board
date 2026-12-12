@@ -3,10 +3,14 @@
 import Link from 'next/link'
 import { Input } from '@ui-sdk/react/input'
 import { Textarea } from '@ui-sdk/react/textarea'
-import { requestAdminAccessAction, submitInviteRequest } from '@/app/request-invite/actions'
-import { HONEYPOT, INVITE_LIMITS } from '@/lib/accounts/forms'
-import { useFormAction } from './use-form-action'
-import { FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON, TEXTAREA_CLASS } from './form-ui'
+import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
+import type { AccountResult } from '@/lib/accounts/forms'
+import { HONEYPOT, INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-request'
+import { ACCOUNT_PATHS, ADMIN_ACCESS_TTL_MS, inItalian } from '@/lib/accounts/routes'
+import { useFormAction } from '@/components/account/use-form-action'
+import { FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON, TEXTAREA_CLASS } from '@/components/account/form-ui'
+
+type FormAction = (formData: FormData) => Promise<AccountResult>
 
 function Honeypot() {
   return (
@@ -17,15 +21,15 @@ function Honeypot() {
   )
 }
 
-export function RequestInviteForm() {
-  const [state, onSubmit, isPending] = useFormAction(submitInviteRequest)
+export function RequestInviteForm({ submit }: { submit: FormAction }) {
+  const [state, onSubmit, isPending] = useFormAction(submit)
 
   if (state?.ok) {
     return (
       <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed">
         <p>Richiesta ricevuta.</p>
         <p className="text-muted-foreground">
-          In caso di approvazione riceverai l’invito via email. <Link href="/sign-in" className={LINK_CLASS}>Accedi</Link>
+          In caso di approvazione riceverai l’invito via email. <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>Accedi</Link>
         </p>
       </div>
     )
@@ -35,17 +39,17 @@ export function RequestInviteForm() {
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="email">Email</FieldLabel>
-        <Input id="email" name="email" type="email" required maxLength={INVITE_LIMITS.email} autoComplete="email" className={FIELD_CLASS} />
+        <Input id="email" name="email" type="email" required maxLength={EMAIL_MAX_LENGTH} autoComplete="email" className={FIELD_CLASS} />
       </div>
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="name">Nome e cognome</FieldLabel>
-        <Input id="name" name="name" required maxLength={INVITE_LIMITS.name} autoComplete="name" className={FIELD_CLASS} />
+        <Input id="name" name="name" required maxLength={INVITE_REQUEST_LIMITS.name} autoComplete="name" className={FIELD_CLASS} />
       </div>
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="note" optional>
           Perché vuoi entrare?
         </FieldLabel>
-        <Textarea id="note" name="note" rows={3} maxLength={INVITE_LIMITS.note} className={TEXTAREA_CLASS} />
+        <Textarea id="note" name="note" rows={3} maxLength={INVITE_REQUEST_LIMITS.note} className={TEXTAREA_CLASS} />
       </div>
       <Honeypot />
 
@@ -57,14 +61,14 @@ export function RequestInviteForm() {
   )
 }
 
-export function AdminAccessRequestForm() {
-  const [state, onSubmit, isPending] = useFormAction(requestAdminAccessAction)
+export function AdminAccessRequestForm({ request }: { request: FormAction }) {
+  const [state, onSubmit, isPending] = useFormAction(request)
   if (state?.ok) {
     return (
       <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
         <p>Richiesta ricevuta.</p>
         <p className="text-muted-foreground">
-          Se manca l’account amministratore, il link per crearlo arriverà via email. Scade dopo un’ora.
+          Se manca l’account amministratore, il link per crearlo arriverà via email. Scade dopo {inItalian(ADMIN_ACCESS_TTL_MS)}.
         </p>
       </div>
     )

@@ -1,22 +1,31 @@
 import 'server-only'
 import type { MessageView, ScheduleView, ThreadSummaryView } from '@vercel/board'
-import { actorHandle, authorOf, handleOf, scheduleAuthor, type Identities } from '@/lib/board/actors'
+import { team } from '@/lib/board'
+import { authorOf, handleOf, scheduleAuthor } from '@/lib/board/actors'
+import { boardPrincipal, isProfileAuthor } from '@/lib/board/connection'
+import type { Identities } from '@/lib/external-agents'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { dependencyRoots } from '@/lib/tasks/dependencies'
-import { taskFields } from '@/lib/tasks/fields'
-import { currentTask, taskAssignee } from '@/lib/tasks/policy'
+import { taskSnapshot } from '@/lib/tasks/snapshot'
 import type { Caller } from './context'
 
 export interface ViewContext {
   names: Map<string, string>
   identities: Identities
+  /** The app's Board principal, which decides authorship and who may hand a task to Dev. */
+  principal: string
   self: string
   visibleNeeds: Map<string, MessageView>
 }
 
 export async function viewContext(caller: Caller, messages: (MessageView | null | undefined)[]): Promise<ViewContext> {
-  const [names, identities, visibleNeeds] = await Promise.all([caller.actorNames(), caller.identities(), dependencyRoots(messages, caller.member.userId)])
-  return { names, identities, self: caller.identity.profile, visibleNeeds }
+  const [names, identities, principal, visibleNeeds] = await Promise.all([
+    caller.actorNames(),
+    caller.identities(),
+    boardPrincipal(team),
+    dependencyRoots(messages, caller.access),
+  ])
+  return { names, identities, principal, self: caller.identity.profile, visibleNeeds }
 }
 
 function authorView(handle: string, identities: Identities) {
@@ -25,18 +34,20 @@ function authorView(handle: string, identities: Identities) {
 }
 
 function taskView(message: MessageView, visibleNeeds: Map<string, MessageView>) {
-  const task = currentTask(message).task
+  const task = taskSnapshot(message)
   if (!task) return undefined
   return {
     state: task.state,
     epoch: task.epoch,
-    ...taskFields(message.labels),
-    createdBy: actorHandle(task.by),
-    assignee: taskAssignee(message),
-    claimedBy: task.claim ? actorHandle(task.claim.actor) : null,
-    claimUntil: task.claim?.until ?? null,
+    project: task.project,
+    priority: task.priority,
+    due: task.due,
+    createdBy: task.createdBy,
+    assignee: task.assignee,
+    claimedBy: task.claimedBy,
+    claimUntil: task.claimUntil,
     needs: task.needs.filter((id) => visibleNeeds.has(id)),
-    blocked: task.blocked ? { kind: task.blocked.kind, reason: task.blocked.reason } : null,
+    blocked: task.blocked,
     result: task.result,
     reason: task.reason,
   }
@@ -56,7 +67,7 @@ export function messageView(message: MessageView, context: ViewContext) {
     createdAt: message.createdAt,
     ...(message.editedAt ? { editedAt: message.editedAt } : {}),
     revision: message.revision,
-    ...(handle === context.self ? { yours: true as const } : {}),
+    ...(isProfileAuthor(message.by, context.principal, context.self) ? { yours: true as const } : {}),
     ...(Object.keys(labels).length > 0 ? { labels } : {}),
     ...(Object.keys(reactions).length > 0 ? { reactions } : {}),
     ...(task ? { task } : {}),

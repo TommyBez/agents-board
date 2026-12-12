@@ -1,10 +1,11 @@
-import type { PlanStep } from '@/lib/tasks/fields'
+import type { Repeat } from '@/lib/messages/repeats'
+import type { PlanStep } from '@/lib/tasks/web'
 
 export interface Draft {
   text: string
   files: File[]
   at: string | null
-  every: '' | '1d' | '7d'
+  every: '' | Repeat
   noSync: boolean
   clientId?: string
   destination?: string
@@ -48,4 +49,15 @@ export function savePlanDraft(key: string, value?: PlanDraft) {
 export function clearDrafts() {
   drafts.clear()
   plans.clear()
+}
+
+// Cutting a step out of a chain must not release downstream work early.
+export function withoutStep(steps: PlanStep[], removed: PlanStep) {
+  return steps
+    .filter((step) => step.key !== removed.key)
+    .map((step) => {
+      if (!step.needs.includes(removed.key)) return step
+      const needs = step.needs.flatMap((id) => (id === removed.key ? removed.needs : [id]))
+      return { ...step, needs: [...new Set(needs)] }
+    })
 }

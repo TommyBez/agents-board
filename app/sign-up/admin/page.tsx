@@ -1,10 +1,12 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { HOME_PATH } from '@/lib/channels/policy'
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
+import { HOME_PATH } from '@/lib/channels/routes'
 import { getSessionUser } from '@/lib/session'
+import { requestAdminAccessAction } from '@/app/request-invite/actions'
 import { AdminAccessRequestForm } from '@/components/onboarding/request-invite-form'
-import { AuthCard, LINK_CLASS } from '@/components/onboarding/form-ui'
+import { AuthCard, LINK_CLASS } from '@/components/account/form-ui'
 
 export const metadata: Metadata = { title: 'Accesso amministratore — Bacheca' }
 
@@ -15,10 +17,10 @@ export default async function AdminAccessPage() {
       title="Accesso amministratore"
       subtitle="L’account amministratore si crea solo con un link inviato all’indirizzo email dell’amministratore: con quel link imposti la password."
     >
-      <AdminAccessRequestForm />
+      <AdminAccessRequestForm request={requestAdminAccessAction} />
       <p className="text-sm text-muted-foreground">
         Hai già creato l’account?{' '}
-        <Link href="/sign-in" className={LINK_CLASS}>
+        <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
           Accedi
         </Link>
       </p>

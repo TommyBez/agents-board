@@ -1,29 +1,41 @@
 import 'server-only'
-import { createHmac, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { ProtocolError } from '@modelcontextprotocol/server'
-import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
 import { and, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import type { ExperimentalMcpSubscriptionStore, ExperimentalMcpWebhookFailure } from 'mcp-handler'
-import { readableRoot } from '@/lib/board/threads'
-import { db } from '@/lib/db'
+import { readableThread } from '@/lib/board/threads'
+import { channelAccess } from '@/lib/channels/visibility'
+import { db, pool } from '@/lib/db'
 import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
-import { eventDefinition, eventOwner, parseFilters } from './policy'
+import { parseFilters } from './contract'
+import { seal, unseal } from './crypto'
+import { MAX_SUBSCRIPTIONS, PROOF_REUSE_MS, RESERVATION_MS } from './limits'
+import { eventDefinition, eventOwner, isCurrentConsent } from './policy'
 import { eventsEnabled, workspaceId } from './source'
 
-export type Subscription = typeof subscriptions.$inferSelect
-const MAX_SUBSCRIPTIONS = 32
-const RESERVATION_MS = 30_000
+type Subscription = typeof subscriptions.$inferSelect
+/** A verified subscription: upsert sets these together. */
+type ActiveSubscription = Subscription & { endpoint: string; generation: string; activatedAt: Date; expiresAt: Date }
 
-export function encryptionKey(id: string) {
-  const secret = process.env.BETTER_AUTH_SECRET
-  if (!secret) throw new Error('Missing encryption key')
-  return createHmac('sha256', secret).update('bacheca:mcp-webhook:v1:').update(id).digest('hex')
+/** Verified and unexpired, including paused ones. */
+export function activeSubscriptions(sourceId = workspaceId()) {
+  return and(eq(subscriptions.sourceId, sourceId), gt(subscriptions.expiresAt, sql`now()`))
 }
 
-export async function openEndpoint(subscription: Subscription) {
-  if (!subscription.endpoint) throw new Error('Unverified endpoint')
-  const json = await symmetricDecrypt({ key: encryptionKey(subscription.id), data: subscription.endpoint })
-  const { url, secret } = JSON.parse(json) as { url: string; secret: string }
+export function liveSubscriptions(sourceId = workspaceId()) {
+  return and(activeSubscriptions(sourceId), eq(subscriptions.suspended, false))
+}
+
+export async function liveSubscription(id: string, generation: string) {
+  const [row] = await db
+    .select()
+    .from(subscriptions)
+    .where(and(liveSubscriptions(), eq(subscriptions.id, id), eq(subscriptions.generation, generation)))
+  return row as ActiveSubscription | undefined
+}
+
+export async function openEndpoint(subscription: { id: string; endpoint: string }) {
+  const { url, secret } = JSON.parse(await unseal(subscription.id, subscription.endpoint)) as { url: string; secret: string }
   return { id: subscription.id, url, secret }
 }
 
@@ -35,16 +47,16 @@ export async function verifiedEndpoint(target: { id: string; url: string; secret
     .from(subscriptions)
     .where(
       and(
+        liveSubscriptions(),
         eq(subscriptions.id, target.id),
         eq(subscriptions.principal, target.principal),
-        eq(subscriptions.suspended, false),
         isNull(subscriptions.lastError),
-        gt(subscriptions.expiresAt, new Date()),
-        gt(subscriptions.activatedAt, new Date(Date.now() - 3_600_000)),
+        gt(subscriptions.activatedAt, new Date(Date.now() - PROOF_REUSE_MS)),
       ),
     )
-  if (!row?.endpoint) return false
-  const previous = await openEndpoint(row).catch(() => null)
+  if (!row) return false
+  // An endpoint sealed before a key rotation cannot be opened any more.
+  const previous = await openEndpoint(row as ActiveSubscription).catch(() => null)
   return previous?.url === target.url && previous.secret === target.secret
 }
 
@@ -74,8 +86,8 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
     const operationId = randomUUID()
     await db.transaction(async (tx) => {
       // The OAuth row serializes quota checks across all endpoints of this grant.
-      const [grant] = await tx.select().from(oauthConsent).where(eq(oauthConsent.id, owner.consentId)).for('update')
-      if (!grant || grant.updatedAt.getTime() !== owner.authorizedAt) return denied()
+      const [consent] = await tx.select().from(oauthConsent).where(eq(oauthConsent.id, owner.consentId)).for('update')
+      if (!isCurrentConsent(owner, consent)) return denied()
       const now = new Date()
       const reservedUntil = new Date(now.getTime() + RESERVATION_MS)
       const sameGrant = eq(subscriptions.consentId, owner.consentId)
@@ -117,12 +129,13 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
     // Normalize a reply filter to its root once, so unrelated events never enter its queue.
     const filters = parseFilters(subscription.name, subscription.arguments)
     if (filters.thread_id) {
-      const root = await readableRoot(filters.thread_id, eventOwner(context.principal).userId)
+      const access = await channelAccess(pool, eventOwner(context.principal).userId)
+      const root = (await readableThread(filters.thread_id, access, { limit: 1 }))?.message
       if (!root || (filters.channel && filters.channel !== root.channel)) return denied()
       filters.thread_id = root.id
       filters.channel = root.channel
     }
-    const endpoint = await symmetricEncrypt({ key: encryptionKey(id), data: JSON.stringify({ url, secret }) })
+    const endpoint = await seal(id, JSON.stringify({ url, secret }))
     // Board is a live source. Never claim replay through a gap or an unknown cursor.
     const truncated = subscription.cursor !== null || (subscription.maxAgeMs ?? 0) > 0
     return db.transaction(async (tx) => {
@@ -163,8 +176,4 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
       .returning({ id: subscriptions.id })
     return removed.length > 0
   },
-}
-
-export function liveSubscriptions(sourceId: string) {
-  return and(eq(subscriptions.sourceId, sourceId), eq(subscriptions.suspended, false), gt(subscriptions.expiresAt, new Date()))
 }

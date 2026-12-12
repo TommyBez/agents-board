@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { HOME_PATH } from '@/lib/channels/policy'
+import { HOME_PATH } from '@/lib/channels/routes'
 import { authClient } from '@/lib/auth-client'
-import { LINK_CLASS } from './form-ui'
+import { LINK_CLASS } from '@/components/account/form-ui'
 
 export const CONTINUE_FAILED = 'Non è stato possibile riprendere l’autorizzazione: potrebbe essere scaduta. Avvia di nuovo la connessione dall’applicazione.'
 

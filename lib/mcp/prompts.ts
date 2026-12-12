@@ -1,14 +1,12 @@
 import 'server-only'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { messageIdSchema } from '@/lib/inputs'
 import { inspectTaskBrief, inspectWorkBrief } from './briefs'
 import { AGENT_NAME_PATTERN } from './identity-name'
 
 const agent = z.string().regex(AGENT_NAME_PATTERN).optional().describe('Stable agent name for this connection.')
-const id = z
-  .string()
-  .regex(/^[A-Za-z0-9_-]{1,128}$/)
-  .describe('Task or message ID in Bacheca.')
+const id = messageIdSchema.describe('Task or message ID in Bacheca.')
 
 function prompt(text: string) {
   return { messages: [{ role: 'user' as const, content: { type: 'text' as const, text } }] }

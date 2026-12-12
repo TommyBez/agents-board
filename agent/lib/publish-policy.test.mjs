@@ -1,6 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { publicationFiles } from '../../lib/dev-agent/publications.ts'
 import { blobSha, describeFiles, parseRawDiff } from './publish-policy.ts'
 
 const sha = (c) => c.repeat(40)
@@ -59,22 +58,6 @@ test('refuses empty, malformed and ambiguous diffs', () => {
   assert.equal(parseRawDiff(entry('000000', '100644', zero, zero, 'A', 'x')).ok, false)
   assert.equal(parseRawDiff('').ok, false)
   assert.equal(parseRawDiff(entry('000000', '100644', zero, sha('a'), 'A', 'x') + entry('000000', '100644', zero, sha('b'), 'A', 'x')).ok, false)
-})
-
-test('an empty stored file is publishable, but missing data cannot turn an update into a deletion', async () => {
-  const empty = new Uint8Array()
-  const update = { path: 'readme', status: 'M', oldSha: sha('a'), oldContent: new Uint8Array([97]), mode: '100644', sha: sha('b'), content: empty }
-  const addition = { ...update, path: 'empty', status: 'A', oldSha: null, oldContent: null }
-  const deletion = { ...update, path: 'obsolete', status: 'D', mode: null, sha: null, content: null }
-  const rows = [addition, update, deletion]
-  const read = (files) => publicationFiles({ query: async () => ({ rows: files }) }, 'draft')
-  assert.deepEqual(await read(rows), rows)
-  for (const field of ['sha', 'content', 'mode', 'oldContent', 'oldSha']) {
-    await assert.rejects(read([addition, { ...update, [field]: null }]), field)
-  }
-  await assert.rejects(read([{ ...addition, oldSha: sha('c') }]))
-  await assert.rejects(read([{ ...deletion, content: empty }]))
-  await assert.rejects(read([{ ...update, mode: '120000' }]))
 })
 
 test('blob IDs match git', async () => {

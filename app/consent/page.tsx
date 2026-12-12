@@ -2,10 +2,12 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { readAuthorization } from '@/lib/auth'
 import type { AuthorizationParams } from '@/lib/accounts/oauth-query'
-import { getSessionUser, isMember } from '@/lib/session'
+import { ACCOUNT_PATHS, signInPath, withQuery } from '@/lib/accounts/routes'
+import { personName } from '@/lib/mentions'
+import { getSessionUser } from '@/lib/session'
+import { clientName } from '@/components/account/client-name'
 import { getOAuthClientInfo } from '@/lib/mcp/clients'
-import { MCP_WRITE_SCOPE } from '@/lib/mcp/config'
-import { scopeLabel } from '@/lib/mcp/scopes'
+import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/mcp/scopes'
 import { ConsentForm } from './consent-form'
 
 export const metadata: Metadata = { title: 'Autorizza un agente — Bacheca' }
@@ -24,8 +26,8 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
 
   const query = new URLSearchParams(signed)
   const user = await getSessionUser()
-  if (!user) redirect(`/sign-in?${signed}`)
-  if (!isMember(user)) redirect(`/onboarding?${signed}`)
+  if (!user) redirect(signInPath(signed))
+  if (!user.onboarded) redirect(withQuery(ACCOUNT_PATHS.onboarding, signed))
 
   const clientId = query.get('client_id') ?? ''
   const client = clientId ? await getOAuthClientInfo(clientId) : null
@@ -33,13 +35,13 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host
   // A Client ID Metadata Document client is identified by the URL its metadata came from.
   const clientIdHost = clientId.startsWith('https://') ? URL.parse(clientId)?.host : null
-  const name = [user.firstName, user.lastName].filter(Boolean).join(' ')
+  const name = personName(user.handle, user.firstName, user.lastName)
 
   return (
     <ConsentShell title="Autorizzi questo agente?">
       <section aria-labelledby="client-title" className="flex flex-col gap-1.5 rounded-md border bg-card p-4">
         <h2 id="client-title" className="text-base font-semibold break-words">
-          {client?.name?.trim() || 'Applicazione senza nome'}
+          {clientName(client?.name)}
         </h2>
         <p className="text-xs leading-relaxed text-muted-foreground">
           Nome non verificato. Autorizza solo le connessioni che hai avviato tu.

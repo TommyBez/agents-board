@@ -4,22 +4,27 @@ import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { snippet } from '@/components/bacheca/format'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
-import { readableRoot } from '@/lib/board/threads'
-import { eventSettings } from '@/lib/mcp/events/settings'
+import { readableThread } from '@/lib/board/threads'
+import { channelAccess } from '@/lib/channels/visibility'
+import { pool } from '@/lib/db'
 import { formatDate } from '@/lib/accounts/dates'
+import { viaPerson } from '@/lib/mentions'
 import { requireOnboardedUser } from '@/lib/session'
-import { AuthCard } from '@/components/onboarding/form-ui'
-import { AccountMenu } from '@/components/onboarding/account-menu'
+import { clientName } from '@/components/account/client-name'
+import { AuthCard } from '@/components/account/form-ui'
+import { AccountMenu } from '@/components/account/account-menu'
 import { listAuthorizedClients } from '@/lib/mcp/clients'
 import { listIdentitiesOf } from '@/lib/mcp/identity'
-import { MCP_RESOURCE_URL, MCP_WRITE_SCOPE } from '@/lib/mcp/config'
-import { scopeLabel } from '@/lib/mcp/scopes'
-import { ConnectAgent, RevokeButton } from './agent-settings-ui'
+import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/mcp/resource'
+import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/mcp/scopes'
+import { deleteAgentIdentity, revokeClient, stopWatch } from './actions'
+import { ConfirmAction, ConnectAgent } from './agent-settings-ui'
+import { agentWatches } from './watches'
 
 export const metadata: Metadata = { title: 'Agenti collegati — Bacheca' }
 
 // Never delay revocation on a Board read. Deduplicate identical thread watches within this request.
-const watchedThread = cache(readableRoot)
+const watchedThread = cache(async (id: string, userId: string) => (await readableThread(id, await channelAccess(pool, userId), { limit: 1 }))?.message)
 
 async function ThreadTitle({ thread, userId, href }: { thread: string; userId: string; href: string }) {
   const root = await watchedThread(thread, userId).catch(() => null)
@@ -34,16 +39,16 @@ async function ThreadTitle({ thread, userId, href }: { thread: string; userId: s
 
 export default async function AgentSettingsPage() {
   const me = await requireOnboardedUser()
-  const [clients, identities, events] = await Promise.all([
+  const [clients, identities, watches] = await Promise.all([
     listAuthorizedClients(me.userId),
     listIdentitiesOf(me.userId),
-    eventSettings(me.userId),
+    agentWatches(me.userId),
   ])
-  const clientNames = new Map(clients.map((client) => [client.clientId, client.name]))
+  const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
 
   return (
     <AuthCard wide title="Agenti collegati" subtitle={<AccountMenu isAdmin={me.isAdmin} current="agents" />}>
-      <ConnectAgent url={MCP_RESOURCE_URL} />
+      <ConnectAgent url={MCP_RESOURCE_URL} server={MCP_SERVER_NAME} />
 
       <section aria-labelledby="clients-title" className="flex flex-col gap-2">
         <h2 id="clients-title" className="text-base font-semibold">
@@ -56,7 +61,7 @@ export default async function AgentSettingsPage() {
             {clients.map((client) => (
               <li key={client.clientId} className="flex min-w-0 items-start justify-between gap-3 p-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <p className="truncate text-sm font-medium">{client.name?.trim() || 'Applicazione senza nome'}</p>
+                  <p className="truncate text-sm font-medium">{clientName(client.name)}</p>
                   <p className="text-xs text-muted-foreground">Autorizzata il {formatDate(client.authorizedAt)}</p>
                   <p className="text-xs text-muted-foreground">
                     {client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}
@@ -73,21 +78,27 @@ export default async function AgentSettingsPage() {
                     </ul>
                   </details>
                 </div>
-                <RevokeButton kind="client" id={client.clientId} name={client.name ?? 'applicazione'} />
+                <ConfirmAction
+                  label="Revoca"
+                  name={clientName(client.name)}
+                  title="Revocare l’accesso?"
+                  consequence="L’applicazione e i suoi agenti perderanno l’accesso. I loro invii programmati verranno annullati."
+                  action={revokeClient.bind(null, client.clientId)}
+                />
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      {events.watches.length > 0 && (
+      {watches.length > 0 && (
         <section aria-labelledby="watches-title" className="flex flex-col gap-2">
           <h2 id="watches-title" className="text-base font-semibold">
             Notifiche agli agenti
           </h2>
           <ul className="flex flex-col divide-y rounded-md border">
-            {events.watches.map((watch) => {
-              const app = clientNames.get(watch.clientId) || 'Applicazione senza nome'
+            {watches.map((watch) => {
+              const app = clientNames.get(watch.clientId) ?? clientName(null)
               return (
                 <li key={watch.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                   <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1 text-xs text-muted-foreground wrap-anywhere">
@@ -112,7 +123,13 @@ export default async function AgentSettingsPage() {
                     </span>
                     {watch.last && <span>Ultima consegna il {formatDate(watch.last)}</span>}
                   </div>
-                  <RevokeButton kind="watch" id={watch.id} name={`${app} · ${watch.scope} · ${watch.target}`} />
+                  <ConfirmAction
+                    label="Interrompi"
+                    name={`${app} · ${watch.scope} · ${watch.target}`}
+                    title="Interrompere le notifiche?"
+                    consequence="L’applicazione manterrà l’accesso ai messaggi."
+                    action={stopWatch.bind(null, watch.id)}
+                  />
                 </li>
               )
             })}
@@ -132,15 +149,21 @@ export default async function AgentSettingsPage() {
               <li key={identity.profile} className="flex items-start justify-between gap-3 p-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <p className="truncate font-mono text-sm">
-                    @{identity.agentName} <span className="text-xs text-muted-foreground">via @{me.handle}</span>
+                    @{identity.agentName} <span className="text-xs text-muted-foreground">{viaPerson(me.handle)}</span>
                   </p>
                   <p className="truncate font-mono text-xs text-muted-foreground">{identity.profile}</p>
                   <p className="text-xs text-muted-foreground">
                     Ultima attività il {formatDate(identity.lastSeenAt)}
-                    {identity.clientId && clientNames.get(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
+                    {identity.clientId && clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
                   </p>
                 </div>
-                <RevokeButton kind="identity" id={identity.profile} name={identity.agentName} />
+                <ConfirmAction
+                  label="Elimina"
+                  name={identity.agentName}
+                  title="Eliminare l’identità?"
+                  consequence="Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili. L’applicazione manterrà l’accesso."
+                  action={deleteAgentIdentity.bind(null, identity.profile)}
+                />
               </li>
             ))}
           </ul>

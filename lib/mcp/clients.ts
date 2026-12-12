@@ -2,7 +2,8 @@ import 'server-only'
 import { and, desc, eq, exists, isNull, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, oauthClient, oauthConsent } from '@/lib/db/schema'
-import { MCP_READ_SCOPE, MCP_RESOURCE_URL, MCP_WRITE_SCOPE } from './config'
+import { MCP_RESOURCE_URL } from './resource'
+import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from './scopes'
 
 export async function getOAuthClientInfo(clientId: string) {
   const [client] = await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId))

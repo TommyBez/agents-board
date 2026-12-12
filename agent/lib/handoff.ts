@@ -3,12 +3,21 @@ import type { ScheduleToFn } from 'eve/schedules'
 import type { Delivery } from 'eve/sessions'
 import { boardChannel } from '@eve/board/channel'
 import type { Queryable } from '../../lib/db/queryable'
-import type { ClaimRecord } from '../../lib/dev-agent/claim-store'
-import { beginDelivery, deliveryKey, finishDelivery, MAX_ATTEMPTS, openDispatches, type DeliveryAttempt } from '../../lib/dev-agent/records'
+import {
+  beginDelivery,
+  deliveryKey,
+  finishDelivery,
+  MAX_ATTEMPTS,
+  openDispatches,
+  type ClaimRecord,
+  type DeliveryAttempt,
+} from '../../lib/dev-agent/records'
+import { STALE_THINKING_MS } from '../../lib/dev-agent/timing'
+import { freshAdminFacts, hasAdmin } from './admin'
+import { boardClient, devClient } from './board'
 import { claimTask, releaseClaim, ReleasedClaimError } from './claims'
 import { database } from './db'
-import { boardClient, devClient, freshAdminFacts } from './facts'
-import { adminAuth, hasAdmin, type Turn } from './identity'
+import { adminAuth, type Turn } from './session'
 import { startThinking, stopThinking } from './thinking'
 import { diagnosticId, observeDelivery } from './turn'
 import { prepareDispatch, workContext } from './work'
@@ -126,7 +135,7 @@ export async function deliver(to: ScheduleToFn, waitUntil: WaitUntil, id: string
 export async function recoverOpenDispatches(to: ScheduleToFn, waitUntil: WaitUntil) {
   const db = await database()
   if (!db) return { tried: 0, started: 0 }
-  await stopThinking('stale')
+  await stopThinking({ olderThanMs: STALE_THINKING_MS })
   let tried = 0
   let started = 0
   let after: { createdAt: Date; id: string } | undefined

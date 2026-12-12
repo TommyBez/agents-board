@@ -1,10 +1,8 @@
 import type { Queryable } from '../../lib/db/queryable'
-import { THINKING_REACTION } from '../../lib/dev-agent/authority'
+import { THINKING_REACTION } from '../../lib/dev-agent/identity'
 import { clearIndicator, pendingIndicators, setThinking, type AttemptRef } from '../../lib/dev-agent/records'
+import { devClient } from './board'
 import { requireDatabase } from './db'
-import { devClient } from './facts'
-
-const STALE_THINKING_MS = 20 * 60 * 1000
 
 function warn(action: string, error: unknown): void {
   console.warn(`[dev-agent] could not ${action} the thinking indicator:`, error instanceof Error ? error.message : error)
@@ -20,9 +18,8 @@ export async function startThinking(db: Queryable, dispatch: AttemptRef, message
   return true
 }
 
-export async function stopThinking(dispatch: AttemptRef | 'stale'): Promise<void> {
+export async function stopThinking(scope: AttemptRef | { olderThanMs: number }): Promise<void> {
   try {
-    const scope = dispatch === 'stale' ? { olderThanMs: STALE_THINKING_MS } : dispatch
     const db = await requireDatabase()
     const pending = await pendingIndicators(db, scope)
     if (!pending.length) return

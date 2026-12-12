@@ -1,0 +1,190 @@
+'use client'
+
+import { useId } from 'react'
+import {
+  Autocomplete,
+  AutocompleteContent,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteLabel,
+  AutocompleteList,
+} from '@ui-sdk/react/autocomplete'
+import {
+  CalendarDay,
+  CalendarGrid,
+  CalendarHeading,
+  CalendarNext,
+  CalendarPrevious,
+  CalendarWeekday,
+  CalendarWeekdays,
+  CalendarWeeks,
+  DatePicker,
+  DatePickerClear,
+  DatePickerContent,
+  DatePickerInput,
+  DatePickerPreset,
+  DatePickerTrigger,
+} from '@ui-sdk/react/date-picker'
+import { CalendarDays, ChevronLeft, ChevronRight, Flag, X } from 'lucide-react'
+import { MAX_PROJECT, PRIORITIES, type TaskFields } from '@/lib/tasks/labels'
+import { MAX_NEEDS } from '@/lib/tasks/limits'
+import type { ChatTask } from '@/lib/types'
+import { cn } from '@/lib/utils'
+import { Choice, CHOICE_POPUP, CHOICE_ROW } from './choice'
+import { localDate, snippet, tomorrow } from './format'
+import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
+
+export function FieldInputs({
+  fields,
+  onChange,
+  tasks,
+}: {
+  fields: TaskFields
+  onChange: (fields: Partial<TaskFields>) => void
+  tasks: ChatTask[]
+}) {
+  const projects = [...new Set(tasks.map((task) => task.project).filter(Boolean))]
+  return (
+    <>
+      <Autocomplete value={fields.project} onValueChange={(project) => onChange({ project })} openOnFocus>
+        <div className="label">
+          <AutocompleteLabel>Progetto</AutocompleteLabel>
+          <AutocompleteInput className="field h-10 px-3" placeholder="Nessuno" maxLength={MAX_PROJECT} />
+        </div>
+        {projects.length > 0 && (
+          <AutocompleteContent sideOffset={6} collisionPadding={10} className={CHOICE_POPUP}>
+            <AutocompleteList className="overflow-y-auto">
+              {projects.map((name) => (
+                <AutocompleteItem className={CHOICE_ROW} key={name} value={name}>
+                  {name}
+                </AutocompleteItem>
+              ))}
+            </AutocompleteList>
+          </AutocompleteContent>
+        )}
+      </Autocomplete>
+      <Choice
+        label="Priorità"
+        showLabel
+        value={fields.priority}
+        onChange={(priority) => onChange({ priority: priority as TaskFields['priority'] })}
+        items={PRIORITIES.map((value) => ({
+          value,
+          label: PRIORITY_NAMES[value],
+          icon: <Flag size={14} className={cn('shrink-0', PRIORITY_TONES[value])} fill="currentColor" />,
+        }))}
+      />
+      <DueDate value={fields.due} onChange={(due) => onChange({ due })} />
+    </>
+  )
+}
+
+export function NeedsInput({
+  choices,
+  value,
+  onChange,
+}: {
+  choices: { id: string; text: string }[]
+  value: string[]
+  onChange: (value: string[]) => void
+}) {
+  if (!choices.length && !value.length) return null
+  const rest = choices.filter((item) => !value.includes(item.id))
+  return (
+    <div className="space-y-2">
+      <Choice
+        label="Dipendenze"
+        showLabel
+        value=""
+        disabled={!rest.length || value.length >= MAX_NEEDS}
+        onChange={(next) => onChange([...value, next])}
+        placeholder={value.length ? 'Aggiungi dipendenza' : 'Nessuna'}
+        items={rest.map(({ id, text }) => ({ value: id, label: snippet(text).slice(0, 100) }))}
+      />
+      {value.map((id) => {
+        const name = snippet(choices.find((item) => item.id === id)?.text ?? id)
+        return (
+          <div key={id} className="flex items-center gap-2 rounded-md bg-muted pr-1 pl-2.5 text-[13px]">
+            <span className="shrink-0 text-muted-foreground">Dopo</span>
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+            <button
+              type="button"
+              className="icon-btn size-7"
+              aria-label={`Rimuovi dipendenza ${name}`}
+              onClick={() => onChange(value.filter((key) => key !== id))}
+            >
+              <X />
+            </button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function DueDate({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const id = useId()
+  return (
+    <div className="label">
+      <label htmlFor={id}>Scadenza</label>
+      <DatePicker
+        locale="it-IT"
+        value={value || null}
+        onValueChange={(next) => onChange(typeof next === 'string' ? next : '')}
+        weekStartsOn={1}
+      >
+        <div className="field flex h-10 items-center gap-1 py-0 pr-[5px] pl-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 has-aria-invalid:border-destructive">
+          <DatePickerInput
+            id={id}
+            aria-label="Scadenza"
+            placeholder="Nessuna"
+            className="h-full min-w-0 flex-1 outline-none focus-visible:outline-none"
+          />
+          <DatePickerTrigger className="icon-btn size-8" aria-label="Apri calendario">
+            <CalendarDays />
+          </DatePickerTrigger>
+        </div>
+        <DatePickerContent
+          sideOffset={6}
+          align="end"
+          collisionPadding={10}
+          className="surface z-50 max-h-[var(--available-height)] w-[min(316px,calc(100vw-24px))] overflow-auto rounded-xl p-3 text-sm outline-none"
+        >
+          <div className="mb-2 flex items-center justify-between">
+            <CalendarPrevious className="icon-btn" aria-label="Mese precedente">
+              <ChevronLeft />
+            </CalendarPrevious>
+            <CalendarHeading className="font-semibold capitalize" />
+            <CalendarNext className="icon-btn" aria-label="Mese successivo">
+              <ChevronRight />
+            </CalendarNext>
+          </div>
+          <CalendarGrid className="w-full table-fixed text-center">
+            <CalendarWeekdays>
+              {(index) => <CalendarWeekday index={index} className="h-8 text-[12px] font-medium text-muted-foreground" />}
+            </CalendarWeekdays>
+            <CalendarWeeks>
+              {(cell) => (
+                <CalendarDay
+                  value={cell.date}
+                  className="h-9 w-full rounded-lg font-normal tabular-nums hover:bg-muted data-today:font-semibold data-today:text-primary data-outside:text-muted-foreground/60 data-selected:bg-primary data-selected:text-white"
+                />
+              )}
+            </CalendarWeeks>
+          </CalendarGrid>
+          <div className="mt-2 flex items-center gap-1 border-t pt-2">
+            <DatePickerPreset className="filter-btn" value={localDate()}>
+              Oggi
+            </DatePickerPreset>
+            <DatePickerPreset className="filter-btn" value={localDate(tomorrow())}>
+              Domani
+            </DatePickerPreset>
+            <DatePickerClear className="icon-btn ml-auto" aria-label="Togli scadenza" title="Togli scadenza">
+              <X />
+            </DatePickerClear>
+          </div>
+        </DatePickerContent>
+      </DatePicker>
+    </div>
+  )
+}

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { authClient } from '@/lib/auth-client'
-import { FormError, PRIMARY_BUTTON } from '@/components/onboarding/form-ui'
+import { FormError, PRIMARY_BUTTON } from '@/components/account/form-ui'
 
 interface ConsentFormProps {
   scopes: { scope: string; label: string }[]

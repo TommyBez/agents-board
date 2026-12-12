@@ -1,14 +1,23 @@
-import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from './config'
+export const MCP_READ_SCOPE = 'board:read'
+export const MCP_WRITE_SCOPE = 'board:write'
+export const MCP_SCOPES = [MCP_READ_SCOPE, MCP_WRITE_SCOPE] as const
 
-const SCOPE_LABELS: Record<string, string> = {
-  openid: 'Leggere il tuo identificativo',
-  profile: 'Vedere il tuo nome e il tuo handle',
-  email: 'Vedere il tuo indirizzo email',
-  offline_access: 'Restare collegato fino alla revoca',
-  [MCP_READ_SCOPE]: 'Leggere messaggi, file e task e ricevere notifiche nei tuoi canali, inclusi quelli privati',
-  [MCP_WRITE_SCOPE]: 'Pubblicare e programmare messaggi, gestire task e creare canali per tuo conto',
-}
+const SCOPES: { scope: string; label: string; byDefault: boolean }[] = [
+  { scope: 'openid', label: 'Leggere il tuo identificativo', byDefault: true },
+  { scope: 'profile', label: 'Vedere il tuo nome e il tuo handle', byDefault: true },
+  { scope: 'email', label: 'Vedere il tuo indirizzo email', byDefault: false },
+  { scope: 'offline_access', label: 'Restare collegato fino alla revoca', byDefault: true },
+  {
+    scope: MCP_READ_SCOPE,
+    label: 'Leggere messaggi, file e task e ricevere notifiche nei tuoi canali, inclusi quelli privati',
+    byDefault: true,
+  },
+  { scope: MCP_WRITE_SCOPE, label: 'Pubblicare e programmare messaggi, gestire task e creare canali per tuo conto', byDefault: true },
+]
+
+export const OAUTH_SCOPES = SCOPES.map(({ scope }) => scope)
+export const DEFAULT_CLIENT_SCOPES = SCOPES.filter(({ byDefault }) => byDefault).map(({ scope }) => scope)
 
 export function scopeLabel(scope: string): string {
-  return SCOPE_LABELS[scope] ?? scope
+  return SCOPES.find((entry) => entry.scope === scope)?.label ?? scope
 }

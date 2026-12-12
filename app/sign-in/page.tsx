@@ -1,19 +1,15 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { readAuthorization } from '@/lib/auth'
-import { ACCOUNT_SUSPENDED } from '@/lib/accounts/forms'
 import type { AuthorizationParams } from '@/lib/accounts/oauth-query'
-import { HOME_PATH } from '@/lib/channels/policy'
+import { signInNotice } from '@/lib/accounts/routes'
+import { HOME_PATH } from '@/lib/channels/routes'
 import { getSessionUser } from '@/lib/session'
 import { SignInForm } from '@/components/auth-form'
-import { AuthCard } from '@/components/onboarding/form-ui'
+import { resendVerificationLink } from './actions'
+import { AuthCard } from '@/components/account/form-ui'
 
 export const metadata: Metadata = { title: 'Accedi — Bacheca' }
-
-const NOTICES: Record<string, string> = {
-  'verify-failed': 'Link di conferma non valido o scaduto. Accedi per riceverne un altro.',
-  suspended: ACCOUNT_SUSPENDED,
-}
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<AuthorizationParams> }) {
   const params = await searchParams
@@ -30,6 +26,5 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   }
   // OAuth prompt=login can require a new sign-in even with a valid session.
   if (!authorization.query && (await getSessionUser())) redirect(HOME_PATH)
-  const notice = typeof params.notice === 'string' ? (NOTICES[params.notice] ?? null) : null
-  return <SignInForm oauthQuery={authorization.query} notice={notice} />
+  return <SignInForm oauthQuery={authorization.query} notice={signInNotice(params)} sendVerificationLink={resendVerificationLink} />
 }

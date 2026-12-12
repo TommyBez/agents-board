@@ -1,17 +1,19 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { AuthCard, LINK_CLASS } from '@/components/onboarding/form-ui'
+import { AuthCard, LINK_CLASS } from '@/components/account/form-ui'
 import { RequestInviteForm } from '@/components/onboarding/request-invite-form'
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
+import { submitInviteRequest } from './actions'
 
 export const metadata: Metadata = { title: 'Richiedi un invito — Bacheca' }
 
 export default function RequestInvitePage() {
   return (
     <AuthCard title="Richiedi un invito">
-      <RequestInviteForm />
+      <RequestInviteForm submit={submitInviteRequest} />
       <p className="text-sm text-muted-foreground">
         Hai già un account?{' '}
-        <Link href="/sign-in" className={LINK_CLASS}>
+        <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
           Accedi
         </Link>
       </p>

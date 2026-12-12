@@ -1,7 +1,7 @@
 import 'server-only'
 import { BoardError, createTasksInChunks, type MessageView, type TaskInBatch, type TasksInChunksError } from '@vercel/board'
 import { asBoardError } from '@/lib/board/errors'
-import { currentTask, taskAssignee } from '@/lib/tasks/policy'
+import { taskSnapshot } from '@/lib/tasks/snapshot'
 import type { Caller } from '../context'
 import { notFound, toFailure, ToolError } from '../errors'
 
@@ -15,15 +15,14 @@ function receipts(created: (MessageView | undefined)[], plan: TaskInBatch[]) {
   return created.map((message, index) => {
     const key = plan[index].key
     if (!message) return { index, key, id: null }
-    const root = currentTask(message)
-    return { index, key, id: root.id, state: root.task?.state, assignee: taskAssignee(root) }
+    const task = taskSnapshot(message)
+    return { index, key, id: message.id, state: task?.state, assignee: task?.assignee ?? null }
   })
 }
 
 export async function writeResumablePlan(caller: Caller, target: string, plan: TaskInBatch[], id: string) {
   async function checkAccess() {
-    await caller.revalidate()
-    if (!(await caller.canReadNow(target))) throw notFound('Channel')
+    if (!(await caller.live()).canRead(target)) throw notFound('Channel')
   }
   // Delegate ordering, adaptive chunk sizes and replay entirely to Board.
   // Refresh Bacheca membership and OAuth consent at each write boundary.

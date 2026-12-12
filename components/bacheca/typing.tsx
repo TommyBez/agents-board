@@ -2,16 +2,21 @@
 
 import { useEffect, useState } from 'react'
 import useSWRSubscription from 'swr/subscription'
-import { channelKey } from '@/lib/workspace'
+import { TYPING_REPEAT_MS, TYPING_THREAD_HEADER, TYPING_TIMEOUT_MS, type LiveStatus } from '@/lib/messages/typing'
+import { typingKey } from '@/lib/workspace'
 import { useActor } from './author'
 
-export type LiveStatus = { thread: string; handle: string; status: string | null }
+let last = { thread: '', at: 0 }
 
+/** Tells the thread the viewer is typing, at most once per repeat interval. */
 export function signalTyping(channel: string, thread: string) {
-  void fetch(channelKey(channel) + '/typing', {
+  const now = Date.now()
+  if (last.thread === thread && now - last.at < TYPING_REPEAT_MS) return
+  last = { thread, at: now }
+  void fetch(typingKey(channel), {
     method: 'POST',
-    headers: { 'X-Bacheca-Thread': thread },
-    signal: AbortSignal.timeout(3000),
+    headers: { [TYPING_THREAD_HEADER]: thread },
+    signal: AbortSignal.timeout(TYPING_TIMEOUT_MS),
   }).catch(() => undefined)
 }
 
@@ -22,7 +27,7 @@ export function useTyping(channel?: string) {
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   const { data } = useSWRSubscription<LiveStatus[], Error, string | null>(
-    mounted && channel ? channelKey(channel) + '/typing' : null,
+    mounted && channel ? typingKey(channel) : null,
     (key, { next }) => {
       let events: EventSource | undefined
       function connect() {

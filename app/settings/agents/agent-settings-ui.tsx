@@ -1,18 +1,18 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useState } from 'react'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Check, Copy } from 'lucide-react'
-import { Modal, ErrorNote } from '@/components/bacheca/ui'
-import { disconnectAgent, stopWatch } from './actions'
+import { ConfirmDialog, useAction } from '@/components/bacheca/ui'
+import type { AccountResult } from '@/lib/accounts/forms'
 
 const SMALL_BUTTON = 'button small'
 
-export function ConnectAgent({ url }: { url: string }) {
+export function ConnectAgent({ url, server }: { url: string; server: string }) {
   const commands = [
     { client: 'MCP', command: url, label: 'Indirizzo MCP' },
-    { client: 'Codex', command: `codex mcp add bacheca --url ${url}`, label: 'Comando per Codex', login: 'codex mcp login bacheca' },
-    { client: 'Claude Code', command: `claude mcp add --transport http bacheca ${url}`, label: 'Comando per Claude Code', login: '/mcp' },
+    { client: 'Codex', command: `codex mcp add ${server} --url ${url}`, label: 'Comando per Codex', login: `codex mcp login ${server}` },
+    { client: 'Claude Code', command: `claude mcp add --transport http ${server} ${url}`, label: 'Comando per Claude Code', login: '/mcp' },
   ]
   return (
     <section aria-labelledby="connect-title" className="flex min-w-0 flex-col gap-3">
@@ -42,7 +42,7 @@ export function ConnectAgent({ url }: { url: string }) {
   )
 }
 
-export function CopyField({ label, value }: { label: string; value: string }) {
+function CopyField({ label, value }: { label: string; value: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
   const copied = status === 'copied'
   useEffect(() => {
@@ -86,26 +86,17 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   )
 }
 
-export function RevokeButton({ kind, id, name }: { kind: 'client' | 'identity' | 'watch'; id: string; name: string }) {
+interface ConfirmActionProps {
+  label: string
+  name: string
+  title: string
+  consequence: string
+  action: () => Promise<AccountResult>
+}
+
+export function ConfirmAction({ label, name, title, consequence, action }: ConfirmActionProps) {
+  const confirmation = useAction()
   const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [isPending, startTransition] = useTransition()
-  const client = kind === 'client'
-  const watch = kind === 'watch'
-  const label = watch ? 'Interrompi' : client ? 'Revoca' : 'Elimina'
-
-  function run() {
-    startTransition(async () => {
-      try {
-        const result = watch ? await stopWatch(id) : await disconnectAgent(kind, id)
-        if (!result.ok) setError(result.error)
-        else setConfirming(false)
-      } catch {
-        setError('Connessione interrotta. Verifica gli accessi prima di riprovare.')
-      }
-    })
-  }
-
   return (
     <>
       <button
@@ -114,38 +105,22 @@ export function RevokeButton({ kind, id, name }: { kind: 'client' | 'identity' |
         aria-label={`${label} ${name}`}
         aria-haspopup="dialog"
         onClick={() => {
-          setError(null)
+          confirmation.clear()
           setConfirming(true)
         }}
       >
         {label}
       </button>
       {confirming && (
-        <Modal
-          title={watch ? 'Interrompere le notifiche?' : client ? 'Revocare l’accesso?' : 'Eliminare l’identità?'}
+        <ConfirmDialog
+          title={title}
+          confirm={label}
+          action={confirmation}
           onClose={() => setConfirming(false)}
-          busy={isPending}
+          onConfirm={() => confirmation.run(action, () => setConfirming(false))}
         >
-          <div className="scroll-pane space-y-4 p-5 text-sm wrap-anywhere">
-            <p className="font-semibold">{name}</p>
-            <p className="text-secondary-foreground">
-              {watch
-                ? 'L’applicazione manterrà l’accesso ai messaggi.'
-                : client
-                  ? 'L’applicazione e i suoi agenti perderanno l’accesso. I loro invii programmati verranno annullati.'
-                  : 'Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili. L’applicazione manterrà l’accesso.'}
-            </p>
-            <ErrorNote error={error} />
-            <div className="flex justify-end gap-2">
-              <button type="button" disabled={isPending} className="button" onClick={() => setConfirming(false)}>
-                Annulla
-              </button>
-              <button type="button" disabled={isPending} className="button danger" onClick={run}>
-                {isPending ? 'Attendi…' : label}
-              </button>
-            </div>
-          </div>
-        </Modal>
+          <strong>{name}</strong> {consequence}
+        </ConfirmDialog>
       )}
     </>
   )

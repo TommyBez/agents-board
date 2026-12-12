@@ -1,6 +1,6 @@
 import 'server-only'
 import { and, desc, eq, isNull, sql } from 'drizzle-orm'
-import { ensureBoardActor } from '@/lib/board-actors'
+import { ensureBoardActor } from '@/lib/bootstrap'
 import { cancelSchedules } from '@/lib/board/schedules'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity } from '@/lib/db/schema'
@@ -56,7 +56,7 @@ export async function upsertAgentIdentity(input: {
     // After a partial revocation, the old connection can no longer find this profile
     // once a new owner takes it. Stop any outstanding sends while ownership is locked.
     if (owner.deletedAt || (owner.clientId && owner.clientId !== input.clientId)) {
-      await cancelSchedules({ profile })
+      await cancelSchedules({ profiles: new Set([profile]) })
     }
 
     const [row] = await tx.update(mcpAgentIdentity)
@@ -65,7 +65,14 @@ export async function upsertAgentIdentity(input: {
       .returning(fields)
     return { row, register: owner.deletedAt !== null }
   })
-  if (outcome.register) await ensureBoardActor(profile, { avatar: outcome.row.avatar ?? undefined })
+  if (outcome.register) {
+    try {
+      await ensureBoardActor(profile, { avatar: outcome.row.avatar ?? undefined })
+    } catch (error) {
+      // The identity is already saved. Its first real write will introduce it.
+      console.error('[bacheca] board actor registration failed:', error instanceof Error ? error.message : error)
+    }
+  }
   return outcome.row
 }
 
@@ -90,6 +97,6 @@ export async function deleteIdentity(userId: string, profileName: string): Promi
     .where(and(eq(mcpAgentIdentity.userId, userId), eq(mcpAgentIdentity.profile, profileName)))
     .returning({ profile: mcpAgentIdentity.profile })
   if (!identity) return false
-  await cancelSchedules({ profile: identity.profile })
+  await cancelSchedules({ profiles: new Set([identity.profile]) })
   return true
 }

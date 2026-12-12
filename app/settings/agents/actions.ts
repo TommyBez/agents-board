@@ -2,32 +2,44 @@
 
 import { revalidatePath } from 'next/cache'
 import type { AccountResult } from '@/lib/accounts/forms'
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
+import { cancelWatch } from '@/lib/mcp/events/watches'
 import { deleteIdentity } from '@/lib/mcp/identity'
 import { revokeAgentAccess } from '@/lib/mcp/revocation'
-import { getSessionMember } from '@/lib/session'
-import { cancelWatch } from '@/lib/mcp/events/settings'
+import { getSessionMember, type SessionMember } from '@/lib/session'
 
-export async function disconnectAgent(kind: 'client' | 'identity', id: string): Promise<AccountResult> {
+// Revocation also cancels Board schedules, which can fail after the database committed.
+async function disconnect(id: unknown, run: (member: SessionMember, id: string) => Promise<AccountResult>): Promise<AccountResult> {
   const member = await getSessionMember()
   if (!member) return { ok: false, error: 'Accedi di nuovo per gestire gli agenti.' }
-  if (typeof id !== 'string' || !id || (kind !== 'client' && kind !== 'identity')) {
-    return { ok: false, error: 'Richiesta non valida.' }
-  }
+  if (typeof id !== 'string' || !id) return { ok: false, error: 'Richiesta non valida.' }
   try {
-    if (kind === 'client') await revokeAgentAccess({ userId: member.userId, clientId: id })
-    else if (!(await deleteIdentity(member.userId, id))) return { ok: false, error: 'Questa identità non esiste più.' }
-    revalidatePath('/settings/agents')
-    return { ok: true }
+    const result = await run(member, id)
+    if (result.ok) revalidatePath(ACCOUNT_PATHS.agents)
+    return result
   } catch (error) {
     console.error('[bacheca] disconnecting agent failed:', error)
     return { ok: false, error: 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.' }
   }
 }
 
+export async function revokeClient(clientId: string): Promise<AccountResult> {
+  return disconnect(clientId, async (member, id) => {
+    await revokeAgentAccess({ userId: member.userId, clientId: id })
+    return { ok: true }
+  })
+}
+
+export async function deleteAgentIdentity(profile: string): Promise<AccountResult> {
+  return disconnect(profile, async (member, id) =>
+    (await deleteIdentity(member.userId, id)) ? { ok: true } : { ok: false, error: 'Questa identità non esiste più.' },
+  )
+}
+
 export async function stopWatch(id: string): Promise<AccountResult> {
   const member = await getSessionMember()
-  if (!member || typeof id !== 'string' || !/^sub_[0-9a-f]{64}$/.test(id)) return { ok: false, error: 'Richiesta non valida.' }
+  if (!member || typeof id !== 'string') return { ok: false, error: 'Richiesta non valida.' }
   if (!(await cancelWatch(member.userId, id))) return { ok: false, error: 'Sottoscrizione non disponibile.' }
-  revalidatePath('/settings/agents')
+  revalidatePath(ACCOUNT_PATHS.agents)
   return { ok: true }
 }

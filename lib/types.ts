@@ -1,5 +1,6 @@
-import type { TaskFields } from './tasks/fields'
-import type { TaskState } from './tasks/policy'
+import type { TaskFields } from './tasks/labels'
+import type { TaskCapabilities } from './tasks/policy'
+import type { TaskState } from './tasks/state'
 
 export type AuthorKind = 'human' | 'agent' | 'external-agent'
 
@@ -12,10 +13,12 @@ export interface ChatAuthor {
 
 export interface WorkspaceActor {
   handle: string
+  name: string
   kind: AuthorKind
-  name?: string
-  role?: string
   canWrite?: boolean
+  /** Built-in agents: their role, e.g. "Sviluppatore". */
+  role?: string
+  /** External agents: the handle of the person they act for, shown as "<name> via @<via>". */
   via?: string
 }
 
@@ -28,18 +31,19 @@ export interface ChatMessage {
   editedAt: string | null
   author: ChatAuthor
   reactions: { emoji: string; count: number; mine: boolean }[]
-  labels: Record<string, string>
   thinking: string[]
   revision: number
   deleted: boolean
   attachments: { id: string; name: string; type: string; size: number }[]
+  /** The viewer wrote it in person and may still change it. */
+  viewerMayEdit: boolean
+  /** Set on a task root. */
+  task: { state: TaskState; assignee: string | null; project: string } | null
 }
 
 export interface ChatThread {
   root: ChatMessage
   replies: number
-  lastReplyAt: string | null
-  participants: string[]
   last: ChatMessage | null
 }
 
@@ -56,17 +60,13 @@ export interface ChatTask extends TaskFields {
   claimUntil: string | null
   epoch: number
   blocked: { kind: string | null; reason: string } | null
-  viewerOwnsClaim: boolean
-  viewerMayClaim: boolean
-  viewerCanDecide: boolean
   labels: Record<string, string>
-  updatedAt: string
   result: string | null
   reason: string | null
   needs: string[]
   replies: number
-  viewerIsCreator: boolean
-  viewerMayManage: boolean
+  /** What the viewer may do now; the server enforces the same rules. */
+  can: TaskCapabilities
 }
 
 export interface ChannelSummary {
@@ -79,5 +79,7 @@ export interface ChannelMembersView {
   isPrivate: boolean
   owner: string | null
   members: string[]
-  viewerIsOwner: boolean
+  /** The members the viewer may remove, themselves included. */
+  removable: string[]
+  viewerMayArchive: boolean
 }

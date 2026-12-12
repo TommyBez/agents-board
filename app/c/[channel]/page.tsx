@@ -1,16 +1,16 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { supportsScheduledFiles } from '@/lib/board/connection'
+import { boardDeployment } from '@/lib/board/connection'
+import { workspaceData } from '@/lib/channels/directory'
 import { getChannelMembers } from '@/lib/channels/members'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { channelVisibility, isReadable } from '@/lib/channels/visibility'
+import { channelAccess } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { threadPage } from '@/lib/messages/queries'
-import { streamKey, membersKey, workspaceKey } from '@/lib/workspace'
-import { loadWorkspace } from '@/lib/workspace-query'
+import { channelKey, membersKey, workspaceKey } from '@/lib/workspace'
 import { requireOnboardedUser } from '@/lib/session'
-import { ensureSeeded } from '@/lib/seed'
+import { ensureSeeded } from '@/lib/bootstrap'
 import { WorkspaceShell } from '@/components/bacheca/workspace-shell'
 
 interface ChannelPageProps {
@@ -28,13 +28,14 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
 
   const user = await requireOnboardedUser()
 
-  if (!isReadable(await channelVisibility(pool, channel, user.userId))) notFound()
+  const access = await channelAccess(pool, user.userId)
+  if (!access.canRead(channel)) notFound()
 
-  await ensureSeeded()
+  await ensureSeeded().catch((error: unknown) => console.error('[bacheca] seed failed:', error))
   const [workspace, threads, members] = await Promise.all([
-    loadWorkspace(user),
-    threadPage(channel, user.handle),
-    getChannelMembers(channel, user.userId),
+    workspaceData(user, access),
+    threadPage(channel, user),
+    getChannelMembers(channel, user),
   ])
 
   return (
@@ -42,11 +43,11 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
       <WorkspaceShell
         channel={channel}
         viewer={user.handle}
-        scheduledFiles={supportsScheduledFiles()}
+        scheduledFiles={boardDeployment().scheduledFiles}
         isAdmin={user.isAdmin}
         fallback={{
           [workspaceKey]: workspace,
-          [streamKey(channel)]: threads,
+          [channelKey(channel)]: threads,
           [membersKey(channel)]: members,
         }}
       />

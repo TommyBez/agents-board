@@ -4,10 +4,9 @@ import { useState, useTransition, type ReactNode } from 'react'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { toast, Toast, ToastAction, ToastClose, ToastDescription, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
-import { CircleAlert, LoaderCircle, Menu as MenuIcon, X, type LucideIcon } from 'lucide-react'
-import type { ActionResult } from '@/lib/board/action'
+import { CircleAlert, LoaderCircle, X, type LucideIcon } from 'lucide-react'
+import type { ActionResult } from '@/lib/member-action'
 import { cn } from '@/lib/utils'
-import { useWorkspace } from './navigation'
 
 export function Modal({
   title,
@@ -15,14 +14,12 @@ export function Modal({
   onClose,
   className,
   busy,
-  hiddenTitle,
 }: {
   title: string
   children: ReactNode
   onClose: () => void
   className?: string
   busy?: boolean
-  hiddenTitle?: boolean
 }) {
   return (
     <Dialog
@@ -34,18 +31,64 @@ export function Modal({
     >
       <DialogBackdrop className="overlay" />
       <DialogContent className={cn('modal surface', className)}>
-        <div className={hiddenTitle ? 'sr-only' : 'flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5'}>
+        <div className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
           <DialogTitle className="text-[17px] font-semibold tracking-tight">{title}</DialogTitle>
-          {!hiddenTitle && (
-            <DialogClose aria-label="Chiudi" className="icon-btn" disabled={busy}>
-              <X />
-            </DialogClose>
-          )}
+          <DialogClose aria-label="Chiudi" className="icon-btn" disabled={busy}>
+            <X />
+          </DialogClose>
         </div>
         {children}
       </DialogContent>
     </Dialog>
   )
+}
+
+export function ConfirmDialog({
+  title,
+  children,
+  confirm,
+  cancel = 'Annulla',
+  action,
+  onConfirm,
+  onClose,
+}: {
+  title: string
+  children: ReactNode
+  confirm: string
+  cancel?: string
+  action: Pick<ReturnType<typeof useAction>, 'pending' | 'error'>
+  onConfirm: () => void
+  onClose: () => void
+}) {
+  return (
+    <Modal title={title} onClose={onClose} busy={action.pending}>
+      <div className="space-y-4 p-5">
+        <p className="text-sm text-secondary-foreground">{children}</p>
+        <ErrorNote error={action.error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className="button" disabled={action.pending} onClick={onClose}>
+            {cancel}
+          </button>
+          <button type="button" className="button danger" disabled={action.pending} onClick={onConfirm}>
+            {confirm}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+export async function copyText(text: string, done: string, failed: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast(done)
+  } catch {
+    toast(failed)
+  }
+}
+
+export function copyLink(path: string) {
+  return copyText(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
 }
 
 export function Notifications() {
@@ -86,7 +129,6 @@ export function Options({
   title,
   children,
   items,
-  className,
   disabled,
   header,
 }: {
@@ -94,12 +136,11 @@ export function Options({
   children: ReactNode
   items: (Option | false | null | undefined)[]
   header?: ReactNode
-  className?: string
   disabled?: boolean
 }) {
   return (
     <Menu>
-      <MenuTrigger aria-label={title} title={title} disabled={disabled} className={className ?? 'icon-btn'}>
+      <MenuTrigger aria-label={title} title={title} disabled={disabled} className="icon-btn">
         {children}
       </MenuTrigger>
       <MenuContent className="surface menu" align="end" sideOffset={5} collisionPadding={8}>
@@ -110,9 +151,7 @@ export function Options({
               <MenuItem
                 key={item.title}
                 value={item.title}
-                onSelect={() => {
-                  item.run()
-                }}
+                onSelect={item.run}
                 className={cn('menu-item', item.danger && 'text-destructive')}
               >
                 {item.icon && <item.icon />}
@@ -125,24 +164,13 @@ export function Options({
   )
 }
 
-export function MenuButton() {
-  const { showNav } = useWorkspace()
-  return (
-    <button type="button" className="icon-btn -ml-1 md:hidden" onClick={showNav} aria-label="Apri navigazione">
-      <MenuIcon className="size-5" />
-    </button>
-  )
-}
-
 export function Empty({
   icon: Icon,
   title,
-  children,
   action,
 }: {
   icon: LucideIcon
   title: string
-  children?: ReactNode
   action?: ReactNode
 }) {
   return (
@@ -151,7 +179,6 @@ export function Empty({
         <Icon size={23} strokeWidth={1.7} />
       </div>
       <h2 className="text-lg font-semibold tracking-tight text-balance">{title}</h2>
-      {children && <div className="text-sm leading-relaxed text-pretty text-muted-foreground">{children}</div>}
       {action && <div className="mt-3">{action}</div>}
     </div>
   )

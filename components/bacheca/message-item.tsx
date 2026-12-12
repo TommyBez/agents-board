@@ -1,101 +1,99 @@
 'use client'
 
-import { useId, useState } from 'react'
-import { MessageBody } from './message-body'
+import { useId, useState, type ReactNode } from 'react'
 import { formatFileSize } from '@ui-sdk/react/file-input'
 import { MenuGroup, MenuItem } from '@ui-sdk/react/menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { toast } from '@ui-sdk/react/toast'
-import { BookmarkPlus, ChevronRight, Copy, Download, Ellipsis, FileText, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
+import { BookmarkPlus, Copy, Download, Ellipsis, FileText, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
 import { MAX_TEXT } from '@/lib/board/limits'
-import { REACTIONS } from '@/lib/board/reactions'
-import { channelPath } from '@/lib/channels/policy'
-import { updateInbox } from '@/lib/inbox/actions'
-import { editMessage, toggleReaction } from '@/lib/messages/actions'
-import { convertToTask } from '@/lib/tasks/actions'
-import { taskStateFromLabels } from '@/lib/tasks/policy'
+import { threadPath } from '@/lib/channels/routes'
+import { viaPerson } from '@/lib/mentions'
+import { REACTION_DISPLAY as reactions, REACTIONS } from '@/lib/messages/reactions'
+import type { LiveStatus } from '@/lib/messages/typing'
 import type { ChatMessage, ChatThread } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { AssigneeSelect } from './assignee-select'
-import { AuthorAvatar, useActor } from './author'
-import { fullDate, shortDate, snippet, time } from './format'
-import { TypingStatus, type LiveStatus } from './typing'
-import { useWorkspace } from './navigation'
-import { TaskStateBadge } from './task-state-badge'
-import { ErrorNote, Modal, Options, useAction } from './ui'
-import { useWorkspaceUpdates } from './workspace-data'
+import { fileUrl } from '@/lib/workspace'
+import { AuthorAvatar, KindBadge, useActor } from './author'
+import { useDates } from './dates'
+import { useEnvironment } from './environment'
+import { plural, snippet } from './format'
+import { MessageBody } from './message-body'
+import { useMutations, useSaveToInbox } from './mutations'
+import { useRoute } from './navigation'
+import { TaskChip } from './task-card'
+import { ConvertToTaskDialog } from './task-details'
+import { TypingStatus } from './typing'
+import { copyLink, ErrorNote, Modal, Options, useAction } from './ui'
 
-const reactions = {
-  thumbs_up: ['👍', 'Approvo'],
-  eyes: ['👀', 'Lo guardo io'],
-  white_check_mark: ['✅', 'Fatto'],
-  rocket: ['🚀', 'Si parte'],
-  heart: ['❤️', 'Grazie'],
-  thinking_face: ['🤔', 'Ci penso'],
-} as const
-
-export async function copyThreadLink(channel: string, id: string) {
-  const url = new URL(channelPath(channel), window.location.origin)
-  url.searchParams.set('thread', id)
-  try {
-    await navigator.clipboard.writeText(url.href)
-    toast('Link copiato')
-  } catch {
-    toast('Copia del link non riuscita.')
-  }
+/** A thread root in the channel feed, with its task and replies. */
+export function FeedMessage({ summary, typing }: { summary: ChatThread; typing: LiveStatus[] }) {
+  const { openThread, thread } = useRoute()
+  const { root, replies } = summary
+  return (
+    <MessageRow message={root} className="sm:px-6" highlight={thread === root.id} onReply={() => openThread(root.id)}>
+      {(replies > 0 || root.task) && (
+        <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          {root.task && <TaskChip root={root} task={root.task} />}
+          {replies > 0 && <RepliesLink summary={summary} />}
+        </div>
+      )}
+      {thread !== root.id && <TypingStatus items={typing} thread={root.id} />}
+    </MessageRow>
+  )
 }
 
-export function MessageItem({
+/** A root or reply in the thread panel, marked when it is the current search match or jump target. */
+export function ThreadMessage({ message, highlight, match }: { message: ChatMessage; highlight: boolean; match?: string }) {
+  return <MessageRow message={message} className="sm:px-5" highlight={highlight} match={match} />
+}
+
+// Pointer devices show the toolbar only while the message is hovered, focused or has a menu open.
+const REVEAL_ON_HOVER =
+  '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-has-aria-expanded:pointer-events-auto group-has-aria-expanded:opacity-100'
+
+function MessageRow({
   message,
-  summary,
   highlight,
-  typing,
   match,
+  onReply,
+  className,
+  children,
 }: {
   message: ChatMessage
-  summary?: ChatThread
-  highlight?: boolean
-  typing?: LiveStatus[]
+  highlight: boolean
   match?: string
+  /** Offered in the channel feed, where replies open in the thread panel. */
+  onReply?: () => void
+  className: string
+  children?: ReactNode
 }) {
-  const { viewer, openThread, thread, go, isAdmin, compactMenus, today } = useWorkspace()
-  const refresh = useWorkspaceUpdates()
-  const { run, pending, error } = useAction()
-  const [dialog, setDialog] = useState<{ type: 'edit' | 'convert'; message: ChatMessage } | null>(null)
+  const { compactMenus } = useEnvironment()
+  const { go } = useRoute()
+  const { time, fullDate } = useDates()
+  const action = useAction()
+  const { run, pending, error } = action
+  const { toggleReaction } = useMutations()
+  const saveToInbox = useSaveToInbox(action)
+  const save = () => saveToInbox(id)
+  const [dialog, setDialog] = useState<'edit' | 'convert' | null>(null)
   const [showReactions, setShowReactions] = useState(false)
   const { author, id, text, channel } = message
   const label = useId()
   const actor = useActor(author.handle)
-  const taskState = taskStateFromLabels(message.labels)
-  const own = author.kind === 'human' && author.handle === viewer
-  const canEdit = own && !(taskState && message.labels.assegnato === 'dev' && !isAdmin)
-  const canPromote = !message.re && !taskState
-  const asTask = () => setDialog({ type: 'convert', message })
-  const save = () =>
-    run(
-      () => updateInbox({ id, action: 'add' }),
-      () => {
-        void refresh.inbox()
-        toast('Salvato in posta', { action: { label: 'Apri', onAction: () => go('posta') } })
-      },
-    )
+  const canPromote = !message.re && !message.task
+  const asTask = () => setDialog('convert')
   const react = (emoji: string) => {
     setShowReactions(false)
-    run(
-      () => toggleReaction({ id, emoji, remove: Boolean(message.reactions.find((row) => row.emoji === emoji)?.mine) }),
-      () => {
-        void refresh.conversations()
-      },
-    )
+    run(() => toggleReaction({ id, emoji, remove: Boolean(message.reactions.find((row) => row.emoji === emoji)?.mine) }))
   }
 
   return (
     <article
       data-message-id={id}
       className={cn(
-        'message-row group relative flex min-w-0 gap-3 px-4 py-3 transition-colors hover:bg-[#f7f8fb]',
-        summary ? 'sm:px-6' : 'sm:px-5',
-        (highlight || (summary && thread === id)) && 'bg-accent/65 hover:bg-accent/75',
+        'group relative flex min-w-0 gap-3 px-4 py-3 transition-colors hover:bg-[#f7f8fb]',
+        className,
+        highlight && 'bg-accent/65 hover:bg-accent/75',
       )}
       aria-labelledby={label}
     >
@@ -117,26 +115,20 @@ export function MessageItem({
           >
             {actor?.name ?? author.name}
           </span>
-          {author.kind !== 'human' && (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] leading-[14px] font-semibold tracking-[.04em] uppercase',
-                author.kind === 'agent' ? 'bg-agent-soft text-agent-foreground' : 'bg-[#ece7fc] text-[#6640a5]',
-              )}
-            >
-              {author.kind === 'agent' ? 'Agente' : 'MCP'}
-            </span>
-          )}
-          {author.via && <span className="max-w-full truncate text-[12px] text-muted-foreground">via @{author.via}</span>}
+          <KindBadge
+            kind={author.kind}
+            className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] leading-[14px] font-semibold tracking-[.04em] uppercase"
+          />
+          {author.via && <span className="max-w-full truncate text-[12px] text-muted-foreground">{viaPerson(author.via)}</span>}
           <time
             dateTime={message.createdAt}
-            title={fullDate(message.createdAt, !!today)}
+            title={fullDate(message.createdAt)}
             className="text-[12px] font-normal text-muted-foreground tabular-nums"
           >
-            {time(message.createdAt, !!today)}
+            {time(message.createdAt)}
           </time>
           {message.editedAt && (
-            <span className="text-[11px] text-muted-foreground" title={fullDate(message.editedAt, !!today)}>
+            <span className="text-[11px] text-muted-foreground" title={fullDate(message.editedAt)}>
               modificato
             </span>
           )}
@@ -152,7 +144,7 @@ export function MessageItem({
                   <a
                     key={file.id}
                     className="flex min-w-0 items-center gap-2.5 rounded-xl border bg-white p-2.5 text-sm hover:border-primary/40"
-                    href={`/api/files?message=${encodeURIComponent(id)}&file=${encodeURIComponent(file.id)}`}
+                    href={fileUrl(id, file.id)}
                     download={file.name}
                   >
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-primary">
@@ -204,7 +196,7 @@ export function MessageItem({
                 'absolute z-10 flex items-center',
                 compactMenus
                   ? 'top-1.5 right-2'
-                  : 'message-tools -top-2 right-3 gap-0.5 rounded-lg border bg-white p-0.5 shadow-[0_1px_4px_#1c255212] transition-opacity',
+                  : cn('-top-2 right-3 gap-0.5 rounded-lg border bg-white p-0.5 shadow-[0_1px_4px_#1c255212] transition-opacity', REVEAL_ON_HOVER),
               )}
             >
               {!compactMenus && (
@@ -229,8 +221,8 @@ export function MessageItem({
                       ))}
                     </PopoverContent>
                   </Popover>
-                  {summary && (
-                    <button type="button" className="icon-btn" aria-label="Rispondi" title="Rispondi" onClick={() => openThread(id)}>
+                  {onReply && (
+                    <button type="button" className="icon-btn" aria-label="Rispondi" title="Rispondi" onClick={onReply}>
                       <MessageSquare />
                     </button>
                   )}
@@ -275,11 +267,11 @@ export function MessageItem({
                   )
                 }
                 items={[
-                  compactMenus && !!summary && { title: 'Rispondi', icon: MessageSquare, run: () => openThread(id) },
+                  compactMenus && !!onReply && { title: 'Rispondi', icon: MessageSquare, run: onReply },
                   compactMenus && canPromote && { title: 'Trasforma in task', icon: ListPlus, run: asTask },
                   compactMenus && { title: 'Salva in posta', icon: BookmarkPlus, run: save },
-                  { title: 'Copia link', icon: Copy, run: () => void copyThreadLink(channel, id) },
-                  canEdit && { title: 'Modifica messaggio', icon: Pencil, run: () => setDialog({ type: 'edit', message }) },
+                  { title: 'Copia link', icon: Copy, run: () => void copyLink(threadPath(channel, id)) },
+                  message.viewerMayEdit && { title: 'Modifica messaggio', icon: Pencil, run: () => setDialog('edit') },
                 ]}
               >
                 <Ellipsis />
@@ -292,124 +284,67 @@ export function MessageItem({
             )}
           </>
         )}
-        {summary && <ThreadLink summary={summary} />}
-        {typing && thread !== id && <TypingStatus items={typing} thread={id} />}
+        {children}
       </div>
-      {dialog && <MessageDialog {...dialog} own={own} onClose={() => setDialog(null)} />}
+      {dialog === 'edit' && <EditMessageDialog message={message} onClose={() => setDialog(null)} />}
+      {dialog === 'convert' && <ConvertToTaskDialog message={message} onClose={() => setDialog(null)} />}
     </article>
   )
 }
 
-function ThreadLink({ summary }: { summary: ChatThread }) {
-  const { openThread, thread, today } = useWorkspace()
+function RepliesLink({ summary }: { summary: ChatThread }) {
+  const { openThread, thread } = useRoute()
+  const { shortDate } = useDates()
   const { root, last, replies } = summary
   const author = useActor(last?.author.handle ?? '')
-  const assigned = useActor(root.labels.assegnato ?? '')
-  const state = taskStateFromLabels(root.labels)
-  if (!replies && !state) return null
   return (
-    <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-      {state && (
-        <button
-          type="button"
-          onClick={() => openThread(root.id)}
-          aria-current={thread === root.id || undefined}
-          className="inline-flex min-w-0 items-center gap-2 rounded-lg border bg-card px-1.5 py-1 text-[13px] font-medium text-secondary-foreground hover:border-primary/40 hover:text-primary"
-        >
-          <span className="sr-only">Apri task · {snippet(root.text).slice(0, 100)} · </span>
-          <TaskStateBadge state={state} />
-          {assigned && <AuthorAvatar {...assigned} size="xs" />}
-          <span className="min-w-0 truncate">{assigned?.name ?? root.labels.assegnato ?? 'Da assegnare'}</span>
-          {root.labels.project && (
-            <span className="hidden max-w-[13em] truncate border-l pl-2 text-[12px] font-normal text-muted-foreground sm:block">
-              {root.labels.project}
-            </span>
-          )}
-          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-        </button>
+    <button
+      type="button"
+      onClick={() => openThread(root.id)}
+      aria-current={thread === root.id || undefined}
+      className="inline-flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-2 text-[13px] text-primary hover:underline"
+    >
+      {last ? <AuthorAvatar {...last.author} size="xs" /> : <MessageSquare size={14} />}
+      <span className="shrink-0 font-semibold">{plural(replies, 'risposta', 'risposte')}</span>
+      {last && (
+        <span className="min-w-0 truncate text-muted-foreground">
+          {author?.name ?? last.author.name} · {snippet(last.text)}
+        </span>
       )}
-      {replies > 0 && (
-        <button
-          type="button"
-          onClick={() => openThread(root.id)}
-          aria-current={thread === root.id || undefined}
-          className="inline-flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-2 text-[13px] text-primary hover:underline"
-        >
-          {last ? <AuthorAvatar {...last.author} size="xs" /> : <MessageSquare size={14} />}
-          <span className="shrink-0 font-semibold">
-            {replies} {replies === 1 ? 'risposta' : 'risposte'}
-          </span>
-          {last && (
-            <span className="min-w-0 truncate text-muted-foreground">
-              {author?.name ?? last.author.name} · {snippet(last.text)}
-            </span>
-          )}
-          {last && (
-            <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline">{shortDate(last.createdAt, !!today)}</span>
-          )}
-        </button>
-      )}
-    </div>
+      {last && <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline">{shortDate(last.createdAt)}</span>}
+    </button>
   )
 }
 
-function MessageDialog({
-  message,
-  type,
-  own,
-  onClose,
-}: {
-  message: ChatMessage
-  type: 'edit' | 'convert'
-  own: boolean
-  onClose: () => void
-}) {
-  const { openThread } = useWorkspace()
+function EditMessageDialog({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
   const { pending, run, error } = useAction()
-  const refresh = useWorkspaceUpdates()
-  const [assignee, setAssignee] = useState<string | null>(null)
+  const { editMessage } = useMutations()
   const [text, setText] = useState(message.text)
-  const convert = type === 'convert'
   return (
-    <Modal title={convert ? 'Trasforma in task' : 'Modifica messaggio'} onClose={onClose} busy={pending}>
+    <Modal title="Modifica messaggio" onClose={onClose} busy={pending}>
       <form
         className="scroll-pane space-y-4 p-5"
         onSubmit={(event) => {
           event.preventDefault()
-          run(
-            () =>
-              convert ? convertToTask({ id: message.id, assignee }) : editMessage({ id: message.id, revision: message.revision, text }),
-            () => {
-              onClose()
-              void refresh.conversations()
-              if (convert) openThread(message.id)
-            },
-          )
+          run(() => editMessage({ id: message.id, revision: message.revision, text }), onClose)
         }}
       >
-        {convert ? (
-          <>
-            <p className="line-clamp-5 rounded-xl bg-muted p-3 text-sm wrap-anywhere">{snippet(text)}</p>
-            <AssigneeSelect value={assignee} onChange={setAssignee} channel={message.channel} allowDev={own} disabled={pending} />
-          </>
-        ) : (
-          <textarea
-            aria-label="Testo del messaggio"
-            className="field min-h-32"
-            autoFocus
-            maxLength={MAX_TEXT}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            disabled={pending}
-          />
-        )}
+        <textarea
+          aria-label="Testo del messaggio"
+          className="field min-h-32"
+          autoFocus
+          maxLength={MAX_TEXT}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          disabled={pending}
+        />
         <ErrorNote error={error} />
         <div className="flex justify-end gap-2">
           <button type="button" className="button" disabled={pending} onClick={onClose}>
             Annulla
           </button>
-          <button type="submit" className="button primary" disabled={pending || (!convert && (!text.trim() || text === message.text))}>
-            {convert ? 'Crea task' : 'Salva'}
+          <button type="submit" className="button primary" disabled={pending || !text.trim() || text === message.text}>
+            Salva
           </button>
         </div>
       </form>

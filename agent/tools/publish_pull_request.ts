@@ -4,11 +4,12 @@ import { z } from 'zod'
 import { APP_URL } from '../../lib/app-url'
 import { getPublication, markPublished, publicationFiles, publicationReviewPath } from '../../lib/dev-agent/publications'
 import { BASE_BRANCH, REPOSITORY_SLUG, publicationBranch } from '../../lib/dev-agent/repository'
+import { adminFacts } from '../lib/admin'
+import { devClient } from '../lib/board'
 import { requireDatabase } from '../lib/db'
-import { adminFacts, boardClient } from '../lib/facts'
 import { publishDraftPullRequest } from '../lib/github'
-import { isAdminCaller, mayPublishFrom } from '../lib/identity'
-import { requireAdminThread } from '../lib/tool-guard'
+import { admittedTurn, isAdminCaller } from '../lib/session'
+import { mayPublishFrom } from '../lib/work'
 
 export default defineTool({
   description: [
@@ -32,15 +33,15 @@ export default defineTool({
     },
   },
   async execute({ publication: id }, ctx) {
-    const { thread, facts } = await requireAdminThread(ctx.session.auth.current)
+    const { thread } = admittedTurn(ctx.session.auth.current)
     const db = await requireDatabase()
     const publication = await getPublication(db, id)
     if (!publication || publication.threadId !== thread) return { ok: false, error: 'Pubblicazione non trovata in questo thread.' }
     if (publication.status !== 'pending') {
       return { ok: false, error: `La pubblicazione è ${publication.status === 'published' ? 'già pubblicata' : 'decaduta'}: preparane una nuova.` }
     }
-    const team = await boardClient()
-    if (!team || !mayPublishFrom((await team.thread(thread, { limit: 1 })).message, facts)) return { ok: false, error: 'Il task non è più di Dev (annullato o riassegnato): non pubblico.' }
+    const { message: root } = await (await devClient()).thread(thread, { limit: 1 })
+    if (!mayPublishFrom(root, await adminFacts())) return { ok: false, error: 'Il task non è più di Dev (annullato o riassegnato): non pubblico.' }
     const published = await publishDraftPullRequest({ ...publication, files: await publicationFiles(db, id) })
     await markPublished(db, id, published.url)
     return { ok: true, ...published }

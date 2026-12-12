@@ -2,17 +2,17 @@ import 'server-only'
 import type { McpServer } from '@modelcontextprotocol/server'
 import type { ThreadSummaryView } from '@vercel/board'
 import { handleOf } from '@/lib/board/actors'
-import { asBoardError } from '@/lib/board/errors'
+import { needsChannel } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { channelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
-import { inboxPage } from '@/lib/inbox/board'
+import { inboxItem, inboxPage } from '@/lib/inbox/board'
+import { fieldFilter } from '@/lib/tasks/labels'
+import { holdsClaim, isTaskRoot, taskAssignee } from '@/lib/tasks/policy'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
-import { isTaskRoot, taskAssignee } from '@/lib/tasks/policy'
-import { heldByYou } from '../tasks/claims'
-import { compactTask } from '../tasks/view'
+import { callerActor } from '../tasks/access'
+import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
+import { viewContext } from '../views'
 import { defineTool } from './define'
+import { INBOX_ERRORS } from './inbox'
 import { channelField, cursorField, limitField, projectField } from './shared'
 
 export function registerBriefing(server: McpServer) {
@@ -32,44 +32,39 @@ export function registerBriefing(server: McpServer) {
         afterClaims: cursorField,
         afterDecisions: cursorField,
       },
+      errors: INBOX_ERRORS,
     },
     async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
       const target = channel ? caller.channel(channel) : undefined
       const handle = caller.identity.profile
-      const filter = { channel: target, label: project ? [`project=${project}`] : undefined }
+      const filter = { channel: target, label: fieldFilter({ project }).label }
       const queues = Promise.all([
         taskQueuePage(caller.board, { ...filter, state: 'open', limit, after: afterAssigned }, handle),
-        caller.board.tasks.list({ ...filter, state: 'claimed', limit, after: afterClaims }),
+        taskQueuePage(caller.board, { ...filter, state: 'claimed', limit, after: afterClaims }),
         caller.board.me().then(({ actor }) => decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
       ]).catch((error) => {
-        if (!target && ['channel_tree_too_large', 'not_supported'].includes(asBoardError(error)?.code ?? '')) return null
+        if (!target && needsChannel(error)) return null
         throw error
       })
-      const [page, tasks, names] = await Promise.all([
-        inboxPage(caller.board, caller.member.userId, 'unread', limit, beforeInbox),
+      const [page, tasks, context] = await Promise.all([
+        inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
         queues,
-        caller.actorNames(),
+        viewContext(caller, []),
       ])
-      const access = await channelAccess(pool, caller.member.userId)
-      const allowed = (path: string) => CHANNEL_PATTERN.test(path) && caller.canRead(path) && access.canRead(path)
+      const { canRead: allowed } = await caller.access.recheck()
       const result = {
         handle,
         actingFor: caller.member.handle,
         canWrite: caller.canWrite,
         inbox: {
-          items: page.items
-            .filter((item) => allowed(item.first.channel))
-            .map((item) => ({
-              id: item.message ?? item.thread,
-              thread: item.thread,
-              channel: item.first.channel,
-              from: handleOf(item.last),
-              at: item.at,
-              reasons: item.reasons,
-              unread: item.unread,
-              unreadTask: item.unreadTask,
-              preview: item.last.deleted ? '' : mentionsAsHandles(item.last.text, names).slice(0, 180),
-            })),
+          items: page.items.map((raw) => {
+            const { id, thread, first, last, at, reasons, unread, unreadTask } = inboxItem(raw, (message) => ({
+              channel: message.channel,
+              from: handleOf(message),
+              preview: message.deleted ? '' : mentionsAsHandles(message.text, context.names).slice(0, PREVIEW_LENGTH),
+            }))
+            return { id, thread, channel: first.channel, from: last.from, at, reasons, unread, unreadTask, preview: last.preview }
+          }),
           cursor: page.cursor,
           beforeInbox: page.older,
         },
@@ -78,14 +73,15 @@ export function registerBriefing(server: McpServer) {
       const [assigned, claimed, decisions] = tasks
       const visible = (row: ThreadSummaryView) => allowed(row.message.channel)
       const assignments = assigned.tasks.filter(visible).filter((row) => taskAssignee(row.message) === handle)
-      const claims = claimed.tasks.filter(visible).filter(({ message }) => isTaskRoot(message) && heldByYou(caller, message))
+      const actor = callerActor(caller)
+      const claims = claimed.tasks.filter(visible).filter(({ message }) => isTaskRoot(message) && holdsClaim(actor, message))
       return {
         ...result,
-        assigned: assignments.map((row) => compactTask(caller, row, names)).filter(Boolean),
+        assigned: assignments.map((row) => compactTask(caller, row, context)).filter(Boolean),
         afterAssigned: assigned.next,
-        claims: claims.map((row) => compactTask(caller, row, names)).filter(Boolean),
-        afterClaims: claimed.tasks.length === limit ? claimed.cursor : null,
-        decisions: decisions.tasks.filter(visible).flatMap((row) => compactTask(caller, row, names) ?? []),
+        claims: claims.map((row) => compactTask(caller, row, context)).filter(Boolean),
+        afterClaims: claimed.next,
+        decisions: decisions.tasks.filter(visible).flatMap((row) => compactTask(caller, row, context) ?? []),
         afterDecisions: decisions.next,
       }
     },

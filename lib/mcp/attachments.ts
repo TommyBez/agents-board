@@ -1,12 +1,19 @@
 import 'server-only'
 import { z } from 'zod'
 import type { Attachment } from '@vercel/board'
+import { FILE_NAME_PATTERN, MAX_FILE_BYTES, MAX_FILE_NAME, MAX_FILES } from '@/lib/board/limits'
 import { findMessage } from '@/lib/board/threads'
-import { MCP_MAX_ATTACHMENTS, MCP_MAX_ATTACHMENT_BYTES, MCP_MAX_DOWNLOAD_BYTES, MCP_MAX_RESPONSE_BYTES } from './config'
 import type { Caller } from './context'
 import { ToolError, notFound } from './errors'
 
-const MB = (bytes: number) => `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`
+// Files travel inline in a tool call or result. A Vercel function request or response is at most
+// 4.5 MB, and base64 grows bytes by a third: MAX_FILE_BYTES of uploads per call fits, and
+// MAX_DOWNLOAD_BYTES of download is 2.8 MB of base64. Text that escapes into more than
+// MAX_RESPONSE_BYTES is refused.
+export const MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
+const MAX_RESPONSE_BYTES = 4_000_000
+
+export const formatMB = (bytes: number) => `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
 
@@ -18,8 +25,8 @@ export const attachmentsField = z
           .string()
           .trim()
           .min(1)
-          .max(120)
-          .regex(/^[^/\\\u0000-\u001f]+$/, 'A file name, without slashes.')
+          .max(MAX_FILE_NAME)
+          .regex(FILE_NAME_PATTERN, 'A file name, without slashes.')
           .describe('File name with its extension, e.g. "report.md" or "screenshot.png".'),
         type: z
           .string()
@@ -31,9 +38,9 @@ export const attachmentsField = z
       })
       .refine((file) => (file.text === undefined) !== (file.base64 === undefined), 'Give the content as exactly one of `text` or `base64`.'),
   )
-  .max(MCP_MAX_ATTACHMENTS)
+  .max(MAX_FILES)
   .optional()
-  .describe(`Files to attach, sent inline: up to ${MCP_MAX_ATTACHMENTS}, ${MB(MCP_MAX_ATTACHMENT_BYTES)} in all.`)
+  .describe(`Files to attach, sent inline: up to ${MAX_FILES}, ${formatMB(MAX_FILE_BYTES)} in all.`)
 
 type AttachmentInput = NonNullable<z.infer<typeof attachmentsField>>
 
@@ -53,7 +60,7 @@ export async function uploadAttachments(caller: Caller, files: AttachmentInput |
     return { file, data: new TextEncoder().encode(file.text ?? '') }
   })
   const total = decoded.reduce((sum, { data }) => sum + data.byteLength, 0)
-  if (total > MCP_MAX_ATTACHMENT_BYTES) throw new ToolError('attachment_too_large', `Files are ${MB(total)} in all; at most ${MB(MCP_MAX_ATTACHMENT_BYTES)} per call.`)
+  if (total > MAX_FILE_BYTES) throw new ToolError('attachment_too_large', `Files are ${formatMB(total)} in all; at most ${formatMB(MAX_FILE_BYTES)} per call.`)
   if (decoded.some(({ data }) => data.byteLength === 0)) throw new ToolError('invalid_attachment', 'An attached file is empty.')
   return Promise.all(
     decoded.map(({ file, data }) =>
@@ -68,20 +75,20 @@ export async function readAttachment(caller: Caller, messageId: string, attachme
   const message = await findMessage(caller.board, await caller.rootOf(messageId), messageId)
   const attachment = message?.attachments.find((file) => file.id === attachmentId)
   if (!message || message.deleted || !attachment) throw notFound(`Attachment "${attachmentId}" of message "${messageId}"`)
-  if (attachment.size > MCP_MAX_DOWNLOAD_BYTES) {
-    throw new ToolError('attachment_too_large', `"${attachment.name}" is ${MB(attachment.size)}; read_attachment returns files up to ${MB(MCP_MAX_DOWNLOAD_BYTES)}.`)
+  if (attachment.size > MAX_DOWNLOAD_BYTES) {
+    throw new ToolError('attachment_too_large', `"${attachment.name}" is ${formatMB(attachment.size)}; read_attachment returns files up to ${formatMB(MAX_DOWNLOAD_BYTES)}.`)
   }
   const response = await caller.board.download(attachment.id)
   if (!response.ok) throw new ToolError('download_failed', `The board answered ${response.status} for "${attachment.name}".`)
   const bytes = new Uint8Array(await response.arrayBuffer())
-  if (bytes.byteLength > MCP_MAX_DOWNLOAD_BYTES) throw new ToolError('attachment_too_large', `"${attachment.name}" is larger than ${MB(MCP_MAX_DOWNLOAD_BYTES)}.`)
+  if (bytes.byteLength > MAX_DOWNLOAD_BYTES) throw new ToolError('attachment_too_large', `"${attachment.name}" is larger than ${formatMB(MAX_DOWNLOAD_BYTES)}.`)
   const type = response.headers.get('content-type') ?? attachment.type
   const base = { id: attachment.id, name: attachment.name, type, size: bytes.byteLength }
   const text = TEXT_TYPE.test(type) ? utf8(bytes) : null
   const file = text !== null ? { ...base, encoding: 'utf8' as const, text } : { ...base, encoding: 'base64' as const, base64: Buffer.from(bytes).toString('base64') }
   // The tool returns it once, as JSON text inside the JSON-RPC response: both encodings count.
-  if (Buffer.byteLength(JSON.stringify(JSON.stringify(file))) > MCP_MAX_RESPONSE_BYTES) {
-    throw new ToolError('attachment_too_large', `"${attachment.name}" is too large to return once encoded (at most ${MB(MCP_MAX_RESPONSE_BYTES)}).`)
+  if (Buffer.byteLength(JSON.stringify(JSON.stringify(file))) > MAX_RESPONSE_BYTES) {
+    throw new ToolError('attachment_too_large', `"${attachment.name}" is too large to return once encoded (at most ${formatMB(MAX_RESPONSE_BYTES)}).`)
   }
   return file
 }

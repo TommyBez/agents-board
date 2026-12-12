@@ -1,25 +1,26 @@
 import 'server-only'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { and, eq, gt, isNull, sql } from 'drizzle-orm'
-import { INVITE_LIMITS, normalizeEmail, type AccountResult } from '@/lib/accounts/forms'
-import { ADMIN_EMAIL } from '@/lib/admin'
+import type { BetterAuthPlugin } from 'better-auth'
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api'
+import { INVITE_REQUIRED, isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
+import { INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-request'
+import { ACCOUNT_PATHS, ADMIN_ACCESS_COOLDOWN_MS, ADMIN_ACCESS_TTL_MS, INVITE_TTL_MS, inviteUrl } from '@/lib/accounts/routes'
+import { ADMIN_EMAIL } from '@/lib/accounts/status'
 import { APP_URL } from '@/lib/app-url'
 import { db } from '@/lib/db'
 import { invite, inviteRequest, user } from '@/lib/db/schema'
 import { adminAccessEmail, inviteEmail, inviteRequestNotice, sendEmail } from '@/lib/email'
 
-const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
-const ADMIN_ACCESS_TTL_MS = 60 * 60 * 1000
-const ADMIN_ACCESS_COOLDOWN_MS = 5 * 60 * 1000
-const REQUESTS_PER_HOUR_GLOBAL = 50
-const REQUEST_UNAVAILABLE = 'Richiesta non trovata o già gestita.'
-const SEND_FAILED = 'Invito creato, ma l’email non è partita. Riprova con «Invia di nuovo» nella lista degli inviti.'
+const REQUEST_WINDOW_MS = 60 * 60 * 1000
+const REQUESTS_PER_WINDOW = 50
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
-function isValidEmail(email: string): boolean {
-  return email.length <= INVITE_LIMITS.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-}
+export type Outcome<Failure extends string> = { ok: true } | { ok: false; reason: Failure }
+
+// not_sent and concurrent_invite leave committed changes the administrator should see.
+export type InviteFailure = 'invalid_email' | 'account_exists' | 'request_unavailable' | 'invite_unavailable' | 'concurrent_invite' | 'not_sent'
 
 const inviteEmailIs = (email: string) => eq(sql`lower(${invite.email})`, email)
 const unused = and(isNull(invite.usedAt), isNull(invite.revokedAt))
@@ -33,7 +34,7 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }
 
-export function isInviteToken(value: unknown): value is string {
+function isInviteToken(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 128
 }
 
@@ -76,8 +77,76 @@ export async function consumeInvite(token: string, userId: string): Promise<void
     .where(and(eq(invite.tokenHash, hashToken(token)), isNull(invite.usedByUserId)))
 }
 
-class InviteError extends Error {}
-class ConcurrentInvite extends InviteError {}
+function inviteTokenOf(body: unknown): string | null {
+  const token = (body as { inviteToken?: unknown } | undefined)?.inviteToken
+  return isInviteToken(token) ? token : null
+}
+
+const SIGN_UP = '/sign-up/email'
+
+// The precheck can succeed for two concurrent signups. Only the request that won the
+// database claim may release it on rollback. Better Auth scopes this context to one request.
+const claims = new WeakMap<object, string>()
+
+// Every account starts from an invitation: check it, claim it with the account insert and consume it once committed.
+export function inviteGate() {
+  return {
+    id: 'invite-gate',
+    init: () => ({
+      options: {
+        databaseHooks: {
+          user: {
+            create: {
+              // A 403 here makes Better Auth answer with a fake success. An invalid invite needs a 400.
+              before: async (account: { email: string }, ctx) => {
+                const token = inviteTokenOf(ctx?.body)
+                if (!ctx || !token || !(await claimInvite(token, account.email))) throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
+                claims.set(ctx.context, token)
+              },
+              after: async (account: { id: string }, ctx) => {
+                const token = ctx && claims.get(ctx.context)
+                if (token) await consumeInvite(token, account.id)
+              },
+            },
+          },
+        },
+      },
+    }),
+    hooks: {
+      // Sign-up answers the same for an existing and an unknown address only if the invite is checked
+      // first: Better Auth looks for a duplicate before any database hook runs.
+      before: [
+        {
+          matcher: (ctx) => ctx.path === SIGN_UP,
+          handler: createAuthMiddleware(async (ctx) => {
+            const token = inviteTokenOf(ctx.body)
+            const email = (ctx.body as { email?: unknown } | undefined)?.email
+            if (!token || typeof email !== 'string' || !(await isUsableInviteFor(token, email))) {
+              throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
+            }
+          }),
+        },
+      ],
+      // Invite claims use a separate connection and survive a Better Auth transaction rollback.
+      after: [
+        {
+          matcher: (ctx) => ctx.path === SIGN_UP,
+          handler: createAuthMiddleware(async (ctx) => {
+            if (!isAPIError(ctx.context.returned)) return
+            const token = claims.get(ctx.context)
+            if (token) await releaseInviteClaim(token)
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin
+}
+
+class InviteError extends Error {
+  constructor(readonly reason: InviteFailure) {
+    super(reason)
+  }
+}
 
 type IssuedInvite = { id: string; email: string; url: string; expiresAt: Date }
 
@@ -94,20 +163,62 @@ async function issueInvite(tx: Tx, email: string, invitedBy: string | null, requ
     .onConflictDoNothing()
     .returning({ id: invite.id })
   // The partial unique index admits one active link. A lost race also rolls back the approval.
-  if (!created) throw new ConcurrentInvite('Un altro invito per questo indirizzo è appena stato creato. Ricarica la pagina.')
-  return { id, email, url: `${APP_URL}/sign-up?invite=${encodeURIComponent(token)}`, expiresAt }
+  if (!created) throw new InviteError('concurrent_invite')
+  return { id, email, url: inviteUrl(APP_URL, token), expiresAt }
 }
 
 // Deliver only committed links. A failed send leaves the link valid and visible for a resend.
-async function deliverInvite(issued: IssuedInvite, template: typeof inviteEmail): Promise<AccountResult> {
+async function deliverInvite(issued: IssuedInvite, template: typeof inviteEmail): Promise<Outcome<InviteFailure>> {
   try {
     await sendEmail(template(issued.email, issued.url, issued.expiresAt))
     await db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, issued.id))
     return { ok: true }
   } catch (error) {
     console.error('[bacheca] invite email failed:', error instanceof Error ? error.message : error)
-    return { ok: false, error: SEND_FAILED, refresh: true }
+    return { ok: false, reason: 'not_sent' }
   }
+}
+
+type Recipient = { email: string; requestId: string | null }
+
+async function inviteRecipient(recipient: (tx: Tx) => Promise<Recipient>, adminUserId: string): Promise<Outcome<InviteFailure>> {
+  try {
+    const issued = await db.transaction(async (tx) => {
+      const row = await recipient(tx)
+      const email = normalizeEmail(row.email)
+      if (!isValidEmail(email)) throw new InviteError('invalid_email')
+      if (await userExists(tx, email)) throw new InviteError('account_exists')
+      return issueInvite(tx, email, adminUserId, row.requestId)
+    })
+    return deliverInvite(issued, inviteEmail)
+  } catch (error) {
+    if (error instanceof InviteError) return { ok: false, reason: error.reason }
+    throw error
+  }
+}
+
+export function inviteByEmail(email: string, adminUserId: string): Promise<Outcome<InviteFailure>> {
+  return inviteRecipient(async () => ({ email, requestId: null }), adminUserId)
+}
+
+export function approveRequest(requestId: string, adminUserId: string): Promise<Outcome<InviteFailure>> {
+  return inviteRecipient(async (tx) => {
+    const request = await decideRequest(tx, requestId, adminUserId, 'approved')
+    if (!request) throw new InviteError('request_unavailable')
+    return request
+  }, adminUserId)
+}
+
+export function resendInvite(inviteId: string, adminUserId: string): Promise<Outcome<InviteFailure>> {
+  return inviteRecipient(async (tx) => {
+    const [previous] = await tx
+      .select({ email: invite.email, requestId: invite.requestId })
+      .from(invite)
+      .where(and(eq(invite.id, inviteId), isNull(invite.usedByUserId)))
+      .limit(1)
+    if (!previous) throw new InviteError('invite_unavailable')
+    return previous
+  }, adminUserId)
 }
 
 export async function requestAdminAccess(): Promise<void> {
@@ -127,25 +238,25 @@ export async function requestAdminAccess(): Promise<void> {
 }
 
 // The public response must not disclose whether an account or a pending request already exists.
-export async function requestInvite(input: { email: string; name: string; note: string }): Promise<AccountResult> {
+export async function requestInvite(input: { email: string; name: string; note: string }): Promise<Outcome<'busy' | 'invalid_email'>> {
   const [{ count }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(inviteRequest)
-    .where(gt(inviteRequest.createdAt, new Date(Date.now() - 60 * 60 * 1000)))
-  if (count >= REQUESTS_PER_HOUR_GLOBAL) return { ok: false, error: 'Stiamo ricevendo molte richieste. Riprova più tardi.' }
+    .where(gt(inviteRequest.createdAt, new Date(Date.now() - REQUEST_WINDOW_MS)))
+  if (count >= REQUESTS_PER_WINDOW) return { ok: false, reason: 'busy' }
 
   const email = normalizeEmail(input.email)
-  if (!isValidEmail(email)) return { ok: false, error: 'Inserisci un indirizzo email valido.' }
+  if (!isValidEmail(email)) return { ok: false, reason: 'invalid_email' }
   if (await userExists(db, email)) return { ok: true }
-  const name = input.name.trim().slice(0, INVITE_LIMITS.name) || null
-  const note = input.note.trim().slice(0, INVITE_LIMITS.note) || null
+  const name = input.name.trim().slice(0, INVITE_REQUEST_LIMITS.name) || null
+  const note = input.note.trim().slice(0, INVITE_REQUEST_LIMITS.note) || null
   const [created] = await db
     .insert(inviteRequest)
     .values({ id: randomUUID(), email, name, note })
     .onConflictDoNothing()
     .returning({ id: inviteRequest.id })
   if (created) {
-    await sendEmail(inviteRequestNotice(ADMIN_EMAIL, { email, name, note }, `${APP_URL}/admin/invites`)).catch((error) =>
+    await sendEmail(inviteRequestNotice(ADMIN_EMAIL, { email, name, note }, `${APP_URL}${ACCOUNT_PATHS.admin}`)).catch((error) =>
       console.error('[bacheca] invite request notice failed:', error instanceof Error ? error.message : error),
     )
   }
@@ -161,51 +272,17 @@ async function decideRequest(tx: Pick<typeof db, 'update'>, requestId: string, d
   return request
 }
 
-type InviteSource = { email: string } | { requestId: string } | { inviteId: string }
-
-async function recipient(tx: Tx, source: InviteSource, adminUserId: string) {
-  if ('email' in source) return { email: source.email, requestId: null }
-  if ('requestId' in source) {
-    const request = await decideRequest(tx, source.requestId, adminUserId, 'approved')
-    if (!request) throw new InviteError(REQUEST_UNAVAILABLE)
-    return request
-  }
-  const [previous] = await tx
-    .select({ email: invite.email, requestId: invite.requestId })
-    .from(invite)
-    .where(and(eq(invite.id, source.inviteId), isNull(invite.usedByUserId)))
-    .limit(1)
-  if (!previous) throw new InviteError('Invito non trovato o già usato.')
-  return previous
+// False when the request is gone or already decided.
+export async function rejectRequest(requestId: string, adminUserId: string): Promise<boolean> {
+  return (await decideRequest(db, requestId, adminUserId, 'rejected')) !== undefined
 }
 
-export async function inviteMember(source: InviteSource, adminUserId: string): Promise<AccountResult> {
-  try {
-    const issued = await db.transaction(async (tx) => {
-      const row = await recipient(tx, source, adminUserId)
-      const email = normalizeEmail(row.email)
-      if (!isValidEmail(email)) throw new InviteError('Indirizzo email non valido.')
-      if (await userExists(tx, email)) throw new InviteError('Esiste già un account con questo indirizzo email.')
-      return issueInvite(tx, email, adminUserId, row.requestId)
-    })
-    return deliverInvite(issued, inviteEmail)
-  } catch (error) {
-    if (error instanceof ConcurrentInvite) return { ok: false, error: error.message, refresh: true }
-    if (error instanceof InviteError) return { ok: false, error: error.message }
-    throw error
-  }
-}
-
-export async function rejectRequest(requestId: string, adminUserId: string): Promise<AccountResult> {
-  const request = await decideRequest(db, requestId, adminUserId, 'rejected')
-  return request ? { ok: true } : { ok: false, error: REQUEST_UNAVAILABLE }
-}
-
-export async function revokeInvite(inviteId: string): Promise<AccountResult> {
+// False when the invite is gone, used or already revoked.
+export async function revokeInvite(inviteId: string): Promise<boolean> {
   const [revoked] = await db
     .update(invite)
     .set({ revokedAt: new Date() })
     .where(and(eq(invite.id, inviteId), unused))
     .returning({ id: invite.id })
-  return revoked ? { ok: true } : { ok: false, error: 'Invito non trovato, già usato o già revocato.' }
+  return revoked !== undefined
 }

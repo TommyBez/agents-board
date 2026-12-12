@@ -1,5 +1,4 @@
 import { betterAuth } from 'better-auth'
-import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api'
 import { admin, jwt } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
 import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
@@ -7,24 +6,14 @@ import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { runAfterResponse } from '@/lib/after-response'
 import { pool } from '@/lib/db'
-import { APP_URL, trustedOrigins } from '@/lib/app-url'
-import { isAdminEmail } from '@/lib/admin'
-import { PASSWORD_LIMITS } from '@/lib/accounts/forms'
-import { profileDetails, readProfile } from '@/lib/accounts/membership'
+import { APP_URL, isDevServer, trustedOrigins } from '@/lib/app-url'
+import { PASSWORD_LIMITS } from '@/lib/accounts/credentials'
+import { readAccount } from '@/lib/accounts/membership'
 import { signedOAuthQuery, type AuthorizationParams } from '@/lib/accounts/oauth-query'
-import { claimInvite, consumeInvite, isInviteToken, isUsableInviteFor, releaseInviteClaim } from '@/lib/invites'
-import { DEFAULT_CLIENT_SCOPES, MCP_CONSENT_PAGE, MCP_LOGIN_PAGE, MCP_RESOURCE_URL, OAUTH_SCOPES } from '@/lib/mcp/config'
-
-function inviteTokenOf(body: unknown): string | null {
-  const token = (body as { inviteToken?: unknown } | undefined)?.inviteToken
-  return isInviteToken(token) ? token : null
-}
-
-const INVITE_REQUIRED = { code: 'INVITE_REQUIRED', message: 'Serve un invito valido per questo indirizzo email.' }
-
-// The precheck can succeed for two concurrent signups. Only the request that won the
-// database claim may release it on rollback. Better Auth scopes this context to one request.
-const inviteClaims = new WeakMap<object, string>()
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
+import { inviteGate } from '@/lib/invites'
+import { MCP_RESOURCE_URL } from '@/lib/mcp/resource'
+import { DEFAULT_CLIENT_SCOPES, OAUTH_SCOPES } from '@/lib/mcp/scopes'
 
 export const auth = betterAuth({
   database: pool,
@@ -37,9 +26,13 @@ export const auth = betterAuth({
     '/send-verification-email',
     // Every account starts from a link mailed to its address; the admin plugin's direct creation would skip that.
     '/admin/create-user',
-    // Native mutations the app never calls over HTTP. Suspension goes through changeMemberAccess
-    // (auth.api, which disabledPaths doesn't touch) so agent access is revoked with it; roles and
-    // emails never change, so the administrator stays the verified ADMIN_EMAIL account.
+    // The admin plugin authorizes its routes by the role column, which grants nothing here: the
+    // administrator is the verified ADMIN_EMAIL account (isAdministrator). The plugin only keeps
+    // suspended accounts from signing in; suspension goes through setSuspended.
+    '/admin/list-users',
+    '/admin/get-user',
+    '/admin/list-user-sessions',
+    '/admin/has-permission',
     '/admin/ban-user',
     '/admin/unban-user',
     '/admin/set-role',
@@ -86,56 +79,22 @@ export const auth = betterAuth({
   emailVerification: {
     autoSignInAfterVerification: true,
   },
-  databaseHooks: {
-    user: {
-      create: {
-        // A 403 here makes Better Auth answer with a fake success. An invalid invite needs a 400.
-        before: async (user, ctx) => {
-          const token = inviteTokenOf(ctx?.body)
-          if (!ctx || !token || !(await claimInvite(token, user.email))) throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
-          inviteClaims.set(ctx.context, token)
-          return { data: { role: isAdminEmail(user.email) ? 'admin' : 'user' } }
-        },
-        after: async (user, ctx) => {
-          const token = ctx && inviteClaims.get(ctx.context)
-          if (token) await consumeInvite(token, user.id)
-        },
-      },
-    },
-  },
-  hooks: {
-    // Sign-up answers the same for an existing and an unknown address only if the invite is checked
-    // first: Better Auth looks for a duplicate before any database hook runs.
-    before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== '/sign-up/email') return
-      const token = inviteTokenOf(ctx.body)
-      const email = (ctx.body as { email?: unknown } | undefined)?.email
-      if (!token || typeof email !== 'string' || !(await isUsableInviteFor(token, email))) {
-        throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
-      }
-    }),
-    // Invite claims use a separate connection and survive a Better Auth transaction rollback.
-    after: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== '/sign-up/email' || !isAPIError(ctx.context.returned)) return
-      const token = inviteClaims.get(ctx.context)
-      if (token) await releaseInviteClaim(token)
-    }),
-  },
   trustedOrigins: trustedOrigins(),
   session: {
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24,
   },
   plugins: [
-    admin({ defaultRole: 'user', adminRoles: ['admin'] }),
+    inviteGate(),
+    admin(),
     jwt({ disableSettingJwtHeader: true }),
     mcp({
       resource: MCP_RESOURCE_URL,
-      loginPage: MCP_LOGIN_PAGE,
-      consentPage: MCP_CONSENT_PAGE,
+      loginPage: ACCOUNT_PATHS.signIn,
+      consentPage: ACCOUNT_PATHS.consent,
       signup: {
-        page: '/onboarding',
-        shouldRedirect: async ({ user }) => !profileDetails(await readProfile(user.id)).onboarded,
+        page: ACCOUNT_PATHS.onboarding,
+        shouldRedirect: async ({ user }) => !(await readAccount(user.id))?.profile?.onboardedAt,
       },
       scopes: OAUTH_SCOPES,
       // CIMD is the MCP default; dynamic registration stays on for clients that only speak RFC 7591.
@@ -148,7 +107,7 @@ export const auth = betterAuth({
   ],
   advanced: {
     backgroundTasks: { handler: runAfterResponse },
-    ...(process.env.NODE_ENV === 'development'
+    ...(isDevServer()
       ? {
           // Required by the cross-site v0 preview iframe. Without these
           // attributes, login succeeds but the next request appears signed out.
@@ -168,4 +127,15 @@ export async function readAuthorization(params: string | AuthorizationParams): P
   if (!query) return { state: 'absent', query: null }
   const valid = await verifyOAuthQueryParams(query, (await auth.$context).secret)
   return valid ? { state: 'valid', query } : { state: 'invalid', query: null }
+}
+
+// Better Auth's own ban routes are authorized by the role column. The caller checks isAdministrator.
+export async function setSuspended(userId: string, suspended: boolean): Promise<void> {
+  const { internalAdapter } = await auth.$context
+  if (!suspended) {
+    await internalAdapter.updateUser(userId, { banned: false, banReason: null, banExpires: null, updatedAt: new Date() })
+    return
+  }
+  await internalAdapter.updateUser(userId, { banned: true, banReason: 'Sospeso dall’amministratore', banExpires: null, updatedAt: new Date() })
+  await internalAdapter.deleteUserSessions(userId)
 }

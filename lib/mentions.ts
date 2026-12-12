@@ -1,34 +1,23 @@
-type MentionKind = 'person' | 'agent' | 'external-agent'
-
-export interface MentionCandidate {
-  handle: string
-  name: string
-  kind: MentionKind
-  canWrite?: boolean
-  /** Built-in agents: their role, e.g. "Sviluppatore". */
-  role?: string
-  /** External agents: the handle of the person they act for, shown as "<name> via @<via>". */
-  via?: string
-}
+import type { WorkspaceActor } from './types'
 
 export interface PeopleResponse {
-  people: MentionCandidate[]
-  agents: MentionCandidate[]
+  people: WorkspaceActor[]
+  agents: WorkspaceActor[]
 }
 
-const MAX_MENTION_SUGGESTIONS = 8
+export const MAX_MENTION_SUGGESTIONS = 8
 
 function foldText(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 }
 
-type NamedActor = { handle: string; name?: string; via?: string }
+type NamedActor = Pick<WorkspaceActor, 'handle' | 'name' | 'via'>
 
 function mentionScore(candidate: NamedActor, query: string): number {
   const q = foldText(query.trim())
   if (!q) return 1
   const handle = foldText(candidate.handle)
-  const name = foldText(candidate.name ?? candidate.handle)
+  const name = foldText(candidate.name)
   if (handle === q) return 100
   if (handle.startsWith(q)) return 80
   if (name.startsWith(q)) return 70
@@ -50,20 +39,16 @@ export function rankActors<T extends NamedActor>(candidates: readonly T[], query
     .map((entry) => entry.candidate)
 }
 
-export function rankMentions(candidates: readonly MentionCandidate[], query: string) {
-  return rankActors(candidates, query, MAX_MENTION_SUGGESTIONS)
-}
-
 // The trigger menu scores the highlighted item synchronously before React renders the next list.
 export function mentionItemScore(item: { label: string; keywords?: readonly string[] }, query: string): number {
-  return mentionScore({ handle: item.label, name: item.keywords?.[0] }, query)
+  return mentionScore({ handle: item.label, name: item.keywords?.[0] ?? item.label }, query)
 }
 
-export function mentionCandidates(data: PeopleResponse | undefined, viewer: string): MentionCandidate[] {
+export function mentionCandidates(data: PeopleResponse | undefined, viewer: string): WorkspaceActor[] {
   if (!data) return []
   const seen = new Set([viewer])
-  const byName = (a: MentionCandidate, b: MentionCandidate) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' })
-  const result: MentionCandidate[] = []
+  const byName = (a: WorkspaceActor, b: WorkspaceActor) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' })
+  const result: WorkspaceActor[] = []
   for (const candidate of [...[...data.agents].sort(byName), ...[...data.people].sort(byName)]) {
     if (seen.has(candidate.handle)) continue
     seen.add(candidate.handle)
@@ -72,12 +57,24 @@ export function mentionCandidates(data: PeopleResponse | undefined, viewer: stri
   return result
 }
 
+/** The channel is no longer readable, or `to` names nobody addressable in it. */
+export class MentionError extends Error {
+  constructor(readonly reason: 'channel' | 'recipient') {
+    super(reason === 'channel' ? 'Channel access was withdrawn' : 'Recipient unavailable in this channel')
+  }
+}
+
 export function personName(handle: string, firstName: string | null, lastName: string | null): string {
   return [firstName?.trim(), lastName?.trim()].filter(Boolean).join(' ') || handle
 }
 
-export function actorLabel(actor: { handle: string; name?: string; via?: string }): string {
-  return actor.via ? `${actor.name ?? actor.handle} via @${actor.via}` : `@${actor.handle}`
+/** Follows an external agent's name: "<name> via @<person>". */
+export function viaPerson(handle: string): string {
+  return `via @${handle}`
+}
+
+export function actorLabel(actor: NamedActor): string {
+  return actor.via ? `${actor.name} ${viaPerson(actor.via)}` : `@${actor.handle}`
 }
 
 export function unresolvedMentionsNotice(handles: readonly string[] | undefined): string | null {

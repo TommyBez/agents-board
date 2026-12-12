@@ -1,15 +1,13 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
-import { ownerQuestion, postQuestion } from '@/lib/tasks/decisions'
-import { ToolError } from '../errors'
-import { notifyWithoutWatcher } from '@/lib/dev-agent/dispatch'
-import { changeableTask, ownerBoard } from '../tasks/access'
-import { checkClaimEpoch, claimInfo, claimTask, heldByYou, heldClaim, heldTask } from '../tasks/claims'
+import { blockTask, completeTask, failTask, releaseTask, renewTask } from '@/lib/tasks/commands'
+import { callerActor, readTaskRoot } from '../tasks/access'
+import { claimInfo, claimNext } from '../tasks/claims'
 import { freshTask, taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
-import { channelField } from './shared'
+import { channelField, labelFilterField } from './shared'
 import { epochField, leaseField, reasonField, taskIdField } from './task-fields'
 
 export function registerTaskClaims(server: McpServer) {
@@ -23,13 +21,13 @@ export function registerTaskClaims(server: McpServer) {
       input: {
         id: taskIdField.optional(),
         channel: channelField.optional().describe('Without id: claim the next ready task of this channel.'),
-        label: z.string().max(321).optional().describe('Without id: only tasks with this label, as "key=value".'),
+        label: labelFilterField.optional().describe('Without id: only tasks with this label, as "key=value".'),
         lease: leaseField,
       },
       write: true,
     },
     async ({ id, channel, label, lease }, caller) => {
-      const outcome = await claimTask(caller, { id, channel, label, lease })
+      const outcome = await claimNext(caller, { id, channel, label, lease })
       if (!outcome.claimed) return outcome
       const { task, until } = outcome.claim
       return { claimed: true, task: taskResult(caller, task, await viewContext(caller, [task])), claim: claimInfo(until, outcome.claim.epoch) }
@@ -47,8 +45,8 @@ export function registerTaskClaims(server: McpServer) {
       idempotent: true,
     },
     async ({ id, lease, epoch }, caller) => {
-      const { held, root } = await heldTask(caller, id, epoch)
-      const renewed = await held.renew(lease)
+      const root = await readTaskRoot(caller, id)
+      const renewed = await renewTask(callerActor(caller), root, lease, epoch)
       return { claim: claimInfo(renewed.until, root.task.epoch) }
     },
   )
@@ -63,9 +61,7 @@ export function registerTaskClaims(server: McpServer) {
       write: true,
     },
     async ({ id, result, epoch }, caller) => {
-      const { root, held } = await heldTask(caller, id, epoch)
-      await held.complete(result)
-      notifyWithoutWatcher(root.channel)
+      await completeTask(callerActor(caller), await readTaskRoot(caller, id), result, epoch)
       return { task: await freshTask(caller, id) }
     },
   )
@@ -80,8 +76,7 @@ export function registerTaskClaims(server: McpServer) {
       write: true,
     },
     async ({ id, reason, epoch }, caller) => {
-      const { held } = await heldTask(caller, id, epoch)
-      await held.fail(reason)
+      await failTask(callerActor(caller), await readTaskRoot(caller, id), reason, epoch)
       return { task: await freshTask(caller, id) }
     },
   )
@@ -102,17 +97,9 @@ export function registerTaskClaims(server: McpServer) {
       write: true,
     },
     async ({ id, reason, kind, epoch, askOwner }, caller) => {
-      const root = await changeableTask(caller, id)
-      checkClaimEpoch(root, epoch)
-      const question = askOwner ? await ownerQuestion(root, reason, caller.member, await caller.identities()) : null
-      if (askOwner && !question) throw new ToolError('owner_unavailable', 'No active human owner in this channel. The task is unchanged. Choose a contact from list_people and use reply.')
-      if (heldByYou(caller, root)) {
-        await heldClaim(caller, root).block(reason, { kind })
-      } else {
-        await ownerBoard(caller, root).tasks.block(root.id, reason, { kind })
-      }
-      if (!question) return { task: await freshTask(caller, id) }
-      const notification = await postQuestion(caller.board, root, question)
+      const root = await readTaskRoot(caller, id)
+      const { notification } = await blockTask(callerActor(caller), root, { reason, kind, askOwner, epoch })
+      if (!notification) return { task: await freshTask(caller, id) }
       return {
         task: await freshTask(caller, root.id),
         notification: {
@@ -133,8 +120,7 @@ export function registerTaskClaims(server: McpServer) {
       write: true,
     },
     async ({ id, epoch }, caller) => {
-      const { held } = await heldTask(caller, id, epoch)
-      await held.release()
+      await releaseTask(callerActor(caller), await readTaskRoot(caller, id), epoch)
       return { task: await freshTask(caller, id) }
     },
   )

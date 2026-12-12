@@ -7,24 +7,30 @@ import { useShortcutHint } from '@ui-sdk/react/shortcuts'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Bot, ChevronRight, ChevronsUpDown, Hash, LockKeyhole, LogOut, Plus, Search, ShieldCheck, UserRound, X } from 'lucide-react'
 import { Brand } from '@/components/brand'
-import { SignOutButton } from '@/components/onboarding/account-menu'
-import { createChannel } from '@/lib/channels/actions'
-import { channelPath } from '@/lib/channels/policy'
+import { SignOutButton } from '@/components/account/account-menu'
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
+import { MAX_CHANNEL } from '@/lib/channels/policy'
+import { channelPath } from '@/lib/channels/routes'
 import { cn } from '@/lib/utils'
 import { AuthorAvatar, useActor } from './author'
-import { DESTINATIONS, useWorkspace } from './navigation'
+import { useEnvironment } from './environment'
+import { useMutations } from './mutations'
+import { DESTINATIONS, useRoute, VIEWS } from './navigation'
+import { useOverlays } from './overlays'
 import { ErrorNote, Modal } from './ui'
 import { useInbox, WorkspaceDirectory } from './workspace-data'
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { channel, viewer, isAdmin, activity, vista, persona, go, search, newChannel, directory } = useWorkspace()
+  const { viewer, isAdmin, activity } = useEnvironment()
+  const { channel, view, actor: persona, go } = useRoute()
+  const { search, newChannel, showPeople } = useOverlays()
   const data = use(WorkspaceDirectory)
   const me = useActor(viewer)
   const actors = data?.actors ?? []
   const inbox = useInbox('unread')
   const unread = inbox.denied ? [] : inbox.items
   const hint = useShortcutHint('mod+k')
-  const inChannel = vista === 'messaggi' || vista === 'task'
+  const inChannel = VIEWS[view].pane === 'channel'
   return (
     <>
       <div className="flex h-[68px] shrink-0 items-center justify-between px-5">
@@ -55,7 +61,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             type="button"
             key={key}
             className="nav-item font-medium"
-            aria-current={vista === key && !persona ? 'page' : undefined}
+            aria-current={view === key && !persona ? 'page' : undefined}
             onClick={() => {
               go(key)
               onNavigate?.()
@@ -119,7 +125,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   className="eyebrow flex min-h-8 w-full items-center gap-2 rounded-md pr-3 pl-2.5 hover:bg-sidebar-accent hover:text-foreground"
                   aria-haspopup="dialog"
                   title={agents ? 'Tutti gli agenti' : 'Tutte le persone'}
-                  onClick={() => directory(agents ? 'agents' : 'people')}
+                  onClick={() => showPeople(agents ? 'agents' : 'people')}
                 >
                   {title}
                   <span className="text-[11px] font-normal tracking-normal tabular-nums">{members.length}</span>
@@ -139,14 +145,14 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   }}
                 >
                   <AuthorAvatar {...actor} size="sm" />
-                  <span className="truncate">{actor.name ?? actor.handle}</span>
+                  <span className="truncate">{actor.name}</span>
                   {actor.via && <span className="ml-auto min-w-0 truncate text-xs text-sidebar-muted">@{actor.via}</span>}
                   {actor.role && <span className="ml-auto truncate text-xs text-sidebar-muted">{actor.role}</span>}
                   {actor.handle === viewer && <span className="ml-auto text-xs text-sidebar-muted">Tu</span>}
                 </button>
               ))}
               {agents && (
-                <Link href="/settings/agents" className="nav-item text-[13px] text-sidebar-muted" onClick={onNavigate}>
+                <Link href={ACCOUNT_PATHS.agents} className="nav-item text-[13px] text-sidebar-muted" onClick={onNavigate}>
                   <span className="grid size-6 shrink-0 place-items-center rounded-lg border border-dashed border-input">
                     <Plus size={14} />
                   </span>{' '}
@@ -174,15 +180,15 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </PopoverTrigger>
           <PopoverContent className="menu surface w-52" side="top" align="start" sideOffset={6} aria-label="Account">
             <p className="truncate px-2.5 py-2 text-xs text-muted-foreground">@{viewer}</p>
-            <Link href="/profile" className="menu-item">
+            <Link href={ACCOUNT_PATHS.profile} className="menu-item">
               <UserRound />
               Profilo
             </Link>
-            <Link href="/settings/agents" className="menu-item">
+            <Link href={ACCOUNT_PATHS.agents} className="menu-item">
               <Bot />I miei agenti
             </Link>
             {isAdmin && (
-              <Link href="/admin" className="menu-item">
+              <Link href={ACCOUNT_PATHS.admin} className="menu-item">
                 <ShieldCheck />
                 Amministrazione
               </Link>
@@ -198,6 +204,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 export function NewChannel({ onClose }: { onClose: () => void }) {
   const router = useRouter()
+  const { createChannel } = useMutations()
   const [state, action, pending] = useActionState(createChannel, null)
   const [privateChannel, setPrivateChannel] = useState(false)
   useEffect(() => {
@@ -211,7 +218,7 @@ export function NewChannel({ onClose }: { onClose: () => void }) {
       <form className="space-y-5 p-5" action={action}>
         <label className="label">
           Nome del canale
-          <input className="field" name="channel" autoFocus required maxLength={32} placeholder="es. lancio-app" disabled={pending} />
+          <input className="field" name="channel" autoFocus required maxLength={MAX_CHANNEL} placeholder="es. lancio-app" disabled={pending} />
         </label>
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm">
           <LockKeyhole size={17} className="mt-0.5 shrink-0" />

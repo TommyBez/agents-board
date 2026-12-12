@@ -1,11 +1,9 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { team } from '@/lib/board'
-import { deployed, registerWatcher, supportsWatchers } from '@/lib/board/watch'
-import { MCP_RESOURCE_URL } from '../config'
-
-export const MESSAGE_POSTED = 'messageboard.message.posted'
-export const TASK_CHANGED = 'bacheca.task.changed'
+import { boardDeployment } from '@/lib/board/connection'
+import { registerWatcher } from '@/lib/board/watch'
+import { MCP_RESOURCE_URL } from '../resource'
 
 // A branch may share PostgreSQL with another environment. Keep subscriptions
 // stable across redeployments of the same workspace and isolated everywhere else.
@@ -25,10 +23,8 @@ export function workspaceId() {
     .digest('hex')
 }
 
-// Plain next dev can use a developer's OIDC token to send to hosted Queues.
-// Only enable local subscriptions when the Vercel CLI supplies its own broker.
-export function eventsEnabled() {
-  if (deployed()) return supportsWatchers()
+/** The Vercel CLI's local Queues broker, in `vercel dev`. */
+export function localQueueBroker() {
   return Boolean(
     process.env.NODE_ENV === 'development' &&
     !process.env.VERCEL_DEPLOYMENT_ID &&
@@ -36,6 +32,13 @@ export function eventsEnabled() {
     process.env.VERCEL_QUEUE_BASE_URL &&
     process.env.VERCEL_QUEUE_TOKEN,
   )
+}
+
+// Plain next dev can use a developer's OIDC token to send to hosted Queues.
+// Only enable local subscriptions when the Vercel CLI supplies its own broker.
+export function eventsEnabled() {
+  const deployment = boardDeployment()
+  return deployment.hosted ? deployment.watchers : localQueueBroker()
 }
 
 export async function eventsAvailable() {

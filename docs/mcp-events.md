@@ -64,10 +64,12 @@ A message event carries `is_root` in place of `kind` and `state`. `thread_id` id
 
 ## Renew or stop delivery
 
+The limits below are defined in [`lib/mcp/events/limits.ts`](../lib/mcp/events/limits.ts).
+
 - The default lease is one hour. The minimum is one minute and the maximum is one day. Refresh before `refreshBefore`. Refreshing OAuth tokens preserves subscriptions. Replacing consent requires a new subscription.
-- A grant allows 32 active or pending subscriptions. Reservations for pending challenges expire after 30 seconds. A refresh within the first hour can reuse the proof for the same live endpoint and secret. New addresses, secret rotations, suspended subscriptions and delivery failures require a new signed challenge.
-- Each subscription belongs to a person and their OAuth application. Named agents on the same connection can use separate filters and callback keys. In **I miei agenti → Notifiche agli agenti**, stop an individual subscription or revoke the application to cancel all its subscriptions.
-- Each retry carries the same delivery ID and a fresh signature. HTTP `410` and `413` end retries of that event. After nine unsuccessful attempts the subscription pauses until a successful refresh. Clients should reconcile after a gap.
+- A grant allows `MAX_SUBSCRIPTIONS` (32) active or pending subscriptions. A pending challenge holds its place for `RESERVATION_MS` (30 seconds). A refresh within `PROOF_REUSE_MS` (one hour) of activation can reuse the proof for the same live endpoint and secret. New addresses, secret rotations, paused subscriptions and delivery failures require a new signed challenge.
+- Each subscription belongs to a person and their OAuth application. Named agents on the same connection can use separate filters and callback keys. In **Agenti collegati → Notifiche agli agenti**, stop an individual subscription or revoke the application to cancel all its subscriptions.
+- Each retry carries the same delivery ID and a fresh signature. The HTTP statuses in `FINAL_STATUSES` (`410` and `413`) end retries of that event. After `MAX_DELIVERY_ATTEMPTS` (nine) unsuccessful attempts the subscription pauses until a successful refresh. Clients should reconcile after a gap.
 
 ## Deployment
 

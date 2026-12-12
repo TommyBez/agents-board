@@ -1,38 +1,31 @@
 import 'server-only'
-import type { Board, ChannelView } from '@vercel/board'
+import type { Board } from '@vercel/board'
 import { eq } from 'drizzle-orm'
-import { team } from '@/lib/board'
+import { boardChannelExists, boardChannels } from '@/lib/board'
 import { db, pool } from '@/lib/db'
 import { channelMember, privateChannel } from '@/lib/db/schema'
+import { listActors } from '@/lib/people'
 import type { ChannelSummary } from '@/lib/types'
+import type { WorkspaceData } from '@/lib/workspace'
 import { HOME_CHANNEL } from './policy'
-import { channelAccess, channelVisibility } from './visibility'
+import { channelVisibility, type ChannelAccess } from './visibility'
 
-async function boardChannels(prefix?: string): Promise<ChannelView[]> {
-  const channels: ChannelView[] = []
-  let after: string | undefined
-  do {
-    const page = await team.channels({ limit: 500, prefix, after })
-    channels.push(...page.channels)
-    after = page.next ?? undefined
-  } while (after)
-  return channels
-}
-
-export async function boardChannelExists(path: string): Promise<boolean> {
-  return (await boardChannels(path)).some((channel) => channel.path === path)
-}
-
-export async function listChannels(userId: string): Promise<ChannelSummary[]> {
+export async function listChannels(access: ChannelAccess): Promise<ChannelSummary[]> {
   const channels = await boardChannels()
-  // A private channel can be created while Board is returning later pages.
-  const access = await channelAccess(pool, userId)
+  // A private channel can be created while Board is returning later pages: its marker is committed first.
+  const live = await access.recheck()
   const known = new Map(channels.map((channel) => [channel.path, channel.threads ?? 0]))
-  for (const path of [HOME_CHANNEL, ...access.memberOf]) if (!known.has(path)) known.set(path, 0)
+  for (const path of [HOME_CHANNEL, ...live.memberOf]) if (!known.has(path)) known.set(path, 0)
   return [...known]
-    .filter(([path]) => access.canRead(path))
-    .map(([path, threads]) => ({ path, threads, isPrivate: access.memberOf.has(path) }))
+    .filter(([path]) => live.canRead(path))
+    .map(([path, threads]) => ({ path, threads, isPrivate: live.memberOf.has(path) }))
     .sort((a, b) => a.path.localeCompare(b.path))
+}
+
+/** The `workspaceKey` payload: the channels and actors a member sees. */
+export async function workspaceData(viewer: { userId: string; isAdmin: boolean }, access: ChannelAccess): Promise<WorkspaceData> {
+  const [channels, actors] = await Promise.all([listChannels(access), listActors(viewer)])
+  return { channels, actors }
 }
 
 type Creation = 'created' | 'already-public' | 'taken' | 'archived'

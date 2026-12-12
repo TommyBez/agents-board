@@ -3,7 +3,10 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { createEmailVerificationToken } from 'better-auth/api'
 import { auth, readAuthorization } from '@/lib/auth'
-import { ACCOUNT_SUSPENDED, field, GENERIC_ERROR, normalizeEmail, WRONG_CREDENTIALS, type AccountResult } from '@/lib/accounts/forms'
+import { ACCOUNT_SUSPENDED, normalizeEmail, WRONG_CREDENTIALS } from '@/lib/accounts/credentials'
+import { field, GENERIC_ERROR, type AccountResult } from '@/lib/accounts/forms'
+import { ACCOUNT_PATHS, VERIFICATION_LINK_TTL_MS, withQuery } from '@/lib/accounts/routes'
+import { suspended } from '@/lib/accounts/membership'
 import { clientIp, throttled } from '@/lib/accounts/throttle'
 import { db } from '@/lib/db'
 import { account, user } from '@/lib/db/schema'
@@ -21,7 +24,7 @@ export async function resendVerificationLink(formData: FormData): Promise<Accoun
 
     const ctx = await auth.$context
     const [row] = await db
-      .select({ id: user.id, email: user.email, emailVerified: user.emailVerified, banned: user.banned, hash: account.password })
+      .select({ id: user.id, email: user.email, emailVerified: user.emailVerified, suspended, hash: account.password })
       .from(user)
       .innerJoin(account, and(eq(account.userId, user.id), eq(account.providerId, 'credential')))
       .where(eq(sql`lower(${user.email})`, email))
@@ -33,12 +36,12 @@ export async function resendVerificationLink(formData: FormData): Promise<Accoun
     if (!(await ctx.password.verify({ hash: row.hash, password }))) return { ok: false, error: WRONG_CREDENTIALS }
     // Charged only now, so wrong passwords can't use up the address's sends.
     if (throttled(`verify-email:${email}`, 3)) return { ok: false, error: TOO_MANY_SENDS }
-    if (row.banned) return { ok: false, error: ACCOUNT_SUSPENDED }
+    if (row.suspended) return { ok: false, error: ACCOUNT_SUSPENDED }
     if (row.emailVerified) return { ok: false, error: 'Il tuo indirizzo è già confermato: accedi di nuovo.' }
 
     const { query } = await readAuthorization(field(formData, 'oauthQuery'))
-    const callbackURL = query ? `/onboarding?${query}` : '/onboarding'
-    const token = await createEmailVerificationToken(ctx.secret, row.email, undefined, 60 * 60, { userId: row.id })
+    const callbackURL = withQuery(ACCOUNT_PATHS.onboarding, query)
+    const token = await createEmailVerificationToken(ctx.secret, row.email, undefined, VERIFICATION_LINK_TTL_MS / 1000, { userId: row.id })
     const url = `${ctx.baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(callbackURL)}`
     try {
       await sendEmail(verificationEmail(row.email, url))

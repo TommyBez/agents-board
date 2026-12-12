@@ -1,7 +1,9 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
-import { searchThreads } from '@/lib/board/search'
+import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
+import { searchThreads, validSearchScope } from '@/lib/messages/search'
+import { cursorSchema } from '@/lib/inputs'
 import type { Caller } from '../context'
 import { ToolError, toFailure } from '../errors'
 import { threadSummaryView, viewContext } from '../views'
@@ -21,10 +23,10 @@ interface SearchInput {
 
 async function search(caller: Caller, filters: SearchFilters, input: SearchInput) {
   const channel = input.channel ? caller.channel(input.channel) : undefined
-  if (input.channelsFrom && (channel || input.before) || !channel && input.before && 'text' in filters && filters.text.length < 3) {
+  if (!validSearchScope({ ...input, channel, text: 'text' in filters ? filters.text : undefined })) {
     throw new ToolError('invalid_request', 'Use channelsFrom alone for more channels. Use channel and before for an individual channel scan.')
   }
-  const page = await searchThreads(caller.board, caller.member.userId, { ...filters, ...input, channel })
+  const page = await searchThreads(caller.board, caller.access, { ...filters, ...input, channel })
   const context = await viewContext(caller, page.threads.flatMap(({ message, last }) => [message, last]))
   const failed = page.failed.map(({ channel, error }) => {
     const failure = toFailure(error)
@@ -43,7 +45,7 @@ async function search(caller: Caller, filters: SearchFilters, input: SearchInput
 
 const searchInputs = {
   channel: channelField.optional().describe('Limit results to a channel. By default search all readable channels.'),
-  before: z.string().min(1).max(2048).optional().describe('Continue a result page using its older cursor, with the same query and scope.'),
+  before: cursorSchema.optional().describe('Continue a result page using its older cursor, with the same query and scope.'),
   channelsFrom: z.string().max(32).optional().describe('Without `channel`: the `nextChannelsFrom` of a previous call, to search the remaining channels.'),
   limit: limitField(50, 50),
 }
@@ -70,9 +72,9 @@ export function registerSearchTools(server: McpServer) {
     'search_messages',
     {
       title: 'Search messages',
-      description: `Find threads containing text. Use at least 3 characters for cross-channel search. ${SEARCH_COVERAGE}`,
+      description: `Find threads containing text. Use at least ${MIN_SEARCH_TEXT} characters for cross-channel search. ${SEARCH_COVERAGE}`,
       input: {
-        text: z.string().trim().min(2).max(200).describe('The text to look for.'),
+        text: z.string().trim().min(MIN_CHANNEL_SEARCH_TEXT).max(MAX_SEARCH_TEXT).describe('The text to look for.'),
         ...searchInputs,
       },
     },

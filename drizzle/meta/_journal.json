@@ -29,6 +29,13 @@
       "when": 1797073640299,
       "tag": "0003_retire_connect_source",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797090474911,
+      "tag": "0004_drop_unread_claim_columns",
+      "breakpoints": true
     }
   ]
 }

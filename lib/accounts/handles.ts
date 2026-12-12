@@ -1,12 +1,14 @@
-import { RESERVED_HANDLES } from '../agents'
+import { MAX_PROFILE, RESERVED_HANDLES } from '../agents'
 
 export function normalizeHandle(raw: string): string {
   return raw.trim().toLowerCase().replace(/^@/, '')
 }
 
 // Board permits a trailing hyphen in a profile, but its mention parser drops it.
+const MENTIONABLE = new RegExp(`^[a-z](?:[a-z0-9-]{0,${MAX_PROFILE - 2}}[a-z0-9])?$`, 'i')
+
 export function isMentionableHandle(handle: string): boolean {
-  return /^[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?$/i.test(handle)
+  return MENTIONABLE.test(handle)
 }
 
 // "--" separates the two parts of an external agent identity.

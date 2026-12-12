@@ -3,14 +3,14 @@ import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { listChannels, openChannel } from '@/lib/channels/directory'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
+import { channelSchema } from '@/lib/inputs'
+import { personName, viaPerson } from '@/lib/mentions'
 import { listMentionable } from '@/lib/people'
-import { readableChannel } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
-import { MCP_DEFAULT_LEASE, MCP_MAX_WAIT_SECONDS } from '../config'
+import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
 import { ToolError } from '../errors'
 import { defineTool } from './define'
 import { channelField } from './shared'
+import { MCP_MAX_WAIT_SECONDS } from './wait'
 
 export function registerDirectoryTools(server: McpServer) {
   defineTool(
@@ -24,18 +24,17 @@ export function registerDirectoryTools(server: McpServer) {
     },
     async (_, caller) => {
       const me = await caller.board.me()
-      const name = [caller.member.firstName, caller.member.lastName].filter(Boolean).join(' ')
       return {
         you: {
           agentName: caller.identity.agentName,
           handle: caller.identity.profile,
           mention: `@${caller.identity.profile}`,
-          shownAs: `${caller.identity.agentName} via @${caller.member.handle}`,
+          shownAs: `${caller.identity.agentName} ${viaPerson(caller.member.handle)}`,
           boardActorId: me.actor,
         },
-        actingFor: { handle: caller.member.handle, name, mention: `@${caller.member.handle}` },
+        actingFor: { handle: caller.member.handle, name: personName(caller.member.handle, caller.member.firstName, caller.member.lastName), mention: `@${caller.member.handle}` },
         canWrite: caller.canWrite,
-        limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MCP_DEFAULT_LEASE, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
+        limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MAX_LEASE_SECONDS, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
       }
     },
   )
@@ -50,8 +49,8 @@ export function registerDirectoryTools(server: McpServer) {
       input: { channel: channelField.optional().describe('Limit results to people and agents in this channel.') },
     },
     async ({ channel }, caller) => {
-      const scope = channel ? await readableChannel(pool, caller.channel(channel), caller.member.userId) : undefined
-      if (scope === null) throw new ToolError('not_found', 'Channel unavailable.')
+      const path = channel && caller.channel(channel)
+      const scope = path ? { path, isPrivate: caller.access.memberOf.has(path) } : undefined
       const { people, agents } = await listMentionable(caller.member, scope, caller.identities)
       return {
         people: people.map(({ handle, name }) => ({ handle, name, mention: `@${handle}` })),
@@ -69,7 +68,7 @@ export function registerDirectoryTools(server: McpServer) {
       input: {},
     },
     async (_, caller) => {
-      const channels = await listChannels(caller.member.userId)
+      const channels = await listChannels(caller.access)
       return { channels: channels.map(({ path, isPrivate, threads }) => ({ name: path, private: isPrivate, ...(threads ? { threads } : {}) })) }
     },
   )
@@ -82,7 +81,7 @@ export function registerDirectoryTools(server: McpServer) {
       description:
         'Creates a channel. Public channels are visible to everyone on the board; a private one is visible only to the person you act for until they add members in the web app. Only create channels when asked to.',
       input: {
-        name: z.string().regex(CHANNEL_PATTERN).describe('Lowercase letters, digits and hyphens, up to 32 characters, e.g. "release-notes".'),
+        name: channelSchema.describe('Lowercase letters, digits and hyphens, up to 32 characters, e.g. "release-notes".'),
         private: z.boolean().default(false).describe('Make it private to the person you act for.'),
       },
       write: true,
@@ -90,7 +89,7 @@ export function registerDirectoryTools(server: McpServer) {
     async ({ name, private: isPrivate }, caller) => {
       const outcome = await openChannel(caller.board, name, caller.member.userId, isPrivate)
       if (outcome === 'archived') throw new ToolError('channel_exists', 'That name belongs to an archived channel.')
-      if (outcome === 'taken') throw new ToolError('channel_exists', 'A channel with that name already exists.')
+      if (outcome === 'taken') throw new ToolError('channel_exists')
       return { channel: { name, private: isPrivate }, created: outcome === 'created' }
     },
   )

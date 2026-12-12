@@ -1,10 +1,14 @@
 import 'server-only'
 import type { MessageView } from '@vercel/board'
 import { readableRoot } from '@/lib/board/threads'
+import type { ChannelAccess } from '@/lib/channels/visibility'
+import { taskSnapshot } from './snapshot'
+
+export const DEPENDENCY_PREVIEW = 240
 
 // Legacy tasks can reference other channels. Reuse the roots already visible on this page,
 // and disclose an off-page dependency only after checking its channel.
-export async function dependencyRoots(messages: (MessageView | null | undefined)[], userId: string) {
+export async function dependencyRoots(messages: (MessageView | null | undefined)[], access: ChannelAccess) {
   const visible = new Map<string, MessageView>()
   const needs = new Set<string>()
   for (const message of messages) {
@@ -15,8 +19,8 @@ export async function dependencyRoots(messages: (MessageView | null | undefined)
   await Promise.all([...needs].map(async (id) => {
     if (visible.has(id)) return
     try {
-      const dependency = await readableRoot(id, userId)
-      if (dependency?.task && !dependency.deleted && dependency.id === id) visible.set(id, dependency)
+      const dependency = await readableRoot(id, access)
+      if (dependency?.task) visible.set(id, dependency)
     } catch (error) {
       console.error('[bacheca] cannot check task dependency:', error)
     }
@@ -24,6 +28,11 @@ export async function dependencyRoots(messages: (MessageView | null | undefined)
   return visible
 }
 
-export async function visibleDependencies(messages: (MessageView | null | undefined)[], userId: string) {
-  return new Set((await dependencyRoots(messages, userId)).keys())
+/** The dependencies of a task root that its reader may see, as found in dependencyRoots' map. */
+export function dependencyOutcomes(root: MessageView, visible: ReadonlyMap<string, MessageView>) {
+  return (root.task?.needs ?? []).flatMap((id) => {
+    const dependency = visible.get(id)
+    const snapshot = dependency && taskSnapshot(dependency)
+    return snapshot ? [snapshot] : []
+  })
 }

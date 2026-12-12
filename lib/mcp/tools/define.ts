@@ -1,7 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import { requireScopes, type McpServer, type ServerContext } from '@modelcontextprotocol/server'
-import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from '../config'
+import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from '../scopes'
 import { buildCaller, type Caller } from '../context'
 import { toFailure } from '../errors'
 

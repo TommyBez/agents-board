@@ -1,17 +1,19 @@
-import { apiMember, boardJson } from '@/app/api/board-response'
+import { cursorParam, invalid, memberRoute } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
+import { channelAccess } from '@/lib/channels/visibility'
+import { pool } from '@/lib/db'
 import { inboxItem, inboxPage } from '@/lib/inbox/board'
-import { INBOX_VIEWS } from '@/lib/inbox/model'
+import { INBOX_VIEWS, type InboxData } from '@/lib/inbox/model'
 import { messageRenderer } from '@/lib/messages/queries'
 
-export async function GET(request: Request) {
-  const member = await apiMember()
-  if (member instanceof Response) return member
-  const params = new URL(request.url).searchParams
-  const view = INBOX_VIEWS.find((key) => key === (params.get('view') ?? 'all'))
-  const before = params.get('before') ?? undefined
-  if (!view || (before && before.length > 512)) return boardJson({ error: 'Filtro non valido' }, 400)
-  const { board } = await scopedBoard(member.userId, member.handle)
-  const [page, render] = await Promise.all([inboxPage(board, member.userId, view, 40, before), messageRenderer(member.handle)])
-  return boardJson({ items: page.items.map((item) => inboxItem(item, render)), older: page.older })
-}
+export const GET = memberRoute(async ({ member, query }): Promise<InboxData> => {
+  const view = INBOX_VIEWS.find((key) => key === (query.get('view') ?? 'all'))
+  if (!view) throw invalid('Filtro non valido')
+  const before = cursorParam(query, 'before')
+  const access = await channelAccess(pool, member.userId)
+  const [page, render] = await Promise.all([
+    inboxPage(scopedBoard(access, member.handle), access, view, 40, before),
+    messageRenderer(member),
+  ])
+  return { items: page.items.map((item) => inboxItem(item, render)), older: page.older }
+})

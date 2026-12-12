@@ -1,14 +1,11 @@
 import 'server-only'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { APP_URL } from '@/lib/app-url'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { channelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
-import { taskFields, validProject } from '@/lib/tasks/fields'
+import { fieldFilter, validProject } from '@/lib/tasks/labels'
 import { projectsOf } from '@/lib/tasks/overview'
-import { currentTask, isTaskRoot } from '@/lib/tasks/policy'
 import { taskQueuePage } from '@/lib/tasks/queue'
-import { projectPath } from '@/lib/workspace'
+import { taskSnapshot } from '@/lib/tasks/snapshot'
+import { projectPath } from '@/lib/channels/routes'
 import { defineTool } from './define'
 import { channelField, cursorField, limitField, projectField } from './shared'
 
@@ -33,22 +30,15 @@ export function registerProjectTools(server: McpServer) {
         state: 'all',
         after,
         limit,
-        label: [project ? `project=${project}` : 'project'],
+        // A bare key matches every task with a project.
+        label: fieldFilter({ project }).label ?? ['project'],
       })
-      const { canRead } = await channelAccess(pool, caller.member.userId)
+      const live = await caller.access.recheck()
       const tasks = page.tasks.flatMap(({ message }) => {
-        const root = currentTask(message)
-        if (
-          !isTaskRoot(root) ||
-          root.deleted ||
-          !CHANNEL_PATTERN.test(root.channel) ||
-          !canRead(root.channel) ||
-          !caller.canRead(root.channel)
-        )
-          return []
-        const fields = taskFields(root.labels)
-        if (!validProject(fields.project) || (project && fields.project !== project)) return []
-        return [{ id: root.id, channel: root.channel, state: root.task.state, ...fields }]
+        const task = message.deleted ? null : taskSnapshot(message)
+        if (!task || !live.canRead(task.channel)) return []
+        if (!validProject(task.project) || (project && task.project !== project)) return []
+        return [{ id: task.id, channel: task.channel, state: task.state, project: task.project, priority: task.priority, due: task.due }]
       })
       return {
         projects: projectsOf(tasks).map((summary) => ({ ...summary, url: APP_URL + projectPath(summary.name) })),

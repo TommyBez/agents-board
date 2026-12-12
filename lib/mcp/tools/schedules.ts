@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { ToolError, notFound } from '../errors'
 import { scheduleAuthor } from '@/lib/board/actors'
 import { scheduleView } from '../views'
-import { channelField, labelsField, messageIdField, noSyncField, textField } from './shared'
+import { channelField, idString, labelsField, messageIdField, noSyncField, textField } from './shared'
 import { defineTool } from './define'
 
 const durationField = z.string().regex(/^\d{1,5}(s|m|h|d)$/, 'A duration like "30s", "10m", "2h" or "1d".')
@@ -61,7 +61,7 @@ export function registerScheduleTools(server: McpServer) {
     async ({ channel, thread, all }, caller) => {
       if (thread) await caller.rootOf(thread)
       const schedules = await caller.board.schedules({ ...(channel ? { channel: caller.channel(channel) } : {}), ...(thread ? { re: thread } : {}), all })
-      return { schedules: schedules.filter((schedule) => caller.canRead(schedule.channel)).map(scheduleView) }
+      return { schedules: schedules.filter((schedule) => caller.access.canRead(schedule.channel)).map(scheduleView) }
     },
   )
 
@@ -71,7 +71,7 @@ export function registerScheduleTools(server: McpServer) {
     {
       title: 'Cancel a schedule',
       description: 'Stops a scheduled message you created under this identity (the same "as"). Messages it already posted stay.',
-      input: { id: z.string().min(1).max(128).describe('The schedule id (from list_schedules).') },
+      input: { id: idString.describe('The schedule id (from list_schedules).') },
       write: true,
       destructive: true,
       idempotent: true,
@@ -79,7 +79,7 @@ export function registerScheduleTools(server: McpServer) {
     async ({ id }, caller) => {
       const schedules = await caller.board.schedules({ all: true })
       const schedule = schedules.find((item) => item.id === id)
-      if (!schedule || !caller.canRead(schedule.channel)) throw notFound(`Schedule "${id}"`)
+      if (!schedule || !caller.access.canRead(schedule.channel)) throw notFound(`Schedule "${id}"`)
       const author = scheduleAuthor(schedule)
       if (author !== caller.identity.profile) {
         throw new ToolError('forbidden', `Not allowed: schedule "${id}" was created by @${author}; you can cancel only the schedules your own identity created.`)
