@@ -26,7 +26,6 @@ import {
 
 const TOO_MANY_REQUESTS = 'Troppi tentativi. Aspetta un momento e riprova.'
 
-// Better Auth errors carry `code`; OAuth ones (an expired signed query) carry `error`.
 function errorCode(error: { code?: string; error?: unknown; status?: number } | null | undefined): string | undefined {
   return (
     error?.code ?? (typeof error?.error === 'string' ? error.error : undefined) ?? (error?.status === 429 ? 'TOO_MANY_REQUESTS' : undefined)
@@ -47,7 +46,7 @@ function sendVerification(send: SendVerification, email: string, password: strin
 
 interface SignInFormProps {
   oauthQuery: string | null
-  notice: string | null
+  notice?: string
   sendVerificationLink: SendVerification
 }
 
@@ -58,7 +57,6 @@ export function SignInForm({ oauthQuery, notice, sendVerificationLink }: SignInF
   const [error, setError] = useState<string | null>(null)
   const [unverified, setUnverified] = useState<Unverified | null>(null)
   const [isPending, setIsPending] = useState(false)
-  // Kept only in memory, to send the link again without asking for the password twice.
   const credentials = useRef<{ email: string; password: string } | null>(null)
 
   async function sendLink() {
@@ -89,8 +87,8 @@ export function SignInForm({ oauthQuery, notice, sendVerificationLink }: SignInF
       if (code === 'EMAIL_NOT_VERIFIED') {
         credentials.current = { email, password }
         await sendLink()
-      } else if (code === 'BANNED_USER') {
-        setError(ACCOUNT_SUSPENDED)
+      } else if (code === ACCOUNT_SUSPENDED.code) {
+        setError(ACCOUNT_SUSPENDED.message)
       } else if (code === 'TOO_MANY_REQUESTS') {
         setError(TOO_MANY_REQUESTS)
       } else if (code === 'invalid_signature') {
@@ -101,7 +99,6 @@ export function SignInForm({ oauthQuery, notice, sendVerificationLink }: SignInF
       return
     }
     credentials.current = null
-    // The OAuth plugin follows the redirect itself.
     if (result.data && 'redirect' in result.data && result.data.redirect && 'url' in result.data && result.data.url) return
     router.push(HOME_PATH)
     router.refresh()
@@ -189,13 +186,11 @@ export function SignUpForm({ invite, sendVerificationLink }: { invite: { token: 
     const form = new FormData(event.currentTarget)
     const password = String(form.get('password') ?? '')
 
-    // inviteToken is not a user field: the server checks it before anything else and claims the invite.
-    const extra = { inviteToken: invite.token }
     const result = await signUp.email({
       email: invite.email,
       password,
       name: fullName(field(form, 'firstName'), field(form, 'lastName')),
-      ...extra,
+      fetchOptions: { body: { inviteToken: invite.token } },
     })
     if (result.error) {
       setIsPending(false)

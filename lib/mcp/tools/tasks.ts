@@ -25,7 +25,7 @@ export function registerTaskTools(server: McpServer) {
     {
       title: 'List tasks',
       description:
-        'Tasks in readable channels. Oldest first, with native reservations before legacy assignments when filtering by assignee. Use project and state="all" for a project review. compact=true returns short entries, page progress and available actions. Continue with after=cursor until null, even after an empty page. Open by default (waiting, ready, claimed, blocked).',
+        'Tasks in readable channels. Oldest first. Use project and state="all" for a project review. compact=true returns short entries, page progress and available actions. Continue with after=cursor until null, even after an empty page. Open by default (waiting, ready, claimed, blocked).',
       input: {
         channel: channelField.optional(),
         project: projectField.optional(),
@@ -111,7 +111,7 @@ export function registerTaskTools(server: McpServer) {
       return {
         task: await freshTask(caller, id),
         ...(!mirrored && {
-          warning: 'Reservation saved. The legacy label could not be updated. Check task.assignee before any further changes.',
+          warning: 'Reservation saved. The assignee label could not be updated. Check task.assignee before any further changes.',
         }),
       }
     },

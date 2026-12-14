@@ -2,7 +2,7 @@ import 'server-only'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { lookup } from 'node:dns'
 import { request } from 'node:https'
-import { isIP } from 'node:net'
+import { isIP, type LookupFunction } from 'node:net'
 import { ProtocolError } from '@modelcontextprotocol/server'
 import { checkRateLimit } from '@vercel/firewall'
 import ipaddr from 'ipaddr.js'
@@ -14,7 +14,6 @@ import { verifiedEndpoint } from './store'
 type Target = { id: string; url: string; secret: string }
 export type WebhookTransport = (request: Request, verification?: boolean) => Promise<Response>
 
-// Keep callback URLs, OAuth tokens and proxied headers out of the WAF request.
 export async function checkChallengeLimit(principal: string, check = checkRateLimit) {
   const rule = process.env.BOARD_EVENTS_RATE_LIMIT_ID?.trim()
   if (!rule) return
@@ -32,8 +31,16 @@ export function publicAddress(address: string) {
   return ip.range() === 'unicast' && (ip.kind() === 'ipv4' || (ip.toByteArray()[0] & 0xe0) === 0x20)
 }
 
-// Resolve once per attempt, and pass the approved address straight to the socket.
-// Keep the original host for certificate checks. No redirects, proxies or shared sockets.
+const connectOnlyToTheAddressesApproved: LookupFunction = (hostname, options, done) => {
+  lookup(hostname, { all: true }, (error, records) => {
+    if (error || !records.length || records.some(({ address }) => !publicAddress(address))) {
+      return done(error ?? new Error('Invalid address'), '', 0)
+    }
+    if (options.all) done(null, records)
+    else done(null, records[0].address, records[0].family)
+  })
+}
+
 export const postPublic: WebhookTransport = async (input, verification) => {
   const url = new URL(input.url)
   const host = url.hostname.replace(/^\[|\]$/g, '')
@@ -56,15 +63,7 @@ export const postPublic: WebhookTransport = async (input, verification) => {
         signal: input.signal,
         rejectUnauthorized: true,
         headers: { ...Object.fromEntries(input.headers), 'content-length': Buffer.byteLength(body) },
-        lookup: (hostname, options, done) => {
-          lookup(hostname, { all: true }, (error, records) => {
-            if (error || !records.length || records.some(({ address }) => !publicAddress(address))) {
-              return done(error ?? new Error('Invalid address'), '', 0)
-            }
-            if (options.all) done(null, records)
-            else done(null, records[0].address, records[0].family)
-          })
-        },
+        lookup: connectOnlyToTheAddressesApproved,
       },
       (res) => {
         const status = res.statusCode ?? 500

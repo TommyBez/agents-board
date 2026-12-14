@@ -13,13 +13,6 @@ export function typingView(items: TypingView[], channel: string): LiveStatus[] {
     }))
 }
 
-// Typing is optional on older Board servers. Never fail a thread read for a
-// transient status or make a reader wait for another participant.
 export async function activeInThread(board: Board, channel: string, id: string) {
-  try {
-    const items = await board.listTyping({ channel }, { signal: AbortSignal.timeout(1500) })
-    return typingView(items, channel).filter((item) => item.thread === id)
-  } catch {
-    return []
-  }
+  return typingView(await board.listTyping({ channel }), channel).filter((item) => item.thread === id)
 }

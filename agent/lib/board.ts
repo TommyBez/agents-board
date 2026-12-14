@@ -4,7 +4,6 @@ import { boardDeployment, sharedBoardOptions } from '../../lib/board/connection'
 
 let client: Board | null | undefined
 
-// The in-process Board backend belongs to Next. Eve must reach a shared Board.
 export async function boardClient(): Promise<Board | null> {
   if (client !== undefined) return client
   if (boardDeployment().mode === 'local') return (client = null)

@@ -1,5 +1,3 @@
-// Eve imports this module by relative path: no 'server-only', no '@/' alias.
-// The review page and the GitHub publisher must use the same bytes, even if the sandbox has changed.
 import { ACCOUNT_PATHS } from '../accounts/routes'
 import type { Queryable } from '../db/queryable'
 import { publicationFile, type LooseFile, type PublicationFile } from './git-files'
@@ -69,7 +67,6 @@ export async function publicationFiles(db: Queryable, id: string): Promise<Publi
     `SELECT "path", "status", "oldSha", "mode", "sha", "oldContent", "content" FROM "dev_agent_publication_file" WHERE "publicationId" = $1 ORDER BY "position"`,
     [id],
   )
-  // pg returns Buffer for bytea. The snapshot contract uses plain Uint8Array, including for empty files.
   const bytes = (value: Uint8Array | null) => value instanceof Uint8Array ? new Uint8Array(value) : value
   return rows.map((file) => publicationFile({ ...file, oldContent: bytes(file.oldContent), content: bytes(file.content) }))
 }

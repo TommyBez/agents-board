@@ -2,8 +2,6 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { auth, createMCPClient } from '@ai-sdk/mcp'
 
-// Exercise discovery, dynamic registration, PKCE and consent via the public client.
-// Intercept the loopback redirect in Chromium. Credentials never leave this process.
 export async function connect({ origin, cleanup }, page, name) {
   const serverUrl = origin + '/api/mcp'
   const redirectUrl = 'http://127.0.0.1:53194/callback'

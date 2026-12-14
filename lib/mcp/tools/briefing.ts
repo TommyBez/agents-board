@@ -6,7 +6,7 @@ import { needsChannel } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { inboxItem, inboxPage } from '@/lib/inbox/board'
 import { fieldFilter } from '@/lib/tasks/labels'
-import { holdsClaim, isTaskRoot, taskAssignee } from '@/lib/tasks/policy'
+import { holdsClaim, isTaskRoot } from '@/lib/tasks/policy'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
 import { callerActor } from '../tasks/access'
 import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
@@ -72,7 +72,7 @@ export function registerBriefing(server: McpServer) {
       if (!tasks) return { ...result, channelRequired: true }
       const [assigned, claimed, decisions] = tasks
       const visible = (row: ThreadSummaryView) => allowed(row.message.channel)
-      const assignments = assigned.tasks.filter(visible).filter((row) => taskAssignee(row.message) === handle)
+      const assignments = assigned.tasks.filter(visible)
       const actor = callerActor(caller)
       const claims = claimed.tasks.filter(visible).filter(({ message }) => isTaskRoot(message) && holdsClaim(actor, message))
       return {

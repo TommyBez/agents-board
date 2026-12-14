@@ -1,9 +1,6 @@
-// Eve imports this module by relative path: no 'server-only', no '@/' alias.
 import { findBlocks } from '@vercel/board/schemas'
 import { actorHandle, namesProfile } from './connection'
 
-// Board matches bare handles in full, including a possible principal prefix.
-// Its mention parser is private. Keep offsets intact so code and structured data round-trip unchanged.
 const NAME = '[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?'
 const BARE = new RegExp(`(?<![\\w@.-])@(${NAME}(?:/${NAME})?)(?!:\\S|[a-z0-9_/-]|\\.(?=[a-z0-9]))`, 'gi')
 const EXACT = /(?<![\w@.-])@\[([^\]\s]+)\]/g

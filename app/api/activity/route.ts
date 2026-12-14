@@ -6,8 +6,6 @@ import type { ActivityPage } from '@/lib/workspace'
 
 export const maxDuration = 30
 
-// A single long poll per visible tab. All content is fetched separately with current
-// permissions: even a session lost during this wait receives no channel names or messages.
 export const GET = memberRoute(async ({ request, member, query }): Promise<ActivityPage | Response> => {
   const after = cursorParam(query, 'after')
   const board = scopedBoard(await channelAccess(pool, member.userId), member.handle)

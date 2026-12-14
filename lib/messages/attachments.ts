@@ -1,6 +1,5 @@
 import { MAX_FILE_BYTES, MAX_FILE_NAME, MAX_FILES, validFileName } from '@/lib/board/limits'
 
-/** The total size allowed, as people read it. */
 export const MAX_FILES_SIZE = `${MAX_FILE_BYTES / 1024 / 1024} MB`
 
 export function fileProblem(files: File[]): string | null {

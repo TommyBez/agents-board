@@ -34,7 +34,6 @@ export function registerReadingTools(server: McpServer) {
       return {
         messages: page.messages.filter((message) => !message.deleted).map((message) => messageView(message, context)),
         cursor: page.cursor,
-        // A full page from a cursor may have more behind it; without a cursor the page is the newest.
         more: Boolean(after) && page.messages.length >= limit,
       }
     },
@@ -60,7 +59,6 @@ export function registerReadingTools(server: McpServer) {
       const page = await caller.board.threads({ channel: caller.channel(channel), ...(label ? { label: [label] } : {}), ...(mentions ? { mentions: await mentionFilter(mentions) } : {}), text, before, limit })
       const context = await viewContext(caller, page.threads.flatMap((summary) => [summary.message, summary.last]))
       if (label && !mentions && !text && !page.older) {
-        // Vercel's board lists a label's newest threads with no `older` to page back, oldest first.
         const threads = [...page.threads].sort(newestFirst)
         return { threads: threads.map((summary) => threadSummaryView(summary, context)), truncated: threads.length >= limit }
       }
@@ -88,7 +86,6 @@ export function registerReadingTools(server: McpServer) {
     },
     async ({ id, after, limit }, caller) => {
       const root = await caller.rootOf(id)
-      // The root's id reads from the first reply on; any id of the thread finds the thread.
       const start = after ?? root.id
       const thread = await caller.board.thread(id, { after: start, limit: limit + 1 })
       const page = thread.replies.slice(0, limit)

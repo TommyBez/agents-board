@@ -28,12 +28,10 @@ export async function dispatch(payload: string, attempt: number, transport: Webh
       },
     })
   } catch (error) {
-    // A wildcard subscription remains useful even when one channel is now private.
     if (error instanceof ExperimentalMcpEventDeliveryError) return
     throw error
   }
 
-  // A cancellation, an expiry or a key rotation may have won while authorizing the event.
   const current = await liveSubscription(subscriptionId, generation)
   if (!current) return
   const target = await openEndpoint(current)

@@ -6,7 +6,6 @@ import { taskRefusal } from './tasks/refusals'
 
 const RATE_LIMITED = 'Rate limited: wait a little and try again.'
 
-// Board's error codes, worded for any tool. A tool words a code its own way through its `errors`.
 const MESSAGES: Record<string, string> = {
   unauthorized: 'The board refused the request. Try again later.',
   forbidden: 'Not allowed: the board refused this for your identity. You can change only what your own identity wrote, and write only where the person you act for can.',
@@ -51,7 +50,6 @@ const MESSAGES: Record<string, string> = {
   unavailable: 'The board is busy: try again.',
 }
 
-/** A failure the agent can act on. Without a message, the code's shared wording applies. */
 export class ToolError extends Error {
   constructor(
     readonly code: string,
@@ -70,7 +68,6 @@ interface ToolFailure {
   retryAfterSeconds?: number
 }
 
-// Board error codes are stable. Keep unexpected server errors out of agent responses.
 export function toFailure(error: unknown, messages: Record<string, string> = {}): ToolFailure {
   if (error instanceof ToolError) return { code: error.code, message: error.message }
   if (error instanceof TaskRefusal) {

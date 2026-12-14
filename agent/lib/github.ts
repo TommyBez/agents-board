@@ -1,4 +1,3 @@
-// Only the server obtains write credentials. The sandbox has a separate, read-only Connect lease.
 import { getToken } from '@vercel/connect'
 import { isGitObjectId, type PublicationFile } from '../../lib/dev-agent/git-files'
 import type { Publication } from '../../lib/dev-agent/publications'
@@ -60,7 +59,6 @@ export async function publishDraftPullRequest(input: PublishInput): Promise<Publ
   const branch = publicationBranch(input.id)
   const auth = await token()
 
-  // The target may have advanced during approval, but the reviewed base must still be its ancestor.
   const comparison = await call<{ status: string }>(auth, 'GET', `/compare/${input.base}...${BASE_BRANCH}`)
   if (comparison.status !== 'ahead' && comparison.status !== 'identical') throw new Error(`base ${input.base} is not on ${BASE_BRANCH}`)
   const baseCommit = await call<{ tree: { sha: string } }>(auth, 'GET', `/git/commits/${input.base}`)

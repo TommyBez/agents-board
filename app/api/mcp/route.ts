@@ -11,7 +11,6 @@ import { mcpHandler } from '@/lib/mcp/server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-// wait_for_activity holds a request up to MCP_MAX_WAIT_SECONDS (240): keep this literal above it.
 export const maxDuration = 300
 
 const CORS_HEADERS = {
@@ -39,7 +38,6 @@ function bearerOf(request: Request): string {
   return request.headers.get('authorization')?.replace(/^(Bearer|DPoP)\s+/i, '') ?? ''
 }
 
-// Better Auth authenticates the JWT. Its signature can outlive a narrower or revoked consent.
 const authorized = requireMcpAuth(
   auth,
   async (request, claims) => {

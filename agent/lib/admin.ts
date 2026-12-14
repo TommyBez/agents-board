@@ -5,8 +5,6 @@ import { ADMIN_FACTS_TTL_MS } from '../../lib/dev-agent/timing'
 import { boardClient } from './board'
 import { database } from './db'
 
-// The administrator as Dev sees it: the web app's administrator account, and this deployment's
-// Board principal, which their messages and Dev's own must carry.
 export interface AdminFacts {
   readonly adminUserId: string | null
   readonly adminHandle: string | null
@@ -48,12 +46,10 @@ export function freshAdminFacts(): Promise<AdminFacts> {
   return facts
 }
 
-// Hooks and per-call approval may share a lookup. A dispatch rechecks live access.
 export function adminFacts(): Promise<AdminFacts> {
   return cached && Date.now() - cached.at < ADMIN_FACTS_TTL_MS ? cached.facts : freshAdminFacts()
 }
 
-// A matching handle on another deployment or on a synced platform is a different author.
 export function isAdminAuthor(author: { principal: string; profile: string | null }, facts: AdminFacts): boolean {
   return isProfileAuthor(author, facts.appPrincipal, facts.adminHandle)
 }

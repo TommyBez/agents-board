@@ -39,7 +39,6 @@ export function rankActors<T extends NamedActor>(candidates: readonly T[], query
     .map((entry) => entry.candidate)
 }
 
-// The trigger menu scores the highlighted item synchronously before React renders the next list.
 export function mentionItemScore(item: { label: string; keywords?: readonly string[] }, query: string): number {
   return mentionScore({ handle: item.label, name: item.keywords?.[0] ?? item.label }, query)
 }
@@ -57,7 +56,6 @@ export function mentionCandidates(data: PeopleResponse | undefined, viewer: stri
   return result
 }
 
-/** The channel is no longer readable, or `to` names nobody addressable in it. */
 export class MentionError extends Error {
   constructor(readonly reason: 'channel' | 'recipient') {
     super(reason === 'channel' ? 'Channel access was withdrawn' : 'Recipient unavailable in this channel')
@@ -68,7 +66,6 @@ export function personName(handle: string, firstName: string | null, lastName: s
   return [firstName?.trim(), lastName?.trim()].filter(Boolean).join(' ') || handle
 }
 
-/** Follows an external agent's name: "<name> via @<person>". */
 export function viaPerson(handle: string): string {
   return `via @${handle}`
 }

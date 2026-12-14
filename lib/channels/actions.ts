@@ -62,7 +62,6 @@ export async function removeChannelMember(input: MemberInput): Promise<ActionRes
   })
 }
 
-// The access change is committed even if Board is temporarily unavailable.
 async function stopSchedules(channel: string, userId?: string): Promise<ActionResult> {
   try {
     await cancelSchedules({ channel, profiles: userId ? await scheduleOwners(userId) : undefined })

@@ -23,7 +23,6 @@ export function agentIdentityName(name: string, userHandle: string) {
   const full = `${agentName}${EXTERNAL_AGENT_SEPARATOR}${handle}`
   if (full.length <= MAX_PROFILE) return { agentName, profile: full }
 
-  // Existing messages and claim tokens depend on this exact truncation and hash.
   const hash = createHash('sha256').update(`${agentName}\n${handle}`).digest('hex').slice(0, 6)
   const handlePart = handle.slice(0, 12).replace(/-+$/, '')
   const agentPart = agentName.slice(0, MAX_PROFILE - 3 - hash.length - handlePart.length).replace(/-+$/, '')

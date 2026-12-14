@@ -5,7 +5,6 @@ import { notFound, redirect } from 'next/navigation'
 import { auth } from '@/lib/auth'
 import { memberFor, readAccount, type Member } from '@/lib/accounts/membership'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
-import { accountStatus } from '@/lib/accounts/status'
 
 type SessionUser = Member & { email: string }
 export type SessionMember = Extract<SessionUser, { onboarded: true }>
@@ -13,7 +12,7 @@ export type SessionMember = Extract<SessionUser, { onboarded: true }>
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() })
   const account = session && (await readAccount(session.user.id))
-  if (!account || accountStatus(account) !== 'active') return null
+  if (!account || account.suspended) return null
   return { ...memberFor(account, account.profile), email: account.email }
 })
 

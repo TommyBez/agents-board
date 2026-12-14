@@ -17,7 +17,6 @@ export default defineTool({
   async execute({ after, limit }, ctx) {
     const { thread } = admittedTurn(ctx.session.auth.current)
     const [facts, dev] = await Promise.all([adminFacts(), devClient()])
-    // The root's id reads from the first reply on, so the first page is the root and `limit` replies.
     const view = await dev.thread(thread, { after: after ?? thread, limit })
     const messages = [...(after ? [] : [view.message]), ...view.replies].filter((message) => !message.deleted)
     return {

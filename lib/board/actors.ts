@@ -26,6 +26,5 @@ export function authorOf(handle: string, identities: Identities): ChatAuthor {
   if (identity) return externalAuthor(identity)
   if (handle === SYSTEM_HANDLE) return { handle, name: 'Bacheca', kind: 'agent' }
   if (handle === DEV_AGENT.handle) return { handle, name: DEV_AGENT.name, kind: 'agent' }
-  // Even after the identity disappears, its handle cannot belong to a person.
   return { handle, name: handle, kind: isExternalAgentHandle(handle) ? 'external-agent' : 'human' }
 }

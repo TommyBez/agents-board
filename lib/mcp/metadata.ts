@@ -1,6 +1,5 @@
 import 'server-only'
 
-// Discovery documents are public and read by browser-based MCP clients too.
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
@@ -12,8 +11,6 @@ export function metadataOptions(): Response {
   return new Response(null, { status: 204, headers: CORS_HEADERS })
 }
 
-// RFC 8414 and RFC 9728 insert the well-known path before the issuer or resource suffix.
-// Some clients probe the bare path instead. No other suffix names this server.
 export function metadataRoute(serve: (request: Request) => Promise<Response>, suffix = '/api/auth') {
   return async function GET(request: Request, { params }: { params: Promise<{ path?: string[] }> }) {
     const { path } = await params

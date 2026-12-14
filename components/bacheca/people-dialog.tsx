@@ -20,7 +20,6 @@ export function PeopleDialog({ scope, onClose }: { scope: PeopleScope; onClose: 
   const scoped = scope === 'channel'
   const { data: members, isLoading, error } = usePeople(scoped ? channel : null)
   const title = scoped ? `In #${channel}` : scope === 'agents' ? 'Agenti' : 'Persone'
-  // Channel membership is authoritative here, even if the global directory is cached.
   const actors: WorkspaceActor[] | undefined = scoped
     ? members && [...members.people, ...members.agents]
     : directory?.actors.filter((actor) => (actor.kind === 'human') === (scope === 'people'))

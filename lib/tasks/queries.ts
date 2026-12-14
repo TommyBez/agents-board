@@ -20,7 +20,6 @@ export interface TaskContext {
   viewer: TaskViewer
   identities: Identities
   principal: string
-  /** The dependencies this member may see. */
   visible: ReadonlyMap<string, MessageView>
 }
 

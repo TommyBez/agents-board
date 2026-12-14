@@ -1,4 +1,4 @@
-import { channelParam, hidden, memberRoute } from '@/lib/api-route'
+import { channelParam, sameAsMissing, memberRoute } from '@/lib/api-route'
 import { readableChannel } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import type { PeopleResponse } from '@/lib/mentions'
@@ -8,6 +8,6 @@ export const GET = memberRoute(async ({ member, query }): Promise<PeopleResponse
   const path = query.get('channel')
   if (!path) return listMentionable(member)
   const channel = await readableChannel(pool, channelParam(path), member.userId)
-  if (!channel) throw hidden('Canale non trovato')
+  if (!channel) throw sameAsMissing('Canale non trovato')
   return listMentionable(member, channel)
 })

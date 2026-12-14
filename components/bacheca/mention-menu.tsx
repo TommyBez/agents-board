@@ -30,7 +30,6 @@ const TRIGGERS: TriggerDefinition[] = [
     boundary: 'word',
     pattern: /[\p{L}\p{N}\p{M}_.-]/u,
     maxLength: 40,
-    // The SDK debounces a loader, so Enter could select a stale match before the next load.
     filter: mentionItemScore,
     insert: (item) => `@${item.value} `,
   },
@@ -104,7 +103,6 @@ export function MentionButton({ controller, field }: MentionButtonProps) {
       type="button"
       aria-label="Menziona qualcuno"
       title="Menziona qualcuno (@)"
-      // Keep focus and caret in the field.
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
         const element = field.current
@@ -115,7 +113,6 @@ export function MentionButton({ controller, field }: MentionButtonProps) {
             element.setSelectionRange(end, end)
           }
           const caret = element.selectionStart ?? element.value.length
-          // "@" only opens at a word boundary.
           if (caret > 0 && !/\s/.test(element.value[caret - 1])) controller.insert(' ')
         }
         void controller.open({ trigger: '@' })

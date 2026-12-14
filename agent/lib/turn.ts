@@ -34,8 +34,6 @@ export async function finishTurn(turn: Turn, outcome: Outcome): Promise<void> {
   }
 }
 
-// A session can fail before Eve runs any hooks. A successful delivery can be a steering message
-// or an approval pause, so only the hook decides how to settle a successful turn.
 export async function observeDelivery(delivery: Delivery, turn: Turn): Promise<void> {
   let failure: string
   try {
@@ -43,7 +41,6 @@ export async function observeDelivery(delivery: Delivery, turn: Turn): Promise<v
     if (result.status !== 'failed') return stopThinking(turn.dispatch)
     failure = result.error.message
   } catch (error) {
-    // Losing the observation stream does not cancel accepted work. The hook still owns the turn.
     console.warn(`[dev-agent] ${diagnosticId(turn.dispatch.id)} delivery result unavailable:`, error instanceof Error ? error.message : error)
     return
   }

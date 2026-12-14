@@ -15,43 +15,20 @@ type Filters = {
   limit: number
 }
 
-const LEGACY = 'label:'
-
-// Native reservations survive a missing or stale display label. Older workspaces
-// also have unreserved, label-only tasks. Consume the two Board cursors in turn.
-// Do not compare cursors or derive them from timestamps or message IDs.
 export async function taskQueuePage(board: Board, query: Filters, assignee?: string) {
   const { after, limit, ...filters } = query
-  const page = async (extra: { for?: string; label?: string[]; after?: string }, size: number) => {
-    const { tasks, cursor } = await board.tasks.list({ ...filters, ...extra, limit: size })
-    return { tasks, next: tasks.length === size ? cursor : null }
-  }
-  if (!assignee) return page({ after }, limit)
-  const actor = await reservation(board, assignee)
-  const legacyCursor = after?.startsWith(LEGACY)
-  const reserved = actor && !legacyCursor ? await page({ for: actor, after }, limit) : null
-  if (reserved?.next) return reserved
-  const rows = reserved?.tasks ?? []
-  const legacy = await page(
-    {
-      label: [...(query.label ?? []), assigneeFilter(assignee)],
-      after: actor ? (legacyCursor ? after?.slice(LEGACY.length) : undefined) : after,
-    },
-    limit - rows.length,
-  )
+  const actor = assignee ? await reservation(board, assignee) : null
+  const route = actor ? { for: actor } : assignee ? { label: [...(query.label ?? []), assigneeFilter(assignee)] } : {}
+  const { tasks, cursor } = await board.tasks.list({ ...filters, ...route, after, limit })
   return {
-    tasks: rows.concat(legacy.tasks.filter(({ message }) => (!actor || !message.task?.for) && taskAssignee(message) === assignee)),
-    next: actor && legacy.next ? LEGACY + legacy.next : legacy.next,
+    tasks: assignee ? tasks.filter(({ message }) => taskAssignee(message) === assignee) : tasks,
+    next: tasks.length === limit ? cursor : null,
   }
 }
 
-// Board's 'open' covers every unfinished state; then the finished ones that need a decision, then the rest.
 const finished = TASK_STATES.filter(isFinished)
 const DASHBOARD_STATES: Filters['state'][] = ['open', ...finished.filter(needsReview), ...finished.filter((state) => !needsReview(state))]
 
-// Avoid burying today's work under years of closed tasks. Small boards need
-// one read. For larger sets, drain each disjoint native state in order, never
-// passing one state's cursor to another. MCP keeps its own oldest-first API.
 export async function dashboardPage(board: Board, query: Omit<Filters, 'state'>) {
   if (!query.after) {
     const all = await taskQueuePage(board, { ...query, state: 'all' })

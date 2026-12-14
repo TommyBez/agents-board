@@ -1,9 +1,6 @@
-// The planning fields live in plain Board labels, so unmodified MCP clients can read and filter them.
-
 export const FIELD_KEYS = ['project', 'priority', 'due'] as const
 export type FieldKey = (typeof FIELD_KEYS)[number]
 
-/** The display mirror of a task's assignee. A native reservation wins when they disagree. */
 export const ASSIGNEE_LABEL = 'assegnato'
 
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const
@@ -50,7 +47,6 @@ export function taskFields(labels: Record<string, string>): TaskFields {
   }
 }
 
-/** The labels that store these fields. The defaults are stored as no label. */
 export function fieldLabels(fields: TaskFields): Record<string, string> {
   const labels: Record<string, string> = {}
   if (fields.project.trim()) labels.project = fields.project.trim()
@@ -59,15 +55,10 @@ export function fieldLabels(fields: TaskFields): Record<string, string> {
   return labels
 }
 
-/** The current planning labels as a Board `if` condition: null where none is set. */
 export function fieldCondition(labels: Record<string, string>): Record<FieldKey, string | null> {
   return Object.fromEntries(FIELD_KEYS.map((key) => [key, labels[key] ?? null])) as Record<FieldKey, string | null>
 }
 
-/**
- * Board label filters for a task query, after any `extra` ones. `priority: 'normal'` is stored as no
- * label, so Board cannot filter it: `matches` checks the priority again on the rows.
- */
 export function fieldFilter(fields: { project?: string; priority?: Priority }, extra: string[] = []) {
   const label = [...extra]
   if (fields.project) label.push(`project=${fields.project}`)

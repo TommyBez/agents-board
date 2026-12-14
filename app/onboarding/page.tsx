@@ -1,9 +1,8 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { readAuthorization } from '@/lib/auth'
-import type { AuthorizationParams } from '@/lib/accounts/oauth-query'
+import { readAuthorization, type PageParams } from '@/lib/auth'
 import { profileDefaults } from '@/lib/accounts/profiles'
-import { signInPath } from '@/lib/accounts/routes'
+import { ACCOUNT_PATHS, withQuery } from '@/lib/accounts/routes'
 import { HOME_PATH } from '@/lib/channels/routes'
 import { getSessionUser } from '@/lib/session'
 import { AuthCard } from '@/components/account/form-ui'
@@ -13,13 +12,16 @@ import { checkHandle, completeOnboarding } from './actions'
 
 export const metadata: Metadata = { title: 'Benvenuto — Bacheca' }
 
-export default async function OnboardingPage({ searchParams }: { searchParams: Promise<AuthorizationParams> }) {
+export default async function OnboardingPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   const params = await searchParams
   const authorization = await readAuthorization(params)
 
   const me = await getSessionUser()
-  // The email verification link redirects here with ?error=… when its token is invalid or expired.
-  if (!me) redirect(signInPath(authorization.query, params.error ? 'verify-failed' : undefined))
+  if (!me) {
+    const query = new URLSearchParams(authorization.query ?? '')
+    if (typeof params.error === 'string') query.set('error', params.error)
+    redirect(withQuery(ACCOUNT_PATHS.signIn, query.toString()))
+  }
   if (me.onboarded) {
     if (!authorization.query) redirect(HOME_PATH)
     return (
@@ -30,14 +32,13 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   }
 
   return (
-    <AuthCard wide title={me.handle ? 'Completa il tuo profilo' : 'Benvenuto in Bacheca'}>
+    <AuthCard wide title="Benvenuto in Bacheca">
       {authorization.state === 'invalid' && (
         <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm leading-relaxed">
           Richiesta di collegamento scaduta. Riconnetti l’agente dopo la registrazione.
         </p>
       )}
       <OnboardingForm
-        handle={me.handle}
         checkHandle={checkHandle}
         save={completeOnboarding}
         continueAuthorization={authorization.state === 'valid'}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
+import { BoardError } from '@vercel/board'
 import { claimForTask, replaceExpiredClaim, withdrawTaskDispatches } from '../../lib/dev-agent/records.ts'
 import { storeClaim } from '../../lib/testing/claims.mjs'
 import { testDatabase } from '../../lib/testing/database.mjs'
@@ -12,7 +13,7 @@ before(async () => {
 const proof = (id) => ({ taskId: id, epoch: 2, token: 'old', until: new Date(0) })
 const ready = { state: 'ready', epoch: 2, for: 'team+dev' }
 const complete = { action: 'complete', text: 'Ready for review' }
-const lost = async () => { throw Object.assign(new Error('lease expired'), { name: 'BoardError', code: 'claim_lost' }) }
+const lost = async () => { throw new BoardError('claim_lost', 'lease expired', 409) }
 
 test('renewal starts in the last third of the lease', () => {
   const now = 1_000_000

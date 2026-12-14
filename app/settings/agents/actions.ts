@@ -8,7 +8,6 @@ import { deleteIdentity } from '@/lib/mcp/identity'
 import { revokeAgentAccess } from '@/lib/mcp/revocation'
 import { getSessionMember, type SessionMember } from '@/lib/session'
 
-// Revocation also cancels Board schedules, which can fail after the database committed.
 async function disconnect(id: unknown, run: (member: SessionMember, id: string) => Promise<AccountResult>): Promise<AccountResult> {
   const member = await getSessionMember()
   if (!member) return { ok: false, error: 'Accedi di nuovo per gestire gli agenti.' }

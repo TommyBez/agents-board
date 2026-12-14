@@ -30,9 +30,6 @@ import { MAX_ATOMIC_PLAN, MAX_LEASE_SECONDS, MAX_NEEDS, PLAN_KEY_PATTERN } from 
 import { TaskRefusal, type TaskRefusalCode } from './outcomes'
 import type { TaskPerson, TaskRoot } from './policy'
 
-// The web app's task writes: a person acts in person, and every refusal gets its Italian wording.
-// The server actions in ./actions.ts take the member from the session, never from the request.
-
 export function memberActor(member: TaskPerson): TaskActor {
   let identities: ReturnType<typeof listExternalAgentIdentities> | undefined
   return {
@@ -46,7 +43,6 @@ export function memberActor(member: TaskPerson): TaskActor {
 
 type Wording = Partial<Record<TaskRefusalCode, string>>
 
-/** A refusal as this action words it. Others reach asMember, which words them as every action does. */
 async function worded(wording: Wording, run: () => Promise<ActionResult>): Promise<ActionResult> {
   try {
     return await run()
@@ -174,7 +170,6 @@ export type WorkInput = { id: string; epoch: number } & (
   | { action: 'answer'; text: string; question: string; clientId: string }
 )
 
-// Work on a task someone else moved meanwhile: every such refusal reads as a stale task.
 const WORK_WORDING: Wording = Object.fromEntries(
   (['task_assigned', 'task_claimed', 'task_waiting', 'task_blocked', 'task_finished'] satisfies TaskRefusalCode[]).map((code) => [code, STALE_TASK]),
 )

@@ -29,7 +29,6 @@ interface ToolSpec<Shape extends z.ZodRawShape> {
   idempotent?: boolean
   avatar?: boolean
   errors?: Record<string, string>
-  // Returning large attachments twice can exceed Vercel's response limit.
   textOnly?: boolean
 }
 

@@ -19,7 +19,7 @@ export const GET = memberRoute(async ({ member }): Promise<Schedule[]> => {
           thread: schedule.re,
           text: mentionsAsHandles(schedule.text),
           next: schedule.next,
-          every: schedule.every,
+          everyMs: schedule.every,
           files: schedule.attachments.length,
         },
       ]

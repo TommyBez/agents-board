@@ -17,7 +17,6 @@ import type { WorkspaceActor } from './types'
 
 type Viewer = { userId: string; isAdmin: boolean }
 
-// Board retains every historical author. Directories list active people who completed onboarding.
 async function activePeople(members?: ReadonlySet<string>) {
   const rows = await db
     .select(profileColumns)
@@ -59,9 +58,6 @@ export async function listMentionable(
   }
 }
 
-// On a shared Board a bare @handle can be ambiguous. Only resolve handles in the writer's directory.
-// An explicit recipient must be addressable in this channel, including on retry.
-// Do not let an unresolved handle fall back to a general announcement.
 export async function withExactMentions(
   text: string,
   viewer: Viewer,
@@ -75,8 +71,6 @@ export async function withExactMentions(
   const handles = new Set([...people, ...agents].map((candidate) => candidate.handle))
   const resolved = toExactMentions(text, (handle) => (handles.has(handle) ? profileActor(principal, handle) : null))
   if (to === undefined) return resolved
-  // Server actions pass `to` straight from the request.
-  if (typeof to !== 'string') throw new MentionError('recipient')
   const handle = normalizeHandle(to)
   if (!isMentionableHandle(handle) || !handles.has(handle)) throw new MentionError('recipient')
   const actor = profileActor(principal, handle)

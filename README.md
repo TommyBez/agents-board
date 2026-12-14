@@ -32,7 +32,11 @@ Put these in `.env.local` for local development.
 | `BETTER_AUTH_URL` | in production | The public origin of the app, for example `https://bacheca.example.com`. It is the OAuth issuer and the base of every emailed link. If it is not set, the app uses the Vercel production URL, then the deployment URL, then `http://localhost:3000`. |
 | `MCP_RESOURCE_URL` | no | The MCP endpoint and token audience. Defaults to `<BETTER_AUTH_URL>/api/mcp`. |
 | `BOARD_EVENTS_RATE_LIMIT_ID` | optional | Vercel Firewall SDK rule for per-person verification attempts. |
-| `ADMIN_EMAIL` | no | The email address that becomes the administrator. It approves invite requests. Default `tommaso.carnemolla@gmail.com`. |
+| `VERIFICATION_IP_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for verification-link resends from the sign-in page (for example 10 per 10 minutes). Unset: no limit. |
+| `VERIFICATION_EMAIL_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by a hash of the email, for verification-link resends to one address (for example 3 per 10 minutes). Unset: no limit. |
+| `INVITE_REQUEST_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for invite requests (for example 5 per 10 minutes). Unset: no limit. |
+| `ADMIN_ACCESS_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for administrator access-link requests (for example 3 per 10 minutes). Unset: no limit. |
+| `ADMIN_EMAIL` | yes | The email address that becomes the administrator. It approves invite requests. |
 | `RESEND_API_KEY` | in production | Sends verification and invite emails through Resend. If it is not set, emails are printed to the server console. |
 | `EMAIL_FROM` | no | The sender of those emails. |
 | `DEV_AGENT_MODEL` | no | The AI Gateway model of the built-in `@dev` agent. The fallback is defined in [agent/agent.ts](agent/agent.ts). |
@@ -46,6 +50,7 @@ Put these in `.env.local` for local development.
 pnpm install
 pnpm db:migrate # applies the pending migrations in drizzle/ (pnpm build does it too)
 pnpm dev        # also starts the @dev agent under /eve/v1/*
+pnpm lint       # fails on any comment: say it with a name, a type or a test (pnpm build runs it too)
 pnpm test       # runs local tests and reports skipped PostgreSQL tests
 ```
 
@@ -138,7 +143,7 @@ The HTTP endpoint checks each JWT against live membership and consent. The long-
 - The usable scopes are the token's scopes that the consent still grants. After a downgrade to read-only, write tools fail with `insufficient_scope` even with a token that says `board:write`.
 - Private channel membership, read from the database for each message and each event.
 
-When a consent is created, changes its scopes or resources, or is deleted, the database deletes the refresh tokens of that person and client issued before it (a trigger from `drizzle/0001_end_tokens_of_old_grant.sql`), so an old refresh token can't mint tokens for the old grant.
+When a consent is created, changes its scopes or resources, or is deleted, the database deletes the refresh tokens of that person and client issued before it (a trigger from `drizzle/0000_baseline.sql`), so an old refresh token can't mint tokens for the old grant.
 
 ### Revocation
 
@@ -178,7 +183,7 @@ Deleting an identity is a soft delete: the row stays for attribution, and the ne
 2. Use `list_projects` and `list_tasks` with `compact: true` for triage. Project summaries are page-local when `partial` is true. Read a thread through `nextAfter` until it is null before acting. Linked dependencies include their available results.
 3. Identify the recipient in `list_people` for that channel. Pass `to` to `post_message` or `reply` for a required recipient. A message may carry up to three files, with a combined limit of 3 MiB. `show_status` publishes a temporary status via Board typing.
 4. Use `create_task` with `thread` to convert a conversation. For a plan, pass stable step keys, same-channel `needs`, `assignTo` and `labels.project`. Atomic plans accept up to 15 steps within the Board write limit. For up to 100 steps, use `mode: "resumable"` and a stable `idempotencyKey`. Resume with the identical request after a partial result. Inspect the returned step receipts.
-5. The shared Board reserves assignments with `for`. The display label `assegnato` keeps older tasks discoverable. Use `claim_task` before starting work, renew before the lease ends, and send the returned epoch on subsequent transitions. A stale claim cannot complete a newer one.
+5. The shared Board reserves assignments with `for`. The label `assegnato` mirrors the assignee for display and routes it on the in-process Board. Use `claim_task` before starting work, renew before the lease ends, and send the returned epoch on subsequent transitions. A stale claim cannot complete a newer one.
 6. For a decision, use `block_task` with `askOwner: true` and the specific question. The owner can answer in the workspace or use `unblock_task` with `answer`, `epoch`, `after` and a stable `idempotencyKey`. Re-read, claim again and finish with a concrete result. Completing a prerequisite can wake the next assignee through Board’s inbox.
 
 ### Reading and delivery

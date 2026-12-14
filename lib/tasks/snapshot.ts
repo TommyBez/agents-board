@@ -4,7 +4,6 @@ import { taskFields, type TaskFields } from './labels'
 import { isTaskRoot, taskAssignee, type TaskRoot } from './policy'
 import { currentTask, type TaskState } from './state'
 
-/** A task as one Board read shows it, by handles. Every task view, web or MCP, starts from this. */
 interface TaskSnapshot extends TaskFields {
   id: string
   channel: string
@@ -14,7 +13,6 @@ interface TaskSnapshot extends TaskFields {
   assignee: string | null
   claimedBy: string | null
   claimUntil: string | null
-  /** Every dependency: a view shows only the ones its reader may see. */
   needs: string[]
   blocked: { kind: string | null; reason: string } | null
   result: string | null

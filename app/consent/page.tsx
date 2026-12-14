@@ -1,8 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { readAuthorization } from '@/lib/auth'
-import type { AuthorizationParams } from '@/lib/accounts/oauth-query'
-import { ACCOUNT_PATHS, signInPath, withQuery } from '@/lib/accounts/routes'
+import { readAuthorization, type PageParams } from '@/lib/auth'
+import { ACCOUNT_PATHS, withQuery } from '@/lib/accounts/routes'
 import { personName } from '@/lib/mentions'
 import { getSessionUser } from '@/lib/session'
 import { clientName } from '@/components/account/client-name'
@@ -12,7 +11,7 @@ import { ConsentForm } from './consent-form'
 
 export const metadata: Metadata = { title: 'Autorizza un agente — Bacheca' }
 
-export default async function ConsentPage({ searchParams }: { searchParams: Promise<AuthorizationParams> }) {
+export default async function ConsentPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   const { query: signed } = await readAuthorization(await searchParams)
   if (!signed) {
     return (
@@ -26,14 +25,13 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
 
   const query = new URLSearchParams(signed)
   const user = await getSessionUser()
-  if (!user) redirect(signInPath(signed))
+  if (!user) redirect(withQuery(ACCOUNT_PATHS.signIn, signed))
   if (!user.onboarded) redirect(withQuery(ACCOUNT_PATHS.onboarding, signed))
 
   const clientId = query.get('client_id') ?? ''
   const client = clientId ? await getOAuthClientInfo(clientId) : null
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
   const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host
-  // A Client ID Metadata Document client is identified by the URL its metadata came from.
   const clientIdHost = clientId.startsWith('https://') ? URL.parse(clientId)?.host : null
   const name = personName(user.handle, user.firstName, user.lastName)
 

@@ -13,8 +13,6 @@ export interface Draft {
 
 export const emptyDraft: Draft = { text: '', files: [], at: null, every: '', noSync: false }
 
-// Keep unfinished work (including File objects) across client-side navigation in
-// this tab. Never put private-channel content or attachments in persistent storage.
 const drafts = new Map<string, Draft>()
 
 export function readDraft(key: string) {
@@ -51,7 +49,6 @@ export function clearDrafts() {
   plans.clear()
 }
 
-// Cutting a step out of a chain must not release downstream work early.
 export function withoutStep(steps: PlanStep[], removed: PlanStep) {
   return steps
     .filter((step) => step.key !== removed.key)

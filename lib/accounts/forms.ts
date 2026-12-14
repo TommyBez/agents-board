@@ -1,4 +1,3 @@
-// A failed action can still have committed a change, such as an invite whose email failed.
 export type AccountResult = { ok: true; error?: never; refresh?: never } | { ok: false; error: string; refresh?: true }
 
 export const GENERIC_ERROR = 'Qualcosa è andato storto, riprova.'

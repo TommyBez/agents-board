@@ -30,14 +30,9 @@ import {
 } from './policy'
 import type { TaskState } from './state'
 
-// Every task write of the web app and of MCP goes through here: the rules are checked once, a refusal
-// is a TaskRefusal code each surface words, and Dev hears about every change.
-
 export interface TaskActor extends TaskViewer {
-  /** Writes as `profile`. */
   board: Board
   identities(): Promise<Identities>
-  /** Resolves @mentions against the person's directory for the channel. */
   writeText(channel: string, text: string): Promise<string>
 }
 
@@ -72,16 +67,12 @@ async function changed(before: MessageView | null, after: MessageView) {
   return after
 }
 
-// An agent identity acts as owner of what it created through its own client; on local boards each
-// profile is its own principal. The app's client acts as owner of every other task.
 function ownerBoard(actor: TaskActor, root: TaskRoot): Board {
   return !actsInPerson(actor) && actorHandle(root.task.by) === actor.profile ? actor.board : team
 }
 
-// The derivation predates the web app's use: changing it would void the leases agents hold. Board
-// fences the proof by epoch, so the MCP server stays stateless.
 export function claimToken(actor: TaskViewer): string {
-  return createHmac('sha256', process.env.BETTER_AUTH_SECRET!).update(`bacheca-mcp-claim\n${actor.profile}`).digest('base64url')
+  return createHmac('sha256', process.env.BETTER_AUTH_SECRET!).update(`bacheca-claim\n${actor.profile}`).digest('base64url')
 }
 
 export async function checkAssignee(actor: TaskViewer, channel: string, assignee: string | null, directory?: Set<string> | null) {
@@ -91,7 +82,6 @@ export async function checkAssignee(actor: TaskViewer, channel: string, assignee
   return assignee
 }
 
-// A cross-channel dependency could reveal the ID to people who cannot see the other task.
 export async function checkNeeds(actor: TaskViewer, channel: string, needs: string[], self?: string): Promise<string[]> {
   const unique = [...new Set(needs)]
   let access: ChannelAccess | undefined
@@ -124,7 +114,6 @@ function labelAssignee(board: Board, root: TaskRoot, before: string | null, assi
   })
 }
 
-/** After Board has routed the work. Reports a failed display label instead of retrying it over someone else's later change. */
 async function mirrorAssignee(board: Board, root: TaskRoot, before: string | null, assignee: string | null) {
   if (before === assignee) return true
   try {
@@ -149,15 +138,12 @@ async function handToDev(actor: TaskActor, root: TaskRoot, can: TaskCapabilities
 async function reassign(actor: TaskActor, root: TaskRoot, assignee: string | null) {
   const actorId = await reservation(actor.board, assignee)
   const before = root.labels[ASSIGNEE_LABEL] ?? null
-  // Clear a legacy route while the native reservation still protects the work.
-  // Never leave an old label as the only assignee after unreserving a task.
-  if (!actorId && before !== null) await labelAssignee(actor.board, root, before, null)
+  if (!assignee && before !== null) await labelAssignee(actor.board, root, before, null)
   const task = root.task.for === actorId ? root : await changed(root, await team.tasks.assign(root.id, actorId))
-  const mirrored = actorId ? await mirrorAssignee(actor.board, root, before, assignee) : true
+  const mirrored = assignee ? await mirrorAssignee(actor.board, root, before, assignee) : true
   return { task, mirrored }
 }
 
-/** Writes the planning fields, unless someone changed them since `expected` was read. */
 export async function setFields(actor: TaskActor, root: TaskRoot, fields: TaskFields, expected: Record<string, string>) {
   const can = await allowed(actor, root)
   if (!can.edit) refuse('task_finished')
@@ -182,14 +168,12 @@ export async function cancelTask(actor: TaskActor, root: TaskRoot, reason: strin
   return changed(root, await ownerBoard(actor, root).tasks.cancel(root.id, reason))
 }
 
-/** A failed task is ready again. A Dev task goes back to Dev, which needs the administrator's handover. */
 export async function reopenTask(actor: TaskActor, root: TaskRoot) {
   const can = await allowed(actor, root)
   if (!can.reopen) refuse(root.task.state !== 'failed' ? 'task_not_failed' : 'dev_needs_admin')
   return reopen(actor, root, can)
 }
 
-/** The web app's retry: reopens a failed task, or hands a ready Dev task back to Dev. */
 export async function retryTask(actor: TaskActor, root: TaskRoot) {
   const can = await allowed(actor, root)
   if (!can.reopen && !can.redispatch) refuse(isDevTask(root) && !can.handToDev ? 'dev_needs_admin' : 'task_not_failed')
@@ -236,13 +220,11 @@ export async function failTask(actor: TaskActor, root: TaskRoot, reason: string,
   return changed(root, await (await heldTask(actor, root, epoch)).fail(reason))
 }
 
-/** Completes the task the actor holds, or claims a ready task only to complete it at once. Dev's reservation goes first. */
 export async function completeNow(actor: TaskActor, root: TaskRoot, result: string, epoch: number) {
   const can = await allowed(actor, root)
   if (root.task.epoch !== epoch) refuse('stale_epoch')
   if (can.held) return changed(root, await held(actor, root).complete(result))
   if (!can.complete) refuse(root.task.state === 'ready' ? 'task_assigned' : stateRefusal(root.task.state))
-  // Removing the native reservation does not revoke a lease Board already granted.
   if (isDevTask(root) && root.task.for) await changed(root, await team.tasks.assign(root.id, null))
   const claim = await actor.board.tasks.claim(root.id, { lease: DIRECT_COMPLETION_LEASE_SECONDS, token: claimToken(actor) })
   return changed(root, await claim.complete(result))
@@ -254,7 +236,6 @@ export interface OwnerNotification {
   resolved: boolean
 }
 
-/** Holds a task for a person: the holder's claim ends, or the owner holds a task nobody claimed. */
 export async function blockTask(
   actor: TaskActor,
   root: TaskRoot,
@@ -289,8 +270,6 @@ async function ownerQuestion(actor: TaskActor, root: TaskRoot, reason: string) {
   return { handle, text }
 }
 
-// The hold has already ended the lease. A failed notification is not a failed
-// settlement. A client must never retry the settlement to deliver the question.
 async function postQuestion(board: Board, root: TaskRoot, question: { handle: string; text: string }): Promise<OwnerNotification> {
   const owner = question.handle
   try {
@@ -304,7 +283,6 @@ async function postQuestion(board: Board, root: TaskRoot, question: { handle: st
 
 export type UnblockOutcome = 'unblocked' | 'changed' | 'unconfirmed'
 
-/** The owner lifts a hold, optionally answering it in the thread first. */
 export async function unblockTask(
   actor: TaskActor,
   root: TaskRoot,
@@ -316,15 +294,12 @@ export async function unblockTask(
   if (input.epoch !== undefined && root.task.epoch !== input.epoch) refuse('answer_stale')
   const owner = ownerBoard(actor, root)
   if (!input.answer) {
-    // Board takes an unblock of a task that is no longer blocked as done.
     await changed(root, await owner.tasks.unblock(root.id))
     return { outcome: 'unblocked' }
   }
   if (!can.unblock) refuse('not_blocked')
   const reply = await actor.board.reply(root.id, { ...input.answer, text: await actor.writeText(root.channel, input.answer.text), noSync: true })
   try {
-    // Reply and unblock are two distinct Board operations. If another worker
-    // has moved the task in the meantime, the newer hold must stand.
     const current = (await actor.board.thread(root.id, { limit: 1 })).message.task
     if (current?.state !== 'blocked' || current.epoch !== root.task.epoch || current.blocked?.reason !== root.task.blocked?.reason) {
       return { reply: reply.id, outcome: 'changed' }

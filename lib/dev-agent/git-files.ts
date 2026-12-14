@@ -1,7 +1,3 @@
-// Eve imports this module by relative path: no 'server-only', no '@/' alias.
-// A changed file as git describes it, with the bytes before and after. The sandbox reads it, the
-// review page shows it and the GitHub publisher writes it: all three must agree on the same bytes.
-
 type FileMode = '100644' | '100755'
 
 export type ChangedFile = Readonly<{ path: string } & (
@@ -24,7 +20,6 @@ export function isGitObjectId(sha: string | null): sha is string {
   return typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha) && sha !== '0'.repeat(40)
 }
 
-/** A file whose fields come apart: from storage, where every column is nullable, or from the sandbox. */
 export interface LooseFile {
   path: string
   status: string
@@ -35,7 +30,6 @@ export interface LooseFile {
   content: Uint8Array | null
 }
 
-// A zero-byte file and a missing blob are different.
 function isComplete(file: LooseFile): file is PublicationFile {
   const before = isGitObjectId(file.oldSha) && file.oldContent instanceof Uint8Array
   const after = isRegularMode(file.mode) && isGitObjectId(file.sha) && file.content instanceof Uint8Array

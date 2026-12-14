@@ -5,7 +5,7 @@ import { authorOf, handleOf } from '@/lib/board/actors'
 import { boardPrincipal, profileActor, sameActor } from '@/lib/board/connection'
 import type { Identities } from '@/lib/external-agents'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
-import { mayEditMessage } from '@/lib/tasks/policy'
+import { mayEditMessage, mayInstructDev } from '@/lib/tasks/policy'
 import { projectTask, taskContext } from '@/lib/tasks/queries'
 import { dependencyOutcomes, DEPENDENCY_PREVIEW } from '@/lib/tasks/dependencies'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
@@ -19,7 +19,6 @@ import type { SessionMember } from '@/lib/session'
 import type { ChatMessage } from '@/lib/types'
 import type { ThreadData, ThreadPage } from '@/lib/workspace'
 
-/** Who reads: the payload says what they may do. */
 export interface Reader {
   handle: string
   isAdmin: boolean
@@ -57,6 +56,7 @@ function chatMessage(message: MessageView, viewer: Reader, { names, identities, 
     thinking,
     reactions,
     viewerMayEdit: mayEditMessage(viewer, message, principal),
+    viewerMayHandToDev: mayInstructDev(viewer, message, principal),
     task: task && { state: task.state, assignee: task.assignee, project: task.project },
   }
 }
@@ -92,8 +92,6 @@ export async function threadPage(channel: string, viewer: Reader, before?: strin
 const REPLY_PAGE = 80
 
 export async function readThread(id: string, viewer: SessionMember, after?: string): Promise<ThreadData | null> {
-  // A range without "after" returns the tail. One read for short conversations,
-  // then start long ones at the root and page forward by Board message ID.
   const access = await channelAccess(pool, viewer.userId)
   let thread = await readableThread(id, access, { after, limit: REPLY_PAGE + 1 })
   if (!after && thread && thread.replies.length > REPLY_PAGE) {

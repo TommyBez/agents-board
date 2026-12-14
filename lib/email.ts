@@ -18,7 +18,6 @@ let resend: Resend | undefined
 export async function sendEmail({ to, subject, html, text }: EmailMessage): Promise<void> {
   const key = process.env.RESEND_API_KEY
   if (!key) {
-    // Deployed verification and invitation links must never reach the logs.
     if (isProduction()) {
       throw new Error('RESEND_API_KEY non configurata: impossibile inviare email.')
     }
@@ -27,7 +26,6 @@ export async function sendEmail({ to, subject, html, text }: EmailMessage): Prom
   }
   resend ??= new Resend(key)
   const { error } = await resend.emails.send({ from: process.env.EMAIL_FROM ?? DEFAULT_FROM, to, subject, html, text })
-  // Resend's message describes the failure (domain, quota, address), never the body we sent.
   if (error) throw new Error(`Invio email non riuscito: ${error.message}`)
 }
 

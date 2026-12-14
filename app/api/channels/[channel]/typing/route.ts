@@ -1,4 +1,4 @@
-import { channelParam, hidden, memberRoute } from '@/lib/api-route'
+import { channelParam, sameAsMissing, memberRoute } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
 import { readableThread } from '@/lib/board/threads'
 import { typingView } from '@/lib/board/typing'
@@ -9,7 +9,6 @@ import { getSessionMember } from '@/lib/session'
 
 export const maxDuration = 60
 
-// A non-simple, same-origin request carries only the thread ID. No draft text.
 export const POST = memberRoute<{ channel: string }>(async ({ request, member }, params) => {
   const thread = request.headers.get(TYPING_THREAD_HEADER)
   const site = request.headers.get('sec-fetch-site')
@@ -21,12 +20,10 @@ export const POST = memberRoute<{ channel: string }>(async ({ request, member },
   return new Response(null, { status: 204 })
 })
 
-// Board's live list is authoritative, including expiration and clearing on
-// post. Forward only this channel, only while the same member can read it.
 export const GET = memberRoute<{ channel: string }>(async ({ request, member }, params) => {
   const channel = channelParam(params.channel)
   const access = await channelAccess(pool, member.userId)
-  if (!access.canRead(channel)) throw hidden('Canale non disponibile.')
+  if (!access.canRead(channel)) throw sameAsMissing('Canale non disponibile.')
   const board = scopedBoard(access, member.handle)
 
   const stop = new AbortController()
@@ -45,8 +42,6 @@ export const GET = memberRoute<{ channel: string }>(async ({ request, member }, 
           if (signal.aborted) break
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(rows)}\n\n`))
         }
-      } catch {
-        if (!signal.aborted) controller.enqueue(encoder.encode('event: unavailable\ndata: []\n\n'))
       } finally {
         if (!stop.signal.aborted) controller.close()
       }

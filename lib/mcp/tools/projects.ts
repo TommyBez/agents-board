@@ -30,7 +30,6 @@ export function registerProjectTools(server: McpServer) {
         state: 'all',
         after,
         limit,
-        // A bare key matches every task with a project.
         label: fieldFilter({ project }).label ?? ['project'],
       })
       const live = await caller.access.recheck()

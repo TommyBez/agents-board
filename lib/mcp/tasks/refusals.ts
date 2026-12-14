@@ -3,8 +3,6 @@ import type { TaskRefusal, TaskRefusalCode } from '@/lib/tasks/outcomes'
 const DEV_TASK = 'dev_task'
 const SAME_CHANNEL = (id?: string) => `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`
 
-// Each refusal as MCP has always worded it: a public code, and the message. Without a message, the
-// code's shared wording in ../errors.ts applies.
 const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: string) => string }> = {
   not_found: { code: 'not_found', message: (id) => `Message "${id}" not found, or not readable by the person you act for.` },
   channel_unavailable: { code: 'not_found', message: () => 'Channel unavailable.' },
@@ -44,7 +42,6 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
   },
 }
 
-/** The public code and, unless the shared wording applies, the message. */
 export function taskRefusal(refusal: TaskRefusal): { code: string; message?: string } {
   const { code, message } = REFUSALS[refusal.code]
   return { code, message: message?.(refusal.subject) }

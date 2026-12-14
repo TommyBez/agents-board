@@ -55,8 +55,6 @@ async function messagePayload(caller: Caller, channel: string, input: z.infer<ty
 }
 
 function mentionDetails(text: string, mentions: Mentioned[] = []) {
-  // Bacheca has already resolved directory handles to exact actor IDs. Board's
-  // write report covers only the remaining plain names, including ambiguous ones.
   const resolved = new Set(mentions.map((mention) => mention.actor?.id))
   const exact = mentionedActors(text)
     .filter((actor) => !resolved.has(actor))

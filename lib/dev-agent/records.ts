@@ -1,7 +1,3 @@
-// Eve imports this module by relative path: no 'server-only', no '@/' alias.
-// Dev's handoff state, shared by the app and the agent: the threads the administrator opened to Dev
-// (dev_agent_thread), what they asked Dev to do (dev_agent_dispatch) and the Board claims Dev holds
-// for it (dev_agent_claim). Every query on these tables lives here.
 import { CHANNEL_PATTERN } from '../channels/policy'
 import type { Queryable } from '../db/queryable'
 import { MESSAGE_ID_PATTERN } from '../inputs'
@@ -21,8 +17,6 @@ interface DispatchRecord {
   createdAt: Date
 }
 
-// Attempt counts can be reset by a retry or returned while waiting on dependencies.
-// Keep PostgreSQL's full timestamp precision, which a JS Date would truncate.
 export type DeliveryAttempt = DispatchRecord & { attempt: string }
 export type AttemptRef = Pick<DeliveryAttempt, 'id' | 'attempt'>
 
@@ -39,7 +33,6 @@ export function isExpired(record: Pick<DispatchRecord, 'kind' | 'createdAt'>, no
   return now - record.createdAt.getTime() > (record.kind === 'task' ? TASK_TTL_MS : MESSAGE_TTL_MS)
 }
 
-// Eve may already have accepted a send whose receipt never made it back to Postgres.
 export function deliveryKey(record: Pick<DispatchRecord, 'id'>): string {
   return `bacheca:dispatch:${record.id}`
 }
@@ -47,12 +40,10 @@ export function deliveryKey(record: Pick<DispatchRecord, 'id'>): string {
 const COLUMNS = `"id", "kind", "adminUserId", "messageId", "threadId", "channel", "taskEpoch", "attempts", "createdAt"`
 const OPEN = `("status" = 'pending' OR ("status" = 'delivering' AND "lastAttemptAt" < now() - ($1::int * interval '1 millisecond')))`
 
-/** The delivery attempt still in progress: a recovered retry replaces it with a new "lastAttemptAt". */
 function currentAttempt(id: string, attempt: string) {
   return `"id" = ${id} AND "lastAttemptAt" = ${attempt}::timestamptz AND "status" = 'delivering'`
 }
 
-/** The administrator's authorization is single-use, even if the web action is replayed. */
 export async function createDispatch(db: Queryable, input: NewDispatch): Promise<DispatchRecord | null> {
   if (!MESSAGE_ID_PATTERN.test(input.messageId) || !MESSAGE_ID_PATTERN.test(input.threadId) || !CHANNEL_PATTERN.test(input.channel)) {
     throw new Error('invalid dispatch reference')
@@ -107,43 +98,38 @@ type Outcome =
 
 export async function finishDelivery(db: Queryable, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> {
   const deferred = outcome.status === 'deferred'
-  // Board advances the epoch on claim and keeps it on release. Retry the same Eve send
-  // only at the epoch we released, and deduplicate manual retry against that epoch.
   const released = 'releasedEpoch' in outcome ? outcome.releasedEpoch : undefined
   const key = released !== undefined && attempt.kind === 'task' ? taskKey(attempt.messageId, released) : null
   const result = await db.query(
     `UPDATE "dev_agent_dispatch"
         SET "status" = $3, "note" = $4,
             "key" = coalesce($6, "key"), "taskEpoch" = coalesce($7, "taskEpoch"),
-            "attempts" = "attempts" - (CASE WHEN $5 THEN 1 ELSE 0 END),
-            "consumedAt" = CASE WHEN $3 = 'pending' THEN NULL ELSE now() END
+            "attempts" = "attempts" - (CASE WHEN $5 THEN 1 ELSE 0 END)
       WHERE ${currentAttempt('$1', '$2')}`,
     [attempt.id, attempt.attempt, deferred ? 'pending' : outcome.status, outcome.note ?? null, deferred, key, released ?? null],
   )
   return result.rowCount === 1
 }
 
-type Cursor = Pick<DispatchRecord, 'createdAt' | 'id'>
+type Cursor = { id: string; createdAt: string }
 
 export async function openDispatches(db: Queryable, options: { limit: number; after?: Cursor | null }): Promise<Cursor[]> {
   const params: unknown[] = [STALE_DELIVERY_MS, options.limit]
   let cursor = ''
   if (options.after) {
     params.push(options.after.createdAt, options.after.id)
-    // The cursor passed through a JS Date. Sort and compare at millisecond precision to keep ties stable.
-    cursor = `AND (date_trunc('milliseconds', "createdAt"), "id") > ($3, $4)`
+    cursor = `AND ("createdAt", "id") > ($3::timestamptz, $4)`
   }
   const { rows } = await db.query<Cursor>(
-    `SELECT "id", "createdAt" FROM "dev_agent_dispatch"
+    `SELECT "id", "createdAt"::text AS "createdAt" FROM "dev_agent_dispatch"
       WHERE ${OPEN} ${cursor}
-      ORDER BY date_trunc('milliseconds', "createdAt"), "id"
+      ORDER BY "dev_agent_dispatch"."createdAt", "id"
       LIMIT $2`,
     params,
   )
   return rows
 }
 
-// A resume can be an administrator's answer bound to the task by bindTaskResume.
 export async function pendingForEvent(
   db: Queryable,
   channel: string,
@@ -168,11 +154,10 @@ export async function pendingTaskDispatches(db: Queryable, channel: string, limi
   return rows
 }
 
-// Only a new administrator action extends the lifetime of an authorization.
 export async function retryTaskDispatch(db: Queryable, taskId: string, epoch: number): Promise<void> {
   await db.query(
     `UPDATE "dev_agent_dispatch"
-        SET "status" = 'pending', "attempts" = 0, "note" = NULL, "consumedAt" = NULL, "createdAt" = now()
+        SET "status" = 'pending', "attempts" = 0, "note" = NULL, "createdAt" = now()
       WHERE "key" = $1 AND (
         "status" IN ('failed', 'expired', 'refused') OR
         ("status" = 'pending' AND "createdAt" < now() - ($2::int * interval '1 millisecond'))
@@ -182,22 +167,17 @@ export async function retryTaskDispatch(db: Queryable, taskId: string, epoch: nu
 }
 
 export async function withdrawTaskDispatches(db: Queryable, taskId: string, note: string): Promise<void> {
-  // Assignment changes do not increment the Board epoch. Retire the dedupe key without
-  // ever reusing the withdrawn delivery ID for a later assignment.
   await db.query(
     `UPDATE "dev_agent_dispatch"
-        SET "status" = 'refused', "note" = $2, "consumedAt" = now(),
+        SET "status" = 'refused', "note" = $2,
             "key" = CASE WHEN "kind" = 'task' THEN 'withdrawn:' || "id" ELSE "key" END
       WHERE "threadId" = $1 AND "taskEpoch" IS NOT NULL AND "status" <> 'delivered'
         AND "key" NOT LIKE 'withdrawn:%'`,
     [taskId, note],
   )
-  // A delivered turn may still hold a proof, even after its lease expired.
   await db.query(`DELETE FROM "dev_agent_claim" WHERE "taskId" = $1`, [taskId])
 }
 
-// Bind a resuming reply before unblocking. A retry or a withdrawal must still see it
-// as task work when the unblock succeeded but the claim did not.
 export async function bindTaskResume(db: Queryable, dispatch: AttemptRef, epoch: number): Promise<boolean> {
   const result = await db.query(
     `UPDATE "dev_agent_dispatch" SET "taskEpoch" = $3
@@ -208,7 +188,6 @@ export async function bindTaskResume(db: Queryable, dispatch: AttemptRef, epoch:
 }
 
 export async function setThinking(db: Queryable, attempt: AttemptRef, messageId: string): Promise<boolean> {
-  // Board stores one reaction per actor and message, even across separate dispatches.
   const result = await db.query(
     `WITH active AS (
        UPDATE "dev_agent_dispatch" SET "thinkingMessageId" = $3 WHERE ${currentAttempt('$1', '$2')} RETURNING "id"
@@ -224,8 +203,6 @@ export async function setThinking(db: Queryable, attempt: AttemptRef, messageId:
 
 type Indicator = AttemptRef & { messageId: string }
 
-// A failed Board removal must leave the indicator available for a later cleanup.
-// An indicator outlives its attempt's delivery, so these match the attempt in any status.
 export async function pendingIndicators(db: Queryable, scope: AttemptRef | { olderThanMs: number }): Promise<Indicator[]> {
   const [where, params] = 'id' in scope
     ? [`"id" = $1 AND "lastAttemptAt" = $2::timestamptz`, [scope.id, scope.attempt]]
@@ -246,7 +223,6 @@ export async function clearIndicator(db: Queryable, indicator: Indicator): Promi
   )
 }
 
-/** Dev's proof of a Board claim. The epoch travels with the turn; the token stays here. */
 export interface ClaimRecord {
   taskId: string
   epoch: number
@@ -256,8 +232,6 @@ export interface ClaimRecord {
 
 const CLAIM_COLUMNS = `"taskId", "epoch", "token", "until"`
 
-// Board increments the epoch on each claim, including after a lease expires.
-// A slow write from the previous holder must not replace the new proof.
 export async function saveClaim(db: Queryable, claim: ClaimRecord, attempt: AttemptRef): Promise<boolean> {
   const result = await db.query(
     `INSERT INTO "dev_agent_claim" ("taskId", "epoch", "token", "until")
@@ -272,8 +246,6 @@ export async function saveClaim(db: Queryable, claim: ClaimRecord, attempt: Atte
   return result.rowCount === 1
 }
 
-// A withdrawn claim can never be recreated by a delayed turn, even if the task has
-// since been assigned back to Dev without any intervening claim.
 export async function replaceExpiredClaim(db: Queryable, previous: ClaimRecord, next: ClaimRecord): Promise<boolean> {
   const result = await db.query(
     `UPDATE "dev_agent_claim" SET "epoch" = $4, "token" = $5, "until" = $6

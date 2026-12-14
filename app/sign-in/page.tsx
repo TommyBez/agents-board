@@ -1,8 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { readAuthorization } from '@/lib/auth'
-import type { AuthorizationParams } from '@/lib/accounts/oauth-query'
-import { signInNotice } from '@/lib/accounts/routes'
+import { readAuthorization, type PageParams } from '@/lib/auth'
 import { HOME_PATH } from '@/lib/channels/routes'
 import { getSessionUser } from '@/lib/session'
 import { SignInForm } from '@/components/auth-form'
@@ -11,7 +9,7 @@ import { AuthCard } from '@/components/account/form-ui'
 
 export const metadata: Metadata = { title: 'Accedi — Bacheca' }
 
-export default async function SignInPage({ searchParams }: { searchParams: Promise<AuthorizationParams> }) {
+export default async function SignInPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   const params = await searchParams
   const authorization = await readAuthorization(params)
   if (authorization.state === 'invalid') {
@@ -24,7 +22,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       </AuthCard>
     )
   }
-  // OAuth prompt=login can require a new sign-in even with a valid session.
   if (!authorization.query && (await getSessionUser())) redirect(HOME_PATH)
-  return <SignInForm oauthQuery={authorization.query} notice={signInNotice(params)} sendVerificationLink={resendVerificationLink} />
+  const notice = params.error ? 'Link di conferma non valido o scaduto. Accedi per riceverne un altro.' : undefined
+  return <SignInForm oauthQuery={authorization.query} notice={notice} sendVerificationLink={resendVerificationLink} />
 }

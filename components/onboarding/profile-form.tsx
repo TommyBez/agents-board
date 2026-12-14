@@ -20,14 +20,13 @@ type SaveProfile = (formData: FormData) => Promise<AccountResult>
 type CheckHandle = (raw: string) => Promise<{ available: boolean; message: string }>
 
 interface OnboardingFormProps {
-  handle: string | null
   checkHandle: CheckHandle
   save: SaveProfile
   defaults: ProfileDefaults
   continueAuthorization: boolean
 }
 
-export function OnboardingForm({ handle, checkHandle, save, defaults, continueAuthorization: resume }: OnboardingFormProps) {
+export function OnboardingForm({ checkHandle, save, defaults, continueAuthorization: resume }: OnboardingFormProps) {
   const router = useRouter()
   const [state, onSubmit, isPending] = useFormAction(save)
   const [resuming, setResuming] = useState<'idle' | 'running' | 'failed'>('idle')
@@ -38,7 +37,6 @@ export function OnboardingForm({ handle, checkHandle, save, defaults, continueAu
       router.replace(HOME_PATH)
       return
     }
-    // The auth client navigates to the next step itself; only a failure stays on this page.
     setResuming('running')
     continueAuthorization().then((ok) => {
       if (!ok) setResuming('failed')
@@ -48,7 +46,7 @@ export function OnboardingForm({ handle, checkHandle, save, defaults, continueAu
   const busy = isPending || resuming === 'running'
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5">
-      {handle ? <FixedHandle handle={handle} /> : <HandleField check={checkHandle} />}
+      <HandleField check={checkHandle} />
       <ProfileFields defaults={defaults} />
       <FormError message={state?.error ?? (resuming === 'failed' ? CONTINUE_FAILED : null)} />
       {resuming === 'failed' ? (

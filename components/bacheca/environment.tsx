@@ -5,9 +5,7 @@ import { createContext, use } from 'react'
 interface Environment {
   viewer: string
   isAdmin: boolean
-  /** Board keeps attachments of scheduled messages. */
   scheduledFiles: boolean
-  /** The viewer's local day, or null until the browser supplies its calendar. */
   today: string | null
   compactMenus: boolean
   activity: 'connecting' | 'live' | 'offline'

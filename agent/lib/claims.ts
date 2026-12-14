@@ -34,8 +34,6 @@ export class ReleasedClaimError extends Error {
   }
 }
 
-// Board accepts a task ID without an expected epoch. Check its receipt for an intervening change,
-// and give the lease back whenever the proof cannot be saved.
 async function takeClaim(board: Board, root: MessageView, save: (record: ClaimRecord) => Promise<boolean>): Promise<ClaimRecord> {
   const task = root.task
   if (!task || !isDevActorId(task.for)) throw new Error('task no longer reserved for Dev')
@@ -93,8 +91,6 @@ async function apply(board: Board, claim: ClaimRecord, settlement: Settlement): 
   else await held.fail(settlement.text)
 }
 
-// Eve's delivery callback and turn hook can race in different processes. Board fences writes
-// by epoch and token. Only a lapsed lease on the same reservation can be taken again.
 export async function settleClaim(db: Queryable, board: Board, claim: ClaimRecord, settlement: Settlement): Promise<boolean> {
   let current = claim
   try {

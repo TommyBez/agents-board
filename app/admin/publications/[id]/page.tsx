@@ -29,7 +29,6 @@ function Diff({ file }: { file: PublicationFile }) {
   if (before === null || after === null) {
     return <p className="px-3 py-2 text-sm text-muted-foreground">File binario: {file.content?.byteLength ?? 0} byte dopo la modifica.</p>
   }
-  // diff includes an index line, a separator and two file headers before the first hunk.
   const lines = createTwoFilesPatch(file.path, file.path, before, after).split('\n').slice(4)
   return (
     <pre className="overflow-x-auto text-xs leading-5">
@@ -89,7 +88,6 @@ export default async function PublicationPage({ params }: { params: Promise<{ id
           <h2 id="body-title" className="text-lg font-semibold">
             Corpo della pull request
           </h2>
-          {/* Shown as written, not rendered: what GitHub will receive. */}
           <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 text-sm">{publication.body || '(vuoto)'}</pre>
         </section>
 

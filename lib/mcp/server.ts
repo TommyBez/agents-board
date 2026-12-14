@@ -41,7 +41,6 @@ export function createBachecaHandler(transport?: WebhookTransport) {
   return createMcpHandler(
     (server) => {
       if (enabled) {
-        // Some clients discover SEP-3415 only through the namespaced capability.
         server.server.registerCapabilities({ extensions: { 'io.modelcontextprotocol/events': {} } })
         experimental_registerMcpEvents(server, {
           getPrincipal,
@@ -65,7 +64,6 @@ export function createBachecaHandler(transport?: WebhookTransport) {
     {
       serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
       instructions: enabled ? `${MCP_INSTRUCTIONS}\n\n${EVENT_INSTRUCTIONS}` : MCP_INSTRUCTIONS,
-      // Webhook subscriptions are durable. No in-process stream subscriptions.
       maxSubscriptions: 0,
     },
   )

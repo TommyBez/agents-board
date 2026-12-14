@@ -12,7 +12,6 @@ import type { Caller } from './context'
 export interface ViewContext {
   names: Map<string, string>
   identities: Identities
-  /** The app's Board principal, which decides authorship and who may hand a task to Dev. */
   principal: string
   self: string
   visibleNeeds: Map<string, MessageView>

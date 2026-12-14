@@ -8,7 +8,6 @@ import { useActor } from './author'
 
 let last = { thread: '', at: 0 }
 
-/** Tells the thread the viewer is typing, at most once per repeat interval. */
 export function signalTyping(channel: string, thread: string) {
   const now = Date.now()
   if (last.thread === thread && now - last.at < TYPING_REPEAT_MS) return
@@ -20,10 +19,7 @@ export function signalTyping(channel: string, thread: string) {
   }).catch(() => undefined)
 }
 
-// A thread open over its channel shares the same subscription as the feed.
 export function useTyping(channel?: string) {
-  // Attach after the per-viewer cache provider has mounted, including React
-  // Strict Mode's layout effect teardown and remount.
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   const { data } = useSWRSubscription<LiveStatus[], Error, string | null>(
@@ -41,10 +37,6 @@ export function useTyping(channel?: string) {
         stream.onerror = () => {
           if (stream === events) next(null, [])
         }
-        stream.addEventListener('unavailable', () => {
-          stream.close()
-          next(null, [])
-        })
       }
       connect()
       document.addEventListener('visibilitychange', connect)

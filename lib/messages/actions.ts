@@ -41,7 +41,8 @@ export async function sendMessage(input: MessageInput): Promise<SendResult> {
     if (problem) return { ok: false, error: problem }
     const text = input.text.trim() || (files.length ? (files.length === 1 ? 'Allegato' : 'Allegati') : '')
     if (!text || text.length > MAX_TEXT) return { ok: false, error: `Il messaggio deve avere tra 1 e ${MAX_TEXT} caratteri.` }
-    if (!CHANNEL_PATTERN.test(input.channel) || !CLIENT_ID_PATTERN.test(input.clientId)) return { ok: false, error: 'Richiesta non valida.' }
+    if (!CHANNEL_PATTERN.test(input.channel) || !CLIENT_ID_PATTERN.test(input.clientId) || (input.to !== undefined && typeof input.to !== 'string'))
+      return { ok: false, error: 'Richiesta non valida.' }
 
     const access = await channelAccess(pool, member.userId)
     const root = input.re ? (await readableThread(input.re, access, { limit: 1 }))?.message : undefined

@@ -1,4 +1,4 @@
-import { hidden, memberRoute } from '@/lib/api-route'
+import { sameAsMissing, memberRoute } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
 import { findMessage, readableThread } from '@/lib/board/threads'
 import { channelAccess, channelVisibility, isReadable } from '@/lib/channels/visibility'
@@ -7,7 +7,7 @@ import { pool } from '@/lib/db'
 export const GET = memberRoute(async ({ member, query }) => {
   const id = query.get('message') ?? ''
   const attachmentId = query.get('file')
-  const missing = () => hidden('File non disponibile')
+  const missing = () => sameAsMissing('File non disponibile')
   const access = await channelAccess(pool, member.userId)
   const root = (await readableThread(id, access, { limit: 1 }))?.message
   if (!root || !attachmentId) throw missing()

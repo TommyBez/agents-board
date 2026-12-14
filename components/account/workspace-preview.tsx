@@ -1,6 +1,5 @@
 import { Bot, Check, CircleCheckBig, CornerDownRight, FileText, Hash } from 'lucide-react'
 
-// Illustrative handoff on the public access pages. No workspace data is loaded here.
 export function WorkspacePreview() {
   return (
     <aside

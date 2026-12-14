@@ -5,7 +5,6 @@ import type { ChannelAccess } from '@/lib/channels/visibility'
 import { asBoardError } from '@/lib/board/errors'
 import { MIN_SEARCH_TEXT } from '@/lib/board/limits'
 
-/** `channelsFrom` continues a scan channel by channel; `before` continues one result list. */
 export function validSearchScope(input: { channel?: string; before?: string; channelsFrom?: string; text?: string }): boolean {
   if (input.channelsFrom) return !input.channel && !input.before
   return !input.before || Boolean(input.channel) || input.text === undefined || input.text.length >= MIN_SEARCH_TEXT
@@ -31,16 +30,12 @@ type SearchResult = {
   failed: { channel: string; error: unknown }[]
   moreMatches: number
   nextChannelsFrom: string | null
-  /** Some matches can't be reached by following older or nextChannelsFrom. */
   partial: boolean
   complete: boolean
 }
 
 const MAX_RESULTS = 100
 
-// Use the Board cursor whenever available. Some managed boards only accept
-// channel queries. Their native scans have independent cursors and may only
-// match a thread's first and last message. Neither client can assume full coverage.
 export async function searchThreads(board: Board, access: ChannelAccess, input: ThreadQuery, channelsPerPage = 20): Promise<SearchResult> {
   const { channelsFrom, ...query } = input
   if (query.channel || (!channelsFrom && ('mentions' in query || query.text.length >= MIN_SEARCH_TEXT))) {
@@ -64,7 +59,6 @@ export async function searchThreads(board: Board, access: ChannelAccess, input: 
         complete: !partial && older === null,
       }
     } catch (error) {
-      // A cross-channel cursor cannot be reused in an individual channel.
       if (query.channel || query.before || asBoardError(error)?.code !== 'not_supported') throw error
     }
   }
