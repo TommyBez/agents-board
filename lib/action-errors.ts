@@ -1,9 +1,6 @@
 import { asBoardError } from './board/errors'
 import { TaskRefusal, type TaskRefusalCode } from './tasks/outcomes'
 
-// The web app's Italian wording of the failures a person can act on: Board's error codes, and the
-// task refusals of lib/tasks/commands.ts. MCP words the same codes in English
-// (lib/mcp/errors.ts, lib/mcp/tasks/refusals.ts).
 
 const BOARD_ERRORS = {
   invalid_needs: 'Dipendenza non valida. Controlla il canale e verifica che non si crei un ciclo.',
@@ -24,7 +21,6 @@ const BOARD_ERRORS = {
 
 export const STALE_TASK = 'Il task è cambiato. Controlla chi lo ha in carico e riprova.'
 
-// The default wording of each task refusal. An action can word one more precisely (lib/tasks/web.ts).
 export const TASK_REFUSALS: Record<TaskRefusalCode, string> = {
   not_found: 'Task non trovato.',
   not_a_task: 'Task non trovato.',
@@ -55,7 +51,6 @@ export const TASK_REFUSALS: Record<TaskRefusalCode, string> = {
   owner_unavailable: 'Il responsabile non è più disponibile in questo canale.',
 }
 
-/** The wording of a failure the person can act on, or null for an unexpected error. */
 export function failureWording(error: unknown): string | null {
   if (error instanceof TaskRefusal) return TASK_REFUSALS[error.code]
   const board = asBoardError(error)

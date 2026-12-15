@@ -30,7 +30,6 @@ export function eventOwner(principal: string): EventOwner {
   return owner
 }
 
-// Refreshing a JWT keeps the same principal. Reauthorizing the application does not.
 export function isCurrentConsent(owner: EventOwner, consent: { id: string; updatedAt: Date } | null | undefined): boolean {
   return Boolean(consent && consent.id === owner.consentId && consent.updatedAt.getTime() === owner.authorizedAt)
 }

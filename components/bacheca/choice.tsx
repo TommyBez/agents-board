@@ -29,7 +29,6 @@ export interface ChoiceItem {
 type ChoiceProps = {
   label: string
   showLabel?: boolean
-  /** The smaller trigger used in toolbars and filters. */
   compact?: boolean
   value: string
   onChange: (value: string) => void
@@ -39,7 +38,6 @@ type ChoiceProps = {
   className?: string
 }
 
-/** The popup and row styles, shared with the project autocomplete. */
 export const CHOICE_POPUP =
   'surface z-50 flex w-[max(var(--anchor-width),208px)] max-w-[min(calc(100vw-24px),var(--available-width))] max-h-[min(340px,var(--available-height))] flex-col rounded-xl p-1.5 text-sm outline-none'
 export const CHOICE_ROW =
@@ -54,8 +52,6 @@ export function Choice({ label, showLabel, compact, items, value, onChange, disa
   }
   const current = items.find((item) => item.value === value)
   const search = items.length > 6
-  // Empty string is a real choice in "All" and "Unassigned". The placeholder
-  // instead represents an unselected value, e.g. adding another dependency.
   const key = (item: ChoiceItem) => 'option:' + item.value
   return (
     <div className={cn('min-w-0', showLabel && 'label', className)}>

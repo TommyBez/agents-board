@@ -16,9 +16,7 @@ export interface WorkspaceActor {
   name: string
   kind: AuthorKind
   canWrite?: boolean
-  /** Built-in agents: their role, e.g. "Sviluppatore". */
   role?: string
-  /** External agents: the handle of the person they act for, shown as "<name> via @<via>". */
   via?: string
 }
 
@@ -35,9 +33,8 @@ export interface ChatMessage {
   revision: number
   deleted: boolean
   attachments: { id: string; name: string; type: string; size: number }[]
-  /** The viewer wrote it in person and may still change it. */
   viewerMayEdit: boolean
-  /** Set on a task root. */
+  viewerMayHandToDev: boolean
   task: { state: TaskState; assignee: string | null; project: string } | null
 }
 
@@ -65,7 +62,6 @@ export interface ChatTask extends TaskFields {
   reason: string | null
   needs: string[]
   replies: number
-  /** What the viewer may do now; the server enforces the same rules. */
   can: TaskCapabilities
 }
 
@@ -79,7 +75,6 @@ export interface ChannelMembersView {
   isPrivate: boolean
   owner: string | null
   members: string[]
-  /** The members the viewer may remove, themselves included. */
   removable: string[]
   viewerMayArchive: boolean
 }

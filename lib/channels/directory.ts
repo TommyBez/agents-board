@@ -12,7 +12,6 @@ import { channelVisibility, type ChannelAccess } from './visibility'
 
 export async function listChannels(access: ChannelAccess): Promise<ChannelSummary[]> {
   const channels = await boardChannels()
-  // A private channel can be created while Board is returning later pages: its marker is committed first.
   const live = await access.recheck()
   const known = new Map(channels.map((channel) => [channel.path, channel.threads ?? 0]))
   for (const path of [HOME_CHANNEL, ...live.memberOf]) if (!known.has(path)) known.set(path, 0)
@@ -22,7 +21,6 @@ export async function listChannels(access: ChannelAccess): Promise<ChannelSummar
     .sort((a, b) => a.path.localeCompare(b.path))
 }
 
-/** The `workspaceKey` payload: the channels and actors a member sees. */
 export async function workspaceData(viewer: { userId: string; isAdmin: boolean }, access: ChannelAccess): Promise<WorkspaceData> {
   const [channels, actors] = await Promise.all([listChannels(access), listActors(viewer)])
   return { channels, actors }
@@ -36,12 +34,9 @@ export async function openChannel(board: Board, path: string, ownerUserId: strin
   if (visibility !== 'public') return 'taken'
   if (!isPrivate) {
     if ((await board.createChannel(path)).created) return 'created'
-    // Another writer may have reserved this name while Board was creating it.
     return (await channelVisibility(pool, path, ownerUserId)) === 'public' ? 'already-public' : 'taken'
   }
 
-  // A public history cannot become private. Commit the marker first so nobody can read a new
-  // private channel as public. The primary key serializes two reservations for the same name.
   if (path === HOME_CHANNEL || (await boardChannelExists(path))) return 'taken'
   const reserved = await db.transaction(async (tx) => {
     const inserted = await tx.insert(privateChannel).values({ path, ownerUserId }).onConflictDoNothing().returning({ path: privateChannel.path })

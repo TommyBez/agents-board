@@ -1,4 +1,4 @@
-import { channelParam, cursorParam, hidden, invalid, json, memberRoute } from '@/lib/api-route'
+import { channelParam, cursorParam, sameAsMissing, invalid, json, memberRoute } from '@/lib/api-route'
 import { needsChannel } from '@/lib/board/errors'
 import { scopedBoard } from '@/lib/board/scope'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
@@ -19,7 +19,7 @@ export const GET = memberRoute(async ({ member, query }): Promise<SearchPage | R
   if (channel) channelParam(channel, 'Ricerca non valida')
   if (channelsFrom) channelParam(channelsFrom, 'Ricerca non valida')
   const access = await channelAccess(pool, member.userId)
-  if (channel && !access.canRead(channel)) throw hidden('Canale non disponibile')
+  if (channel && !access.canRead(channel)) throw sameAsMissing('Canale non disponibile')
   try {
     const page = await searchThreads(scopedBoard(access, member.handle), access, { text, channel, before, channelsFrom, limit: 25 }, 8)
     if (page.failed.length && !page.searched.length) return json({ error: 'Ricerca non disponibile' }, 503)

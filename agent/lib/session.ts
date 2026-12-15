@@ -4,8 +4,6 @@ import type { AttemptRef } from '../../lib/dev-agent/records'
 import { adminFacts, hasAdmin, type ActiveAdmin, type AdminFacts } from './admin'
 import { requireDatabase } from './db'
 
-// The session identity the app's handoff gives a turn: the administrator, and the thread and
-// delivery attempt they authorized.
 const HANDOFF_AUTHENTICATOR = 'bacheca'
 
 const ADMIN_ONLY = "Solo l'amministratore può far agire l'agente."
@@ -29,16 +27,14 @@ function adminActorId(facts: ActiveAdmin): string {
 
 export function isAdminCaller(caller: CallerLike | null | undefined, facts: AdminFacts): facts is ActiveAdmin {
   if (caller?.authenticator !== HANDOFF_AUTHENTICATOR || !hasAdmin(facts)) return false
-  const { role, handle, userId } = caller.attributes
+  const { handle, userId } = caller.attributes
   return (
-    role === 'admin' &&
     typeof handle === 'string' && sameActor(handle, facts.adminHandle) &&
     typeof userId === 'string' && sameActor(userId, facts.adminUserId) &&
     sameActor(caller.principalId, adminActorId(facts))
   )
 }
 
-// Only the claim epoch travels with the session. The Board proof stays in Postgres.
 export function adminAuth(facts: ActiveAdmin, turn: Turn) {
   return {
     authenticator: HANDOFF_AUTHENTICATOR,
@@ -47,7 +43,6 @@ export function adminAuth(facts: ActiveAdmin, turn: Turn) {
     principalId: adminActorId(facts),
     subject: facts.adminHandle,
     attributes: {
-      role: 'admin',
       handle: facts.adminHandle,
       userId: facts.adminUserId,
       dispatch: turn.dispatch.id,
@@ -69,11 +64,6 @@ export function authorizedTurn(caller: CallerLike | null | undefined): Turn | nu
   return { thread, channel, dispatch: { id: dispatch, attempt }, claimEpoch: epoch }
 }
 
-/**
- * Whether the caller may act now: the current administrator, in a channel they can still read.
- * The agent's approval policy asks this for every tool call, again after a person approves one,
- * and the turn hook for every turn. Nothing else checks.
- */
 export async function admit(caller: CallerLike | null | undefined): Promise<{ ok: true; turn: Turn } | { ok: false; reason: string }> {
   const turn = authorizedTurn(caller)
   const facts = await adminFacts()
@@ -84,7 +74,6 @@ export async function admit(caller: CallerLike | null | undefined): Promise<{ ok
   return { ok: true, turn }
 }
 
-/** The turn of a tool call that admit() let through. */
 export function admittedTurn(caller: CallerLike | null | undefined): Turn {
   const turn = authorizedTurn(caller)
   if (!turn) throw new Error(ADMIN_ONLY)

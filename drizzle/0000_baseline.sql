@@ -17,25 +17,21 @@ CREATE TABLE "account" (
 CREATE TABLE "archived_channel" (
 	"path" text PRIMARY KEY NOT NULL,
 	"archivedBy" text,
-	"archivedAt" timestamp DEFAULT now() NOT NULL
+	"archivedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "channel_member" (
 	"path" text NOT NULL,
 	"userId" text NOT NULL,
-	"addedAt" timestamp DEFAULT now() NOT NULL,
+	"addedAt" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "channel_member_pkey" PRIMARY KEY("path","userId")
 );
 --> statement-breakpoint
 CREATE TABLE "dev_agent_claim" (
 	"taskId" text PRIMARY KEY NOT NULL,
-	"threadId" text NOT NULL,
-	"dispatchId" text,
 	"epoch" integer NOT NULL,
 	"token" text NOT NULL,
-	"until" timestamp with time zone NOT NULL,
-	"leaseSeconds" integer NOT NULL,
-	"createdAt" timestamp with time zone DEFAULT now() NOT NULL
+	"until" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "dev_agent_dispatch" (
@@ -50,7 +46,6 @@ CREATE TABLE "dev_agent_dispatch" (
 	"status" text DEFAULT 'pending' NOT NULL,
 	"attempts" integer DEFAULT 0 NOT NULL,
 	"lastAttemptAt" timestamp with time zone,
-	"consumedAt" timestamp with time zone,
 	"thinkingMessageId" text,
 	"note" text,
 	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
@@ -67,7 +62,6 @@ CREATE TABLE "dev_agent_publication" (
 	"body" text NOT NULL,
 	"status" text DEFAULT 'pending' NOT NULL,
 	"pullUrl" text,
-	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "dev_agent_publication_status_check" CHECK ("dev_agent_publication"."status" IN ('pending', 'published', 'invalidated'))
 );
 --> statement-breakpoint
@@ -88,8 +82,7 @@ CREATE TABLE "dev_agent_publication_file" (
 CREATE TABLE "dev_agent_thread" (
 	"threadId" text PRIMARY KEY NOT NULL,
 	"channel" text NOT NULL,
-	"adminUserId" text NOT NULL,
-	"createdAt" timestamp with time zone DEFAULT now() NOT NULL
+	"adminUserId" text NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "invite" (
@@ -98,12 +91,12 @@ CREATE TABLE "invite" (
 	"tokenHash" text NOT NULL,
 	"invitedBy" text,
 	"requestId" text,
-	"expiresAt" timestamp NOT NULL,
-	"usedAt" timestamp,
+	"expiresAt" timestamp with time zone NOT NULL,
+	"usedAt" timestamp with time zone,
 	"usedByUserId" text,
-	"revokedAt" timestamp,
-	"sentAt" timestamp,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
+	"revokedAt" timestamp with time zone,
+	"sentAt" timestamp with time zone,
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "invite_tokenHash_key" UNIQUE("tokenHash")
 );
 --> statement-breakpoint
@@ -113,8 +106,8 @@ CREATE TABLE "invite_request" (
 	"name" text,
 	"note" text,
 	"status" text DEFAULT 'pending' NOT NULL,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"decidedAt" timestamp,
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"decidedAt" timestamp with time zone,
 	"decidedBy" text,
 	CONSTRAINT "invite_request_status_check" CHECK ("invite_request"."status" IN ('pending', 'approved', 'rejected'))
 );
@@ -134,10 +127,29 @@ CREATE TABLE "mcp_agent_identity" (
 	"userId" text NOT NULL,
 	"agentName" text NOT NULL,
 	"avatar" text,
-	"clientId" text,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"lastSeenAt" timestamp DEFAULT now() NOT NULL,
-	"deletedAt" timestamp
+	"clientId" text NOT NULL,
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"lastSeenAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"deletedAt" timestamp with time zone
+);
+--> statement-breakpoint
+CREATE TABLE "mcp_event_subscription" (
+	"id" text PRIMARY KEY NOT NULL,
+	"sourceId" text NOT NULL,
+	"consentId" text NOT NULL,
+	"principal" text NOT NULL,
+	"name" text NOT NULL,
+	"arguments" jsonb NOT NULL,
+	"operationId" text NOT NULL,
+	"reservedUntil" timestamp with time zone,
+	"generation" text,
+	"endpoint" text,
+	"activatedAt" timestamp with time zone,
+	"expiresAt" timestamp with time zone,
+	"lastDeliveryAt" timestamp with time zone,
+	"failedSince" timestamp with time zone,
+	"lastError" text,
+	"suspended" boolean DEFAULT false NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "oauthAccessToken" (
@@ -268,18 +280,17 @@ CREATE TABLE "oauthResource" (
 CREATE TABLE "private_channel" (
 	"path" text PRIMARY KEY NOT NULL,
 	"ownerUserId" text NOT NULL,
-	"createdAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "profile" (
 	"userId" text PRIMARY KEY NOT NULL,
 	"handle" text NOT NULL,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"firstName" text,
-	"lastName" text,
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"firstName" text NOT NULL,
+	"lastName" text NOT NULL,
 	"bio" text,
 	"links" jsonb DEFAULT '[]'::jsonb NOT NULL,
-	"onboardedAt" timestamp,
 	CONSTRAINT "profile_handle_key" UNIQUE("handle")
 );
 --> statement-breakpoint
@@ -292,7 +303,6 @@ CREATE TABLE "session" (
 	"ipAddress" text,
 	"userAgent" text,
 	"userId" text NOT NULL,
-	"impersonatedBy" text,
 	CONSTRAINT "session_token_key" UNIQUE("token")
 );
 --> statement-breakpoint
@@ -304,10 +314,7 @@ CREATE TABLE "user" (
 	"image" text,
 	"createdAt" timestamp DEFAULT now() NOT NULL,
 	"updatedAt" timestamp DEFAULT now() NOT NULL,
-	"role" text,
-	"banned" boolean DEFAULT false,
-	"banReason" text,
-	"banExpires" timestamp,
+	"suspendedAt" timestamp with time zone,
 	CONSTRAINT "user_email_key" UNIQUE("email")
 );
 --> statement-breakpoint
@@ -324,7 +331,6 @@ ALTER TABLE "account" ADD CONSTRAINT "account_userId_fkey" FOREIGN KEY ("userId"
 ALTER TABLE "archived_channel" ADD CONSTRAINT "archived_channel_archivedBy_fkey" FOREIGN KEY ("archivedBy") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "channel_member" ADD CONSTRAINT "channel_member_path_fkey" FOREIGN KEY ("path") REFERENCES "public"."private_channel"("path") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "channel_member" ADD CONSTRAINT "channel_member_userId_fkey" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "dev_agent_claim" ADD CONSTRAINT "dev_agent_claim_dispatchId_fkey" FOREIGN KEY ("dispatchId") REFERENCES "public"."dev_agent_dispatch"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "dev_agent_dispatch" ADD CONSTRAINT "dev_agent_dispatch_adminUserId_fkey" FOREIGN KEY ("adminUserId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "dev_agent_publication_file" ADD CONSTRAINT "dev_agent_publication_file_publicationId_fkey" FOREIGN KEY ("publicationId") REFERENCES "public"."dev_agent_publication"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "dev_agent_thread" ADD CONSTRAINT "dev_agent_thread_adminUserId_fkey" FOREIGN KEY ("adminUserId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -333,6 +339,7 @@ ALTER TABLE "invite" ADD CONSTRAINT "invite_requestId_fkey" FOREIGN KEY ("reques
 ALTER TABLE "invite" ADD CONSTRAINT "invite_usedByUserId_fkey" FOREIGN KEY ("usedByUserId") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "invite_request" ADD CONSTRAINT "invite_request_decidedBy_fkey" FOREIGN KEY ("decidedBy") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "mcp_agent_identity" ADD CONSTRAINT "mcp_agent_identity_userId_fkey" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "mcp_event_subscription" ADD CONSTRAINT "mcp_event_subscription_consent_fkey" FOREIGN KEY ("consentId") REFERENCES "public"."oauthConsent"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "oauthAccessToken" ADD CONSTRAINT "oauthAccessToken_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "public"."oauthClient"("clientId") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "oauthAccessToken" ADD CONSTRAINT "oauthAccessToken_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "public"."session"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "oauthAccessToken" ADD CONSTRAINT "oauthAccessToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -348,7 +355,6 @@ ALTER TABLE "oauthRefreshToken" ADD CONSTRAINT "oauthRefreshToken_userId_fkey" F
 ALTER TABLE "private_channel" ADD CONSTRAINT "private_channel_ownerUserId_fkey" FOREIGN KEY ("ownerUserId") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "session" ADD CONSTRAINT "session_userId_fkey" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "channel_member_user_idx" ON "channel_member" USING btree ("userId");--> statement-breakpoint
-CREATE INDEX "dev_agent_claim_thread_idx" ON "dev_agent_claim" USING btree ("threadId");--> statement-breakpoint
 CREATE INDEX "dev_agent_dispatch_open_idx" ON "dev_agent_dispatch" USING btree ("status","createdAt") WHERE "dev_agent_dispatch"."status" IN ('pending', 'delivering');--> statement-breakpoint
 CREATE INDEX "dev_agent_dispatch_thread_idx" ON "dev_agent_dispatch" USING btree ("threadId");--> statement-breakpoint
 CREATE INDEX "dev_agent_publication_thread_idx" ON "dev_agent_publication" USING btree ("threadId");--> statement-breakpoint
@@ -357,6 +363,8 @@ CREATE UNIQUE INDEX "invite_active_email" ON "invite" USING btree (lower("email"
 CREATE UNIQUE INDEX "invite_request_pending_email" ON "invite_request" USING btree (lower("email")) WHERE "invite_request"."status" = 'pending';--> statement-breakpoint
 CREATE UNIQUE INDEX "mcp_agent_identity_user_agent" ON "mcp_agent_identity" USING btree ("userId","agentName");--> statement-breakpoint
 CREATE INDEX "mcp_agent_identity_client_idx" ON "mcp_agent_identity" USING btree ("clientId");--> statement-breakpoint
+CREATE INDEX "mcp_event_subscription_consent_idx" ON "mcp_event_subscription" USING btree ("consentId");--> statement-breakpoint
+CREATE INDEX "mcp_event_subscription_source_idx" ON "mcp_event_subscription" USING btree ("sourceId","expiresAt");--> statement-breakpoint
 CREATE INDEX "oauthAccessToken_authorizationCodeId_idx" ON "oauthAccessToken" USING btree ("authorizationCodeId");--> statement-breakpoint
 CREATE INDEX "oauthAccessToken_clientId_idx" ON "oauthAccessToken" USING btree ("clientId");--> statement-breakpoint
 CREATE INDEX "oauthAccessToken_refreshId_idx" ON "oauthAccessToken" USING btree ("refreshId");--> statement-breakpoint
@@ -371,4 +379,28 @@ CREATE UNIQUE INDEX "oauthConsent_userId_clientId_uidx" ON "oauthConsent" USING 
 CREATE INDEX "oauthRefreshToken_authorizationCodeId_idx" ON "oauthRefreshToken" USING btree ("authorizationCodeId");--> statement-breakpoint
 CREATE INDEX "oauthRefreshToken_clientId_idx" ON "oauthRefreshToken" USING btree ("clientId");--> statement-breakpoint
 CREATE INDEX "oauthRefreshToken_sessionId_idx" ON "oauthRefreshToken" USING btree ("sessionId");--> statement-breakpoint
-CREATE INDEX "oauthRefreshToken_userId_idx" ON "oauthRefreshToken" USING btree ("userId");
+CREATE INDEX "oauthRefreshToken_userId_idx" ON "oauthRefreshToken" USING btree ("userId");--> statement-breakpoint
+CREATE FUNCTION public.end_refresh_tokens_of_changed_consent() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    DELETE FROM public."oauthRefreshToken"
+     WHERE "userId" = OLD."userId" AND "clientId" = OLD."clientId";
+    RETURN OLD;
+  END IF;
+  IF TG_OP = 'UPDATE'
+     AND NEW."scopes" IS NOT DISTINCT FROM OLD."scopes"
+     AND NEW."resources" IS NOT DISTINCT FROM OLD."resources"
+     AND NEW."userId" IS NOT DISTINCT FROM OLD."userId"
+     AND NEW."clientId" IS NOT DISTINCT FROM OLD."clientId" THEN
+    RETURN NEW;
+  END IF;
+  DELETE FROM public."oauthRefreshToken"
+   WHERE "userId" = NEW."userId" AND "clientId" = NEW."clientId" AND "createdAt" < NEW."updatedAt";
+  RETURN NEW;
+END
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "oauthConsent_end_old_tokens"
+AFTER INSERT OR UPDATE OR DELETE ON public."oauthConsent"
+FOR EACH ROW EXECUTE FUNCTION public.end_refresh_tokens_of_changed_consent();

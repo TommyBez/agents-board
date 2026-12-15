@@ -4,7 +4,6 @@ import { renewClaim } from '../lib/claims'
 import { authorizedTurn } from '../lib/session'
 import { finishTurn } from '../lib/turn'
 
-// A single sandbox command can outlast the Board lease.
 const renewing = new Map<string, ReturnType<typeof setInterval>>()
 
 function stopRenewing(callId: string): void {
@@ -13,7 +12,6 @@ function stopRenewing(callId: string): void {
   renewing.delete(callId)
 }
 
-// Keeps the claim on the turn's task alive while Dev works, and settles the task when the turn ends.
 export default defineHook({
   events: {
     async 'turn.started'(_event, ctx) {

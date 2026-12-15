@@ -31,14 +31,14 @@ type HandoffResult =
   | { status: 'started' }
   | { status: 'skipped' | 'unavailable'; reason: string }
 
-async function failedAttempt(db: Queryable, record: DeliveryAttempt, stage: 'board error' | 'delivery failed', error: unknown, releasedEpoch?: number): Promise<HandoffResult> {
+async function failedAttempt(db: Queryable, record: DeliveryAttempt, threadVerified: boolean, error: unknown, releasedEpoch?: number): Promise<HandoffResult> {
+  const stage = threadVerified ? 'delivery failed' : 'board error'
   const diagnostic = diagnosticId(record.id)
   console.error(`[dev-agent] ${diagnostic} ${stage}:`, error instanceof Error ? error.message : error)
   const final = record.attempts >= MAX_ATTEMPTS
-  const note = stage === 'delivery failed' && error instanceof Error ? error.message.slice(0, 300) : stage
+  const note = threadVerified && error instanceof Error ? error.message.slice(0, 300) : stage
   const saved = await finishDelivery(db, record, { status: final ? 'failed' : 'pending', note, releasedEpoch })
-  // Only after checking the thread and the administrator can we post a failure note.
-  if (saved && final && stage === 'delivery failed') {
+  if (saved && final && threadVerified) {
     try {
       await (await devClient()).reply(record.threadId, {
         text: `Non sono riuscito a iniziare il lavoro dopo ${MAX_ATTEMPTS} tentativi. Codice diagnostico: \`${diagnostic}\`. Scrivimi di nuovo per riprovare.`,
@@ -63,9 +63,9 @@ async function start(db: Queryable, team: Board, record: DeliveryAttempt, to: Sc
   try {
     work = await prepareDispatch(db, team, record, facts)
   } catch (error) {
-    return failedAttempt(db, record, 'board error', error)
+    return failedAttempt(db, record, false, error)
   }
-  if (work.status === 'failed') return failedAttempt(db, record, 'delivery failed', work.error)
+  if (work.status === 'failed') return failedAttempt(db, record, true, work.error)
   if (work.status !== 'ready') {
     await finishDelivery(db, record, work)
     if (work.status === 'deferred') return { status: 'skipped', reason: 'task waiting' }
@@ -90,8 +90,6 @@ async function start(db: Queryable, team: Board, record: DeliveryAttempt, to: Sc
       if (claimed) await releaseClaim(db, claimed)
       return { status: 'skipped', reason: 'dispatch withdrawn' }
     }
-    // A steering request can work on the current claim. If Eve rejects just that
-    // request, its delivery callback must not settle the original turn's task.
     const session = work.task === 'held' ? { ...turn, claimEpoch: work.epoch } : turn
     delivery = await to(board, { thread: turn.thread }).send(work.trigger.text, {
       auth: adminAuth(facts, session),
@@ -101,10 +99,9 @@ async function start(db: Queryable, team: Board, record: DeliveryAttempt, to: Sc
   } catch (error) {
     await stopThinking(record)
     const releasedEpoch = claimed ? await releaseClaim(db, claimed) : error instanceof ReleasedClaimError ? error.epoch : undefined
-    return failedAttempt(db, record, 'delivery failed', error, releasedEpoch)
+    return failedAttempt(db, record, true, error, releasedEpoch)
   }
 
-  // Once Eve has accepted the send, a failed receipt write must never release the turn's task.
   try {
     waitUntil(observeDelivery(delivery, turn))
   } catch (error) {
@@ -138,7 +135,7 @@ export async function recoverOpenDispatches(to: ScheduleToFn, waitUntil: WaitUnt
   await stopThinking({ olderThanMs: STALE_THINKING_MS })
   let tried = 0
   let started = 0
-  let after: { createdAt: Date; id: string } | undefined
+  let after: { createdAt: string; id: string } | undefined
   for (let page = 0; page < RECOVERY_PAGES; page++) {
     const records = await openDispatches(db, { limit: RECOVERY_PAGE_SIZE, after })
     for (const record of records) {

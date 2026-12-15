@@ -25,8 +25,6 @@ function taskWork(root: MessageView, trigger: MessageView, epoch: number | null,
   return { status: 'ready', root, trigger, task: 'claim' }
 }
 
-// A dispatch records an earlier decision. Check both the current Board state and current access
-// before trusting a message, even when a scheduled recovery found the record.
 export async function prepareDispatch(db: Queryable, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision> {
   if (isExpired(record)) return { status: 'expired', note: 'expired' }
   if (record.adminUserId !== facts.adminUserId) return { status: 'refused', note: 'written for another administrator' }
@@ -48,10 +46,8 @@ export async function prepareDispatch(db: Queryable, team: Board, record: Delive
   if (task?.state === 'blocked' && (record.taskEpoch == null || record.taskEpoch === task.epoch)) {
     try {
       if (!(await bindTaskResume(db, record, task.epoch))) return { status: 'refused', note: 'dispatch withdrawn' }
-      // Board can keep the task waiting on a prerequisite after the administrator has answered.
       return taskWork(await team.tasks.unblock(root.id), trigger, task.epoch, facts)
     } catch (error) {
-      // The authorized administrator can receive a diagnostic for a failed resume.
       return { status: 'failed', error }
     }
   }
@@ -62,7 +58,6 @@ export async function prepareDispatch(db: Queryable, team: Board, record: Delive
   return { status: 'ready', root, trigger, task: null }
 }
 
-// The standing rules (closing a task, untrusted thread text) are in the instructions, said once.
 export function workContext(work: Work, facts: ActiveAdmin): string[] {
   const where = `nel canale #${work.root.channel}, thread ${work.root.id}`
   if (work.task === 'claim' && work.trigger.id === work.root.id) {
@@ -72,7 +67,6 @@ export function workContext(work: Work, facts: ActiveAdmin): string[] {
   return [work.task ? `${message} Lavori sul task ${work.root.id}, già preso a tuo nome.` : message]
 }
 
-// Approval may resume the task under a new lease. Board may retain an old holder when the reservation changes.
 export function mayPublishFrom(root: Pick<MessageView, 'task' | 'by' | 'deleted' | 'labels'>, facts: AdminFacts, now = Date.now()): boolean {
   if (root.deleted || !hasAdmin(facts)) return false
   if (!root.task) return true

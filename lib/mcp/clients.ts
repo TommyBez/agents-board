@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, desc, eq, exists, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, exists, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, oauthClient, oauthConsent } from '@/lib/db/schema'
 import { MCP_RESOURCE_URL } from './resource'
@@ -30,8 +30,6 @@ export function listAuthorizedClients(userId: string) {
     .orderBy(desc(oauthConsent.updatedAt))
 }
 
-// An absent or empty resource list places no audience restriction on a consent.
-// Token checks, directory visibility and identity takeover all use this exact relation.
 const boardGrants = db
   .select({
     consentId: oauthConsent.id,
@@ -62,7 +60,7 @@ function hasGrant(write = false) {
       .where(and(
         eq(boardGrants.userId, mcpAgentIdentity.userId),
         write ? sql`${boardGrants.scopes} @> jsonb_build_array(${MCP_WRITE_SCOPE}::text)` : undefined,
-        or(isNull(mcpAgentIdentity.clientId), eq(boardGrants.clientId, mcpAgentIdentity.clientId)),
+        eq(boardGrants.clientId, mcpAgentIdentity.clientId),
       )),
   )
 }

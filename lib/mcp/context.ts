@@ -28,17 +28,13 @@ export interface Caller {
   member: Member & { handle: string }
   canWrite: boolean
   identity: AgentIdentity
-  /** Channel access when the call started. `board` is scoped to it. */
   access: ChannelAccess
   board: Board
   identities(): Promise<Identities>
   actorNames(): Promise<Map<string, string>>
-  /** Resolves mentions, and the recipient `to`, against the writer's directory for this channel. */
   writeText(channel: string, text: string, to?: string): Promise<string>
-  /** The channel, if readable when the call started. */
   channel(channel: string): string
   rootOf(messageId: string): Promise<MessageView>
-  /** Rechecks the OAuth grant and returns current channel access. Use it after a slow Board call. */
   live(): Promise<ChannelAccess>
 }
 
@@ -88,7 +84,6 @@ export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?
       return channel
     },
     async rootOf(messageId) {
-      // Membership may change after the scoped Board client was created.
       const root = (await readableThread(messageId, await access.recheck(), { limit: 1 }))?.message
       if (!root) throw notFound(`Message "${messageId}"`)
       return root

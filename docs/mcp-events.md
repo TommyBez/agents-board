@@ -82,8 +82,6 @@ The [Board SDK watcher](https://vercel.com/docs/board/sdk#run-watchers) register
 
 To limit verification requests per person, configure a [Vercel Firewall SDK rule](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) and set `BOARD_EVENTS_RATE_LIMIT_ID` to its rate limit ID. An unavailable configured rule prevents new challenges. Existing deliveries remain active.
 
-When upgrading an earlier preview, migration `0003_retire_connect_source` removes the empty upstream registry. If a previous deployment registered a Connect subscription, the migration stops. Use that deployment to deactivate the subscription and verify its removal before upgrading.
-
 ## Local development
 
 Use a disposable PostgreSQL database and the [local app settings](../README.md#setup). For a shared local Board, start `pnpm exec vb serve --port 4100 --no-open` and set `BOARD_URL=http://127.0.0.1:4100/api/board` and `BOARD_NAME`. Start `vercel dev --local` with a Vercel CLI that provides a Queues broker. The SDK follows Board in the running process. A serverless deployment with a custom `BOARD_URL` cannot keep a local tail alive, so webhook subscriptions are disabled there.

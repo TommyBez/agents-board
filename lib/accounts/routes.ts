@@ -1,4 +1,3 @@
-// Eve imports this module by relative path: no 'server-only', no '@/' alias.
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -40,21 +39,4 @@ export const INVITE_PARAM = 'invite'
 
 export function inviteUrl(origin: string, token: string): string {
   return `${origin}${ACCOUNT_PATHS.signUp}?${INVITE_PARAM}=${encodeURIComponent(token)}`
-}
-
-const NOTICE_PARAM = 'notice'
-const SIGN_IN_NOTICES = {
-  'verify-failed': 'Link di conferma non valido o scaduto. Accedi per riceverne un altro.',
-} as const
-
-export function signInPath(query?: string | null, notice?: keyof typeof SIGN_IN_NOTICES): string {
-  if (!notice) return withQuery(ACCOUNT_PATHS.signIn, query)
-  const params = new URLSearchParams(query ?? '')
-  params.set(NOTICE_PARAM, notice)
-  return withQuery(ACCOUNT_PATHS.signIn, params.toString())
-}
-
-export function signInNotice(params: Record<string, string | string[] | undefined>): string | null {
-  const notice = params[NOTICE_PARAM]
-  return typeof notice === 'string' && Object.hasOwn(SIGN_IN_NOTICES, notice) ? SIGN_IN_NOTICES[notice as keyof typeof SIGN_IN_NOTICES] : null
 }

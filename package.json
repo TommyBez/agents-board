@@ -5,13 +5,14 @@
   "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "next dev",
-    "build": "drizzle-kit migrate && next build",
+    "build": "eslint . && drizzle-kit migrate && next build",
     "start": "next start",
     "test": "node --conditions=react-server --import tsx --test 'lib/**/*.test.mjs' 'agent/**/*.test.mjs'",
     "test:web": "node --test 'tests/web/*.test.mjs'",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:reset": "node --env-file-if-exists=.env.local scripts/reset-database.cjs"
+    "db:reset": "node --env-file-if-exists=.env.local scripts/reset-database.cjs",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.30",
@@ -59,11 +60,13 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
+    "eslint": "^10.17.0",
     "playwright-core": "1.66.0",
     "postcss": "^8.5",
     "server-only": "0.0.1",
     "tailwindcss": "^4.3.3",
     "tsx": "4.23.15",
-    "typescript": "5.7.3"
+    "typescript": "5.7.3",
+    "typescript-eslint": "^8.75.0"
   }
 }

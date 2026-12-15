@@ -7,7 +7,6 @@ type Verdict<T> = { readonly ok: true; readonly value: T } | { readonly ok: fals
 
 const ZERO = '0'.repeat(40)
 
-/** A path Dev may write: relative, normalized, no `.git` anywhere (hooks, config), and outside the forbidden directories. */
 function isPublishablePath(path: string): boolean {
   if (!path || path.length > 400 || path.startsWith('/') || path.endsWith('/')) return false
   if (/[\u0000-\u001f\u007f\\]/.test(path)) return false
@@ -17,11 +16,6 @@ function isPublishablePath(path: string): boolean {
   return !FORBIDDEN_DIRECTORIES.some((directory) => lower.startsWith(directory))
 }
 
-/**
- * Parses `git diff --cached --raw -z --no-renames --no-abbrev <base>` output: `:<old mode> <new mode>
- * <old sha> <new sha> <status>\0<path>\0` per file. Only plain files are allowed: no symlinks, no
- * submodules, no type changes.
- */
 export function parseRawDiff(raw: string): Verdict<ChangedFile[]> {
   const parts = raw.split('\0')
   if (parts.at(-1) === '') parts.pop()
@@ -51,7 +45,6 @@ export function parseRawDiff(raw: string): Verdict<ChangedFile[]> {
   return { ok: true, value: files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) }
 }
 
-/** The git blob ID of `content`, to check the bytes read are the bytes git staged. */
 export async function blobSha(content: Uint8Array): Promise<string> {
   const header = new TextEncoder().encode(`blob ${content.byteLength}\0`)
   const data = new Uint8Array(header.byteLength + content.byteLength)

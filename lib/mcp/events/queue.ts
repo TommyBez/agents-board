@@ -28,7 +28,6 @@ type Batch = { payload: string; idempotencyKey: string }[]
 export type Publish = (topic: string, batch: Batch) => Promise<{ status: string }[]>
 
 async function enqueue(topic: string, batch: Batch) {
-  // The local CLI broker serves only the single-message endpoint.
   if (batch.length === 1 || localQueueBroker()) {
     return Promise.all(
       batch.map(async ({ payload, idempotencyKey }) => {
@@ -41,7 +40,6 @@ async function enqueue(topic: string, batch: Batch) {
 }
 
 async function queued(job: Delivery, idempotencyKey: string) {
-  // Authenticate jobs and keep channel names out of Queue diagnostics.
   const payload = await seal(TOPIC, JSON.stringify(job))
   return { payload, idempotencyKey }
 }
@@ -56,8 +54,6 @@ export async function decodeJob(payload: string): Promise<Delivery> {
   return JSON.parse(await unseal(TOPIC, payload))
 }
 
-// A watcher receives the full Board message. Only a pointer can cross the queue
-// boundary. The native cursor identifies a change, never a client replay position.
 function noticeFor(event: BoardEventView): Notice | null {
   const { message, type } = event
   if (!message || message.deleted || !CHANNEL_PATTERN.test(message.channel)) return null
@@ -84,12 +80,9 @@ export async function publishBoardEvent(event: BoardEventView, publish: Publish 
   if (notice) await distribute(notice, publish)
 }
 
-// Board supplies the canonical root in message.re. Filter before queueing
-// and recheck all permissions at delivery. An unmatched event costs no send.
 async function distribute(notice: Notice, publish: Publish) {
   const sourceId = workspaceId()
   const pointer = notice.data
-  // A wildcard must not fan out private activity to every app on the Board.
   const readers = await channelReaders(pool, pointer.channel_name)
   if (readers !== 'everyone' && !readers.size) return
   let after = ''

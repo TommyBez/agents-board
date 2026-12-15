@@ -8,7 +8,6 @@ import { eventOwner, isCurrentConsent } from './policy'
 import { activeSubscriptions } from './store'
 import { workspaceId } from './source'
 
-/** A person's active subscriptions. `readable` is false once the filtered channel was lost. */
 export async function listWatches(userId: string) {
   const [access, rows] = await Promise.all([
     channelAccess(pool, userId),

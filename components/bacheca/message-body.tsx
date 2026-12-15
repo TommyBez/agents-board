@@ -46,7 +46,6 @@ const markdown: Components = {
       {children}
     </a>
   ),
-  // Don't load third-party tracking pixels when rendering private work.
   img: ({ src, alt }) =>
     typeof src === 'string' && src ? (
       <a href={src} target="_blank" rel="noreferrer">
@@ -55,7 +54,6 @@ const markdown: Components = {
     ) : (
       <span>{alt}</span>
     ),
-  // Headings in user content should not replace the page heading.
   ...Object.fromEntries(
     ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map((tag) => [
       tag,

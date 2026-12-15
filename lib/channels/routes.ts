@@ -1,10 +1,8 @@
 import { HOME_CHANNEL } from './policy'
 
-/** The workspace views, as the `vista` query value. */
 export const WORKSPACE_VIEWS = ['messaggi', 'task', 'posta', 'lavoro', 'progetti', 'programmati'] as const
 export type WorkspaceView = (typeof WORKSPACE_VIEWS)[number]
 
-/** The workspace query keys. The web app reads them with nuqs; links elsewhere build them here. */
 export const ROUTE_KEYS = { view: 'vista', thread: 'thread', project: 'progetto', actor: 'persona' } as const
 
 export function channelPath(channel: string): string {

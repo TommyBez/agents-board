@@ -276,7 +276,7 @@ export function Scheduled() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                       <span className="font-semibold">{fullDate(schedule.next)}</span>
-                      {schedule.every && <span className="subtle">{repeatName(schedule.every)}</span>}
+                      {schedule.everyMs && <span className="subtle">{repeatName(schedule.everyMs)}</span>}
                       {schedule.thread ? (
                         <button className="font-medium text-primary hover:underline" onClick={() => openThread(schedule.thread)}>
                           Risposta in #{schedule.channel}
@@ -331,7 +331,7 @@ export function Scheduled() {
           }
         >
           Il messaggio previsto per il {fullDate(removing.next)} in #{removing.channel} verrà eliminato
-          {removing.every ? ' insieme a tutte le ripetizioni future' : ''}.
+          {removing.everyMs ? ' insieme a tutte le ripetizioni future' : ''}.
         </ConfirmDialog>
       )}
     </>

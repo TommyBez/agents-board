@@ -10,8 +10,6 @@ import { pages } from './pages'
 const REPLIES_PER_PAGE = 200
 const MAX_PAGES = 25
 
-// Resolve the exact reply before checking its files or authorship. Knowing an
-// attachment ID or another message of this thread never grants access to the file.
 export async function findMessage(board: Board, root: MessageView, id: string): Promise<MessageView | null> {
   if (root.id === id) return root
   let page = 0
@@ -27,7 +25,6 @@ export async function findMessage(board: Board, root: MessageView, id: string): 
   return null
 }
 
-// Board resolves either a root or a reply ID to the containing thread.
 export async function readableThread(id: string, access: ChannelAccess, options: { after?: string; limit: number }): Promise<ThreadView | null> {
   if (!MESSAGE_ID_PATTERN.test(id)) return null
   let thread: ThreadView
@@ -40,7 +37,6 @@ export async function readableThread(id: string, access: ChannelAccess, options:
   return access.canRead(thread.message.channel) ? { ...thread, message: currentTask(thread.message) } : null
 }
 
-/** The live root `id` names, when the person can read it now: never a reply or a deleted message. */
 export async function readableRoot(id: string, access: ChannelAccess): Promise<MessageView | null> {
   const root = (await readableThread(id, access, { limit: 1 }))?.message
   return root?.id === id && !root.deleted ? root : null

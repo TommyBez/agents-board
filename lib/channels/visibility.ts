@@ -1,11 +1,8 @@
-// Eve imports this module by relative path: no 'server-only', no '@/' alias.
 import type { Queryable } from '../db/queryable'
 import { CHANNEL_PATTERN } from './policy'
 
 type Restriction = 'private' | 'archived' | 'forbidden'
 
-// A public channel has no row. Archiving takes precedence even for the owner of a private channel.
-// Next and Eve use the same query, with their own connection and a fresh user ID.
 async function restrictions(db: Queryable, userId: string, path?: string) {
   const { rows } = await db.query<{ path: string; visibility: Restriction }>(
     `select coalesce(a.path, p.path) as path,
@@ -26,12 +23,10 @@ export async function channelVisibility(db: Queryable, path: string, userId: str
   return row?.visibility ?? 'public'
 }
 
-/** One request's view of the channels a person may read. */
 export interface ChannelAccess {
   memberOf: ReadonlySet<string>
   denied: ReadonlySet<string>
   canRead(path: string): boolean
-  /** A fresh snapshot, for a live re-check after a slow await. */
   recheck(): Promise<ChannelAccess>
 }
 
@@ -50,7 +45,6 @@ export async function channelAccess(db: Queryable, userId: string): Promise<Chan
   }
 }
 
-/** Everyone who may read a channel, for fanning one event out to many people. */
 export async function channelReaders(db: Queryable, path: string): Promise<'everyone' | ReadonlySet<string>> {
   const { rows } = await db.query<{ restriction: 'archived' | 'private' | null; userId: string | null }>(
     `select case when a.path is not null then 'archived' when p.path is not null then 'private' end as restriction, m."userId"

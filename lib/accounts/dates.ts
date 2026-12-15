@@ -1,4 +1,3 @@
-// Pages render on the server and hydrate in a browser that can have a different time zone; emails have no browser.
 const zone = { timeZone: 'Europe/Rome' } as const
 const formatters = {
   short: new Intl.DateTimeFormat('it-IT', { ...zone, dateStyle: 'medium', timeStyle: 'short' }),

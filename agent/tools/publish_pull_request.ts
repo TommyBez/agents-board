@@ -24,7 +24,6 @@ export default defineTool({
         `Pubblico su GitHub ${REPOSITORY_SLUG}, branch \`${publicationBranch(publication)}\`, una pull request in bozza verso ${BASE_BRANCH}.`,
         `Leggi il diff, il titolo e il corpo prima di rispondere: ${APP_URL}${publicationReviewPath(publication)}`,
       ].join('\n'),
-    // Only the administrator answers, either way, for a call they asked for themselves.
     response: async ({ request, response }) => {
       const sameCaller = request.principal?.principalId === response.principal.principalId
       return isAdminCaller(response.principal, await adminFacts()) && sameCaller

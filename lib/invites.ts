@@ -6,7 +6,7 @@ import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api'
 import { INVITE_REQUIRED, isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-request'
 import { ACCOUNT_PATHS, ADMIN_ACCESS_COOLDOWN_MS, ADMIN_ACCESS_TTL_MS, INVITE_TTL_MS, inviteUrl } from '@/lib/accounts/routes'
-import { ADMIN_EMAIL } from '@/lib/accounts/status'
+import { adminEmail } from '@/lib/accounts/status'
 import { APP_URL } from '@/lib/app-url'
 import { db } from '@/lib/db'
 import { invite, inviteRequest, user } from '@/lib/db/schema'
@@ -19,7 +19,6 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 export type Outcome<Failure extends string> = { ok: true } | { ok: false; reason: Failure }
 
-// not_sent and concurrent_invite leave committed changes the administrator should see.
 export type InviteFailure = 'invalid_email' | 'account_exists' | 'request_unavailable' | 'invite_unavailable' | 'concurrent_invite' | 'not_sent'
 
 const inviteEmailIs = (email: string) => eq(sql`lower(${invite.email})`, email)
@@ -53,7 +52,6 @@ export async function isUsableInviteFor(token: string, rawEmail: string): Promis
   return found !== null && normalizeEmail(found.email) === normalizeEmail(rawEmail)
 }
 
-// The signup precheck is not a reservation. Only one concurrent request can win the update.
 export async function claimInvite(token: string, rawEmail: string): Promise<boolean> {
   const rows = await db
     .update(invite)
@@ -84,11 +82,8 @@ function inviteTokenOf(body: unknown): string | null {
 
 const SIGN_UP = '/sign-up/email'
 
-// The precheck can succeed for two concurrent signups. Only the request that won the
-// database claim may release it on rollback. Better Auth scopes this context to one request.
 const claims = new WeakMap<object, string>()
 
-// Every account starts from an invitation: check it, claim it with the account insert and consume it once committed.
 export function inviteGate() {
   return {
     id: 'invite-gate',
@@ -97,7 +92,6 @@ export function inviteGate() {
         databaseHooks: {
           user: {
             create: {
-              // A 403 here makes Better Auth answer with a fake success. An invalid invite needs a 400.
               before: async (account: { email: string }, ctx) => {
                 const token = inviteTokenOf(ctx?.body)
                 if (!ctx || !token || !(await claimInvite(token, account.email))) throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
@@ -113,8 +107,6 @@ export function inviteGate() {
       },
     }),
     hooks: {
-      // Sign-up answers the same for an existing and an unknown address only if the invite is checked
-      // first: Better Auth looks for a duplicate before any database hook runs.
       before: [
         {
           matcher: (ctx) => ctx.path === SIGN_UP,
@@ -127,7 +119,6 @@ export function inviteGate() {
           }),
         },
       ],
-      // Invite claims use a separate connection and survive a Better Auth transaction rollback.
       after: [
         {
           matcher: (ctx) => ctx.path === SIGN_UP,
@@ -153,7 +144,6 @@ type IssuedInvite = { id: string; email: string; url: string; expiresAt: Date }
 async function issueInvite(tx: Tx, email: string, invitedBy: string | null, requestId: string | null): Promise<IssuedInvite> {
   const token = randomBytes(32).toString('base64url')
   const id = randomUUID()
-  // These timestamps have no time zone. The administrator cooldown uses the app clock.
   const now = new Date()
   const expiresAt = new Date(now.getTime() + (invitedBy === null ? ADMIN_ACCESS_TTL_MS : INVITE_TTL_MS))
   await tx.update(invite).set({ revokedAt: now }).where(and(inviteEmailIs(email), unused))
@@ -162,12 +152,10 @@ async function issueInvite(tx: Tx, email: string, invitedBy: string | null, requ
     .values({ id, email, tokenHash: hashToken(token), invitedBy, requestId, expiresAt, createdAt: now })
     .onConflictDoNothing()
     .returning({ id: invite.id })
-  // The partial unique index admits one active link. A lost race also rolls back the approval.
   if (!created) throw new InviteError('concurrent_invite')
   return { id, email, url: inviteUrl(APP_URL, token), expiresAt }
 }
 
-// Deliver only committed links. A failed send leaves the link valid and visible for a resend.
 async function deliverInvite(issued: IssuedInvite, template: typeof inviteEmail): Promise<Outcome<InviteFailure>> {
   try {
     await sendEmail(template(issued.email, issued.url, issued.expiresAt))
@@ -222,22 +210,21 @@ export function resendInvite(inviteId: string, adminUserId: string): Promise<Out
 }
 
 export async function requestAdminAccess(): Promise<void> {
+  const email = adminEmail()
   const issued = await db.transaction(async (tx) => {
-    // The cooldown and issuance must be serialized across all server instances.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('bacheca:admin-access'))`)
-    if (await userExists(tx, ADMIN_EMAIL)) return null
+    if (await userExists(tx, email)) return null
     const [recent] = await tx
       .select({ id: invite.id })
       .from(invite)
-      .where(and(inviteEmailIs(ADMIN_EMAIL), isNull(invite.invitedBy), gt(invite.createdAt, new Date(Date.now() - ADMIN_ACCESS_COOLDOWN_MS))))
+      .where(and(inviteEmailIs(email), isNull(invite.invitedBy), gt(invite.createdAt, new Date(Date.now() - ADMIN_ACCESS_COOLDOWN_MS))))
       .limit(1)
     if (recent) return null
-    return issueInvite(tx, ADMIN_EMAIL, null, null)
+    return issueInvite(tx, email, null, null)
   })
   if (issued) await deliverInvite(issued, adminAccessEmail)
 }
 
-// The public response must not disclose whether an account or a pending request already exists.
 export async function requestInvite(input: { email: string; name: string; note: string }): Promise<Outcome<'busy' | 'invalid_email'>> {
   const [{ count }] = await db
     .select({ count: sql<number>`count(*)::int` })
@@ -256,7 +243,7 @@ export async function requestInvite(input: { email: string; name: string; note: 
     .onConflictDoNothing()
     .returning({ id: inviteRequest.id })
   if (created) {
-    await sendEmail(inviteRequestNotice(ADMIN_EMAIL, { email, name, note }, `${APP_URL}${ACCOUNT_PATHS.admin}`)).catch((error) =>
+    await sendEmail(inviteRequestNotice(adminEmail(), { email, name, note }, `${APP_URL}${ACCOUNT_PATHS.admin}`)).catch((error) =>
       console.error('[bacheca] invite request notice failed:', error instanceof Error ? error.message : error),
     )
   }
@@ -272,12 +259,10 @@ async function decideRequest(tx: Pick<typeof db, 'update'>, requestId: string, d
   return request
 }
 
-// False when the request is gone or already decided.
 export async function rejectRequest(requestId: string, adminUserId: string): Promise<boolean> {
   return (await decideRequest(db, requestId, adminUserId, 'rejected')) !== undefined
 }
 
-// False when the invite is gone, used or already revoked.
 export async function revokeInvite(inviteId: string): Promise<boolean> {
   const [revoked] = await db
     .update(invite)

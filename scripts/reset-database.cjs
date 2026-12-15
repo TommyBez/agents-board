@@ -28,7 +28,6 @@ async function main() {
     await client.query('BEGIN')
     await client.query('DROP SCHEMA IF EXISTS public CASCADE')
     await client.query('DROP SCHEMA IF EXISTS drizzle CASCADE')
-    // As a new database has it: owned by the database owner, usable by everyone.
     await client.query('CREATE SCHEMA public')
     await client.query(`COMMENT ON SCHEMA public IS 'standard public schema'`)
     await client.query('GRANT USAGE ON SCHEMA public TO PUBLIC')

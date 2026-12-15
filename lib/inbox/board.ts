@@ -21,15 +21,11 @@ export function inboxItem<T>(item: InboxItemView, render: (message: InboxItemVie
 
 export async function inboxPage(board: Board, access: ChannelAccess, view: InboxView, limit: number, before?: string) {
   const page = await board.inbox.items({ limit, before, unread: view === 'unread', snoozed: view === 'snoozed' })
-  // On managed Board, page.unread counts even channels excluded by the profile's 'can'.
-  // Report only items the person can still read. A short page may still have an older cursor.
   const live = await access.recheck()
   const items = page.items.filter(({ first }) => live.canRead(first.channel))
   return { items, cursor: page.cursor, older: page.older }
 }
 
-// Callers authorize the target using their session or OAuth grant. The SDK acts only as the
-// current profile. A saved reply is its own item, so don't substitute the thread's root here.
 export async function changeInbox(board: Board, input: InboxChange) {
   if ('channel' in input) {
     await board.inbox[input.action]({ channel: input.channel })
@@ -60,8 +56,6 @@ export async function changeInbox(board: Board, input: InboxChange) {
   }
 }
 
-// Board lists explicit thread subscriptions newest first, including the ones
-// created by a post or mention. A follow cannot predate the root.
 export async function followsThread(board: Board, root: Pick<MessageView, 'id' | 'createdAt'>, signal?: AbortSignal) {
   const all = pages(async (before) => {
     signal?.throwIfAborted()

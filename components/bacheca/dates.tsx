@@ -24,8 +24,6 @@ function subscribe(onDayChange: () => void) {
   }
 }
 
-// Render UTC until the browser can supply the viewer's calendar. Switch all
-// clocks and day dividers together, then advance relative dates at local midnight.
 export function useLocalDay() {
   return useSyncExternalStore(
     subscribe,
@@ -58,12 +56,10 @@ function formats(today: string | null) {
     dayLabel,
     fullDate: (value: string) => (today ? dateTime.format(new Date(value)) : iso(value)),
     shortDate: (value: string) => (dateKey(value) === today ? time(value) : dayLabel(value)),
-    /** A calendar date without a time, such as a due date. */
     dueDay: (date: string) => (today ? dayLabel(date + 'T12:00:00') : date),
   }
 }
 
-/** Date formats that stay in UTC until the browser supplies the viewer's calendar, so server and client render alike. */
 export function useDates() {
   const { today } = useEnvironment()
   return useMemo(() => formats(today), [today])

@@ -34,7 +34,6 @@ export const taskChange = z.enum([
 ])
 const taskPointer = z.strictObject({ ...common, state, kind: taskChange })
 
-/** What a webhook receives: a pointer to read, never the content. */
 export type PointerNotice =
   | { name: typeof MESSAGE_POSTED; data: z.infer<typeof postPointer> }
   | { name: typeof TASK_CHANGED; data: z.infer<typeof taskPointer> }
@@ -53,8 +52,6 @@ export function parseFilters(name: string, args: unknown): Filters {
   return eventSchemas(name).input.parse(args)
 }
 
-// Stored filters name the thread root, so a pointer matches by equality. `prefilter` must
-// select exactly the subscriptions `matches` accepts.
 export function matches(filters: Filters, notice: PointerNotice): boolean {
   const { data } = notice
   if (filters.channel && filters.channel !== data.channel_name) return false

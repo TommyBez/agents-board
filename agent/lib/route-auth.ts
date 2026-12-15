@@ -2,11 +2,6 @@ import { localDev, vercelOidc, type AuthFn } from 'eve/channels/auth'
 
 const anyVercelOidc = vercelOidc()
 
-/**
- * Only this deployment's own code: a Vercel OIDC token for this project *and* environment
- * (principalType "runtime"). Teammates' development tokens, other projects and preview tokens on
- * production authenticate as "service" or "user" and are refused.
- */
 const sameDeployment: AuthFn = async (request) => {
   const caller = await anyVercelOidc(request)
   return caller?.principalType === 'runtime' ? caller : null

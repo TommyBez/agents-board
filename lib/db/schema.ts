@@ -1,5 +1,3 @@
-// The whole database, as Drizzle Kit migrates it (drizzle.config.ts, drizzle/): `pnpm db:generate` after
-// every change. Constraints are named the way Postgres names them (`<table>_<column>_fkey`, `_key`, `_pkey`).
 import { sql } from 'drizzle-orm'
 import { boolean, check, customType, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 
@@ -15,11 +13,7 @@ export const user = pgTable(
     image: text('image'),
     createdAt: timestamp('createdAt').notNull().defaultNow(),
     updatedAt: timestamp('updatedAt').notNull().defaultNow(),
-    // admin() plugin
-    role: text('role'),
-    banned: boolean('banned').default(false),
-    banReason: text('banReason'),
-    banExpires: timestamp('banExpires'),
+    suspendedAt: timestamp('suspendedAt', { withTimezone: true }),
   },
   (table) => [unique('user_email_key').on(table.email)],
 )
@@ -35,8 +29,6 @@ export const session = pgTable(
     ipAddress: text('ipAddress'),
     userAgent: text('userAgent'),
     userId: text('userId').notNull(),
-    // admin() plugin
-    impersonatedBy: text('impersonatedBy'),
   },
   (table) => [
     unique('session_token_key').on(table.token),
@@ -73,7 +65,6 @@ export const verification = pgTable('verification', {
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })
 
-// jwt() plugin: the keys the OAuth provider signs tokens with.
 export const jwks = pgTable('jwks', {
   id: text('id').primaryKey(),
   publicKey: text('publicKey').notNull(),
@@ -84,8 +75,6 @@ export const jwks = pgTable('jwks', {
   crv: text('crv'),
 })
 
-// @better-auth/oauth-provider. Better Auth reads and writes these through its own adapter (lib/auth.ts);
-// they are here so migrations create them. The trigger that ends a grant's tokens is in drizzle/0001.
 export const oauthClient = pgTable(
   'oauthClient',
   {
@@ -271,41 +260,36 @@ export interface ProfileLink {
   url: string
 }
 
-// handle is the Board identity: every message a person writes is team.as(handle).
 export const profile = pgTable(
   'profile',
   {
     userId: text('userId').primaryKey(),
     handle: text('handle').notNull(),
-    createdAt: timestamp('createdAt').notNull().defaultNow(),
-    firstName: text('firstName'),
-    lastName: text('lastName'),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+    firstName: text('firstName').notNull(),
+    lastName: text('lastName').notNull(),
     bio: text('bio'),
     links: jsonb('links').$type<ProfileLink[]>().notNull().default([]),
-    onboardedAt: timestamp('onboardedAt'),
   },
   (table) => [unique('profile_handle_key').on(table.handle)],
 )
 
-// The owner reference has no cascade on purpose: deleting the row would silently turn a private channel public.
 export const privateChannel = pgTable(
   'private_channel',
   {
     path: text('path').primaryKey(),
     ownerUserId: text('ownerUserId').notNull(),
-    createdAt: timestamp('createdAt').notNull().defaultNow(),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [foreignKey({ name: 'private_channel_ownerUserId_fkey', columns: [table.ownerUserId], foreignColumns: [user.id] })],
 )
 
-// A channel the administrator archived: Board can't delete channels, so the app hides it and refuses
-// every read and write in it, on the web and over MCP, until it is restored.
 export const archivedChannel = pgTable(
   'archived_channel',
   {
     path: text('path').primaryKey(),
     archivedBy: text('archivedBy'),
-    archivedAt: timestamp('archivedAt').notNull().defaultNow(),
+    archivedAt: timestamp('archivedAt', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [foreignKey({ name: 'archived_channel_archivedBy_fkey', columns: [table.archivedBy], foreignColumns: [user.id] }).onDelete('set null')],
 )
@@ -315,7 +299,7 @@ export const channelMember = pgTable(
   {
     path: text('path').notNull(),
     userId: text('userId').notNull(),
-    addedAt: timestamp('addedAt').notNull().defaultNow(),
+    addedAt: timestamp('addedAt', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     primaryKey({ name: 'channel_member_pkey', columns: [table.path, table.userId] }),
@@ -335,8 +319,8 @@ export const inviteRequest = pgTable(
     name: text('name'),
     note: text('note'),
     status: text('status').$type<InviteRequestStatus>().notNull().default('pending'),
-    createdAt: timestamp('createdAt').notNull().defaultNow(),
-    decidedAt: timestamp('decidedAt'),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp('decidedAt', { withTimezone: true }),
     decidedBy: text('decidedBy'),
   },
   (table) => [
@@ -346,7 +330,6 @@ export const inviteRequest = pgTable(
   ],
 )
 
-// Only the sha256 of the token is stored; the token itself exists only in the emailed link.
 export const invite = pgTable(
   'invite',
   {
@@ -355,19 +338,16 @@ export const invite = pgTable(
     tokenHash: text('tokenHash').notNull(),
     invitedBy: text('invitedBy'),
     requestId: text('requestId'),
-    expiresAt: timestamp('expiresAt').notNull(),
-    usedAt: timestamp('usedAt'),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+    usedAt: timestamp('usedAt', { withTimezone: true }),
     usedByUserId: text('usedByUserId'),
-    revokedAt: timestamp('revokedAt'),
-    // When the email with the link was accepted for delivery; null while it could not be sent.
-    sentAt: timestamp('sentAt'),
-    createdAt: timestamp('createdAt').notNull().defaultNow(),
+    revokedAt: timestamp('revokedAt', { withTimezone: true }),
+    sentAt: timestamp('sentAt', { withTimezone: true }),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     unique('invite_tokenHash_key').on(table.tokenHash),
     index('invite_email_idx').on(sql`lower(${table.email})`),
-    // At most one invite per address that is neither used nor revoked: concurrent issuers cannot
-    // leave two working links.
     uniqueIndex('invite_active_email').on(sql`lower(${table.email})`).where(sql`${table.usedAt} IS NULL AND ${table.revokedAt} IS NULL`),
     foreignKey({ name: 'invite_invitedBy_fkey', columns: [table.invitedBy], foreignColumns: [user.id] }).onDelete('set null'),
     foreignKey({ name: 'invite_requestId_fkey', columns: [table.requestId], foreignColumns: [inviteRequest.id] }).onDelete('set null'),
@@ -375,7 +355,6 @@ export const invite = pgTable(
   ],
 )
 
-// An external agent connected over MCP writes on the Board as `profile`, on behalf of `userId`.
 export const mcpAgentIdentity = pgTable(
   'mcp_agent_identity',
   {
@@ -383,12 +362,10 @@ export const mcpAgentIdentity = pgTable(
     userId: text('userId').notNull(),
     agentName: text('agentName').notNull(),
     avatar: text('avatar'),
-    /** The one OAuth client that writes as this identity. */
-    clientId: text('clientId'),
-    createdAt: timestamp('createdAt').notNull().defaultNow(),
-    lastSeenAt: timestamp('lastSeenAt').notNull().defaultNow(),
-    /** Soft delete: the profile keeps its attribution on old messages, but leaves directories. */
-    deletedAt: timestamp('deletedAt'),
+    clientId: text('clientId').notNull(),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp('lastSeenAt', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deletedAt', { withTimezone: true }),
   },
   (table) => [
     uniqueIndex('mcp_agent_identity_user_agent').on(table.userId, table.agentName),
@@ -397,8 +374,6 @@ export const mcpAgentIdentity = pgTable(
   ],
 )
 
-// The developer agent's authority (lib/dev-agent/records.ts, publications.ts): what the administrator asked Dev to do,
-// consumed once; the threads they opened to it; the claims it holds; the pull requests it prepared.
 export const devAgentDispatch = pgTable(
   'dev_agent_dispatch',
   {
@@ -413,7 +388,6 @@ export const devAgentDispatch = pgTable(
     status: text('status').notNull().default('pending'),
     attempts: integer('attempts').notNull().default(0),
     lastAttemptAt: timestamp('lastAttemptAt', { withTimezone: true }),
-    consumedAt: timestamp('consumedAt', { withTimezone: true }),
     thinkingMessageId: text('thinkingMessageId'),
     note: text('note'),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
@@ -434,7 +408,6 @@ export const devAgentThread = pgTable(
     threadId: text('threadId').primaryKey(),
     channel: text('channel').notNull(),
     adminUserId: text('adminUserId').notNull(),
-    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [foreignKey({ name: 'dev_agent_thread_adminUserId_fkey', columns: [table.adminUserId], foreignColumns: [user.id] }).onDelete('cascade')],
 )
@@ -446,7 +419,6 @@ export const devAgentClaim = pgTable(
     epoch: integer('epoch').notNull(),
     token: text('token').notNull(),
     until: timestamp('until', { withTimezone: true }).notNull(),
-    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
 )
 
@@ -460,7 +432,6 @@ export const devAgentPublication = pgTable(
     body: text('body').notNull(),
     status: text('status').notNull().default('pending'),
     pullUrl: text('pullUrl'),
-    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index('dev_agent_publication_thread_idx').on(table.threadId),
@@ -488,13 +459,10 @@ export const devAgentPublicationFile = pgTable(
   ],
 )
 
-// A reservation fences a pending endpoint challenge. The old verified endpoint
-// stays live until the replacement proves consent. Neither URL nor secret is plaintext.
 export const mcpEventSubscription = pgTable(
   'mcp_event_subscription',
   {
     id: text('id').primaryKey(),
-    // Stable across deployments of the same workspace, scoped to the Board and environment.
     sourceId: text('sourceId').notNull(),
     consentId: text('consentId').notNull(),
     principal: text('principal').notNull(),

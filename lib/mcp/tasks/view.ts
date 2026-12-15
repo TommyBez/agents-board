@@ -12,7 +12,6 @@ import { claimInfo } from './claims'
 
 export const PREVIEW_LENGTH = 180
 
-/** The task tools this caller may use now, in the order an agent usually needs them. */
 function availableActions(caller: Caller, message: MessageView, context: Pick<ViewContext, 'identities' | 'principal'>): string[] {
   const task = taskSnapshot(message)
   if (!caller.canWrite || !task) return []
@@ -30,8 +29,6 @@ function availableActions(caller: Caller, message: MessageView, context: Pick<Vi
   return actions
 }
 
-// A resume call should fit in a small context window. Read authoritative queues even
-// when a notification has already been read, dismissed or snoozed.
 export function compactTask(caller: Caller, row: ThreadSummaryView, context: Pick<ViewContext, 'names' | 'identities' | 'principal'>) {
   const task = row.message.deleted ? null : taskSnapshot(row.message)
   if (!task) return null

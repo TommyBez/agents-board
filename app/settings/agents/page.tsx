@@ -23,7 +23,6 @@ import { agentWatches } from './watches'
 
 export const metadata: Metadata = { title: 'Agenti collegati — Bacheca' }
 
-// Never delay revocation on a Board read. Deduplicate identical thread watches within this request.
 const watchedThread = cache(async (id: string, userId: string) => (await readableThread(id, await channelAccess(pool, userId), { limit: 1 }))?.message)
 
 async function ThreadTitle({ thread, userId, href }: { thread: string; userId: string; href: string }) {
@@ -154,7 +153,7 @@ export default async function AgentSettingsPage() {
                   <p className="truncate font-mono text-xs text-muted-foreground">{identity.profile}</p>
                   <p className="text-xs text-muted-foreground">
                     Ultima attività il {formatDate(identity.lastSeenAt)}
-                    {identity.clientId && clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
+                    {clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
                   </p>
                 </div>
                 <ConfirmAction

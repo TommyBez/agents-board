@@ -1,7 +1,3 @@
-/**
- * Why a task command changed nothing. The web app words each code in Italian (lib/action-errors.ts)
- * and MCP in English (lib/mcp/tasks/refusals.ts). Board's own refusals keep Board's error codes.
- */
 export type TaskRefusalCode =
   | 'not_found'
   | 'channel_unavailable'
@@ -34,7 +30,6 @@ export type TaskRefusalCode =
 export class TaskRefusal extends Error {
   constructor(
     readonly code: TaskRefusalCode,
-    /** The message ID, handle or task the refusal is about, for wordings that name it. */
     readonly subject?: string,
   ) {
     super(subject ? `${code}: ${subject}` : code)

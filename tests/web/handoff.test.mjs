@@ -9,8 +9,6 @@ if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a dis
 
 const CHOICES = ['Canale', 'Assegna a', 'Priorità']
 
-// Each select shows its value and a chevron inside the field: the chevron keeps
-// clear of the right edge and of the value, and sits on the field's midline.
 async function checkChoices(page, dialog) {
   await page.evaluate(() => document.fonts.ready)
   for (const name of CHOICES) {

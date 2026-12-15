@@ -5,8 +5,6 @@ import { boardDeployment } from '@/lib/board/connection'
 import { registerWatcher } from '@/lib/board/watch'
 import { MCP_RESOURCE_URL } from '../resource'
 
-// A branch may share PostgreSQL with another environment. Keep subscriptions
-// stable across redeployments of the same workspace and isolated everywhere else.
 export function workspaceId() {
   const environment = process.env.VERCEL_TARGET_ENV || process.env.VERCEL_ENV
   const branch = environment === 'preview' ? process.env.VERCEL_GIT_COMMIT_REF || process.env.VERCEL_URL : undefined
@@ -23,7 +21,6 @@ export function workspaceId() {
     .digest('hex')
 }
 
-/** The Vercel CLI's local Queues broker, in `vercel dev`. */
 export function localQueueBroker() {
   return Boolean(
     process.env.NODE_ENV === 'development' &&
@@ -34,8 +31,6 @@ export function localQueueBroker() {
   )
 }
 
-// Plain next dev can use a developer's OIDC token to send to hosted Queues.
-// Only enable local subscriptions when the Vercel CLI supplies its own broker.
 export function eventsEnabled() {
   const deployment = boardDeployment()
   return deployment.hosted ? deployment.watchers : localQueueBroker()

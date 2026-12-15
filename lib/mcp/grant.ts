@@ -15,7 +15,6 @@ type GrantCheck =
   | { ok: true; member: Member; clientName: string | null; scopes: string[]; consentId: string; authorizedAt: Date }
   | { ok: false; reason: string }
 
-// The trigger in migration 0001 ends old refresh tokens. Issued JWTs can still be valid.
 export async function checkGrant(token: TokenFacts): Promise<GrantCheck> {
   const [member, grant] = await Promise.all([loadMember(token.userId), boardGrant(token.userId, token.clientId)])
   if (!member.ok) return member

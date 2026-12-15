@@ -30,13 +30,10 @@ export async function completeOnboarding(formData: FormData): Promise<AccountRes
     if (!me) return { ok: false, error: 'La sessione è scaduta. Accedi di nuovo.' }
     const parsed = parseProfile(formData)
     if (!parsed.ok) return parsed
-    const handle = me.handle ?? normalizeHandle(field(formData, 'handle'))
-    if (!me.handle) {
-      const issue = await handleIssue(handle)
-      if (issue === 'taken') return { ok: false, error: HANDLE_TAKEN }
-      if (issue) return { ok: false, error: `Handle non valido. ${PERSON_HANDLE_RULES} Alcuni nomi sono riservati.` }
-    }
-    // Before the profile commits: a member must never be onboarded without a Board actor.
+    const handle = normalizeHandle(field(formData, 'handle'))
+    const issue = await handleIssue(handle)
+    if (issue === 'taken') return { ok: false, error: HANDLE_TAKEN }
+    if (issue) return { ok: false, error: `Handle non valido. ${PERSON_HANDLE_RULES} Alcuni nomi sono riservati.` }
     await ensureBoardActor(handle)
     if (!(await onboard(me.userId, handle, parsed.value))) return { ok: false, error: HANDLE_TAKEN }
     return { ok: true }

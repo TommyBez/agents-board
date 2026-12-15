@@ -4,6 +4,8 @@ Paths and line numbers refer to `7efde9d`. Before the refactor, 152 tests passed
 
 The previous run's log (`b575519`) is in git history. This one covers what PR #7 added and what that run left.
 
+On `refactor/drop-legacy-and-comments` the migrations were squashed into one baseline (`drizzle/0000_baseline.sql`); the migration numbers below refer to the history before that.
+
 ## Board adapter and access
 
 - Give the Board SDK one adapter. It decides the deployment mode once (local, managed, explicit URL, whether watchers and scheduled files work, whether the wake route answers). It also owns the actor-ID codec (build, compare, read the handle) and one paging helper.
@@ -194,3 +196,14 @@ The previous run's log (`b575519`) is in git history. This one covers what PR #7
   - `pnpm test`: 154 of 154 pass. `pnpm test:web`: 1 of 1 passes.
   - MCP `initialize`, `tools/list` and `prompts/list` are JSON-equal to HEAD.
   - Every remaining import cycle goes through the lazy `lib/board/watch.ts` → `lib/board-events.ts` edge.
+
+## No legacy, strict comments
+
+The product is not in production, so nothing old is kept.
+
+- Remove the Better Auth `admin()` plugin: suspension is `user.suspendedAt`, written by `setSuspended` and enforced by one session-create hook. The administrator is only `ADMIN_EMAIL` (now required).
+- Squash the migrations into `drizzle/0000_baseline.sql`; existing databases are reset.
+- One task path: native reservations, with the `assegnato` label only for routing on the in-process Board. Label-only assignments, the second queue cursor and the person-label claim rule are gone. The claim token context changed.
+- Profiles are created complete at onboarding (`onboardedAt` gone). The library verifies the signed OAuth query; the local copy is gone.
+- Rate limits run on Vercel Firewall rules instead of a per-instance map.
+- No comments in code. `pnpm lint` (and so `pnpm build`) fails on any comment, inline disables included. What the last comments said is now a name (`sameAsMissing`, `GIT_IGNORING_SANDBOX_REPO_CONFIG`, `connectOnlyToTheAddressesApproved`, `recordActorWithoutPosting`, `thisDeploymentOriginNotHostHeader`, `takeAsLongAsAPasswordCheck`, the hook file `cancel-turns-not-from-administrator.ts`, the trigger function `end_refresh_tokens_of_changed_consent`) or a test: Board extension tools all overridden, BoardError from another SDK copy, a withdrawn claim not recreated, a private channel's owner not deletable, attachments only as bytes, refresh tokens deleted not revoked, and what Eve can import.

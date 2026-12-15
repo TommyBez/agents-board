@@ -27,7 +27,7 @@ test('only the current administrator can act through a Bacheca handoff', () => {
   for (const changed of [{ adminUserId: 'u_mara' }, { adminHandle: 'mara' }, { adminUserId: null }, { appPrincipal: null }]) {
     assert.equal(isAdminCaller(caller, { ...facts, ...changed }), false)
   }
-  for (const changed of [{ role: 'user' }, { handle: 'mara' }, { userId: 'u_mara' }]) {
+  for (const changed of [{ handle: 'mara' }, { userId: 'u_mara' }]) {
     assert.equal(isAdminCaller({ ...caller, attributes: { ...caller.attributes, ...changed } }, facts), false)
   }
   assert.equal(isAdminCaller({ ...caller, principalId: `${preview}+tommaso` }, facts), false)

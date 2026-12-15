@@ -19,9 +19,7 @@ class RouteError extends Error {
   }
 }
 
-// The client drops its cached data on 401, 403 and 404 alike. A 404 also must not
-// tell whether an unreadable channel, thread or file exists.
-export function hidden(message = 'Non disponibile') {
+export function sameAsMissing(message = 'Non disponibile') {
   return new RouteError(404, message)
 }
 
@@ -71,7 +69,7 @@ export function memberRoute<Params = object>(handler: (input: MemberRequest, par
 export function channelRoute(handler: (channel: ReadableChannel, input: MemberRequest) => Promise<unknown>) {
   return memberRoute<{ channel: string }>(async (input, params) => {
     const channel = await readableChannel(pool, channelParam(params.channel), input.member.userId)
-    if (!channel) throw hidden('Canale non disponibile')
+    if (!channel) throw sameAsMissing('Canale non disponibile')
     return handler(channel, input)
   })
 }

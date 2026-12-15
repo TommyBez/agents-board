@@ -12,7 +12,6 @@ import { useRoute } from './navigation'
 import type { useAction } from './ui'
 import { useRefresh } from './workspace-data'
 
-/** The server actions the workspace calls, each refreshing the reads it changes once it succeeds. */
 export function useMutations() {
   const refresh = useRefresh()
   const { viewer } = useEnvironment()
@@ -40,7 +39,6 @@ export function useMutations() {
       cancelTask: changes(cancelTask, conversations),
       retryTask: changes(retryTask, conversations),
       addChannelMember: changes(addChannelMember, (input) => REFRESH.members(input.channel)),
-      // A member who leaves loses the channel, not just a row in its member list.
       removeChannelMember: changes(removeChannelMember, (input) =>
         input.handle === viewer ? REFRESH.workspace : REFRESH.members(input.channel),
       ),

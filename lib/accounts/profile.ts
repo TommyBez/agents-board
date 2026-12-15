@@ -5,7 +5,6 @@ export const PROFILE_LIMITS = { name: 60, bio: 500, links: 5, label: 40, url: 30
 
 export type ProfileFields = { firstName: string; lastName: string; bio: string | null; links: ProfileLink[] }
 
-// Better Auth stores one display name; profiles keep first and last name apart.
 export function fullName(firstName: string, lastName: string): string {
   return `${firstName} ${lastName}`
 }

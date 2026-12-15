@@ -79,7 +79,6 @@ export function ReplyComposer({ channel, thread, onPosted }: { channel: string; 
   )
 }
 
-/** Writes to someone in a channel of the viewer's choice, then opens the new conversation. */
 export function DirectMessageDialog({ actor, channel, onClose }: { actor: WorkspaceActor; channel: string; onClose: () => void }) {
   const { openThread } = useRoute()
   const directory = use(WorkspaceDirectory)
@@ -127,7 +126,6 @@ export function DirectMessageDialog({ actor, channel, onClose }: { actor: Worksp
   )
 }
 
-/** The unsent message for one destination, kept across navigation in this tab. */
 function useDraft({ channel, re, to }: { channel: string; re?: string; to?: string }) {
   const { viewer } = useEnvironment()
   const key = JSON.stringify([viewer, channel, re, to])
@@ -172,7 +170,6 @@ function MessageField({
   placeholder: string
   className: string
   autoFocus?: boolean
-  /** False while the recipient cannot read the chosen channel. */
   available?: boolean
   onType?: (text: string) => void
   onSent: (id: string | undefined, scheduled: boolean) => void
@@ -225,7 +222,6 @@ function MessageField({
           setError(outcome.error)
           return
         }
-        // A slow response must not erase a newer draft started after navigating away.
         if (readDraft(key).clientId === clientId) saveDraft(key, emptyDraft)
         composer.clear()
         if (at) {

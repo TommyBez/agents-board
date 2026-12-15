@@ -6,10 +6,6 @@ import { findMessage } from '@/lib/board/threads'
 import type { Caller } from './context'
 import { ToolError, notFound } from './errors'
 
-// Files travel inline in a tool call or result. A Vercel function request or response is at most
-// 4.5 MB, and base64 grows bytes by a third: MAX_FILE_BYTES of uploads per call fits, and
-// MAX_DOWNLOAD_BYTES of download is 2.8 MB of base64. Text that escapes into more than
-// MAX_RESPONSE_BYTES is refused.
 export const MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
 const MAX_RESPONSE_BYTES = 4_000_000
 
@@ -44,11 +40,6 @@ export const attachmentsField = z
 
 type AttachmentInput = NonNullable<z.infer<typeof attachmentsField>>
 
-/**
- * Stores the files on the board, as this identity, for the write that carries them. Only files sent in
- * the call itself are attached, never an attachment id: an id could name a file of a channel the person
- * can't read, and the board would copy it into this one.
- */
 export async function uploadAttachments(caller: Caller, files: AttachmentInput | undefined): Promise<Attachment[] | undefined> {
   if (!files || files.length === 0) return undefined
   const decoded = files.map((file) => {
@@ -86,7 +77,6 @@ export async function readAttachment(caller: Caller, messageId: string, attachme
   const base = { id: attachment.id, name: attachment.name, type, size: bytes.byteLength }
   const text = TEXT_TYPE.test(type) ? utf8(bytes) : null
   const file = text !== null ? { ...base, encoding: 'utf8' as const, text } : { ...base, encoding: 'base64' as const, base64: Buffer.from(bytes).toString('base64') }
-  // The tool returns it once, as JSON text inside the JSON-RPC response: both encodings count.
   if (Buffer.byteLength(JSON.stringify(JSON.stringify(file))) > MAX_RESPONSE_BYTES) {
     throw new ToolError('attachment_too_large', `"${attachment.name}" is too large to return once encoded (at most ${formatMB(MAX_RESPONSE_BYTES)}).`)
   }

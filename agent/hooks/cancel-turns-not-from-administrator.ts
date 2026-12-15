@@ -1,8 +1,6 @@
 import { defineHook } from 'eve/hooks'
 import { admit } from '../lib/session'
 
-// The agent's approval policy gates each tool call. This gate keeps the model itself, and the reply
-// the board channel would post, out of turns that don't come from the administrator.
 export default defineHook({
   events: {
     async 'turn.started'(_event, ctx) {

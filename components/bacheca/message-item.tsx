@@ -25,7 +25,6 @@ import { ConvertToTaskDialog } from './task-details'
 import { TypingStatus } from './typing'
 import { copyLink, ErrorNote, Modal, Options, useAction } from './ui'
 
-/** A thread root in the channel feed, with its task and replies. */
 export function FeedMessage({ summary, typing }: { summary: ChatThread; typing: LiveStatus[] }) {
   const { openThread, thread } = useRoute()
   const { root, replies } = summary
@@ -42,12 +41,10 @@ export function FeedMessage({ summary, typing }: { summary: ChatThread; typing: 
   )
 }
 
-/** A root or reply in the thread panel, marked when it is the current search match or jump target. */
 export function ThreadMessage({ message, highlight, match }: { message: ChatMessage; highlight: boolean; match?: string }) {
   return <MessageRow message={message} className="sm:px-5" highlight={highlight} match={match} />
 }
 
-// Pointer devices show the toolbar only while the message is hovered, focused or has a menu open.
 const REVEAL_ON_HOVER =
   '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-has-aria-expanded:pointer-events-auto group-has-aria-expanded:opacity-100'
 
@@ -62,7 +59,6 @@ function MessageRow({
   message: ChatMessage
   highlight: boolean
   match?: string
-  /** Offered in the channel feed, where replies open in the thread panel. */
   onReply?: () => void
   className: string
   children?: ReactNode

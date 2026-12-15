@@ -59,8 +59,6 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
   )
 }
 
-// Cursors are opaque and can move after a new message. Revalidate the whole loaded
-// sequence so the next page always starts where the previous one actually ended.
 function useCursorPages<T>(url: (cursor?: string) => string, cursor: (page: T) => string | null, stable = false) {
   const lists = use(Lists)
   const { fallback } = useSWRConfig()
@@ -79,11 +77,6 @@ function useCursorPages<T>(url: (cursor?: string) => string, cursor: (page: T) =
       fallbackData: fallback?.[key] ? [fallback[key]] : undefined,
     },
   )
-  // SWR excludes infinite lists from filtered mutations. Keep their keys for
-  // this viewer, including inactive tabs. Invalidating those also drops any
-  // deduped request made before an item was moved from another tab.
-  // The bound infinite mutator refreshes every loaded page on a live change.
-  // Stable reply cursors can still append a page without refetching the whole thread.
   useEffect(() => {
     lists?.set(key, mutate)
     return () => {
@@ -189,8 +182,6 @@ export function useRefresh() {
   )
 }
 
-// Board events cannot announce changes kept only in this app's database, such as private channel
-// members or new people. Without a Board change, sweep everything once in this interval.
 const SWEEP_MS = 60_000
 
 export function useActivity() {
@@ -230,7 +221,6 @@ export function useActivity() {
             all()
           }, 350)
         } else if (!pending && Date.now() - swept >= SWEEP_MS) all()
-        // Some backends answer an empty wait immediately. Never busy-loop.
         delay = Math.max(0, (page.changed && cursor ? 250 : 2500) - (Date.now() - start))
       } catch {
         if (signal.aborted) return

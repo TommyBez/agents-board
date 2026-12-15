@@ -390,8 +390,7 @@ export function ConvertToTaskDialog({ message, onClose }: { message: ChatMessage
         }}
       >
         <p className="line-clamp-5 rounded-xl bg-muted p-3 text-sm wrap-anywhere">{snippet(message.text)}</p>
-        {/* Dev takes only its author's own instructions; on a plain message, that is who may edit it. */}
-        <AssigneeSelect value={assignee} onChange={setAssignee} channel={message.channel} allowDev={message.viewerMayEdit} disabled={pending} />
+        <AssigneeSelect value={assignee} onChange={setAssignee} channel={message.channel} allowDev={message.viewerMayHandToDev} disabled={pending} />
         <ErrorNote error={error} />
         <div className="flex justify-end gap-2">
           <button type="button" className="button" disabled={pending} onClick={onClose}>

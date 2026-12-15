@@ -49,7 +49,6 @@ export function registerActivityTool(server: McpServer) {
       if (mentionsYou) filters.mentions = 'me'
 
       const { signal } = ctx.mcpReq
-      // An omitted cursor means "now" on every Board wait. Capture it only once across slices.
       let cursor = after ?? (await caller.board.poll({ ...filters, wait: 0 }, signal)).cursor
       const slices = waitInSlices(caller, signal, timeoutSeconds, (ms) => caller.board.wait({ ...filters, after: cursor }, { timeout: ms, signal }))
       for await (const { result: event, live } of slices) {
@@ -58,7 +57,6 @@ export function registerActivityTool(server: McpServer) {
         }
         if (!event) continue
         cursor = event.cursor
-        // The board matched the filter, so an event that names no channel is in the scope waited on.
         const eventChannelName = eventChannel(event) ?? scope
         if (!eventChannelName || !live.canRead(eventChannelName)) continue
         const details = eventPayload(event.payload)

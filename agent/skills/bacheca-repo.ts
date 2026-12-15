@@ -16,7 +16,9 @@ export default defineSkill({
 ## Convenzioni del progetto
 
 - TypeScript, niente punto e virgola, apici singoli, indentazione a 2 spazi.
-- Moduli piccoli, commenti brevi; testi dell'interfaccia in italiano.
+- Moduli piccoli; testi dell'interfaccia in italiano.
+- Commenti solo per fatti esterni al repository (servizi, librerie, standard, limiti di piattaforma, invarianti di sicurezza o concorrenza); niente commenti che ripetono il codice.
+- Nessuna compatibilità con dati o versioni precedenti.
 - Le server action non lanciano mai eccezioni: restituiscono \`{ ok, error? }\` con un messaggio in italiano.
 - I test unitari sono \`node:test\` in file \`*.test.mjs\` accanto al modulo (\`node --test percorso/file.test.mjs\`).
 

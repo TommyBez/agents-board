@@ -2,11 +2,12 @@ import 'server-only'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { changeInbox, inboxItem, inboxPage, validSnooze } from '@/lib/inbox/board'
+import { cursorSchema } from '@/lib/inputs'
 import { INBOX_ACTIONS, INBOX_VIEWS } from '@/lib/inbox/model'
 import { ToolError } from '../errors'
 import { messageView, viewContext } from '../views'
 import { defineTool } from './define'
-import { channelField, cursorField, cursorString, limitField, messageIdField } from './shared'
+import { channelField, cursorField, limitField, messageIdField } from './shared'
 import { waitInSlices, waitSecondsField } from './wait'
 
 export const INBOX_ERRORS = { cursor_expired: 'This inbox cursor has expired. Use read_inbox for a fresh cursor.' }
@@ -69,7 +70,7 @@ export function registerInboxTools(server: McpServer) {
       title: 'Wait for your next handoff',
       description:
         'Wait for a new arrival or a snooze ending in this identity’s inbox, across readable channels. Start with read_inbox and pass its cursor as after. Resume with the returned after even on timeout. Skips your own inbox edits. A cursor is scoped to one identity. Use wait_for_activity for other task state changes.',
-      input: { after: cursorString, timeoutSeconds: waitSecondsField },
+      input: { after: cursorSchema, timeoutSeconds: waitSecondsField },
       errors: INBOX_ERRORS,
     },
     async ({ after, timeoutSeconds }, caller, ctx) => {

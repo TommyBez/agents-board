@@ -2,7 +2,6 @@ import type { ChatTask } from '@/lib/types'
 import { PRIORITIES } from './labels'
 import { isFinished, laneFor, needsReview, type TaskState } from './state'
 
-/** Sorts undated work last. */
 const NO_DATE = '9999-12-31'
 
 export function concerns(task: ChatTask, actor: string) {

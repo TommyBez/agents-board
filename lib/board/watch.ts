@@ -5,9 +5,6 @@ import { boardDeployment } from './connection'
 
 export const BOARD_PATH = '/api/board'
 
-// One subscription for the deployment. Never install a watcher per client.
-// The system handle is reserved, so no user can accidentally post as this watcher.
-// Subscribers live outside the Board adapter and pick their own event types.
 export const boardWatchers = {
   [SYSTEM_HANDLE]: {
     tail: '',
@@ -18,9 +15,6 @@ export const boardWatchers = {
   },
 } satisfies Record<string, Watcher>
 
-// Standard Board operations register automatically. A client can subscribe before
-// anyone has opened the workspace, so also await SDK registration on discovery.
-// This request stays inside the SDK. No public registration or Board API route.
 export async function registerWatcher(board: Pick<Board, 'fetch' | 'me'>) {
   const deployment = boardDeployment()
   if (!deployment.watchers) return false

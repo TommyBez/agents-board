@@ -2,7 +2,6 @@ import { defineSchedule } from 'eve/schedules'
 import { RECOVERY_MINUTES } from '../../lib/dev-agent/timing'
 import { recoverOpenDispatches } from '../lib/handoff'
 
-// Local Eve schedules run only from the dev TUI.
 export default defineSchedule({
   cron: `*/${RECOVERY_MINUTES} * * * *`,
   async run({ to, waitUntil }) {

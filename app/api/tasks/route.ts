@@ -1,4 +1,4 @@
-import { channelParam, cursorParam, hidden, invalid, memberRoute } from '@/lib/api-route'
+import { channelParam, cursorParam, sameAsMissing, invalid, memberRoute } from '@/lib/api-route'
 import { needsChannel } from '@/lib/board/errors'
 import { validProject } from '@/lib/tasks/labels'
 import { taskPage } from '@/lib/tasks/queries'
@@ -12,7 +12,7 @@ export const GET = memberRoute(async ({ member, query }): Promise<TasksPage> => 
   if (channel) channelParam(channel, 'Filtro non valido')
   try {
     const page = await taskPage(member, channel, after, project)
-    if (!page) throw hidden('Canale non disponibile')
+    if (!page) throw sameAsMissing('Canale non disponibile')
     return page
   } catch (error) {
     if (needsChannel(error)) return { items: [], next: null, channelRequired: true }

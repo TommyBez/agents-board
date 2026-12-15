@@ -14,10 +14,8 @@ import { eventDefinition, eventOwner, isCurrentConsent } from './policy'
 import { eventsEnabled, workspaceId } from './source'
 
 type Subscription = typeof subscriptions.$inferSelect
-/** A verified subscription: upsert sets these together. */
 type ActiveSubscription = Subscription & { endpoint: string; generation: string; activatedAt: Date; expiresAt: Date }
 
-/** Verified and unexpired, including paused ones. */
 export function activeSubscriptions(sourceId = workspaceId()) {
   return and(eq(subscriptions.sourceId, sourceId), gt(subscriptions.expiresAt, sql`now()`))
 }
@@ -39,8 +37,6 @@ export async function openEndpoint(subscription: { id: string; endpoint: string 
   return { id: subscription.id, url, secret }
 }
 
-// A subscription ID binds the principal, callback URL, event name and original
-// filters. Reuse an unexpired proof briefly for a refresh with the same secret.
 export async function verifiedEndpoint(target: { id: string; url: string; secret: string; principal: string }) {
   const [row] = await db
     .select()
@@ -55,7 +51,6 @@ export async function verifiedEndpoint(target: { id: string; url: string; secret
       ),
     )
   if (!row) return false
-  // An endpoint sealed before a key rotation cannot be opened any more.
   const previous = await openEndpoint(row as ActiveSubscription).catch(() => null)
   return previous?.url === target.url && previous.secret === target.secret
 }
@@ -85,7 +80,6 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
     if (key.url.length > 4096) throw new ProtocolError(-32602, 'Callback URL too long')
     const operationId = randomUUID()
     await db.transaction(async (tx) => {
-      // The OAuth row serializes quota checks across all endpoints of this grant.
       const [consent] = await tx.select().from(oauthConsent).where(eq(oauthConsent.id, owner.consentId)).for('update')
       if (!isCurrentConsent(owner, consent)) return denied()
       const now = new Date()
@@ -95,8 +89,6 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
         or(isNull(subscriptions.expiresAt), lte(subscriptions.expiresAt, now)),
         or(isNull(subscriptions.reservedUntil), lte(subscriptions.reservedUntil, now)),
       )
-      // A replaced consent can never deliver again. Keep other workspaces
-      // sharing the OAuth database outside this authorization.
       const replaced = and(eq(subscriptions.sourceId, sourceId), ne(subscriptions.principal, key.principal))
       await tx.delete(subscriptions).where(and(sameGrant, or(expired, replaced)))
       const entries = await tx.select({ id: subscriptions.id }).from(subscriptions).where(sameGrant)
@@ -125,8 +117,6 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
     const sourceId = workspaceId()
     if (!eventsEnabled() || !refreshBefore || !(await eventDefinition(subscription.name).authorize(subscription.arguments, context)))
       return denied()
-    // The protocol key still uses the original arguments for renewals and cancellation.
-    // Normalize a reply filter to its root once, so unrelated events never enter its queue.
     const filters = parseFilters(subscription.name, subscription.arguments)
     if (filters.thread_id) {
       const access = await channelAccess(pool, eventOwner(context.principal).userId)
@@ -136,7 +126,6 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
       filters.channel = root.channel
     }
     const endpoint = await seal(id, JSON.stringify({ url, secret }))
-    // Board is a live source. Never claim replay through a gap or an unknown cursor.
     const truncated = subscription.cursor !== null || (subscription.maxAgeMs ?? 0) > 0
     return db.transaction(async (tx) => {
       const [row] = await tx

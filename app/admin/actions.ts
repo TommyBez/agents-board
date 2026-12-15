@@ -61,12 +61,11 @@ export async function revokeInviteAction(inviteId: string) {
 }
 
 export async function changeMemberAccess(userId: string, action: MemberAction) {
-  return asAdmin(async (adminId) => {
+  return asAdmin(async () => {
     if (typeof userId !== 'string' || !userId) return { ok: false, error: 'Utente non trovato.' }
-    if (userId === adminId) return { ok: false, error: 'Non puoi sospendere il tuo account.' }
     const [target] = await db.select({ email: user.email, emailVerified: user.emailVerified, suspended }).from(user).where(eq(user.id, userId)).limit(1)
     if (!target) return { ok: false, error: 'Utente non trovato.' }
-    if (isAdministrator(target)) return { ok: false, error: 'Non puoi sospendere un amministratore.' }
+    if (isAdministrator(target)) return { ok: false, error: 'Non puoi sospendere l’amministratore.' }
     const outcome = await applyMemberAction(target.suspended, action, {
       suspend: () => setSuspended(userId, true),
       revoke: () => revokeAgentAccess({ userId }),
