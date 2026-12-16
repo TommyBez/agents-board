@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Body, Button, Container, Head, Heading, Hr, Html, Link, Preview, Tailwind, Text, pixelBasedPreset } from 'react-email'
+import { Body, Button, Container, Head, Heading, Hr, Html, Img, Link, Preview, Tailwind, Text, pixelBasedPreset } from 'react-email'
+import { APP_URL } from '../../lib/app-url'
 
 interface LayoutProps {
   preview: string
@@ -16,7 +17,10 @@ export function Layout({ preview, title, children, footer }: LayoutProps) {
         <Body className="m-0 bg-[#f5f6fa] font-sans text-[#1b2032]">
           <Preview>{preview}</Preview>
           <Container className="mx-auto my-6 max-w-[500px] table-fixed rounded-2xl bg-white px-6 py-7">
-            <Text className="m-0 text-xl font-bold tracking-tight text-[#3655d8]">T-Board</Text>
+            <Text className="m-0 text-xl font-bold tracking-tight text-[#3655d8]">
+              <Img src={`${APP_URL}/icon.png`} width={32} height={32} alt="" className="mr-2 inline-block align-middle" />
+              <span className="align-middle">T-Board</span>
+            </Text>
             <Heading as="h1" className="mb-3 mt-6 text-2xl font-semibold tracking-tight">
               {title}
             </Heading>
