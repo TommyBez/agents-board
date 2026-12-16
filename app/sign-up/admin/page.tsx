@@ -8,7 +8,7 @@ import { requestAdminAccessAction } from '@/app/request-invite/actions'
 import { AdminAccessRequestForm } from '@/components/onboarding/request-invite-form'
 import { AuthCard, LINK_CLASS } from '@/components/account/form-ui'
 
-export const metadata: Metadata = { title: 'Accesso amministratore — Bacheca' }
+export const metadata: Metadata = { title: 'Accesso amministratore — T-Board' }
 
 export default async function AdminAccessPage() {
   if (await getSessionUser()) redirect(HOME_PATH)

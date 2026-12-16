@@ -17,7 +17,7 @@ export async function applyMemberAction(
   try {
     await operations.revoke()
   } catch (error) {
-    console.error('[bacheca] agent access revocation failed:', error)
+    console.error('[t-board] agent access revocation failed:', error)
     return { ok: false, reason: 'revoke_failed' }
   }
   if (action === 'reactivate') await operations.reactivate()

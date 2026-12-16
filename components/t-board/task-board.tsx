@@ -307,8 +307,8 @@ export function TaskBoard() {
                 <button
                   type="button"
                   className="filter-btn"
-                  title="Bacheca"
-                  aria-label="Bacheca"
+                  title="Kanban"
+                  aria-label="Kanban"
                   aria-pressed={layout === 'kanban'}
                   onClick={() => setLayout('kanban')}
                 >

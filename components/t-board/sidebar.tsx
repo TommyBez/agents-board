@@ -34,7 +34,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
       <div className="flex h-[68px] shrink-0 items-center justify-between px-5">
-        <Link href="/" aria-label="Bacheca, torna al canale generale" onClick={onNavigate}>
+        <Link href="/" aria-label="T-Board, torna al canale generale" onClick={onNavigate}>
           <Brand />
         </Link>
         {onNavigate && (

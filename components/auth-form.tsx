@@ -105,7 +105,7 @@ export function SignInForm({ oauthQuery, notice, sendVerificationLink }: SignInF
   }
 
   return (
-    <AuthCard title="Accedi a Bacheca" subtitle={oauthQuery ? 'Autorizzazione agente' : undefined}>
+    <AuthCard title="Accedi a T-Board" subtitle={oauthQuery ? 'Autorizzazione agente' : undefined}>
       {notice && (
         <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm">
           {notice}

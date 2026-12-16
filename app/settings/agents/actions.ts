@@ -17,7 +17,7 @@ async function disconnect(id: unknown, run: (member: SessionMember, id: string) 
     if (result.ok) revalidatePath(ACCOUNT_PATHS.agents)
     return result
   } catch (error) {
-    console.error('[bacheca] disconnecting agent failed:', error)
+    console.error('[t-board] disconnecting agent failed:', error)
     return { ok: false, error: 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.' }
   }
 }

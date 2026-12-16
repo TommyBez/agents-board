@@ -6,7 +6,7 @@ import { AuthCard } from '@/components/account/form-ui'
 import { ProfileForm } from '@/components/onboarding/profile-form'
 import { saveProfile } from './actions'
 
-export const metadata: Metadata = { title: 'Il tuo profilo — Bacheca' }
+export const metadata: Metadata = { title: 'Il tuo profilo — T-Board' }
 
 export default async function ProfilePage() {
   const me = await requireOnboardedUser()

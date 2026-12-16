@@ -1,4 +1,4 @@
-# Bacheca refactor decisions
+# T-Board refactor decisions
 
 Paths and line numbers refer to `7efde9d`. Before the refactor, 152 tests passed against a local PostgreSQL 17 cluster and `tsc --noEmit` was clean. Git history is too coarse to show co-change: the last two PRs touched 223 and 164 files. The import graph had one cycle family: `lib/board.ts` → `board/watch` → `board/notifications` → `dev-agent/dispatch` and `mcp/events/*` → back to `lib/board.ts`.
 
@@ -111,7 +111,7 @@ On `refactor/drop-legacy-and-comments` the migrations were squashed into one bas
 - Put the timing values that must agree in one module.
   - `claims.ts:11` (300 s), `records.ts:28-30` (1 day, 7 days, 10 min), `thinking.ts:7` (20 min), `recover-dispatches.ts:6` (15 min) and `facts.ts:8` (5 s).
 - Generate repository facts in the prompt from `lib/dev-agent/repository.ts` and the publish policy, and say each guideline once.
-  - `agent/instructions.md:3,21,32` and `agent/skills/bacheca-repo/SKILL.md:2,5,36-37` restate the repository, branch prefix, connector and forbidden paths. Commit `b91f050` had to change them together.
+  - `agent/instructions.md:3,21,32` and `agent/skills/t-board-repo/SKILL.md:2,5,36-37` restate the repository, branch prefix, connector and forbidden paths. Commit `b91f050` had to change them together.
   - Task-closing rules are in `instructions.md:25`, `work.ts:71-73` and `task_*.ts`. The untrusted-text rule is in `instructions.md:15`, `work.ts:75` and `board__read.ts:10`.
 - Check the administrator in one place per call plus one channel check, and use the same admin rule as the web app.
   - `agent.ts:13-18`, `admin-only.ts:21`, `tool-guard.ts:7-15` and `publish_pull_request.ts:27-31` all check. The message is copied three times.

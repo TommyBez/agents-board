@@ -40,7 +40,7 @@ export async function devMessagePosted(author: DevAuthor, message: MessageView):
     const record = await createDispatch(pool, { ...thread, kind: 'message', messageId: message.id })
     if (record) runAfterResponse(nudgeDevAgent(record.id))
   } catch (error) {
-    console.error('[bacheca] dev agent authorization failed:', error)
+    console.error('[t-board] dev agent authorization failed:', error)
   }
 }
 
@@ -82,14 +82,14 @@ async function checkReadiness(taskId: string, epoch: number, dispatchId: string)
     const task = message.task
     if (task?.state === 'ready' && task.epoch === epoch && isDevActorId(task.for)) await nudgeDevAgent(dispatchId)
   } catch (error) {
-    console.warn('[bacheca] could not check pending Dev task:', error instanceof Error ? error.message : error)
+    console.warn('[t-board] could not check pending Dev task:', error instanceof Error ? error.message : error)
   }
 }
 
 function wakeWithoutWatcher(channel: string): void {
   if (boardDeployment().watchers) return
   const nudges = pendingTaskDispatches(pool, channel).then((records) => Promise.all(records.map((record) => nudgeDevAgent(record.id))))
-  runAfterResponse(nudges.catch((error: unknown) => console.error('[bacheca] dev agent nudge failed:', error)))
+  runAfterResponse(nudges.catch((error: unknown) => console.error('[t-board] dev agent nudge failed:', error)))
 }
 
 export async function wakeAuthorizedDev(event: BoardEventView) {
@@ -134,11 +134,11 @@ async function nudgeDevAgent(id: string): Promise<boolean> {
     })
     if (!response.ok) {
       const detail = await response.text().catch(() => '')
-      console.warn(`[bacheca] dev agent dispatch ${id} answered ${response.status}: ${detail.slice(0, 300)}`)
+      console.warn(`[t-board] dev agent dispatch ${id} answered ${response.status}: ${detail.slice(0, 300)}`)
     }
     return response.ok
   } catch (error) {
-    console.warn(`[bacheca] dev agent dispatch ${id} failed:`, error instanceof Error ? error.message : error)
+    console.warn(`[t-board] dev agent dispatch ${id} failed:`, error instanceof Error ? error.message : error)
     return false
   }
 }

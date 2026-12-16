@@ -64,7 +64,7 @@ export async function upsertAgentIdentity(input: {
     try {
       await ensureBoardActor(profile, { avatar: outcome.row.avatar ?? undefined })
     } catch (error) {
-      console.error('[bacheca] board actor registration failed:', error instanceof Error ? error.message : error)
+      console.error('[t-board] board actor registration failed:', error instanceof Error ? error.message : error)
     }
   }
   return outcome.row

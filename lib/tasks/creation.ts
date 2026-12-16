@@ -55,7 +55,7 @@ async function tasksCreated(actor: TaskActor, roots: MessageView[]): Promise<boo
   const handedBy = actsInPerson(actor) ? actor.person.userId : undefined
   const starts = await Promise.allSettled(roots.map((root) => devTaskChanged({ before: null, after: root, handedBy })))
   const failed = starts.find((result) => result.status === 'rejected')
-  if (failed) console.error('[bacheca] could not authorize Dev after task creation:', failed.reason)
+  if (failed) console.error('[t-board] could not authorize Dev after task creation:', failed.reason)
   return !failed
 }
 
@@ -116,7 +116,7 @@ export async function promoteThread(actor: TaskActor, original: MessageView, id:
     try {
       await actor.board.label(created.task.id, { set: route.labels, if: expected })
     } catch (error) {
-      console.error('[bacheca] task saved without its labels:', error)
+      console.error('[t-board] task saved without its labels:', error)
       labeled = false
     }
   }

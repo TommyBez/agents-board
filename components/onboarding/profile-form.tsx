@@ -51,11 +51,11 @@ export function OnboardingForm({ checkHandle, save, defaults, continueAuthorizat
       <FormError message={state?.error ?? (resuming === 'failed' ? CONTINUE_FAILED : null)} />
       {resuming === 'failed' ? (
         <button type="button" onClick={() => router.replace(HOME_PATH)} className={PRIMARY_BUTTON}>
-          Vai alla bacheca
+          Vai a T-Board
         </button>
       ) : (
         <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
-          {busy ? 'Salvataggio…' : resume ? 'Salva e continua' : 'Entra nella bacheca'}
+          {busy ? 'Salvataggio…' : resume ? 'Salva e continua' : 'Entra in T-Board'}
         </button>
       )}
     </form>

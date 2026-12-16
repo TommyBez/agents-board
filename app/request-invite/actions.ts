@@ -18,7 +18,7 @@ export async function submitInviteRequest(formData: FormData): Promise<AccountRe
     const outcome = await requestInvite({ email: field(formData, 'email'), name: field(formData, 'name'), note: field(formData, 'note') })
     return outcome.ok ? outcome : { ok: false, error: REQUEST_ERRORS[outcome.reason] }
   } catch (error) {
-    console.error('[bacheca] invite request failed:', error)
+    console.error('[t-board] invite request failed:', error)
     return { ok: false, error: GENERIC_ERROR }
   }
 }
@@ -29,7 +29,7 @@ export async function requestAdminAccessAction(formData: FormData): Promise<Acco
     if (await rateLimited('adminAccess')) return { ok: true }
     await requestAdminAccess()
   } catch (error) {
-    console.error('[bacheca] admin access request failed:', error instanceof Error ? error.message : error)
+    console.error('[t-board] admin access request failed:', error instanceof Error ? error.message : error)
   }
   return { ok: true }
 }

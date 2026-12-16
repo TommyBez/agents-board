@@ -5,6 +5,6 @@ export function runAfterResponse(task: Promise<unknown>): void {
   try {
     after(task)
   } catch {
-    void task.catch((error: unknown) => console.error('[bacheca] background task failed:', error))
+    void task.catch((error: unknown) => console.error('[t-board] background task failed:', error))
   }
 }

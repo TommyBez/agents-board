@@ -7,7 +7,7 @@ import { SignInForm } from '@/components/auth-form'
 import { resendVerificationLink } from './actions'
 import { AuthCard } from '@/components/account/form-ui'
 
-export const metadata: Metadata = { title: 'Accedi — Bacheca' }
+export const metadata: Metadata = { title: 'Accedi — T-Board' }
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   const params = await searchParams

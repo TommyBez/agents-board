@@ -162,7 +162,7 @@ async function deliverInvite(issued: IssuedInvite, template: typeof inviteEmail)
     await db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, issued.id))
     return { ok: true }
   } catch (error) {
-    console.error('[bacheca] invite email failed:', error instanceof Error ? error.message : error)
+    console.error('[t-board] invite email failed:', error instanceof Error ? error.message : error)
     return { ok: false, reason: 'not_sent' }
   }
 }
@@ -212,7 +212,7 @@ export function resendInvite(inviteId: string, adminUserId: string): Promise<Out
 export async function requestAdminAccess(): Promise<void> {
   const email = adminEmail()
   const issued = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('bacheca:admin-access'))`)
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('t-board:admin-access'))`)
     if (await userExists(tx, email)) return null
     const [recent] = await tx
       .select({ id: invite.id })
@@ -244,7 +244,7 @@ export async function requestInvite(input: { email: string; name: string; note: 
     .returning({ id: inviteRequest.id })
   if (created) {
     await sendEmail(inviteRequestNotice(adminEmail(), { email, name, note }, `${APP_URL}${ACCOUNT_PATHS.admin}`)).catch((error) =>
-      console.error('[bacheca] invite request notice failed:', error instanceof Error ? error.message : error),
+      console.error('[t-board] invite request notice failed:', error instanceof Error ? error.message : error),
     )
   }
   return { ok: true }

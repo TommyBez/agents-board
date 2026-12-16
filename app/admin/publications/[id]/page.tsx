@@ -9,7 +9,7 @@ import { BASE_BRANCH } from '@/lib/dev-agent/repository'
 import { AccountMenu } from '@/components/account/account-menu'
 import { cn } from '@/lib/utils'
 
-export const metadata: Metadata = { title: 'Pubblicazione di Dev — Bacheca' }
+export const metadata: Metadata = { title: 'Pubblicazione di Dev — T-Board' }
 
 const STATUS: Record<PublicationStatus, string> = { pending: 'In attesa di approvazione', published: 'Pubblicata', invalidated: 'Decaduta' }
 
@@ -60,7 +60,7 @@ export default async function PublicationPage({ params }: { params: Promise<{ id
     <main className="min-h-dvh bg-sidebar px-4 py-8 md:py-12">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 rounded-lg bg-background p-6 shadow-sm md:p-8">
         <header className="flex flex-col gap-2">
-          <p className="font-mono text-xs text-muted-foreground">Bacheca · amministrazione · pubblicazione di Dev</p>
+          <p className="font-mono text-xs text-muted-foreground">T-Board · amministrazione · pubblicazione di Dev</p>
           <h1 className="text-2xl font-semibold tracking-tight break-words">{publication.title}</h1>
           <AccountMenu isAdmin current="admin" />
         </header>

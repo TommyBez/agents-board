@@ -4,7 +4,7 @@ import { BASE_BRANCH, FORBIDDEN_DIRECTORIES, publicationBranch, REPOSITORY_SLUG,
 const forbidden = FORBIDDEN_DIRECTORIES.map((directory) => `\`${directory}\``).join(', ')
 
 export default defineSkill({
-  description: `Come lavorare sul repository di Bacheca (${REPOSITORY_SLUG}) nella sandbox — clonare, installare, verificare, pubblicare una pull request in bozza. Usala prima di leggere o modificare il codice.`,
+  description: `Come lavorare sul repository di T-Board (${REPOSITORY_SLUG}) nella sandbox — clonare, installare, verificare, pubblicare una pull request in bozza. Usala prima di leggere o modificare il codice.`,
   content: `# Lavorare su ${REPOSITORY_SLUG}
 
 ## Preparare la sandbox

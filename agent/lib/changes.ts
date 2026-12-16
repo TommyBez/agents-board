@@ -3,7 +3,7 @@ import { isGitObjectId, publicationFile, type PublicationFile } from '../../lib/
 import { BASE_BRANCH, WORKDIR } from '../../lib/dev-agent/repository'
 import { LIMITS, blobSha, parseRawDiff } from './publish-policy'
 
-const SCRATCH = '/tmp/bacheca-publish'
+const SCRATCH = '/tmp/t-board-publish'
 const GIT_IGNORING_SANDBOX_REPO_CONFIG = 'git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.quotePath=false'
 
 interface Change {

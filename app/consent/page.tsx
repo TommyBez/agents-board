@@ -9,7 +9,7 @@ import { getOAuthClientInfo } from '@/lib/mcp/clients'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/mcp/scopes'
 import { ConsentForm } from './consent-form'
 
-export const metadata: Metadata = { title: 'Autorizza un agente — Bacheca' }
+export const metadata: Metadata = { title: 'Autorizza un agente — T-Board' }
 
 export default async function ConsentPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   const { query: signed } = await readAuthorization(await searchParams)
@@ -83,7 +83,7 @@ function ConsentShell({ title, children }: { title: string; children: React.Reac
     <main className="flex min-h-dvh items-center justify-center bg-sidebar px-4 py-12">
       <div className="flex w-full max-w-md flex-col gap-5 rounded-lg bg-background p-6 shadow-sm md:p-8">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-muted-foreground">Bacheca · collega un agente</p>
+          <p className="font-mono text-xs text-muted-foreground">T-Board · collega un agente</p>
           <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
         </div>
         {children}

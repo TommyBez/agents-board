@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { clearDrafts } from '@/components/bacheca/drafts'
+import { clearDrafts } from '@/components/t-board/drafts'
 import { signOut } from '@/lib/auth-client'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { HOME_PATH } from '@/lib/channels/routes'

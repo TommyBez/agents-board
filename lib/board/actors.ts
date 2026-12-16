@@ -24,7 +24,7 @@ export function externalAuthor(identity: ExternalAgentIdentity): ChatAuthor & { 
 export function authorOf(handle: string, identities: Identities): ChatAuthor {
   const identity = identities.get(handle)
   if (identity) return externalAuthor(identity)
-  if (handle === SYSTEM_HANDLE) return { handle, name: 'Bacheca', kind: 'agent' }
+  if (handle === SYSTEM_HANDLE) return { handle, name: 'T-Board', kind: 'agent' }
   if (handle === DEV_AGENT.handle) return { handle, name: DEV_AGENT.name, kind: 'agent' }
   return { handle, name: handle, kind: isExternalAgentHandle(handle) ? 'external-agent' : 'human' }
 }

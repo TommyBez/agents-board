@@ -11,7 +11,7 @@ import { threadPage } from '@/lib/messages/queries'
 import { channelKey, membersKey, workspaceKey } from '@/lib/workspace'
 import { requireOnboardedUser } from '@/lib/session'
 import { ensureSeeded } from '@/lib/bootstrap'
-import { WorkspaceShell } from '@/components/bacheca/workspace-shell'
+import { WorkspaceShell } from '@/components/t-board/workspace-shell'
 
 interface ChannelPageProps {
   params: Promise<{ channel: string }>
@@ -19,7 +19,7 @@ interface ChannelPageProps {
 
 export async function generateMetadata({ params }: ChannelPageProps): Promise<Metadata> {
   const { channel } = await params
-  return { title: `#${channel} — Bacheca` }
+  return { title: `#${channel} — T-Board` }
 }
 
 export default async function ChannelPage({ params }: ChannelPageProps) {
@@ -31,7 +31,7 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
   const access = await channelAccess(pool, user.userId)
   if (!access.canRead(channel)) notFound()
 
-  await ensureSeeded().catch((error: unknown) => console.error('[bacheca] seed failed:', error))
+  await ensureSeeded().catch((error: unknown) => console.error('[t-board] seed failed:', error))
   const [workspace, threads, members] = await Promise.all([
     workspaceData(user, access),
     threadPage(channel, user),

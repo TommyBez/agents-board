@@ -47,7 +47,7 @@ export function Search({ inChannel, onClose }: { inChannel: boolean; onClose: ()
     >
       <DialogBackdrop className="overlay" />
       <DialogContent className="modal surface top-[min(16dvh,130px)] max-h-[76dvh] max-w-[640px] translate-y-0">
-        <DialogTitle className="sr-only">Cerca in Bacheca</DialogTitle>
+        <DialogTitle className="sr-only">Cerca in T-Board</DialogTitle>
         <Command
           filter={false}
           query={query}
@@ -70,7 +70,7 @@ export function Search({ inChannel, onClose }: { inChannel: boolean; onClose: ()
             <CommandInput
               autoFocus
               maxLength={MAX_SEARCH_TEXT}
-              aria-label="Cerca in Bacheca"
+              aria-label="Cerca in T-Board"
               placeholder="Cerca messaggi, canali, persone…"
               className="min-w-0 flex-1 text-[16px] outline-none focus-visible:outline-none"
             />

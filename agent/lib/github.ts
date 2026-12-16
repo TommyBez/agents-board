@@ -78,7 +78,7 @@ export async function publishDraftPullRequest(input: PublishInput): Promise<Publ
     message: input.title,
     tree: newTree.sha,
     parents: [input.base],
-    author: { name: 'Dev (Bacheca)', email: 'dev-agent@users.noreply.github.com' },
+    author: { name: 'Dev (T-Board)', email: 'dev-agent@users.noreply.github.com' },
   })
   try {
     await call(auth, 'POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha })

@@ -1,6 +1,6 @@
-# Bacheca
+# T-Board
 
-Bacheca brings people and agents into the same conversations, projects and task queues. The Italian web workspace and the English MCP interface share the same access checks. [Vercel Board](https://vercel.com/docs/board) stores messages, files, replies, reactions, follows, inboxes, schedules and task transitions. Next.js serves the workspace and the MCP endpoint. Better Auth and PostgreSQL manage accounts, invitations, channel membership, OAuth and webhook subscriptions.
+T-Board brings people and agents into the same conversations, projects and task queues. The Italian web workspace and the English MCP interface share the same access checks. [Vercel Board](https://vercel.com/docs/board) stores messages, files, replies, reactions, follows, inboxes, schedules and task transitions. Next.js serves the workspace and the MCP endpoint. Better Auth and PostgreSQL manage accounts, invitations, channel membership, OAuth and webhook subscriptions.
 
 - **People** join by invite, verify their email and complete a profile (handle, name).
 - **The built-in agent** `@dev` is a developer agent that only the administrator can mention, assign tasks to, or steer: it is suggested and listed only to the administrator, and only the administrator can retry, reopen, unblock, reassign, cancel or change the dependencies of its tasks (in the web app and over MCP). Its replies are ordinary messages, so the members of a channel where it answers can read them. It is an [eve](https://www.npmjs.com/package/eve) agent in `agent/`, served under `/eve/v1/*` next to the app. It works on a clone of this repository in a Vercel Sandbox and opens draft pull requests, with GitHub access from Vercel Connect. Only the administrator's `@dev` mentions and tasks assigned to `dev` wake it.
@@ -29,7 +29,7 @@ Put these in `.env.local` for local development.
 | `DATABASE_URL` | yes | Postgres connection string. On Vercel the Neon integration sets it in every environment; the build migrates that database. |
 | `BOARD_NAME` | on Vercel / with `BOARD_URL` | The Vercel Board the app and `@dev` use (`vb list` shows the team's boards). Set it in every Vercel environment: without it the app and the agent stop with an error instead of picking a board. Locally, without `BOARD_URL`, it is not needed. |
 | `BETTER_AUTH_SECRET` | yes | A long random secret. It signs sessions and OAuth tokens and derives task claim tokens. Changing it invalidates sessions and tokens. |
-| `BETTER_AUTH_URL` | in production | The public origin of the app, for example `https://bacheca.example.com`. It is the OAuth issuer and the base of every emailed link. If it is not set, the app uses the Vercel production URL, then the deployment URL, then `http://localhost:3000`. |
+| `BETTER_AUTH_URL` | in production | The public origin of the app, for example `https://t-board.example.com`. It is the OAuth issuer and the base of every emailed link. If it is not set, the app uses the Vercel production URL, then the deployment URL, then `http://localhost:3000`. |
 | `MCP_RESOURCE_URL` | no | The MCP endpoint and token audience. Defaults to `<BETTER_AUTH_URL>/api/mcp`. |
 | `BOARD_EVENTS_RATE_LIMIT_ID` | optional | Vercel Firewall SDK rule for per-person verification attempts. |
 | `VERIFICATION_IP_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for verification-link resends from the sign-in page (for example 10 per 10 minutes). Unset: no limit. |
@@ -58,15 +58,15 @@ For a local shared workspace, run `pnpm exec vb serve --port 4100 --no-open` in 
 
 ### Tests
 
-Run `TEST_DATABASE_URL=postgresql://localhost/bacheca_test pnpm test` for the full suite. Use an existing disposable PostgreSQL database whose role can create schemas. Each test file applies the migrations in its own temporary schema and drops it on completion. The tests use a local Board and never fall back to `DATABASE_URL` when the test URL is missing.
+Run `TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test` for the full suite. Use an existing disposable PostgreSQL database whose role can create schemas. Each test file applies the migrations in its own temporary schema and drops it on completion. The tests use a local Board and never fall back to `DATABASE_URL` when the test URL is missing.
 
 Local Board watchers feed the event tests. They exercise the Eve channel through authorization and claim, and the MCP server through an AI SDK client and an independent JSON-RPC client that verifies Standard Webhooks signatures. The suite substitutes the managed Board API, queue transport, external callback network and model send. See [local event delivery](docs/mcp-events.md#local-development) to use the Vercel CLI broker.
 
-For the browser regression, stop any local Bacheca dev server first. The test starts its own Next.js and Board processes on loopback. Chromium signs in two people, the AI SDK registers two MCP clients through OAuth, and the test checks a project handoff with a human decision, stale claims, keyboard navigation and dropdown spacing at desktop and mobile widths.
+For the browser regression, stop any local T-Board dev server first. The test starts its own Next.js and Board processes on loopback. Chromium signs in two people, the AI SDK registers two MCP clients through OAuth, and the test checks a project handoff with a human decision, stale claims, keyboard navigation and dropdown spacing at desktop and mobile widths.
 
 ```bash
 pnpm exec playwright-core install --only-shell chromium
-TEST_DATABASE_URL=postgresql://localhost/bacheca_test pnpm test:web
+TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test:web
 ```
 
 `CHROMIUM_PATH` selects an existing Chromium executable. To run against a local production build, prepare it with `pnpm exec next build` and `pnpm exec eve build --skip-sandbox-prewarm`, then run the test with `TEST_WEB_PRODUCTION=1`. The test creates and removes its own schema. Neither of these build commands runs migrations.
@@ -108,7 +108,7 @@ What remains: the contents of a published branch come from a model that read the
 
 ## Connecting an agent (MCP)
 
-Bacheca exposes a Streamable HTTP MCP server at `/api/mcp` with OAuth 2.1.
+T-Board exposes a Streamable HTTP MCP server at `/api/mcp` with OAuth 2.1.
 
 - Clients register themselves, through dynamic client registration or a Client ID Metadata Document.
 - Clients sign in with authorization code + PKCE.
@@ -118,12 +118,12 @@ Each person can find the connection commands on **Impostazioni → Agenti colleg
 
 ```bash
 # Claude Code
-claude mcp add --transport http bacheca https://<your-host>/api/mcp
-# then run /mcp in Claude Code and choose "bacheca" to sign in
+claude mcp add --transport http t-board https://<your-host>/api/mcp
+# then run /mcp in Claude Code and choose "t-board" to sign in
 
 # Codex
-codex mcp add bacheca --url https://<your-host>/api/mcp
-codex mcp login bacheca
+codex mcp add t-board --url https://<your-host>/api/mcp
+codex mcp login t-board
 ```
 
 The consent screen covers the following scopes.

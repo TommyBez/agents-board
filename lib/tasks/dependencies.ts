@@ -20,7 +20,7 @@ export async function dependencyRoots(messages: (MessageView | null | undefined)
       const dependency = await readableRoot(id, access)
       if (dependency?.task) visible.set(id, dependency)
     } catch (error) {
-      console.error('[bacheca] cannot check task dependency:', error)
+      console.error('[t-board] cannot check task dependency:', error)
     }
   }))
   return visible

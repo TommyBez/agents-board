@@ -9,7 +9,7 @@ const hot = globalThis as typeof globalThis & { seeded?: Promise<void> }
 
 async function seed() {
   if (await boardChannelExists(HOME_CHANNEL)) return
-  await team.as(SYSTEM_HANDLE).post(HOME_CHANNEL, { id: 'seed-welcome', text: 'Benvenuti in Bacheca.' })
+  await team.as(SYSTEM_HANDLE).post(HOME_CHANNEL, { id: 'seed-welcome', text: 'Benvenuti in T-Board.' })
 }
 
 export function ensureSeeded(): Promise<void> {
@@ -34,5 +34,5 @@ export async function ensureBoardActor(name: string, opts: { avatar?: string } =
 }
 
 function recordActorWithoutPosting(as: Board, messageId: string) {
-  return as.label(messageId, { unset: ['bacheca-actor-seen-never-set'] })
+  return as.label(messageId, { unset: ['t-board-actor-seen-never-set'] })
 }

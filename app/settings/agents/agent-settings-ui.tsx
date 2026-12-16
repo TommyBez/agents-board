@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Check, Copy } from 'lucide-react'
-import { ConfirmDialog, useAction } from '@/components/bacheca/ui'
+import { ConfirmDialog, useAction } from '@/components/t-board/ui'
 import type { AccountResult } from '@/lib/accounts/forms'
 
 const SMALL_BUTTON = 'button small'

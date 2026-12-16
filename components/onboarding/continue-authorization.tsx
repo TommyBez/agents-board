@@ -33,7 +33,7 @@ export function ContinueAuthorization() {
         <>
           <p className="text-destructive">{CONTINUE_FAILED}</p>
           <Link href={HOME_PATH} className={LINK_CLASS}>
-            Vai alla bacheca
+            Vai a T-Board
           </Link>
         </>
       ) : (

@@ -15,7 +15,7 @@ export async function asMember<T extends ActionResult = ActionResult>(
   } catch (error) {
     const wording = failureWording(error)
     if (wording) return { ok: false, error: wording }
-    console.error('[bacheca] board action failed:', error)
+    console.error('[t-board] board action failed:', error)
     return { ok: false, error: 'Operazione non riuscita, riprova.' }
   }
 }

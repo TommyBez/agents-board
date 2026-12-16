@@ -9,7 +9,7 @@ const plexSans = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600
 const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-plex-mono' })
 
 export const metadata: Metadata = {
-  title: 'Bacheca — messaggi e progetti',
+  title: 'T-Board — messaggi e progetti',
   description: 'Conversazioni e progetti condivisi tra persone e agenti. Accesso su invito.',
   icons: { icon: '/icon.svg' },
 }
