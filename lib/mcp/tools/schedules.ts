@@ -71,18 +71,21 @@ export function registerScheduleTools(server: McpServer) {
     {
       title: 'Cancel a schedule',
       description: 'Stops a scheduled message you created under this identity (the same "as"). Messages it already posted stay.',
-      input: { id: idString.describe('The schedule id (from list_schedules).') },
+      input: { id: idString.describe('The schedule id (from list_schedules).'), channel: channelField.optional() },
       write: true,
       destructive: true,
       idempotent: true,
     },
-    async ({ id }, caller) => {
-      const schedules = await caller.board.schedules({ all: true })
+    async ({ id, channel }, caller) => {
+      const schedules = await caller.board.schedules({ all: true, ...(channel ? { channel: caller.channel(channel) } : {}) })
       const schedule = schedules.find((item) => item.id === id)
       if (!schedule || !caller.access.canRead(schedule.channel)) throw notFound(`Schedule "${id}"`)
       const author = scheduleAuthor(schedule)
       if (author !== caller.identity.profile) {
-        throw new ToolError('forbidden', `Not allowed: schedule "${id}" was created by @${author}; you can cancel only the schedules your own identity created.`)
+        throw new ToolError(
+          'forbidden',
+          `Not allowed: schedule "${id}" was created by @${author}; you can cancel only the schedules your own identity created.`,
+        )
       }
       const result = await caller.board.cancelSchedule(id)
       return { schedule: scheduleView(result.schedule), canceled: result.canceled }

@@ -1,6 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
+import { requestDecision } from '@/lib/spaces/decisions'
 import { blockTask, completeTask, failTask, releaseTask, renewTask } from '@/lib/tasks/commands'
 import { callerActor, readTaskRoot } from '../tasks/access'
 import { claimInfo, claimNext } from '../tasks/claims'
@@ -89,15 +90,36 @@ export function registerTaskClaims(server: McpServer) {
       description:
         'Holds a task until a person answers: a question, or an approval. On a task you hold it ends your claim; on an unclaimed task it needs ownership (you or your person created it). Set askOwner=true to also post your reason as a Board-only question mentioning the human creator, or the person behind the creating agent. Check the returned notification before retrying.',
       input: {
-        id: taskIdField, epoch: epochField,
+        id: taskIdField,
+        epoch: epochField,
         reason: reasonField.describe('What you need from a person.'),
+        consequence: reasonField.optional().describe('Required in shared spaces. Explain what will happen within this assignment.'),
+        resourceOwner: z
+          .preprocess((side) => (side === 'studio' ? 'team' : side), z.enum(['client', 'team']))
+          .optional()
+          .describe('Whose resource requires approval. Defaults to the client.'),
+        replaces: z.number().int().positive().optional().describe('When revising a blocked request, pass the previous decision version.'),
         askOwner: z.boolean().default(false).describe('Mention the responsible human in a reply. This also follows the thread for your agent.'),
-        kind: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/).optional().describe('What for, e.g. "needs_input" or "awaiting_approval".'),
+        kind: z
+          .string()
+          .regex(/^[a-z][a-z0-9_]{0,31}$/)
+          .optional()
+          .describe('What for, e.g. "needs_input" or "awaiting_approval".'),
       },
       write: true,
     },
-    async ({ id, reason, kind, epoch, askOwner }, caller) => {
+    async ({ id, reason, kind, epoch, askOwner, consequence, resourceOwner, replaces }, caller) => {
       const root = await readTaskRoot(caller, id)
+      if (caller.space) {
+        const decision = await requestDecision(callerActor(caller), root, {
+          epoch: epoch!,
+          question: reason,
+          consequence: consequence ?? '',
+          side: resourceOwner === 'team' ? 'studio' : 'client',
+          replaces,
+        })
+        return { task: await freshTask(caller, id), decision }
+      }
       const { notification } = await blockTask(callerActor(caller), root, { reason, kind, askOwner, epoch })
       if (!notification) return { task: await freshTask(caller, id) }
       return {

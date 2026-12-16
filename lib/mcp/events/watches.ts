@@ -9,37 +9,36 @@ import { activeSubscriptions } from './store'
 import { workspaceId } from './source'
 
 export async function listWatches(userId: string) {
-  const [access, rows] = await Promise.all([
-    channelAccess(pool, userId),
-    db
-      .select({
-        id: subscriptions.id,
-        name: subscriptions.name,
-        consentId: oauthConsent.id,
-        clientId: oauthConsent.clientId,
-        authorizedAt: oauthConsent.updatedAt,
-        principal: subscriptions.principal,
-        args: subscriptions.arguments,
-        last: subscriptions.lastDeliveryAt,
-        expires: subscriptions.expiresAt,
-        suspended: subscriptions.suspended,
-        lastError: subscriptions.lastError,
-      })
-      .from(subscriptions)
-      .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
-      .where(and(eq(oauthConsent.userId, userId), activeSubscriptions()))
-      .orderBy(subscriptions.activatedAt),
-  ])
-  return rows.flatMap((row) => {
+  const rows = await db
+    .select({
+      id: subscriptions.id,
+      name: subscriptions.name,
+      consentId: oauthConsent.id,
+      clientId: oauthConsent.clientId,
+      authorizedAt: oauthConsent.updatedAt,
+      principal: subscriptions.principal,
+      args: subscriptions.arguments,
+      last: subscriptions.lastDeliveryAt,
+      expires: subscriptions.expiresAt,
+      suspended: subscriptions.suspended,
+      lastError: subscriptions.lastError,
+    })
+    .from(subscriptions)
+    .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
+    .where(and(eq(oauthConsent.userId, userId), activeSubscriptions()))
+    .orderBy(subscriptions.activatedAt)
+  const accesses = await Promise.all(rows.map((row) => channelAccess(pool, userId, eventOwner(row.principal))))
+  return rows.flatMap((row, index) => {
     if (!isCurrentConsent(eventOwner(row.principal), { id: row.consentId, updatedAt: row.authorizedAt })) return []
     const filters = parseFilters(row.name, row.args)
     return [
       {
         id: row.id,
         clientId: row.clientId,
+        organizationId: eventOwner(row.principal).organizationId,
         tasks: row.name === TASK_CHANGED,
         filters,
-        readable: !filters.channel || access.canRead(filters.channel),
+        readable: filters.channel ? accesses[index].canRead(filters.channel) : accesses[index].allowed.size > 0,
         suspended: row.suspended,
         failing: row.lastError !== null,
         last: row.last,

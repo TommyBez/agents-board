@@ -1,0 +1,109 @@
+'use client'
+
+import { useState } from 'react'
+import { Input } from '@ui-sdk/react/input'
+import { ArrowRight, MailCheck, Send } from 'lucide-react'
+import { FIELD_CLASS } from '@/components/account/form-ui'
+import { type Side } from '@/lib/spaces/model'
+import { SpaceForm } from './controls'
+
+interface Props {
+  path: string
+  name: string
+  email?: string
+  side?: Side
+  agents?: boolean
+  resend?: boolean
+}
+
+export function InviteForm({ path, name, email = '', side = 'client', agents = true, resend }: Props) {
+  const [address, setAddress] = useState(email)
+  const [part, setPart] = useState<Side>(side)
+  const [allowed, allow] = useState(agents)
+  const [review, setReview] = useState(false)
+  const [sent, setSent] = useState(false)
+  if (sent)
+    return (
+      <p role="status" className="flex items-start gap-2 text-sm text-emerald-800">
+        <MailCheck size={18} className="shrink-0" />
+        Invito inviato a {address}.
+        {!resend && (
+          <button
+            className="font-semibold underline"
+            onClick={() => {
+              setAddress('')
+              setSent(false)
+              setReview(false)
+            }}
+          >
+            Invita ancora
+          </button>
+        )}
+      </p>
+    )
+  if (!review)
+    return (
+      <form
+        className="flex min-w-0 flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          setReview(true)
+        }}
+      >
+        <label className="label">
+          Indirizzo email
+          <Input
+            className={FIELD_CLASS}
+            type="email"
+            placeholder="nome@azienda.it"
+            required
+            value={address}
+            readOnly={resend}
+            onChange={(e) => setAddress(e.target.value)}
+            maxLength={254}
+          />
+        </label>
+        <label className="label">
+          Parte
+          <select className={FIELD_CLASS} value={part} onChange={(e) => setPart(e.target.value as Side)}>
+            <option value="client">Cliente · {name}</option>
+            <option value="studio">Team interno</option>
+          </select>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1 size-4 shrink-0" checked={allowed} onChange={(e) => allow(e.target.checked)} />
+          Può collegare il proprio agente
+        </label>
+        <button className="button primary min-h-10">
+          Controlla invito <ArrowRight />
+        </button>
+      </form>
+    )
+  return (
+    <SpaceForm
+      intent="invite"
+      path={path}
+      values={{ side: part, email: address, agents: allowed ? 'on' : '' }}
+      className="flex flex-col gap-3"
+      onSuccess={() => setSent(true)}
+    >
+      <div className="rounded-xl bg-sidebar p-4 text-sm leading-relaxed">
+        <h3 className="font-semibold">{address}</h3>
+        <p className="mt-1">
+          {name} · {part === 'studio' ? 'Team interno' : 'Cliente'}
+        </p>
+        <p className="mt-2">Accesso alla cronologia e ai file, scrittura{allowed ? ' e collegamento agenti' : ''}.</p>
+        <p className="mt-2">Valido 7 giorni. Sostituisce eventuali inviti precedenti a questo spazio.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="button" onClick={() => setReview(false)}>
+          Modifica
+        </button>
+        <button type="submit" className="button primary flex-1">
+          <Send />
+          Invia invito
+        </button>
+      </div>
+    </SpaceForm>
+  )
+}

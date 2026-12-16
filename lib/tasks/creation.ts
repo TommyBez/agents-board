@@ -4,8 +4,9 @@ import { DEV_PROFILE } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { boardPrincipal } from '@/lib/board/connection'
 import { devTaskChanged } from '@/lib/dev-agent/app'
+import { planReminder } from '@/lib/spaces/reminders'
 import { assignment, assignmentDirectory } from './assignment'
-import { checkAssignee, checkNeeds, claimToken, type TaskActor } from './commands'
+import { assertTaskAccess, checkAssignee, checkNeeds, claimToken, type TaskActor } from './commands'
 import { MAX_NEEDS } from './limits'
 import { TaskRefusal } from './outcomes'
 import { actsInPerson, mayInstructDev } from './policy'
@@ -20,6 +21,7 @@ interface StepInput {
 }
 
 export async function planBatch(actor: TaskActor, channel: string, steps: StepInput[]): Promise<TaskInBatch[]> {
+  if (actor.space) throw new TaskRefusal('channel_unavailable')
   const directory = await assignmentDirectory(channel, actor)
   if (!directory) throw new TaskRefusal('channel_unavailable')
   const keys = new Set(steps.flatMap((step) => (step.key ? [step.key] : [])))
@@ -52,6 +54,10 @@ export async function createPlan(actor: TaskActor, channel: string, batch: TaskI
 }
 
 async function tasksCreated(actor: TaskActor, roots: MessageView[]): Promise<boolean> {
+  if (actor.space) {
+    for (const root of roots) planReminder(actor.space, root.id)
+    return true
+  }
   const handedBy = actsInPerson(actor) ? actor.person.userId : undefined
   const starts = await Promise.allSettled(roots.map((root) => devTaskChanged({ before: null, after: root, handedBy })))
   const failed = starts.find((result) => result.status === 'rejected')
@@ -67,6 +73,7 @@ interface NewTask {
 }
 
 async function routing(actor: TaskActor, channel: string, input: NewTask) {
+  if (actor.space && (!input.assignee || input.needs.length || input.claim !== undefined)) throw new TaskRefusal('invalid_assignee')
   const [needs, assignee] = await Promise.all([
     checkNeeds(actor, channel, input.needs),
     checkAssignee(actor, channel, input.assignee),
@@ -87,14 +94,16 @@ export async function createTask(
 ) {
   const { needs, claim, for: reserved, labels } = await routing(actor, channel, input)
   const attachments = await input.attachments()
+  const text = await actor.writeText(channel, input.text)
+  await assertTaskAccess(actor, channel)
   const created = await actor.board.tasks.create(channel, {
-    text: await actor.writeText(channel, input.text),
+    text,
     needs,
     ...(reserved ? { for: reserved } : {}),
     labels,
     id: input.id,
     ...(attachments ? { attachments } : {}),
-    ...(input.noSync ? { noSync: input.noSync } : {}),
+    ...(actor.space || input.noSync ? { noSync: true } : {}),
     ...claim,
   })
   await tasksCreated(actor, [created.claim?.task ?? created.task])
@@ -108,6 +117,7 @@ export async function promoteThread(actor: TaskActor, original: MessageView, id:
   if (route.assignee === DEV_PROFILE && !mayInstructDev(actor.person, original, await boardPrincipal(team))) {
     throw new TaskRefusal('dev_needs_admin')
   }
+  await assertTaskAccess(actor, original.channel)
   const created = await actor.board.tasks.create({ re: original.id }, { needs: route.needs, for: route.for, ...route.claim })
   const devStarted = await tasksCreated(actor, [created.task])
   let labeled = true

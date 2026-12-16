@@ -10,7 +10,7 @@ import { boardPrincipal, profileActor } from './board/connection'
 import { toExactMentions } from './board/mention-text'
 import { readableChannel, type ReadableChannel } from './channels/visibility'
 import { db, pool } from './db'
-import { channelMember, profile, user } from './db/schema'
+import { channelMember, profile, user, member } from './db/schema'
 import { listExternalAgentIdentities, type Identities } from './external-agents'
 import { MentionError, personName, type PeopleResponse } from './mentions'
 import type { WorkspaceActor } from './types'
@@ -22,6 +22,7 @@ async function activePeople(members?: ReadonlySet<string>) {
     .select(profileColumns)
     .from(profile)
     .innerJoin(user, eq(user.id, profile.userId))
+    .innerJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, 'interno')))
     .where(and(activeMember, members && inArray(profile.userId, [...members])))
     .orderBy(asc(profile.handle))
   return rows.map(({ handle, firstName, lastName }) => ({ handle: handle!, name: personName(handle!, firstName, lastName), kind: 'human' as const }))

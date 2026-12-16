@@ -28,6 +28,7 @@ export const session = pgTable(
     updatedAt: timestamp('updatedAt').notNull().defaultNow(),
     ipAddress: text('ipAddress'),
     userAgent: text('userAgent'),
+    activeOrganizationId: text('activeOrganizationId'),
     userId: text('userId').notNull(),
   },
   (table) => [
@@ -361,6 +362,7 @@ export const mcpAgentIdentity = pgTable(
     profile: text('profile').primaryKey(),
     userId: text('userId').notNull(),
     agentName: text('agentName').notNull(),
+    organizationId: text('organizationId').notNull().default('interno'),
     avatar: text('avatar'),
     clientId: text('clientId').notNull(),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
@@ -368,7 +370,7 @@ export const mcpAgentIdentity = pgTable(
     deletedAt: timestamp('deletedAt', { withTimezone: true }),
   },
   (table) => [
-    uniqueIndex('mcp_agent_identity_user_agent').on(table.userId, table.agentName),
+    uniqueIndex('mcp_agent_identity_user_agent').on(table.userId, table.agentName, table.organizationId),
     index('mcp_agent_identity_client_idx').on(table.clientId),
     foreignKey({ name: 'mcp_agent_identity_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
   ],
@@ -485,3 +487,193 @@ export const mcpEventSubscription = pgTable(
     foreignKey({ name: 'mcp_event_subscription_consent_fkey', columns: [table.consentId], foreignColumns: [oauthConsent.id] }).onDelete('cascade'),
   ],
 )
+
+export const organization = pgTable(
+  'organization',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull().unique(),
+    logo: text('logo'),
+    metadata: text('metadata'),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+    status: text('status').$type<'draft' | 'active' | 'paused' | 'archived'>().notNull().default('draft'),
+    purpose: text('purpose').notNull().default(''),
+    example: text('example').notNull().default(''),
+    clientLeadId: text('clientLeadId').references(() => user.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    check('space_status', sql`${t.status} in ('draft','active','paused','archived')`),
+    check('space_path', sql`(${t.id} = 'interno' and ${t.slug} = 'interno') or (${t.id} <> 'interno' and ${t.slug} ~ '^s-[a-f0-9]{24}$')`),
+  ],
+)
+
+export const member = pgTable(
+  'member',
+  {
+    id: text('id').primaryKey(),
+    userId: text('userId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    organizationId: text('organizationId')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('member'),
+    side: text('side').$type<'studio' | 'client'>().notNull().default('studio'),
+    canConnect: boolean('canConnect').notNull().default(true),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+    reminders: boolean('reminders').notNull().default(false),
+    welcomedAt: timestamp('welcomedAt', { withTimezone: true }),
+  },
+  (t) => [
+    unique('space_membership').on(t.organizationId, t.userId),
+    index('member_user_idx').on(t.userId),
+    check(
+      'member_side',
+      sql`${t.side} in ('studio','client') and (${t.side} = 'studio' or (${t.role} = 'member' and ${t.organizationId} <> 'interno'))`,
+    ),
+  ],
+)
+
+export const invitation = pgTable(
+  'invitation',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organizationId')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role').notNull().default('member'),
+    side: text('side').$type<'studio' | 'client'>().notNull().default('client'),
+    canConnect: boolean('canConnect').notNull().default(true),
+    inviterId: text('inviterId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    status: text('status').notNull().default('pending'),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp('sentAt', { withTimezone: true }),
+    acceptedBy: text('acceptedBy').references(() => user.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    uniqueIndex('space_pending_email')
+      .on(t.organizationId, sql`lower(${t.email})`)
+      .where(sql`${t.status} = 'pending'`),
+    check('space_invite_side', sql`${t.side} in ('studio','client') and ${t.organizationId} <> 'interno'`),
+  ],
+)
+
+export const spaceChannel = pgTable(
+  'space_channel',
+  {
+    path: text('path').primaryKey(),
+    organizationId: text('organizationId')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+  },
+  (t) => [
+    unique('space_channel_name').on(t.organizationId, t.name),
+    check('channel_namespace', sql`(${t.organizationId} = 'interno') = (${t.path} !~ '^s-[a-f0-9]{24}$')`),
+  ],
+)
+
+export const spaceConnection = pgTable(
+  'space_connection',
+  {
+    userId: text('userId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    clientId: text('clientId')
+      .notNull()
+      .references(() => oauthClient.clientId, { onDelete: 'cascade' }),
+    organizationId: text('organizationId')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    enabled: boolean('enabled').notNull().default(true),
+    purpose: text('purpose').notNull().default(''),
+    profile: text('profile'),
+    checkId: text('checkId'),
+    checkRequestedAt: timestamp('checkRequestedAt', { withTimezone: true }),
+    confirmedAt: timestamp('confirmedAt', { withTimezone: true }),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.clientId] }),
+    index('connections_by_space').on(t.organizationId),
+    unique('connection_profile').on(t.profile),
+  ],
+)
+
+export const spaceDecision = pgTable(
+  'space_decision',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organizationId')
+      .notNull()
+      .references(() => organization.id),
+    taskId: text('taskId').notNull(),
+    version: integer('version').notNull(),
+    epoch: integer('epoch').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    replyId: text('replyId'),
+    requestedBy: text('requestedBy').notNull(),
+    deciderId: text('deciderId').references(() => user.id),
+    side: text('side').$type<'client' | 'studio'>().notNull().default('client'),
+    choice: text('choice').$type<'accept' | 'limit' | 'revise'>(),
+    question: text('question').notNull(),
+    consequence: text('consequence').notNull(),
+    status: text('status').$type<'preparing' | 'waiting' | 'revision' | 'answered' | 'resumed' | 'superseded'>().notNull(),
+    answer: text('answer'),
+    decidedAt: timestamp('decidedAt', { withTimezone: true }),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('space_task_version').on(t.organizationId, t.taskId, t.version),
+    uniqueIndex('space_task_open')
+      .on(t.organizationId, t.taskId)
+      .where(sql`${t.status} in ('preparing','waiting','answered')`),
+    index('space_decider').on(t.deciderId, t.status),
+  ],
+)
+
+export const spaceReminder = pgTable('space_reminder', {
+  id: text('id').primaryKey(),
+  organizationId: text('organizationId')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  userId: text('userId')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  taskId: text('taskId').notNull(),
+  kind: text('kind').$type<'decision' | 'assignment'>().notNull(),
+  createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp('sentAt', { withTimezone: true }),
+})
+
+export const spaceRead = pgTable(
+  'space_read',
+  {
+    userId: text('userId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    organizationId: text('organizationId')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    threadId: text('threadId').notNull(),
+    revision: text('revision').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.organizationId, t.threadId] })],
+)
+
+export const spaceDiscussion = pgTable('space_discussion', {
+  internalId: text('internalId').primaryKey(),
+  organizationId: text('organizationId')
+    .notNull()
+    .references(() => organization.id),
+  threadId: text('threadId').notNull(),
+  createdBy: text('createdBy')
+    .notNull()
+    .references(() => user.id),
+})

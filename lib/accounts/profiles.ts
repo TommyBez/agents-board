@@ -1,7 +1,7 @@
 import 'server-only'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { profile, user } from '@/lib/db/schema'
+import { invite, inviteRequest, profile, user } from '@/lib/db/schema'
 import { fullName, splitFullName, type ProfileFields } from './profile'
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -13,7 +13,16 @@ export async function profileDefaults(member: { userId: string; firstName: strin
     .leftJoin(profile, eq(profile.userId, user.id))
     .where(eq(user.id, member.userId))
     .limit(1)
-  const signUp = splitFullName(row?.name ?? '')
+  const [request] =
+    row && !row.name && !member.firstName
+      ? await db
+          .select({ name: inviteRequest.name })
+          .from(invite)
+          .innerJoin(inviteRequest, eq(invite.requestId, inviteRequest.id))
+          .where(eq(invite.usedByUserId, member.userId))
+          .limit(1)
+      : []
+  const signUp = splitFullName(row?.name || request?.name || '')
   return { firstName: member.firstName ?? signUp.firstName, lastName: member.lastName ?? signUp.lastName, bio: row?.bio ?? '', links: row?.links ?? [] }
 }
 

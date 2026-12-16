@@ -9,6 +9,9 @@ export interface Draft {
   noSync: boolean
   clientId?: string
   destination?: string
+  expected?: string
+  project?: string
+  due?: string
 }
 
 export const emptyDraft: Draft = { text: '', files: [], at: null, every: '', noSync: false }
@@ -21,7 +24,7 @@ export function readDraft(key: string) {
 
 export function saveDraft(key: string, value: Draft) {
   drafts.delete(key)
-  if (value.text || value.files.length || value.at || value.noSync) drafts.set(key, value)
+  if (value.text || value.files.length || value.at || value.noSync || value.expected || value.project || value.due) drafts.set(key, value)
   if (drafts.size > 24) drafts.delete(drafts.keys().next().value!)
 }
 

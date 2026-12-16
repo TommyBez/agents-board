@@ -4,16 +4,21 @@ import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import { auth } from '@/lib/auth'
 import { memberFor, readAccount, type Member } from '@/lib/accounts/membership'
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
+import { ACCOUNT_PATHS, withQuery } from '@/lib/accounts/routes'
 
-type SessionUser = Member & { email: string }
+import { inStudio } from './spaces/access'
+import { pool } from './db'
+
+type SessionUser = Member & { email: string; internal: boolean }
 export type SessionMember = Extract<SessionUser, { onboarded: true }>
 
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() })
   const account = session && (await readAccount(session.user.id))
   if (!account || account.suspended) return null
-  return { ...memberFor(account, account.profile), email: account.email }
+  const internal = await inStudio(pool, account.id)
+  const member = memberFor(account, account.profile)
+  return { ...member, isAdmin: internal && member.isAdmin, internal, email: account.email }
 })
 
 export async function getSessionMember(): Promise<SessionMember | null> {
@@ -21,10 +26,10 @@ export async function getSessionMember(): Promise<SessionMember | null> {
   return user?.onboarded ? user : null
 }
 
-export async function requireOnboardedUser(): Promise<SessionMember> {
+export async function requireOnboardedUser(query?: string): Promise<SessionMember> {
   const user = await getSessionUser()
-  if (!user) redirect(ACCOUNT_PATHS.signIn)
-  if (!user.onboarded) redirect(ACCOUNT_PATHS.onboarding)
+  if (!user) redirect(withQuery(ACCOUNT_PATHS.signIn, query))
+  if (!user.onboarded) redirect(withQuery(ACCOUNT_PATHS.onboarding, query))
   return user
 }
 

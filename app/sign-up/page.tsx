@@ -2,12 +2,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ACCOUNT_PATHS, INVITE_PARAM } from '@/lib/accounts/routes'
-import { HOME_PATH } from '@/lib/channels/routes'
+import { acceptPath, SPACE_INVITE } from '@/lib/spaces/model'
 import { getSessionUser } from '@/lib/session'
 import { findUsableInvite } from '@/lib/invites'
-import { resendVerificationLink } from '@/app/sign-in/actions'
-import { SignUpForm } from '@/components/auth-form'
-import { AuthCard, LINK_CLASS } from '@/components/account/form-ui'
+import { AuthForm, InvalidInvite } from '@/components/auth-form'
+import { SignOutButton } from '@/components/account/account-menu'
+import { AuthCard, LINK_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 
 export const metadata: Metadata = { title: 'Registrati — T-Board' }
 
@@ -16,40 +16,40 @@ interface SignUpPageProps {
 }
 
 export default async function SignUpPage({ searchParams }: SignUpPageProps) {
-  if (await getSessionUser()) redirect(HOME_PATH)
+  const me = await getSessionUser()
   const token = (await searchParams)[INVITE_PARAM]
 
   if (typeof token === 'string' && token) {
     const invite = await findUsableInvite(token)
-    if (!invite) {
+    if (me) {
+      if (SPACE_INVITE.test(token) && (!invite || me.email === invite.email)) redirect(acceptPath(token))
+      if (!invite || me.email === invite.email) redirect('/')
       return (
-        <AuthCard title="Invito non valido" subtitle="Questo link di invito non funziona più: potrebbe essere scaduto, già usato o revocato.">
-          <p className="text-sm leading-relaxed text-pretty">
-            Puoi{' '}
-            <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
-              richiedere un nuovo invito
-            </Link>{' '}
-            oppure, se hai già un account,{' '}
-            <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-              accedere
-            </Link>
-            .
+        <AuthCard title="Hai aperto un altro account" subtitle="L’invito è per un altro indirizzo email.">
+          <p className="text-sm wrap-anywhere">
+            Account attivo · <strong>{me.email}</strong>
           </p>
+          <SignOutButton className={PRIMARY_BUTTON} changeAccount />
+          <Link className={LINK_CLASS} href={'/'}>
+            Torna a T-Board
+          </Link>
         </AuthCard>
       )
     }
-    return <SignUpForm invite={{ token, email: invite.email }} sendVerificationLink={resendVerificationLink} />
+    if (!invite) return <InvalidInvite />
+    return <AuthForm invite={{ token, ...invite }} />
   }
 
+  if (me) redirect('/')
   return (
-    <AuthCard title="T-Board è solo su invito" subtitle="Per entrare ti serve il link di invito che ricevi via email.">
+    <AuthCard title="T-Board è solo su invito">
       <div className="flex flex-col gap-2 text-sm leading-relaxed">
         <p>
           Non hai un invito?{' '}
           <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
             Richiedilo qui
           </Link>
-          : riceverai un’email quando verrà approvato.
+          . Ti scriveremo quando sarà approvato.
         </p>
         <p>
           Hai già un account?{' '}

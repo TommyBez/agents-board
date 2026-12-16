@@ -21,7 +21,12 @@ export const GET = memberRoute(async ({ member, query }): Promise<SearchPage | R
   const access = await channelAccess(pool, member.userId)
   if (channel && !access.canRead(channel)) throw sameAsMissing('Canale non disponibile')
   try {
-    const page = await searchThreads(scopedBoard(access, member.handle), access, { text, channel, before, channelsFrom, limit: 25 }, 8)
+    const page = await searchThreads(
+      scopedBoard(access, member.handle, false, channel),
+      access,
+      { text, channel, before, channelsFrom, limit: 25 },
+      8,
+    )
     if (page.failed.length && !page.searched.length) return json({ error: 'Ricerca non disponibile' }, 503)
     return {
       items: page.threads.map((item) => threadSummary(item, text)),

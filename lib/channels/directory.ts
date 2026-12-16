@@ -3,12 +3,14 @@ import type { Board } from '@vercel/board'
 import { eq } from 'drizzle-orm'
 import { boardChannelExists, boardChannels } from '@/lib/board'
 import { db, pool } from '@/lib/db'
-import { channelMember, privateChannel } from '@/lib/db/schema'
+import { channelMember, privateChannel, spaceChannel } from '@/lib/db/schema'
 import { listActors } from '@/lib/people'
 import type { ChannelSummary } from '@/lib/types'
 import type { WorkspaceData } from '@/lib/workspace'
-import { HOME_CHANNEL } from './policy'
-import { channelVisibility, type ChannelAccess } from './visibility'
+import { CHANNEL_PATTERN, HOME_CHANNEL } from './policy'
+import { SHARED_PATH } from '@/lib/spaces/model'
+import { inStudio } from '@/lib/spaces/access'
+import { channelVisibility, registerInternalChannels, type ChannelAccess } from './visibility'
 
 export async function listChannels(access: ChannelAccess): Promise<ChannelSummary[]> {
   const channels = await boardChannels()
@@ -26,14 +28,26 @@ export async function workspaceData(viewer: { userId: string; isAdmin: boolean }
   return { channels, actors }
 }
 
+export async function prepareInternalChannel(path: string, userId: string) {
+  if (!CHANNEL_PATTERN.test(path) || SHARED_PATH.test(path) || !(await inStudio(pool, userId))) return
+  const access = await channelVisibility(pool, path, userId)
+  if (access !== 'forbidden' || (await boardChannelExists(path))) return
+  await registerInternalChannels(pool, [path])
+}
+
 type Creation = 'created' | 'already-public' | 'taken' | 'archived'
 
 export async function openChannel(board: Board, path: string, ownerUserId: string, isPrivate: boolean): Promise<Creation> {
+  if (!CHANNEL_PATTERN.test(path) || SHARED_PATH.test(path) || !(await inStudio(pool, ownerUserId))) return 'taken'
   const visibility = await channelVisibility(pool, path, ownerUserId)
   if (visibility === 'archived') return 'archived'
-  if (visibility !== 'public') return 'taken'
+  if (visibility === 'private') return 'taken'
+  if (visibility === 'forbidden' && (await boardChannelExists(path))) return 'taken'
   if (!isPrivate) {
-    if ((await board.createChannel(path)).created) return 'created'
+    if ((await board.createChannel(path)).created) {
+      await registerInternalChannels(pool, [path])
+      return 'created'
+    }
     return (await channelVisibility(pool, path, ownerUserId)) === 'public' ? 'already-public' : 'taken'
   }
 
@@ -42,7 +56,12 @@ export async function openChannel(board: Board, path: string, ownerUserId: strin
     const inserted = await tx.insert(privateChannel).values({ path, ownerUserId }).onConflictDoNothing().returning({ path: privateChannel.path })
     if (!inserted.length) return false
     await tx.insert(channelMember).values({ path, userId: ownerUserId })
-    return true
+    const mapped = await tx
+      .insert(spaceChannel)
+      .values({ path, name: path, organizationId: 'interno' })
+      .onConflictDoNothing()
+      .returning({ path: spaceChannel.path })
+    return { mapped: mapped.length > 0 }
   })
   if (!reserved) return 'taken'
   let created = false
@@ -50,6 +69,10 @@ export async function openChannel(board: Board, path: string, ownerUserId: strin
     created = (await board.createChannel(path)).created
     return created ? 'created' : 'taken'
   } finally {
-    if (!created) await db.delete(privateChannel).where(eq(privateChannel.path, path))
+    if (!created)
+      await db.transaction(async (tx) => {
+        if (reserved.mapped) await tx.delete(spaceChannel).where(eq(spaceChannel.path, path))
+        await tx.delete(privateChannel).where(eq(privateChannel.path, path))
+      })
   }
 }

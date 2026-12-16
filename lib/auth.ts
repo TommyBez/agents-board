@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth'
-import { APIError } from 'better-auth/api'
-import { jwt } from 'better-auth/plugins'
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
+import { emailOTP, jwt, organization } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
 import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
 import { cimd } from '@better-auth/cimd'
@@ -10,19 +10,37 @@ import { runAfterResponse } from '@/lib/after-response'
 import { db, pool } from '@/lib/db'
 import { user } from '@/lib/db/schema'
 import { APP_URL, isDevServer, trustedOrigins } from '@/lib/app-url'
-import { ACCOUNT_SUSPENDED, PASSWORD_LIMITS } from '@/lib/accounts/credentials'
+import { ACCOUNT_SUSPENDED, SIGN_IN_CODE } from '@/lib/accounts/credentials'
 import { readAccount } from '@/lib/accounts/membership'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { inviteGate } from '@/lib/invites'
+import { sendEmail, signInEmail } from '@/lib/email'
 import { MCP_RESOURCE_URL } from '@/lib/mcp/resource'
 import { DEFAULT_CLIENT_SCOPES, OAUTH_SCOPES } from '@/lib/mcp/scopes'
+
+import { bindConnection } from '@/lib/spaces/access'
+
+const spaces = organization({ allowUserToCreateOrganization: false, requireEmailVerificationOnInvitation: true })
 
 export const auth = betterAuth({
   database: pool,
   baseURL: APP_URL,
   disabledPaths: [
+    ...Object.values(spaces.endpoints).map((endpoint) => endpoint.path),
     '/token',
+    '/sign-in/email',
+    '/sign-up/email',
+    '/verify-email',
+    '/verify-password',
+    '/set-password',
     '/send-verification-email',
+    '/email-otp/check-verification-otp',
+    '/email-otp/verify-email',
+    '/email-otp/request-password-reset',
+    '/email-otp/reset-password',
+    '/forget-password/email-otp',
+    '/email-otp/request-email-change',
+    '/email-otp/change-email',
     '/update-user',
     '/change-email',
     '/change-password',
@@ -46,15 +64,6 @@ export const auth = betterAuth({
     '/oauth2/client/rotate-secret',
     '/oauth2/client/rotate-keys',
   ],
-  emailAndPassword: {
-    enabled: true,
-    requireEmailVerification: true,
-    minPasswordLength: PASSWORD_LIMITS.minLength,
-    maxPasswordLength: PASSWORD_LIMITS.maxLength,
-  },
-  emailVerification: {
-    autoSignInAfterVerification: true,
-  },
   trustedOrigins: trustedOrigins(),
   session: {
     expiresIn: 60 * 60 * 24 * 7,
@@ -73,6 +82,18 @@ export const auth = betterAuth({
   },
   plugins: [
     inviteGate(),
+    spaces,
+    emailOTP({
+      otpLength: SIGN_IN_CODE.length,
+      expiresIn: SIGN_IN_CODE.expiresInSeconds,
+      allowedAttempts: SIGN_IN_CODE.attempts,
+      storeOTP: 'encrypted',
+      resendStrategy: 'rotate',
+      async sendVerificationOTP({ email, otp, type }) {
+        if (type !== 'sign-in') throw new Error('Unsupported OTP purpose')
+        await sendEmail(signInEmail(email, otp))
+      },
+    }),
     jwt({ disableSettingJwtHeader: true }),
     mcp({
       resource: MCP_RESOURCE_URL,
@@ -89,6 +110,33 @@ export const auth = betterAuth({
       clientRegistrationDefaultScopes: DEFAULT_CLIENT_SCOPES,
     }),
     cimd({ fetchClientMetadataResource, metadataProfile: 'mcp-2026-07-28' }),
+    {
+      id: 'space-consent',
+      hooks: {
+        before: [
+          {
+            matcher: (ctx) => ctx.path === '/oauth2/consent' && ctx.body?.accept === true,
+            handler: createAuthMiddleware(async (ctx) => {
+              const query = ctx.body?.oauth_query
+              const session = await getSessionFromCtx(ctx)
+              if (!session?.user.emailVerified || typeof query !== 'string' || !(await verifyOAuthQueryParams(query, ctx.context.secret))) {
+                throw APIError.fromStatus('FORBIDDEN', { message: 'Autorizzazione non valida.' })
+              }
+              const client = new URLSearchParams(query).get('client_id')
+              const { spaceId, purpose } = ctx.body
+              if (
+                !client ||
+                typeof spaceId !== 'string' ||
+                typeof purpose !== 'string' ||
+                !(await bindConnection(pool, session.user.id, client, spaceId, purpose))
+              ) {
+                throw APIError.fromStatus('FORBIDDEN', { message: 'Spazio non disponibile per questa applicazione.' })
+              }
+            }),
+          },
+        ],
+      },
+    },
   ],
   advanced: {
     backgroundTasks: { handler: runAfterResponse },

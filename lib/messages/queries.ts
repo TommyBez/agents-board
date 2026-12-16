@@ -12,6 +12,7 @@ import { taskSnapshot } from '@/lib/tasks/snapshot'
 import { readableThread } from '@/lib/board/threads'
 import { channelAccess } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
+import { discussionSource } from '@/lib/spaces/work'
 import { DEV_PROFILE, isDevActorId } from '@/lib/agents'
 import { THINKING_REACTION } from '@/lib/dev-agent/identity'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
@@ -98,18 +99,26 @@ export async function readThread(id: string, viewer: SessionMember, after?: stri
     thread = await readableThread(thread.message.id, access, { after: thread.message.id, limit: REPLY_PAGE + 1 })
   }
   if (!thread) return null
-  const [names, context] = await Promise.all([actorNameMap(), taskContext(viewer, access, [thread.message])])
+  const [names, context, source] = await Promise.all([
+    actorNameMap(),
+    taskContext(viewer, access, [thread.message]),
+    discussionSource(thread.message.id, viewer.userId),
+  ])
   const render = (message: MessageView) => chatMessage(message, viewer, { names, ...context })
   const { message, replies: raw } = thread
   const page = raw.slice(0, REPLY_PAGE)
   const replies = page.filter((reply) => !reply.deleted)
   return {
     root: render(message),
+    source,
     nextAfter: raw.length > page.length ? page.at(-1)!.id : null,
     replies: replies.map(render),
     task: projectTask(message, context, replies.length),
     dependencies: dependencyOutcomes(message, context.visible).map((task) => ({
-      id: task.id, text: mentionsAsHandles(task.root.text, names).slice(0, DEPENDENCY_PREVIEW), state: task.state, result: task.result,
+      id: task.id,
+      text: mentionsAsHandles(task.root.text, names).slice(0, DEPENDENCY_PREVIEW),
+      state: task.state,
+      result: task.result,
     })),
   }
 }

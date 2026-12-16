@@ -9,5 +9,5 @@ export const GET = memberRoute<{ thread: string }>(async ({ request, member }, {
   const access = await channelAccess(pool, member.userId)
   const root = (await readableThread(thread, access, { limit: 1 }))?.message
   if (!root) throw sameAsMissing('Conversazione non disponibile.')
-  return followsThread(scopedBoard(access, member.handle), root, request.signal)
+  return followsThread(scopedBoard(access, member.handle, false, root.channel), root, request.signal)
 })

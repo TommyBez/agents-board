@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { readAuthorization, type PageParams } from '@/lib/auth'
-import { HOME_PATH } from '@/lib/channels/routes'
+import { spaceReturn } from '@/lib/spaces/navigation'
 import { getSessionUser } from '@/lib/session'
-import { SignInForm } from '@/components/auth-form'
-import { resendVerificationLink } from './actions'
+import { AuthForm } from '@/components/auth-form'
 import { AuthCard } from '@/components/account/form-ui'
 
 export const metadata: Metadata = { title: 'Accedi — T-Board' }
@@ -22,7 +21,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       </AuthCard>
     )
   }
-  if (!authorization.query && (await getSessionUser())) redirect(HOME_PATH)
-  const notice = params.error ? 'Link di conferma non valido o scaduto. Accedi per riceverne un altro.' : undefined
-  return <SignInForm oauthQuery={authorization.query} notice={notice} sendVerificationLink={resendVerificationLink} />
+  const destination = !authorization.query ? spaceReturn(params)?.href : undefined
+  if (!authorization.query && (await getSessionUser())) redirect(destination ?? '/')
+  return <AuthForm destination={destination} authorizingAgent={authorization.state === 'valid'} />
 }

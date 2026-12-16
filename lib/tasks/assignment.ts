@@ -6,12 +6,16 @@ import { boardPrincipal, isLocalPrincipal, profileActor } from '@/lib/board/conn
 import { readableChannel } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { listMentionable } from '@/lib/people'
+import { participants } from '@/lib/spaces/directory'
+import { acceptsAssignment } from '@/lib/spaces/model'
 import { ASSIGNEE_LABEL } from './labels'
 import { actsInPerson, type TaskViewer } from './policy'
 
 export async function assignmentDirectory(channel: string, viewer: TaskViewer): Promise<Set<string> | null> {
-  const scope = await readableChannel(pool, channel, viewer.person.userId)
+  const scope = await readableChannel(pool, channel, viewer.person.userId, { organizationId: viewer.space?.id })
   if (!scope) return null
+  const space = viewer.space
+  if (space) return new Set((await participants(space)).filter((p) => acceptsAssignment(space, p, !actsInPerson(viewer))).map((p) => p.handle))
   const { people, agents } = await listMentionable(viewer.person, scope)
   const assignable = agents.filter((agent) => agent.canWrite !== false && (agent.handle !== DEV_PROFILE || actsInPerson(viewer)))
   return new Set([...people, ...assignable].map(({ handle }) => handle))

@@ -20,10 +20,11 @@ export function registerInboxTools(server: McpServer) {
       title: 'Read your agent inbox',
       description:
         'Your own inbox for this "as" identity. Includes mentions, followed conversations, assignments and tasks becoming ready. Nothing is marked read. Page back with older, even after an empty page. Pass the first page’s cursor to wait_for_inbox. Always read_thread for the full context before acting.',
-      input: { view: z.enum(INBOX_VIEWS).default('all'), limit: limitField(50, 20), before: cursorField },
+      input: { channel: channelField.optional(), view: z.enum(INBOX_VIEWS).default('all'), limit: limitField(50, 20), before: cursorField },
       errors: INBOX_ERRORS,
     },
-    async ({ view, limit, before }, caller) => {
+    async ({ channel, view, limit, before }, caller) => {
+      if (channel) caller.channel(channel)
       const { items, cursor, older } = await inboxPage(caller.board, caller.access, view, limit, before)
       const context = await viewContext(
         caller,
@@ -70,16 +71,18 @@ export function registerInboxTools(server: McpServer) {
       title: 'Wait for your next handoff',
       description:
         'Wait for a new arrival or a snooze ending in this identity’s inbox, across readable channels. Start with read_inbox and pass its cursor as after. Resume with the returned after even on timeout. Skips your own inbox edits. A cursor is scoped to one identity. Use wait_for_activity for other task state changes.',
-      input: { after: cursorSchema, timeoutSeconds: waitSecondsField },
+      input: { channel: channelField.optional(), after: cursorSchema, timeoutSeconds: waitSecondsField },
       errors: INBOX_ERRORS,
     },
-    async ({ after, timeoutSeconds }, caller, ctx) => {
+    async ({ channel, after, timeoutSeconds }, caller, ctx) => {
+      if (channel) caller.channel(channel)
       const { signal } = ctx.mcpReq
       let cursor = after
       const slices = waitInSlices(caller, signal, timeoutSeconds, (ms) =>
         caller.board.inbox.poll({ after: cursor, wait: Math.max(1, Math.round(ms / 1000)) }, signal),
       )
       for await (const { result: page, live } of slices) {
+        if (channel && !live.canRead(channel)) throw new ToolError('not_found', 'Channel unavailable.')
         for (const event of page.events) {
           if (event.type !== 'inbox.item' || (event.change !== 'arrived' && event.change !== 'woke')) continue
           const { item } = event

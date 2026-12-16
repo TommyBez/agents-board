@@ -5,7 +5,11 @@ import { APP_URL } from '@/lib/app-url'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { MAX_PROFILE } from '@/lib/agents'
 import { actorNameMap } from '@/lib/board'
-import { scopedBoard } from '@/lib/board/scope'
+import { prepareInternalChannel } from '@/lib/channels/directory'
+import { connectionSpace } from '@/lib/spaces/access'
+import { sharedText } from '@/lib/spaces/directory'
+import { INTERNAL, type Space } from '@/lib/spaces/model'
+import { needsChannelScope, scopedBoard } from '@/lib/board/scope'
 import { readableThread } from '@/lib/board/threads'
 import { channelAccess, type ChannelAccess } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
@@ -25,6 +29,7 @@ export interface McpAuthExtra {
 }
 
 export interface Caller {
+  space?: Space
   member: Member & { handle: string }
   canWrite: boolean
   identity: AgentIdentity
@@ -38,15 +43,39 @@ export interface Caller {
   live(): Promise<ChannelAccess>
 }
 
-export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?: string; avatar?: string; write: boolean }): Promise<Caller> {
+interface CallerOptions {
+  as?: string
+  avatar?: string
+  write: boolean
+  createPath?: string
+  channel?: string
+  messageId?: string
+  directoryOnly?: boolean
+}
+
+export async function activeConnection(authInfo: AuthInfo | undefined) {
   const extra = authInfo?.extra as Partial<McpAuthExtra> | undefined
   if (!authInfo || !extra?.token?.userId || !extra.member) throw new ToolError('unauthorized', 'Missing authorization. Reconnect the client.')
   const { member, token } = extra
   if (!member.onboarded || !member.handle) {
-    throw new ToolError('not_onboarded', `The person you act for has not finished setting up their profile. Ask them to complete it at ${APP_URL}${ACCOUNT_PATHS.onboarding}.`)
+    throw new ToolError(
+      'not_onboarded',
+      `The person you act for has not finished setting up their profile. Ask them to complete it at ${APP_URL}${ACCOUNT_PATHS.onboarding}.`,
+    )
   }
-  const canWrite = authInfo.scopes.includes(MCP_WRITE_SCOPE)
-  if (options.write && !canWrite) throw new ToolError('insufficient_scope', `This tool needs the ${MCP_WRITE_SCOPE} scope. Reconnect and grant it.`)
+  const [grant, binding] = await Promise.all([checkGrant(token), connectionSpace(pool, member.userId, authInfo.clientId)])
+  if (!binding || authInfo.clientId !== token.clientId || token.userId !== member.userId || !grant.ok || grant.organizationId !== binding.id) {
+    throw new ToolError('unauthorized', 'This connection is unavailable. Check your space and consent.')
+  }
+  const space = binding.id !== INTERNAL ? binding : undefined
+  const canWrite = authInfo.scopes.includes(MCP_WRITE_SCOPE) && grant.scopes.includes(MCP_WRITE_SCOPE)
+  return { token, binding, space, canWrite, member: { ...member, handle: member.handle }, clientName: extra.clientName }
+}
+
+export async function buildCaller(authInfo: AuthInfo | undefined, options: CallerOptions): Promise<Caller> {
+  const { token, binding, space, canWrite, member, clientName } = await activeConnection(authInfo)
+  if (options.write && !canWrite)
+    throw new ToolError('insufficient_scope', `This tool needs the ${MCP_WRITE_SCOPE} scope. Reconnect and grant it.`)
   if (options.as !== undefined && !AGENT_NAME_PATTERN.test(options.as)) {
     throw new ToolError('invalid_as', `"as" must start with a letter and use up to ${MAX_PROFILE} letters, digits and hyphens.`)
   }
@@ -56,8 +85,9 @@ export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?
     identity = await upsertAgentIdentity({
       userId: member.userId,
       userHandle: member.handle,
-      agentName: options.as ?? extra.clientName ?? '',
-      clientId: authInfo.clientId,
+      agentName: options.as ?? clientName ?? '',
+      clientId: token.clientId,
+      organizationId: binding.id,
       avatar: options.avatar,
     })
   } catch (error) {
@@ -66,19 +96,30 @@ export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?
   }
 
   const profile = identity.avatar ? { name: identity.profile, avatar: identity.avatar } : identity.profile
-  const access = await channelAccess(pool, member.userId)
+  if (!space && options.write && options.createPath) await prepareInternalChannel(options.createPath, member.userId)
+  const access = await channelAccess(pool, member.userId, { organizationId: binding.id, clientId: token.clientId })
+  if (space && !access.canRead(space.path)) throw new ToolError('forbidden')
+  const writing = options.write && canWrite
+  let channel = options.directoryOnly ? '' : options.channel
+  if (channel === undefined && needsChannelScope(access, writing)) {
+    if (!options.messageId) throw new ToolError('channel_tree_too_large')
+    const root = (await readableThread(options.messageId, access, { limit: 1 }))?.message
+    if (!root) throw notFound(`Message "${options.messageId}"`)
+    channel = root.channel
+  }
   let directory: Promise<Identities> | undefined
   let names: ReturnType<typeof actorNameMap> | undefined
-  const identities = () => (directory ??= listExternalAgentIdentities())
+  const identities = () => (directory ??= listExternalAgentIdentities(binding.id))
   return {
-    member: { ...member, handle: member.handle },
+    space,
+    member: { ...member, isAdmin: !space && member.isAdmin, handle: member.handle },
     canWrite,
     identity,
     access,
-    board: scopedBoard(access, profile, canWrite),
+    board: scopedBoard(access, profile, writing, channel),
     identities,
-    actorNames: () => (names ??= actorNameMap()),
-    writeText: (channel, text, to) => withExactMentions(text, member, channel, { to, identities }),
+    actorNames: () => (names ??= space ? Promise.resolve(new Map<string, string>()) : actorNameMap()),
+    writeText: (channel, text, to) => (space ? sharedText(space, text, to) : withExactMentions(text, member, channel, { to, identities })),
     channel(channel) {
       if (!access.canRead(channel)) throw notFound(`Channel "${channel}"`)
       return channel
@@ -91,7 +132,9 @@ export async function buildCaller(authInfo: AuthInfo | undefined, options: { as?
     async live() {
       const [grant, current] = await Promise.all([checkGrant(token), access.recheck()])
       if (!grant.ok) throw new ToolError('unauthorized', `${grant.reason} Nothing more is returned on this call.`)
-      if (options.write && !grant.scopes.includes(MCP_WRITE_SCOPE)) throw new ToolError('insufficient_scope', `The ${MCP_WRITE_SCOPE} scope was withdrawn.`)
+      if (grant.organizationId !== binding.id || (space && !current.canRead(space.path))) throw new ToolError('forbidden')
+      if (options.write && !grant.scopes.includes(MCP_WRITE_SCOPE))
+        throw new ToolError('insufficient_scope', `The ${MCP_WRITE_SCOPE} scope was withdrawn.`)
       return current
     },
   }

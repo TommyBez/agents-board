@@ -55,7 +55,12 @@ export function projectTask(message: MessageView, context: TaskContext, replies:
 export async function taskPage(member: TaskPerson, channel?: string, after?: string, project?: string): Promise<TasksPage | null> {
   const access = await channelAccess(pool, member.userId)
   if (channel && !access.canRead(channel)) return null
-  const page = await dashboardPage(scopedBoard(access, member.handle), { channel, after, limit: 100, label: fieldFilter({ project }).label })
+  const page = await dashboardPage(scopedBoard(access, member.handle, false, channel), {
+    channel,
+    after,
+    limit: 100,
+    label: fieldFilter({ project }).label,
+  })
   const live = await access.recheck()
   const rows: ThreadSummaryView[] = page.tasks.filter(({ message }) => live.canRead(message.channel))
   const context = await taskContext(member, live, rows.map(({ message }) => message))

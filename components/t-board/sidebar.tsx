@@ -5,7 +5,20 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useShortcutHint } from '@ui-sdk/react/shortcuts'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { Bot, ChevronRight, ChevronsUpDown, Hash, LockKeyhole, LogOut, Plus, Search, ShieldCheck, UserRound, X } from 'lucide-react'
+import {
+  Bot,
+  ArrowLeftRight,
+  ChevronRight,
+  ChevronsUpDown,
+  Hash,
+  LockKeyhole,
+  LogOut,
+  Plus,
+  Search,
+  ShieldCheck,
+  UserRound,
+  X,
+} from 'lucide-react'
 import { Brand } from '@/components/brand'
 import { SignOutButton } from '@/components/account/account-menu'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
@@ -44,6 +57,16 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         )}
       </div>
       <div className="shrink-0 px-3 pb-2">
+        <Link
+          href="/spazi"
+          onClick={onNavigate}
+          className="mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-sidebar-accent"
+        >
+          <LockKeyhole size={15} aria-hidden /> Interno
+          <span className="ml-auto flex items-center gap-1.5 text-xs text-primary">
+            Spazi <ArrowLeftRight size={14} aria-hidden />
+          </span>
+        </Link>
         <button
           type="button"
           aria-keyshortcuts={hint.ariaKeyshortcuts}

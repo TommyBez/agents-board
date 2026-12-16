@@ -1,7 +1,8 @@
 import 'server-only'
 import { asBoardError } from '@/lib/board/errors'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { readableChannel, type ReadableChannel } from '@/lib/channels/visibility'
+import { spaceFor } from '@/lib/spaces/access'
+import { channelAccess, readableChannel, type ReadableChannel } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { MAX_CURSOR } from '@/lib/inputs'
 import { getSessionUser, type SessionMember } from '@/lib/session'
@@ -50,11 +51,12 @@ interface MemberRequest {
   query: URLSearchParams
 }
 
-export function memberRoute<Params = object>(handler: (input: MemberRequest, params: Params) => Promise<unknown>) {
+export function memberRoute<Params = object>(handler: (input: MemberRequest, params: Params) => Promise<unknown>, allowShared = false) {
   return async (request: Request, segment: { params: Promise<Params> }) => {
     const user = await getSessionUser()
     if (!user) return json({ error: 'Non autenticato' }, 401)
     if (!user.onboarded) return json({ error: 'Completa il profilo' }, 403)
+    if (!user.internal && !allowShared) return json({ error: 'Non disponibile' }, 404)
     try {
       const result = await handler({ request, member: user, query: new URL(request.url).searchParams }, await segment.params)
       return result instanceof Response ? result : json(result)
@@ -72,4 +74,13 @@ export function channelRoute(handler: (channel: ReadableChannel, input: MemberRe
     if (!channel) throw sameAsMissing('Canale non disponibile')
     return handler(channel, input)
   })
+}
+
+export async function requestChannels(member: SessionMember, query: URLSearchParams) {
+  const path = query.get('space')
+  const space = path ? await spaceFor(pool, member.userId, path) : null
+  if (path !== null ? !space : !member.internal) throw sameAsMissing()
+  const access = await channelAccess(pool, member.userId, { organizationId: space?.id })
+  if (space && !access.canRead(space.path)) throw sameAsMissing()
+  return { access, space }
 }

@@ -1,6 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
+import { assignmentText } from '@/lib/spaces/model'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { createPlan, createTask, planBatch, promoteThread } from '@/lib/tasks/creation'
 import { MAX_ATOMIC_PLAN, MAX_RESUMABLE_PLAN, PLAN_KEY_PATTERN } from '@/lib/tasks/limits'
@@ -33,6 +34,7 @@ export function registerTaskCreation(server: McpServer) {
       input: {
         channel: channelField.optional().describe('Where to start the new task thread (with `text`).'),
         text: taskTextField.optional(),
+        expectedResult: taskTextField.optional().describe('Required in shared spaces. Give a specific, verifiable deliverable.'),
         thread: messageIdField.optional().describe('Instead of channel and text: the id of an existing thread root to make a task.'),
         needs: needsField.optional(),
         assignTo: assignField.optional(),
@@ -46,7 +48,13 @@ export function registerTaskCreation(server: McpServer) {
       write: true,
       avatar: true,
     },
-    async ({ channel, text, thread, needs, assignTo, labels, attachments, noSync, claim, lease, idempotencyKey }, caller) => {
+    async ({ channel, text, expectedResult, thread, needs, assignTo, labels, attachments, noSync, claim, lease, idempotencyKey }, caller) => {
+      if (caller.space && (thread || claim || needs?.length)) {
+        throw new ToolError(
+          'invalid_request',
+          'Shared assignments require channel, assignTo, text, expectedResult and idempotencyKey. No promotion, dependencies or self-claim.',
+        )
+      }
       if (thread ? channel || text || attachments || noSync || idempotencyKey : !channel || !text) {
         throw new ToolError(
           'invalid_request',
@@ -60,12 +68,13 @@ export function registerTaskCreation(server: McpServer) {
       if (thread) {
         created = await promoteThread(actor, await caller.rootOf(thread), thread, task)
         if (!created.labeled) {
-          warning = 'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.'
+          warning =
+            'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.'
         }
       } else {
         created = await createTask(actor, caller.channel(channel!), {
           ...task,
-          text: text!,
+          text: expectedResult ? assignmentText(text!, expectedResult) : text!,
           id: idempotentId(caller, idempotencyKey),
           noSync,
           attachments: () => uploadAttachments(caller, attachments),

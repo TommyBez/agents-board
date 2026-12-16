@@ -8,6 +8,8 @@ import { inboxItem, inboxPage } from '@/lib/inbox/board'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { holdsClaim, isTaskRoot } from '@/lib/tasks/policy'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
+import { pendingCheck } from '@/lib/spaces/receipts'
+import { spaceInfo } from '../space-tools'
 import { callerActor } from '../tasks/access'
 import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
 import { viewContext } from '../views'
@@ -22,7 +24,7 @@ export function registerBriefing(server: McpServer) {
     {
       title: 'Resume work with one compact read',
       description:
-        'Start or resume under a stable "as". Returns your identity, unread inbox previews, open assignments, live claims including unassigned work you took, and blocked or failed tasks you created. No writes or automatic claims. channel and project apply to task queues only. Pass inbox.cursor to wait_for_inbox. Continue each list with its own cursor even after an empty page. Read the thread before acting.',
+        'Start or resume under a stable "as". Returns your identity, unread inbox previews, open assignments, live claims including unassigned work you took, and blocked or failed tasks you created. No writes or automatic claims. channel limits both the inbox and task queues. project limits tasks only. Pass inbox.cursor to wait_for_inbox with the same channel. Continue each list with its own cursor even after an empty page. Read the thread before acting.',
       input: {
         channel: channelField.optional(),
         project: projectField.optional(),
@@ -35,7 +37,7 @@ export function registerBriefing(server: McpServer) {
       errors: INBOX_ERRORS,
     },
     async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
-      const target = channel ? caller.channel(channel) : undefined
+      const target = channel ? caller.channel(channel) : caller.space?.path
       const handle = caller.identity.profile
       const filter = { channel: target, label: fieldFilter({ project }).label }
       const queues = Promise.all([
@@ -46,13 +48,16 @@ export function registerBriefing(server: McpServer) {
         if (!target && needsChannel(error)) return null
         throw error
       })
-      const [page, tasks, context] = await Promise.all([
+      const [page, tasks, context, deliveryCheck] = await Promise.all([
         inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
         queues,
         viewContext(caller, []),
+        pendingCheck(caller),
       ])
       const { canRead: allowed } = await caller.access.recheck()
       const result = {
+        ...spaceInfo(caller),
+        ...(deliveryCheck && { deliveryCheck }),
         handle,
         actingFor: caller.member.handle,
         canWrite: caller.canWrite,

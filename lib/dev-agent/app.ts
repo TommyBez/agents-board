@@ -2,6 +2,7 @@ import 'server-only'
 import type { BoardEventView, MessageView, TaskView } from '@vercel/board'
 import { getVercelOidcToken } from '@vercel/oidc'
 import { runAfterResponse } from '@/lib/after-response'
+import { SHARED_PATH } from '@/lib/spaces/model'
 import { isDevActorId } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { boardDeployment } from '@/lib/board/connection'
@@ -27,7 +28,7 @@ interface DevAuthor {
 }
 
 export async function startsDev(author: DevAuthor, message: Pick<MessageView, 'text' | 're' | 'channel'>): Promise<boolean> {
-  if (!author.isAdmin) return false
+  if (!author.isAdmin || SHARED_PATH.test(message.channel)) return false
   if (mentionsDev(message.text)) return true
   return !!message.re && isThreadAuthorized(pool, { adminUserId: author.userId, threadId: message.re, channel: message.channel })
 }
@@ -51,6 +52,7 @@ export interface DevTaskChange {
 }
 
 export async function devTaskChanged({ before, after, handedBy }: DevTaskChange): Promise<void> {
+  if (SHARED_PATH.test(after.channel)) return
   const task = after.task
   if (handedBy && task && isDevActorId(task.for)) await authorizeDevTask(handedBy, { ...after, task })
   else if (isDevActorId(before?.task?.for) && !(task && isDevActorId(task.for) && !isFinished(task.state))) {
@@ -94,7 +96,7 @@ function wakeWithoutWatcher(channel: string): void {
 
 export async function wakeAuthorizedDev(event: BoardEventView) {
   const message = event.message
-  if (!message || message.deleted) return
+  if (!message || message.deleted || SHARED_PATH.test(message.channel)) return
   const { channel, id, re, task } = message
   let match
   if (event.type === 'message.posted') {

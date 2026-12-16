@@ -11,6 +11,7 @@ export async function asMember<T extends ActionResult = ActionResult>(
   try {
     const member = await getSessionMember()
     if (!member) return { ok: false, error: signedOut }
+    if (!member.internal) return { ok: false, error: 'Spazio non disponibile.' }
     return await operation(member)
   } catch (error) {
     const wording = failureWording(error)

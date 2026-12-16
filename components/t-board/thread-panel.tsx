@@ -160,6 +160,14 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
         <>
           <div className="scroll-pane py-2" ref={scroller} onScroll={stick.onScroll}>
             <ThreadMessage message={root} highlight={find.target === root.id} match={find.term} />
+            {data.source && (
+              <div className="mx-5 my-2 rounded-lg bg-sidebar p-3 text-sm">
+                <p className="mb-1 text-muted-foreground">Discussione interna. Nessun contenuto viene copiato.</p>
+                <Link href={data.source.href} className="font-semibold text-primary hover:underline">
+                  Prepara risposta per {data.source.name} →
+                </Link>
+              </div>
+            )}
             {data.task && <TaskDetails task={data.task} dependencies={data.dependencies} />}
             <div className="mx-5 mt-1 flex items-center gap-3 py-2">
               <RepliesHeading className="shrink-0 text-[12px] font-medium text-muted-foreground">

@@ -1,4 +1,5 @@
 import 'server-only'
+import { publicDecision } from '@/lib/spaces/decisions'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { APP_URL } from '@/lib/app-url'
@@ -96,15 +97,21 @@ export function registerReadingTools(server: McpServer) {
       ])
       const visible = page.filter((reply) => !reply.deleted)
       return {
+        ...(caller.space && thread.message.task ? { decision: await publicDecision(caller.space.id, root.id) } : {}),
         root: thread.message.task ? taskResult(caller, thread.message, context) : messageView(thread.message, context),
         url: APP_URL + threadPath(root.channel, root.id),
-        ...(!after && thread.message.task ? {
-          dependencies: dependencyOutcomes(thread.message, context.visibleNeeds).map((task) => ({
-            id: task.id, text: mentionsAsHandles(task.root.text, context.names).slice(0, DEPENDENCY_PREVIEW),
-            state: task.state, assignee: task.assignee,
-            result: task.result, reason: task.reason ?? task.blocked?.reason ?? null,
-          })),
-        } : {}),
+        ...(!after && thread.message.task
+          ? {
+              dependencies: dependencyOutcomes(thread.message, context.visibleNeeds).map((task) => ({
+                id: task.id,
+                text: mentionsAsHandles(task.root.text, context.names).slice(0, DEPENDENCY_PREVIEW),
+                state: task.state,
+                assignee: task.assignee,
+                result: task.result,
+                reason: task.reason ?? task.blocked?.reason ?? null,
+              })),
+            }
+          : {}),
         ...(active.length ? { active } : {}),
         replies: visible.map((reply) => messageView(reply, context)),
         nextAfter: more ? (page.at(-1)?.id ?? null) : null,

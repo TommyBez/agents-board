@@ -31,6 +31,7 @@ import {
 import type { TaskState } from './state'
 
 export interface TaskActor extends TaskViewer {
+  live?(): Promise<ChannelAccess>
   board: Board
   identities(): Promise<Identities>
   writeText(channel: string, text: string): Promise<string>
@@ -56,7 +57,13 @@ export function assertMayManage(person: { isAdmin: boolean }, root: MessageView)
   if (!mayManageTask(person, root)) refuse('dev_admin_only')
 }
 
+export async function assertTaskAccess(actor: TaskActor, channel: string) {
+  if (!actor.space) return
+  if (actor.space.path !== channel || !actor.live || !(await actor.live()).canRead(channel)) refuse('channel_unavailable')
+}
+
 async function allowed(actor: TaskActor, root: TaskRoot) {
+  await assertTaskAccess(actor, root.channel)
   assertMayManage(actor.person, root)
   const [identities, principal] = await Promise.all([actor.identities(), boardPrincipal(team)])
   return taskCapabilities(root, actor, identities, principal)
@@ -87,7 +94,7 @@ export async function checkNeeds(actor: TaskViewer, channel: string, needs: stri
   let access: ChannelAccess | undefined
   for (const id of unique) {
     if (id === self) refuse('invalid_needs')
-    access ??= await channelAccess(pool, actor.person.userId)
+    access ??= await channelAccess(pool, actor.person.userId, { organizationId: actor.space?.id })
     const dependency = (await readableThread(id, access, { limit: 1 }))?.message
     if (!dependency) refuse('not_found', id)
     if (!dependency.task) refuse('not_a_task', id)
@@ -186,6 +193,7 @@ async function reopen(actor: TaskActor, root: TaskRoot, can: TaskCapabilities) {
 }
 
 export async function claimTask(actor: TaskActor, root: MessageView, lease: number) {
+  await assertTaskAccess(actor, root.channel)
   if (isDevTask(root)) refuse('dev_assigned')
   if (!mayClaim(actor, root)) refuse('task_assigned', taskAssignee(root)!)
   const claim = await actor.board.tasks.claim(root.id, { lease, token: claimToken(actor) })
@@ -293,6 +301,7 @@ export async function unblockTask(
   if (isDevTask(root)) refuse('dev_assigned')
   if (input.epoch !== undefined && root.task.epoch !== input.epoch) refuse('answer_stale')
   const owner = ownerBoard(actor, root)
+  if (actor.space) refuse('task_blocked')
   if (!input.answer) {
     await changed(root, await owner.tasks.unblock(root.id))
     return { outcome: 'unblocked' }

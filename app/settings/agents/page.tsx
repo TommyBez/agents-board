@@ -1,7 +1,12 @@
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { spacePath, spaceTitle, INTERNAL } from '@/lib/spaces/model'
+import { APP_URL } from '@/lib/app-url'
+import { spaceReturn } from '@/lib/spaces/navigation'
+import { spacesFor } from '@/lib/spaces/access'
 import { cache, Suspense } from 'react'
 import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { snippet } from '@/components/t-board/format'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { readableThread } from '@/lib/board/threads'
@@ -17,16 +22,19 @@ import { listAuthorizedClients } from '@/lib/mcp/clients'
 import { listIdentitiesOf } from '@/lib/mcp/identity'
 import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/mcp/resource'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/mcp/scopes'
-import { deleteAgentIdentity, revokeClient, stopWatch } from './actions'
-import { ConfirmAction, ConnectAgent } from './agent-settings-ui'
+import { checkReceipt, deleteAgentIdentity, revokeClient, stopWatch } from './actions'
+import { ConfirmAction, ConnectAgent, ReceiptCheck } from './agent-settings-ui'
 import { agentWatches } from './watches'
 
 export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
 
-const watchedThread = cache(async (id: string, userId: string) => (await readableThread(id, await channelAccess(pool, userId), { limit: 1 }))?.message)
+const watchedThread = cache(
+  async (id: string, userId: string, organizationId: string) =>
+    (await readableThread(id, await channelAccess(pool, userId, { organizationId }), { limit: 1 }))?.message,
+)
 
-async function ThreadTitle({ thread, userId, href }: { thread: string; userId: string; href: string }) {
-  const root = await watchedThread(thread, userId).catch(() => null)
+async function ThreadTitle({ thread, userId, organizationId, href }: { thread: string; userId: string; organizationId: string; href: string }) {
+  const root = await watchedThread(thread, userId, organizationId).catch(() => null)
   if (!root || root.deleted) return null
   const title = snippet(mentionsAsHandles(root.text)).slice(0, 140)
   return title ? (
@@ -36,59 +44,128 @@ async function ThreadTitle({ thread, userId, href }: { thread: string; userId: s
   ) : null
 }
 
-export default async function AgentSettingsPage() {
-  const me = await requireOnboardedUser()
-  const [clients, identities, watches] = await Promise.all([
+export default async function AgentSettingsPage({ searchParams }: { searchParams: Promise<{ spazio?: string }> }) {
+  const path = (await searchParams).spazio
+  const destination = spaceReturn({ spazio: path, agenti: '1' })
+  const me = await requireOnboardedUser(destination?.query)
+  const spaces = await spacesFor(pool, me.userId, true)
+  const space = path ? spaces.find((s) => s.path === path) : undefined
+  if (path && !space) notFound()
+  const shared = space && space.id !== INTERNAL ? space : undefined
+  const [allClients, allIdentities, allWatches] = await Promise.all([
     listAuthorizedClients(me.userId),
     listIdentitiesOf(me.userId),
     agentWatches(me.userId),
   ])
+  const clients = allClients.filter((c) => !space || c.spacePath === space.path)
+  const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
+  const watches = allWatches.filter((w) => !space || clients.some((c) => c.clientId === w.clientId))
   const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
+  const contacts = identities.filter((identity) =>
+    clients.some((client) => client.clientId === identity.clientId && identity.lastSeenAt >= client.authorizedAt),
+  )
+  const latest = contacts.find((i) => clients.some((c) => c.available && c.clientId === i.clientId))
 
   return (
     <AuthCard wide title="Agenti collegati" subtitle={<AccountMenu isAdmin={me.isAdmin} current="agents" />}>
-      <ConnectAgent url={MCP_RESOURCE_URL} server={MCP_SERVER_NAME} />
+      {shared && (
+        <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <Link
+            className="inline-flex min-h-9 items-center gap-1 font-semibold text-primary hover:underline"
+            href={spacePath(shared.path) + (shared.status === 'active' ? '' : '/accessi')}
+          >
+            <ArrowLeft className="size-4 shrink-0" aria-hidden /> {spaceTitle(shared)}
+          </Link>
+          {shared.status === 'draft' && <p>In attesa di attivazione</p>}
+          {latest && shared.status === 'active' && (
+            <Link className="button small primary" href={spacePath(shared.path) + '?scrivi=incarico'}>
+              Nuovo incarico
+            </Link>
+          )}
+        </section>
+      )}
+      {(!shared || (shared.canConnect && ['active', 'draft'].includes(shared.status))) && (
+        <ConnectAgent
+          destination={shared ? spaceTitle(shared) : undefined}
+          resumeUrl={shared && destination ? APP_URL + destination.href : undefined}
+          url={MCP_RESOURCE_URL}
+          server={shared ? MCP_SERVER_NAME + '-' + shared.path.slice(-8) : MCP_SERVER_NAME}
+          hasClients={clients.length > 0}
+          lastContact={latest ? `@${latest.agentName} ${viaPerson(me.handle)} · ${formatDate(latest.lastSeenAt)}` : null}
+        />
+      )}
+      {shared && !shared.canConnect && (
+        <p role="status" className="text-sm">
+          Collegamenti disabilitati dal referente.
+        </p>
+      )}
 
-      <section aria-labelledby="clients-title" className="flex flex-col gap-2">
-        <h2 id="clients-title" className="text-base font-semibold">
-          Applicazioni autorizzate
-        </h2>
-        {clients.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nessuna applicazione autorizzata.</p>
-        ) : (
+      {clients.length > 0 && (
+        <section aria-labelledby="clients-title" className="flex flex-col gap-2">
+          <h2 id="clients-title" className="text-base font-semibold">
+            Applicazioni autorizzate
+          </h2>
           <ul className="flex flex-col divide-y rounded-md border">
-            {clients.map((client) => (
-              <li key={client.clientId} className="flex min-w-0 items-start justify-between gap-3 p-3">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <p className="truncate text-sm font-medium">{clientName(client.name)}</p>
-                  <p className="text-xs text-muted-foreground">Autorizzata il {formatDate(client.authorizedAt)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}
-                  </p>
-                  <details className="group text-xs text-muted-foreground">
-                    <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm pr-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-                      <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
-                      Permessi
-                    </summary>
-                    <ul className="mt-1 list-disc pl-4">
-                      {client.scopes.map((scope) => (
-                        <li key={scope}>{scopeLabel(scope)}</li>
-                      ))}
-                    </ul>
-                  </details>
-                </div>
-                <ConfirmAction
-                  label="Revoca"
-                  name={clientName(client.name)}
-                  title="Revocare l’accesso?"
-                  consequence="L’applicazione e i suoi agenti perderanno l’accesso. I loro invii programmati verranno annullati."
-                  action={revokeClient.bind(null, client.clientId)}
-                />
-              </li>
-            ))}
+            {clients.map((client) => {
+              const contact = contacts.find((i) => i.clientId === client.clientId)
+              const checked = client.checkRequestedAt && client.checkRequestedAt >= client.authorizedAt
+              return (
+                <li key={client.clientId} className="flex min-w-0 flex-col p-3">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <p className="truncate text-sm font-medium">{clientName(client.name)}</p>
+                      <p className="text-sm wrap-anywhere">
+                        {client.spaceName ?? 'Spazio non disponibile'}
+                        {client.purpose ? ' · ' + client.purpose : ''}
+                      </p>
+                      {!client.enabled && <p className="text-xs text-amber-900">In attesa di abilitazione dal referente</p>}
+
+                      {!contact && <p className="text-xs text-muted-foreground">Primo contatto da verificare</p>}
+                      <p className="text-xs text-muted-foreground">
+                        {client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}
+                      </p>
+                      <details className="group text-xs text-muted-foreground">
+                        <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm pr-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+                          Dettagli e permessi
+                        </summary>
+                        <p>Autorizzata il {formatDate(client.authorizedAt)}</p>
+                        <ul className="mt-1 list-disc pl-4">
+                          {client.scopes.map((scope) => (
+                            <li key={scope}>
+                              {client.spacePath !== INTERNAL && scope === 'board:read'
+                                ? 'Leggere Richieste, allegati e cronologia'
+                                : client.spacePath !== INTERNAL && scope === MCP_WRITE_SCOPE
+                                  ? 'Scrivere e gestire incarichi in Richieste'
+                                  : scopeLabel(scope)}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    </div>
+                    <ConfirmAction
+                      label="Revoca"
+                      name={clientName(client.name)}
+                      title="Revocare l’accesso?"
+                      consequence="L’applicazione e i suoi agenti perderanno l’accesso. I loro invii programmati verranno annullati."
+                      action={revokeClient.bind(null, client.clientId)}
+                    />
+                  </div>
+                  {client.spacePath && client.spacePath !== INTERNAL && client.available && contact && (
+                    <ReceiptCheck
+                      agent={contact.agentName}
+                      state={client.waitingForCheck ? 'waiting' : !checked ? 'new' : client.confirmedAt ? 'verified' : 'expired'}
+                      confirmed={formatDate(client.confirmedAt)}
+                      until={formatDate(client.checkRequestedAt && new Date(client.checkRequestedAt.getTime() + 10 * 60_000), 'time')}
+                      request={checkReceipt.bind(null, client.clientId)}
+                    />
+                  )}
+                </li>
+              )
+            })}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
       {watches.length > 0 && (
         <section aria-labelledby="watches-title" className="flex flex-col gap-2">
@@ -98,10 +175,14 @@ export default async function AgentSettingsPage() {
           <ul className="flex flex-col divide-y rounded-md border">
             {watches.map((watch) => {
               const app = clientNames.get(watch.clientId) ?? clientName(null)
+              const spaceName = spaces.find((s) => s.id === watch.organizationId)?.name
               return (
                 <li key={watch.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                   <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1 text-xs text-muted-foreground wrap-anywhere">
-                    <span className="text-sm font-medium text-foreground">{app}</span>
+                    <span className="text-sm font-medium text-foreground">
+                      {app}
+                      {spaceName && ' · ' + spaceName}
+                    </span>
                     <span>
                       {watch.scope} ·{' '}
                       {watch.href ? (
@@ -114,7 +195,7 @@ export default async function AgentSettingsPage() {
                     </span>
                     {watch.thread && watch.href && (
                       <Suspense fallback={null}>
-                        <ThreadTitle thread={watch.thread} userId={me.userId} href={watch.href} />
+                        <ThreadTitle organizationId={watch.organizationId} thread={watch.thread} userId={me.userId} href={watch.href} />
                       </Suspense>
                     )}
                     <span>
@@ -136,21 +217,20 @@ export default async function AgentSettingsPage() {
         </section>
       )}
 
-      <section aria-labelledby="identities-title" className="flex flex-col gap-2">
-        <h2 id="identities-title" className="text-base font-semibold">
-          Identità degli agenti
-        </h2>
-        {identities.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nessuna identità attiva.</p>
-        ) : (
-          <ul className="flex flex-col divide-y rounded-md border">
+      {identities.length > 0 && (
+        <details className="group min-w-0">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
+            Identità degli agenti ({identities.length})
+          </summary>
+          <ul className="mt-2 flex flex-col divide-y rounded-md border">
             {identities.map((identity) => (
               <li key={identity.profile} className="flex items-start justify-between gap-3 p-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <p className="truncate font-mono text-sm">
                     @{identity.agentName} <span className="text-xs text-muted-foreground">{viaPerson(me.handle)}</span>
                   </p>
-                  <p className="truncate font-mono text-xs text-muted-foreground">{identity.profile}</p>
+                  {!space && <p className="text-sm text-muted-foreground">{spaces.find((s) => s.id === identity.organizationId)?.name}</p>}
                   <p className="text-xs text-muted-foreground">
                     Ultima attività il {formatDate(identity.lastSeenAt)}
                     {clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
@@ -166,8 +246,8 @@ export default async function AgentSettingsPage() {
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </details>
+      )}
     </AuthCard>
   )
 }

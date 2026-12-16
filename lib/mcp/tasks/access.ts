@@ -8,6 +8,8 @@ import type { Caller } from '../context'
 export function callerActor(caller: Caller): TaskActor {
   return {
     profile: caller.identity.profile,
+    space: caller.space,
+    live: caller.live,
     person: caller.member,
     board: caller.board,
     identities: caller.identities,

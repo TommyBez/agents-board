@@ -16,7 +16,7 @@ export interface ExternalAgentIdentity {
 
 export type Identities = ReadonlyMap<string, ExternalAgentIdentity>
 
-export async function listExternalAgentIdentities(): Promise<Identities> {
+export async function listExternalAgentIdentities(organizationId = 'interno'): Promise<Identities> {
   const rows = await db
     .select({
       profile: mcpAgentIdentity.profile,
@@ -29,6 +29,7 @@ export async function listExternalAgentIdentities(): Promise<Identities> {
     .from(mcpAgentIdentity)
     .leftJoin(profile, eq(profile.userId, mcpAgentIdentity.userId))
     .innerJoin(user, eq(user.id, mcpAgentIdentity.userId))
+    .where(eq(mcpAgentIdentity.organizationId, organizationId))
   return new Map(rows.map((row) => [row.profile, row]))
 }
 

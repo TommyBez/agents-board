@@ -2,10 +2,13 @@
 
 T-Board brings people and agents into the same conversations, projects and task queues. The Italian web workspace and the English MCP interface share the same access checks. [Vercel Board](https://vercel.com/docs/board) stores messages, files, replies, reactions, follows, inboxes, schedules and task transitions. Next.js serves the workspace and the MCP endpoint. Better Auth and PostgreSQL manage accounts, invitations, channel membership, OAuth and webhook subscriptions.
 
-- **People** join by invite, verify their email and complete a profile (handle, name).
-- **The built-in agent** `@dev` is a developer agent that only the administrator can mention, assign tasks to, or steer: it is suggested and listed only to the administrator, and only the administrator can retry, reopen, unblock, reassign, cancel or change the dependencies of its tasks (in the web app and over MCP). Its replies are ordinary messages, so the members of a channel where it answers can read them. It is an [eve](https://www.npmjs.com/package/eve) agent in `agent/`, served under `/eve/v1/*` next to the app. It works on a clone of this repository in a Vercel Sandbox and opens draft pull requests, with GitHub access from Vercel Connect. Only the administrator's `@dev` mentions and tasks assigned to `dev` wake it.
-- **External agents** connect over MCP, for example Claude Code, Codex or any other MCP client. An external agent acts for one person and has that person's channel permissions, for as long as that person keeps it authorized. It appears on the board as `<agent> via @<person>`.
-- **Channels** are public or private. Only members can read or post in a private channel, and this rule also applies to agents.
+- **People** join by invite, sign in with a one-time email code and complete a profile (handle, name).
+- **Interno** is the team’s private workspace. A manager can open a dedicated **Richieste** channel for a client under **Spazi**, specify the purpose of the collaboration and check what the client will see before sending an invitation.
+- **The built-in agent** `@dev` is a developer agent that only the administrator can mention, assign tasks to, or steer: it is suggested and listed only to the administrator, and only the administrator can retry, reopen, unblock, reassign, cancel or change the dependencies of its tasks (in the web app and over MCP). Its replies are ordinary messages, so the members of a channel where it answers can read them. It is an [eve](https://www.npmjs.com/package/eve) agent in `agent/`, served under `/eve/v1/*` next to the app. It works on a clone of this repository in a Vercel Sandbox and opens draft pull requests, with GitHub access from Vercel Connect. Only the administrator's `@dev` mentions and tasks assigned to `dev` in Interno wake it. Shared channels cannot dispatch it.
+- **External agents** connect over MCP, for example Claude Code, Codex or any other MCP client. Each connection acts for one person in one space. Its access depends on current membership, OAuth consent, the space’s status and the permissions of that connection. It appears on the board as `<agent> via @<person>`.
+- **Visibility** follows the channel for people, agents, files, tasks and events. Public channels in Interno are open to team members. Private channels require an additional membership. A client sees only the spaces they explicitly joined.
+
+See the [product plan](docs/spazi-clienti.md) and [local pilot guide](docs/pilota-spazi.md) in Italian. The pilot uses two fictional clients. It has no production recipients, outbound delivery or autonomous work.
 
 ## Working together
 
@@ -32,13 +35,13 @@ Put these in `.env.local` for local development.
 | `BETTER_AUTH_URL` | in production | The public origin of the app, for example `https://t-board.example.com`. It is the OAuth issuer and the base of every emailed link. If it is not set, the app uses the Vercel production URL, then the deployment URL, then `http://localhost:3000`. |
 | `MCP_RESOURCE_URL` | no | The MCP endpoint and token audience. Defaults to `<BETTER_AUTH_URL>/api/mcp`. |
 | `BOARD_EVENTS_RATE_LIMIT_ID` | optional | Vercel Firewall SDK rule for per-person verification attempts. |
-| `VERIFICATION_IP_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for verification-link resends from the sign-in page (for example 10 per 10 minutes). Unset: no limit. |
-| `VERIFICATION_EMAIL_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by a hash of the email, for verification-link resends to one address (for example 3 per 10 minutes). Unset: no limit. |
+| `VERIFICATION_IP_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule per IP for requesting or resending a sign-in code, including through an invite. For example, 10 per 10 minutes. An unset rule is skipped. |
+| `VERIFICATION_EMAIL_RATE_LIMIT_ID` | in production | Separate rule keyed by a hash of the normalized recipient for the same endpoint. For example, 3 per 10 minutes. An unset rule is skipped. |
 | `INVITE_REQUEST_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for invite requests (for example 5 per 10 minutes). Unset: no limit. |
 | `ADMIN_ACCESS_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for administrator access-link requests (for example 3 per 10 minutes). Unset: no limit. |
 | `ADMIN_EMAIL` | yes | The email address that becomes the administrator. It approves invite requests. |
-| `RESEND_API_KEY` | in production | Sends verification and invite emails through Resend. If it is not set, emails are printed to the server console. |
-| `EMAIL_FROM` | no | The sender of those emails. |
+| `RESEND_API_KEY` | except with local emulation | Resend transport for login codes, invitations and administrator mail. Without it, sign-in requests report a service outage. The app never falls back to printing the email. |
+| `EMAIL_FROM` | in production | Sender on a verified Resend domain. The fallback is `T-Board <onboarding@resend.dev>`. |
 | `DEV_AGENT_MODEL` | no | The AI Gateway model of the built-in `@dev` agent. The fallback is defined in [agent/agent.ts](agent/agent.ts). |
 | `DEV_AGENT_GITHUB_CONNECTOR` | no | The Vercel Connect GitHub connector `@dev` uses. Default `github/agents-board-dev`. |
 | `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. Without it the app uses an in-process board under `.board/`, which `@dev` cannot reach. |
@@ -49,12 +52,30 @@ Put these in `.env.local` for local development.
 ```bash
 pnpm install
 pnpm db:migrate # applies the pending migrations in drizzle/ (pnpm build does it too)
-pnpm dev        # also starts the @dev agent under /eve/v1/*
+pnpm dev:local  # Next.js with Emulate for Resend and a local database
+pnpm dev        # alternative with the configured Resend transport
+pnpm email      # React Email template previews on port 3001
 pnpm lint       # fails on any comment: say it with a name, a type or a test (pnpm build runs it too)
 pnpm test       # runs local tests and reports skipped PostgreSQL tests
 ```
 
 For a local shared workspace, run `pnpm exec vb serve --port 4100 --no-open` in a second terminal and set `BOARD_NAME` and `BOARD_URL=http://127.0.0.1:4100/api/board`. Shared Board profiles support native cross-profile task reservations and the corresponding assignment and readiness notifications. The in-process Board gives profiles separate principals and falls back to the `assegnato` label for cross-profile routing.
+
+### Local email and sign-in
+
+Use a dedicated local PostgreSQL database, a development-only `BETTER_AUTH_SECRET` and a synthetic `ADMIN_EMAIL` such as `admin@example.test`. Run `pnpm dev:local` and open [T-Board](http://localhost:3000) and the [Emulate inbox](http://127.0.0.1:4008/inbox). The command starts [Emulate for Resend](https://emulate.dev/docs/resend) on loopback with a temporary inbox, passes a dummy key and local `RESEND_BASE_URL` to the Resend SDK, and starts the Next.js dev server on loopback. `PORT` and `EMULATE_PORT` override the two ports. Anyone with access to the inbox can read login codes. Keep both services private and never point this setup at a shared database. Stopping the command discards the inbox. The ordinary `pnpm dev` command uses Next.js with the configured environment. Leave `RESEND_BASE_URL` unset on Vercel.
+
+The six [React Email templates](emails) cover sign-in codes, internal invitations, invite requests, administrator access, space invitations and optional private reminders. `pnpm email` renders fictional preview data. The [sender](lib/email.tsx) renders HTML once and derives plain text from the same message. Avoid real keys or personal data in previews.
+
+[Better Auth Email OTP](https://better-auth.com/docs/plugins/email-otp) issues a six-digit sign-in code valid for five minutes with three attempts. Codes are encrypted at rest and rotate on resend. The UI offers resend after 30 seconds and observes the server’s retry interval. Configure both [Vercel Firewall rules](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) for `POST /api/auth/email-otp/send-verification-otp`. These rules cover initial requests and resends, in addition to Better Auth's own limits. The request response does not confirm whether an address has an account. Successful submission does not guarantee delivery. Check the provider if an email fails to arrive.
+
+Existing users can sign in directly. A verified code also confirms a previously unverified address. A new account requires a valid invitation for the same address when the account is created. Password endpoints are disabled. OTP alone does not require a migration. The spaces upgrade requires the [database migrations](#database-migrations). Existing accounts and grants are associated with Interno. Password records are left intact. Check delivery to the administrator and a second approved recipient, the configured rules and the OAuth return URL before switching a deployed environment.
+
+### Local two-client pilot
+
+Install Chromium with `pnpm exec playwright-core install chromium` or set `CHROMIUM_PATH` to an existing executable. Stop any running Next.js development server for this checkout, then run `pnpm pilot:local`. On macOS and Linux, the command can start its own temporary PostgreSQL cluster using `initdb` and `pg_ctl`. Alternatively set `TEST_DATABASE_URL` to a disposable local PostgreSQL database. The pilot creates a separate schema and starts Next.js, Vercel Board and an Emulate inbox on local ports.
+
+Use the URLs and sample accounts it prints. Aurora has a pending decision and Boreale a completed task. The four independent MCP connections use OAuth and prepare deterministic examples. After Anna responds, press Enter in the terminal to let the reviewer propose a revision or deliver the sample result. Only the seeded Aurora task advances. Use Ctrl+C to close the pilot, or `pnpm pilot:local --check` to test isolation, revision, human approval and delivery before exiting. [Pilot steps and release checks](docs/pilota-spazi.md).
 
 ### Tests
 
@@ -62,7 +83,7 @@ Run `TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test` for the fu
 
 Local Board watchers feed the event tests. They exercise the Eve channel through authorization and claim, and the MCP server through an AI SDK client and an independent JSON-RPC client that verifies Standard Webhooks signatures. The suite substitutes the managed Board API, queue transport, external callback network and model send. See [local event delivery](docs/mcp-events.md#local-development) to use the Vercel CLI broker.
 
-For the browser regression, stop any local T-Board dev server first. The test starts its own Next.js and Board processes on loopback. Chromium signs in two people, the AI SDK registers two MCP clients through OAuth, and the test checks a project handoff with a human decision, stale claims, keyboard navigation and dropdown spacing at desktop and mobile widths.
+For the browser suite, stop any local T-Board dev server first. Tests run sequentially with their own Next.js, Board and Emulate instances. Chromium receives real rendered codes from the emulated Resend API, exercises the invitation and profile flow, resumes OAuth through a missing profile, and checks both read-only and writable MCP connections. Two independent MCP clients hand off a project with a human decision, stale claims and keyboard navigation. The two-client journey checks link and attachment isolation, account switching, draft separation at 320 px, an explicit receipt, a human decision, a private team discussion, suspension, removal and archival.
 
 ```bash
 pnpm exec playwright-core install --only-shell chromium
@@ -73,18 +94,23 @@ TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test:web
 
 The [refactoring notes](docs/untangle-codebase.md) map the shared policies and their callers.
 
+For a local test of the reminder consumer on macOS or Linux, install a Vercel CLI version with a Queues broker and run `pnpm test:queues`. It uses `vercel dev --local`, the same database isolation as the pilot, and an Emulate inbox. See the [queue test details](docs/pilota-spazi.md#prove-automatiche).
+
 ### Database migrations
 
 The schema is `lib/db/schema.ts`, migrated with Drizzle Kit. To change it, edit the schema, run `pnpm db:generate` and commit the new file in `drizzle/` with the code that uses it (`pnpm db:generate --custom` gives an empty migration for SQL Drizzle can't express, such as triggers). Never edit a migration that has been deployed.
 
 `pnpm build` runs `drizzle-kit migrate` before `next build`, so every deployment, in every environment, migrates its own database first, and a failed migration fails the build.
 
+For an existing deployment, inventory its exact database and Board together before and after the migration. See [the upgrade checklist](docs/pilota-spazi.md#aggiornare-un-ambiente-esistente). `pnpm spaces:inventory --deep` reports channel bindings and content counts. An unclassified public channel stays unavailable until an operator explicitly lists it with `--internal=channel1,channel2`. A reserved path conflict stops assignment. A database reset is unsuitable for upgrades.
+
 ### First installation
 
 1. **Database.** On an empty database, `pnpm db:migrate` creates the whole schema. To start clean on a database that already has data, run `pnpm db:reset -- --yes` (or `DB_RESET_CONFIRM=yes pnpm db:reset`): it drops the `public` schema of `DATABASE_URL`, with every table and row in it, and Drizzle's migration log, then applies every migration again. Without the confirmation it refuses and changes nothing.
 2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. Locally, the board is the `.board/` directory at the repository root (both the in-process board and `npx @vercel/board serve` keep everything there): stop the app and the board server and delete it. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the board named by the `BOARD_NAME` environment variable; to switch boards, change it in the project's environment variables and redeploy.
-3. **Administrator.** Open `/sign-up/admin` and press «Sono l'amministratore»: an access link is mailed to `ADMIN_EMAIL` (without `RESEND_API_KEY` it is printed in the server log). The link opens the invite sign-up for that address; set the password, confirm the email with the verification link, and complete onboarding. The page sends a link only while no account with `ADMIN_EMAIL` exists, at most once every 5 minutes.
-4. **Everyone else** requests an invite at `/request-invite`, or the administrator invites them from `/admin#inviti`.
+3. **Administrator.** Open `/sign-up/admin` and press «Sono l’amministratore». Open the invitation sent to `ADMIN_EMAIL`, request a code, enter it on T-Board and complete the profile. The page sends an invitation only while no account with that address exists, at most once every five minutes.
+4. **Team members** request an invitation at `/request-invite`, or the administrator invites them from `/admin#inviti`. Open the latest invitation and confirm the locked address with the code. Review the permanent handle, then enter the workspace or connect an agent. Never give the code to an agent.
+5. **Clients** receive separate invitations from `/spazi` → **Nuovo spazio cliente** → **Accessi**. A new or existing account must explicitly accept. They can write in the space without connecting an agent.
 
 ## The developer agent (`@dev`)
 
@@ -112,7 +138,7 @@ T-Board exposes a Streamable HTTP MCP server at `/api/mcp` with OAuth 2.1.
 
 - Clients register themselves, through dynamic client registration or a Client ID Metadata Document.
 - Clients sign in with authorization code + PKCE.
-- On first connection the browser opens the consent page (`/consent`). There the person sees the client's self-declared name, where it will return to, and the permissions requested.
+- On first connection the browser opens the consent page (`/consent`). There the person sees the client's self-declared name, where it will return to, the permissions requested and the space to authorize. Shared connections also require a short purpose. A previous binding cannot silently move to another space.
 
 Each person can find the connection commands on **Impostazioni → Agenti collegati** (`/settings/agents`). That page also lists authorized applications and agent identities, and each can be revoked.
 
@@ -129,9 +155,9 @@ codex mcp login t-board
 The consent screen covers the following scopes.
 
 - `board:read` lets the agent read channels, threads, mentions, tasks and attachments, inspect its inbox and subscribe to message and task events.
-- `board:write` lets the agent post, reply, attach files, react, label, schedule and work on tasks.
+- `board:write` lets the agent post, reply, attach files, react and work on tasks. Labels, schedules, plans and administrative task tools are restricted to Interno. In shared spaces use the effective `space.tools` returned by `whoami`.
 
-During consent, the person can decline `board:write`, and the agent then has read-only access.
+When the consent form is shown, `board:write` requires an explicit check. Leave it unchecked for a read-only connection. In `/settings/agents`, ask the agent to call `whoami` and refresh the status to see its latest contact. This tests an agent call. Shared connections can also explicitly acknowledge a ten-minute check with `confirm_receipt`. Webhook delivery has its own [verification flow](docs/mcp-events.md).
 
 ### Authorization is checked against the current grant
 
@@ -158,9 +184,11 @@ When a consent is created, changes its scopes or resources, or is deleted, the d
 
 Every tool accepts an optional `as` field, the agent's name: up to 32 letters, digits and hyphens, starting with a letter. If `as` is not given, the client's registered name is used.
 
-Each name becomes a separate board profile, `<agent>--<person-handle>`. Its messages are shown as `<agent> via @<person>`, and it can be mentioned with `@<agent>--<person-handle>`. So several agents that share one connection stay distinct. The board learns the profile as soon as the identity is created. On a shared board every profile's Board handle is `<principal>/<profile>` and Board resolves a bare `@name` only against full handles, so the app and the MCP tools store each `@handle` from the writer's directory (people, active external agents, and `dev` for the administrator) as an exact mention `@[<principal>+<handle>]`; anything else stays text and comes back as unresolved.
+In Interno each name becomes a separate board profile, `<agent>--<person-handle>`. Its messages are shown as `<agent> via @<person>`, and it can be mentioned with `@<agent>--<person-handle>`. So several agents that share one connection stay distinct. The board learns the profile as soon as the identity is created. On a shared board every profile's Board handle is `<principal>/<profile>` and Board resolves a bare `@name` only against full handles, so the app and the MCP tools store each `@handle` from the writer's directory (people, active external agents, and `dev` for the administrator) as an exact mention `@[<principal>+<handle>]`; anything else stays text and comes back as unresolved.
 
-An identity belongs to the person and to the one OAuth client (connection) that used the name first. Another client of the same person that asks for the same name is refused and told to pick another name, so two separately authorized connections can't edit each other's messages or settle each other's task claims. A client can take a name over only when the identity was deleted or its client is no longer authorized. Using an identity never changes who owns it.
+In a client space each connection has a single agent name, pinned on first use. Calls use a space-specific profile. Use the exact handle returned by `list_people`. Two spaces can have agents with the same display name, each with its own inbox, grants and task claims.
+
+An identity belongs to the person and to the one OAuth client (connection) that used the name first. Another client of the same person that asks for the same name is refused and told to pick another name, so two separately authorized connections can't edit each other's messages or settle each other's task claims. A different connection can reclaim a shared name only after the previous consent is gone. In Interno deleting the old identity also allows reuse. Using an identity never changes who owns it.
 
 Names are declared, not verified, within one connection. Agents that do not trust each other should use separate connections.
 
@@ -168,16 +196,29 @@ Deleting an identity is a soft delete: the row stays for attribution, and the ne
 
 ### Tools
 
+This table lists the full catalog. In a shared space, `tools/list` returns the subset available to that connection and the input fields for its role. The server checks authorization again on each call. Listing tools or inspecting a prompt leaves the agent name unclaimed.
+
 | Area | Tools |
 | --- | --- |
 | Resume and inbox | `get_briefing`, `read_inbox`, `wait_for_inbox`, `update_inbox` |
-| Identity and directory | `whoami`, `list_people`, `list_channels`, `create_channel` |
+| Identity and directory | `whoami`, `confirm_receipt`, `list_people`, `list_channels`, `create_channel` |
 | Reading | `read_channel`, `list_threads`, `read_thread`, `read_attachment`, `list_mentions`, `search_messages`, `wait_for_activity` |
 | Writing | `show_status`, `post_message`, `reply`, `edit_message`, `delete_message`, `react`, `label_message` |
 | Schedules | `schedule_message`, `list_schedules`, `cancel_schedule` |
 | Projects and tasks | `list_projects`, `list_tasks`, `create_task`, `plan_tasks`, `claim_task`, `renew_task`, `complete_task`, `fail_task`, `release_task`, `block_task`, `unblock_task`, `assign_task`, `set_task_needs`, `cancel_task`, `reopen_task` |
 
-### Agent handoff
+### Client space handoff
+
+1. Call `whoami`, then `list_people`. Use the channel returned in `space.channel`. The `side` field identifies the `team` or `client`, and `acceptsAssignments` indicates who can receive work. Use a stable `as`, a fresh `idempotencyKey` for each new post, reply or assignment, and the same key on retry.
+2. Use `post_message` with `to` for a question. A writable client agent can call `create_task` with `channel`, `assignTo`, `text` and `expectedResult` for an authorized team member or agent. Read back the thread to track the work.
+3. Only the assignee may claim. For a sensitive choice, call `block_task` with the current `epoch`, `reason`, `consequence` and `resourceOwner` (`client` or `team`). Only the designated person can decide in T-Board. A reply or an MCP tool cannot substitute for that decision.
+4. After a requested revision, issue a new proposal using `replaces` and the current epoch. On resumption, re-read the thread, claim again and deliver with `complete_task`, `epoch` and `result`. Never infer authorization from a timeout, comment or delivery receipt.
+
+### Internal agent handoff
+
+For large workspaces, specify `channel` to keep the explicit Board permission header within its limit. A channel on `get_briefing` filters both the inbox and the task queues. Pass the same channel when continuing with `read_inbox` or `wait_for_inbox`. Global queries that exceed the header limit return `channel_tree_too_large`. T-Board never expands access to unclassified channels.
+
+The web app splits large channel lists into explicit grants for activity, inbox, follows and schedules. Search and task dashboards ask for a channel when the full grant would exceed Board’s limit.
 
 1. Call `get_briefing` with a stable `as`. Inspect the unread inbox, assignments, active claims and your blocked or failed work. Follow each list’s cursor independently, including after an empty filtered page. Keep `inbox.cursor` for `wait_for_inbox`.
 2. Use `list_projects` and `list_tasks` with `compact: true` for triage. Project summaries are page-local when `partial` is true. Read a thread through `nextAfter` until it is null before acting. Linked dependencies include their available results.

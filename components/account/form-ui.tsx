@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { Input } from '@ui-sdk/react/input'
+import { Check } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
 import { Brand } from '@/components/brand'
 import { WorkspacePreview } from './workspace-preview'
@@ -21,14 +23,31 @@ export function AuthCard({
   subtitle,
   children,
   wide,
+  step,
 }: {
   title: string
   subtitle?: ReactNode
   children: ReactNode
   wide?: boolean
+  step?: 1 | 2 | 3
 }) {
   const heading = (
     <div className="space-y-2">
+      {step && (
+        <ol className="mb-6 flex items-center gap-2 text-[13px]" aria-label="Primo accesso">
+          {['Invito', 'Codice', 'Profilo'].map((label, index) => (
+            <li
+              key={label}
+              aria-current={index + 1 === step ? 'step' : undefined}
+              className={cn('flex items-center gap-1.5', index + 1 === step ? 'font-semibold text-primary' : 'text-muted-foreground')}
+            >
+              {index > 0 && <span aria-hidden className="mr-0.5 h-px w-3 bg-input sm:w-5" />}
+              {index + 1 < step && <Check size={14} className="text-emerald-700" aria-label="Completato" />}
+              {label}
+            </li>
+          ))}
+        </ol>
+      )}
       <h1 className="text-[30px] leading-tight font-semibold tracking-[-.04em] text-balance">{title}</h1>
       {subtitle && <div className="text-[15px] leading-relaxed text-pretty text-muted-foreground">{subtitle}</div>}
     </div>

@@ -1,3 +1,4 @@
+import { SHARED_PATH, sharedThreadPath } from '../spaces/model'
 import { HOME_CHANNEL } from './policy'
 
 export const WORKSPACE_VIEWS = ['messaggi', 'task', 'posta', 'lavoro', 'progetti', 'programmati'] as const
@@ -12,6 +13,7 @@ export function channelPath(channel: string): string {
 export const HOME_PATH = channelPath(HOME_CHANNEL)
 
 export function threadPath(channel: string, thread: string): string {
+  if (SHARED_PATH.test(channel)) return sharedThreadPath(channel, thread)
   return `${channelPath(channel)}?${ROUTE_KEYS.thread}=${encodeURIComponent(thread)}`
 }
 

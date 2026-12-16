@@ -1,0 +1,1 @@
+ALTER TABLE "space_decision" ADD COLUMN "replyId" text;

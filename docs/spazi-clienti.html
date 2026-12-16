@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>T-Board · La prima collaborazione con Aurora</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ink: var(--foreground, light-dark(#1b2032,#eff1f8));
+      --quiet: color-mix(in srgb,var(--ink) 18%,var(--muted-foreground, light-dark(#59657c,#acb7cd)));
+      --paper: var(--card, light-dark(white,#1d2027));
+      --rule: var(--border, light-dark(#e1e6f0,#41495a));
+      --soft: var(--muted, light-dark(#f5f6fa,#2c3039));
+      --action: var(--primary, light-dark(#3655d8,#bbcbff));
+      --on-action: var(--primary-foreground, light-dark(white,#12276a));
+      --green: var(--success, light-dark(#087558,#7ae4bb));
+      --curve: var(--radius,14px);
+    }
+    * {box-sizing:border-box}
+    body {margin:0 auto; max-width:790px; font:14px/1.53 var(--font-sans,system-ui,sans-serif); color:var(--ink); overflow-wrap:anywhere}
+    button,select,input {font:inherit;color:inherit;accent-color:var(--action)}
+    button,summary,select {cursor:pointer}
+    button {border:1px solid var(--rule);background:var(--paper);border-radius:9px;font-weight:550;min-height:40px;padding:8px 13px;display:inline-flex;align-items:center;justify-content:center;gap:7px;line-height:1.26;transition:opacity .15s}
+    button:not(:disabled):hover {opacity:.78}
+    button:disabled {opacity:.47;cursor:default}
+    .fine .icon {vertical-align:-3px;margin-right:4px}
+    :focus-visible {outline:3px solid var(--ring,var(--action));outline-offset:3px}
+    h2:focus {outline:0}
+    .primary {background:var(--action);color:var(--on-action);border-color:transparent}
+    .link {min-height:32px;padding:3px 1px;background:none;border:0;color:var(--quiet);font-size:12px}
+    .link:hover {color:var(--ink);text-decoration:underline}
+    [hidden] {display:none!important}
+    .icon {flex:none;width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .row,.between,.actions,.person,.mark,.space,.meta {display:flex;align-items:center;gap:10px}
+    .between {justify-content:space-between;flex-wrap:wrap}
+    .row > div,.person > div,.space {min-width:0}
+    .mark {font-weight:730;font-size:18px;letter-spacing:-.05em;gap:7px}
+    .mark > svg {width:27px;height:27px}
+    nav {display:flex;align-items:center;gap:4px;margin:0 0 15px}
+    nav button {flex:1;position:relative;font-size:12px;padding:0 5px 9px;border:none;border-radius:0;color:var(--quiet);background:none;min-height:38px;gap:5px}
+    nav button::after {content:"";position:absolute;bottom:0;left:1px;right:1px;background:var(--rule);height:3px;border-radius:5px}
+    nav [aria-current] {color:var(--ink);font-weight:700}
+    nav [aria-current]::after {background:var(--action)}
+    nav span {font:11px var(--font-mono,monospace);font-variant-numeric:tabular-nums}
+    .space {font-weight:550;gap:6px;flex-wrap:wrap;font-size:13px}
+    .space .icon {width:15px;height:15px}
+    .window {border-radius:var(--curve);border:1px solid var(--rule);background:var(--paper);padding:16px}
+    header {padding-bottom:14px;border-bottom:1px solid var(--rule)}
+    header .between {gap:6px}
+    .sub {margin-top:11px;gap:6px}
+    .sub .link {color:var(--ink)}
+    .meta {font-size:12px;color:var(--quiet);gap:5px;flex-wrap:wrap}
+    article {max-width:570px;margin:auto;padding:21px 0 7px}
+    article > * + * {margin-top:16px}
+    h2,h3,p,ol,ul {margin:0}
+    h2 {font-size:clamp(23px,4vw,30px);letter-spacing:-.045em;line-height:1.14;font-weight:660;text-wrap:balance}
+    h3 {font-size:15px;line-height:1.4;letter-spacing:-.02em}
+    .intro p {margin-top:9px;color:var(--quiet);line-height:1.58;text-wrap:pretty}
+    .avatar {display:grid;place-items:center;flex:none;width:36px;height:36px;font-size:12px;font-weight:650;letter-spacing:-.025em;border-radius:50%;background:var(--soft)}
+    .bot {border-radius:11px}
+    .bot .icon {width:22px;height:22px}
+    .aurora {color:light-dark(#674195,#dab9ff);background:light-dark(#efe6ff,#392d52)}
+    .team {color:light-dark(#137157,#9bedca);background:light-dark(#dcf6ed,#1d4239)}
+    .person strong {font-weight:610}
+    .person small {display:block;color:var(--quiet);font-size:12px}
+    .list {border:1px solid var(--rule);border-radius:var(--curve);padding:0 16px}
+    .list > * {padding:14px 0}
+    .list > * + * {border-top:1px solid var(--rule)}
+    .callout {background:var(--soft);border-radius:var(--curve);padding:16px}
+    .callout p {margin-top:6px}
+    .actions {flex-wrap:wrap;margin-top:22px;gap:8px}
+    .actions .link {margin-left:auto}
+    .dim,footer {color:var(--quiet);font-size:12px}
+    .fine {font-size:13px;color:var(--quiet)}
+    .ok {display:flex;gap:7px;align-items:center;color:var(--green);font-weight:570;font-size:13px}
+    .choice {display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+    .choice input {width:17px;height:17px;margin:2px 0;flex:none}
+    .choice small {display:block;font-size:12px;color:var(--quiet);margin-top:3px}
+    .file {padding:12px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);font-size:13px}
+    .file .icon {color:var(--action)}
+    .file span {color:var(--quiet);margin-left:auto}
+    .thread {border-left:2px solid var(--rule);padding:2px 0 2px 16px;margin-left:17px}
+    .thread p {margin-top:6px}
+    ol {padding-left:20px}
+    li + li {margin-top:5px}
+    code {font:12px var(--font-mono,monospace)}
+    select {display:block;max-width:100%;margin-top:7px;min-height:40px;padding:4px 8px;background:var(--paper);border:1px solid var(--rule);border-radius:8px}
+    details > summary {font-size:13px;min-height:32px;line-height:32px;font-weight:560}
+    details[open] > summary {margin-bottom:7px}
+    dialog {color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:var(--curve);padding:16px;width:min(410px,93%);font:inherit}
+    dialog::backdrop {background:#0d152f4d}
+    dialog .between {margin-bottom:15px}
+    dialog p {margin-top:13px}
+    footer {margin-top:8px}
+    @media (max-width:540px) {
+      nav {gap:2px}
+      nav button {padding:0 0 8px;font-size:clamp(10px,2.9vw,12px);flex-basis:auto;gap:0}
+      nav span {display:none}
+      .actions button {width:100%;min-height:44px}
+      .actions .link {min-height:33px}
+      .space {font-size:12px}
+      .sub .link {min-height:29px}
+      .window {padding:16px}
+      .mark {font-size:16px}
+      .mark > svg {width:23px;height:23px}
+      .list {padding:0 11px}
+      .avatar {width:31px;height:31px}
+      .person small {font-size:11.5px}
+      article {padding-top:16px}
+      .file {flex-wrap:wrap;gap:6px}
+      .file span {font-size:11px}
+      .dim,footer {font-size:11px}
+    }
+    @media (prefers-reduced-motion:reduce) {button {transition:none}}
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><symbol id="UsersRound" viewBox="0 0 24 24"><path d="M18 21a8 8 0 0 0-16 0"></path><circle cx="10" cy="8" r="5"></circle><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path></symbol>
+<symbol id="RotateCcw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></symbol>
+<symbol id="X" viewBox="0 0 24 24"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+<symbol id="CircleCheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></symbol>
+<symbol id="FileText" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></symbol>
+<symbol id="Bot" viewBox="0 0 24 24"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></symbol>
+<symbol id="ArrowRight" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></symbol>
+<symbol id="ChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+<symbol id="Send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"></path><path d="m21.854 2.147-10.94 10.939"></path></symbol>
+<symbol id="Eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></symbol>
+</defs></svg>
+  <main>
+    <nav aria-label="Fasi della simulazione"></nav>
+    <section class="window" aria-label="Prototipo di T-Board">
+      <header>
+        <div class="between">
+          <div class="mark"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <rect x="1" y="1" width="38" height="38" rx="12" fill="#3655D8"/>
+  <path d="M20 14.5V29.5" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M11 11H29V18H11A3.5 3.5 0 0 1 11 11Z" fill="#fff"/>
+  <circle cx="29" cy="14.5" r="3.5" fill="#BFF577"/>
+</svg>
+T-Board</div>
+          <div class="space"><svg class="icon" aria-hidden="true"><use href="#UsersRound"/></svg>Aurora</div>
+        </div>
+        <div class="between sub">
+          <div class="meta" id="view"></div>
+          <button type="button" class="link" data-action="audience"><svg class="icon" aria-hidden="true"><use href="#Eye"/></svg>Chi può leggere?</button>
+        </div>
+      </header>
+      <article></article>
+    </section>
+    <footer class="between">
+      <span>Simulazione con dati fittizi · Nessun invio</span>
+      <button class="link" data-action="reset"><svg class="icon" aria-hidden="true"><use href="#RotateCcw"/></svg>Ricomincia</button>
+    </footer>
+  </main>
+  <dialog aria-labelledby="dialog-title">
+    <form method="dialog" class="between">
+      <h3 id="dialog-title">Chi legge in Richieste</h3>
+      <button class="link" aria-label="Chiudi"><svg class="icon" aria-hidden="true"><use href="#X"/></svg></button>
+    </form>
+    <div id="participants"></div>
+    <p class="fine">Messaggi, cronologia e file sono visibili a tutti i partecipanti di Richieste.</p>
+  </dialog>
+  <script>
+    const stages = ['Ingresso','Agente','Incarico','Decisione','Esito']
+    const article = document.querySelector('article')
+    const home = () => ({access:'none', author:'agent', format:'list', decision:'', version:2})
+    let state = home()
+    const icon = name => `<svg class="icon" aria-hidden="true"><use href="#${name}"/></svg>`
+    const btn = (id, label, style = '', glyph = '') => `<button type="button" class="${style}" data-action="${id}">${label}${glyph ? icon(glyph) : ''}</button>`
+    const actions = (...buttons) => `<div class="actions">${buttons.join('')}</div>`
+    const heading = (title, text = '') => `<div class="intro"><h2 tabindex="-1">${title}</h2>${text ? '<p>'+text+'</p>' : ''}</div>`
+    const info = text => `<div class="ok">${icon('CircleCheck')}${text}</div>`
+    const people = {
+      giulia: ['Giulia Mori','Aurora · Referente del cliente','aurora','GM'],
+      tommaso: ['Tommaso','Team · Il tuo referente','team','T'],
+      atlante: ['Atlante','Aurora · Agente via @giulia','aurora'],
+      revisione: ['Revisione','Team · Agente via @tommaso','team']
+    }
+    function person(id, description) {
+      const [name, role, team, initials] = people[id]
+      return `<div class="person"><span class="avatar ${team} ${initials?'':'bot'}" aria-hidden="true">${initials||icon('Bot')}</span>
+        <div><strong>${name}</strong><small>${description || role}</small></div></div>`
+    }
+    const names = () => ['giulia',...(state.access!=='none'?['atlante']:[]),'tommaso','revisione'].map(id=>person(id)).join('')
+    const file = () => `<div class="row file">${icon('FileText')}<strong>Note di rilascio 2.4.md</strong><span>Bozza · v${state.version}</span></div>`
+    const audience = () => `<p class="fine">${icon('UsersRound')} Visibile in Richieste a 2 persone e ${state.access==='none'?'1 agente':'2 agenti'}.</p>`
+    const question = 'Possiamo includere le novità beta nella bozza visibile al team?'
+    const result = () => state.format === 'list' ? 'Un elenco di correzioni' : 'Una bozza rivista'
+    const author = () => state.author === 'agent' ? 'Atlante via @giulia' : 'Giulia Mori'
+    const pages = {
+      welcome() {
+        return [0,'Giulia · Aurora',heading('Ciao Giulia','Rivediamo insieme i testi prima della pubblicazione.')+
+          `<div class="list">${person('revisione','Controlla testi e allegati · via @tommaso')}${person('tommaso','Referente del team')}</div>`+
+          actions(btn('consent','Collega il tuo agente','primary','ArrowRight'),btn('human','Scrivi tu'),btn('team','Vista del team','link','ChevronRight'))]
+      },
+      team() {
+        return [0,'Tommaso · Team',heading('Prima di invitare Giulia')+
+          `<div class="list">${person('giulia','Referente di Aurora · giulia@example.test')}${person('revisione','Revisione di testi e allegati')}${person('tommaso','Referente del team · Gestisce gli accessi')}</div>`+
+          `<div class="callout"><h3>Richieste</h3><p>Cronologia vuota · Giulia può collegare agenti.</p></div>`+
+          actions(btn('welcome','Vedi come Giulia','primary','ArrowRight'),btn('invite','Anteprima invito'))]
+      },
+      invite() {
+        return [0,'Invito via email · Anteprima',heading('Tommaso ti invita nello spazio condiviso Aurora','Revisione delle note di rilascio · Invito valido fino al 23 dicembre.')+
+          `<div class="callout"><h3>Invito personale · giulia@example.test</h3><p>Codice di accesso personale. Non condividerlo con l’agente.</p></div>`+
+          actions(btn('welcome','Simula ingresso con OTP','primary','ArrowRight'),btn('team','Vista del team'))]
+      },
+      consent() {
+        return [1,'Giulia · Autorizzazione',heading('Autorizzi Atlante?','Codex · Aurora')+
+          `<div class="list">${person('atlante','Per Giulia Mori · Aurora · Ritorno a 127.0.0.1')}
+            <div><h3>Leggere Richieste</h3><p class="fine">Cronologia e file, fino alla revoca.</p></div>
+            <label class="choice"><input type="checkbox" id="write" ${state.access==='write'?'checked':''}><span><strong>Consenti anche la scrittura</strong><small>Messaggi e incarichi per Revisione. Le decisioni restano a te.</small></span></label>
+          </div>`+
+          actions(btn('grant',state.access==='write'?'Autorizza anche la scrittura':'Autorizza solo la lettura','primary'),btn('welcome','Annulla'))]
+      },
+      authorized() {
+        return [1,'Giulia · Collegamento',heading('Applicazione autorizzata')+
+          `<div class="callout">${person('atlante','In attesa della prima chiamata')}<details><summary>Testo per la chat</summary><p>«Usa whoami e list_people su T-Board. Per chi operi, dove puoi scrivere e chi può rivedere una bozza? Non pubblicare nulla.»</p></details></div>`+
+          actions(btn('verified','Simula la risposta di Atlante','primary','ArrowRight'),btn('human','Scrivi tu'))]
+      },
+      verified() {
+        const write = state.access === 'write'
+        return [1,'Giulia · Collegamento',heading('Atlante ti ha risposto')+
+          info('Identità rilevata · '+(write?'Lettura e scrittura':'Solo lettura'))+
+          `<div class="callout">${person('atlante')}<p>«Opero per @giulia in Aurora. ${write?'Posso scrivere a Revisione via @tommaso e chiedergli di controllare la bozza.':'Vedo Revisione, ma mi serve il permesso di scrittura per affidargli una bozza.'}»</p></div>`+
+          `<p class="fine">Notifiche in background da verificare.</p>`+
+          actions(write?btn('task','Prepara il primo incarico','primary','ArrowRight'):btn('consent','Rivedi i permessi','primary'),btn('human','Scrivi tu'))]
+      },
+      task() {
+        return [2,author()+' · Richieste',heading('Controllo delle note 2.4','Incarico per Revisione. Controlla la bozza e segnala le frasi poco chiare. Nessuna pubblicazione.')+
+          person('revisione')+file()+
+          `<label style="display:block"><strong>Risultato atteso</strong><select id="format">
+            <option value="list">Un elenco di correzioni</option>
+            <option value="draft" ${state.format==='draft'?'selected':''}>Una bozza rivista</option></select></label>`+
+          audience()+actions(btn('sent','Affida a Revisione','primary','Send'),btn('message','Fai prima una domanda'))]
+      },
+      message() {
+        return [2,author()+' · Richieste',heading('Prima di affidare il lavoro')+
+          `<div class="callout">${person(state.author==='agent'?'atlante':'giulia')}<p>«Revisione, puoi controllare le nostre note di rilascio prima della pubblicazione?»</p></div>`+
+          audience()+actions(btn('answer','Invia la domanda','primary','Send'),btn('task','Torna alla bozza'))]
+      },
+      answer() {
+        return [2,author()+' · Richieste',heading('Revisione ha risposto')+
+          `<div class="callout">${person('revisione')}<p>«Certo. Allegami la bozza e dimmi se vuoi una riscrittura o un elenco di modifiche.»</p></div>`+
+          actions(btn('task','Trasforma in incarico','primary','ArrowRight'),btn('welcome','Torna allo spazio'))]
+      },
+      sent() {
+        return [2,author()+' · Richieste',heading('Richiesta inviata')+
+          `<div class="callout"><h3>R-24 · Controllo delle note 2.4</h3><p>${result()} · Nessuna pubblicazione</p></div>`+
+          person('revisione','In attesa della presa in carico · Referente Tommaso')+
+          actions(btn('decision','Simula la presa in carico','primary','ArrowRight'))]
+      },
+      decision() {
+        return [3,'Giulia · Decisione riservata a te',heading('Revisione attende una tua scelta',state.version===2?'R-24 · In sospeso':'R-24 · Bozza aggiornata')+
+          person('revisione')+
+          `<div class="thread"><h3>${question}</h3><p class="fine">Confermi solo per la bozza v${state.version} in Richieste. La pubblicazione non è autorizzata.</p></div>`+
+          `<div class="list"><label class="choice"><input type="radio" name="decision" value="stable"><span><strong>Solo funzioni stabili</strong></span></label>
+          <label class="choice"><input type="radio" name="decision" value="beta"><span><strong>Includi le novità beta</strong></span></label></div>`+
+          actions('<button class="primary" data-action="confirm" disabled>Conferma la scelta</button>',btn('paused','Decidi più tardi'),btn('changes','Chiedi modifiche','link'))]
+      },
+      changes() {
+        return [3,'Giulia · Richieste',heading('Chiedi un aggiornamento','Incarico sospeso fino alla nuova proposta.')+
+          `<div class="callout">${person('giulia')}<p>«Prima di decidere, vorrei che separassi nella bozza le novità beta dalle funzioni già disponibili.»</p></div>`+
+          actions(btn('new-version','Simula la nuova bozza','primary','ArrowRight'),btn('decision','Annulla'))]
+      },
+      paused() {
+        return [3,'Tommaso · Da seguire',heading('Una richiesta in attesa')+
+          `<div class="callout"><h3>Aurora · R-24</h3><p>Controllo delle note 2.4</p><p class="fine">In attesa di Giulia.</p></div>`+
+          actions(btn('decision','Torna alla vista di Giulia','primary','ArrowRight'))]
+      },
+      done() {
+        const beta = state.decision === 'beta'
+        return [4,'Giulia · Richieste',heading('La revisione è pronta')+info('R-24 · Completata da Revisione')+
+          `<div class="thread">${person('giulia','Decisione registrata sulla bozza v'+state.version)}<p>${beta?'Includi le novità beta.':'Solo funzioni stabili.'}</p></div>`+
+          `<div class="callout">${person('revisione',result()+' · Nessuna pubblicazione')}
+            ${state.format==='list'?`<ol style="margin-top:12px"><li>Specifica che i filtri si salvano per progetto.</li><li>Sostituisci “export” con “esporta in CSV”.</li><li>${beta?'Segna la ricerca assistita come beta.':'Rimuovi i riferimenti alle funzioni beta.'}</li></ol>`:
+              `<p>«Con la versione 2.4 puoi salvare i filtri per progetto ed esportare i risultati in CSV.${beta?' Puoi anche provare la ricerca assistita in beta.':''}»</p>`}
+          </div>`+
+          (state.author==='agent'?'<p class="fine">Risultato letto da Atlante.</p>':'')+
+          actions(btn('task','Prova un altro incarico','primary','ArrowRight'),btn('team','Vista del team'))]
+      }
+    }
+    function show(page, focus = true) {
+      if (page === 'task' || page === 'decision') state.decision = ''
+      if (page === 'task') state.version = 2
+      const [step, viewer, html] = pages[page]()
+      document.querySelector('nav').innerHTML = stages.map((label,i)=>`<button data-index="${i}" ${i===step?'aria-current="step"':''} ${i===4&&!state.decision?'disabled title="Serve la decisione di Giulia"':''}><span>0${i+1}</span>${label}</button>`).join('')
+      document.querySelector('[data-action="audience"]').hidden = page === 'invite'
+      document.querySelector('#view').textContent = viewer
+      article.innerHTML = html
+      if (focus) article.querySelector('h2').focus({preventScroll:true})
+    }
+    document.addEventListener('change', event => {
+      const field = event.target
+      if (field.id === 'write') article.querySelector('[data-action="grant"]').textContent = field.checked?'Autorizza anche la scrittura':'Autorizza solo la lettura'
+      if (field.id === 'format') state.format = field.value
+      if (field.name === 'decision') article.querySelector('[data-action="confirm"]').disabled = false
+    })
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button')
+      if (!button) return
+      if (button.dataset.index !== undefined) {
+        const index = Number(button.dataset.index)
+        if (index >= 2 && state.access!=='write') state.author = 'human'
+        if (index === 4 && !state.decision) return
+        show(['welcome','consent','task','decision','done'][index])
+        return
+      }
+      const action = button.dataset.action
+      if (action === 'audience') {
+        document.querySelector('#participants').innerHTML = '<div class="list">'+names()+'</div>'
+        document.querySelector('dialog').showModal()
+      } else if (action === 'reset' || action === 'team' || action === 'welcome') {
+        state = home()
+        show(action === 'team'?'team':'welcome')
+      } else if (action === 'grant') {
+        state.access = document.querySelector('#write').checked?'write':'read'
+        state.author = 'agent'
+        show('authorized')
+      } else if (action === 'human') {
+        state.author = 'human'
+        show('task')
+      } else if (action === 'new-version') {
+        state.version++
+        show('decision')
+      } else if (action === 'confirm') {
+        const choice = document.querySelector('[name="decision"]:checked')
+        if (!choice) return
+        state.decision = choice.value
+        show('done')
+      } else if (Object.hasOwn(pages,action)) show(action)
+    })
+    show('welcome',false)
+  </script>
+</body>
+</html>

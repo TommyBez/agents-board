@@ -2,11 +2,12 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import { Queue } from '@vercel/queue'
 import type { BoardEventView } from '@vercel/board'
-import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm'
+import { and, eq, gt, lte, sql } from 'drizzle-orm'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { channelReaders } from '@/lib/channels/visibility'
-import { db, pool } from '@/lib/db'
-import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
+import { channelMemberships } from '@/lib/channels/visibility'
+import { boardGrants } from '@/lib/mcp/clients'
+import { db } from '@/lib/db'
+import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
 import { MESSAGE_POSTED, prefilter, TASK_CHANGED, taskChange, type PointerNotice } from './contract'
 import { seal, unseal } from './crypto'
 import { eventsEnabled, localQueueBroker, workspaceId } from './source'
@@ -83,18 +84,21 @@ export async function publishBoardEvent(event: BoardEventView, publish: Publish 
 async function distribute(notice: Notice, publish: Publish) {
   const sourceId = workspaceId()
   const pointer = notice.data
-  const readers = await channelReaders(pool, pointer.channel_name)
-  if (readers !== 'everyone' && !readers.size) return
+  const recipientsForPath = sql`exists (
+    select 1 from (${sql.raw(channelMemberships)}) v
+    where v."userId" = ${boardGrants.userId} and v."organizationId" = ${boardGrants.organizationId}
+      and v.path = ${pointer.channel_name} and v.visibility in ('public', 'private')
+  )`
   let after = ''
   for (;;) {
     const recipients = await db
       .select({ id: subscriptions.id, generation: sql<string>`${subscriptions.generation}` })
       .from(subscriptions)
-      .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
+      .innerJoin(boardGrants, eq(subscriptions.consentId, boardGrants.consentId))
       .where(
         and(
           liveSubscriptions(sourceId),
-          readers === 'everyone' ? undefined : inArray(oauthConsent.userId, [...readers]),
+          recipientsForPath,
           gt(subscriptions.id, after),
           eq(subscriptions.name, notice.name),
           lte(subscriptions.activatedAt, new Date(pointer.created_at)),

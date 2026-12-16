@@ -1,6 +1,7 @@
 import type { MessageView, TaskView } from '@vercel/board'
 import { DEV_PROFILE, isDevActorId } from '../agents'
 import { actorHandle, isProfileAuthor, namesProfile, ownsTaskInstructions, profileOf } from '../board/connection'
+import type { Space } from '../spaces/model'
 import type { Identities } from '../external-agents'
 import { ASSIGNEE_LABEL } from './labels'
 import { currentTask, isFinished, isOpen } from './state'
@@ -34,6 +35,7 @@ export function mayEditMessage(person: { isAdmin: boolean; handle: string }, mes
 export type TaskPerson = { userId: string; handle: string; isAdmin: boolean }
 
 export interface TaskViewer {
+  space?: Space
   profile: string
   person: TaskPerson
 }
@@ -51,7 +53,7 @@ function ownsTask(viewer: TaskViewer, root: TaskRoot, identities: Identities): b
 export function mayClaim(viewer: TaskViewer, root: Pick<MessageView, 'labels' | 'task'>): boolean {
   if (isDevTask(root)) return false
   const assignee = taskAssignee(root)
-  return !assignee || assignee === viewer.profile
+  return (!viewer.space && !assignee) || assignee === viewer.profile
 }
 
 export function holdsClaim(viewer: TaskViewer, root: TaskRoot): boolean {
@@ -74,7 +76,8 @@ export function taskCapabilities(root: TaskRoot, viewer: TaskViewer, identities:
   const manage = mayManageTask(viewer.person, root)
   const dev = isDevTask(root)
   const handToDev = mayHandToDev(viewer, root, principal)
-  const owner = manage && ownsTask(viewer, root, identities)
+  const owner = manage && (ownsTask(viewer, root, identities) || Boolean(viewer.space?.manager && actsInPerson(viewer)))
+  const shared = Boolean(viewer.space)
   const held = manage && holdsClaim(viewer, root)
   const claimant = manage && mayClaim(viewer, root)
   const ready = state === 'ready'
@@ -85,13 +88,13 @@ export function taskCapabilities(root: TaskRoot, viewer: TaskViewer, identities:
     handToDev,
     claim: ready && claimant,
     complete: held || (ready && manage && (claimant || dev)),
-    block: held || (owner && !dev && (ready || state === 'waiting')),
-    unblock: owner && !dev && state === 'blocked',
-    needs: owner && isOpen(state),
-    assign: manage && isOpen(state),
-    edit: manage && !isFinished(state),
-    cancel: owner && !isFinished(state),
-    reopen: manage && state === 'failed' && (!dev || handToDev),
+    block: held || (!shared && owner && !dev && (ready || state === 'waiting')),
+    unblock: !shared && owner && !dev && state === 'blocked',
+    needs: !shared && owner && isOpen(state),
+    assign: manage && isOpen(state) && (!shared || (owner && actsInPerson(viewer) && ready)),
+    edit: !shared && manage && !isFinished(state),
+    cancel: owner && !isFinished(state) && (!shared || actsInPerson(viewer)),
+    reopen: manage && (!shared || (owner && actsInPerson(viewer))) && state === 'failed' && (!dev || handToDev),
     redispatch: dev && ready && handToDev,
   }
 }
