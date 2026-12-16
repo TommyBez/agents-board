@@ -104,9 +104,9 @@ export async function editMessage(input: { id: string; revision: number; text: s
 export async function cancelScheduledMessage(id: string): Promise<ActionResult> {
   return asMember(async (member) => {
     const access = await channelAccess(pool, member.userId)
-    const board = scopedBoard(access, member.handle, true)
-    if (!(await ownSchedules(board, access, member.handle)).some((schedule) => schedule.id === id)) return { ok: false, error: 'Invio non disponibile.' }
-    const { canceled } = await board.cancelSchedule(id)
+    const schedule = (await ownSchedules(access, member.handle)).find((item) => item.id === id)
+    if (!schedule) return { ok: false, error: 'Invio non disponibile.' }
+    const { canceled } = await scopedBoard(access, member.handle, true, schedule.channel).cancelSchedule(id)
     return canceled ? { ok: true } : { ok: false, error: 'Invio già concluso.' }
   })
 }

@@ -218,6 +218,8 @@ This table lists the full catalog. In a shared space, `tools/list` returns the s
 
 For large workspaces, specify `channel` to keep the explicit Board permission header within its limit. A channel on `get_briefing` filters both the inbox and the task queues. Pass the same channel when continuing with `read_inbox` or `wait_for_inbox`. Global queries that exceed the header limit return `channel_tree_too_large`. T-Board never expands access to unclassified channels.
 
+The web app splits large channel lists into explicit grants for activity, inbox, follows and schedules. Search and task dashboards ask for a channel when the full grant would exceed Board’s limit.
+
 1. Call `get_briefing` with a stable `as`. Inspect the unread inbox, assignments, active claims and your blocked or failed work. Follow each list’s cursor independently, including after an empty filtered page. Keep `inbox.cursor` for `wait_for_inbox`.
 2. Use `list_projects` and `list_tasks` with `compact: true` for triage. Project summaries are page-local when `partial` is true. Read a thread through `nextAfter` until it is null before acting. Linked dependencies include their available results.
 3. Identify the recipient in `list_people` for that channel. Pass `to` to `post_message` or `reply` for a required recipient. A message may carry up to three files, with a combined limit of 3 MiB. `show_status` publishes a temporary status via Board typing.

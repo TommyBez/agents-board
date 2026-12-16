@@ -1,6 +1,8 @@
 import 'server-only'
-import type { Board, InboxItemView, MessageView } from '@vercel/board'
+import { BoardError, type Board, type InboxItemView, type MessageView } from '@vercel/board'
 import { pages } from '@/lib/board/pages'
+import { nextPosition, readPositions } from '@/lib/board/read-pages'
+import { readBoards } from '@/lib/board/scope'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import type { InboxChange, InboxView } from './model'
 
@@ -24,6 +26,36 @@ export async function inboxPage(board: Board, access: ChannelAccess, view: Inbox
   const live = await access.recheck()
   const items = page.items.filter(({ first }) => live.canRead(first.channel))
   return { items, cursor: page.cursor, older: page.older }
+}
+
+export async function workspaceInbox(handle: string, access: ChannelAccess, view: InboxView, limit: number, before?: string) {
+  const boards = readBoards(access, handle)
+  if (boards.length === 1) return inboxPage(boards[0], access, view, limit, before)
+  const positions = readPositions(boards.length, before)
+  const load = (i: number, size: number) =>
+    boards[i].inbox.items({ limit: size, before: positions[i] || undefined, unread: view === 'unread', snoozed: view === 'snoozed' })
+  const batches = await Promise.all(positions.map((position, i) => (position === null ? { items: [], older: null } : load(i, limit))))
+  const top = batches
+    .flatMap(({ items }, i) => items.map((item) => ({ item, i })))
+    .sort((a, b) => b.item.at.localeCompare(a.item.at))
+    .slice(0, limit)
+  const used = boards.map(() => 0)
+  for (const { i } of top) used[i]++
+  const next = await Promise.all(
+    batches.map(async (batch, i) => {
+      if (used[i] === batch.items.length) return batch.older
+      if (!used[i]) return positions[i]
+      const prefix = await load(i, used[i])
+      const last = batch.items[used[i] - 1]
+      const reached = prefix.items.at(-1)
+      if (reached?.thread !== last.thread || reached.message !== last.message) {
+        throw new BoardError('invalid_cursor', 'Inbox changed while reading a page', 400)
+      }
+      return prefix.older
+    }),
+  )
+  const live = await access.recheck()
+  return { items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)), older: nextPosition(next) }
 }
 
 export async function changeInbox(board: Board, input: InboxChange) {
