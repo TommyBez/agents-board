@@ -4,7 +4,8 @@ import { useState, useTransition, type ReactNode } from 'react'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { toast, Toast, ToastAction, ToastClose, ToastDescription, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
-import { CircleAlert, LoaderCircle, X, type LucideIcon } from 'lucide-react'
+import { CircleAlert, X, type LucideIcon } from 'lucide-react'
+import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import type { ActionResult } from '@/lib/member-action'
 import { cn } from '@/lib/utils'
 
@@ -198,14 +199,6 @@ export function ErrorNote({ error, retry }: { error: string | null; retry?: () =
   ) : null
 }
 
-export function Loading() {
-  return (
-    <div role="status" className="subtle flex items-center justify-center gap-2 p-6">
-      <LoaderCircle size={16} className="animate-spin" /> Caricamento…
-    </div>
-  )
-}
-
 export function More({
   list,
   label = 'Carica altri',
@@ -215,10 +208,17 @@ export function More({
 }) {
   if (list.failed) return <ErrorNote error="Aggiornamento non riuscito." retry={list.retry} />
   return list.more ? (
-    <button type="button" className="button small mx-auto my-2 flex" onClick={list.next} disabled={list.loadingMore}>
-      {list.loadingMore && <LoaderCircle className="animate-spin" />}
-      {label}
-    </button>
+    <>
+      <button type="button" className="button small mx-auto my-2 flex" onClick={list.next} disabled={list.loadingMore}>
+        {label}
+      </button>
+      {list.loadingMore && (
+        <SkeletonStatus className="space-y-2.5 px-4 py-3">
+          <Skeleton className="w-2/3" />
+          <Skeleton className="w-1/2" />
+        </SkeletonStatus>
+      )}
+    </>
   ) : null
 }
 

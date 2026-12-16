@@ -1,9 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
+import { useParams } from 'next/navigation'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { SWRConfig } from 'swr'
+import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { fetchJson } from '@/lib/fetcher'
 import type { WorkspaceActor } from '@/lib/types'
 import { ChannelView } from './channel-view'
@@ -22,9 +24,9 @@ import { ThreadPanel } from './thread-panel'
 import { useMedia } from './use-media'
 import { Notifications } from './ui'
 import { DirectoryProvider, useActivity } from './workspace-data'
+import { Seed } from './workspace-seed'
 
 interface ShellProps {
-  channel: string
   viewer: string
   isAdmin: boolean
   scheduledFiles: boolean
@@ -37,27 +39,40 @@ type Overlay =
   | { kind: 'people'; scope: PeopleScope }
   | { kind: 'message'; actor: WorkspaceActor; channel: string }
 
-export function WorkspaceShell({ fallback, ...props }: ShellProps & { fallback: Record<string, unknown> }) {
+export function WorkspaceShell({ actors, children, ...props }: ShellProps & { actors: WorkspaceActor[]; children: ReactNode }) {
+  const [fallback, setFallback] = useState<Record<string, unknown>>({})
+  const seed = useCallback((data: Record<string, unknown>) => setFallback((current) => ({ ...current, ...data })), [])
   return (
     <SWRConfig
       key={props.viewer}
-      value={{ provider: () => new Map(), fallback, fetcher: fetchJson, dedupingInterval: 1_000 }}
+      value={{
+        provider: () => new Map(),
+        fallback,
+        fetcher: fetchJson,
+        dedupingInterval: 1_000,
+      }}
     >
-      <DirectoryProvider>
-        <Workspace key={props.channel} {...props} />
+      <DirectoryProvider actors={actors}>
+        <Workspace {...props} />
       </DirectoryProvider>
+      <Seed value={seed}>{children}</Seed>
     </SWRConfig>
   )
 }
 
-function Workspace({ channel, ...props }: ShellProps) {
+function Workspace(props: ShellProps) {
+  const params = useParams<{ channel?: string }>()
+  const [channel, setChannel] = useState(params.channel ?? HOME_CHANNEL)
+  if (params.channel && params.channel !== channel) setChannel(params.channel)
   const route = useRouteState(channel)
   const standalone = useMedia('(width < 64rem)')
   const compactMenus = useMedia('(hover: none), (pointer: coarse), (max-width: 767px)')
   const activity = useActivity()
   const today = useLocalDay()
-  const [overlay, setOverlay] = useState<Overlay | null>(null)
-  const close = () => setOverlay(null)
+  const [opened, setOpened] = useState<{ channel: string; overlay: Overlay } | null>(null)
+  const overlay = opened?.channel === channel ? opened.overlay : null
+  const setOverlay = (overlay: Overlay) => setOpened({ channel, overlay })
+  const close = () => setOpened(null)
   const openers: OverlayOpeners = {
     search: (scoped = false) => setOverlay({ kind: 'search', scoped }),
     create: (seed = {}) => setOverlay({ kind: 'task', seed }),
@@ -81,7 +96,7 @@ function Workspace({ channel, ...props }: ShellProps) {
             >
               <Sidebar />
             </nav>
-            <main className={`min-w-0 flex-1 flex-col ${thread ? 'hidden lg:flex' : 'flex'}`}>
+            <main key={channel} className={`min-w-0 flex-1 flex-col ${thread ? 'hidden lg:flex' : 'flex'}`}>
               {pane === 'inbox' ? (
                 <Inbox />
               ) : pane === 'scheduled' ? (

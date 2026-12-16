@@ -120,7 +120,6 @@ export async function activity(actor: HumanActor, options: { before?: string; q?
         rows.push({ message: extra.message, last: extra.replies.at(-1) ?? null, replies: extra.replies.length })
     }
   }
-  await actor.live()
   function describe({ message, last, replies }: ThreadSummaryView): FeedItem {
     const task = taskSnapshot(message)
     const review = reviews.get(message.id)
@@ -187,14 +186,15 @@ export function visibleIn(row: FeedItem, filter: Filter) {
 export async function sharedThread(actor: HumanActor, id: string, after?: string) {
   if (!MESSAGE_ID_PATTERN.test(id) || (after && !MESSAGE_ID_PATTERN.test(after))) return null
   const limit = 80
-  const thread = await actor.board.thread(id, { after: after || id, limit: limit + 1 }).catch((error) => {
-    if ([400, 403, 404].includes(asBoardError(error)?.status ?? 0)) return null
-    throw error
-  })
+  const [thread, history] = await Promise.all([
+    actor.board.thread(id, { after: after || id, limit: limit + 1 }).catch((error) => {
+      if ([400, 403, 404].includes(asBoardError(error)?.status ?? 0)) return null
+      throw error
+    }),
+    decisionHistory(actor.space.id, id),
+  ])
   if (!thread || thread.message.deleted || thread.message.id !== id || thread.message.channel !== actor.space.path) return null
-  const history = await decisionHistory(actor.space.id, id)
   const replies = thread.replies.slice(0, limit).filter((reply) => !reply.deleted)
-  await actor.live()
   return {
     root: thread.message,
     replies,

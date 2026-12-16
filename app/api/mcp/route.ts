@@ -9,8 +9,6 @@ import type { McpAuthExtra } from '@/lib/mcp/context'
 import { checkGrant, type TokenFacts } from '@/lib/mcp/grant'
 import { mcpHandler } from '@/lib/mcp/server'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 const CORS_HEADERS = {

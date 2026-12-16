@@ -25,7 +25,7 @@ export function AuthCard({
   wide,
   step,
 }: {
-  title: string
+  title: ReactNode
   subtitle?: ReactNode
   children: ReactNode
   wide?: boolean

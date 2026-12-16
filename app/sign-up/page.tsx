@@ -1,12 +1,15 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { Suspense } from 'react'
+import { Fresh } from '@/components/fresh'
 import { ACCOUNT_PATHS, INVITE_PARAM } from '@/lib/accounts/routes'
 import { acceptPath, SPACE_INVITE } from '@/lib/spaces/model'
 import { getSessionUser } from '@/lib/session'
 import { findUsableInvite } from '@/lib/invites'
 import { AuthForm, InvalidInvite } from '@/components/auth-form'
 import { SignOutButton } from '@/components/account/account-menu'
+import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { AuthCard, LINK_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 
 export const metadata: Metadata = { title: 'Registrati — T-Board' }
@@ -15,7 +18,17 @@ interface SignUpPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 
-export default async function SignUpPage({ searchParams }: SignUpPageProps) {
+export default function SignUpPage({ searchParams }: SignUpPageProps) {
+  return (
+    <Fresh>
+      <Suspense fallback={<AuthCardSkeleton />}>
+        <SignUp searchParams={searchParams} />
+      </Suspense>
+    </Fresh>
+  )
+}
+
+async function SignUp({ searchParams }: SignUpPageProps) {
   const me = await getSessionUser()
   const token = (await searchParams)[INVITE_PARAM]
 

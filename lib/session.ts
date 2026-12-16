@@ -2,6 +2,7 @@ import 'server-only'
 import { cache } from 'react'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
+import { connection } from 'next/server'
 import { auth } from '@/lib/auth'
 import { memberFor, readAccount, type Member } from '@/lib/accounts/membership'
 import { ACCOUNT_PATHS, withQuery } from '@/lib/accounts/routes'
@@ -13,6 +14,7 @@ type SessionUser = Member & { email: string; internal: boolean }
 export type SessionMember = Extract<SessionUser, { onboarded: true }>
 
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+  await connection()
   const session = await auth.api.getSession({ headers: await headers() })
   const account = session && (await readAccount(session.user.id))
   if (!account || account.suspended) return null

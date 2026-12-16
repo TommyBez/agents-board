@@ -1,9 +1,13 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
+import { Suspense } from 'react'
+import { Fresh } from '@/components/fresh'
 import { readAuthorization, type PageParams } from '@/lib/auth'
 import { ACCOUNT_PATHS, withQuery } from '@/lib/accounts/routes'
 import { personName } from '@/lib/mentions'
 import { getSessionUser } from '@/lib/session'
+import { FieldsSkeleton } from '@/components/account/skeletons'
+import { Skeleton } from '@/components/skeleton'
 import { clientName } from '@/components/account/client-name'
 import { getOAuthClientInfo } from '@/lib/mcp/clients'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/mcp/scopes'
@@ -13,7 +17,28 @@ import { ConsentForm } from './consent-form'
 
 export const metadata: Metadata = { title: 'Autorizza un agente — T-Board' }
 
-export default async function ConsentPage({ searchParams }: { searchParams: Promise<PageParams> }) {
+interface ConsentPageProps {
+  searchParams: Promise<PageParams>
+}
+
+export default function ConsentPage({ searchParams }: ConsentPageProps) {
+  return (
+    <Fresh>
+      <Suspense
+        fallback={
+          <ConsentShell title={<Skeleton className="h-7 w-64 max-w-full" />}>
+            <Skeleton className="h-28" />
+            <FieldsSkeleton count={2} />
+          </ConsentShell>
+        }
+      >
+        <Consent searchParams={searchParams} />
+      </Suspense>
+    </Fresh>
+  )
+}
+
+async function Consent({ searchParams }: ConsentPageProps) {
   const { query: signed } = await readAuthorization(await searchParams)
   if (!signed) {
     return (
@@ -80,7 +105,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   )
 }
 
-function ConsentShell({ title, children }: { title: string; children: React.ReactNode }) {
+function ConsentShell({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-sidebar px-4 py-12">
       <div className="flex w-full max-w-md flex-col gap-5 rounded-lg bg-background p-6 shadow-sm md:p-8">

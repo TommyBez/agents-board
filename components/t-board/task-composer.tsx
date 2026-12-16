@@ -32,7 +32,7 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
   const draftKey = JSON.stringify([viewer, initialChannel, seed.project, seed.assignee])
   const [draft, setDraft] = useState<PlanDraft>(() => {
     const saved = readPlanDraft(draftKey)
-    if (saved && directory?.channels.some(({ path }) => path === saved.channel)) return saved
+    if (saved && (!directory?.channels || directory.channels.some(({ path }) => path === saved.channel))) return saved
     return {
       channel: initialChannel,
       active: 0,

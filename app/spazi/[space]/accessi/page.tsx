@@ -1,20 +1,25 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
 import { Archive, ArrowRight, Bot, ChevronRight, Eye, Pause, UserPlus } from 'lucide-react'
+import { Fresh } from '@/components/fresh'
 import { SpaceForm } from '@/components/spaces/controls'
-import { body, Frame, heading, link, Panel, settingsLink, subheading } from '@/components/spaces/frame'
+import { body, heading, link, Panel, settingsLink, subheading } from '@/components/spaces/frame'
 import { InviteForm } from '@/components/spaces/invite'
+import { SkeletonStatus, Skeleton } from '@/components/skeleton'
+import { AccessSkeleton, MembersSkeleton } from '@/components/spaces/skeletons'
 import { AuthorAvatar } from '@/components/t-board/author'
 import { formatDate } from '@/lib/accounts/dates'
-import { requireOnboardedUser } from '@/lib/session'
+import { pool } from '@/lib/db'
+import { requireOnboardedUser, type SessionMember } from '@/lib/session'
+import { spaceFor } from '@/lib/spaces/access'
 import { humanActor } from '@/lib/spaces/actor'
 import { participants } from '@/lib/spaces/directory'
 import { activity } from '@/lib/spaces/feed'
-import { roster } from '@/lib/spaces/manage'
+import { roster, spaceInvitations } from '@/lib/spaces/manage'
 import { sideTitle, spacePath, spaceState, spaceTitle, type Space } from '@/lib/spaces/model'
 
 export const metadata = { title: 'Accessi allo spazio — T-Board' }
-type Roster = NonNullable<Awaited<ReturnType<typeof roster>>>
 
 function Lifecycle({ space }: { space: Space }) {
   const { status, path } = space
@@ -77,8 +82,8 @@ function Lifecycle({ space }: { space: Space }) {
   )
 }
 
-function People({ data }: { data: Roster }) {
-  const { people, space, connections } = data
+async function People({ space }: { space: Space }) {
+  const { people, connections } = await roster(space)
   return (
     <Panel>
       <div className="space-y-2 border-b p-5 sm:p-6">
@@ -182,69 +187,39 @@ function People({ data }: { data: Roster }) {
   )
 }
 
-export default async function Access({ params }: { params: Promise<{ space: string }> }) {
-  const me = await requireOnboardedUser()
-  const { space: path } = await params
-  const data = await roster(me.userId, path)
-  if (!data) notFound()
-  const { space, invites } = data
+async function OpenWork({ me, space }: { me: SessionMember; space: Space }) {
+  const actor = await humanActor(me, space.path)
+  const [directory, feed] = await Promise.all([participants(space, actor.identities), activity(actor)])
+  const open = feed.items.filter((row) => ['ready', 'claimed', 'blocked', 'failed'].includes(row.state))
+  if (!open.length) return null
+  return (
+<Panel className="space-y-2 p-5">
+  <h2 className={subheading}>Incarichi aperti</h2>
+  {open.map((row) => (
+    <Link
+      className="block rounded-lg px-2 py-2 text-sm hover:bg-muted"
+      key={row.id}
+      href={spacePath(space.path) + '?thread=' + encodeURIComponent(row.id)}
+    >
+      <span className="font-medium">{row.title}</span>
+      <span className="block text-muted-foreground">
+        {row.assigned && directory.some((p) => p.handle === row.assigned && p.canWrite) ? '@' + row.assigned : 'Da riassegnare'} ·
+        Apri →
+      </span>
+    </Link>
+  ))}
+</Panel>
+  )
+}
+
+async function Invitations({ space }: { space: Space }) {
+  const { path } = space
   const active = space.status === 'active'
-  const [directory, feed] = await Promise.all([participants(space), active ? activity(await humanActor(me, path)) : null])
-  const open = feed?.items.filter((row) => ['ready', 'claimed', 'blocked', 'failed'].includes(row.state)) ?? []
+  const invites = await spaceInvitations(space)
   const draft = invites.find((i) => i.status === 'draft')
   const history = invites.filter((i) => i.status !== 'draft' || !active)
   return (
-    <Frame space={space} me={me} view="access">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="mb-1 text-sm font-semibold text-primary">{spaceState[space.status]}</p>
-          <h1 className={heading}>{spaceTitle(space)}</h1>
-        </div>
-        {active && (
-          <Link className="button" href={spacePath(path) + '?anteprima=1'}>
-            <Eye />
-            Vedi come il cliente
-          </Link>
-        )}
-      </div>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
-        <div className="space-y-5">
-          <Panel className="space-y-3 p-5 sm:p-6">
-            <h2 className={subheading}>Richieste</h2>
-            <p className="text-[15px] leading-relaxed">{space.purpose}</p>
-            <details>
-              <summary className="min-h-8 cursor-pointer text-sm font-medium text-secondary-foreground">Primo messaggio suggerito</summary>
-              <p className="rounded-xl bg-sidebar p-3 text-sm leading-relaxed">{space.example}</p>
-            </details>
-            {(active || space.status === 'draft') && (
-              <Link className={link} href={settingsLink(space)}>
-                <Bot size={17} />
-                Collega un agente del team <ArrowRight size={15} />
-              </Link>
-            )}
-          </Panel>
-          {open.length > 0 && (
-            <Panel className="space-y-2 p-5">
-              <h2 className={subheading}>Incarichi aperti</h2>
-              {open.map((row) => (
-                <Link
-                  className="block rounded-lg px-2 py-2 text-sm hover:bg-muted"
-                  key={row.id}
-                  href={spacePath(path) + '?thread=' + encodeURIComponent(row.id)}
-                >
-                  <span className="font-medium">{row.title}</span>
-                  <span className="block text-muted-foreground">
-                    {row.assigned && directory.some((p) => p.handle === row.assigned && p.canWrite) ? '@' + row.assigned : 'Da riassegnare'} ·
-                    Apri →
-                  </span>
-                </Link>
-              ))}
-            </Panel>
-          )}
-          <People data={data} />
-        </div>
-        <aside className="min-w-0 space-y-5">
-          {!active && <Lifecycle key={space.status} space={space} />}
+    <>
           {active && (
             <Panel className="space-y-4 p-5">
               <h2 className={'flex items-center gap-2 ' + subheading}>
@@ -296,9 +271,95 @@ export default async function Access({ params }: { params: Promise<{ space: stri
               </ul>
             </Panel>
           )}
-          {active && <Lifecycle key={space.status} space={space} />}
+    </>
+  )
+}
+
+interface AccessProps {
+  params: Promise<{ space: string }>
+}
+
+export default function AccessPage({ params }: AccessProps) {
+  return (
+    <Fresh>
+      <Suspense fallback={<AccessSkeleton />}>
+        <Access params={params} />
+      </Suspense>
+    </Fresh>
+  )
+}
+
+async function Access({ params }: AccessProps) {
+  const me = await requireOnboardedUser()
+  const { space: path } = await params
+  const space = await spaceFor(pool, me.userId, path, true)
+  if (!space) notFound()
+  const active = space.status === 'active'
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="mb-1 text-sm font-semibold text-primary">{spaceState[space.status]}</p>
+          <h1 className={heading}>{spaceTitle(space)}</h1>
+        </div>
+        {active && (
+          <Link className="button" href={spacePath(path) + '?anteprima=1'}>
+            <Eye />
+            Vedi come il cliente
+          </Link>
+        )}
+      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
+        <div className="space-y-5">
+          <Panel className="space-y-3 p-5 sm:p-6">
+            <h2 className={subheading}>Richieste</h2>
+            <p className="text-[15px] leading-relaxed">{space.purpose}</p>
+            <details>
+              <summary className="min-h-8 cursor-pointer text-sm font-medium text-secondary-foreground">Primo messaggio suggerito</summary>
+              <p className="rounded-xl bg-sidebar p-3 text-sm leading-relaxed">{space.example}</p>
+            </details>
+            {(active || space.status === 'draft') && (
+              <Link className={link} href={settingsLink(space)}>
+                <Bot size={17} />
+                Collega un agente del team <ArrowRight size={15} />
+              </Link>
+            )}
+          </Panel>
+          <Suspense
+            fallback={
+              <SkeletonStatus label="Caricamento dei partecipanti…">
+                <MembersSkeleton />
+              </SkeletonStatus>
+            }
+          >
+            <People space={space} />
+          </Suspense>
+          {active && (
+            <Suspense
+              fallback={
+                <SkeletonStatus label="Caricamento degli incarichi aperti…">
+                  <Skeleton className="h-28 rounded-2xl" />
+                </SkeletonStatus>
+              }
+            >
+              <OpenWork me={me} space={space} />
+            </Suspense>
+          )}
+        </div>
+        <aside className="min-w-0 space-y-5">
+          {!active && <Lifecycle key={space.status} space={space} />}
+          <Suspense
+            fallback={
+              <SkeletonStatus label="Caricamento degli inviti…">
+                <Skeleton className="h-64 rounded-2xl" />
+              </SkeletonStatus>
+            }
+          >
+            <Invitations space={space} />
+            {active && <Lifecycle key={space.status} space={space} />}
+          </Suspense>
         </aside>
       </div>
-    </Frame>
+    </>
   )
 }

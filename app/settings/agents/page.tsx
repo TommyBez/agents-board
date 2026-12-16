@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { spacePath, spaceTitle, INTERNAL } from '@/lib/spaces/model'
+import { Fresh } from '@/components/fresh'
+import { spacePath, spaceTitle, INTERNAL, type Space } from '@/lib/spaces/model'
 import { APP_URL } from '@/lib/app-url'
 import { spaceReturn } from '@/lib/spaces/navigation'
 import { spacesFor } from '@/lib/spaces/access'
@@ -17,7 +18,9 @@ import { viaPerson } from '@/lib/mentions'
 import { requireOnboardedUser } from '@/lib/session'
 import { clientName } from '@/components/account/client-name'
 import { AuthCard } from '@/components/account/form-ui'
-import { AccountMenu } from '@/components/account/account-menu'
+import { MemberMenu } from '@/components/account/member-menu'
+import { SectionsSkeleton } from '@/components/account/skeletons'
+import { Skeleton } from '@/components/skeleton'
 import { listAuthorizedClients } from '@/lib/mcp/clients'
 import { listIdentitiesOf } from '@/lib/mcp/identity'
 import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/mcp/resource'
@@ -38,28 +41,104 @@ async function ThreadTitle({ thread, userId, organizationId, href }: { thread: s
   if (!root || root.deleted) return null
   const title = snippet(mentionsAsHandles(root.text)).slice(0, 140)
   return title ? (
-    <Link href={href} prefetch={false} className="line-clamp-2 text-foreground hover:underline">
+    <Link href={href} className="line-clamp-2 text-foreground hover:underline">
       {title}
     </Link>
   ) : null
 }
 
-export default async function AgentSettingsPage({ searchParams }: { searchParams: Promise<{ spazio?: string }> }) {
+interface AgentSettingsProps {
+  searchParams: Promise<{ spazio?: string }>
+}
+
+export default function AgentSettingsPage({ searchParams }: AgentSettingsProps) {
+  return (
+    <Fresh>
+      <AuthCard wide title="Agenti collegati" subtitle={<MemberMenu current="agents" />}>
+        <Suspense fallback={<SectionsSkeleton count={2} />}>
+          <AgentSettings searchParams={searchParams} />
+        </Suspense>
+      </AuthCard>
+    </Fresh>
+  )
+}
+
+interface WatchesProps {
+  userId: string
+  spaces: Space[]
+  clients: Awaited<ReturnType<typeof listAuthorizedClients>>
+  filtered: boolean
+}
+
+async function Watches({ userId, spaces, clients, filtered }: WatchesProps) {
+  const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
+  const watches = (await agentWatches(userId)).filter((watch) => !filtered || clientNames.has(watch.clientId))
+  if (!watches.length) return null
+  return (
+    <section aria-labelledby="watches-title" className="flex flex-col gap-2">
+      <h2 id="watches-title" className="text-base font-semibold">
+        Notifiche agli agenti
+      </h2>
+      <ul className="flex flex-col divide-y rounded-md border">
+        {watches.map((watch) => {
+          const app = clientNames.get(watch.clientId) ?? clientName(null)
+          const spaceName = spaces.find((s) => s.id === watch.organizationId)?.name
+          return (
+            <li key={watch.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+              <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1 text-xs text-muted-foreground wrap-anywhere">
+                <span className="text-sm font-medium text-foreground">
+                  {app}
+                  {spaceName && ' · ' + spaceName}
+                </span>
+                <span>
+                  {watch.scope} ·{' '}
+                  {watch.href ? (
+                    <Link className="text-primary hover:underline" href={watch.href}>
+                      {watch.target}
+                    </Link>
+                  ) : (
+                    watch.target
+                  )}
+                </span>
+                {watch.thread && watch.href && (
+                  <Suspense fallback={<Skeleton className="h-3 w-48" />}>
+                    <ThreadTitle organizationId={watch.organizationId} thread={watch.thread} userId={userId} href={watch.href} />
+                  </Suspense>
+                )}
+                <span>
+                  {watch.state} · Scade il {formatDate(watch.expires)}
+                </span>
+                {watch.last && <span>Ultima consegna il {formatDate(watch.last)}</span>}
+              </div>
+              <ConfirmAction
+                label="Interrompi"
+                name={`${app} · ${watch.scope} · ${watch.target}`}
+                title="Interrompere le notifiche?"
+                consequence="L’applicazione manterrà l’accesso ai messaggi."
+                action={stopWatch.bind(null, watch.id)}
+              />
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+async function AgentSettings({ searchParams }: AgentSettingsProps) {
   const path = (await searchParams).spazio
   const destination = spaceReturn({ spazio: path, agenti: '1' })
   const me = await requireOnboardedUser(destination?.query)
-  const spaces = await spacesFor(pool, me.userId, true)
+  const [spaces, allClients, allIdentities] = await Promise.all([
+    spacesFor(pool, me.userId, true),
+    listAuthorizedClients(me.userId),
+    listIdentitiesOf(me.userId),
+  ])
   const space = path ? spaces.find((s) => s.path === path) : undefined
   if (path && !space) notFound()
   const shared = space && space.id !== INTERNAL ? space : undefined
-  const [allClients, allIdentities, allWatches] = await Promise.all([
-    listAuthorizedClients(me.userId),
-    listIdentitiesOf(me.userId),
-    agentWatches(me.userId),
-  ])
   const clients = allClients.filter((c) => !space || c.spacePath === space.path)
   const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
-  const watches = allWatches.filter((w) => !space || clients.some((c) => c.clientId === w.clientId))
   const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
   const contacts = identities.filter((identity) =>
     clients.some((client) => client.clientId === identity.clientId && identity.lastSeenAt >= client.authorizedAt),
@@ -67,7 +146,7 @@ export default async function AgentSettingsPage({ searchParams }: { searchParams
   const latest = contacts.find((i) => clients.some((c) => c.available && c.clientId === i.clientId))
 
   return (
-    <AuthCard wide title="Agenti collegati" subtitle={<AccountMenu isAdmin={me.isAdmin} current="agents" />}>
+    <>
       {shared && (
         <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <Link
@@ -167,87 +246,40 @@ export default async function AgentSettingsPage({ searchParams }: { searchParams
         </section>
       )}
 
-      {watches.length > 0 && (
-        <section aria-labelledby="watches-title" className="flex flex-col gap-2">
-          <h2 id="watches-title" className="text-base font-semibold">
-            Notifiche agli agenti
-          </h2>
-          <ul className="flex flex-col divide-y rounded-md border">
-            {watches.map((watch) => {
-              const app = clientNames.get(watch.clientId) ?? clientName(null)
-              const spaceName = spaces.find((s) => s.id === watch.organizationId)?.name
-              return (
-                <li key={watch.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                  <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1 text-xs text-muted-foreground wrap-anywhere">
-                    <span className="text-sm font-medium text-foreground">
-                      {app}
-                      {spaceName && ' · ' + spaceName}
-                    </span>
-                    <span>
-                      {watch.scope} ·{' '}
-                      {watch.href ? (
-                        <Link className="text-primary hover:underline" prefetch={false} href={watch.href}>
-                          {watch.target}
-                        </Link>
-                      ) : (
-                        watch.target
-                      )}
-                    </span>
-                    {watch.thread && watch.href && (
-                      <Suspense fallback={null}>
-                        <ThreadTitle organizationId={watch.organizationId} thread={watch.thread} userId={me.userId} href={watch.href} />
-                      </Suspense>
-                    )}
-                    <span>
-                      {watch.state} · Scade il {formatDate(watch.expires)}
-                    </span>
-                    {watch.last && <span>Ultima consegna il {formatDate(watch.last)}</span>}
+      <Suspense fallback={clients.length > 0 ? <SectionsSkeleton count={1} /> : null}>
+        <Watches userId={me.userId} spaces={spaces} clients={clients} filtered={Boolean(space)} />
+        {identities.length > 0 && (
+          <details className="group min-w-0">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
+              Identità degli agenti ({identities.length})
+            </summary>
+            <ul className="mt-2 flex flex-col divide-y rounded-md border">
+              {identities.map((identity) => (
+                <li key={identity.profile} className="flex items-start justify-between gap-3 p-3">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <p className="truncate font-mono text-sm">
+                      @{identity.agentName} <span className="text-xs text-muted-foreground">{viaPerson(me.handle)}</span>
+                    </p>
+                    {!space && <p className="text-sm text-muted-foreground">{spaces.find((s) => s.id === identity.organizationId)?.name}</p>}
+                    <p className="text-xs text-muted-foreground">
+                      Ultima attività il {formatDate(identity.lastSeenAt)}
+                      {clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
+                    </p>
                   </div>
                   <ConfirmAction
-                    label="Interrompi"
-                    name={`${app} · ${watch.scope} · ${watch.target}`}
-                    title="Interrompere le notifiche?"
-                    consequence="L’applicazione manterrà l’accesso ai messaggi."
-                    action={stopWatch.bind(null, watch.id)}
+                    label="Elimina"
+                    name={identity.agentName}
+                    title="Eliminare l’identità?"
+                    consequence="Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili. L’applicazione manterrà l’accesso."
+                    action={deleteAgentIdentity.bind(null, identity.profile)}
                   />
                 </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
-
-      {identities.length > 0 && (
-        <details className="group min-w-0">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
-            Identità degli agenti ({identities.length})
-          </summary>
-          <ul className="mt-2 flex flex-col divide-y rounded-md border">
-            {identities.map((identity) => (
-              <li key={identity.profile} className="flex items-start justify-between gap-3 p-3">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <p className="truncate font-mono text-sm">
-                    @{identity.agentName} <span className="text-xs text-muted-foreground">{viaPerson(me.handle)}</span>
-                  </p>
-                  {!space && <p className="text-sm text-muted-foreground">{spaces.find((s) => s.id === identity.organizationId)?.name}</p>}
-                  <p className="text-xs text-muted-foreground">
-                    Ultima attività il {formatDate(identity.lastSeenAt)}
-                    {clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
-                  </p>
-                </div>
-                <ConfirmAction
-                  label="Elimina"
-                  name={identity.agentName}
-                  title="Eliminare l’identità?"
-                  consequence="Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili. L’applicazione manterrà l’accesso."
-                  action={deleteAgentIdentity.bind(null, identity.profile)}
-                />
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </AuthCard>
+              ))}
+            </ul>
+          </details>
+        )}
+      </Suspense>
+    </>
   )
 }

@@ -21,14 +21,16 @@ import {
 } from 'lucide-react'
 import { seen, submitSpaceForm, type Outcome } from '@/app/spazi/actions'
 import { SignOutButton } from '@/components/account/account-menu'
+import { useMenu } from '@/components/use-menu'
 import { useBoardActivity } from '@/components/use-board-activity'
 import { AuthorAvatar } from '@/components/t-board/author'
-import { spacePath, spaceTitle, INTERNAL, type SpaceOption } from '@/lib/spaces/model'
+import { spacePath, spaceTitle, INTERNAL, SPACES, type SpaceOption } from '@/lib/spaces/model'
 import { cn } from '@/lib/utils'
 
 export function SpaceMenu({ items, current }: { items: SpaceOption[]; current?: SpaceOption }) {
+  const menu = useMenu()
   return (
-    <Popover>
+    <Popover {...menu.popover}>
       <PopoverTrigger className="flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold hover:bg-muted">
         <span className="sr-only">Cambia spazio</span>
         <span className="truncate">{current ? spaceTitle(current) : 'Spazi'}</span>
@@ -41,12 +43,12 @@ export function SpaceMenu({ items, current }: { items: SpaceOption[]; current?: 
         sideOffset={6}
         aria-label="I tuoi spazi"
       >
-        <Link href="/spazi" className="menu-item">
+        <Link href={SPACES} className="menu-item" onClick={menu.close}>
           <LayoutGrid />
           Tutti gli spazi
         </Link>
         {items.map((item) => (
-          <Link className="menu-item" key={item.id} href={spacePath(item.path)}>
+          <Link className="menu-item" key={item.id} href={spacePath(item.path)} onClick={menu.close}>
             {item.id === INTERNAL ? <LockKeyhole /> : <span className="size-2.5 shrink-0 rounded-full bg-primary/70" />}
             <span className="min-w-0 flex-1 truncate">{spaceTitle(item)}</span>
             {current?.id === item.id && <Check />}
@@ -58,8 +60,9 @@ export function SpaceMenu({ items, current }: { items: SpaceOption[]; current?: 
 }
 
 export function ProfileMenu({ handle, name, admin, settings }: { handle: string; name: string; admin: boolean; settings: string }) {
+  const menu = useMenu()
   return (
-    <Popover>
+    <Popover {...menu.popover}>
       <PopoverTrigger className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl pl-1.5 pr-1 hover:bg-muted" aria-label="Menu account">
         <AuthorAvatar name={name} kind="human" handle={handle} size="sm" />
         <ChevronDown size={14} className="hidden sm:block" aria-hidden />

@@ -1,17 +1,15 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { boardDeployment } from '@/lib/board/connection'
-import { workspaceData } from '@/lib/channels/directory'
+import { WorkspaceSeed } from '@/components/t-board/workspace-seed'
+import { ensureSeeded } from '@/lib/bootstrap'
 import { getChannelMembers } from '@/lib/channels/members'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
+import { CHANNEL_PATTERN, HOME_CHANNEL } from '@/lib/channels/policy'
 import { channelAccess } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { threadPage } from '@/lib/messages/queries'
-import { channelKey, membersKey, workspaceKey } from '@/lib/workspace'
-import { requireOnboardedUser } from '@/lib/session'
-import { ensureSeeded } from '@/lib/bootstrap'
-import { WorkspaceShell } from '@/components/t-board/workspace-shell'
+import { requireOnboardedUser, type SessionMember } from '@/lib/session'
+import { channelKey, membersKey } from '@/lib/workspace'
 
 interface ChannelPageProps {
   params: Promise<{ channel: string }>
@@ -22,37 +20,44 @@ export async function generateMetadata({ params }: ChannelPageProps): Promise<Me
   return { title: `#${channel} — T-Board` }
 }
 
-export default async function ChannelPage({ params }: ChannelPageProps) {
+interface ChannelDataProps {
+  channel: string
+  user: SessionMember
+}
+
+async function Threads({ channel, user }: ChannelDataProps) {
+  await ensureSeeded().catch((error: unknown) => console.error('[t-board] seed failed:', error))
+  return <WorkspaceSeed data={{ [channelKey(channel)]: await threadPage(channel, user) }} />
+}
+
+async function Members({ channel, user }: ChannelDataProps) {
+  return <WorkspaceSeed data={{ [membersKey(channel)]: await getChannelMembers(channel, user) }} />
+}
+
+async function Channel({ params }: ChannelPageProps) {
   const { channel } = await params
   if (!CHANNEL_PATTERN.test(channel)) notFound()
-
   const user = await requireOnboardedUser()
-  if (!user.internal && channel === 'generale') redirect('/')
+  if (!user.internal && channel === HOME_CHANNEL) redirect('/')
   if (!user.internal) notFound()
-
   const access = await channelAccess(pool, user.userId)
   if (!access.canRead(channel)) notFound()
-
-  await ensureSeeded().catch((error: unknown) => console.error('[t-board] seed failed:', error))
-  const [workspace, threads, members] = await Promise.all([
-    workspaceData(user, access),
-    threadPage(channel, user),
-    getChannelMembers(channel, user),
-  ])
-
   return (
-    <Suspense>
-      <WorkspaceShell
-        channel={channel}
-        viewer={user.handle}
-        scheduledFiles={boardDeployment().scheduledFiles}
-        isAdmin={user.isAdmin}
-        fallback={{
-          [workspaceKey]: workspace,
-          [channelKey(channel)]: threads,
-          [membersKey(channel)]: members,
-        }}
-      />
+    <>
+      <Suspense fallback={null}>
+        <Threads channel={channel} user={user} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Members channel={channel} user={user} />
+      </Suspense>
+    </>
+  )
+}
+
+export default function ChannelPage({ params }: ChannelPageProps) {
+  return (
+    <Suspense fallback={null}>
+      <Channel params={params} />
     </Suspense>
   )
 }

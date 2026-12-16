@@ -30,7 +30,8 @@ import { useEnvironment } from './environment'
 import { useRoute, VIEWS } from './navigation'
 import { MenuButton, useOverlays } from './overlays'
 import { TaskCard } from './task-card'
-import { copyLink, Empty, ErrorNote, Loading, More } from './ui'
+import { TasksSkeleton } from './skeletons'
+import { copyLink, Empty, ErrorNote, More } from './ui'
 import { useMedia } from './use-media'
 import { useTasks, WorkspaceDirectory } from './workspace-data'
 
@@ -373,7 +374,7 @@ export function TaskBoard() {
           </div>
           {list.more && <p className="subtle">Risultati parziali · {list.items.length} task caricati</p>}
           {list.loading ? (
-            <Loading />
+            <TasksSkeleton layout={layout} />
           ) : list.denied ? (
             <ErrorNote error="Canale non disponibile." />
           ) : list.first?.channelRequired ? (

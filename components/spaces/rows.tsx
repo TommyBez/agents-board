@@ -93,7 +93,6 @@ export function Rows({
         return (
           <li key={item.space.id + '/' + item.id}>
             <Link
-              prefetch={false}
               href={sharedThreadPath(item.space.path, item.id) + back}
               className="group flex items-start gap-3 rounded-xl px-4 py-[18px] hover:bg-sidebar sm:px-6"
             >

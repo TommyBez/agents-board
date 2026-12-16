@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
+import { Suspense } from 'react'
+import { Fresh } from '@/components/fresh'
 import { readAuthorization, type PageParams } from '@/lib/auth'
 import { profileDefaults } from '@/lib/accounts/profiles'
 import { ACCOUNT_PATHS, withQuery } from '@/lib/accounts/routes'
@@ -8,6 +10,7 @@ import { pendingInvitations } from '@/lib/spaces/invitations'
 import { pool } from '@/lib/db'
 import { spaceReturn } from '@/lib/spaces/navigation'
 import { getSessionUser } from '@/lib/session'
+import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { AuthCard } from '@/components/account/form-ui'
 import { ContinueAuthorization } from '@/components/onboarding/continue-authorization'
 import { OnboardingForm } from '@/components/onboarding/onboarding-form'
@@ -15,7 +18,17 @@ import { checkHandle, completeOnboarding } from './actions'
 
 export const metadata: Metadata = { title: 'Benvenuto — T-Board' }
 
-export default async function OnboardingPage({ searchParams }: { searchParams: Promise<PageParams> }) {
+export default function OnboardingPage({ searchParams }: { searchParams: Promise<PageParams> }) {
+  return (
+    <Fresh>
+      <Suspense fallback={<AuthCardSkeleton fields={4} />}>
+        <Onboarding searchParams={searchParams} />
+      </Suspense>
+    </Fresh>
+  )
+}
+
+async function Onboarding({ searchParams }: { searchParams: Promise<PageParams> }) {
   const params = await searchParams
   const authorization = await readAuthorization(params)
 
