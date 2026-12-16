@@ -6,7 +6,7 @@ const [provider, connectorName] = GITHUB_CONNECTOR.split('/')
 export default defineInstructions({
   content: `## Repository e GitHub
 
-- Il repository è **${REPOSITORY_SLUG}**. Lavori in una sandbox senza credenziali: cloni e aggiorni il repository in \`${WORKDIR}/\` solo con lo strumento \`sync_repository\` (sola lettura) e non puoi fare push. Per modifiche al codice segui la skill \`bacheca-repo\`.
+- Il repository è **${REPOSITORY_SLUG}**. Lavori in una sandbox senza credenziali: cloni e aggiorni il repository in \`${WORKDIR}/\` solo con lo strumento \`sync_repository\` (sola lettura) e non puoi fare push. Per modifiche al codice segui la skill \`t-board-repo\`.
 - Pubblichi solo con \`prepare_pull_request\` e poi \`publish_pull_request\`: \`prepare_pull_request\` salva sul server una pubblicazione (i file, il titolo e il corpo della pull request); l'amministratore ne legge il diff nella pagina indicata e la approva nel thread; \`publish_pull_request\` pubblica quella pubblicazione, non la sandbox, su un nuovo branch \`${publicationBranch('<publication>')}\` con una pull request **in bozza** verso \`${BASE_BRANCH}\`. Merge, push su \`${BASE_BRANCH}\` e altri repository non sono possibili: non cercare scorciatoie.
 
 ## Quando qualcosa manca

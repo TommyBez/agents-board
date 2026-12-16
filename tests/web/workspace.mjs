@@ -55,9 +55,9 @@ async function serve(pkg, name, args, port, env, cleanup) {
 export async function workspace(t, db) {
   assert(
     process.env.TEST_DATABASE_URL &&
-      new URL(process.env.DATABASE_URL).searchParams.get('options')?.startsWith('-c search_path=bacheca_test_'),
+      new URL(process.env.DATABASE_URL).searchParams.get('options')?.startsWith('-c search_path=t_board_test_'),
   )
-  const dir = await mkdtemp(join(tmpdir(), 'bacheca-web-'))
+  const dir = await mkdtemp(join(tmpdir(), 't-board-web-'))
   const cleanup = [() => rm(dir, { recursive: true, force: true })]
   t.after(async () => {
     const failures = []

@@ -13,7 +13,7 @@ import {
 import { AccountMenu } from '@/components/account/account-menu'
 import { ArchivedChannelList, DirectInviteForm, InviteList, InviteRequests, MemberList } from '@/components/admin/admin-panels'
 
-export const metadata: Metadata = { title: 'Amministrazione — Bacheca' }
+export const metadata: Metadata = { title: 'Amministrazione — T-Board' }
 
 export default async function AdminPage() {
   const me = await requireAdminUser()
@@ -24,7 +24,7 @@ export default async function AdminPage() {
     <main className="min-h-dvh bg-sidebar px-4 py-8 md:py-12">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 rounded-lg bg-background p-6 shadow-sm md:p-8">
         <header className="flex flex-col gap-2">
-          <p className="font-mono text-xs text-muted-foreground">Bacheca · amministrazione</p>
+          <p className="font-mono text-xs text-muted-foreground">T-Board · amministrazione</p>
           <h1 className="text-2xl font-semibold tracking-tight">Amministrazione</h1>
           <AccountMenu isAdmin current="admin" />
         </header>

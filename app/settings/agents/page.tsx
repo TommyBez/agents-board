@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { cache, Suspense } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
-import { snippet } from '@/components/bacheca/format'
+import { snippet } from '@/components/t-board/format'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { readableThread } from '@/lib/board/threads'
 import { channelAccess } from '@/lib/channels/visibility'
@@ -21,7 +21,7 @@ import { deleteAgentIdentity, revokeClient, stopWatch } from './actions'
 import { ConfirmAction, ConnectAgent } from './agent-settings-ui'
 import { agentWatches } from './watches'
 
-export const metadata: Metadata = { title: 'Agenti collegati — Bacheca' }
+export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
 
 const watchedThread = cache(async (id: string, userId: string) => (await readableThread(id, await channelAccess(pool, userId), { limit: 1 }))?.message)
 

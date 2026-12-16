@@ -347,7 +347,7 @@ function MessageField({
               className="max-h-[min(26dvh,240px)] min-h-14 w-full shrink-0 resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed outline-none [field-sizing:content] placeholder:text-[#858da2] focus-visible:outline-none"
             />
           </MentionMenu>
-          {noSync && <span className="subtle px-4 pb-1 text-primary">Solo su Bacheca</span>}
+          {noSync && <span className="subtle px-4 pb-1 text-primary">Solo su T-Board</span>}
           <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
             <FileInputTrigger
               className="icon-btn"
@@ -381,7 +381,7 @@ function MessageField({
             <button
               type="button"
               className="icon-btn"
-              aria-label="Solo su Bacheca"
+              aria-label="Solo su T-Board"
               title="Escludi dalle sincronizzazioni esterne"
               aria-pressed={noSync}
               disabled={pending}

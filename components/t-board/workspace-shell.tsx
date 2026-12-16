@@ -66,7 +66,7 @@ function Workspace({ channel, ...props }: ShellProps) {
     newChannel: () => setOverlay({ kind: 'channel' }),
     showNav: () => setOverlay({ kind: 'navigation' }),
   }
-  useShortcut('mod+k', () => openers.search(), { when: () => !overlay, description: 'Cerca in Bacheca' })
+  useShortcut('mod+k', () => openers.search(), { when: () => !overlay, description: 'Cerca in T-Board' })
   useShortcut('mod+shift+enter', () => openers.create(), { when: () => !overlay, description: 'Crea un task' })
   const { thread, view } = route
   const { pane } = VIEWS[view]

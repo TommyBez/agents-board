@@ -67,7 +67,7 @@ async function stopSchedules(channel: string, userId?: string): Promise<ActionRe
     await cancelSchedules({ channel, profiles: userId ? await scheduleOwners(userId) : undefined })
     return { ok: true }
   } catch (error) {
-    console.error('[bacheca] channel schedule cancellation failed:', error)
+    console.error('[t-board] channel schedule cancellation failed:', error)
     const change = userId ? 'Accesso rimosso' : 'Canale archiviato'
     return { ok: true, warning: `${change}. Alcuni messaggi programmati potrebbero ancora partire.` }
   }

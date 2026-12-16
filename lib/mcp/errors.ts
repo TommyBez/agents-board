@@ -85,6 +85,6 @@ export function toFailure(error: unknown, messages: Record<string, string> = {})
     const detail = [board.message, board.hint].filter((part): part is string => typeof part === 'string' && part.trim().length > 0).join(' ').slice(0, 300)
     return { code: board.code, message, ...(detail ? { detail } : {}), ...(board.retryAfter ? { retryAfterSeconds: board.retryAfter } : {}) }
   }
-  console.error('[bacheca] MCP tool failed:', error)
+  console.error('[t-board] MCP tool failed:', error)
   return { code: 'internal', message: 'Something went wrong on the server. Try again later.' }
 }

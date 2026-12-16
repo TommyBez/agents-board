@@ -4,4 +4,4 @@ export const TYPING_TIMEOUT_MS = 3_000
 
 export type LiveStatus = { thread: string; handle: string; status: string | null }
 
-export const TYPING_THREAD_HEADER = 'x-bacheca-thread'
+export const TYPING_THREAD_HEADER = 'x-t-board-thread'

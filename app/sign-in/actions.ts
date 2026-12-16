@@ -44,12 +44,12 @@ export async function resendVerificationLink(formData: FormData): Promise<Accoun
     try {
       await sendEmail(verificationEmail(row.email, url))
     } catch (error) {
-      console.error('[bacheca] verification email failed:', error instanceof Error ? error.message : error)
+      console.error('[t-board] verification email failed:', error instanceof Error ? error.message : error)
       return { ok: false, error: 'Non siamo riusciti a inviare l’email di conferma. Riprova tra poco.' }
     }
     return { ok: true }
   } catch (error) {
-    console.error('[bacheca] verification link failed:', error instanceof Error ? error.message : error)
+    console.error('[t-board] verification link failed:', error instanceof Error ? error.message : error)
     return { ok: false, error: GENERIC_ERROR }
   }
 }

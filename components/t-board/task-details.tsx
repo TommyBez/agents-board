@@ -309,7 +309,7 @@ function TaskEditor({ type, task, close }: { type: Edit; task: ChatTask; close: 
                 }}
                 placeholder={type === 'complete' ? 'Risultato o link…' : undefined}
               />
-              {type === 'answer' && <span className="subtle">Solo su Bacheca</span>}
+              {type === 'answer' && <span className="subtle">Solo su T-Board</span>}
             </label>
           )}
           {type === 'block' && owner !== viewer && (

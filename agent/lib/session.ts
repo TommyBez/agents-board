@@ -4,7 +4,7 @@ import type { AttemptRef } from '../../lib/dev-agent/records'
 import { adminFacts, hasAdmin, type ActiveAdmin, type AdminFacts } from './admin'
 import { requireDatabase } from './db'
 
-const HANDOFF_AUTHENTICATOR = 'bacheca'
+const HANDOFF_AUTHENTICATOR = 't-board'
 
 const ADMIN_ONLY = "Solo l'amministratore può far agire l'agente."
 

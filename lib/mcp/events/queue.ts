@@ -12,7 +12,7 @@ import { seal, unseal } from './crypto'
 import { eventsEnabled, localQueueBroker, workspaceId } from './source'
 import { liveSubscriptions } from './store'
 
-const TOPIC = 'bacheca-board-event'
+const TOPIC = 't-board-event'
 export const eventQueue = new Queue({ routing: 'follow', ...(!process.env.VERCEL_REGION && { region: 'iad1' }) })
 
 type Notice = PointerNotice & { eventId: string; timestamp: string; cursor: null }

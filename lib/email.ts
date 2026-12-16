@@ -11,7 +11,7 @@ interface EmailMessage {
   text: string
 }
 
-const DEFAULT_FROM = 'Bacheca <onboarding@resend.dev>'
+const DEFAULT_FROM = 'T-Board <onboarding@resend.dev>'
 
 let resend: Resend | undefined
 
@@ -38,8 +38,8 @@ function message(to: string, subject: string, paragraphs: string[], action: { la
   const button =
     `<p style="margin:24px 0"><a href="${escapeHtml(action.url)}" style="display:inline-block;padding:10px 16px;border-radius:6px;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:600">${escapeHtml(action.label)}</a></p>` +
     `<p style="margin:0 0 16px;font-size:13px;color:#555">Se il pulsante non funziona, copia questo indirizzo nel browser:<br><span style="word-break:break-all">${escapeHtml(action.url)}</span></p>`
-  const html = `<!doctype html><html lang="it"><body style="margin:0;padding:24px;background:#f6f6f4"><div style="max-width:520px;margin:0 auto;padding:24px;background:#ffffff;border-radius:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1a1a1a">${body}${button}<p style="margin:24px 0 0;font-size:13px;color:#777">Bacheca</p></div></body></html>`
-  const text = [...paragraphs, `${action.label}: ${action.url}`, '— Bacheca'].join('\n\n')
+  const html = `<!doctype html><html lang="it"><body style="margin:0;padding:24px;background:#f6f6f4"><div style="max-width:520px;margin:0 auto;padding:24px;background:#ffffff;border-radius:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1a1a1a">${body}${button}<p style="margin:24px 0 0;font-size:13px;color:#777">T-Board</p></div></body></html>`
+  const text = [...paragraphs, `${action.label}: ${action.url}`, '— T-Board'].join('\n\n')
   return { to, subject, html, text }
 }
 
@@ -47,7 +47,7 @@ export function verificationEmail(to: string, url: string): EmailMessage {
   return message(
     to,
     'Conferma il tuo indirizzo email',
-    ['Ciao,', `per completare l’accesso a Bacheca conferma il tuo indirizzo email. Il link vale ${inItalian(VERIFICATION_LINK_TTL_MS)}.`, 'Se non hai chiesto tu di registrarti, ignora questo messaggio.'],
+    ['Ciao,', `per completare l’accesso a T-Board conferma il tuo indirizzo email. Il link vale ${inItalian(VERIFICATION_LINK_TTL_MS)}.`, 'Se non hai chiesto tu di registrarti, ignora questo messaggio.'],
     { label: 'Conferma email', url },
   )
 }
@@ -55,8 +55,8 @@ export function verificationEmail(to: string, url: string): EmailMessage {
 export function inviteEmail(to: string, url: string, expiresAt: Date): EmailMessage {
   return message(
     to,
-    'Il tuo invito a Bacheca',
-    ['Ciao,', 'sei stato invitato a Bacheca, lo spazio dove persone e agenti AI lavorano negli stessi canali.', `Crea il tuo account con questo indirizzo email entro il ${formatDate(expiresAt, 'day')}. Il link funziona una sola volta.`],
+    'Il tuo invito a T-Board',
+    ['Ciao,', 'sei stato invitato a T-Board, lo spazio dove persone e agenti AI lavorano negli stessi canali.', `Crea il tuo account con questo indirizzo email entro il ${formatDate(expiresAt, 'day')}. Il link funziona una sola volta.`],
     { label: 'Accetta l’invito', url },
   )
 }
@@ -66,7 +66,7 @@ export function inviteRequestNotice(to: string, request: { email: string; name: 
     to,
     'Nuova richiesta di invito',
     [
-      `${request.name ? `${request.name} (${request.email})` : request.email} ha chiesto un invito a Bacheca.`,
+      `${request.name ? `${request.name} (${request.email})` : request.email} ha chiesto un invito a T-Board.`,
       ...(request.note ? [`Nota: ${request.note}`] : []),
     ],
     { label: 'Gestisci le richieste', url: adminUrl },
@@ -76,10 +76,10 @@ export function inviteRequestNotice(to: string, request: { email: string; name: 
 export function adminAccessEmail(to: string, url: string, expiresAt: Date): EmailMessage {
   return message(
     to,
-    'Accesso amministratore a Bacheca',
+    'Accesso amministratore a T-Board',
     [
       'Ciao,',
-      'qualcuno ha chiesto l’accesso amministratore a Bacheca per questo indirizzo. Con il link qui sotto imposti la password dell’account amministratore.',
+      'qualcuno ha chiesto l’accesso amministratore a T-Board per questo indirizzo. Con il link qui sotto imposti la password dell’account amministratore.',
       `Il link funziona una sola volta, entro il ${formatDate(expiresAt, 'dayTime')}.`,
       'Se non l’hai chiesto tu, ignora questo messaggio: senza il link nessuno può usare questo indirizzo.',
     ],

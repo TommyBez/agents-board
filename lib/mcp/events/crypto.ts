@@ -5,7 +5,7 @@ import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
 function encryptionKey(id: string) {
   const secret = process.env.BETTER_AUTH_SECRET
   if (!secret) throw new Error('Missing encryption key')
-  return createHmac('sha256', secret).update('bacheca:mcp-webhook:v1:').update(id).digest('hex')
+  return createHmac('sha256', secret).update('t-board:mcp-webhook:v1:').update(id).digest('hex')
 }
 
 export function seal(id: string, data: string) {

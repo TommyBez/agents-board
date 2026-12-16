@@ -1,4 +1,4 @@
-export const DISPATCH_PATH = '/eve/v1/bacheca/dispatch'
+export const DISPATCH_PATH = '/eve/v1/t-board/dispatch'
 
 const MAX_BODY = 256
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

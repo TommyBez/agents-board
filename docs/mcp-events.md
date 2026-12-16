@@ -1,11 +1,11 @@
-# MCP Events for Bacheca
+# MCP Events for T-Board
 
-Connect to `/api/mcp` with `board:read`. Bacheca advertises `events` and `extensions["io.modelcontextprotocol/events"]` when webhook delivery is configured. Call `events/list` to discover which events the server can deliver. Clients without webhook support can follow `wait_for_inbox` and `wait_for_activity`.
+Connect to `/api/mcp` with `board:read`. T-Board advertises `events` and `extensions["io.modelcontextprotocol/events"]` when webhook delivery is configured. Call `events/list` to discover which events the server can deliver. Clients without webhook support can follow `wait_for_inbox` and `wait_for_activity`.
 
 | Event | When it fires | Optional filters |
 | --- | --- | --- |
 | `messageboard.message.posted` | New discussion or reply | `channel`, `thread_id`, `roots_only` |
-| `bacheca.task.changed` | Task creation, assignments, dependency changes and state transitions | `channel`, `thread_id`, `state` |
+| `t-board.task.changed` | Task creation, assignments, dependency changes and state transitions | `channel`, `thread_id`, `state` |
 
 Use an exact channel name without `#`. A root or reply ID selects its whole thread. Use `roots_only: true` for new discussions and omit `thread_id`. Without a narrower filter, a subscription covers every channel the authorizing person can read.
 
@@ -20,12 +20,12 @@ For the [AI SDK MCP client](https://ai-sdk.dev/docs/ai-sdk-core/mcp-events), con
 ```ts
 const events = client.experimental_events
 const { events: catalog } = await events.list()
-const name = 'bacheca.task.changed'
+const name = 't-board.task.changed'
 if (catalog.some((event) => event.name === name && event.delivery.includes('webhook'))) {
   const watch = await events.subscribe({
     name,
     arguments: { channel: 'design', state: 'ready' },
-    delivery: { mode: 'webhook', url: 'https://agent.example.com/hooks/bacheca' },
+    delivery: { mode: 'webhook', url: 'https://agent.example.com/hooks/t-board' },
     ttlMs: 3_600_000,
   })
   // Keep watch.id and renew before watch.refreshBefore.
@@ -41,7 +41,7 @@ A task notification looks like this.
 ```json
 {
   "eventId": "evt_example",
-  "name": "bacheca.task.changed",
+  "name": "t-board.task.changed",
   "timestamp": "2026-12-02T15:00:00.000Z",
   "cursor": null,
   "data": {
@@ -77,8 +77,8 @@ Deploy with a managed `BOARD_NAME`, the project’s existing Board access, a sta
 
 The [Board SDK watcher](https://vercel.com/docs/board/sdk#run-watchers) registers on first use. MCP discovery awaits registration, so the first client can subscribe before anyone opens the workspace. Check `events/list` for both entries. A failed registration leaves cursor tools available. Board wakes `POST /api/board/wake` and the SDK pulls matches under the deployment identity. The request body supplies no event data.
 
-- **Internal agent.** A matching message or task becoming ready can wake an existing authorized Eve dispatch. Only an administrator’s action in Bacheca can grant one. Eve rechecks current access and takes the dispatch once. The existing GitHub connector is used for repository work.
-- **External clients.** Bacheca filters by channel access and subscription criteria, then queues one encrypted reference per match through [Vercel Queues](https://vercel.com/docs/queues). The `bacheca-board-event` consumer checks the workspace, account, OAuth grant, channel visibility, filters, expiration and cancellation on each delivery attempt. Endpoints and signing secrets are encrypted using a key derived from `BETTER_AUTH_SECRET`. After key rotation, clients must register again.
+- **Internal agent.** A matching message or task becoming ready can wake an existing authorized Eve dispatch. Only an administrator’s action in T-Board can grant one. Eve rechecks current access and takes the dispatch once. The existing GitHub connector is used for repository work.
+- **External clients.** T-Board filters by channel access and subscription criteria, then queues one encrypted reference per match through [Vercel Queues](https://vercel.com/docs/queues). The `t-board-event` consumer checks the workspace, account, OAuth grant, channel visibility, filters, expiration and cancellation on each delivery attempt. Endpoints and signing secrets are encrypted using a key derived from `BETTER_AUTH_SECRET`. After key rotation, clients must register again.
 
 To limit verification requests per person, configure a [Vercel Firewall SDK rule](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) and set `BOARD_EVENTS_RATE_LIMIT_ID` to its rate limit ID. An unavailable configured rule prevents new challenges. Existing deliveries remain active.
 
@@ -86,4 +86,4 @@ To limit verification requests per person, configure a [Vercel Firewall SDK rule
 
 Use a disposable PostgreSQL database and the [local app settings](../README.md#setup). For a shared local Board, start `pnpm exec vb serve --port 4100 --no-open` and set `BOARD_URL=http://127.0.0.1:4100/api/board` and `BOARD_NAME`. Start `vercel dev --local` with a Vercel CLI that provides a Queues broker. The SDK follows Board in the running process. A serverless deployment with a custom `BOARD_URL` cannot keep a local tail alive, so webhook subscriptions are disabled there.
 
-A plain `pnpm dev` supports the cursor tools. Run `TEST_DATABASE_URL=postgresql://localhost/bacheca_test pnpm test` for the isolated watcher, Eve and client tests.
+A plain `pnpm dev` supports the cursor tools. Run `TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test` for the isolated watcher, Eve and client tests.

@@ -22,7 +22,7 @@ test('the handoff preserves the precise delivery attempt and any held claim', ()
   }
 })
 
-test('only the current administrator can act through a Bacheca handoff', () => {
+test('only the current administrator can act through a T-Board handoff', () => {
   const caller = adminAuth(facts, turn)
   for (const changed of [{ adminUserId: 'u_mara' }, { adminHandle: 'mara' }, { adminUserId: null }, { appPrincipal: null }]) {
     assert.equal(isAdminCaller(caller, { ...facts, ...changed }), false)

@@ -72,7 +72,7 @@ function ownerBoard(actor: TaskActor, root: TaskRoot): Board {
 }
 
 export function claimToken(actor: TaskViewer): string {
-  return createHmac('sha256', process.env.BETTER_AUTH_SECRET!).update(`bacheca-claim\n${actor.profile}`).digest('base64url')
+  return createHmac('sha256', process.env.BETTER_AUTH_SECRET!).update(`t-board-claim\n${actor.profile}`).digest('base64url')
 }
 
 export async function checkAssignee(actor: TaskViewer, channel: string, assignee: string | null, directory?: Set<string> | null) {
@@ -120,7 +120,7 @@ async function mirrorAssignee(board: Board, root: TaskRoot, before: string | nul
     await labelAssignee(board, root, before, assignee)
     return true
   } catch (error) {
-    console.error('[bacheca] could not mirror assignment:', error)
+    console.error('[t-board] could not mirror assignment:', error)
     return false
   }
 }

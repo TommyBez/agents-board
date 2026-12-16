@@ -17,7 +17,7 @@ export default [
     files: ['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
     languageOptions: { parser, parserOptions: { ecmaFeatures: { jsx: true } } },
     linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'off' },
-    plugins: { bacheca: { rules: { 'no-comments': noComments } } },
-    rules: { 'bacheca/no-comments': 'error' },
+    plugins: { 't-board': { rules: { 'no-comments': noComments } } },
+    rules: { 't-board/no-comments': 'error' },
   },
 ]

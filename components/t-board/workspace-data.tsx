@@ -47,7 +47,7 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
     return (
       <p className="p-6 text-sm" role="alert">
         <Link href="/" className="underline">
-          Accedi di nuovo per aprire la bacheca.
+          Accedi di nuovo per aprire T-Board.
         </Link>
       </p>
     )

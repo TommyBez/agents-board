@@ -19,7 +19,7 @@ export async function checkHandle(raw: string): Promise<{ available: boolean; me
     if (issue) return { available: false, message: issue === 'reserved' ? 'Questo nome è riservato.' : PERSON_HANDLE_RULES }
     return { available: true, message: `@${handle} è disponibile.` }
   } catch (error) {
-    console.error('[bacheca] handle check failed:', error)
+    console.error('[t-board] handle check failed:', error)
     return { available: false, message: 'Impossibile verificare ora la disponibilità.' }
   }
 }
@@ -38,7 +38,7 @@ export async function completeOnboarding(formData: FormData): Promise<AccountRes
     if (!(await onboard(me.userId, handle, parsed.value))) return { ok: false, error: HANDLE_TAKEN }
     return { ok: true }
   } catch (error) {
-    console.error('[bacheca] onboarding failed:', error)
+    console.error('[t-board] onboarding failed:', error)
     return { ok: false, error: GENERIC_ERROR }
   }
 }

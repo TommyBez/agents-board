@@ -14,7 +14,7 @@ export async function saveProfile(formData: FormData): Promise<AccountResult> {
     await updateProfile(me.userId, parsed.value)
     return { ok: true }
   } catch (error) {
-    console.error('[bacheca] profile save failed:', error)
+    console.error('[t-board] profile save failed:', error)
     return { ok: false, error: GENERIC_ERROR }
   }
 }

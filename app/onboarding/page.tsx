@@ -10,7 +10,7 @@ import { ContinueAuthorization } from '@/components/onboarding/continue-authoriz
 import { OnboardingForm } from '@/components/onboarding/profile-form'
 import { checkHandle, completeOnboarding } from './actions'
 
-export const metadata: Metadata = { title: 'Benvenuto — Bacheca' }
+export const metadata: Metadata = { title: 'Benvenuto — T-Board' }
 
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   const params = await searchParams
@@ -32,7 +32,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   }
 
   return (
-    <AuthCard wide title="Benvenuto in Bacheca">
+    <AuthCard wide title="Benvenuto in T-Board">
       {authorization.state === 'invalid' && (
         <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm leading-relaxed">
           Richiesta di collegamento scaduta. Riconnetti l’agente dopo la registrazione.

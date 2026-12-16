@@ -6,7 +6,7 @@ import { channelSchema, messageIdSchema } from '@/lib/inputs'
 import { TASK_STATES } from '@/lib/tasks/state'
 
 export const MESSAGE_POSTED = 'messageboard.message.posted'
-export const TASK_CHANGED = 'bacheca.task.changed'
+export const TASK_CHANGED = 't-board.task.changed'
 export type EventName = typeof MESSAGE_POSTED | typeof TASK_CHANGED
 
 const scope = {
@@ -22,7 +22,7 @@ const taskFilters = z.strictObject({ ...scope, state: state.optional().describe(
 const common = {
   change_id: z.string().min(1).max(256),
   channel_name: channelSchema,
-  thread_id: messageIdSchema.describe('Root message ID in Bacheca.'),
+  thread_id: messageIdSchema.describe('Root message ID in T-Board.'),
   message_id: messageIdSchema.describe('Pass this ID to read_thread.'),
   created_at: z.number().int().nonnegative().describe('Event time in Unix milliseconds.'),
 }

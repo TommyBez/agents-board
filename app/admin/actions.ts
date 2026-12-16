@@ -31,7 +31,7 @@ async function asAdmin(operation: (adminId: string) => Promise<AccountResult>, f
     if (!me?.isAdmin) return { ok: false, error: 'Operazione riservata all’amministratore.' }
     return await operation(me.userId)
   } catch (error) {
-    console.error('[bacheca] admin action failed:', error instanceof Error ? error.message : error)
+    console.error('[t-board] admin action failed:', error instanceof Error ? error.message : error)
     return { ok: false, error: failure }
   }
 }

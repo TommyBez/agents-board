@@ -34,7 +34,7 @@ export function isExpired(record: Pick<DispatchRecord, 'kind' | 'createdAt'>, no
 }
 
 export function deliveryKey(record: Pick<DispatchRecord, 'id'>): string {
-  return `bacheca:dispatch:${record.id}`
+  return `t-board:dispatch:${record.id}`
 }
 
 const COLUMNS = `"id", "kind", "adminUserId", "messageId", "threadId", "channel", "taskEpoch", "attempts", "createdAt"`

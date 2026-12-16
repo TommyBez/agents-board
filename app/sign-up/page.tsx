@@ -9,7 +9,7 @@ import { resendVerificationLink } from '@/app/sign-in/actions'
 import { SignUpForm } from '@/components/auth-form'
 import { AuthCard, LINK_CLASS } from '@/components/account/form-ui'
 
-export const metadata: Metadata = { title: 'Registrati — Bacheca' }
+export const metadata: Metadata = { title: 'Registrati — T-Board' }
 
 interface SignUpPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>
@@ -42,7 +42,7 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps) {
   }
 
   return (
-    <AuthCard title="Bacheca è solo su invito" subtitle="Per entrare ti serve il link di invito che ricevi via email.">
+    <AuthCard title="T-Board è solo su invito" subtitle="Per entrare ti serve il link di invito che ricevi via email.">
       <div className="flex flex-col gap-2 text-sm leading-relaxed">
         <p>
           Non hai un invito?{' '}
