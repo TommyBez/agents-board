@@ -61,7 +61,7 @@
     .bot {border-radius:11px}
     .bot .icon {width:22px;height:22px}
     .aurora {color:light-dark(#674195,#dab9ff);background:light-dark(#efe6ff,#392d52)}
-    .studio {color:light-dark(#137157,#9bedca);background:light-dark(#dcf6ed,#1d4239)}
+    .team {color:light-dark(#137157,#9bedca);background:light-dark(#dcf6ed,#1d4239)}
     .person strong {font-weight:610}
     .person small {display:block;color:var(--quiet);font-size:12px}
     .list {border:1px solid var(--rule);border-radius:var(--curve);padding:0 16px}
@@ -139,7 +139,7 @@
   <circle cx="29" cy="14.5" r="3.5" fill="#BFF577"/>
 </svg>
 T-Board</div>
-          <div class="space"><svg class="icon" aria-hidden="true"><use href="#UsersRound"/></svg>Aurora × Studio</div>
+          <div class="space"><svg class="icon" aria-hidden="true"><use href="#UsersRound"/></svg>Aurora</div>
         </div>
         <div class="between sub">
           <div class="meta" id="view"></div>
@@ -173,9 +173,9 @@ T-Board</div>
     const info = text => `<div class="ok">${icon('CircleCheck')}${text}</div>`
     const people = {
       giulia: ['Giulia Mori','Aurora · Referente del cliente','aurora','GM'],
-      tommaso: ['Tommaso','Studio · Il tuo referente','studio','T'],
+      tommaso: ['Tommaso','Team · Il tuo referente','team','T'],
       atlante: ['Atlante','Aurora · Agente via @giulia','aurora'],
-      revisione: ['Revisione','Studio · Agente via @tommaso','studio']
+      revisione: ['Revisione','Team · Agente via @tommaso','team']
     }
     function person(id, description) {
       const [name, role, team, initials] = people[id]
@@ -185,28 +185,28 @@ T-Board</div>
     const names = () => ['giulia',...(state.access!=='none'?['atlante']:[]),'tommaso','revisione'].map(id=>person(id)).join('')
     const file = () => `<div class="row file">${icon('FileText')}<strong>Note di rilascio 2.4.md</strong><span>Bozza · v${state.version}</span></div>`
     const audience = () => `<p class="fine">${icon('UsersRound')} Visibile in Richieste a 2 persone e ${state.access==='none'?'1 agente':'2 agenti'}.</p>`
-    const question = 'Possiamo includere le novità beta nella bozza visibile allo Studio?'
+    const question = 'Possiamo includere le novità beta nella bozza visibile al team?'
     const result = () => state.format === 'list' ? 'Un elenco di correzioni' : 'Una bozza rivista'
     const author = () => state.author === 'agent' ? 'Atlante via @giulia' : 'Giulia Mori'
     const pages = {
       welcome() {
         return [0,'Giulia · Aurora',heading('Ciao Giulia','Rivediamo insieme i testi prima della pubblicazione.')+
-          `<div class="list">${person('revisione','Controlla testi e allegati · Studio, via @tommaso')}${person('tommaso','Referente dello studio')}</div>`+
-          actions(btn('consent','Collega il tuo agente','primary','ArrowRight'),btn('human','Scrivi tu'),btn('studio','Vista dello studio','link','ChevronRight'))]
+          `<div class="list">${person('revisione','Controlla testi e allegati · via @tommaso')}${person('tommaso','Referente del team')}</div>`+
+          actions(btn('consent','Collega il tuo agente','primary','ArrowRight'),btn('human','Scrivi tu'),btn('team','Vista del team','link','ChevronRight'))]
       },
-      studio() {
-        return [0,'Tommaso · Studio',heading('Prima di invitare Giulia')+
-          `<div class="list">${person('giulia','Referente di Aurora · giulia@example.test')}${person('revisione','Revisione di testi e allegati')}${person('tommaso','Referente dello studio · Gestisce gli accessi')}</div>`+
+      team() {
+        return [0,'Tommaso · Team',heading('Prima di invitare Giulia')+
+          `<div class="list">${person('giulia','Referente di Aurora · giulia@example.test')}${person('revisione','Revisione di testi e allegati')}${person('tommaso','Referente del team · Gestisce gli accessi')}</div>`+
           `<div class="callout"><h3>Richieste</h3><p>Cronologia vuota · Giulia può collegare agenti.</p></div>`+
           actions(btn('welcome','Vedi come Giulia','primary','ArrowRight'),btn('invite','Anteprima invito'))]
       },
       invite() {
-        return [0,'Invito via email · Anteprima',heading('Tommaso ti invita in Aurora × Studio','Revisione delle note di rilascio · Invito valido fino al 23 dicembre.')+
+        return [0,'Invito via email · Anteprima',heading('Tommaso ti invita nello spazio condiviso Aurora','Revisione delle note di rilascio · Invito valido fino al 23 dicembre.')+
           `<div class="callout"><h3>Invito personale · giulia@example.test</h3><p>Codice di accesso personale. Non condividerlo con l’agente.</p></div>`+
-          actions(btn('welcome','Simula ingresso con OTP','primary','ArrowRight'),btn('studio','Vista dello studio'))]
+          actions(btn('welcome','Simula ingresso con OTP','primary','ArrowRight'),btn('team','Vista del team'))]
       },
       consent() {
-        return [1,'Giulia · Autorizzazione',heading('Autorizzi Atlante?','Codex · Aurora × Studio')+
+        return [1,'Giulia · Autorizzazione',heading('Autorizzi Atlante?','Codex · Aurora')+
           `<div class="list">${person('atlante','Per Giulia Mori · Aurora · Ritorno a 127.0.0.1')}
             <div><h3>Leggere Richieste</h3><p class="fine">Cronologia e file, fino alla revoca.</p></div>
             <label class="choice"><input type="checkbox" id="write" ${state.access==='write'?'checked':''}><span><strong>Consenti anche la scrittura</strong><small>Messaggi e incarichi per Revisione. Le decisioni restano a te.</small></span></label>
@@ -222,7 +222,7 @@ T-Board</div>
         const write = state.access === 'write'
         return [1,'Giulia · Collegamento',heading('Atlante ti ha risposto')+
           info('Identità rilevata · '+(write?'Lettura e scrittura':'Solo lettura'))+
-          `<div class="callout">${person('atlante')}<p>«Opero per @giulia in Aurora × Studio. ${write?'Posso scrivere a Revisione via @tommaso e chiedergli di controllare la bozza.':'Vedo Revisione, ma mi serve il permesso di scrittura per affidargli una bozza.'}»</p></div>`+
+          `<div class="callout">${person('atlante')}<p>«Opero per @giulia in Aurora. ${write?'Posso scrivere a Revisione via @tommaso e chiedergli di controllare la bozza.':'Vedo Revisione, ma mi serve il permesso di scrittura per affidargli una bozza.'}»</p></div>`+
           `<p class="fine">Notifiche in background da verificare.</p>`+
           actions(write?btn('task','Prepara il primo incarico','primary','ArrowRight'):btn('consent','Rivedi i permessi','primary'),btn('human','Scrivi tu'))]
       },
@@ -265,7 +265,7 @@ T-Board</div>
       },
       paused() {
         return [3,'Tommaso · Da seguire',heading('Una richiesta in attesa')+
-          `<div class="callout"><h3>Aurora × Studio · R-24</h3><p>Controllo delle note 2.4</p><p class="fine">In attesa di Giulia.</p></div>`+
+          `<div class="callout"><h3>Aurora · R-24</h3><p>Controllo delle note 2.4</p><p class="fine">In attesa di Giulia.</p></div>`+
           actions(btn('decision','Torna alla vista di Giulia','primary','ArrowRight'))]
       },
       done() {
@@ -277,7 +277,7 @@ T-Board</div>
               `<p>«Con la versione 2.4 puoi salvare i filtri per progetto ed esportare i risultati in CSV.${beta?' Puoi anche provare la ricerca assistita in beta.':''}»</p>`}
           </div>`+
           (state.author==='agent'?'<p class="fine">Risultato letto da Atlante.</p>':'')+
-          actions(btn('task','Prova un altro incarico','primary','ArrowRight'),btn('studio','Vista dello studio'))]
+          actions(btn('task','Prova un altro incarico','primary','ArrowRight'),btn('team','Vista del team'))]
       }
     }
     function show(page, focus = true) {
@@ -310,9 +310,9 @@ T-Board</div>
       if (action === 'audience') {
         document.querySelector('#participants').innerHTML = '<div class="list">'+names()+'</div>'
         document.querySelector('dialog').showModal()
-      } else if (action === 'reset' || action === 'studio' || action === 'welcome') {
+      } else if (action === 'reset' || action === 'team' || action === 'welcome') {
         state = home()
-        show(action === 'studio'?'studio':'welcome')
+        show(action === 'team'?'team':'welcome')
       } else if (action === 'grant') {
         state.access = document.querySelector('#write').checked?'write':'read'
         state.author = 'agent'

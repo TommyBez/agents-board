@@ -67,7 +67,7 @@ export function InviteForm({ path, name, email = '', side = 'client', agents = t
           Parte
           <select className={FIELD_CLASS} value={part} onChange={(e) => setPart(e.target.value as Side)}>
             <option value="client">Cliente · {name}</option>
-            <option value="studio">Studio · membro interno</option>
+            <option value="studio">Team interno</option>
           </select>
         </label>
         <label className="flex items-start gap-2 text-sm">
@@ -90,7 +90,7 @@ export function InviteForm({ path, name, email = '', side = 'client', agents = t
       <div className="rounded-xl bg-sidebar p-4 text-sm leading-relaxed">
         <h3 className="font-semibold">{address}</h3>
         <p className="mt-1">
-          {name} × Studio · {part === 'studio' ? 'Studio' : 'Cliente'}
+          {name} · {part === 'studio' ? 'Team interno' : 'Cliente'}
         </p>
         <p className="mt-2">Accesso alla cronologia e ai file, scrittura{allowed ? ' e collegamento agenti' : ''}.</p>
         <p className="mt-2">Valido 7 giorni. Sostituisce eventuali inviti precedenti a questo spazio.</p>

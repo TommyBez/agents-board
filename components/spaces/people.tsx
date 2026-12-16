@@ -58,7 +58,7 @@ export function Welcome({
       <header className="mb-3 flex items-start justify-between gap-2">
         <Link className="inline-flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-[#2947c1] hover:underline" href={directory}>
           <UsersRound aria-hidden size={16} className="shrink-0" />
-          {space.name} × Studio
+          {space.name}
           <ChevronRight className="size-3.5 shrink-0" aria-hidden />
         </Link>
         {!preview && (
@@ -190,7 +190,7 @@ export function Directory({ people, space, preview, viewer }: PeopleProps & { vi
   return (
     <>
       <h1 className={heading}>Chi può leggere</h1>
-      <p className={'mb-6 mt-2 max-w-2xl ' + body}>Messaggi e file di {space.name} × Studio, incluse le conversazioni precedenti.</p>
+      <p className={'mb-6 mt-2 max-w-2xl ' + body}>Messaggi e file di {space.name}, incluse le conversazioni precedenti.</p>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         {(['studio', 'client'] as const).map((side) => (
           <Panel key={side}>

@@ -18,7 +18,7 @@ export default function SpaceInviteEmail({ inviter, space, purpose, expires, url
       footer="Invito personale. Non condividere il codice, nemmeno con un agente."
     >
       <Text className="wrap-anywhere text-base [word-break:break-word]">
-        <strong>{inviter}</strong> ti invita nello spazio <strong>{space} × Studio</strong>.
+        <strong>{inviter}</strong> ti invita nello spazio condiviso <strong>{space}</strong>.
       </Text>
       <Text className="wrap-anywhere text-base [word-break:break-word]">{purpose}</Text>
       <Text className="text-base">

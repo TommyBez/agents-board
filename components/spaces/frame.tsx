@@ -72,7 +72,7 @@ export async function Frame({
               </Link>
             )}
             <span className="ml-auto hidden max-w-[42%] truncate pb-1 text-[13px] text-muted-foreground md:block">
-              {active ? 'Condiviso con ' + (space.side === 'client' ? 'lo Studio' : space.name) : spaceState[space.status]}
+              {active ? (space.side === 'client' ? 'Spazio condiviso' : 'Condiviso con ' + space.name) : spaceState[space.status]}
             </span>
           </nav>
         )}

@@ -12,7 +12,7 @@ import { getSessionUser } from '@/lib/session'
 import { spacesFor } from '@/lib/spaces/access'
 import { studioOverview } from '@/lib/spaces/feed'
 import { invitationFor, pendingInvitations, type SpaceInvitation } from '@/lib/spaces/invitations'
-import { INTERNAL, SPACE_INVITE, spacePath, spaceState, spaceTitle, DEFAULT_EXAMPLE } from '@/lib/spaces/model'
+import { INTERNAL, SPACE_INVITE, sideTitle, spacePath, spaceState, spaceTitle, DEFAULT_EXAMPLE } from '@/lib/spaces/model'
 
 export const metadata = { title: 'Spazi — T-Board', referrer: 'no-referrer' as const }
 
@@ -28,7 +28,7 @@ async function Invite({ token, userId, email }: { token: string; userId: string;
     )
   if (invite.status === 'accepted') redirect(spacePath(invite.path))
   return (
-    <AuthCard title={invite.name + ' × Studio'} subtitle={invite.inviter + ' ti invita a collaborare.'}>
+    <AuthCard title={invite.name} subtitle={invite.inviter + ' ti invita a collaborare.'}>
       <ConfirmInvitation invite={invite} token={token} email={email} />
     </AuthCard>
   )
@@ -47,7 +47,7 @@ function ConfirmInvitation({ invite, token, email }: { invite: SpaceInvitation; 
       </div>
       <p className="flex items-start gap-2 text-sm wrap-anywhere">
         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700" aria-hidden />
-        {email} · {invite.side === 'client' ? invite.name : 'Studio'}
+        {email} · {sideTitle(invite.side, invite.name)}
       </p>
       <SpaceForm intent="accept" values={token ? { invite: token } : { resume: invite.id }} className="flex flex-col" replace>
         <button className={PRIMARY_BUTTON}>
@@ -64,7 +64,7 @@ function Invitations({ pending, email }: { pending: SpaceInvitation[]; email: st
     <section className="space-y-3">
       {pending.map((invite) => (
         <details key={invite.id} open={pending.length === 1} className="rounded-xl border bg-white p-4 text-sm">
-          <summary className="cursor-pointer font-semibold">{invite.name} × Studio</summary>
+          <summary className="cursor-pointer font-semibold">{invite.name}</summary>
           <p className="mb-3 mt-2 text-muted-foreground">{invite.inviter} ti invita a collaborare.</p>
           <ConfirmInvitation invite={invite} email={email} />
         </details>
@@ -81,7 +81,7 @@ function NewSpace({ owner }: { owner: string }) {
       </summary>
       <div className="px-5 pb-5">
         <SpaceForm intent="create" className="flex flex-col gap-4">
-          <p className={body}>Referente dello studio · @{owner}</p>
+          <p className={body}>Referente del team · @{owner}</p>
           <label className="label">
             Nome del cliente
             <Input className={FIELD_CLASS} name="name" required maxLength={64} placeholder="Aurora" />
@@ -164,7 +164,7 @@ export default async function SpacesPage({ searchParams }: { searchParams: Promi
                           <strong className="block font-semibold group-hover:text-primary">{spaceTitle(space)}</strong>
                           <span className="text-[13px] text-muted-foreground">
                             {internal
-                              ? 'Solo lo studio'
+                              ? 'Solo il team'
                               : space.status !== 'active'
                                 ? spaceState[space.status]
                                 : space.manager

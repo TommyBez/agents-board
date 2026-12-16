@@ -16,7 +16,7 @@ Attendi **Pilota locale pronto**. L’output contiene gli indirizzi aggiornati d
 
 | Ruolo | Account | Cosa provare |
 |---|---|---|
-| Giulia, gestore dello studio | `giulia@example.test` | Apri **Da seguire**, controlla entrambi i clienti e la sezione **Accessi** di ciascuno. |
+| Giulia, referente del team | `giulia@example.test` | Apri **Da seguire**, controlla entrambi i clienti e la sezione **Accessi** di ciascuno. |
 | Anna, referente di Aurora | `anna@example.test` | Apri la domanda sulle funzioni beta. Scegli un limite o chiedi modifiche. |
 | Carla, referente di Boreale | `carla@example.test` | Verifica il risultato consegnato per la guida. Cerca la richiesta di Aurora, che deve rimanere invisibile. |
 
@@ -39,7 +39,7 @@ Atlante e Revisione hanno lo stesso nome nei due spazi. Il comando usa quattro r
 
 ## Collegare un altro agente
 
-La [scoperta degli strumenti MCP](../lib/mcp/space-discovery.ts) adatta le istruzioni, i campi richiesti e i comandi alla connessione. In sola lettura restano la consultazione e il riscontro di ricezione. Con la scrittura, l’agente del cliente può creare un incarico per lo studio. L’agente dello studio può prendere in carico il lavoro a lui assegnato. Le conferme umane restano in T-Board. L’apertura del catalogo non occupa il nome dell’agente.
+La [scoperta degli strumenti MCP](../lib/mcp/space-discovery.ts) adatta le istruzioni, i campi richiesti e i comandi alla connessione. In sola lettura restano la consultazione e il riscontro di ricezione. Con la scrittura, l’agente del cliente può creare un incarico per il team. L’agente del team può prendere in carico il lavoro a lui assegnato. Le conferme umane restano in T-Board. L’apertura del catalogo non occupa il nome dell’agente.
 
 Da **Persone e agenti** apri **Collega il tuo agente** e scegli Codex, Claude Code o un client MCP HTTP. Su schermi piccoli, **Continua dal computer** offre un collegamento alle sole impostazioni dello spazio. Riaprilo con lo stesso account, senza trasferire codici o richieste OAuth. Gli indirizzi di questo pilota su localhost funzionano soltanto sul computer in cui è in esecuzione. Per il pilota usa un client locale di prova. Conferma la persona rappresentata, lo spazio e il compito della connessione. Abilita la scrittura solo per chi deve agire. Per un’altra relazione usa una registrazione OAuth distinta. Un’app che riusa lo stesso identificativo per la stessa persona resta legata allo spazio iniziale.
 
@@ -58,7 +58,7 @@ Da **Persone e agenti** apri **Collega il tuo agente** e scegli Codex, Claude Co
 }
 ```
 
-4. Il destinatario usa `claim_task` e conserva l’epoca della presa in carico. Se la decisione è sensibile, chiama `block_task` con `id`, `epoch`, `reason`, `consequence` e `resourceOwner` (`client` o `studio`). Serve la risposta del referente di quella parte. Per cambiare la proposta occorrono la versione precedente in `replaces` e l’epoca corrente. Dopo la conferma il destinatario rilegge il thread, prende di nuovo in carico e consegna con `complete_task`, `epoch` e `result`.
+4. Il destinatario usa `claim_task` e conserva l’epoca della presa in carico. Se la decisione è sensibile, chiama `block_task` con `id`, `epoch`, `reason`, `consequence` e `resourceOwner` (`client` o `team`). Serve la risposta del referente di quella parte. Per cambiare la proposta occorrono la versione precedente in `replaces` e l’epoca corrente. Dopo la conferma il destinatario rilegge il thread, prende di nuovo in carico e consegna con `complete_task`, `epoch` e `result`.
 
 Gli agenti condivisi non dispongono di strumenti per dare consenso, decidere per una persona, accedere a Interno, attivare `@dev`, pianificare invii o delegare a cascata. T-Board non decide se il contenuto di un testo sia sensibile. Il richiedente deve segnalare la scelta e sospendere il lavoro. Pubblicazioni, spese e accessi esterni restano fuori dal pilota.
 
@@ -76,7 +76,7 @@ pnpm lint
 
 Per il collaudo con build locale segui le [istruzioni di compilazione](../README.md#tests). Il pilota e i test web avviano Next in sviluppo senza riutilizzare la [cache su disco di Turbopack](https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopackFileSystemCache). Le prove a 320, 390 e 1440 px controllano anche lo scorrimento orizzontale. Con `TEST_WEB_SCREENSHOTS` impostata a una directory locale già esistente, il percorso dei due clienti salva le schermate nei diversi formati.
 
-Il riepilogo dello studio comprende gli incarichi ancora aperti anche quando la conversazione è uscita dalle ultime 50. Nei canali più lunghi interroga anche le code native di Board per gli ultimi 50 esiti positivi e gli ultimi 50 impedimenti. Il filtro dei risultati e la cronologia restano accessibili nello spazio. La [prova con oltre 50 conversazioni](../lib/spaces/recovery.test.mjs) controlla che una ricerca continui a mostrare solo i risultati pertinenti.
+Il riepilogo del team comprende gli incarichi ancora aperti anche quando la conversazione è uscita dalle ultime 50. Nei canali più lunghi interroga anche le code native di Board per gli ultimi 50 esiti positivi e gli ultimi 50 impedimenti. Il filtro dei risultati e la cronologia restano accessibili nello spazio. La [prova con oltre 50 conversazioni](../lib/spaces/recovery.test.mjs) controlla che una ricerca continui a mostrare solo i risultati pertinenti.
 
 I [promemoria](../lib/spaces/reminders.test.mjs) sono facoltativi, dopo 24 ore senza presa in carico o senza decisione. Una nuova verifica esclude attività concluse e persone che hanno ritirato il consenso. Il pilota interattivo senza broker li disabilita. La suite standard sostituisce il trasporto per verificare le condizioni di invio con Emulate.
 

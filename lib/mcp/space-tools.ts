@@ -1,3 +1,4 @@
+import { publicSide } from '@/lib/spaces/model'
 import { ToolError } from './errors'
 import type { Caller } from './context'
 
@@ -67,11 +68,11 @@ export function checkSpaceTool(caller: Caller, name: string, input: Record<strin
 
 export function spaceInfo(caller: Caller) {
   const { space } = caller
-  if (!space) return { space: { name: 'Interno', side: 'studio' } }
+  if (!space) return { space: { name: 'Interno', side: 'team' } }
   return {
     space: {
       name: space.name,
-      side: space.side,
+      side: publicSide(space.side),
       channel: space.path,
       channelName: 'Richieste',
       purpose: space.purpose,

@@ -36,8 +36,12 @@ export interface Space {
 }
 export type SpaceOption = Pick<Space, 'id' | 'name' | 'path' | 'side'>
 export type ConnectionOption = SpaceOption & { current: boolean }
-export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => (space.id === INTERNAL ? 'Interno' : `${space.name} × Studio`)
-export const sideTitle = (side: Side, name: string) => (side === 'studio' ? 'Studio' : name)
+export function spaceTitle(space: Pick<Space, 'id' | 'name'>) {
+  if (space.id === INTERNAL) return 'Interno'
+  return space.name.toLowerCase() === INTERNAL ? `${space.name} · Condiviso` : space.name
+}
+export const sideTitle = (side: Side, name: string) => (side === 'studio' ? 'Team' : name)
+export const publicSide = (side: Side) => (side === 'studio' ? 'team' : 'client')
 export const spaceState = { draft: 'Bozza', active: 'Attivo', paused: 'Sospeso', archived: 'Archiviato' } as const
 export class SpaceError extends Error {}
 

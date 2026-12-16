@@ -125,7 +125,7 @@ function DecisionCard({ actor, record, preview, requester }: { actor: HumanActor
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">Visibile a</dt>
-          <dd>{actor.space.name} × Studio</dd>
+          <dd>{actor.space.name} e il team</dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">Entro il</dt>
@@ -281,7 +281,7 @@ async function Work({ actor, thread, people, preview }: View) {
                   <select name="side" className="field" required defaultValue={previous?.side ?? ''}>
                     <option value="">Scegli il referente</option>
                     <option value="client">{actor.space.name}</option>
-                    <option value="studio">Studio</option>
+                    <option value="studio">Team</option>
                   </select>
                 </label>
                 <label className="label">
@@ -368,9 +368,9 @@ export async function ThreadPanel({
           )}
         </div>
       </div>
-      <h1 className="sr-only">Richiesta in {space.name} × Studio</h1>
+      <h1 className="sr-only">Richiesta in {space.name}</h1>
       <Panel className="p-5 sm:p-6">
-        <p className="mb-4 text-[13px] font-medium text-muted-foreground">Condiviso · {space.name} × Studio</p>
+        <p className="mb-4 text-[13px] font-medium text-muted-foreground">Condiviso · {space.name}</p>
         {bubble(root)}
         <Work actor={actor} thread={thread} people={people} preview={preview} />
       </Panel>

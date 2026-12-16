@@ -61,7 +61,7 @@ export async function inviteToSpace(userId: string, path: string, address: strin
       .where(eq(sql`lower(${user.email})`, email))
     if (memberships.some((row) => row.id === space.id)) throw new SpaceError('Questa persona fa già parte dello spazio.')
     if (side === 'studio' && !memberships.some((row) => row.id === 'interno')) throw new SpaceError('Prima aggiungi questa persona a Interno.')
-    if (side === 'client' && email === adminEmail()) throw new SpaceError('L’amministratore fa parte dello studio.')
+    if (side === 'client' && email === adminEmail()) throw new SpaceError('L’amministratore fa parte del team.')
     await tx
       .update(invitation)
       .set({ status: 'canceled' })

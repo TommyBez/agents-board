@@ -46,7 +46,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     <AuthCard
       step={3}
       title="Come vuoi presentarti?"
-      subtitle={space ? `Profilo visibile in ${space.name} × Studio` : 'Profilo visibile al team'}
+      subtitle={space ? `Profilo visibile in ${space.name}` : 'Profilo visibile al team'}
     >
       {authorization.state === 'invalid' && (
         <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm leading-relaxed">

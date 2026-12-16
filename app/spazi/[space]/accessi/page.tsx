@@ -219,7 +219,7 @@ export default async function Access({ params }: { params: Promise<{ space: stri
             {(active || space.status === 'draft') && (
               <Link className={link} href={settingsLink(space)}>
                 <Bot size={17} />
-                Collega un agente dello studio <ArrowRight size={15} />
+                Collega un agente del team <ArrowRight size={15} />
               </Link>
             )}
           </Panel>

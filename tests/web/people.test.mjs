@@ -39,7 +39,7 @@ test('a customer and a human can agree a scope, revise a decision and deliver wi
   await link(client, 'Scrivi tu').click()
   assert.equal(await client.getByRole('combobox', { name: 'Destinatario' }).inputValue(), 'giulia')
   await client.getByRole('textbox', { name: 'Messaggio', exact: true }).fill('Controlli il titolo della guida?')
-  await button(client, 'Invia in Aurora × Studio').press('Enter')
+  await button(client, 'Invia in Aurora').press('Enter')
   await client.waitForURL('**/spazi/*?thread=*')
   const url = client.url()
   await client.getByText('Trasforma in incarico', { exact: true }).click()

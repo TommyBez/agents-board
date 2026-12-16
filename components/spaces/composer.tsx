@@ -97,7 +97,7 @@ export function Composer({ space, viewer, mode, to, thread, recipients, internal
   const remaining = MAX_ASSIGNMENT_INPUT - draft.text.trim().length - (draft.expected?.trim().length ?? 0)
   const invalid =
     !draft.text.trim() || (assign && remaining < 0) || Boolean(error) || (!reply && !recipient && !channel) || (assign && !draft.expected?.trim())
-  const audience = internal ? (channel ? 'Solo Interno · #' + channel.path : 'Solo Interno') : 'Visibile a tutti in ' + title
+  const audience = internal ? (channel ? 'Solo Interno · #' + channel.path : 'Solo Interno') : `Chi legge · ${space.name} e il team`
   const mustReview = assign || internal || fromInside
   return (
     <section
@@ -132,7 +132,7 @@ export function Composer({ space, viewer, mode, to, thread, recipients, internal
         onSuccess={clear}
       >
         {fromInside && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Risposta condivisa con {space.name}.</p>}
-        {internal && <p className="rounded-lg bg-sidebar p-3 text-sm">Solo per lo studio. Testo e file del cliente restano separati.</p>}
+        {internal && <p className="rounded-lg bg-sidebar p-3 text-sm">Solo per il team. Testo e file del cliente restano separati.</p>}
         {preview ? (
           <div className="space-y-3 rounded-xl bg-sidebar p-4 text-[15px] leading-relaxed">
             <p className="text-sm font-semibold">
@@ -156,7 +156,7 @@ export function Composer({ space, viewer, mode, to, thread, recipients, internal
                 {internal
                   ? internalChannels?.map((c) => (
                       <option key={c.path} value={c.path}>
-                        #{c.path} · {c.isPrivate ? 'Privato' : 'Tutto lo studio'}
+                        #{c.path} · {c.isPrivate ? 'Privato' : 'Tutto il team'}
                       </option>
                     ))
                   : recipients.map((p) => (

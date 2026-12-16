@@ -59,7 +59,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   assert.equal(await client.getByRole('search').count(), 0)
   await link(client, 'Affida un incarico').waitFor()
   await screens(client, 'welcome')
-  await button(client, 'Cambia spazio Aurora × Studio').click()
+  await button(client, 'Cambia spazio Aurora').click()
   assert.equal(await client.getByText('Interno', { exact: true }).count(), 0)
   await client.keyboard.press('Escape')
   const internal = await client.request.get('/api/workspace')
@@ -72,7 +72,8 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
     .locator('input[type="file"]')
     .setInputFiles({ name: 'aurora.txt', mimeType: 'text/plain', buffer: Buffer.from('Riservato Aurora') })
   await screens(client, 'compose')
-  await button(client, 'Invia in Aurora × Studio').click()
+  await client.getByText('Chi legge · Aurora e il team', { exact: true }).waitFor()
+  await button(client, 'Invia in Aurora').click()
   await client.waitForURL('**/spazi/*?thread=*')
   const file = await client.locator('a[download]').getAttribute('href')
   assert.equal(await (await client.request.get(file)).text(), 'Riservato Aurora')
@@ -125,7 +126,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
     id: task.id,
     epoch: claimed.claim.epoch,
     reason: 'Includiamo anche le funzioni beta?',
-    consequence: 'Lo studio le leggerà nella bozza.',
+    consequence: 'Il team le leggerà nella bozza.',
   })
   assert.equal(decision.decision.decider, 'anna')
   await client.goto('/')
@@ -139,7 +140,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   assert.notEqual(await blockedBadge.evaluate((badge) => getComputedStyle(badge).backgroundColor), 'rgba(0, 0, 0, 0)')
   await screens(client, 'decision')
   await studio.goto('/spazi')
-  await screens(studio, 'studio')
+  await screens(studio, 'team')
   await studio.getByRole('link', { name: /Verifica le note/ }).click()
   await studio.getByText('Decisione in attesa', { exact: false }).waitFor()
   assert.equal(await button(studio, 'Rispondi e riprendi').count(), 0)
@@ -172,7 +173,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   assert.equal(await studio.getByText(/Appunto solo Interno/).count(), 0)
   await toClient.fill('Ecco il riscontro condiviso.')
   await button(studio, 'Verifica invio').click()
-  await button(studio, 'Invia in Aurora × Studio').click()
+  await button(studio, 'Invia in Aurora').click()
   await studio
     .locator('article')
     .getByText(/Ecco il riscontro condiviso/)
@@ -206,7 +207,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
     ['Aurora', path, draftText],
   ]) {
     await studio.getByRole('button', { name: /^Cambia spazio / }).press('Enter')
-    await link(studio, name + ' × Studio').press('Enter')
+    await link(studio, name).press('Enter')
     await studio.waitForURL(app.origin + target)
     await link(studio, 'Scrivi').press('Enter')
     await message.waitFor()

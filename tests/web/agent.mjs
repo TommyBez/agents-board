@@ -56,7 +56,7 @@ export async function connect({ origin, cleanup }, page, name, { login, write = 
   )
   await page.goto(local.redirect.href)
   if (login) await login(page)
-  if (space) await page.locator('#space').selectOption({ label: space + ' × Studio' })
+  if (space) await page.locator('#space').selectOption({ label: space })
   if (purpose) await page.locator('#agent-purpose').fill(purpose)
   const permission = page.getByRole('checkbox', { name: /Consenti anche la scrittura/ })
   assert.equal(await permission.isChecked(), false)

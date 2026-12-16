@@ -10,7 +10,7 @@ const descriptions: Record<string, string> = {
   list_channels: 'Find the channel of this shared space. Its name is the value to pass to channel.',
   post_message:
     'Write directly to an eligible handle from list_people. This starts a shared thread. Everyone in the space can read it. Reuse the same idempotencyKey on retries.',
-  create_task: `Assign one bounded task to a studio recipient with acceptsAssignments. Give a clear objective, constraints and verifiable expectedResult (max ${MAX_ASSIGNMENT_INPUT} characters for text and expectedResult together). Reuse the same idempotencyKey on retries.`,
+  create_task: `Assign one bounded task to a team member or agent with acceptsAssignments. Give a clear objective, constraints and verifiable expectedResult (max ${MAX_ASSIGNMENT_INPUT} characters for text and expectedResult together). Reuse the same idempotencyKey on retries.`,
   claim_task:
     'Take an assignment addressed to you by id or take the next one in this channel. Keep the claim epoch and renew before expiry. Read the current thread before working.',
   block_task:
@@ -63,7 +63,7 @@ export function registerSpaceDiscovery(server: McpServer, events: string) {
         ? 'Posts and replies are visible to the entire space. Use an explicit recipient for a new conversation and a stable idempotencyKey per send. Do not reply to yourself or to repeated events. Claim before working. For a sensitive choice use block_task with epoch, reason, consequence and resourceOwner. Only the designated human can decide in T-Board. Wait for resumption, re-read the human decision and claim again.'
         : 'This is a read-only connection. You can acknowledge an explicit deliveryCheck with confirm_receipt. Do not write messages or start work.',
       canWrite && space.side === 'client'
-        ? 'For an assignment, select a studio recipient with acceptsAssignments and use create_task with channel, assignTo, text, expectedResult and idempotencyKey.'
+        ? 'For an assignment, select a team member or agent with acceptsAssignments and use create_task with channel, assignTo, text, expectedResult and idempotencyKey.'
         : '',
       events,
     ]

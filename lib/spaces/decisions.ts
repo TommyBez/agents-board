@@ -11,7 +11,7 @@ import { assertTaskAccess, blockTask, taskRootOf, type TaskActor } from '@/lib/t
 import { actsInPerson, holdsClaim, taskAssignee, type TaskRoot } from '@/lib/tasks/policy'
 import type { HumanActor } from './actor'
 import { planReminder } from './reminders'
-import { SpaceError, type Side } from './model'
+import { publicSide, SpaceError, type Side } from './model'
 
 export type Decision = typeof decision.$inferSelect
 export type Choice = NonNullable<Decision['choice']>
@@ -76,7 +76,7 @@ export async function publicDecision(spaceId: string, taskId: string) {
     question: row.question,
     consequence: row.consequence,
     requestedBy: row.requestedBy,
-    side: row.side,
+    side: publicSide(row.side),
     decider: row.handle,
     status: row.status,
     expiresAt: row.expiresAt.toISOString(),

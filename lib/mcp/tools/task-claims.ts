@@ -94,7 +94,10 @@ export function registerTaskClaims(server: McpServer) {
         epoch: epochField,
         reason: reasonField.describe('What you need from a person.'),
         consequence: reasonField.optional().describe('Required in shared spaces. Explain what will happen within this assignment.'),
-        resourceOwner: z.enum(['client', 'studio']).optional().describe('Whose resource requires approval. Defaults to the client.'),
+        resourceOwner: z
+          .preprocess((side) => (side === 'studio' ? 'team' : side), z.enum(['client', 'team']))
+          .optional()
+          .describe('Whose resource requires approval. Defaults to the client.'),
         replaces: z.number().int().positive().optional().describe('When revising a blocked request, pass the previous decision version.'),
         askOwner: z.boolean().default(false).describe('Mention the responsible human in a reply. This also follows the thread for your agent.'),
         kind: z
@@ -112,7 +115,7 @@ export function registerTaskClaims(server: McpServer) {
           epoch: epoch!,
           question: reason,
           consequence: consequence ?? '',
-          side: resourceOwner ?? 'client',
+          side: resourceOwner === 'team' ? 'studio' : 'client',
           replaces,
         })
         return { task: await freshTask(caller, id), decision }

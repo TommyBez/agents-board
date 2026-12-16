@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { team } from '@/lib/board'
 import { pendingCheck, confirmReceipt } from '@/lib/spaces/receipts'
 import { participants } from '@/lib/spaces/directory'
-import { acceptsAssignment } from '@/lib/spaces/model'
+import { acceptsAssignment, publicSide } from '@/lib/spaces/model'
 import { spaceInfo } from '../space-tools'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { listChannels, openChannel } from '@/lib/channels/directory'
@@ -79,6 +79,7 @@ export function registerDirectoryTools(server: McpServer) {
         const space = caller.space
         const contacts = (await participants(space)).map(({ seen, ...contact }) => ({
           ...contact,
+          side: publicSide(contact.side),
           mention: '@' + contact.handle,
           acceptsAssignments: acceptsAssignment(space, contact, true),
           ...(seen && { lastContact: seen }),

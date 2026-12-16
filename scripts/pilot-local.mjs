@@ -146,7 +146,7 @@ try {
     id: a.id,
     epoch: a.epoch,
     reason: 'Includiamo anche le funzioni beta?',
-    consequence: 'Lo studio le leggerà nella bozza condivisa.',
+    consequence: 'Il team le leggerà nella bozza condivisa.',
     resourceOwner: 'client',
   })
   assert.equal(decision.decision.decider, 'anna')
@@ -173,7 +173,7 @@ try {
     [
       '',
       'T-Board · pilota locale pronto',
-      'Studio   giulia@example.test   ' + app.origin + '/spazi',
+      'Team     giulia@example.test   ' + app.origin + '/spazi',
       'Aurora   anna@example.test     ' + app.origin + a.path + '?thread=' + a.id + '   · decisione di Anna',
       'Boreale  carla@example.test    ' + app.origin + b.path + '?thread=' + b.id + '   · consegna di Revisione',
       'Posta e codici OTP   ' + app.mailbox.env.RESEND_BASE_URL + '/inbox',
