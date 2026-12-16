@@ -21,15 +21,17 @@ import {
 } from 'lucide-react'
 import { Brand } from '@/components/brand'
 import { SignOutButton } from '@/components/account/account-menu'
+import { useMenu } from '@/components/use-menu'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { MAX_CHANNEL } from '@/lib/channels/policy'
-import { channelPath } from '@/lib/channels/routes'
+import { channelPath, HOME_PATH } from '@/lib/channels/routes'
 import { cn } from '@/lib/utils'
 import { AuthorAvatar, useActor } from './author'
 import { useEnvironment } from './environment'
 import { useMutations } from './mutations'
 import { DESTINATIONS, useRoute, VIEWS } from './navigation'
 import { useOverlays } from './overlays'
+import { ChannelsSkeleton } from './skeletons'
 import { ErrorNote, Modal } from './ui'
 import { useInbox, WorkspaceDirectory } from './workspace-data'
 
@@ -43,11 +45,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const inbox = useInbox('unread')
   const unread = inbox.denied ? [] : inbox.items
   const hint = useShortcutHint('mod+k')
+  const menu = useMenu()
   const inChannel = VIEWS[view].pane === 'channel'
   return (
     <>
       <div className="flex h-[68px] shrink-0 items-center justify-between px-5">
-        <Link href="/" aria-label="T-Board, torna al canale generale" onClick={onNavigate}>
+        <Link href={HOME_PATH} aria-label="T-Board, torna al canale generale" onClick={onNavigate}>
           <Brand />
         </Link>
         {onNavigate && (
@@ -111,14 +114,14 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               <Plus />
             </button>
           </div>
-          {data?.channels.map((item) => {
+          {!data?.channels && <ChannelsSkeleton />}
+          {data?.channels?.map((item) => {
             const active = inChannel && item.path === channel
             const hasUnread = unread.some(({ first }) => first.channel === item.path)
             return (
               <Link
                 key={item.path}
                 href={channelPath(item.path)}
-                prefetch={false}
                 onClick={onNavigate}
                 className={cn('nav-item', hasUnread && 'font-semibold text-foreground')}
                 aria-current={active ? 'page' : undefined}
@@ -188,7 +191,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <div className="safe-bottom shrink-0 border-t border-sidebar-border px-3 pt-2.5">
-        <Popover>
+        <Popover {...menu.popover}>
           <PopoverTrigger title="Menu account" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
             <span className="sr-only">Menu account</span>
             <AuthorAvatar handle={viewer} kind="human" />

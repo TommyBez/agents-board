@@ -1,18 +1,22 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { Suspense } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, CheckCircle2, ChevronRight, CirclePlus, LockKeyhole, UsersRound } from 'lucide-react'
+import { Fresh } from '@/components/fresh'
 import { AuthCard, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 import { SpaceForm } from '@/components/spaces/controls'
-import { body, Frame, heading, link, Panel, subheading } from '@/components/spaces/frame'
+import { body, Frame, FrameHeader, heading, link, Panel, subheading } from '@/components/spaces/frame'
 import { Empty, Rows } from '@/components/spaces/rows'
+import { RequestRowsSkeleton, SpacesSkeleton } from '@/components/spaces/skeletons'
+import { SkeletonStatus } from '@/components/skeleton'
 import { formatDate } from '@/lib/accounts/dates'
 import { pool } from '@/lib/db'
-import { getSessionUser } from '@/lib/session'
+import { getSessionUser, type SessionMember } from '@/lib/session'
 import { spacesFor } from '@/lib/spaces/access'
 import { studioOverview } from '@/lib/spaces/feed'
 import { invitationFor, pendingInvitations, type SpaceInvitation } from '@/lib/spaces/invitations'
-import { INTERNAL, SPACE_INVITE, sideTitle, spacePath, spaceState, spaceTitle, DEFAULT_EXAMPLE } from '@/lib/spaces/model'
+import { INTERNAL, SPACE_INVITE, sideTitle, spacePath, spaceState, spaceTitle, DEFAULT_EXAMPLE, type Space } from '@/lib/spaces/model'
 
 export const metadata = { title: 'Spazi — T-Board', referrer: 'no-referrer' as const }
 
@@ -115,7 +119,38 @@ function NewSpace({ owner }: { owner: string }) {
   )
 }
 
-export default async function SpacesPage({ searchParams }: { searchParams: Promise<{ invito?: string }> }) {
+async function Overview({ me, spaces }: { me: SessionMember; spaces: Space[] }) {
+  const overview = await studioOverview(me, spaces)
+  return (
+    <>
+      {overview.missed.length > 0 && (
+        <p role="status" className="p-5 text-sm text-destructive">
+          Da aggiornare · {overview.missed.join(', ')}
+        </p>
+      )}
+      {overview.rows.length ? <Rows items={overview.rows} showSpace /> : <Empty>Tutto in pari.</Empty>}
+      {overview.partial.length > 0 && (
+        <p className="px-5 pb-5 text-sm text-muted-foreground">Cronologia parziale · {overview.partial.join(', ')}</p>
+      )}
+    </>
+  )
+}
+
+interface SpacesPageProps {
+  searchParams: Promise<{ invito?: string }>
+}
+
+export default function SpacesPage({ searchParams }: SpacesPageProps) {
+  return (
+    <Fresh>
+      <Suspense fallback={<SpacesSkeleton />}>
+        <Spaces searchParams={searchParams} />
+      </Suspense>
+    </Fresh>
+  )
+}
+
+async function Spaces({ searchParams }: SpacesPageProps) {
   const { invito } = await searchParams
   const me = await getSessionUser()
   if (typeof invito === 'string' && SPACE_INVITE.test(invito)) {
@@ -123,7 +158,7 @@ export default async function SpacesPage({ searchParams }: { searchParams: Promi
     return <Invite token={invito} userId={me.userId} email={me.email} />
   }
   if (!me) redirect('/sign-in')
-  const pending = await pendingInvitations(me.userId)
+  const [pending, spaces] = await Promise.all([pendingInvitations(me.userId), spacesFor(pool, me.userId, true)])
   if (!me.onboarded) {
     if (!pending.length) redirect('/onboarding')
     return (
@@ -132,15 +167,13 @@ export default async function SpacesPage({ searchParams }: { searchParams: Promi
       </AuthCard>
     )
   }
-  const spaces = await spacesFor(pool, me.userId, true)
-  const overview = me.internal ? await studioOverview(me, spaces) : null
   return (
-    <Frame me={me}>
+    <Frame header={<FrameHeader me={me} />}>
       <div className="mb-7">
         <h1 className={heading}>{spaces.length ? 'I tuoi spazi' : pending.length ? 'Hai inviti da accettare' : 'Non hai spazi attivi'}</h1>
         {!spaces.length && !pending.length && <p className={'mt-1.5 ' + body}>Apri l’invito ricevuto per email o contatta il referente.</p>}
       </div>
-      <div className={overview ? 'grid items-start gap-6 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.65fr)]' : 'max-w-2xl'}>
+      <div className={me.internal ? 'grid items-start gap-6 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.65fr)]' : 'max-w-2xl'}>
         <div className="flex min-w-0 flex-col gap-4">
           {pending.length > 0 && <Invitations pending={pending} email={me.email} />}
           {spaces.length > 0 && (
@@ -151,7 +184,7 @@ export default async function SpacesPage({ searchParams }: { searchParams: Promi
                   const href = spacePath(space.path) + (space.status === 'active' ? '' : '/accessi')
                   return (
                     <li key={space.id}>
-                      <Link prefetch={false} className="group flex min-h-20 items-center gap-3 rounded-xl px-5 py-4 hover:bg-muted" href={href}>
+                      <Link className="group flex min-h-20 items-center gap-3 rounded-xl px-5 py-4 hover:bg-muted" href={href}>
                         <span
                           className={
                             'grid size-10 shrink-0 place-items-center rounded-xl text-base font-semibold ' +
@@ -182,20 +215,20 @@ export default async function SpacesPage({ searchParams }: { searchParams: Promi
           )}
           {me.isAdmin && <NewSpace owner={me.handle} />}
         </div>
-        {overview && (
+        {me.internal && (
           <Panel>
             <div className="space-y-1 border-b p-5 sm:px-6">
               <h2 className={subheading}>Da seguire</h2>
             </div>
-            {overview.missed.length > 0 && (
-              <p role="status" className="p-5 text-sm text-destructive">
-                Da aggiornare · {overview.missed.join(', ')}
-              </p>
-            )}
-            {overview.rows.length ? <Rows items={overview.rows} showSpace /> : <Empty>Tutto in pari.</Empty>}
-            {overview.partial.length > 0 && (
-              <p className="px-5 pb-5 text-sm text-muted-foreground">Cronologia parziale · {overview.partial.join(', ')}</p>
-            )}
+            <Suspense
+              fallback={
+                <SkeletonStatus label="Caricamento delle richieste da seguire…">
+                  <RequestRowsSkeleton />
+                </SkeletonStatus>
+              }
+            >
+              <Overview me={me} spaces={spaces} />
+            </Suspense>
           </Panel>
         )}
       </div>

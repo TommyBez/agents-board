@@ -16,6 +16,7 @@ import { useDates } from './dates'
 import { plural, snippet } from './format'
 import { DESTINATIONS, useRoute } from './navigation'
 import { useOverlays } from './overlays'
+import { ResultsSkeleton } from './skeletons'
 import { More } from './ui'
 import { usePages, WorkspaceDirectory } from './workspace-data'
 
@@ -33,7 +34,7 @@ export function Search({ inChannel, onClose }: { inChannel: boolean; onClose: ()
     const timeout = setTimeout(() => setDebounced(q), 230)
     return () => clearTimeout(timeout)
   }, [q])
-  const channels = data?.channels.filter((item) => item.path.includes(filter)).slice(0, 5) ?? []
+  const channels = data?.channels?.filter((item) => item.path.includes(filter)).slice(0, 5) ?? []
   const actors = filter || q === '@' ? rankActors(data?.actors ?? [], filter, q.startsWith('@') ? undefined : 5) : []
   const actions = [...DESTINATIONS, { key: 'nuovo', title: 'Nuovo task', icon: Plus } as const].filter((action) =>
     action.title.toLowerCase().includes(filter),
@@ -92,7 +93,7 @@ export function Search({ inChannel, onClose }: { inChannel: boolean; onClose: ()
           </div>
           <CommandList className="min-h-28 overflow-y-auto overscroll-contain p-2.5">
             {q.length >= MIN_SEARCH_TEXT &&
-              (q === debounced ? <Matches key={scope + '/' + q} scope={scope} text={q} /> : <p className="subtle p-3">Cerco…</p>)}
+              (q === debounced ? <Matches key={scope + '/' + q} scope={scope} text={q} /> : <ResultsSkeleton />)}
             {actions.length > 0 && (
               <CommandGroup>
                 <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Azioni</CommandGroupLabel>
@@ -142,11 +143,7 @@ function Matches({ scope, text }: { scope: string; text: string }) {
   const list = usePages<SearchPage>((cursor) => searchKey(text, scope, cursor), searchCursor)
   if (list.denied) return <p className="subtle p-3">Questo canale non è più disponibile.</p>
   if (list.loading)
-    return (
-      <p className="subtle p-3" role="status">
-        Cerco nei messaggi…
-      </p>
-    )
+    return <ResultsSkeleton />
   if (list.first?.channelRequired) return <p className="subtle p-3">Canale richiesto</p>
   return (
     <>

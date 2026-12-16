@@ -15,6 +15,7 @@ import { MAX_MENTION_SUGGESTIONS, mentionCandidates, mentionItemScore, rankActor
 import type { WorkspaceActor } from '@/lib/types'
 import { AuthorAvatar, KindBadge } from './author'
 import { plural } from './format'
+import { PeopleSkeleton } from './skeletons'
 import { usePeople } from './workspace-data'
 
 interface MentionMenuProps {
@@ -62,7 +63,7 @@ export function MentionMenu({ channel, viewer, controller, children }: MentionMe
           className="max-h-80 overflow-y-auto p-1 transition-opacity aria-busy:opacity-60"
         >
           {(state) => {
-            if (loading) return <p className="px-2 py-1.5 text-xs text-muted-foreground">Carico…</p>
+            if (loading) return <PeopleSkeleton count={3} />
             return rankActors(candidates, state.query, MAX_MENTION_SUGGESTIONS).map((candidate) => <MentionOption key={candidate.handle} candidate={candidate} />)
           }}
         </TriggerMenuList>

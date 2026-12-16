@@ -90,7 +90,7 @@ pnpm exec playwright-core install --only-shell chromium
 TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test:web
 ```
 
-`CHROMIUM_PATH` selects an existing Chromium executable. To run against a local production build, prepare it with `pnpm exec next build` and `pnpm exec eve build --skip-sandbox-prewarm`, then run the test with `TEST_WEB_PRODUCTION=1`. The test creates and removes its own schema. Neither of these build commands runs migrations.
+`CHROMIUM_PATH` selects an existing Chromium executable. To run against a local production build, prepare it with `pnpm exec next build` and `pnpm exec eve build --skip-sandbox-prewarm`, then run the test with `TEST_WEB_PRODUCTION=1`. Only this mode runs the navigation test, because Next.js prefetches links in production builds: it holds every data response and checks that the destination and its skeleton appear anyway. The test creates and removes its own schema. Neither of these build commands runs migrations.
 
 The [refactoring notes](docs/untangle-codebase.md) map the shared policies and their callers.
 

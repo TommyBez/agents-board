@@ -32,11 +32,12 @@ import { FeedMessage } from './message-item'
 import { useMutations } from './mutations'
 import { useRoute } from './navigation'
 import { MenuButton, useOverlays } from './overlays'
+import { MessagesSkeleton, SummarySkeleton } from './skeletons'
 import { TaskBoard } from './task-board'
 import { TaskMeta, TaskPerson } from './task-card'
 import { TaskStateBadge } from './task-state-badge'
 import { useTyping } from './typing'
-import { Empty, ErrorNote, Loading, More, useAction } from './ui'
+import { Empty, ErrorNote, More, useAction } from './ui'
 import { useStickToBottom } from './use-stick-to-bottom'
 import { useFollowedChannels, useMembers, usePeople, useStream, useTasks, WorkspaceDirectory } from './workspace-data'
 
@@ -52,7 +53,7 @@ export function ChannelView() {
   const action = useAction()
   const { updateInbox } = useMutations()
   const active = list.items.filter((task) => !isFinished(task.state)).sort(compareTasks)
-  const restricted = members?.isPrivate ?? directory?.channels.find((item) => item.path === channel)?.isPrivate
+  const restricted = members?.isPrivate ?? directory?.channels?.find((item) => item.path === channel)?.isPrivate
   if (members === null || list.denied)
     return (
       <div className="p-4">
@@ -193,7 +194,7 @@ function ChannelMessages() {
         }}
       >
         {list.loading ? (
-          <Loading />
+          <MessagesSkeleton />
         ) : (
           <div className={cn('flex min-h-full flex-col py-3', !threads.length && 'justify-center')}>
             <More
@@ -267,7 +268,7 @@ function ChannelSummary({
         {failed ? (
           <p className="subtle">Non riesco ad aggiornare i task.</p>
         ) : loading ? (
-          <Loading />
+          <SummarySkeleton />
         ) : total ? (
           <>
             <div className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground tabular-nums">

@@ -23,7 +23,7 @@ export function AssigneeSelect({ channel, value, onChange, disabled, allowDev = 
   const agents = data?.agents.filter((a) => a.canWrite !== false && (a.handle !== DEV_PROFILE || allowDev)) ?? []
   const extra = value && ![...people, ...agents].some((actor) => actor.handle === value)
   const items: ChoiceItem[] = [
-    { value: '', label: isLoading ? 'Caricamento…' : 'Chiunque', icon: <UserRound size={15} className="shrink-0 text-muted-foreground" /> },
+    { value: '', label: 'Chiunque', icon: <UserRound size={15} className="shrink-0 text-muted-foreground" /> },
   ]
   if (extra) items.push({ value, label: `@${value}${!isLoading ? ' · non disponibile' : ''}`, disabled: true })
   if (people.some((person) => person.handle === viewer)) {

@@ -17,7 +17,8 @@ import { useRoute } from './navigation'
 import { TaskDetails } from './task-details'
 import { ThreadFind, useThreadFind } from './thread-find'
 import { TypingStatus, useTyping } from './typing'
-import { copyLink, copyText, ErrorNote, Loading, More, Options, useAction } from './ui'
+import { MessagesSkeleton } from './skeletons'
+import { copyLink, copyText, ErrorNote, More, Options, useAction } from './ui'
 import { useStickToBottom } from './use-stick-to-bottom'
 import { useFollowedChannels, useThread, useThreadFollow } from './workspace-data'
 
@@ -155,7 +156,7 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
           <ErrorNote error="Conversazione non disponibile." />
         </div>
       ) : !data || !root ? (
-        !error && <Loading />
+        !error && <MessagesSkeleton count={4} className="min-h-0 flex-1 overflow-hidden" />
       ) : (
         <>
           <div className="scroll-pane py-2" ref={scroller} onScroll={stick.onScroll}>

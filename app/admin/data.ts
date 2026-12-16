@@ -5,7 +5,7 @@ import { isAdministrator } from '@/lib/accounts/status'
 import { db } from '@/lib/db'
 import { archivedChannel, invite, inviteRequest, profile, user } from '@/lib/db/schema'
 
-export function pendingRequests() {
+export async function pendingRequests() {
   return db
     .select({ id: inviteRequest.id, email: inviteRequest.email, name: inviteRequest.name, note: inviteRequest.note, createdAt: inviteRequest.createdAt })
     .from(inviteRequest)
@@ -59,7 +59,7 @@ export async function listMembers() {
   return rows.map((row) => ({ ...row, isAdmin: isAdministrator(row) }))
 }
 
-export function archivedChannels() {
+export async function archivedChannels() {
   return db
     .select({ path: archivedChannel.path, archivedAt: archivedChannel.archivedAt, archivedBy: profile.handle })
     .from(archivedChannel)

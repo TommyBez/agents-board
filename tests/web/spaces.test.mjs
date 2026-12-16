@@ -10,6 +10,14 @@ if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a dis
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 const testShot = process.env.TEST_WEB_SCREENSHOTS
 
+const NOT_FOUND = /NEXT_HTTP_ERROR_FALLBACK;404/
+
+async function unavailable(page, url) {
+  const html = await (await page.request.get(url)).text()
+  assert.match(html, NOT_FOUND)
+  assert.doesNotMatch(html, /Aurora|Boreale|Verifica le note/)
+}
+
 async function screens(page, name) {
   await page.evaluate(() => document.fonts.ready)
   for (const width of [320, 390, 1440]) {
@@ -170,7 +178,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   await studio.getByText('Risposta condivisa con Aurora.', { exact: true }).waitFor()
   const toClient = studio.getByRole('textbox', { name: 'Risposta', exact: true })
   assert.equal(await toClient.inputValue(), '')
-  assert.equal(await studio.getByText(/Appunto solo Interno/).count(), 0)
+  assert.equal(await studio.getByText(/Appunto solo Interno/).filter({ visible: true }).count(), 0)
   await toClient.fill('Ecco il riscontro condiviso.')
   await button(studio, 'Verifica invio').click()
   await button(studio, 'Invia in Aurora').click()
@@ -189,10 +197,10 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   assert.equal((await client.request.get(activity)).status(), 200)
   assert.equal((await client.request.get('/api/activity')).status(), 404)
   assert.equal((await other.request.get(activity)).status(), 404)
-  assert.equal((await other.request.get(url)).status(), 404)
+  await unavailable(other, url)
   assert.equal((await other.request.get(file)).status(), 404)
-  assert.equal((await other.request.get(path + '/accessi')).status(), 404)
-  assert.equal((await client.request.get(second)).status(), 404)
+  await unavailable(other, path + '/accessi')
+  await unavailable(client, second)
   await client.goto(path + '?prima=' + 'x'.repeat(2049))
   await client.getByText('La pagina richiesta è scaduta.', { exact: false }).waitFor()
   assert.equal(new URL(client.url()).searchParams.has('prima'), false)
@@ -225,8 +233,8 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   await button(studio, 'Riattiva spazio').waitFor()
   assert.equal((await client.request.get(activity)).status(), 404)
   assert.equal((await client.request.get(file)).status(), 404)
-  assert.equal((await client.request.get(url)).status(), 404)
-  assert.equal((await other.request.get(second)).status(), 200)
+  await unavailable(client, url)
+  assert.doesNotMatch(await (await other.request.get(second)).text(), NOT_FOUND)
   await studio.getByRole('checkbox', { name: /Ho controllato/ }).check()
   await button(studio, 'Riattiva spazio').click()
   await link(studio, 'Vedi come il cliente').waitFor()
@@ -235,7 +243,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   await studio.getByRole('checkbox', { name: /La persona e i suoi agenti/ }).check()
   await button(studio, 'Conferma').click()
   await button(studio, 'Rimuovi dallo spazio').waitFor({ state: 'detached' })
-  assert.equal((await client.request.get(url)).status(), 404)
+  await unavailable(client, url)
   assert.equal((await client.request.get(file)).status(), 404)
   await client.goto('/')
   await heading(client, 'Non hai spazi attivi').waitFor()

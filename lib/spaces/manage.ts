@@ -21,7 +21,7 @@ import {
 } from '@/lib/db/schema'
 import type { SessionMember } from '@/lib/session'
 import { spaceFor } from './access'
-import { DEFAULT_EXAMPLE, SpaceError, type SpaceStatus } from './model'
+import { DEFAULT_EXAMPLE, SpaceError, type Space, type SpaceStatus } from './model'
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 const missing = 'Spazio non disponibile.'
@@ -204,10 +204,8 @@ export async function changeParticipant(userId: string, path: string, target: st
   })
 }
 
-export async function roster(userId: string, path: string) {
-  const space = await spaceFor(pool, userId, path, true)
-  if (!space) return null
-  const [people, connections, invites] = await Promise.all([
+export async function roster(space: Space) {
+  const [people, connections] = await Promise.all([
     pool.query<{
       id: string
       handle: string | null
@@ -245,11 +243,14 @@ export async function roster(userId: string, path: string) {
       where sc."organizationId"=$1 order by sc."createdAt"`,
       [space.id],
     ),
-    db
-      .select()
-      .from(invitation)
-      .where(eq(invitation.organizationId, space.id))
-      .orderBy(sql`${invitation.createdAt} desc`),
   ])
-  return { space, people: people.rows, connections: connections.rows, invites }
+  return { people: people.rows, connections: connections.rows }
+}
+
+export async function spaceInvitations(space: Space) {
+  return db
+    .select()
+    .from(invitation)
+    .where(eq(invitation.organizationId, space.id))
+    .orderBy(sql`${invitation.createdAt} desc`)
 }

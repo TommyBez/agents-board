@@ -30,7 +30,8 @@ import { snippet, tomorrow } from './format'
 import { useMutations } from './mutations'
 import { useRoute } from './navigation'
 import { MenuButton, useOverlays } from './overlays'
-import { ConfirmDialog, Empty, ErrorNote, Loading, More, Options, useAction } from './ui'
+import { RowsSkeleton } from './skeletons'
+import { ConfirmDialog, Empty, ErrorNote, More, Options, useAction } from './ui'
 import { useInbox, useSchedules } from './workspace-data'
 
 const views = [
@@ -74,7 +75,7 @@ export function Inbox() {
           {list.denied ? (
             <ErrorNote error="Posta non disponibile." />
           ) : list.loading ? (
-            <Loading />
+            <RowsSkeleton label="Caricamento della posta…" />
           ) : (
             <>
               {list.items.length > 0 ? (
@@ -264,7 +265,7 @@ export function Scheduled() {
           {data === null || error ? (
             <ErrorNote error="Non riesco a caricare gli invii." retry={() => void mutate()} />
           ) : !data ? (
-            <Loading />
+            <RowsSkeleton count={3} label="Caricamento degli invii programmati…" />
           ) : !data.length ? (
             <div className="pt-[12vh]">
               <Empty icon={CalendarClock} title="Nessun invio in programma" />

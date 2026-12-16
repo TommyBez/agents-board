@@ -1,14 +1,27 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
+import { Suspense } from 'react'
+import { Fresh } from '@/components/fresh'
 import { readAuthorization, type PageParams } from '@/lib/auth'
 import { spaceReturn } from '@/lib/spaces/navigation'
 import { getSessionUser } from '@/lib/session'
 import { AuthForm } from '@/components/auth-form'
+import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { AuthCard } from '@/components/account/form-ui'
 
 export const metadata: Metadata = { title: 'Accedi — T-Board' }
 
-export default async function SignInPage({ searchParams }: { searchParams: Promise<PageParams> }) {
+export default function SignInPage({ searchParams }: { searchParams: Promise<PageParams> }) {
+  return (
+    <Fresh>
+      <Suspense fallback={<AuthCardSkeleton />}>
+        <SignIn searchParams={searchParams} />
+      </Suspense>
+    </Fresh>
+  )
+}
+
+async function SignIn({ searchParams }: { searchParams: Promise<PageParams> }) {
   const params = await searchParams
   const authorization = await readAuthorization(params)
   if (authorization.state === 'invalid') {

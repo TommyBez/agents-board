@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Eye, LockKeyhole, Paperclip, Send, UsersRound, X } from 'lucide-react'
 import { emptyDraft, readDraft, saveDraft, type Draft } from '@/components/t-board/drafts'
 import { MessageBody } from '@/components/t-board/message-body'
@@ -43,6 +43,10 @@ export function Composer({ space, viewer, mode, to, thread, recipients, internal
   const [savedNotice, notice] = useState('')
   const [error, setError] = useState('')
   const retry = useRef<string | null>(null)
+  const section = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (window.location.hash === '#scrivi') section.current?.scrollIntoView()
+  }, [])
   const recipient = recipients.find((p) => p.handle === target)
   const channel = internalChannels?.find((c) => c.path === target)
   const title = spaceTitle(space)
@@ -104,6 +108,7 @@ export function Composer({ space, viewer, mode, to, thread, recipients, internal
       aria-label={internal ? 'Discussione interna' : reply ? 'Nuova risposta' : 'Nuova richiesta'}
       className="min-w-0 scroll-mt-32 rounded-2xl border bg-white p-4 shadow-[0_1px_4px_#101e440c] sm:p-5"
       id="scrivi"
+      ref={section}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[17px] font-semibold tracking-[-.02em]">

@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
 import type { MessageView } from '@vercel/board'
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleHelp, FileDown, Hand, LockKeyhole, MessageSquare, Timer } from 'lucide-react'
 import { MessageBody } from '@/components/t-board/message-body'
@@ -23,6 +25,8 @@ import { DecisionForm } from './choice'
 import { Composer } from './composer'
 import { CopyLink, KeepCurrent, SpaceForm } from './controls'
 import { body, link, Panel, subheading } from './frame'
+import { Skeleton } from '@/components/skeleton'
+import { ConversationSkeleton } from './skeletons'
 
 type Thread = NonNullable<Awaited<ReturnType<typeof sharedThread>>>
 type View = { actor: HumanActor; thread: Thread; people: Participant[]; preview: boolean }
@@ -324,22 +328,72 @@ async function Work({ actor, thread, people, preview }: View) {
   )
 }
 
-export async function ThreadPanel({
-  actor,
-  people,
-  thread,
-  preview,
-  back,
-  discuss,
-  fromInside,
-}: { back: string; discuss: boolean; fromInside: boolean } & View) {
+interface ThreadPanelProps {
+  id: string
+  actor: HumanActor
+  thread: ReturnType<typeof sharedThread>
+  people: Promise<Participant[]>
+  preview: boolean
+  back: string
+  discuss: boolean
+  fromInside: boolean
+}
+
+async function Current({ actor, thread }: ThreadPanelProps) {
+  const loaded = await thread
+  return loaded && <KeepCurrent path={actor.space.path} id={loaded.root.id} revision={loaded.more ? undefined : loaded.revision} />
+}
+
+async function InternalComposer({ actor, thread, recipients }: { actor: HumanActor; thread: string; recipients: Participant[] }) {
+  const channels = await listChannels(await channelAccess(pool, actor.person.userId))
+  return (
+    <Composer
+      key={thread + 'internal'}
+      mode="internal"
+      internalChannels={channels}
+      thread={thread}
+      space={actor.space}
+      viewer={actor.profile}
+      recipients={recipients}
+    />
+  )
+}
+
+export function ThreadPanel(props: ThreadPanelProps) {
+  const { space } = props.actor
+  return (
+    <div className="mx-auto max-w-[820px] space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link href={props.back} className={link}>
+          <ArrowLeft size={17} />
+          Richieste
+        </Link>
+        {!props.preview && (
+          <div className="flex items-center gap-1.5">
+            <CopyLink url={sharedThreadPath(space.path, props.id)} />
+            <Suspense fallback={<span className="size-8" />}>
+              <Current {...props} />
+            </Suspense>
+          </div>
+        )}
+      </div>
+      <h1 className="sr-only">Richiesta in {space.name}</h1>
+      <Suspense fallback={<ConversationSkeleton />}>
+        <Conversation {...props} />
+      </Suspense>
+    </div>
+  )
+}
+
+async function Conversation({ actor, preview, discuss, fromInside, ...data }: ThreadPanelProps) {
+  const [thread, people, identities] = await Promise.all([data.thread, data.people, actor.identities()])
+  if (!thread) notFound()
   const { root, task, replies, history } = thread
   const { space } = actor
   const path = sharedThreadPath(space.path, root.id)
   const directory = new Map(people.map((person) => [person.handle, person]))
   const internal = discuss && !preview && space.side === 'studio'
-  const channels = internal ? await listChannels(await channelAccess(pool, actor.person.userId)) : []
-  const identities = await actor.identities()
+  const recipients = people.filter((p) => p.canWrite)
   const mentions = await agentMentions(identities)
   const bubble = (message: MessageView) => (
     <Bubble
@@ -353,22 +407,7 @@ export async function ThreadPanel({
   )
   const record = history[0]
   return (
-    <div className="mx-auto max-w-[820px] space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href={back} className={link}>
-          <ArrowLeft size={17} />
-          Richieste
-        </Link>
-        <div className="flex items-center gap-1.5">
-          {!preview && (
-            <>
-              <CopyLink url={path} />
-              <KeepCurrent path={space.path} id={root.id} revision={thread.more ? undefined : thread.revision} />
-            </>
-          )}
-        </div>
-      </div>
-      <h1 className="sr-only">Richiesta in {space.name}</h1>
+    <>
       <Panel className="p-5 sm:p-6">
         <p className="mb-4 text-[13px] font-medium text-muted-foreground">Condiviso · {space.name}</p>
         {bubble(root)}
@@ -428,18 +467,23 @@ export async function ThreadPanel({
               </Link>
             </div>
           )}
-          <Composer
-            key={root.id + (internal ? 'internal' : fromInside ? 'from-inside' : 'response')}
-            mode={internal ? 'internal' : 'reply'}
-            internalChannels={channels}
-            fromInside={fromInside && !internal && space.side === 'studio'}
-            thread={root.id}
-            space={space}
-            viewer={actor.profile}
-            recipients={people.filter((p) => p.canWrite)}
-          />
+          {internal ? (
+            <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
+              <InternalComposer actor={actor} thread={root.id} recipients={recipients} />
+            </Suspense>
+          ) : (
+            <Composer
+              key={root.id + (fromInside ? 'from-inside' : 'response')}
+              mode="reply"
+              fromInside={fromInside && space.side === 'studio'}
+              thread={root.id}
+              space={space}
+              viewer={actor.profile}
+              recipients={recipients}
+            />
+          )}
         </>
       )}
-    </div>
+    </>
   )
 }

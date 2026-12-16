@@ -8,7 +8,8 @@ import { AuthorAvatar } from './author'
 import { useEnvironment } from './environment'
 import { useRoute } from './navigation'
 import { useOverlays, type PeopleScope } from './overlays'
-import { ErrorNote, Loading, Modal } from './ui'
+import { PeopleSkeleton } from './skeletons'
+import { ErrorNote, Modal } from './ui'
 import { usePeople, WorkspaceDirectory } from './workspace-data'
 
 export function PeopleDialog({ scope, onClose }: { scope: PeopleScope; onClose: () => void }) {
@@ -54,7 +55,7 @@ export function PeopleDialog({ scope, onClose }: { scope: PeopleScope; onClose: 
       </div>
       <div className="scroll-pane p-2">
         {isLoading ? (
-          <Loading />
+          <PeopleSkeleton />
         ) : error || !results ? (
           <ErrorNote error="Elenco non disponibile." />
         ) : !results.length ? (

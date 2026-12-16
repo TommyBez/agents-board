@@ -30,17 +30,23 @@ import {
   type WorkspaceData,
 } from '@/lib/workspace'
 
-type DirectoryData = WorkspaceData & { byHandle: ReadonlyMap<string, WorkspaceActor> }
+interface DirectoryData {
+  channels: WorkspaceData['channels'] | undefined
+  actors: WorkspaceActor[]
+  byHandle: ReadonlyMap<string, WorkspaceActor>
+}
 export const WorkspaceDirectory = createContext<DirectoryData | undefined>(undefined)
 type ListRefresh = () => Promise<unknown>
 const Lists = createContext<Map<string, ListRefresh | null> | null>(null)
 
-export function DirectoryProvider({ children }: { children: ReactNode }) {
+export function DirectoryProvider({ actors: initial, children }: { actors: WorkspaceActor[]; children: ReactNode }) {
   const [lists] = useState(() => new Map<string, ListRefresh | null>())
   const { data } = useSWR<WorkspaceData | null>(workspaceKey)
+  const channels = data?.channels
+  const actors = data?.actors ?? initial
   const directory = useMemo(
-    () => (data ? { ...data, byHandle: new Map(data.actors.map((actor) => [actor.handle, actor])) } : undefined),
-    [data],
+    () => ({ channels, actors, byHandle: new Map(actors.map((actor) => [actor.handle, actor])) }),
+    [channels, actors],
   )
   if (data === null) {
     return (
