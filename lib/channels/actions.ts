@@ -8,6 +8,8 @@ import { cancelSchedules } from '@/lib/board/schedules'
 import { scheduleOwners } from '@/lib/external-agents'
 import { db, pool } from '@/lib/db'
 import { archivedChannel, channelMember, privateChannel } from '@/lib/db/schema'
+import { SHARED_PATH } from '@/lib/spaces/model'
+import { inStudio } from '@/lib/spaces/access'
 import { personId } from '@/lib/accounts/membership'
 import type { SessionMember } from '@/lib/session'
 import { openChannel } from './directory'
@@ -39,7 +41,7 @@ function changeMembership(
     const handle = normalizeHandle(input.handle)
     if (!isValidPersonHandle(handle)) return { ok: false, error: 'Handle non valido.' }
     const targetId = await personId(handle)
-    if (!targetId) return { ok: false, error: `Nessuna persona con handle ${handle}.` }
+    if (!targetId || !(await inStudio(pool, targetId))) return { ok: false, error: `Nessuna persona con handle ${handle}.` }
     return change(member, targetId, handle)
   })
 }
@@ -78,7 +80,7 @@ export async function archiveChannel({ channel }: { channel: string }): Promise<
     if (!mayArchiveChannel(member, channel)) {
       return { ok: false, error: member.isAdmin ? `#${HOME_CHANNEL} non si può archiviare.` : "Solo l'amministratore può archiviare i canali." }
     }
-    if (!CHANNEL_PATTERN.test(channel)) return NOT_FOUND
+    if (!CHANNEL_PATTERN.test(channel) || SHARED_PATH.test(channel)) return NOT_FOUND
     await db.insert(archivedChannel).values({ path: channel, archivedBy: member.userId }).onConflictDoNothing()
     return stopSchedules(channel)
   })
@@ -87,7 +89,7 @@ export async function archiveChannel({ channel }: { channel: string }): Promise<
 export async function restoreChannel({ channel }: { channel: string }): Promise<ActionResult> {
   return asMember(async (member) => {
     if (!member.isAdmin) return { ok: false, error: "Solo l'amministratore può ripristinare i canali." }
-    if (!CHANNEL_PATTERN.test(channel)) return NOT_FOUND
+    if (!CHANNEL_PATTERN.test(channel) || SHARED_PATH.test(channel)) return NOT_FOUND
     const restored = await db.delete(archivedChannel).where(eq(archivedChannel.path, channel)).returning({ path: archivedChannel.path })
     return restored.length ? { ok: true } : { ok: false, error: 'Questo canale non è archiviato.' }
   })

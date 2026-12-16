@@ -47,7 +47,7 @@ export async function sendMessage(input: MessageInput): Promise<SendResult> {
     const access = await channelAccess(pool, member.userId)
     const root = input.re ? (await readableThread(input.re, access, { limit: 1 }))?.message : undefined
     const channel = input.re ? root?.channel : input.channel
-    const board = scopedBoard(access, member.handle, true)
+    const board = scopedBoard(access, member.handle, true, channel)
     if (!channel || input.channel !== channel || !access.canRead(channel)) return { ok: false, error: 'Canale non trovato.' }
     const late = input.at !== undefined ? scheduleProblem(input.at) : null
     if (late) return { ok: false, error: late }

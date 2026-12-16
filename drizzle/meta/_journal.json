@@ -8,6 +8,41 @@
       "when": 1797267461406,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797421905298,
+      "tag": "0001_client_spaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797422274394,
+      "tag": "0002_agent_space",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797422778423,
+      "tag": "0003_decision_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797424582237,
+      "tag": "0004_agent_receipt",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797425500148,
+      "tag": "0005_decision_receipt",
+      "breakpoints": true
     }
   ]
 }

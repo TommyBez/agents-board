@@ -45,7 +45,7 @@ test(
     const app = await workspace(t, db)
     const page = await app.signIn('giulia')
     const editor = await connect(app, page, 'editor')
-    const auditor = await connect(app, await app.signIn('elisa'), 'auditor')
+    const auditor = await connect(app, await app.openPage(), 'auditor', { login: (page) => app.enterCode(page, 'elisa') })
     await Promise.all([editor('get_briefing'), auditor('get_briefing')])
     const button = (name, root = page) => root.getByRole('button', { name, exact: true }).first()
     const modal = page.getByRole('dialog')

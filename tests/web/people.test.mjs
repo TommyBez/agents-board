@@ -1,0 +1,101 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { testDatabase } from '../../lib/testing/database.mjs'
+import { accept, button, draft, link, send } from './space-fixtures.mjs'
+import { workspace } from './workspace.mjs'
+
+const { db, skip } = await testDatabase()
+if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
+
+test('a customer and a human can agree a scope, revise a decision and deliver without an agent', { timeout: 180000 }, async (t) => {
+  const app = await workspace(t, db, ['giulia'])
+  const studio = await app.signIn('giulia')
+  const path = await draft(studio, 'Aurora', 'anna')
+  const invitation = await send(app, studio, 'anna@example.test')
+  const client = await accept(app, db, invitation, 'anna', 'Anna', path)
+  if (process.env.TEST_WEB_SCREENSHOTS)
+    app.cleanup.push(async () => {
+      for (const [role, page] of Object.entries({ studio, client })) {
+        if (!page.isClosed())
+          await page.screenshot({ path: process.env.TEST_WEB_SCREENSHOTS + '/human-' + role + '.png', fullPage: true }).catch(() => undefined)
+      }
+    })
+  await client.setViewportSize({ width: 390, height: 844 })
+  const mobile = await client.context().newPage()
+  await mobile.setViewportSize({ width: 390, height: 844 })
+  await mobile.goto(path)
+  await link(mobile, 'Collega il tuo agente').click()
+  await mobile.getByText('Continua dal computer', { exact: true }).click()
+  const resume = await mobile.locator('[aria-label="Pagina per il computer"]').innerText()
+  assert.equal(resume, app.origin + '/settings/agents?spazio=' + path.split('/').at(-1))
+  const computer = await app.openPage()
+  await computer.goto(resume)
+  await computer.waitForURL('**/sign-in?spazio=*')
+  await app.enterCode(computer, 'anna')
+  await computer.waitForURL(resume)
+  await computer.getByText('3. Prova il collegamento', { exact: true }).waitFor()
+  await computer.context().close()
+  await mobile.close()
+  await link(client, 'Scrivi tu').click()
+  assert.equal(await client.getByRole('combobox', { name: 'Destinatario' }).inputValue(), 'giulia')
+  await client.getByRole('textbox', { name: 'Messaggio', exact: true }).fill('Controlli il titolo della guida?')
+  await button(client, 'Invia in Aurora × Studio').press('Enter')
+  await client.waitForURL('**/spazi/*?thread=*')
+  const url = client.url()
+  await client.getByText('Trasforma in incarico', { exact: true }).click()
+  await client.getByLabel('Affida a').selectOption('giulia')
+  await client.getByLabel('Risultato atteso').fill('Un titolo breve')
+  await button(client, 'Affida nello stesso thread').click()
+  await client.getByText('Da prendere', { exact: true }).waitFor()
+  assert.equal(client.url(), url)
+  assert.equal(await button(client, 'Prendi in carico').count(), 0)
+  await studio.goto(url)
+  await button(studio, 'Prendi in carico').click()
+  await button(studio, 'Consegna e chiudi').waitFor()
+  const ask = async (label, revise = false) => {
+    await studio.getByText(revise ? 'Riformula la proposta' : 'Chiedi una decisione', { exact: true }).click()
+    if (revise) {
+      assert.equal(await studio.getByRole('textbox', { name: 'Domanda', exact: true }).inputValue(), 'Posso citare il nome del cliente?')
+      assert.equal(await studio.getByLabel('A chi spetta la scelta?').inputValue(), 'client')
+    }
+    await studio.getByLabel('A chi spetta la scelta?').selectOption('client')
+    await studio.getByRole('textbox', { name: 'Domanda', exact: true }).fill(label)
+    await studio.getByRole('textbox', { name: 'Cosa succede se accetta?', exact: true }).fill('Userò la versione concordata nella bozza.')
+    await button(studio, revise ? 'Invia nuova proposta' : 'Sospendi e chiedi').click()
+    await client.getByRole('heading', { name: label }).waitFor()
+    assert.equal(await button(studio, 'Consegna e chiudi').count(), 0)
+  }
+  await ask('Posso citare il nome del cliente?')
+  await button(client, 'Più tardi').press('Enter')
+  await button(client, 'Rispondi ora').click()
+  await client.getByText('Chiedi modifiche', { exact: true }).click()
+  await client.getByLabel('Cosa va cambiato?').fill('Proponi un titolo anonimo.')
+  await button(client, 'Invia modifiche').click()
+  await studio.getByText('Serve una nuova proposta da', { exact: false }).waitFor()
+  await ask('Posso usare “Guida rapida”?', true)
+  assert.equal(await client.locator('[name=choice]:checked').count(), 0)
+  await client.getByText('Confermo la proposta', { exact: true }).click()
+  await button(client, 'Rispondi e riprendi').click()
+  await button(studio, 'Prendi in carico').click()
+  await studio.getByLabel('Risultato finale').fill('Titolo rivisto · Guida rapida')
+  await button(studio, 'Consegna e chiudi').click()
+  await client.getByRole('heading', { name: 'Risultato consegnato' }).waitFor()
+  await client.getByText('Storico decisioni · 2').click()
+  assert.equal(
+    await client
+      .locator('article')
+      .first()
+      .getByText(/Un titolo breve/)
+      .count(),
+    1,
+  )
+  await studio.goto(path + '/accessi')
+  await button(studio, 'Sospendi spazio').click()
+  await studio.getByRole('checkbox', { name: /Sospendi per entrambe/ }).check()
+  await button(studio, 'Conferma').click()
+  await button(studio, 'Riattiva spazio').waitFor()
+  await client.getByRole('heading', { name: 'Pagina non disponibile' }).waitFor({ timeout: 30000 })
+  assert.doesNotMatch(await client.locator('body').innerText(), /Guida rapida/)
+  assert.equal((await db.query('select 1 from space_connection')).rowCount, 0)
+  assert.deepEqual(app.errors, [])
+})

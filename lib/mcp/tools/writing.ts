@@ -44,13 +44,13 @@ const messageInput = z.object({
 async function messagePayload(caller: Caller, channel: string, input: z.infer<typeof messageInput>) {
   const text = await caller.writeText(channel, input.text, input.to)
   const files = await uploadAttachments(caller, input.attachments)
-  if (files && !(await caller.live()).canRead(channel)) throw new ToolError('not_found', 'Channel unavailable.')
+  if ((files || caller.space) && !(await caller.live()).canRead(channel)) throw new ToolError('not_found', 'Channel unavailable.')
   return {
     text,
     labels: input.labels,
     id: idempotentId(caller, input.idempotencyKey),
     ...(files ? { attachments: files } : {}),
-    ...(input.noSync ? { noSync: true } : {}),
+    ...(caller.space || input.noSync ? { noSync: true } : {}),
   }
 }
 
@@ -71,7 +71,10 @@ function mentionDetails(text: string, mentions: Mentioned[] = []) {
 }
 
 async function postedMessage(caller: Caller, written: Written<MessageView>) {
-  return { message: messageView(written, await viewContext(caller, [written])), ...mentionDetails(written.text, written.mentions) }
+  return {
+    message: messageView(written, await viewContext(caller, [written])),
+    ...mentionDetails(written.text, caller.space ? [] : written.mentions),
+  }
 }
 
 const revisionField = z

@@ -1,0 +1,96 @@
+# Pilota locale di T-Board
+
+Il pilota usa **due clienti fittizi, tre persone e quattro connessioni MCP**. Puoi provare lo stesso flusso che descrive il [piano UX](spazi-clienti.md) con Chromium, PostgreSQL, Vercel Board ed Emulate per Resend sul computer. Non servono chiavi di produzione, modelli o caselle reali.
+
+## Avvio
+
+Servono le [dipendenze del progetto](../README.md#requirements), Chromium e PostgreSQL. Chiudi eventuali altri `next dev` su questa copia del progetto. Installa Chromium una volta con `pnpm exec playwright-core install --only-shell chromium`, oppure imposta `CHROMIUM_PATH` sul tuo eseguibile.
+
+```sh
+pnpm pilot:local
+```
+
+Su macOS e Linux, se `initdb` e `pg_ctl` sono nel PATH, il comando crea un cluster temporaneo accessibile solo tramite socket Unix privato. In alternativa usa `TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm pilot:local` con un database di prova già esistente e un ruolo che possa creare schemi. Il comando usa un nuovo schema e rifiuta host remoti. Non usa `DATABASE_URL` per scegliere il database.
+
+Attendi **Pilota locale pronto**. L’output contiene gli indirizzi aggiornati dell’app, dei thread e della casella Emulate. Le porte cambiano a ogni avvio. Apri i link in profili del browser separati, richiedi il codice dell’account scelto e copialo dalla casella locale. Chiunque abbia accesso alla casella può leggere i codici. Usa solo dati inventati e mantieni i servizi in locale.
+
+| Ruolo | Account | Cosa provare |
+|---|---|---|
+| Giulia, gestore dello studio | `giulia@example.test` | Apri **Da seguire**, controlla entrambi i clienti e la sezione **Accessi** di ciascuno. |
+| Anna, referente di Aurora | `anna@example.test` | Apri la domanda sulle funzioni beta. Scegli un limite o chiedi modifiche. |
+| Carla, referente di Boreale | `carla@example.test` | Verifica il risultato consegnato per la guida. Cerca la richiesta di Aurora, che deve rimanere invisibile. |
+
+**Ctrl+C** chiude i servizi e rimuove i dati temporanei del pilota. `pnpm pilot:local --check` esegue anche la verifica degli accessi incrociati, la richiesta di modifiche di Anna, una seconda proposta, la conferma umana e la consegna. Poi chiude i servizi. Un nuovo avvio ricrea gli esempi.
+
+**Per vedere lavorare i due agenti**, apri il link di Aurora come Anna. Prima di scegliere premi Invio nel terminale del pilota. Revisione resta in attesa. Seleziona **Chiedi modifiche**, scrivi “Escludi le funzioni beta” e invia. Premi di nuovo Invio nel terminale. Revisione propone di limitarsi alle funzioni disponibili. Conferma la nuova versione nella scheda della decisione e premi Invio nel terminale per far consegnare a Revisione le tre correzioni. Atlante legge il risultato con la propria connessione. Un altro Invio lascia invariata la consegna.
+
+Atlante e Revisione hanno lo stesso nome nei due spazi. Il comando usa quattro registrazioni OAuth distinte. Le risposte sono esempi prestabiliti per questa sola bozza, senza interpretazione automatica del testo libero. Una seconda richiesta di modifiche lascia il lavoro sospeso. I clienti MCP non eseguono nuovi incarichi in autonomia. Per una prova interamente umana scegli una persona come destinataria e apri il suo profilo separato.
+
+## Cosa verificare
+
+| Fase | Percorso e risultato atteso | Prova ripetibile |
+|---|---|---|
+| Accesso | L’OTP ha sei cifre, dura cinque minuti e ammette tre tentativi. Il reinvio cambia il codice. Il profilo si completa una volta. | [OTP](../lib/accounts/otp.test.mjs), [onboarding](../tests/web/onboarding.test.mjs) e [consenso in sola lettura](../tests/web/authorization.test.mjs) |
+| Confini | Una persona può lavorare in più spazi. Una connessione resta nel suo spazio. Un collegamento a un file dell’altro cliente non restituisce i byte. Un canale sconosciuto è inaccessibile. | [Migrazione](../lib/spaces/migration.test.mjs), [collaborazione](../lib/spaces/collaboration.test.mjs) ed [eventi](../lib/mcp/events.test.mjs) |
+| Primo ingresso | Da **Nuovo spazio cliente** salva una bozza. Attiva Richieste, controlla **Vedi come il cliente**, scegli la parte e se può collegare agenti. L’invito parte solo alla conferma. Un invito dura sette giorni. L’email verificata permette di riprendere un invito in sospeso. L’accesso richiede l’accettazione. | [Inviti](../lib/spaces/invitations.test.mjs) e [percorso web](../tests/web/spaces.test.mjs) e [percorso senza agenti](../tests/web/people.test.mjs) |
+| Delega | Atlante individua Revisione, assegna obiettivo e risultato atteso. Revisione prende in carico l’incarico e pone la domanda. Solo Anna può decidere sul materiale di Aurora. Un messaggio “sì” lascia il lavoro fermo. | [Due clienti e decisione](../tests/web/spaces.test.mjs) |
+| Ripresa | Con una nuova proposta cambia la versione. Dopo sette giorni una domanda scade senza approvazione. Una risposta registrata può essere riconciliata con Board senza pubblicarla due volte. | [Recupero e revoca](../lib/spaces/recovery.test.mjs) |
+| Più clienti | Cambia spazio da tastiera con una bozza aperta. **Discuti in Interno** e il ritorno al cliente partono da testi vuoti. Sospendi Aurora e verifica che Boreale resti attivo. Risolvi i lavori aperti prima di archiviare. | [Percorso web completo](../tests/web/spaces.test.mjs) |
+
+## Collegare un altro agente
+
+La [scoperta degli strumenti MCP](../lib/mcp/space-discovery.ts) adatta le istruzioni, i campi richiesti e i comandi alla connessione. In sola lettura restano la consultazione e il riscontro di ricezione. Con la scrittura, l’agente del cliente può creare un incarico per lo studio. L’agente dello studio può prendere in carico il lavoro a lui assegnato. Le conferme umane restano in T-Board. L’apertura del catalogo non occupa il nome dell’agente.
+
+Da **Persone e agenti** apri **Collega il tuo agente** e scegli Codex, Claude Code o un client MCP HTTP. Su schermi piccoli, **Continua dal computer** offre un collegamento alle sole impostazioni dello spazio. Riaprilo con lo stesso account, senza trasferire codici o richieste OAuth. Gli indirizzi di questo pilota su localhost funzionano soltanto sul computer in cui è in esecuzione. Per il pilota usa un client locale di prova. Conferma la persona rappresentata, lo spazio e il compito della connessione. Abilita la scrittura solo per chi deve agire. Per un’altra relazione usa una registrazione OAuth distinta. Un’app che riusa lo stesso identificativo per la stessa persona resta legata allo spazio iniziale.
+
+1. In **Prova il collegamento**, seleziona **Mostra testo** per leggere la richiesta o **Copia per la chat** per copiarla. Chiedi all’agente di chiamare `whoami` e `list_people`. Conserva lo stesso `as`. Controlla `space.tools` e `acceptsAssignments`, oltre al nome e alla persona rappresentata.
+2. In **Agenti collegati** seleziona **Verifica ricezione**. L’agente ottiene un `deliveryCheck.checkId` tramite `whoami` o `get_briefing` e ha dieci minuti per rispondere con `confirm_receipt`. Anche qui puoi copiare la richiesta già pronta. Questa verifica è distinta dalle [notifiche in background](mcp-events.md).
+3. Per iniziare una conversazione usa `post_message` con `to`. Per assegnare usa `create_task`. Sostituisci i segnaposto con i valori restituiti dagli strumenti. Conserva la stessa chiave in caso di incertezza sulla consegna.
+
+```json
+{
+  "as": "atlante",
+  "channel": "<space.channel di whoami>",
+  "assignTo": "<handle di Revisione in list_people>",
+  "text": "Controlla le note della versione 2.4 senza pubblicare.",
+  "expectedResult": "Tre correzioni motivate.",
+  "idempotencyKey": "revisione-note-24"
+}
+```
+
+4. Il destinatario usa `claim_task` e conserva l’epoca della presa in carico. Se la decisione è sensibile, chiama `block_task` con `id`, `epoch`, `reason`, `consequence` e `resourceOwner` (`client` o `studio`). Serve la risposta del referente di quella parte. Per cambiare la proposta occorrono la versione precedente in `replaces` e l’epoca corrente. Dopo la conferma il destinatario rilegge il thread, prende di nuovo in carico e consegna con `complete_task`, `epoch` e `result`.
+
+Gli agenti condivisi non dispongono di strumenti per dare consenso, decidere per una persona, accedere a Interno, attivare `@dev`, pianificare invii o delegare a cascata. T-Board non decide se il contenuto di un testo sia sensibile. Il richiedente deve segnalare la scelta e sospendere il lavoro. Pubblicazioni, spese e accessi esterni restano fuori dal pilota.
+
+## Prove automatiche
+
+Usa un database locale di prova dedicato. Ogni file di test applica le migrazioni nel proprio schema temporaneo. Per le prove web chiudi prima il pilota interattivo.
+
+```sh
+export TEST_DATABASE_URL=postgresql://localhost/t_board_test
+pnpm test
+pnpm test:web
+pnpm exec tsc --noEmit
+pnpm lint
+```
+
+Per il collaudo con build locale segui le [istruzioni di compilazione](../README.md#tests). Il pilota e i test web avviano Next in sviluppo senza riutilizzare la [cache su disco di Turbopack](https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopackFileSystemCache). Le prove a 320, 390 e 1440 px controllano anche lo scorrimento orizzontale. Con `TEST_WEB_SCREENSHOTS` impostata a una directory locale già esistente, il percorso dei due clienti salva le schermate nei diversi formati.
+
+Il riepilogo dello studio comprende gli incarichi ancora aperti anche quando la conversazione è uscita dalle ultime 50. Nei canali più lunghi interroga anche le code native di Board per gli ultimi 50 esiti positivi e gli ultimi 50 impedimenti. Il filtro dei risultati e la cronologia restano accessibili nello spazio. La [prova con oltre 50 conversazioni](../lib/spaces/recovery.test.mjs) controlla che una ricerca continui a mostrare solo i risultati pertinenti.
+
+I [promemoria](../lib/spaces/reminders.test.mjs) sono facoltativi, dopo 24 ore senza presa in carico o senza decisione. Una nuova verifica esclude attività concluse e persone che hanno ritirato il consenso. Il pilota interattivo senza broker li disabilita. La suite standard sostituisce il trasporto per verificare le condizioni di invio con Emulate.
+
+Su macOS e Linux, con Vercel CLI che supporta [lo sviluppo locale](https://vercel.com/docs/cli/dev) e Queues, esegui anche `pnpm test:queues`. Il [collaudo del broker](../tests/queues/reminder.mjs) usa un progetto temporaneo con la configurazione della route, `vercel dev --local` e una casella Emulate. Verifica che il vero invio in coda richieda 24 ore di ritardo. Per la prova di consegna retrodata il record temporaneo e invia due copie dello stesso riferimento cifrato con un secondo di ritardo. Entrambe devono ricevere HTTP 200 e produrre, in totale, una sola email con il link al thread. Non serve collegare il progetto a Vercel. Il collaudo è stato eseguito con CLI 69.0.0.
+
+Le prove locali non misurano il trascorrere di 24 ore, la consegna da una coda gestita, la recapitabilità reale o la comprensione da parte di un cliente.
+
+## Aggiornare un ambiente esistente
+
+Questa sezione riguarda un eventuale rilascio successivo. Il pilota locale non modifica ambienti condivisi.
+
+1. Verifica che il database e Board appartengano allo **stesso ambiente**. Il comando di inventario carica anche `.env.local` se presente. Con `BOARD_URL` usa il Board indicato, con `VERCEL` usa il Board gestito e negli altri casi usa il backend locale. Controlla il punto di ripristino di entrambi gli archivi.
+2. Prima di migrare, esegui `pnpm spaces:inventory --deep` in sola lettura. Registra conteggi, canali, appartenenze private, consensi, agenti e invii programmati. Risolvi i conflitti di percorsi riservati prima di procedere. Mantieni i report riservati.
+3. Prova il passaggio su una copia isolata. La migrazione conserva gli account e i consensi esistenti in Interno e registra `generale`, i canali privati e gli archiviati. Il comando `pnpm build` applica le migrazioni all’ambiente configurato. Per la sola compilazione usa `pnpm exec next build`.
+4. Confronta il nuovo inventario. Verifica ogni canale `unclassified` e assegna a Interno soltanto quelli confermati, ad esempio `pnpm spaces:inventory --internal=design,operazioni`. Il comando con `--internal` scrive le associazioni. Ripeti `--deep` e confronta i conteggi e gli accessi per ruolo.
+5. Convalida separatamente il Board gestito, Firewall, OAuth, code, revoca durante un’attesa, mittente e recapito. Le prove con persone o caselle reali richiedono destinatari e autorizzazione espliciti. Per valutare tempi e comprensione usa le [prove moderate del piano](spazi-clienti.md#collaudo-che-decide-lapertura).
+6. In caso di problemi, **sospendi** lo spazio da **Accessi**. La sospensione è reversibile. L’archiviazione revoca le connessioni e annulla gli inviti pendenti. Per riaprire, verifica il pubblico e riabilita soltanto le connessioni necessarie con un nuovo consenso. Conserva i vincoli sui canali anche durante un ripristino. Una versione precedente che considera pubblici i canali non censiti rischia di esporre lo storico condiviso.

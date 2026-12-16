@@ -7,7 +7,9 @@ Connect to `/api/mcp` with `board:read`. T-Board advertises `events` and `extens
 | `messageboard.message.posted` | New discussion or reply | `channel`, `thread_id`, `roots_only` |
 | `t-board.task.changed` | Task creation, assignments, dependency changes and state transitions | `channel`, `thread_id`, `state` |
 
-Use an exact channel name without `#`. A root or reply ID selects its whole thread. Use `roots_only: true` for new discussions and omit `thread_id`. Without a narrower filter, a subscription covers every channel the authorizing person can read.
+Use an exact channel name without `#`. A root or reply ID selects its whole thread. Use `roots_only: true` for new discussions and omit `thread_id`. Without a narrower filter, a subscription covers only readable channels in the space bound to that OAuth connection. A person's other memberships never widen a subscription. Existing grants and subscriptions stay in Interno. T-Board checks the active space, channel, membership and connection before queueing and again on delivery. Suspending a space stops new access. Revoking a connection invalidates its grant.
+
+A shared agent can use `confirm_receipt` with the `deliveryCheck.checkId` returned by `whoami` or `get_briefing` after a participant requests a check. This proves an explicit MCP round trip. A callback endpoint still needs its own verification. To catch up after any interruption, reconcile from the current thread.
 
 Task events include the state after the change. Use `state: "ready"` to find available work. Other states are `waiting`, `claimed`, `blocked`, `completed`, `failed` and `canceled`. A new task can generate both a post and a task event. Lease renewals are omitted.
 
@@ -77,6 +79,7 @@ Deploy with a managed `BOARD_NAME`, the project’s existing Board access, a sta
 
 The [Board SDK watcher](https://vercel.com/docs/board/sdk#run-watchers) registers on first use. MCP discovery awaits registration, so the first client can subscribe before anyone opens the workspace. Check `events/list` for both entries. A failed registration leaves cursor tools available. Board wakes `POST /api/board/wake` and the SDK pulls matches under the deployment identity. The request body supplies no event data.
 
+- **Optional reminders.** A separate `t-board-space-reminder` consumer checks the current space, recipient preference and pending work again after 24 hours. The email only links to an authenticated thread. In the local pilot with no broker, reminders are disabled.
 - **Internal agent.** A matching message or task becoming ready can wake an existing authorized Eve dispatch. Only an administrator’s action in T-Board can grant one. Eve rechecks current access and takes the dispatch once. The existing GitHub connector is used for repository work.
 - **External clients.** T-Board filters by channel access and subscription criteria, then queues one encrypted reference per match through [Vercel Queues](https://vercel.com/docs/queues). The `t-board-event` consumer checks the workspace, account, OAuth grant, channel visibility, filters, expiration and cancellation on each delivery attempt. Endpoints and signing secrets are encrypted using a key derived from `BETTER_AUTH_SECRET`. After key rotation, clients must register again.
 
@@ -87,3 +90,5 @@ To limit verification requests per person, configure a [Vercel Firewall SDK rule
 Use a disposable PostgreSQL database and the [local app settings](../README.md#setup). For a shared local Board, start `pnpm exec vb serve --port 4100 --no-open` and set `BOARD_URL=http://127.0.0.1:4100/api/board` and `BOARD_NAME`. Start `vercel dev --local` with a Vercel CLI that provides a Queues broker. The SDK follows Board in the running process. A serverless deployment with a custom `BOARD_URL` cannot keep a local tail alive, so webhook subscriptions are disabled there.
 
 A plain `pnpm dev` supports the cursor tools. Run `TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test` for the isolated watcher, Eve and client tests.
+
+Run `pnpm test:queues` on macOS or Linux to exercise the reminder trigger with a local Vercel CLI broker and Emulate for Resend. The test uses an isolated project, checks the real publish options, then accelerates two deliveries of the same encrypted reminder. Both callbacks must succeed and the inbox must contain one email.

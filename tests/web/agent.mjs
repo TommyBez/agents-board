@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { auth, createMCPClient } from '@ai-sdk/mcp'
 
-export async function connect({ origin, cleanup }, page, name) {
+export async function connect({ origin, cleanup }, page, name, { login, write = true, space, purpose } = {}) {
   const serverUrl = origin + '/api/mcp'
   const redirectUrl = 'http://127.0.0.1:53194/callback'
   const scope = 'board:read board:write'
@@ -55,7 +55,12 @@ export async function connect({ origin, cleanup }, page, name) {
     { times: 1 },
   )
   await page.goto(local.redirect.href)
-  await page.getByRole('checkbox').check()
+  if (login) await login(page)
+  if (space) await page.locator('#space').selectOption({ label: space + ' × Studio' })
+  if (purpose) await page.locator('#agent-purpose').fill(purpose)
+  const permission = page.getByRole('checkbox', { name: /Consenti anche la scrittura/ })
+  assert.equal(await permission.isChecked(), false)
+  if (write) await permission.check()
   await page.getByRole('button', { name: 'Autorizza', exact: true }).click()
   await page.waitForURL(redirectUrl + '**')
   assert(callback?.has('code'))

@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict'
+import { createInterface } from 'node:readline'
+import { pilotDatabase } from '../lib/testing/pilot-database.mjs'
+import { testDatabase } from '../lib/testing/database.mjs'
+import { connect } from '../tests/web/agent.mjs'
+import { accept, button, draft, send } from '../tests/web/space-fixtures.mjs'
+import { workspace } from '../tests/web/workspace.mjs'
+
+process.env.TEST_WEB_PRODUCTION = '0'
+process.env.TEST_WEB_DEBUG = ''
+const exit = Promise.withResolvers()
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => exit.resolve())
+const resources = []
+const onClose = (close) => resources.push(close)
+
+async function prepare(app, db, studio, { name, handle, first, surname, agent, objective, expected }) {
+  const path = await draft(studio, name, handle)
+  const reviewer = await connect(app, await studio.context().newPage(), 'revisione', {
+    space: name,
+    purpose: 'Controlla i testi prima della consegna',
+  })
+  const identity = await reviewer('whoami')
+  assert.equal(identity.space.name, name)
+  const invite = await send(app, studio, handle + '@example.test', 'Giulia Bianchi')
+  const customer = await accept(app, db, invite, handle, first, path, { surname })
+  const writer = await connect(app, await customer.context().newPage(), agent, { purpose: 'Prepara le richieste di ' + first })
+  const { task } = await writer('create_task', {
+    channel: identity.space.channel,
+    assignTo: identity.you.handle,
+    text: objective,
+    expectedResult: expected,
+    idempotencyKey: 'pilot-' + handle,
+  })
+  assert.ok(task?.id)
+  const { claim } = await reviewer('claim_task', { id: task.id })
+  assert.ok(claim)
+  return { writer, reviewer, assignee: identity.you.handle, id: task.id, epoch: claim.epoch, path }
+}
+
+const revisedQuestion = 'Posso limitare le tre correzioni alle funzioni già disponibili?'
+const outcome = {
+  unavailable: 'Incarico non disponibile per Revisione. Controlla gli accessi e il responsabile.',
+  waiting: 'Revisione attende la decisione di Anna. Apri Aurora e rispondi nella scheda della decisione.',
+  revised: 'Revisione ha inviato una proposta più circoscritta. Anna può valutarla nello stesso thread.',
+  stopped: 'Il caso dimostrativo si ferma qui. Il lavoro resta sospeso.',
+  delivered: 'Revisione ha consegnato le tre correzioni. Anche Atlante ha letto il risultato in Aurora.',
+  done: 'Il lavoro è concluso. Nessuna nuova consegna.',
+}
+
+async function advance({ reviewer, writer, id, assignee }) {
+  const { root, decision } = await reviewer('read_thread', { id })
+  if (!root?.task || root.id !== id || root.task.assignee !== assignee || decision?.decider !== 'anna') return 'unavailable'
+  if (root.task.state === 'completed') return 'done'
+  if (decision.status === 'waiting' && !decision.expired) return 'waiting'
+  if (decision.status === 'revision' && decision.version === 1 && root.task.state === 'blocked') {
+    const changed = await reviewer('block_task', {
+      id,
+      epoch: root.task.epoch,
+      replaces: 1,
+      reason: revisedQuestion,
+      resourceOwner: 'client',
+      consequence: 'Le funzioni beta resteranno fuori dalla bozza.',
+    })
+    return changed.decision?.version === 2 ? 'revised' : 'unavailable'
+  }
+  if (decision.status !== 'resumed' || !['accept', 'limit'].includes(decision.choice)) return 'stopped'
+  let epoch = root.task.epoch
+  if (root.task.state === 'ready') {
+    const { claim } = await reviewer('claim_task', { id })
+    if (!claim) return 'unavailable'
+    epoch = claim.epoch
+  } else if (root.task.state !== 'claimed' || root.task.claimedBy !== assignee) return 'unavailable'
+  const third =
+    decision.version === 1 && decision.choice === 'accept'
+      ? '3. Distingui le funzioni beta con un titolo dedicato.'
+      : '3. Tieni separate le sole funzioni già disponibili.'
+  const result =
+    'Proposta di esempio per la versione 2.4\n1. Apri con il beneficio per chi legge.\n2. Sostituisci “implementazione” con “novità”.\n' + third
+  const delivered = await reviewer('complete_task', { id, epoch, result })
+  if (delivered.task?.task?.state !== 'completed') return 'unavailable'
+  const read = await writer('read_thread', { id })
+  return read.root?.task?.result === result ? 'delivered' : 'unavailable'
+}
+
+async function exerciseDecision(app, a) {
+  const page = await app.openPage()
+  const link = a.path + '?thread=' + a.id
+  await page.goto(link)
+  await page.waitForURL('**/sign-in?spazio=*')
+  await app.enterCode(page, 'anna')
+  await page.waitForURL(app.origin + link)
+  assert.equal(await advance(a), 'waiting')
+  await page.getByText('Chiedi modifiche', { exact: true }).click()
+  await page.getByLabel('Cosa va cambiato?').fill('Escludi le funzioni beta.')
+  await button(page, 'Invia modifiche').click()
+  await page.getByText('Serve una nuova proposta da', { exact: false }).waitFor()
+  assert.equal(await advance(a), 'revised')
+  await page.getByRole('heading', { name: revisedQuestion }).waitFor()
+  assert.equal(await advance(a), 'waiting')
+  await page.getByText('Confermo la proposta', { exact: true }).click()
+  await button(page, 'Rispondi e riprendi').click()
+  await page.getByText('Da prendere', { exact: true }).waitFor()
+  assert.equal(await advance(a), 'delivered')
+  await page.getByRole('heading', { name: 'Risultato consegnato' }).waitFor()
+  assert.equal(await advance(a), 'done')
+  console.log('Verificati attesa, nuova proposta, conferma umana e lettura della consegna via MCP.')
+}
+
+async function explore(a) {
+  console.log('Dopo la risposta di Anna, premi Invio qui per far avanzare Revisione sulla sola bozza di Aurora.')
+  console.log('Con Ctrl+C chiudi i servizi e rimuovi i dati del pilota.')
+  const prompt = createInterface({ input: process.stdin, output: process.stdout })
+  prompt.on('SIGINT', () => exit.resolve())
+  let step
+  prompt.on('line', () => {
+    if (step) return
+    step = advance(a)
+      .then((status) => console.log(outcome[status]))
+      .catch(() => console.log(outcome.unavailable))
+      .finally(() => {
+        step = undefined
+      })
+  })
+  await exit.promise
+  prompt.close()
+  await step
+}
+
+try {
+  process.env.TEST_DATABASE_URL = await pilotDatabase(onClose)
+  const { db } = await testDatabase({ onClose })
+  const app = await workspace({ after: onClose, diagnostic: () => {} }, db, ['giulia'])
+  await db.query(`update profile set "firstName"='Giulia', "lastName"='Bianchi' where handle='giulia'`)
+  console.log('Preparo due spazi di prova con Next.js, Vercel Board, Emulate e Chromium locali…')
+  const studio = await app.signIn('giulia')
+  const a = await prepare(app, db, studio, {
+    name: 'Aurora',
+    handle: 'anna',
+    first: 'Anna',
+    surname: 'Rossi',
+    agent: 'atlante',
+    objective: 'Controlla le note della versione 2.4',
+    expected: 'Tre correzioni prima della pubblicazione',
+  })
+  const decision = await a.reviewer('block_task', {
+    id: a.id,
+    epoch: a.epoch,
+    reason: 'Includiamo anche le funzioni beta?',
+    consequence: 'Lo studio le leggerà nella bozza condivisa.',
+    resourceOwner: 'client',
+  })
+  assert.equal(decision.decision.decider, 'anna')
+  const b = await prepare(app, db, studio, {
+    name: 'Boreale',
+    handle: 'carla',
+    first: 'Carla',
+    surname: 'Marini',
+    agent: 'atlante',
+    objective: 'Rivedi il titolo della guida “Passi per cominciare”',
+    expected: 'Un titolo più breve',
+  })
+  const delivery = await b.reviewer('complete_task', { id: b.id, epoch: b.epoch, result: 'Proposta per la guida di Boreale · “Primi passi”.' })
+  assert.equal(delivery.task.task.state, 'completed')
+  for (const [reader, id] of [
+    [a.writer, b.id],
+    [b.writer, a.id],
+    [b.reviewer, a.id],
+    [a.reviewer, b.id],
+  ]) {
+    assert.equal((await reader('read_thread', { id })).error.code, 'not_found')
+  }
+  console.log(
+    [
+      '',
+      'T-Board · pilota locale pronto',
+      'Studio   giulia@example.test   ' + app.origin + '/spazi',
+      'Aurora   anna@example.test     ' + app.origin + a.path + '?thread=' + a.id + '   · decisione di Anna',
+      'Boreale  carla@example.test    ' + app.origin + b.path + '?thread=' + b.id + '   · consegna di Revisione',
+      'Posta e codici OTP   ' + app.mailbox.env.RESEND_BASE_URL + '/inbox',
+      '',
+      'Usa profili del browser separati per provare più ruoli. Usa solo dati fittizi.',
+      'Le quattro connessioni MCP usano risposte di esempio. Nessun modello o servizio di posta esterno.',
+    ].join('\n'),
+  )
+  if (process.argv.includes('--check')) await exerciseDecision(app, a)
+  else await explore(a)
+} finally {
+  const failures = []
+  for (const close of resources.reverse())
+    try {
+      await close()
+    } catch (error) {
+      failures.push(error)
+    }
+  if (failures.length) throw new AggregateError(failures, 'Chiusura del pilota incompleta')
+}

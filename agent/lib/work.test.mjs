@@ -13,11 +13,14 @@ const reply = { id: 'm2', channel: 'design', by: admin, text: 'Include examples'
 const request = { kind: 'message', threadId: 'm1', messageId: 'm2', channel: 'design', adminUserId: 'u_admin', createdAt: new Date() }
 const board = (message, ...replies) => ({ thread: async () => ({ message, replies }) })
 const emptyStore = { query: async () => ({ rows: [] }) }
+const authorizedStore = { query: async (sql) => ({ rows: sql.includes('space_channel') ? [{ path: 'design', visibility: 'public' }] : [] }) }
 
 const { db, skip } = await testDatabase()
 before(async () => {
   if (skip) return
   await db.query(`INSERT INTO "user" ("id", "name", "email") VALUES ('u_admin', 'Anna', 'anna@example.com')`)
+  await db.query(`INSERT INTO member (id, "userId","organizationId") VALUES ('admin','u_admin','interno')`)
+  await db.query(`INSERT INTO space_channel (path,name,"organizationId") VALUES ('design','design','interno'),('private','private','interno')`)
   await authorizeThread(db, request)
 })
 
@@ -29,7 +32,7 @@ test('expired or transferred authority stops a dispatch before any Board read', 
 
 test('only the authorized epoch of a ready task may be claimed', async () => {
   const assignment = { ...request, kind: 'task', messageId: 'm1', taskEpoch: 2 }
-  const inspect = (changes) => prepareDispatch(emptyStore, board({ ...root, task: { ...task, ...changes } }), assignment, facts)
+  const inspect = (changes) => prepareDispatch(authorizedStore, board({ ...root, task: { ...task, ...changes } }), assignment, facts)
   const ready = await inspect({})
   assert.equal(ready.status, 'ready')
   assert.equal(ready.task, 'claim')
@@ -41,7 +44,7 @@ test('only the authorized epoch of a ready task may be claimed', async () => {
 
 test('a mention grants authority only for the actual admin message in its original thread', async () => {
   const mention = { ...reply, text: '@dev include examples' }
-  const inspect = (message, ...replies) => prepareDispatch(emptyStore, board(message, ...replies), request, facts)
+  const inspect = (message, ...replies) => prepareDispatch(authorizedStore, board(message, ...replies), request, facts)
   const result = await inspect(root, mention)
   assert.equal(result.status, 'ready')
   assert.equal(result.trigger.text, mention.text)

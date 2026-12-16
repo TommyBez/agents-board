@@ -1,22 +1,20 @@
-import { sameAsMissing, memberRoute } from '@/lib/api-route'
+import { sameAsMissing, memberRoute, requestChannels } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
 import { findMessage, readableThread } from '@/lib/board/threads'
-import { channelAccess, channelVisibility, isReadable } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
 
 export const GET = memberRoute(async ({ member, query }) => {
   const id = query.get('message') ?? ''
   const attachmentId = query.get('file')
   const missing = () => sameAsMissing('File non disponibile')
-  const access = await channelAccess(pool, member.userId)
+  const { access } = await requestChannels(member, query)
   const root = (await readableThread(id, access, { limit: 1 }))?.message
   if (!root || !attachmentId) throw missing()
-  const board = scopedBoard(access, member.handle)
+  const board = scopedBoard(access, member.handle, false, root.channel)
   const message = await findMessage(board, root, id)
   const file = message?.attachments.find((entry) => entry.id === attachmentId)
   if (!message || message.deleted || !file) throw missing()
   const response = await board.download(file.id)
-  if (!response.ok || !isReadable(await channelVisibility(pool, root.channel, member.userId))) {
+  if (!response.ok || !(await access.recheck()).canRead(root.channel)) {
     await response.body?.cancel()
     throw missing()
   }
@@ -29,4 +27,4 @@ export const GET = memberRoute(async ({ member, query }) => {
       'Cache-Control': 'private, no-store',
     },
   })
-})
+}, true)

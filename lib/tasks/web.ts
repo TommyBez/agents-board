@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { team } from '@/lib/board'
 import { MAX_TASK_RESULT, MAX_TASK_TEXT } from '@/lib/board/limits'
 import { readableRoot } from '@/lib/board/threads'
+import { prepareInternalChannel } from '@/lib/channels/directory'
 import { channelAccess } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
@@ -93,6 +94,7 @@ export async function planTasks(input: PlanInput, member: TaskPerson): Promise<A
   const parsed = planSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: 'Controlla testo, scadenze e dipendenze del piano.' }
   const { channel, clientId, steps } = parsed.data
+  await prepareInternalChannel(channel, member.userId)
   const actor = memberActor(member)
   return worded(
     {

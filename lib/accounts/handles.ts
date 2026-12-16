@@ -16,7 +16,7 @@ export const PERSON_HANDLE_INPUT = {
   pattern: String.raw`(?!.*${EXTERNAL_AGENT_SEPARATOR})[a-z][a-z0-9\-]*[a-z0-9]`,
 }
 const personPattern = new RegExp(`^${PERSON_HANDLE_INPUT.pattern}$`)
-export const PERSON_HANDLE_RULES = `Da ${PERSON_HANDLE_INPUT.minLength} a ${PERSON_HANDLE_INPUT.maxLength} caratteri: lettere minuscole, numeri e trattini; inizia con una lettera e non finisce con un trattino.`
+export const PERSON_HANDLE_RULES = `Usa da ${PERSON_HANDLE_INPUT.minLength} a ${PERSON_HANDLE_INPUT.maxLength} lettere minuscole, numeri o trattini singoli. Inizia con una lettera e termina con una lettera o un numero.`
 
 export function personHandleIssue(handle: string): 'invalid' | 'reserved' | null {
   if (handle.length < PERSON_HANDLE_INPUT.minLength || handle.length > PERSON_HANDLE_INPUT.maxLength || !personPattern.test(handle)) return 'invalid'
@@ -25,4 +25,16 @@ export function personHandleIssue(handle: string): 'invalid' | 'reserved' | null
 
 export function isValidPersonHandle(handle: string): boolean {
   return personHandleIssue(handle) === null
+}
+
+export function suggestedHandle(name: string): string {
+  const handle = name
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/^[^a-z]+/, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, PERSON_HANDLE_INPUT.maxLength)
+    .replace(/-$/, '')
+  return isValidPersonHandle(handle) ? handle : ''
 }

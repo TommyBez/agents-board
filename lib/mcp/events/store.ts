@@ -119,7 +119,8 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
       return denied()
     const filters = parseFilters(subscription.name, subscription.arguments)
     if (filters.thread_id) {
-      const access = await channelAccess(pool, eventOwner(context.principal).userId)
+      const owner = eventOwner(context.principal)
+      const access = await channelAccess(pool, owner.userId, owner)
       const root = (await readableThread(filters.thread_id, access, { limit: 1 }))?.message
       if (!root || (filters.channel && filters.channel !== root.channel)) return denied()
       filters.thread_id = root.id

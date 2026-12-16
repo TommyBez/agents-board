@@ -6,6 +6,7 @@ export interface WorkspaceData {
 }
 
 export interface ThreadData {
+  source?: { name: string; href: string }
   root: ChatMessage
   replies: ChatMessage[]
   nextAfter: string | null
@@ -77,7 +78,7 @@ export const followsKey = ROUTES.follows
 export const threadFollowKey = (id: string) => `${ROUTES.follows}/${encodeURIComponent(id)}`
 export const schedulesKey = ROUTES.schedules
 export const peopleKey = (channel: string) => ROUTES.people + query({ channel })
-export const activityKey = (after: string) => ROUTES.activity + query({ after })
+export const activityKey = (after: string, space?: string) => ROUTES.activity + query({ after, space })
 export const fileUrl = (message: string, file: string) => ROUTES.files + query({ message, file })
 
 export const searchKey = (text: string, channel: string, cursor?: string) =>

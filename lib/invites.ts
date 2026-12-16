@@ -2,15 +2,19 @@ import 'server-only'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import type { BetterAuthPlugin } from 'better-auth'
-import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { INVITE_REQUIRED, isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-request'
+import { fullName } from '@/lib/accounts/profile'
+import { rateLimited } from '@/lib/accounts/rate-limit'
 import { ACCOUNT_PATHS, ADMIN_ACCESS_COOLDOWN_MS, ADMIN_ACCESS_TTL_MS, INVITE_TTL_MS, inviteUrl } from '@/lib/accounts/routes'
 import { adminEmail } from '@/lib/accounts/status'
 import { APP_URL } from '@/lib/app-url'
 import { db } from '@/lib/db'
-import { invite, inviteRequest, user } from '@/lib/db/schema'
-import { adminAccessEmail, inviteEmail, inviteRequestNotice, sendEmail } from '@/lib/email'
+import { findSpaceInvitation } from './spaces/invitations'
+import { SPACE_INVITE } from './spaces/model'
+import { invite, inviteRequest, member, profile, user } from '@/lib/db/schema'
+import { adminAccessEmail, emailConfigured, inviteEmail, inviteRequestNotice, sendEmail } from '@/lib/email'
 
 const REQUEST_WINDOW_MS = 60 * 60 * 1000
 const REQUESTS_PER_WINDOW = 50
@@ -43,13 +47,26 @@ function usable(token: string) {
 
 export async function findUsableInvite(token: string) {
   if (!isInviteToken(token)) return null
-  const [row] = await db.select({ email: invite.email }).from(invite).where(usable(token)).limit(1)
-  return row ?? null
+  if (SPACE_INVITE.test(token)) return findSpaceInvitation(token)
+  const [row] = await db
+    .select({ email: invite.email, firstName: profile.firstName, lastName: profile.lastName })
+    .from(invite)
+    .leftJoin(profile, eq(profile.userId, invite.invitedBy))
+    .where(usable(token))
+    .limit(1)
+  if (!row) return null
+  return { email: row.email, inviter: row.firstName && row.lastName ? fullName(row.firstName, row.lastName) : null }
 }
 
 export async function isUsableInviteFor(token: string, rawEmail: string): Promise<boolean> {
-  const found = await findUsableInvite(token)
-  return found !== null && normalizeEmail(found.email) === normalizeEmail(rawEmail)
+  if (!isInviteToken(token)) return false
+  if (SPACE_INVITE.test(token)) return (await findSpaceInvitation(token))?.email === normalizeEmail(rawEmail)
+  const [found] = await db
+    .select({ id: invite.id })
+    .from(invite)
+    .where(and(usable(token), inviteEmailIs(normalizeEmail(rawEmail))))
+    .limit(1)
+  return Boolean(found)
 }
 
 export async function claimInvite(token: string, rawEmail: string): Promise<boolean> {
@@ -69,10 +86,17 @@ export async function releaseInviteClaim(token: string): Promise<void> {
 }
 
 export async function consumeInvite(token: string, userId: string): Promise<void> {
-  await db
-    .update(invite)
-    .set({ usedByUserId: userId })
-    .where(and(eq(invite.tokenHash, hashToken(token)), isNull(invite.usedByUserId)))
+  await db.transaction(async (tx) => {
+    const linked = await tx
+      .update(invite)
+      .set({ usedByUserId: userId })
+      .where(
+        and(eq(invite.tokenHash, hashToken(token)), isNull(invite.usedByUserId), isNull(invite.revokedAt), sql`${invite.usedAt} is not null`),
+      )
+      .returning({ id: invite.id })
+    if (!linked.length) throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
+    await tx.insert(member).values({ id: randomUUID(), userId, organizationId: 'interno' }).onConflictDoNothing()
+  })
 }
 
 function inviteTokenOf(body: unknown): string | null {
@@ -80,13 +104,33 @@ function inviteTokenOf(body: unknown): string | null {
   return isInviteToken(token) ? token : null
 }
 
-const SIGN_UP = '/sign-up/email'
+const SEND_CODE = '/email-otp/send-verification-otp'
+const SIGN_IN = '/sign-in/email-otp'
 
-const claims = new WeakMap<object, string>()
+async function mayReceiveCode(email: string, token: string | null) {
+  if (token) return isUsableInviteFor(token, email)
+  const [account] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(sql`lower(${user.email})`, email), isNull(user.suspendedAt)))
+    .limit(1)
+  return Boolean(account)
+}
 
 export function inviteGate() {
+  const claims = new WeakMap<object, { token?: string }>()
   return {
     id: 'invite-gate',
+    async onRequest(request, context) {
+      if (!new URL(request.url).pathname.endsWith(SIGN_IN)) return
+      const claim = {}
+      claims.set(request, claim)
+      claims.set(context, claim)
+    },
+    async onResponse(_, context) {
+      const token = claims.get(context)?.token
+      if (token) await releaseInviteClaim(token)
+    },
     init: () => ({
       options: {
         databaseHooks: {
@@ -94,12 +138,17 @@ export function inviteGate() {
             create: {
               before: async (account: { email: string }, ctx) => {
                 const token = inviteTokenOf(ctx?.body)
-                if (!ctx || !token || !(await claimInvite(token, account.email))) throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
-                claims.set(ctx.context, token)
+                const claim = ctx?.request && claims.get(ctx.request)
+                if (claim && token && SPACE_INVITE.test(token) && (await isUsableInviteFor(token, account.email))) return
+                if (!claim || !token || SPACE_INVITE.test(token) || !(await claimInvite(token, account.email)))
+                  throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
+                claim.token = token
               },
               after: async (account: { id: string }, ctx) => {
-                const token = ctx && claims.get(ctx.context)
-                if (token) await consumeInvite(token, account.id)
+                const claim = ctx?.request && claims.get(ctx.request)
+                if (!claim?.token) return
+                await consumeInvite(claim.token, account.id)
+                delete claim.token
               },
             },
           },
@@ -109,23 +158,32 @@ export function inviteGate() {
     hooks: {
       before: [
         {
-          matcher: (ctx) => ctx.path === SIGN_UP,
+          matcher: (ctx) => ctx.path === SEND_CODE,
           handler: createAuthMiddleware(async (ctx) => {
-            const token = inviteTokenOf(ctx.body)
-            const email = (ctx.body as { email?: unknown } | undefined)?.email
-            if (!token || typeof email !== 'string' || !(await isUsableInviteFor(token, email))) {
-              throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
+            const body = ctx.body
+            if (body?.type !== 'sign-in' || typeof body.email !== 'string' || !isValidEmail(body.email)) {
+              throw APIError.fromStatus('BAD_REQUEST', { message: 'Richiesta non valida.' })
             }
+            const email = normalizeEmail(body.email)
+            if (!emailConfigured()) {
+              throw APIError.from('SERVICE_UNAVAILABLE', { code: 'EMAIL_UNAVAILABLE', message: 'Servizio email non disponibile.' })
+            }
+            if ((await rateLimited('verificationIp')) || (await rateLimited('verificationEmail', email))) {
+              throw APIError.fromStatus('TOO_MANY_REQUESTS', { message: 'Troppi invii. Riprova tra qualche minuto.' })
+            }
+            const token = inviteTokenOf(body)
+            if (await mayReceiveCode(email, token)) return
+            if (token) throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
+            return ctx.json({ success: true })
           }),
         },
-      ],
-      after: [
         {
-          matcher: (ctx) => ctx.path === SIGN_UP,
+          matcher: (ctx) => ctx.path === SIGN_IN,
           handler: createAuthMiddleware(async (ctx) => {
-            if (!isAPIError(ctx.context.returned)) return
-            const token = claims.get(ctx.context)
-            if (token) await releaseInviteClaim(token)
+            const token = inviteTokenOf(ctx.body)
+            if (token && (typeof ctx.body.email !== 'string' || !(await isUsableInviteFor(token, ctx.body.email)))) {
+              throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
+            }
           }),
         },
       ],
@@ -139,7 +197,7 @@ class InviteError extends Error {
   }
 }
 
-type IssuedInvite = { id: string; email: string; url: string; expiresAt: Date }
+type IssuedInvite = { id: string; email: string; url: string; expiresAt: Date; inviter?: string }
 
 async function issueInvite(tx: Tx, email: string, invitedBy: string | null, requestId: string | null): Promise<IssuedInvite> {
   const token = randomBytes(32).toString('base64url')
@@ -153,12 +211,15 @@ async function issueInvite(tx: Tx, email: string, invitedBy: string | null, requ
     .onConflictDoNothing()
     .returning({ id: invite.id })
   if (!created) throw new InviteError('concurrent_invite')
-  return { id, email, url: inviteUrl(APP_URL, token), expiresAt }
+  const [sender] = invitedBy
+    ? await tx.select({ firstName: profile.firstName, lastName: profile.lastName }).from(profile).where(eq(profile.userId, invitedBy)).limit(1)
+    : []
+  return { id, email, url: inviteUrl(APP_URL, token), expiresAt, inviter: sender && fullName(sender.firstName, sender.lastName) }
 }
 
 async function deliverInvite(issued: IssuedInvite, template: typeof inviteEmail): Promise<Outcome<InviteFailure>> {
   try {
-    await sendEmail(template(issued.email, issued.url, issued.expiresAt))
+    await sendEmail(template(issued.email, issued.url, issued.expiresAt, issued.inviter))
     await db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, issued.id))
     return { ok: true }
   } catch (error) {

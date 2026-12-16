@@ -1,6 +1,11 @@
 import 'server-only'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/server'
+import { team } from '@/lib/board'
+import { pendingCheck, confirmReceipt } from '@/lib/spaces/receipts'
+import { participants } from '@/lib/spaces/directory'
+import { acceptsAssignment } from '@/lib/spaces/model'
+import { spaceInfo } from '../space-tools'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { listChannels, openChannel } from '@/lib/channels/directory'
 import { channelSchema } from '@/lib/inputs'
@@ -23,8 +28,10 @@ export function registerDirectoryTools(server: McpServer) {
       input: {},
     },
     async (_, caller) => {
-      const me = await caller.board.me()
+      const [me, deliveryCheck] = await Promise.all([caller.board.me(), pendingCheck(caller)])
       return {
+        ...spaceInfo(caller),
+        ...(deliveryCheck && { deliveryCheck }),
         you: {
           agentName: caller.identity.agentName,
           handle: caller.identity.profile,
@@ -32,11 +39,29 @@ export function registerDirectoryTools(server: McpServer) {
           shownAs: `${caller.identity.agentName} ${viaPerson(caller.member.handle)}`,
           boardActorId: me.actor,
         },
-        actingFor: { handle: caller.member.handle, name: personName(caller.member.handle, caller.member.firstName, caller.member.lastName), mention: `@${caller.member.handle}` },
+        actingFor: {
+          handle: caller.member.handle,
+          name: personName(caller.member.handle, caller.member.firstName, caller.member.lastName),
+          mention: `@${caller.member.handle}`,
+        },
         canWrite: caller.canWrite,
         limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MAX_LEASE_SECONDS, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
       }
     },
+  )
+
+  defineTool(
+    server,
+    'confirm_receipt',
+    {
+      title: 'Confirm a connection check',
+      description:
+        'Acknowledge the optional connection test your person requested in T-Board. Use only a deliveryCheck.checkId returned by whoami or get_briefing for this shared connection. This updates the connection status only, even in read-only mode. It never publishes or approves work.',
+      input: { checkId: z.string().uuid() },
+      readOnlyHint: false,
+      idempotent: true,
+    },
+    ({ checkId }, caller) => confirmReceipt(caller, checkId),
   )
 
   defineTool(
@@ -50,6 +75,16 @@ export function registerDirectoryTools(server: McpServer) {
     },
     async ({ channel }, caller) => {
       const path = channel && caller.channel(channel)
+      if (caller.space) {
+        const space = caller.space
+        const contacts = (await participants(space)).map(({ seen, ...contact }) => ({
+          ...contact,
+          mention: '@' + contact.handle,
+          acceptsAssignments: acceptsAssignment(space, contact, true),
+          ...(seen && { lastContact: seen }),
+        }))
+        return { people: contacts.filter((p) => p.kind === 'human'), agents: contacts.filter((p) => p.kind === 'external-agent') }
+      }
       const scope = path ? { path, isPrivate: caller.access.memberOf.has(path) } : undefined
       const { people, agents } = await listMentionable(caller.member, scope, caller.identities)
       return {
@@ -87,7 +122,9 @@ export function registerDirectoryTools(server: McpServer) {
       write: true,
     },
     async ({ name, private: isPrivate }, caller) => {
-      const outcome = await openChannel(caller.board, name, caller.member.userId, isPrivate)
+      await caller.live()
+      const creator = team.as(caller.identity.profile, { can: { '*': [], [name]: ['read', 'post'] } })
+      const outcome = await openChannel(creator, name, caller.member.userId, isPrivate)
       if (outcome === 'archived') throw new ToolError('channel_exists', 'That name belongs to an archived channel.')
       if (outcome === 'taken') throw new ToolError('channel_exists')
       return { channel: { name, private: isPrivate }, created: outcome === 'created' }

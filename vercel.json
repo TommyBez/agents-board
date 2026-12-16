@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
+    "app/api/queues/space-reminder/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "t-board-space-reminder" }]
+    },
     "app/api/queues/board-event/route.ts": {
       "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "t-board-event" }]
     }

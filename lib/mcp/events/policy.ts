@@ -16,6 +16,7 @@ import { eventsEnabled, workspaceId } from './source'
 
 const principalSchema = z.strictObject({
   workspace: z.string(),
+  organizationId: z.string().default('interno'),
   resource: z.string(),
   userId: z.string(),
   clientId: z.string(),
@@ -42,6 +43,7 @@ export async function getPrincipal(auth: AuthInfo) {
   if (!grant.ok || !grant.member.onboarded) throw new Error('Missing event authorization')
   return JSON.stringify({
     workspace: workspaceId(),
+    ...(grant.organizationId === 'interno' ? {} : { organizationId: grant.organizationId }),
     resource: MCP_RESOURCE_URL,
     userId: token.userId,
     clientId: token.clientId,
@@ -54,7 +56,7 @@ async function currentOwner(principal: string) {
   const owner = eventOwner(principal)
   const [member, grant] = await Promise.all([loadMember(owner.userId), boardGrant(owner.userId, owner.clientId)])
   const consent = grant && { id: grant.consentId, updatedAt: grant.updatedAt }
-  return member.ok && member.member.onboarded && isCurrentConsent(owner, consent) ? owner : null
+  return member.ok && member.member.onboarded && owner.organizationId === grant?.organizationId && isCurrentConsent(owner, consent) ? owner : null
 }
 
 export function eventDefinition(name: string, notice?: PointerNotice): ExperimentalMcpEventDefinition {
@@ -74,7 +76,7 @@ export function eventDefinition(name: string, notice?: PointerNotice): Experimen
       const filter = parseFilters(name, args)
       if (notice && !matches(filter, notice)) return false
       const path = notice?.data.channel_name ?? filter.channel
-      const access = await channelAccess(pool, owner.userId)
+      const access = await channelAccess(pool, owner.userId, owner)
       if (path && !access.canRead(path)) return false
       if (filter.thread_id) {
         const root = (await readableThread(filter.thread_id, access, { limit: 1 }))?.message

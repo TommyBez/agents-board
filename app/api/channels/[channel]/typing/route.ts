@@ -16,7 +16,7 @@ export const POST = memberRoute<{ channel: string }>(async ({ request, member },
   const access = await channelAccess(pool, member.userId)
   const root = (await readableThread(thread, access, { limit: 1 }))?.message
   if (!root || root.channel !== params.channel) return new Response(null, { status: 404 })
-  await scopedBoard(access, member.handle, true).typing(root.id, undefined, { lease: TYPING_LEASE_SECONDS })
+  await scopedBoard(access, member.handle, true, root.channel).typing(root.id, undefined, { lease: TYPING_LEASE_SECONDS })
   return new Response(null, { status: 204 })
 })
 
@@ -24,7 +24,7 @@ export const GET = memberRoute<{ channel: string }>(async ({ request, member }, 
   const channel = channelParam(params.channel)
   const access = await channelAccess(pool, member.userId)
   if (!access.canRead(channel)) throw sameAsMissing('Canale non disponibile.')
-  const board = scopedBoard(access, member.handle)
+  const board = scopedBoard(access, member.handle, false, channel)
 
   const stop = new AbortController()
   const signal = AbortSignal.any([request.signal, stop.signal, AbortSignal.timeout(50_000)])

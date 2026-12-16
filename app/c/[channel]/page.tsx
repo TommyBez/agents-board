@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { boardDeployment } from '@/lib/board/connection'
 import { workspaceData } from '@/lib/channels/directory'
@@ -27,6 +27,8 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
   if (!CHANNEL_PATTERN.test(channel)) notFound()
 
   const user = await requireOnboardedUser()
+  if (!user.internal && channel === 'generale') redirect('/')
+  if (!user.internal) notFound()
 
   const access = await channelAccess(pool, user.userId)
   if (!access.canRead(channel)) notFound()

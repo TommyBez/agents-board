@@ -1,298 +1,294 @@
 'use client'
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Input } from '@ui-sdk/react/input'
-import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/react/password-input'
-import { ArrowRight, Eye, EyeOff } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { signIn, signUp } from '@/lib/auth-client'
-import { ACCOUNT_SUSPENDED, INVITE_REQUIRED, PASSWORD_LIMITS, WRONG_CREDENTIALS } from '@/lib/accounts/credentials'
-import { field, type AccountResult } from '@/lib/accounts/forms'
-import { fullName } from '@/lib/accounts/profile'
-import { ACCOUNT_PATHS, inItalian, VERIFICATION_LINK_TTL_MS } from '@/lib/accounts/routes'
-import { HOME_PATH } from '@/lib/channels/routes'
-import {
-  AuthCard,
-  FIELD_CLASS,
-  FieldLabel,
-  FormError,
-  LINK_CLASS,
-  NameFields,
-  PRIMARY_BUTTON,
-  SECONDARY_BUTTON,
-} from '@/components/account/form-ui'
+import { createOTPInputController, OTPInput, OTPInputGroup, OTPInputSlot } from '@ui-sdk/react/otp-input'
+import { ArrowRight, MailCheck } from 'lucide-react'
+import { ACCOUNT_SUSPENDED, EMAIL_MAX_LENGTH, INVITE_REQUIRED, normalizeEmail, SIGN_IN_CODE } from '@/lib/accounts/credentials'
+import { ACCOUNT_PATHS, inItalian } from '@/lib/accounts/routes'
+import { authClient } from '@/lib/auth-client'
+import { acceptPath, SPACE_INVITE } from '@/lib/spaces/model'
+import { AuthCard, FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 
-const TOO_MANY_REQUESTS = 'Troppi tentativi. Aspetta un momento e riprova.'
-
-function errorCode(error: { code?: string; error?: unknown; status?: number } | null | undefined): string | undefined {
-  return (
-    error?.code ?? (typeof error?.error === 'string' ? error.error : undefined) ?? (error?.status === 429 ? 'TOO_MANY_REQUESTS' : undefined)
-  )
+const duration = inItalian(SIGN_IN_CODE.expiresInSeconds * 1000)
+const tooMany = 'Troppi tentativi. Attendi prima di riprovare.'
+const errors: Record<string, string> = {
+  [INVITE_REQUIRED.code]: INVITE_REQUIRED.message,
+  [ACCOUNT_SUSPENDED.code]: ACCOUNT_SUSPENDED.message,
+  EMAIL_UNAVAILABLE: 'Al momento non possiamo inviare codici. Riprova tra poco o contatta l’amministratore.',
+  INVALID_EMAIL: 'Controlla l’indirizzo email.',
+  INVALID_OTP: 'Il codice non è valido. Controlla l’ultima email ricevuta o richiedi un nuovo codice.',
+  OTP_EXPIRED: 'Il codice è scaduto. Richiedine uno nuovo.',
+  TOO_MANY_ATTEMPTS: 'Hai esaurito i tentativi. Richiedi un nuovo codice.',
+  TOO_MANY_REQUESTS: tooMany,
+  invalid_signature: 'La richiesta di autorizzazione è scaduta. Riapri il collegamento dall’applicazione.',
 }
 
-const LINK_LIFETIME = inItalian(VERIFICATION_LINK_TTL_MS)
-
-type SendVerification = (formData: FormData) => Promise<AccountResult>
-
-function sendVerification(send: SendVerification, email: string, password: string, oauthQuery?: string | null) {
-  const form = new FormData()
-  form.set('email', email)
-  form.set('password', password)
-  if (oauthQuery) form.set('oauthQuery', oauthQuery)
-  return send(form)
+interface AuthFormProps {
+  destination?: string
+  authorizingAgent?: boolean
+  invite?: { token: string; email: string; inviter: string | null }
 }
 
-interface SignInFormProps {
-  oauthQuery: string | null
-  notice?: string
-  sendVerificationLink: SendVerification
-}
-
-type Unverified = { email: string; state: 'sending' | 'sent' | 'error'; error?: string }
-
-export function SignInForm({ oauthQuery, notice, sendVerificationLink }: SignInFormProps) {
+export function AuthForm({ authorizingAgent, invite, destination }: AuthFormProps) {
   const router = useRouter()
+  const [email, setEmail] = useState(invite?.email ?? '')
+  const [codeSent, setCodeSent] = useState(false)
+  const [pending, setPending] = useState<'send' | 'verify' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [unverified, setUnverified] = useState<Unverified | null>(null)
-  const [isPending, setIsPending] = useState(false)
-  const credentials = useRef<{ email: string; password: string } | null>(null)
-
-  async function sendLink() {
-    const current = credentials.current
-    if (!current) return
-    setUnverified({ email: current.email, state: 'sending' })
-    const result = await sendVerification(sendVerificationLink, current.email, current.password, oauthQuery).catch((): AccountResult => ({
-      ok: false,
-      error: 'Invio non riuscito, riprova tra poco.',
-    }))
-    if (result.ok) setUnverified({ email: current.email, state: 'sent' })
-    else setUnverified({ email: current.email, state: 'error', error: result.error })
+  const [invalidInvite, setInvalidInvite] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [otp, setOtp] = useState('')
+  const [controller] = useState(createOTPInputController)
+  const [retryAt, setRetryAt] = useState(0)
+  const [seconds, setSeconds] = useState(0)
+  const busy = Boolean(pending)
+  const [limited, setLimited] = useState<'send' | 'verify' | null>(null)
+  const sendingLimited = limited === 'send' && seconds > 0
+  const verifyingLimited = limited === 'verify' && seconds > 0
+  function requestOptions(step: 'send' | 'verify') {
+    return {
+      ...(invite ? { body: { inviteToken: invite.token } } : {}),
+      onError: ({ response }: { response: Response }) => {
+        if (response.status !== 429) return
+        const delay = Number(response.headers.get('Retry-After') ?? response.headers.get('X-Retry-After'))
+        if (!Number.isFinite(delay) || delay <= 0) return
+        const wait = Math.ceil(delay) + 1
+        setLimited(step)
+        setSeconds(wait)
+        setRetryAt(Date.now() + wait * 1000)
+      },
+    }
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError(null)
-    setUnverified(null)
-    setIsPending(true)
-    const form = new FormData(event.currentTarget)
-    const email = field(form, 'email')
-    const password = String(form.get('password') ?? '')
+  function showFailure(failure: { code?: string; status: number; error?: unknown }) {
+    const code = failure.code ?? (typeof failure.error === 'string' ? failure.error : '')
+    if (invite && code === INVITE_REQUIRED.code) return setInvalidInvite(true)
+    if (failure.status === 429) return setError(tooMany)
+    setError(errors[code] ?? 'Non è stato possibile continuare. Riprova tra poco.')
+  }
 
-    const result = await signIn.email({ email, password })
-    if (result.error) {
-      const code = errorCode(result.error)
-      setIsPending(false)
-      if (code === 'EMAIL_NOT_VERIFIED') {
-        credentials.current = { email, password }
-        await sendLink()
-      } else if (code === ACCOUNT_SUSPENDED.code) {
-        setError(ACCOUNT_SUSPENDED.message)
-      } else if (code === 'TOO_MANY_REQUESTS') {
-        setError(TOO_MANY_REQUESTS)
-      } else if (code === 'invalid_signature') {
-        setError('La richiesta di autorizzazione è scaduta. Avvia di nuovo la connessione dall’applicazione.')
-      } else {
-        setError(WRONG_CREDENTIALS)
+  useEffect(() => {
+    if (!retryAt) return
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))
+      setSeconds(remaining)
+      if (!remaining) {
+        clearInterval(interval)
+        setLimited(null)
+        setError((message) => (message === tooMany ? null : message))
       }
-      return
-    }
-    credentials.current = null
-    if (result.data && 'redirect' in result.data && result.data.redirect && 'url' in result.data && result.data.url) return
-    router.push(HOME_PATH)
-    router.refresh()
-  }
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [retryAt])
 
-  return (
-    <AuthCard title="Accedi a T-Board" subtitle={oauthQuery ? 'Autorizzazione agente' : undefined}>
-      {notice && (
-        <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm">
-          {notice}
-        </p>
-      )}
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="email">Email</FieldLabel>
-          <Input id="email" name="email" type="email" required autoComplete="email" placeholder="nome@azienda.it" className={FIELD_CLASS} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="password">Password</FieldLabel>
-          <PasswordControl />
-        </div>
-
-        <FormError message={error} />
-        {unverified && <UnverifiedNotice unverified={unverified} onResend={sendLink} />}
-
-        <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-          {isPending ? (
-            'Accesso…'
-          ) : (
-            <>
-              Accedi <ArrowRight aria-hidden size={17} />
-            </>
-          )}
-        </button>
-      </form>
-
-      <Link href={ACCOUNT_PATHS.requestInvite} className={cn(LINK_CLASS, 'w-fit text-sm')}>
-        Richiedi un invito
-      </Link>
-    </AuthCard>
-  )
-}
-
-function UnverifiedNotice({ unverified, onResend }: { unverified: Unverified; onResend: () => void }) {
-  return (
-    <div role="alert" className="flex flex-col gap-2 rounded-md border border-border bg-card p-3 text-sm leading-relaxed">
-      <p>Prima di entrare devi confermare il tuo indirizzo email.</p>
-      <p aria-live="polite">
-        {unverified.state === 'sending' && 'Invio del link di conferma…'}
-        {unverified.state === 'sent' && (
-          <>
-            Link di attivazione inviato a <strong className="font-medium">{unverified.email}</strong>. Scade tra {LINK_LIFETIME}.
-          </>
-        )}
-        {unverified.state === 'error' && (
-          <span className="text-destructive">{unverified.error ?? 'Invio non riuscito, riprova tra poco.'}</span>
-        )}
-      </p>
-      {(unverified.state === 'sent' || unverified.state === 'error') && (
-        <button type="button" onClick={onResend} className={`${SECONDARY_BUTTON} self-start`}>
-          Invia di nuovo il link
-        </button>
-      )}
-    </div>
-  )
-}
-
-const SIGN_UP_ERRORS: Record<string, string> = {
-  [INVITE_REQUIRED.code]: 'Questo invito non è più valido. Chiedine uno nuovo.',
-  PASSWORD_TOO_SHORT: `La password deve avere almeno ${PASSWORD_LIMITS.minLength} caratteri.`,
-  PASSWORD_TOO_LONG: 'La password è troppo lunga.',
-  INVALID_EMAIL: 'Indirizzo email non valido.',
-  TOO_MANY_REQUESTS,
-}
-
-export function SignUpForm({ invite, sendVerificationLink }: { invite: { token: string; email: string }; sendVerificationLink: SendVerification }) {
-  const [error, setError] = useState<{ message: string; needsInvite: boolean } | null>(null)
-  const [sent, setSent] = useState<{ to: string; error?: string } | null>(null)
-  const [isPending, setIsPending] = useState(false)
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function sendCode() {
+    if (busy || sendingLimited || verifyingLimited) return
     setError(null)
-    setIsPending(true)
-    const form = new FormData(event.currentTarget)
-    const password = String(form.get('password') ?? '')
-
-    const result = await signUp.email({
-      email: invite.email,
-      password,
-      name: fullName(field(form, 'firstName'), field(form, 'lastName')),
-      fetchOptions: { body: { inviteToken: invite.token } },
-    })
-    if (result.error) {
-      setIsPending(false)
-      const code = errorCode(result.error)
-      setError({
-        message: (code && SIGN_UP_ERRORS[code]) || 'Non è stato possibile creare l’account. Controlla i dati e riprova.',
-        needsInvite: code === INVITE_REQUIRED.code,
-      })
-      return
+    setNotice('')
+    setPending('send')
+    const address = normalizeEmail(email)
+    try {
+      const { error } = await authClient.emailOtp.sendVerificationOtp({ email: address, type: 'sign-in', fetchOptions: requestOptions('send') })
+      if (error) return showFailure(error)
+      setEmail(address)
+      setOtp('')
+      setCodeSent(true)
+      if (codeSent) controller.focus()
+      setNotice(codeSent ? 'Nuovo codice richiesto. Usa solo il più recente.' : '')
+      setRetryAt(Date.now() + SIGN_IN_CODE.resendInSeconds * 1000)
+      setSeconds(SIGN_IN_CODE.resendInSeconds)
+    } catch {
+      setError('Invio non riuscito. Controlla la connessione e riprova.')
+    } finally {
+      setPending(null)
     }
-    const sendResult = await sendVerification(sendVerificationLink, invite.email, password).catch((): AccountResult => ({
-      ok: false,
-      error: 'Invio non riuscito.',
-    }))
-    setIsPending(false)
-    setSent({ to: invite.email, ...(sendResult.ok ? {} : { error: sendResult.error }) })
   }
 
-  if (sent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || verifyingLimited) return
+    if (!codeSent) return sendCode()
+    if (otp.length !== SIGN_IN_CODE.length) return
+    setError(null)
+    setNotice('')
+    setPending('verify')
+    try {
+      const { data, error } = await authClient.signIn.emailOtp({ email, otp, fetchOptions: requestOptions('verify') })
+      if (error) {
+        showFailure(error)
+        setOtp('')
+        setPending(null)
+        controller.focus()
+        return
+      }
+      if (data && 'redirect' in data && data.redirect && 'url' in data && data.url) return
+      router.replace(invite ? (SPACE_INVITE.test(invite.token) ? acceptPath(invite.token) : ACCOUNT_PATHS.onboarding) : (destination ?? '/'))
+      router.refresh()
+    } catch {
+      setError('Accesso non confermato. Controlla la connessione e riprova.')
+      setPending(null)
+    }
+  }
+
+  function changeEmail() {
+    setCodeSent(false)
+    setError(null)
+    setNotice('')
+    setOtp('')
+  }
+
+  if (invalidInvite) return <InvalidInvite />
+
+  if (!codeSent) {
     return (
-      <AuthCard title="Controlla la tua email">
-        <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
-          {sent.error ? (
-            <p className="text-destructive">
-              L’account per <strong className="font-medium">{sent.to}</strong> è stato creato. {sent.error}
-            </p>
-          ) : (
-            <p>
-              Link di attivazione inviato a <strong className="font-medium">{sent.to}</strong>.
-            </p>
-          )}
-          <p className="text-muted-foreground">Il link scade tra {LINK_LIFETIME}.</p>
-          <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-            Vai all’accesso
-          </Link>
-        </div>
+      <AuthCard
+        step={invite ? 1 : undefined}
+        title={invite ? 'Hai un invito a T-Board' : authorizingAgent ? 'Accedi per collegare l’agente' : 'Accedi a T-Board'}
+        subtitle={
+          invite?.inviter && (
+            <>
+              <strong className="font-semibold wrap-anywhere text-foreground">{invite.inviter}</strong> ti ha invitato a collaborare.
+            </>
+          )
+        }
+      >
+        <form onSubmit={submit} className="flex flex-col gap-5">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <FieldLabel htmlFor="email">{invite ? 'Email dell’invito' : 'Email'}</FieldLabel>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              required
+              maxLength={EMAIL_MAX_LENGTH}
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="nome@azienda.it"
+              value={email}
+              readOnly={Boolean(invite) || busy}
+              onChange={(event) => {
+                setEmail(event.currentTarget.value)
+                setError(null)
+              }}
+              className={FIELD_CLASS}
+            />
+          </div>
+          <FormError message={error} />
+          <button type="submit" disabled={busy || sendingLimited || verifyingLimited} className={PRIMARY_BUTTON}>
+            {busy ? 'Invio…' : sendingLimited || verifyingLimited ? `Riprova tra ${seconds} s` : 'Invia il codice'} <ArrowRight aria-hidden />
+          </button>
+        </form>
+        {!invite && <FirstAccess />}
       </AuthCard>
     )
   }
 
   return (
-    <AuthCard title="Crea il tuo account">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="email">Email</FieldLabel>
-          <Input id="email" name="email" type="email" value={invite.email} readOnly aria-describedby="email-hint" className={FIELD_CLASS} />
-          <p id="email-hint" className="text-xs text-muted-foreground">
-            L’invito vale solo per questo indirizzo.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <NameFields />
-        </div>
-        <PasswordField />
-
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error.message}{' '}
-            {error.needsInvite && (
-              <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
-                Richiedi un invito
-              </Link>
+    <AuthCard
+      step={invite ? 2 : undefined}
+      title="Controlla la tua email"
+      subtitle={
+        <>
+          {invite ? 'Codice inviato a ' : 'Se hai un account, riceverai un codice a '}
+          <strong className="font-semibold wrap-anywhere text-foreground">{email}</strong>.
+        </>
+      }
+    >
+      <form onSubmit={submit} className="flex flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor="otp">Codice a {SIGN_IN_CODE.length} cifre</FieldLabel>
+            {!invite && (
+              <button type="button" className={`${LINK_CLASS} text-sm`} disabled={busy} onClick={changeEmail}>
+                Cambia email
+              </button>
             )}
-          </p>
-        )}
-
-        <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-          {isPending ? 'Creazione…' : 'Crea account'}
+          </div>
+          <OTPInput
+            id="otp"
+            name="otp"
+            controller={controller}
+            autoFocus
+            required
+            maxLength={SIGN_IN_CODE.length}
+            value={otp}
+            onValueChange={(value) => {
+              setOtp(value)
+              setError(null)
+            }}
+            readOnly={busy}
+            aria-invalid={Boolean(error)}
+            aria-describedby="otp-help"
+            className="min-w-0"
+          >
+            <OTPInputGroup className="grid grid-cols-6 gap-1.5 sm:gap-2.5">
+              {Array.from({ length: SIGN_IN_CODE.length }, (_, index) => (
+                <OTPInputSlot
+                  key={index}
+                  index={index}
+                  className="grid h-14 place-items-center rounded-lg border border-input bg-card font-mono text-2xl font-medium shadow-xs data-active:border-primary data-active:ring-2 data-active:ring-primary/20"
+                />
+              ))}
+            </OTPInputGroup>
+          </OTPInput>
+          <FormError message={error} />
+          {notice && (
+            <p role="status" className="flex items-center gap-2 text-sm text-primary">
+              <MailCheck size={16} aria-hidden />
+              {notice}
+            </p>
+          )}
+        </div>
+        <button type="submit" disabled={busy || verifyingLimited || otp.length !== SIGN_IN_CODE.length} className={PRIMARY_BUTTON}>
+          {pending === 'verify'
+            ? 'Verifica…'
+            : verifyingLimited
+              ? `Riprova tra ${seconds} s`
+              : invite || authorizingAgent
+                ? 'Verifica e continua'
+                : 'Accedi'}{' '}
+          <ArrowRight aria-hidden />
         </button>
       </form>
-      <Link href={ACCOUNT_PATHS.signIn} className={cn(LINK_CLASS, 'w-fit text-sm')}>
-        Accedi
-      </Link>
+      <div className="text-sm leading-relaxed text-muted-foreground">
+        <p id="otp-help">Il codice vale {duration}.</p>
+        <button
+          type="button"
+          className={`${LINK_CLASS} min-h-9 disabled:text-muted-foreground`}
+          disabled={busy || seconds > 0}
+          onClick={sendCode}
+        >
+          {pending === 'send' ? 'Invio…' : seconds ? `Invia di nuovo tra ${seconds} s` : 'Invia un nuovo codice'}
+        </button>
+      </div>
     </AuthCard>
   )
 }
 
-function PasswordControl({ create = false }: { create?: boolean }) {
+function FirstAccess() {
   return (
-    <PasswordInput className="relative" name="password" required autoComplete={create ? 'new-password' : 'current-password'}>
-      <PasswordInputControl
-        id="password"
-        maxLength={PASSWORD_LIMITS.maxLength}
-        minLength={create ? PASSWORD_LIMITS.minLength : undefined}
-        aria-describedby={create ? 'password-hint' : undefined}
-        className={FIELD_CLASS + ' pr-11'}
-      />
-      <PasswordInputToggle aria-label="Mostra password" className="icon-btn absolute top-1/2 right-1.5 -translate-y-1/2">
-        {(state) => (state.visible ? <EyeOff /> : <Eye />)}
-      </PasswordInputToggle>
-    </PasswordInput>
+    <p className="text-sm text-muted-foreground">
+      Non hai un invito?{' '}
+      <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
+        Richiedilo
+      </Link>
+    </p>
   )
 }
 
-function PasswordField() {
+export function InvalidInvite() {
   return (
-    <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor="password">Password</FieldLabel>
-      <PasswordControl create />
-      <p id="password-hint" className="text-xs text-muted-foreground">
-        Almeno {PASSWORD_LIMITS.minLength} caratteri.
-      </p>
-    </div>
+    <AuthCard title="Invito non valido" subtitle="L’invito è scaduto, revocato o già usato.">
+      <Link href={ACCOUNT_PATHS.requestInvite} className={PRIMARY_BUTTON}>
+        Richiedi un nuovo invito
+      </Link>
+      <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
+        Ho già un account
+      </Link>
+    </AuthCard>
   )
 }

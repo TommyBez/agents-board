@@ -5,6 +5,7 @@ import { fieldFilter, validProject } from '@/lib/tasks/labels'
 import { projectsOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
+import { spacePath } from '@/lib/spaces/model'
 import { projectPath } from '@/lib/channels/routes'
 import { defineTool } from './define'
 import { channelField, cursorField, limitField, projectField } from './shared'
@@ -40,7 +41,11 @@ export function registerProjectTools(server: McpServer) {
         return [{ id: task.id, channel: task.channel, state: task.state, project: task.project, priority: task.priority, due: task.due }]
       })
       return {
-        projects: projectsOf(tasks).map((summary) => ({ ...summary, url: APP_URL + projectPath(summary.name) })),
+        projects: projectsOf(tasks).map((summary) => ({
+          ...summary,
+          url:
+            APP_URL + (caller.space ? spacePath(caller.space.path) + '?progetto=' + encodeURIComponent(summary.name) : projectPath(summary.name)),
+        })),
         cursor: page.next,
         partial: Boolean(after || page.next),
       }

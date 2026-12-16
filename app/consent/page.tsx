@@ -7,6 +7,8 @@ import { getSessionUser } from '@/lib/session'
 import { clientName } from '@/components/account/client-name'
 import { getOAuthClientInfo } from '@/lib/mcp/clients'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/mcp/scopes'
+import { connectionChoice } from '@/lib/spaces/access'
+import { pool } from '@/lib/db'
 import { ConsentForm } from './consent-form'
 
 export const metadata: Metadata = { title: 'Autorizza un agente — T-Board' }
@@ -16,9 +18,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   if (!signed) {
     return (
       <ConsentShell title="Richiesta non valida">
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Link scaduto o non valido. Riavvia la connessione dall’applicazione.
-        </p>
+        <p className="text-sm leading-relaxed text-muted-foreground">Link scaduto o non valido. Riavvia la connessione dall’applicazione.</p>
       </ConsentShell>
     )
   }
@@ -30,6 +30,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
 
   const clientId = query.get('client_id') ?? ''
   const client = clientId ? await getOAuthClientInfo(clientId) : null
+  const { spaces, existing } = await connectionChoice(pool, user.userId, clientId)
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
   const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host
   const clientIdHost = clientId.startsWith('https://') ? URL.parse(clientId)?.host : null
@@ -38,12 +39,10 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   return (
     <ConsentShell title="Autorizzi questo agente?">
       <section aria-labelledby="client-title" className="flex flex-col gap-1.5 rounded-md border bg-card p-4">
-        <h2 id="client-title" className="text-base font-semibold break-words">
+        <h2 id="client-title" className="text-base font-semibold wrap-anywhere">
           {clientName(client?.name)}
         </h2>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Nome non verificato. Autorizza solo le connessioni che hai avviato tu.
-        </p>
+        <p className="text-xs leading-relaxed text-muted-foreground">Nome non verificato. Prosegui solo se hai avviato tu la connessione.</p>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
           {clientIdHost && (
             <>
@@ -71,6 +70,9 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
       </section>
 
       <ConsentForm
+        choices={spaces.map(({ id, name, path, side }) => ({ id, name, path, side }))}
+        purpose={existing?.purpose}
+        pinned={!!existing}
         scopes={scopes.map((scope) => ({ scope, label: scopeLabel(scope) }))}
         writeScope={scopes.includes(MCP_WRITE_SCOPE) ? MCP_WRITE_SCOPE : null}
       />
@@ -83,7 +85,7 @@ function ConsentShell({ title, children }: { title: string; children: React.Reac
     <main className="flex min-h-dvh items-center justify-center bg-sidebar px-4 py-12">
       <div className="flex w-full max-w-md flex-col gap-5 rounded-lg bg-background p-6 shadow-sm md:p-8">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-muted-foreground">T-Board · collega un agente</p>
+          <p className="font-mono text-xs text-muted-foreground">T-Board</p>
           <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
         </div>
         {children}
