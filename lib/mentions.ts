@@ -1,4 +1,4 @@
-import type { WorkspaceActor } from './types'
+import type { NamedActor, WorkspaceActor } from './types'
 
 export interface PeopleResponse {
   people: WorkspaceActor[]
@@ -11,9 +11,9 @@ function foldText(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 }
 
-type NamedActor = Pick<WorkspaceActor, 'handle' | 'name' | 'via'>
+type Mentionable = Omit<NamedActor, 'kind'>
 
-function mentionScore(candidate: NamedActor, query: string): number {
+function mentionScore(candidate: Mentionable, query: string): number {
   const q = foldText(query.trim())
   if (!q) return 1
   const handle = foldText(candidate.handle)
@@ -28,7 +28,7 @@ function mentionScore(candidate: NamedActor, query: string): number {
   return 0
 }
 
-export function rankActors<T extends NamedActor>(candidates: readonly T[], query: string, limit = candidates.length): T[] {
+export function rankActors<T extends Mentionable>(candidates: readonly T[], query: string, limit = candidates.length): T[] {
   const value = query.trim().replace(/^@/, '')
   if (!value) return candidates.slice(0, limit)
   return candidates
@@ -62,16 +62,16 @@ export class MentionError extends Error {
   }
 }
 
-export function personName(handle: string, firstName: string | null, lastName: string | null): string {
-  return [firstName?.trim(), lastName?.trim()].filter(Boolean).join(' ') || handle
-}
-
 export function viaPerson(handle: string): string {
   return `via @${handle}`
 }
 
-export function actorLabel(actor: NamedActor): string {
-  return actor.via ? `${actor.name} ${viaPerson(actor.via)}` : `@${actor.handle}`
+export function nameVia(actor: Pick<WorkspaceActor, 'name' | 'via'>): string {
+  return actor.via ? `${actor.name} ${viaPerson(actor.via)}` : actor.name
+}
+
+export function actorLabel(actor: Mentionable): string {
+  return actor.via ? nameVia(actor) : `@${actor.handle}`
 }
 
 export function unresolvedMentionsNotice(handles: readonly string[] | undefined): string | null {

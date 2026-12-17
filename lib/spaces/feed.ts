@@ -1,61 +1,46 @@
 import 'server-only'
-import type { MessageView, ThreadSummaryView } from '@vercel/board'
-import { and, eq, sql } from 'drizzle-orm'
-import { authorOf, handleOf } from '@/lib/board/actors'
+import type { ThreadSummaryView } from '@vercel/board'
+import { and, eq } from 'drizzle-orm'
+import { handleOf } from '@/lib/board/actors'
 import { asBoardError } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { pages } from '@/lib/board/pages'
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { spaceRead } from '@/lib/db/schema'
-import { MESSAGE_ID_PATTERN } from '@/lib/inputs'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
-import { type HumanActor, humanActor } from './actor'
-import { decisionHistory, type Decision } from './decisions'
-import { agentMentions, webName } from './directory'
-import { INTERNAL, type Space } from './model'
+import { isFinished } from '@/lib/tasks/state'
+import type { NamedActor } from '@/lib/types'
+import { actorIn, type HumanActor } from './actor'
+import { isOpenDecision } from './decision-state'
+import { latestDecisions } from './decisions'
+import { agentMentions, nameDirectory } from './directory'
+import { isShared } from './identity'
+import type { Space } from './model'
+import { isStalled, requestProgress, type RequestProgress } from './request-state'
+import type { FeedView, Filter } from './routes'
+import { threadRevision } from './thread'
+import type { Reader } from './viewer'
 
-export const FILTERS = {
-  all: 'Tutto',
-  decision: 'Da decidere',
-  ready: 'Da prendere',
-  mine: 'Il mio lavoro',
-  results: 'Risultati',
-  projects: 'Progetti',
-} as const
-export type Filter = keyof typeof FILTERS
-
-export type FeedItem = {
+export interface FeedItem extends RequestProgress {
   id: string
   title: string
   last: string
   activity: string
-  createdBy: string
-  creatorAgent?: { name: string; via?: string }
-  nextAgent?: { name: string; via?: string }
-  assigned: string | null
+  author: NamedActor
+  assignee: NamedActor | null
   replies: number
-  state: NonNullable<ReturnType<typeof taskSnapshot>>['state'] | 'message'
-  decision: boolean
-  decisionStatus?: Decision['status']
-  needsContact: boolean
   mine: boolean
   project: string
   due: string
   unread: boolean
-  revision: string
   space: Space
 }
 
-function revision(message: MessageView, latest?: MessageView | null, review?: { id: string; status: string }) {
-  return [message.version, latest?.id, latest?.version, review?.id, review?.status].join('.')
-}
-
-type Review = Pick<Decision, 'id' | 'taskId' | 'status' | 'deciderId' | 'expiresAt' | 'createdAt' | 'decidedAt'> & { handle: string | null }
-
 async function outstanding(actor: HumanActor, label?: string[]) {
-  const { board, space } = actor
+  const { board } = actor
+  const { space } = actor.shared
   const filter = { channel: space.path, label }
   const open = pages(async (after) => {
     const { tasks, next } = await taskQueuePage(board, { ...filter, after, state: 'open', limit: 100 })
@@ -69,39 +54,33 @@ async function outstanding(actor: HumanActor, label?: string[]) {
   return [...tasks, ...recent.flatMap((page) => page.tasks)]
 }
 
-export async function activity(actor: HumanActor, options: { before?: string; q?: string; project?: string; limit?: number } = {}) {
-  const { space, person } = actor
-  const { label } = fieldFilter({ project: options.project })
-  const [{ threads, older }, read, decisions, identities] = await Promise.all([
+export async function activity(actor: HumanActor, { before, search, project }: Partial<FeedView> = {}, viewer: Reader = actor) {
+  const { person } = actor
+  const { space } = actor.shared
+  const { label } = fieldFilter({ project })
+  const [{ threads, older }, read, decisions, identities, people] = await Promise.all([
     actor.board.threads({
       channel: space.path,
-      limit: options.limit ?? 50,
-      before: options.before,
-      text: options.q,
+      limit: 50,
+      before: before || undefined,
+      text: search || undefined,
       label,
     }),
     db
       .select()
       .from(spaceRead)
       .where(and(eq(spaceRead.organizationId, space.id), eq(spaceRead.userId, person.userId))),
-    pool.query<Review>(
-      `select distinct on (d."taskId") d.id,d."taskId",d.status,d."deciderId",d."expiresAt",d."createdAt",d."decidedAt",p.handle
-      from space_decision d left join profile p on p."userId"=d."deciderId" where d."organizationId"=$1 order by d."taskId",d.version desc`,
-      [space.id],
-    ),
+    latestDecisions(space.id),
     actor.identities(),
+    actor.people(),
   ])
   const mentions = await agentMentions(identities)
-  function agent(handle: string | null) {
-    if (!handle) return
-    const author = authorOf(handle, identities)
-    if (author.kind === 'external-agent' && author.via) return { name: webName(author.name), via: author.via }
-  }
-  const reviews = new Map(decisions.rows.map((r) => [r.taskId, r]))
+  const named = nameDirectory(people, identities)
+  const reviews = new Map(decisions.map((row) => [row.taskId, row]))
   const history = new Map(read.map((r) => [r.threadId, r.revision]))
   const rows = threads.filter((r) => !r.message.deleted && r.message.channel === space.path)
   const included = new Set(rows.map((r) => r.message.id))
-  if (older && !options.q && !options.before) {
+  if (older && !search && !before) {
     for (const summary of await outstanding(actor, label)) {
       const { id, deleted, channel } = summary.message
       if (included.has(id) || deleted || channel !== space.path) continue
@@ -109,9 +88,9 @@ export async function activity(actor: HumanActor, options: { before?: string; q?
       included.add(id)
     }
   }
-  if (!options.q && !options.before && !options.project) {
+  if (!search && !before && !project) {
     for (const row of reviews.values()) {
-      if (included.has(row.taskId) || !['answered', 'waiting', 'preparing'].includes(row.status)) continue
+      if (included.has(row.taskId) || !isOpenDecision(row.status)) continue
       const extra = await actor.board.thread(row.taskId, { limit: 1 }).catch((error) => {
         if (asBoardError(error)?.status === 404) return null
         throw error
@@ -123,53 +102,44 @@ export async function activity(actor: HumanActor, options: { before?: string; q?
   function describe({ message, last, replies }: ThreadSummaryView): FeedItem {
     const task = taskSnapshot(message)
     const review = reviews.get(message.id)
-    const current = revision(message, last, review)
-    const waiting = task?.state === 'blocked'
-    const decision = Boolean(
-      review?.deciderId === person.userId &&
-      (review.status === 'answered' || (waiting && review.status === 'waiting' && review.expiresAt > new Date())),
-    )
-    const assigned =
-      (waiting || review?.status === 'answered') && review && !['superseded', 'revision'].includes(review.status)
-        ? review.handle
-        : (task?.claimedBy ?? task?.assignee ?? null)
+    const current = threadRevision(message, last, review)
+    const progress = requestProgress(task?.state ?? 'message', review, viewer.person?.userId ?? null)
+    const holder = task?.claimedBy ?? task?.assignee ?? null
+    const settled = !review || review.status === 'superseded' || review.status === 'revision'
+    const assignee = !settled && (progress.state === 'blocked' || progress.phase === 'answered') ? review.handle : holder
     const creator = handleOf(message)
     const stamp = review?.decidedAt ?? review?.createdAt
     const updated = [(last ?? message).createdAt, stamp?.toISOString() ?? ''].sort().at(-1)!
     return {
+      ...progress,
       space,
       id: message.id,
-      creatorAgent: agent(creator),
-      nextAgent: agent(assigned),
+      author: named(creator),
+      assignee: assignee ? named(assignee) : null,
       title: mentionsAsHandles(message.text, mentions).split('\n')[0].slice(0, 200),
       last: task?.result ?? task?.reason ?? (last && !last.deleted ? mentionsAsHandles(last.text, mentions).slice(0, 120) : ''),
       activity: updated,
-      createdBy: creator,
-      assigned,
       replies,
-      state: task?.state ?? 'message',
-      decision,
-      decisionStatus: review?.status,
-      needsContact: Boolean(
-        waiting &&
-        (!review || !review.handle || review.status === 'superseded' || (review.status === 'waiting' && review.expiresAt <= new Date())),
-      ),
       mine:
-        decision ||
-        [assigned, creator].some((handle) => handle && (handle === actor.profile || identities.get(handle)?.userId === person.userId)),
+        progress.decides ||
+        [assignee, creator].some((handle) => handle && (handle === actor.profile || identities.get(handle)?.userId === person.userId)),
       project: task?.project ?? '',
       due: task?.due ?? '',
-      unread: history.get(message.id) !== current && (Boolean(task) || handleOf(last ?? message) !== actor.profile),
-      revision: current,
+      unread: viewer.person !== null && history.get(message.id) !== current && (Boolean(task) || handleOf(last ?? message) !== actor.profile),
     }
   }
   return { items: rows.map(describe).sort((a, b) => b.activity.localeCompare(a.activity)), older }
 }
 
+export async function openAssignments(actor: HumanActor) {
+  const { items } = await activity(actor)
+  return items.filter(({ state }) => state === 'failed' || (state !== 'message' && !isFinished(state)))
+}
+
 export function visibleIn(row: FeedItem, filter: Filter) {
   switch (filter) {
     case 'decision':
-      return row.decision
+      return row.decides
     case 'ready':
       return row.state === 'ready'
     case 'results':
@@ -183,44 +153,8 @@ export function visibleIn(row: FeedItem, filter: Filter) {
   }
 }
 
-export async function sharedThread(actor: HumanActor, id: string, after?: string) {
-  if (!MESSAGE_ID_PATTERN.test(id) || (after && !MESSAGE_ID_PATTERN.test(after))) return null
-  const limit = 80
-  const [thread, history] = await Promise.all([
-    actor.board.thread(id, { after: after || id, limit: limit + 1 }).catch((error) => {
-      if ([400, 403, 404].includes(asBoardError(error)?.status ?? 0)) return null
-      throw error
-    }),
-    decisionHistory(actor.space.id, id),
-  ])
-  if (!thread || thread.message.deleted || thread.message.id !== id || thread.message.channel !== actor.space.path) return null
-  const replies = thread.replies.slice(0, limit).filter((reply) => !reply.deleted)
-  return {
-    root: thread.message,
-    replies,
-    history,
-    task: taskSnapshot(thread.message),
-    revision: revision(thread.message, replies.at(-1), history[0]),
-    more: thread.replies.length > limit ? thread.replies[limit - 1].id : null,
-  }
-}
-
-export async function markSeen(actor: HumanActor, threadId: string, revision: string) {
-  if (!MESSAGE_ID_PATTERN.test(threadId) || !revision || revision.length > 320) return
-  const saved = { threadId, organizationId: actor.space.id, userId: actor.person.userId, revision }
-  await actor.live()
-  await db
-    .insert(spaceRead)
-    .values(saved)
-    .onConflictDoUpdate({
-      target: [spaceRead.userId, spaceRead.organizationId, spaceRead.threadId],
-      set: { revision },
-      setWhere: sql`${spaceRead.revision}<>${revision}`,
-    })
-}
-
-export async function studioOverview(user: { userId: string; handle: string }, spaces: Space[]) {
-  const active = spaces.filter((s) => s.id !== INTERNAL && s.status === 'active' && s.side === 'studio')
+export async function teamOverview(user: { userId: string; handle: string }, spaces: Space[]) {
+  const active = spaces.filter((s) => isShared(s) && s.status === 'active' && s.side === 'team')
   const rows: FeedItem[] = []
   const missed: string[] = []
   const partial: string[] = []
@@ -228,24 +162,25 @@ export async function studioOverview(user: { userId: string; handle: string }, s
     await Promise.all(
       active.slice(i, i + 4).map(async (space) => {
         try {
-          const feed = await activity(await humanActor(user, space.path))
+          const feed = await activity(await actorIn(user, space))
           if (feed.older) partial.push(space.name)
           rows.push(
             ...feed.items.filter(
               (row) =>
-                row.decision ||
+                row.decides ||
                 row.state === 'ready' ||
                 row.state === 'blocked' ||
                 row.state === 'failed' ||
                 (row.unread && ['completed', 'message'].includes(row.state)),
             ),
           )
-        } catch {
+        } catch (error) {
+          console.error('[t-board] space feed not loaded:', error)
           missed.push(space.name)
         }
       }),
     )
-  const priority = (r: FeedItem) => (r.decision ? 0 : r.needsContact || r.state === 'failed' ? 1 : r.state === 'completed' ? 3 : 2)
+  const priority = (r: FeedItem) => (r.decides ? 0 : isStalled(r) || r.state === 'failed' ? 1 : r.state === 'completed' ? 3 : 2)
   rows.sort((a, b) => priority(a) - priority(b) || b.activity.localeCompare(a.activity))
   return { rows, missed, partial }
 }

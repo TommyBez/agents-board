@@ -6,16 +6,18 @@ export function adminEmail(): string {
   return normalizeEmail(process.env.ADMIN_EMAIL)
 }
 
-export const SUSPENDED_SQL = `"user"."suspendedAt" is not null`
+export function activeAccountSql(alias: string): string {
+  return `${alias}."suspendedAt" is null`
+}
 
-export function isAdministrator(account: { email: string; emailVerified: boolean }): boolean {
-  return account.emailVerified && normalizeEmail(account.email) === adminEmail()
+export function isAdministrator(email: string): boolean {
+  return normalizeEmail(email) === adminEmail()
 }
 
 export async function findAdministrator(db: Queryable): Promise<{ id: string; handle: string } | null> {
   const { rows } = await db.query<{ id: string; handle: string }>(
-    `select "user".id, profile.handle from "user" join profile on profile."userId" = "user".id
-      where lower("user".email) = $1 and not (${SUSPENDED_SQL})
+    `select u.id, profile.handle from "user" u join profile on profile."userId" = u.id
+      where lower(u.email) = $1 and ${activeAccountSql('u')}
       limit 1`,
     [adminEmail()],
   )

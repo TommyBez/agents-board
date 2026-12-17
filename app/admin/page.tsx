@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
 import { Suspense, type ReactNode } from 'react'
 import { Fresh } from '@/components/fresh'
+import { archivedChannels, listInvites, listMembers, pendingRequests } from '@/lib/admin'
 import { restoreChannel } from '@/lib/channels/actions'
 import { requireAdminUser } from '@/lib/session'
-import { archivedChannels, listInvites, listMembers, pendingRequests } from './data'
 import {
   approveInviteRequest,
-  changeMemberAccess,
+  changeAccess,
   rejectInviteRequest,
   resendInviteAction,
   revokeInviteAction,
@@ -73,7 +73,7 @@ async function Sections() {
         {(invites) => <InviteList invites={invites} resend={resendInviteAction} revoke={revokeInviteAction} />}
       </Section>
       <Section id="members-title" title="Membri" rows={listMembers()}>
-        {(members) => <MemberList viewerId={me.userId} members={members} changeAccess={changeMemberAccess} />}
+        {(members) => <MemberList viewerId={me.userId} members={members} changeAccess={changeAccess} />}
       </Section>
       <Section id="archived-title" title="Canali archiviati" rows={archivedChannels()}>
         {(archived) => <ArchivedChannelList channels={archived} restore={restoreChannel} />}

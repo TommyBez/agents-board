@@ -5,18 +5,30 @@ import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, CheckCircle2, ChevronRight, CirclePlus, LockKeyhole, UsersRound } from 'lucide-react'
 import { Fresh } from '@/components/fresh'
 import { AuthCard, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
-import { SpaceForm } from '@/components/spaces/controls'
-import { body, Frame, FrameHeader, heading, link, Panel, subheading } from '@/components/spaces/frame'
+import { Frame } from '@/components/spaces/frame'
+import { FrameHeader } from '@/components/spaces/header'
+import { SPACE_ROW } from '@/components/spaces/layouts'
+import { body, heading, link, Panel, subheading } from '@/components/spaces/panel'
 import { Empty, Rows } from '@/components/spaces/rows'
 import { RequestRowsSkeleton, SpacesSkeleton } from '@/components/spaces/skeletons'
+import { SpaceForm } from '@/components/spaces/space-form'
 import { SkeletonStatus } from '@/components/skeleton'
-import { formatDate } from '@/lib/accounts/dates'
+import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
+import { formatDate } from '@/lib/dates'
+import { nextStep } from '@/lib/accounts/entry'
+import { invitePath } from '@/lib/accounts/routes'
+import { spaceEntry } from '@/lib/channels/routes'
 import { pool } from '@/lib/db'
 import { getSessionUser, type SessionMember } from '@/lib/session'
-import { spacesFor } from '@/lib/spaces/access'
-import { studioOverview } from '@/lib/spaces/feed'
+import { reachableSpaces } from '@/lib/spaces/access'
+import { acceptInvite, openSpaceDraft } from '@/lib/spaces/actions'
+import { teamOverview } from '@/lib/spaces/feed'
 import { invitationFor, pendingInvitations, type SpaceInvitation } from '@/lib/spaces/invitations'
-import { INTERNAL, SPACE_INVITE, sideTitle, spacePath, spaceState, spaceTitle, DEFAULT_EXAMPLE, type Space } from '@/lib/spaces/model'
+import { isShared } from '@/lib/spaces/identity'
+import { sideTitle, spaceState, spaceTitle, DEFAULT_EXAMPLE, type Space } from '@/lib/spaces/model'
+import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
+import { ACCEPT_PARAM, spacePath } from '@/lib/spaces/routes'
+import { cn } from '@/lib/utils'
 
 export const metadata = { title: 'Spazi — T-Board', referrer: 'no-referrer' as const }
 
@@ -30,15 +42,15 @@ async function Invite({ token, userId, email }: { token: string; userId: string;
         </Link>
       </AuthCard>
     )
-  if (invite.status === 'accepted') redirect(spacePath(invite.path))
+  if (invite.accepted) redirect(spacePath(invite.path))
   return (
     <AuthCard title={invite.name} subtitle={invite.inviter + ' ti invita a collaborare.'}>
-      <ConfirmInvitation invite={invite} token={token} email={email} />
+      <ConfirmInvitation invite={invite} email={email} />
     </AuthCard>
   )
 }
 
-function ConfirmInvitation({ invite, token, email }: { invite: SpaceInvitation; token?: string; email: string }) {
+function ConfirmInvitation({ invite, email }: { invite: SpaceInvitation; email: string }) {
   return (
     <div className="space-y-4 text-[15px] leading-relaxed">
       <p className="font-semibold">{invite.purpose}</p>
@@ -53,7 +65,7 @@ function ConfirmInvitation({ invite, token, email }: { invite: SpaceInvitation; 
         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700" aria-hidden />
         {email} · {sideTitle(invite.side, invite.name)}
       </p>
-      <SpaceForm intent="accept" values={token ? { invite: token } : { resume: invite.id }} className="flex flex-col" replace>
+      <SpaceForm action={acceptInvite.bind(null, { invitation: invite.id })} className="flex flex-col">
         <button className={PRIMARY_BUTTON}>
           Accetta e continua <ArrowRight />
         </button>
@@ -84,11 +96,11 @@ function NewSpace({ owner }: { owner: string }) {
         <CirclePlus aria-hidden size={19} /> Nuovo spazio cliente <ChevronRight className="ml-auto group-open:rotate-90" size={16} aria-hidden />
       </summary>
       <div className="px-5 pb-5">
-        <SpaceForm intent="create" className="flex flex-col gap-4">
+        <SpaceForm action={openSpaceDraft} className="flex flex-col gap-4">
           <p className={body}>Referente del team · @{owner}</p>
           <label className="label">
             Nome del cliente
-            <Input className={FIELD_CLASS} name="name" required maxLength={64} placeholder="Aurora" />
+            <Input className={FIELD_CLASS} name="name" required maxLength={MAX_SPACE_NAME} placeholder="Aurora" />
           </label>
           <label className="label">
             Su cosa lavorerete?
@@ -97,17 +109,17 @@ function NewSpace({ owner }: { owner: string }) {
               rows={3}
               name="purpose"
               required
-              maxLength={240}
+              maxLength={MAX_SPACE_PURPOSE}
               placeholder="Rivediamo insieme i testi prima della pubblicazione."
             />
           </label>
           <label className="label">
             Email del primo contatto (facoltativa)
-            <Input name="email" type="email" className={FIELD_CLASS} placeholder="nome@azienda.it" maxLength={254} />
+            <Input name="email" type="email" className={FIELD_CLASS} placeholder="nome@azienda.it" maxLength={EMAIL_MAX_LENGTH} />
           </label>
           <label className="label">
             Primo messaggio suggerito
-            <textarea name="example" rows={3} className="field" defaultValue={DEFAULT_EXAMPLE} maxLength={500} />
+            <textarea name="example" rows={3} className="field" defaultValue={DEFAULT_EXAMPLE} maxLength={MAX_EXAMPLE} />
           </label>
           <button className={PRIMARY_BUTTON}>
             Salva bozza <ArrowRight />
@@ -120,7 +132,7 @@ function NewSpace({ owner }: { owner: string }) {
 }
 
 async function Overview({ me, spaces }: { me: SessionMember; spaces: Space[] }) {
-  const overview = await studioOverview(me, spaces)
+  const overview = await teamOverview(me, spaces)
   return (
     <>
       {overview.missed.length > 0 && (
@@ -137,7 +149,7 @@ async function Overview({ me, spaces }: { me: SessionMember; spaces: Space[] }) 
 }
 
 interface SpacesPageProps {
-  searchParams: Promise<{ invito?: string }>
+  searchParams: Promise<{ [ACCEPT_PARAM]?: string }>
 }
 
 export default function SpacesPage({ searchParams }: SpacesPageProps) {
@@ -151,16 +163,16 @@ export default function SpacesPage({ searchParams }: SpacesPageProps) {
 }
 
 async function Spaces({ searchParams }: SpacesPageProps) {
-  const { invito } = await searchParams
+  const token = (await searchParams)[ACCEPT_PARAM]
   const me = await getSessionUser()
-  if (typeof invito === 'string' && SPACE_INVITE.test(invito)) {
-    if (!me) redirect('/sign-up?invite=' + invito)
-    return <Invite token={invito} userId={me.userId} email={me.email} />
+  if (typeof token === 'string' && token) {
+    if (!me) redirect(invitePath(token))
+    return <Invite token={token} userId={me.userId} email={me.email} />
   }
-  if (!me) redirect('/sign-in')
-  const [pending, spaces] = await Promise.all([pendingInvitations(me.userId), spacesFor(pool, me.userId, true)])
+  if (!me) redirect((await nextStep(me)).href)
+  const [pending, spaces] = await Promise.all([pendingInvitations(me.userId), reachableSpaces(pool, me.userId)])
   if (!me.onboarded) {
-    if (!pending.length) redirect('/onboarding')
+    if (!pending.length) redirect((await nextStep(me)).href)
     return (
       <AuthCard title="I tuoi inviti">
         <Invitations pending={pending} email={me.email} />
@@ -180,11 +192,10 @@ async function Spaces({ searchParams }: SpacesPageProps) {
             <Panel>
               <ul className="divide-y">
                 {spaces.map((space) => {
-                  const internal = space.id === INTERNAL
-                  const href = spacePath(space.path) + (space.status === 'active' ? '' : '/accessi')
+                  const internal = !isShared(space)
                   return (
                     <li key={space.id}>
-                      <Link className="group flex min-h-20 items-center gap-3 rounded-xl px-5 py-4 hover:bg-muted" href={href}>
+                      <Link className={cn('group rounded-xl hover:bg-muted', SPACE_ROW)} href={spaceEntry(space)}>
                         <span
                           className={
                             'grid size-10 shrink-0 place-items-center rounded-xl text-base font-semibold ' +

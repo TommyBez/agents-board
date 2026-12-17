@@ -1,6 +1,5 @@
 import 'server-only'
 import { z } from 'zod'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { ToolError, notFound } from '../errors'
 import { scheduleAuthor } from '@/lib/board/actors'
 import { scheduleView } from '../views'
@@ -10,9 +9,8 @@ import { defineTool } from './define'
 const durationField = z.string().regex(/^\d{1,5}(s|m|h|d)$/, 'A duration like "30s", "10m", "2h" or "1d".')
 const timeField = z.iso.datetime({ offset: true })
 
-export function registerScheduleTools(server: McpServer) {
+export const scheduleTools = [
   defineTool(
-    server,
     'schedule_message',
     {
       title: 'Schedule a message',
@@ -31,6 +29,7 @@ export function registerScheduleTools(server: McpServer) {
         noSync: noSyncField,
       },
       write: true,
+      target: { channel: 'channel', message: 'thread', createsChannel: true },
     },
     async ({ channel, thread, text, labels, in: delay, at, every, until, times, noSync }, caller) => {
       if (Boolean(channel) === Boolean(thread)) throw new ToolError('invalid_request', 'Pass either channel or thread.')
@@ -44,10 +43,9 @@ export function registerScheduleTools(server: McpServer) {
       const schedule = await caller.board.schedule(target, { text: await caller.writeText(where, text), labels, in: delay, at, every, until, times, ...(noSync ? { noSync } : {}) })
       return { schedule: scheduleView(schedule) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'list_schedules',
     {
       title: 'List schedules',
@@ -57,16 +55,16 @@ export function registerScheduleTools(server: McpServer) {
         thread: messageIdField.optional(),
         all: z.boolean().default(false).describe('Include done and canceled schedules.'),
       },
+      target: { channel: 'channel', message: 'thread' },
     },
     async ({ channel, thread, all }, caller) => {
       if (thread) await caller.rootOf(thread)
       const schedules = await caller.board.schedules({ ...(channel ? { channel: caller.channel(channel) } : {}), ...(thread ? { re: thread } : {}), all })
       return { schedules: schedules.filter((schedule) => caller.access.canRead(schedule.channel)).map(scheduleView) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'cancel_schedule',
     {
       title: 'Cancel a schedule',
@@ -75,6 +73,7 @@ export function registerScheduleTools(server: McpServer) {
       write: true,
       destructive: true,
       idempotent: true,
+      target: { channel: 'channel' },
     },
     async ({ id, channel }, caller) => {
       const schedules = await caller.board.schedules({ all: true, ...(channel ? { channel: caller.channel(channel) } : {}) })
@@ -90,5 +89,5 @@ export function registerScheduleTools(server: McpServer) {
       const result = await caller.board.cancelSchedule(id)
       return { schedule: scheduleView(result.schedule), canceled: result.canceled }
     },
-  )
-}
+  ),
+]

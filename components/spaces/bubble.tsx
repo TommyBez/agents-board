@@ -1,0 +1,59 @@
+import type { MessageView } from '@vercel/board'
+import { Avatar } from '@/components/ui/avatar'
+import { MessageBody } from '@/components/ui/message-body'
+import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts'
+import { mentionsAsHandles } from '@/lib/board/mention-text'
+import { formatDate } from '@/lib/dates'
+import { viaPerson } from '@/lib/mentions'
+import { expectedResult } from '@/lib/spaces/expected-result'
+import { sideTitle, type Participant, type SpaceIntro } from '@/lib/spaces/model'
+import type { NamedActor } from '@/lib/types'
+
+interface BubbleProps {
+  message: MessageView
+  author: NamedActor
+  person?: Participant
+  space: SpaceIntro
+  mentions: Map<string, string>
+}
+
+export function Bubble({ message, author, person, space, mentions }: BubbleProps) {
+  const expected = expectedResult(message)
+  return (
+    <article className="flex min-w-0 items-start gap-3">
+      <Avatar {...author} />
+      <div className="min-w-0 flex-1">
+        <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+          <strong className="text-[15px] font-semibold text-foreground">{author.name}</strong>
+          {author.via && <span className="rounded bg-violet-50 px-1.5 text-violet-800">Agente {viaPerson(author.via)}</span>}
+          {person ? <span>{sideTitle(person.side, space.name)}</span> : <span>Non più attivo</span>}
+          <time dateTime={message.createdAt} className="text-xs">
+            {formatDate(new Date(message.createdAt))}
+          </time>
+        </div>
+        <div className="text-[15px] leading-relaxed">
+          <MessageBody text={mentionsAsHandles(message.text, mentions)} />
+        </div>
+        {expected && !expected.inBody && (
+          <p className="mt-2 text-sm">
+            <strong>Risultato atteso</strong> · {expected.text}
+          </p>
+        )}
+        <MessageAttachments
+          message={message.id}
+          files={message.attachments.map(({ id, name, size }) => ({ id, name, size }))}
+          space={space.path}
+        />
+        <div className="flex flex-wrap gap-1">
+          {Object.entries(message.reactions)
+            .filter(([, actors]) => actors.length)
+            .map(([emoji, actors]) => (
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-muted px-2 text-xs" key={emoji}>
+                <ReactionLabel emoji={emoji} count={actors.length} />
+              </span>
+            ))}
+        </div>
+      </div>
+    </article>
+  )
+}

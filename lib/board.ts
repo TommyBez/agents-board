@@ -2,10 +2,10 @@ import 'server-only'
 import { board, type Board, type ChannelView } from '@vercel/board'
 import { local } from '@vercel/board/backend-local'
 import { BOARD_PATH, boardWatchers } from './board/watch'
-import { actorHandle, boardDeployment, sharedBoardOptions } from './board/connection'
+import { actorHandle, BOARD_CACHE, boardDeployment, sharedBoardOptions } from './board/connection'
 import { pages } from './board/pages'
 
-const hot = globalThis as typeof globalThis & { team?: Board }
+const hot = globalThis as typeof globalThis & { [BOARD_CACHE]?: Board }
 
 function connect(): Board {
   const deployment = boardDeployment()
@@ -14,8 +14,8 @@ function connect(): Board {
   return board({ ...sharedBoardOptions(), ...watchers })
 }
 
-export const team = hot.team ?? connect()
-if (process.env.NODE_ENV !== 'production') hot.team = team
+export const team = hot[BOARD_CACHE] ?? connect()
+if (process.env.NODE_ENV !== 'production') hot[BOARD_CACHE] = team
 
 export async function actorNameMap(): Promise<Map<string, string>> {
   const names = new Map<string, string>()

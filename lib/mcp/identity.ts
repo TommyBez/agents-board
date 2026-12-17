@@ -1,11 +1,13 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
-import { and, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { ensureBoardActor } from '@/lib/bootstrap'
 import { cancelSchedules } from '@/lib/board/schedules'
-import { db } from '@/lib/db'
+import { connectionOf, contacted, grantedConnections, isLive } from '@/lib/connections/live'
+import { CLEARED_CHECK } from '@/lib/connections/receipt'
+import { db, pool } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
-import { identityHasGrant } from './clients'
+import { isShared } from '@/lib/spaces/identity'
 import { agentIdentityName, IdentityError } from './identity-name'
 
 const fields = {
@@ -14,6 +16,8 @@ const fields = {
   avatar: mcpAgentIdentity.avatar,
 }
 
+const hasLiveConnection = sql.raw(`exists (select 1 ${grantedConnections} where ${isLive} and ${connectionOf('mcp_agent_identity')})`)
+
 export type AgentIdentity = Pick<typeof mcpAgentIdentity.$inferSelect, keyof typeof fields>
 
 export async function upsertAgentIdentity(input: {
@@ -21,11 +25,11 @@ export async function upsertAgentIdentity(input: {
   userHandle: string
   agentName: string
   clientId: string
-  organizationId?: string
+  organizationId: string
   avatar?: string
 }): Promise<AgentIdentity> {
-  const organizationId = input.organizationId ?? 'interno'
-  const shared = organizationId !== 'interno'
+  const { organizationId } = input
+  const shared = isShared(organizationId)
   const suffix = shared ? '-' + createHash('sha256').update(organizationId).digest('hex').slice(0, 8) : ''
   const { agentName, profile } = agentIdentityName(input.agentName, input.userHandle + suffix)
   const outcome = await db.transaction(async (tx) => {
@@ -63,7 +67,7 @@ export async function upsertAgentIdentity(input: {
         organizationId: mcpAgentIdentity.organizationId,
         clientId: mcpAgentIdentity.clientId,
         deletedAt: mcpAgentIdentity.deletedAt,
-        authorized: identityHasGrant,
+        authorized: sql<boolean>`${hasLiveConnection}`,
       })
       .from(mcpAgentIdentity)
       .where(eq(mcpAgentIdentity.profile, profile))
@@ -80,7 +84,7 @@ export async function upsertAgentIdentity(input: {
     if (shared && owner.clientId !== input.clientId) {
       await tx
         .update(spaceConnection)
-        .set({ profile: null, checkId: null, checkRequestedAt: null, confirmedAt: null })
+        .set({ profile: null, ...CLEARED_CHECK })
         .where(
           and(
             eq(spaceConnection.userId, input.userId),
@@ -112,18 +116,23 @@ export async function upsertAgentIdentity(input: {
   return outcome.row
 }
 
-export async function listIdentitiesOf(userId: string) {
-  return db
-    .select({
-      profile: mcpAgentIdentity.profile,
-      organizationId: mcpAgentIdentity.organizationId,
-      agentName: mcpAgentIdentity.agentName,
-      clientId: mcpAgentIdentity.clientId,
-      lastSeenAt: mcpAgentIdentity.lastSeenAt,
-    })
-    .from(mcpAgentIdentity)
-    .where(and(eq(mcpAgentIdentity.userId, userId), isNull(mcpAgentIdentity.deletedAt)))
-    .orderBy(desc(mcpAgentIdentity.lastSeenAt))
+interface OwnedIdentity {
+  profile: string
+  organizationId: string
+  agentName: string
+  clientId: string
+  lastSeenAt: Date
+  contacted: boolean
+}
+
+export async function listIdentitiesOf(userId: string): Promise<OwnedIdentity[]> {
+  const { rows } = await pool.query<OwnedIdentity>(
+    `select i.profile, i."organizationId", i."agentName", i."clientId", i."lastSeenAt",
+       exists (select 1 ${grantedConnections} where ${contacted}) as contacted
+     from mcp_agent_identity i where i."userId" = $1 and i."deletedAt" is null order by i."lastSeenAt" desc`,
+    [userId],
+  )
+  return rows
 }
 
 export async function deleteIdentity(userId: string, profileName: string): Promise<boolean> {

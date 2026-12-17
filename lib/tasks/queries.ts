@@ -5,9 +5,9 @@ import { authorOf } from '@/lib/board/actors'
 import { boardPrincipal } from '@/lib/board/connection'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { scopedBoard } from '@/lib/board/scope'
-import { channelAccess, type ChannelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
-import { listExternalAgentIdentities, type Identities } from '@/lib/external-agents'
+import { INTERNAL_SCOPE, type ChannelAccess } from '@/lib/channels/visibility'
+import type { Identities } from '@/lib/agents'
+import { listExternalAgentIdentities } from '@/lib/external-agents'
 import type { ChatTask } from '@/lib/types'
 import type { TasksPage } from '@/lib/workspace'
 import { dependencyRoots } from './dependencies'
@@ -16,7 +16,7 @@ import { taskCapabilities, type TaskPerson, type TaskViewer } from './policy'
 import { dashboardPage } from './queue'
 import { taskSnapshot } from './snapshot'
 
-export interface TaskContext {
+interface TaskContext {
   viewer: TaskViewer
   identities: Identities
   principal: string
@@ -25,11 +25,11 @@ export interface TaskContext {
 
 export async function taskContext(member: TaskPerson, access: ChannelAccess, messages: (MessageView | null | undefined)[]): Promise<TaskContext> {
   const [identities, principal, visible] = await Promise.all([
-    listExternalAgentIdentities(),
+    listExternalAgentIdentities(INTERNAL_SCOPE.organizationId),
     boardPrincipal(team),
     dependencyRoots(messages, access),
   ])
-  return { viewer: { profile: member.handle, person: member }, identities, principal, visible }
+  return { viewer: { ...INTERNAL_SCOPE, profile: member.handle, person: member }, identities, principal, visible }
 }
 
 export function projectTask(message: MessageView, context: TaskContext, replies: number): ChatTask | null {
@@ -41,20 +41,22 @@ export function projectTask(message: MessageView, context: TaskContext, replies:
     ...task,
     text: mentionsAsHandles(root.text),
     createdAt: root.createdAt,
-    createdBy,
     creator: authorOf(createdBy, identities),
     assignee: assignee ? authorOf(assignee, identities) : null,
     workingBy: claimedBy ? authorOf(claimedBy, identities) : null,
     needs: needs.filter((id) => context.visible.has(id)),
     replies,
-    labels: root.labels,
     can: taskCapabilities(root, viewer, identities, context.principal),
   }
 }
 
-export async function taskPage(member: TaskPerson, channel?: string, after?: string, project?: string): Promise<TasksPage | null> {
-  const access = await channelAccess(pool, member.userId)
-  if (channel && !access.canRead(channel)) return null
+interface TaskQuery {
+  channel?: string
+  after?: string
+  project?: string
+}
+
+export async function taskPage(member: TaskPerson, access: ChannelAccess, { channel, after, project }: TaskQuery): Promise<TasksPage> {
   const page = await dashboardPage(scopedBoard(access, member.handle, false, channel), {
     channel,
     after,

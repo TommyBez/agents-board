@@ -15,7 +15,7 @@ export function needsDecision(task: ChatTask) {
 export function mine(task: ChatTask, viewer: string) {
   return (
     concerns(task, viewer) ||
-    task.createdBy === viewer ||
+    task.creator.handle === viewer ||
     needsDecision(task) ||
     task.creator.via === viewer ||
     task.assignee?.via === viewer ||

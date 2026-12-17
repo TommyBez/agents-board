@@ -1,35 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { testDatabase } from '../../lib/testing/database.mjs'
-import { connect } from './agent.mjs'
-import { workspace } from './workspace.mjs'
-
-const { db, skip } = await testDatabase()
-if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
-
-async function checkLayout(page, name) {
-  await page.evaluate(() => document.fonts.ready)
-  for (const width of [320, 390, 1440]) {
-    await page.setViewportSize({ width, height: width < 400 ? 844 : 940 })
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${name} at ${width}`)
-    if (process.env.TEST_WEB_SCREENSHOTS) {
-      await page.screenshot({ path: `${process.env.TEST_WEB_SCREENSHOTS}/${name}-${width}.png`, fullPage: true })
-    }
-  }
-}
+import { connect } from '../../lib/testing/web/agent.mjs'
+import { button } from '../../lib/testing/web/space-fixtures.mjs'
+import { checkLayout, db, workspace } from './browser.mjs'
 
 test('an invitee switches accounts, confirms an OTP, chooses a handle and connects an MCP agent', { timeout: 150_000 }, async (t) => {
-  const app = await workspace(t, db)
+  const app = await workspace(t)
   const email = 'ada@example.test'
   const page = await app.signIn('giulia')
-  const button = (name) => page.getByRole('button', { name, exact: true })
   await page.goto('/admin')
   await page.locator('#invite-email').fill(email)
-  await button('Invia invito').click()
+  await button(page, 'Invia invito').click()
   const link = await app.receiveInvite(email, 'giulia Test')
   await page.clock.install()
   await page.goto(link)
-  await button('Cambia account').click()
+  await button(page, 'Cambia account').click()
   await page.getByRole('heading', { name: 'Hai un invito a T-Board' }).waitFor()
   await page.getByText('giulia Test', { exact: true }).waitFor()
   assert.equal(await page.locator('#email').isEditable(), false)
@@ -40,12 +25,12 @@ test('an invitee switches accounts, confirms an OTP, chooses a handle and connec
   assert.ok(await page.getByRole('button', { name: /Invia di nuovo tra/ }).isDisabled())
   await otp.fill('11')
   await page.clock.fastForward(31_000)
-  await button('Invia un nuovo codice').click()
+  await button(page, 'Invia un nuovo codice').click()
   await page.getByText('Nuovo codice richiesto. Usa solo il più recente.').waitFor()
-  const code = await app.receiveCode(email)
+  const code = await app.mailbox.receiveCode(email)
   assert.equal(await otp.inputValue(), '')
   assert.ok(await otp.evaluate((input) => document.activeElement === input))
-  const confirm = button('Verifica e continua')
+  const confirm = button(page, 'Verifica e continua')
   await otp.fill(code === '000000' ? '000001' : '000000')
   await confirm.click()
   await page
@@ -68,28 +53,28 @@ test('an invitee switches accounts, confirms an OTP, chooses a handle and connec
   assert.equal(await handle.inputValue(), 'ada')
   await page.getByText('@ada è disponibile.').waitFor()
   await checkLayout(page, 'profile')
-  await button('Salva e collega un agente').click()
+  await button(page, 'Salva e collega un agente').click()
   await page.waitForURL('**/settings/agents')
   await page.getByRole('tab', { name: 'Codex' }).click()
   assert.ok((await page.getByLabel('Comando per Codex', { exact: true }).textContent()).includes(app.origin + '/api/mcp'))
   const prompt = page.getByLabel('Richiesta di verifica', { exact: true })
   assert.equal(await prompt.isVisible(), false)
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.origin })
-  await button('Copia per la chat').click()
+  await button(page, 'Copia per la chat').click()
   const copied = await page.evaluate(() => navigator.clipboard.readText())
   assert.match(copied, /whoami/)
-  await button('Mostra testo').click()
+  await button(page, 'Mostra testo').click()
   assert.equal(await prompt.innerText(), copied)
-  await button('Nascondi').click()
+  await button(page, 'Nascondi').click()
   await checkLayout(page, 'agents')
   const consent = await page.context().newPage()
   const agent = await connect(app, consent, 'atlante')
   await consent.close()
   await page.bringToFront()
-  await button('Aggiorna stato').click()
+  await button(page, 'Aggiorna stato').click()
   await page.getByText('Primo contatto da verificare').waitFor()
   await page.getByRole('heading', { name: 'Prova il collegamento', exact: true }).waitFor()
-  await button('Copia per la chat').waitFor()
+  await button(page, 'Copia per la chat').waitFor()
   assert.equal(await prompt.isVisible(), false)
   await checkLayout(page, 'authorized')
   const me = await agent('whoami')

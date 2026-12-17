@@ -1,18 +1,15 @@
 import 'server-only'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { APP_URL } from '@/lib/app-url'
 import { fieldFilter, validProject } from '@/lib/tasks/labels'
 import { projectsOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
-import { spacePath } from '@/lib/spaces/model'
 import { projectPath } from '@/lib/channels/routes'
 import { defineTool } from './define'
 import { channelField, cursorField, limitField, projectField } from './shared'
 
-export function registerProjectTools(server: McpServer) {
+export const projectTools = [
   defineTool(
-    server,
     'list_projects',
     {
       title: 'Review projects and next deadlines',
@@ -24,6 +21,8 @@ export function registerProjectTools(server: McpServer) {
         after: cursorField,
         limit: limitField(100, 100).describe('Tasks per page, grouped by project.'),
       },
+      target: { channel: 'channel' },
+      shared: {},
     },
     async ({ channel, project, after, limit }, caller) => {
       const page = await taskQueuePage(caller.board, {
@@ -37,18 +36,17 @@ export function registerProjectTools(server: McpServer) {
       const tasks = page.tasks.flatMap(({ message }) => {
         const task = message.deleted ? null : taskSnapshot(message)
         if (!task || !live.canRead(task.channel)) return []
-        if (!validProject(task.project) || (project && task.project !== project)) return []
+        if (!validProject(task.project)) return []
         return [{ id: task.id, channel: task.channel, state: task.state, project: task.project, priority: task.priority, due: task.due }]
       })
       return {
         projects: projectsOf(tasks).map((summary) => ({
           ...summary,
-          url:
-            APP_URL + (caller.space ? spacePath(caller.space.path) + '?progetto=' + encodeURIComponent(summary.name) : projectPath(summary.name)),
+          url: APP_URL + projectPath(summary.name, caller.space?.path),
         })),
         cursor: page.next,
         partial: Boolean(after || page.next),
       }
     },
-  )
-}
+  ),
+]

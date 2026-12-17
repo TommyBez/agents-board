@@ -2,14 +2,14 @@ import 'server-only'
 import type { BoardEventView, MessageView, TaskView } from '@vercel/board'
 import { getVercelOidcToken } from '@vercel/oidc'
 import { runAfterResponse } from '@/lib/after-response'
-import { SHARED_PATH } from '@/lib/spaces/model'
 import { isDevActorId } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { boardDeployment } from '@/lib/board/connection'
 import { pool } from '@/lib/db'
+import type { TaskChange } from '@/lib/tasks/commands'
 import { isFinished } from '@/lib/tasks/state'
-import { mentionsDev } from './identity'
-import { DISPATCH_PATH, nudgeBody } from './nudge'
+import { devWorksIn, mentionsDev } from './identity'
+import { DISPATCH_PATH, type Nudge } from './nudge'
 import { invalidatePublications } from './publications'
 import {
   authorizeThread,
@@ -28,7 +28,7 @@ interface DevAuthor {
 }
 
 export async function startsDev(author: DevAuthor, message: Pick<MessageView, 'text' | 're' | 'channel'>): Promise<boolean> {
-  if (!author.isAdmin || SHARED_PATH.test(message.channel)) return false
+  if (!author.isAdmin || !devWorksIn(message.channel)) return false
   if (mentionsDev(message.text)) return true
   return !!message.re && isThreadAuthorized(pool, { adminUserId: author.userId, threadId: message.re, channel: message.channel })
 }
@@ -45,14 +45,7 @@ export async function devMessagePosted(author: DevAuthor, message: MessageView):
   }
 }
 
-export interface DevTaskChange {
-  before: MessageView | null
-  after: MessageView
-  handedBy?: string
-}
-
-export async function devTaskChanged({ before, after, handedBy }: DevTaskChange): Promise<void> {
-  if (SHARED_PATH.test(after.channel)) return
+export async function devTaskChanged({ before, after, handedBy }: TaskChange): Promise<void> {
   const task = after.task
   if (handedBy && task && isDevActorId(task.for)) await authorizeDevTask(handedBy, { ...after, task })
   else if (isDevActorId(before?.task?.for) && !(task && isDevActorId(task.for) && !isFinished(task.state))) {
@@ -96,7 +89,7 @@ function wakeWithoutWatcher(channel: string): void {
 
 export async function wakeAuthorizedDev(event: BoardEventView) {
   const message = event.message
-  if (!message || message.deleted || SHARED_PATH.test(message.channel)) return
+  if (!message || message.deleted) return
   const { channel, id, re, task } = message
   let match
   if (event.type === 'message.posted') {
@@ -129,7 +122,7 @@ async function nudgeDevAgent(id: string): Promise<boolean> {
     const response = await fetch(`${thisDeploymentOriginNotHostHeader()}${DISPATCH_PATH}`, {
       method: 'POST',
       headers: { ...(await authHeaders()), 'content-type': 'application/json' },
-      body: nudgeBody(id),
+      body: JSON.stringify({ id } satisfies Nudge),
       signal: AbortSignal.timeout(NUDGE_TIMEOUT_MS),
       redirect: 'manual',
       cache: 'no-store',

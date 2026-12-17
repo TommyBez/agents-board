@@ -8,6 +8,20 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([DEV_PROFILE, SYSTE
 
 export const EXTERNAL_AGENT_SEPARATOR = '--'
 
+export interface ExternalAgentIdentity {
+  profile: string
+  agentName: string
+  userId: string
+  userHandle: string | null
+  active: boolean
+  canWrite: boolean
+  lastSeenAt: Date
+  purpose: string
+  contacted: boolean
+}
+
+export type Identities = ReadonlyMap<string, ExternalAgentIdentity>
+
 export function isExternalAgentHandle(handle: string): boolean {
   return handle.includes(EXTERNAL_AGENT_SEPARATOR)
 }

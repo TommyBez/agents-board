@@ -4,11 +4,16 @@ import { useState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, MailCheck, Send } from 'lucide-react'
 import { FIELD_CLASS } from '@/components/account/form-ui'
-import { type Side } from '@/lib/spaces/model'
-import { SpaceForm } from './controls'
+import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
+import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
+import { durationInItalian } from '@/lib/dates'
+import { inviteParticipant } from '@/lib/spaces/actions'
+import type { Side } from '@/lib/spaces/identity'
+import { sideTitle } from '@/lib/spaces/model'
+import { SpaceForm } from './space-form'
 
 interface Props {
-  path: string
+  space: string
   name: string
   email?: string
   side?: Side
@@ -16,23 +21,23 @@ interface Props {
   resend?: boolean
 }
 
-export function InviteForm({ path, name, email = '', side = 'client', agents = true, resend }: Props) {
+export function InviteForm({ space, name, email = '', side = 'client', agents = true, resend }: Props) {
   const [address, setAddress] = useState(email)
   const [part, setPart] = useState<Side>(side)
   const [allowed, allow] = useState(agents)
   const [review, setReview] = useState(false)
-  const [sent, setSent] = useState(false)
+  const [sent, setSent] = useState<string>()
   if (sent)
     return (
       <p role="status" className="flex items-start gap-2 text-sm text-emerald-800">
         <MailCheck size={18} className="shrink-0" />
-        Invito inviato a {address}.
+        {sent}
         {!resend && (
           <button
             className="font-semibold underline"
             onClick={() => {
               setAddress('')
-              setSent(false)
+              setSent(undefined)
               setReview(false)
             }}
           >
@@ -60,14 +65,14 @@ export function InviteForm({ path, name, email = '', side = 'client', agents = t
             value={address}
             readOnly={resend}
             onChange={(e) => setAddress(e.target.value)}
-            maxLength={254}
+            maxLength={EMAIL_MAX_LENGTH}
           />
         </label>
         <label className="label">
           Parte
           <select className={FIELD_CLASS} value={part} onChange={(e) => setPart(e.target.value as Side)}>
             <option value="client">Cliente · {name}</option>
-            <option value="studio">Team interno</option>
+            <option value="team">{sideTitle('team', name)}</option>
           </select>
         </label>
         <label className="flex items-start gap-2 text-sm">
@@ -81,19 +86,17 @@ export function InviteForm({ path, name, email = '', side = 'client', agents = t
     )
   return (
     <SpaceForm
-      intent="invite"
-      path={path}
-      values={{ side: part, email: address, agents: allowed ? 'on' : '' }}
+      action={() => inviteParticipant({ space, email: address, side: part, canConnect: allowed })}
       className="flex flex-col gap-3"
-      onSuccess={() => setSent(true)}
+      onDone={({ notice }) => setSent(notice)}
     >
       <div className="rounded-xl bg-sidebar p-4 text-sm leading-relaxed">
         <h3 className="font-semibold">{address}</h3>
         <p className="mt-1">
-          {name} · {part === 'studio' ? 'Team interno' : 'Cliente'}
+          {name} · {part === 'team' ? sideTitle(part, name) : 'Cliente'}
         </p>
         <p className="mt-2">Accesso alla cronologia e ai file, scrittura{allowed ? ' e collegamento agenti' : ''}.</p>
-        <p className="mt-2">Valido 7 giorni. Sostituisce eventuali inviti precedenti a questo spazio.</p>
+        <p className="mt-2">Valido {durationInItalian(INVITE_TTL_MS)}. Sostituisce eventuali inviti precedenti a questo spazio.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="button" onClick={() => setReview(false)}>

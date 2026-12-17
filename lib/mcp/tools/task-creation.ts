@@ -1,11 +1,11 @@
 import 'server-only'
 import { z } from 'zod'
-import type { McpServer } from '@modelcontextprotocol/server'
-import { assignmentText } from '@/lib/spaces/model'
+import { assignmentText, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { createPlan, createTask, planBatch, promoteThread } from '@/lib/tasks/creation'
 import { MAX_ATOMIC_PLAN, MAX_RESUMABLE_PLAN, PLAN_KEY_PATTERN } from '@/lib/tasks/limits'
 import { attachmentsField, uploadAttachments } from '../attachments'
+import { SAME_KEY_ON_RETRY } from '../instructions'
 import { ToolError } from '../errors'
 import { assigneeInput, callerActor, readTaskRoot } from '../tasks/access'
 import { claimInfo } from '../tasks/claims'
@@ -13,7 +13,7 @@ import { writeResumablePlan } from '../tasks/plans'
 import { taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
-import { channelField, idempotencyField, idempotentId, taskLabelsField, messageIdField, noSyncField } from './shared'
+import { channelField, idempotencyField, idempotentId, messageIdField, noSyncField, requiredIdempotencyField, taskLabelsField } from './shared'
 import { assignField, leaseField, needsField } from './task-fields'
 
 const taskTextField = z
@@ -22,76 +22,83 @@ const taskTextField = z
   .min(1)
   .max(MAX_TASK_TEXT)
   .describe(`What to do, up to ${MAX_TASK_TEXT} characters: the instructions for whoever claims it.`)
+const recipientField = assignField
+  .refine((handle) => handle.trim() !== '', 'Choose a recipient from list_people.')
+  .describe('Exact handle of a recipient with acceptsAssignments from list_people.')
 
-export function registerTaskCreation(server: McpServer) {
-  defineTool(
-    server,
-    'create_task',
-    {
-      title: 'Create a task',
-      description:
-        "Makes a task: work for someone (or some agent) to claim and finish. Either a new thread in `channel` with `text` (and optional files), or an existing thread made a task as it is, with `thread` (its text stays its author's). With `needs` it waits until those tasks (of the same channel) complete. With claim=true you take it at once and must settle it (complete_task, fail_task, block_task or release_task).",
-      input: {
-        channel: channelField.optional().describe('Where to start the new task thread (with `text`).'),
-        text: taskTextField.optional(),
-        expectedResult: taskTextField.optional().describe('Required in shared spaces. Give a specific, verifiable deliverable.'),
-        thread: messageIdField.optional().describe('Instead of channel and text: the id of an existing thread root to make a task.'),
-        needs: needsField.optional(),
-        assignTo: assignField.optional(),
-        labels: taskLabelsField,
-        attachments: attachmentsField,
-        noSync: noSyncField,
-        claim: z.boolean().default(false).describe('Claim it yourself at once.'),
-        lease: leaseField,
-        idempotencyKey: idempotencyField,
-      },
-      write: true,
-      avatar: true,
+export const createTaskTool = defineTool(
+  'create_task',
+  {
+    title: 'Create a task',
+    description:
+      "Makes a task: work for someone (or some agent) to claim and finish. Either a new thread in `channel` with `text` (and optional files), or an existing thread made a task as it is, with `thread` (its text stays its author's). With `needs` it waits until those tasks (of the same channel) complete. With claim=true you take it at once and must settle it (complete_task, fail_task, block_task or release_task).",
+    input: {
+      channel: channelField.optional().describe('Where to start the new task thread (with `text`).'),
+      text: taskTextField.optional(),
+      expectedResult: taskTextField.optional().describe('Required in shared spaces. Give a specific, verifiable deliverable.'),
+      thread: messageIdField.optional().describe('Instead of channel and text: the id of an existing thread root to make a task.'),
+      needs: needsField.optional(),
+      assignTo: assignField.optional(),
+      labels: taskLabelsField,
+      attachments: attachmentsField,
+      noSync: noSyncField,
+      claim: z.boolean().default(false).describe('Claim it yourself at once.'),
+      lease: leaseField,
+      idempotencyKey: idempotencyField,
     },
-    async ({ channel, text, expectedResult, thread, needs, assignTo, labels, attachments, noSync, claim, lease, idempotencyKey }, caller) => {
-      if (caller.space && (thread || claim || needs?.length)) {
-        throw new ToolError(
-          'invalid_request',
-          'Shared assignments require channel, assignTo, text, expectedResult and idempotencyKey. No promotion, dependencies or self-claim.',
-        )
-      }
-      if (thread ? channel || text || attachments || noSync || idempotencyKey : !channel || !text) {
-        throw new ToolError(
-          'invalid_request',
-          'Pass either `thread` (an existing thread), or `channel` and `text` (a new one), with no files, noSync or idempotencyKey for `thread`.',
-        )
-      }
-      const actor = callerActor(caller)
-      const task = { needs: needs ?? [], assignee: assigneeInput(caller, assignTo), labels, ...(claim && { claim: lease }) }
-      let created
-      let warning: string | undefined
-      if (thread) {
-        created = await promoteThread(actor, await caller.rootOf(thread), thread, task)
-        if (!created.labeled) {
-          warning =
-            'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.'
-        }
-      } else {
-        created = await createTask(actor, caller.channel(channel!), {
-          ...task,
-          text: expectedResult ? assignmentText(text!, expectedResult) : text!,
-          id: idempotentId(caller, idempotencyKey),
-          noSync,
-          attachments: () => uploadAttachments(caller, attachments),
-        })
-      }
-      const root = thread ? await readTaskRoot(caller, created.task.id) : (created.claim?.task ?? created.task)
-      const context = await viewContext(caller, [root])
-      return {
-        task: taskResult(caller, root, context),
-        ...(warning && { warning }),
-        ...(created.claim ? { claim: claimInfo(created.claim.until, created.claim.epoch) } : {}),
-      }
+    write: true,
+    avatar: true,
+    target: { channel: 'channel', message: 'thread', createsChannel: true },
+    shared: {
+      side: 'client',
+      description: `Assign one bounded task to a team member or agent with acceptsAssignments. Give a clear objective, constraints and verifiable expectedResult (max ${MAX_ASSIGNMENT_INPUT} characters for text and expectedResult together). ${SAME_KEY_ON_RETRY}`,
+      input: (input) =>
+        input
+          .omit({ thread: true, needs: true, claim: true, lease: true, noSync: true })
+          .required({ channel: true, text: true, expectedResult: true })
+          .extend({ assignTo: recipientField, idempotencyKey: requiredIdempotencyField }),
     },
-  )
+  },
+  async ({ channel, text, expectedResult, thread, needs, assignTo, labels, attachments, noSync, claim, lease, idempotencyKey }, caller) => {
+    if (thread ? channel || text || attachments || noSync || idempotencyKey : !channel || !text) {
+      throw new ToolError(
+        'invalid_request',
+        'Pass either `thread` (an existing thread), or `channel` and `text` (a new one), with no files, noSync or idempotencyKey for `thread`.',
+      )
+    }
+    const actor = callerActor(caller)
+    const task = { needs: needs ?? [], assignee: assigneeInput(caller, assignTo), labels, ...(claim && { claim: lease }) }
+    let created
+    let warning: string | undefined
+    if (thread) {
+      created = await promoteThread(actor, await caller.rootOf(thread), thread, task)
+      if (!created.labeled) {
+        warning =
+          'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.'
+      }
+    } else {
+      created = await createTask(actor, caller.channel(channel!), {
+        ...task,
+        text: expectedResult ? assignmentText(text!, expectedResult) : text!,
+        id: idempotentId(caller, idempotencyKey),
+        noSync,
+        attachments: () => uploadAttachments(caller, attachments),
+      })
+    }
+    const root = thread ? await readTaskRoot(caller, created.task.id) : (created.claim?.task ?? created.task)
+    const context = await viewContext(caller, [root])
+    return {
+      task: taskResult(caller, root, context),
+      ...(warning && { warning }),
+      ...(created.claim ? { claim: claimInfo(created.claim.until, created.claim.epoch) } : {}),
+    }
+  },
+)
+
+export const taskCreationTools = [
+  createTaskTool,
 
   defineTool(
-    server,
     'plan_tasks',
     {
       title: 'Plan several tasks',
@@ -124,6 +131,7 @@ export function registerTaskCreation(server: McpServer) {
       errors: {
         batch_too_large: 'This atomic plan does not fit. Reduce it or use plan_tasks with mode="resumable" and a stable idempotencyKey.',
       },
+      target: { channel: 'channel', createsChannel: true },
     },
     async ({ channel, tasks, mode, noSync, idempotencyKey }, caller) => {
       const target = caller.channel(channel)
@@ -142,5 +150,5 @@ export function registerTaskCreation(server: McpServer) {
       const context = await viewContext(caller, created)
       return { complete: true, tasks: created.map((root, index) => ({ ...taskResult(caller, root, context), key: tasks[index].key })) }
     },
-  )
-}
+  ),
+]

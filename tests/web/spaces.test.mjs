@@ -1,44 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { testDatabase } from '../../lib/testing/database.mjs'
-import { connect } from './agent.mjs'
-import { accept, button, draft, link, send } from './space-fixtures.mjs'
-import { workspace } from './workspace.mjs'
+import { connect } from '../../lib/testing/web/agent.mjs'
+import { accept, button, draft, link, send } from '../../lib/testing/web/space-fixtures.mjs'
+import { captureLast, checkLayout, db, overflow, workspace } from './browser.mjs'
 
-const { db, skip } = await testDatabase()
-if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
-const testShot = process.env.TEST_WEB_SCREENSHOTS
 
-const NOT_FOUND = /NEXT_HTTP_ERROR_FALLBACK;404/
-
-async function unavailable(page, url) {
-  const html = await (await page.request.get(url)).text()
-  assert.match(html, NOT_FOUND)
+async function unavailable(person, url) {
+  const html = await (await person.request.get(url)).text()
   assert.doesNotMatch(html, /Aurora|Boreale|Verifica le note/)
-}
-
-async function screens(page, name) {
-  await page.evaluate(() => document.fonts.ready)
-  for (const width of [320, 390, 1440]) {
-    await page.setViewportSize({ width, height: width < 400 ? 844 : 940 })
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-    if (testShot) await page.screenshot({ path: `${testShot}/${name}-${width}.png`, fullPage: true })
-    assert.equal(overflow, 0, `${name} at ${width}`)
-  }
+  const page = await person.context().newPage()
+  await page.goto(url)
+  await heading(page, 'Pagina non disponibile').waitFor()
+  await page.close()
 }
 
 test('two customer pilots from OTP to a real MCP handoff, human decision, delivery and revocation', { timeout: 240000 }, async (t) => {
-  const app = await workspace(t, db)
+  const app = await workspace(t)
   const studio = await app.signIn('giulia')
-  const last = []
-  app.cleanup.push(async () => {
-    if (testShot)
-      for (const page of last)
-        if (!page.isClosed())
-          await page.screenshot({ path: testShot + '/last-' + last.indexOf(page) + '.png', fullPage: true }).catch(() => undefined)
-  })
-  last.push(studio)
+  const last = { studio }
+  captureLast(app, last)
   const initial = await app.mailbox.count()
   const path = await draft(studio, 'Aurora', 'anna')
   assert.equal(await app.mailbox.count(), initial)
@@ -48,8 +29,8 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   assert.equal(identity.space.name, 'Aurora')
   assert.equal(identity.canWrite, true)
   await studio.reload()
-  await studio.getByText('revisione', { exact: true }).waitFor()
-  await screens(studio, 'access')
+  await studio.getByText('Revisione', { exact: true }).waitFor()
+  await checkLayout(studio, 'access')
   await link(studio, 'Vedi come il cliente').click()
   await studio.getByText('Anteprima cliente · sola lettura').waitFor()
   assert.equal(await button(studio, 'Invia invito').count(), 0)
@@ -62,11 +43,11 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   assert.doesNotMatch(await wrong.locator('body').innerText(), /anna@example.test/)
   await wrong.close()
   const client = await accept(app, db, invite, 'anna', 'Anna', path)
-  last.push(client)
+  last.client = client
   await client.getByText('Controllo testi e allegati', { exact: true }).waitFor()
   assert.equal(await client.getByRole('search').count(), 0)
   await link(client, 'Affida un incarico').waitFor()
-  await screens(client, 'welcome')
+  await checkLayout(client, 'welcome')
   await button(client, 'Cambia spazio Aurora').click()
   assert.equal(await client.getByText('Interno', { exact: true }).count(), 0)
   await client.keyboard.press('Escape')
@@ -79,7 +60,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   await client
     .locator('input[type="file"]')
     .setInputFiles({ name: 'aurora.txt', mimeType: 'text/plain', buffer: Buffer.from('Riservato Aurora') })
-  await screens(client, 'compose')
+  await checkLayout(client, 'compose')
   await client.getByText('Chi legge · Aurora e il team', { exact: true }).waitFor()
   await button(client, 'Invia in Aurora').click()
   await client.waitForURL('**/spazi/*?thread=*')
@@ -94,10 +75,10 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   await reopen.locator('a[download]').waitFor()
   await reopen.context().close()
   await client.goto(path + '?vista=persone')
-  await screens(client, 'people')
+  await checkLayout(client, 'people')
   await link(client, 'Collega il tuo agente').click()
   await client.getByText('3. Prova il collegamento', { exact: true }).waitFor()
-  await screens(client, 'agent-setup')
+  await checkLayout(client, 'agent-setup')
   const clientApp = await client.context().newPage()
   const atlas = await connect(app, clientApp, 'atlante', { purpose: 'Prepara le revisioni per Anna' })
   const owner = await atlas('whoami')
@@ -106,7 +87,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   await client.getByText('Ultimo contatto', { exact: true }).waitFor()
   await button(client, 'Verifica ricezione').click()
   await client.getByText('In attesa di conferma', { exact: true }).waitFor()
-  await screens(client, 'agent-check')
+  await checkLayout(client, 'agent-check')
   const receipt = client.getByLabel('Prova di ricezione', { exact: true })
   assert.equal(await receipt.isVisible(), false)
   const receiptPanel = client.locator('section').filter({ has: receipt }).last()
@@ -144,11 +125,11 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   await client.getByText('Serve una tua risposta', { exact: false }).waitFor()
   assert.equal(await client.locator('[name=choice]:checked').count(), 0)
   assert.equal(await button(client, 'Rispondi e riprendi').isDisabled(), true)
-  const blockedBadge = client.getByText('Sospeso per decisione', { exact: true })
+  const blockedBadge = client.getByText('Decidi tu', { exact: true })
   assert.notEqual(await blockedBadge.evaluate((badge) => getComputedStyle(badge).backgroundColor), 'rgba(0, 0, 0, 0)')
-  await screens(client, 'decision')
+  await checkLayout(client, 'decision')
   await studio.goto('/spazi')
-  await screens(studio, 'team')
+  await checkLayout(studio, 'team')
   await studio.getByRole('link', { name: /Verifica le note/ }).click()
   await studio.getByText('Decisione in attesa', { exact: false }).waitFor()
   assert.equal(await button(studio, 'Rispondi e riprendi').count(), 0)
@@ -163,7 +144,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   assert.equal(again.claimed, true)
   await review('complete_task', { id: task.id, epoch: again.claim.epoch, result: 'Tre correzioni. Nessuna funzione beta.' })
   await heading(client, 'Risultato consegnato').waitFor()
-  await screens(client, 'delivery')
+  await checkLayout(client, 'delivery')
   await studio.goto(url)
   await link(studio, 'Discuti in Interno').click()
   await heading(studio, 'Discuti in Interno').waitFor()
@@ -192,7 +173,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   const second = await draft(studio, 'Boreale', 'carla')
   const secondInvite = await send(app, studio, 'carla@example.test')
   const other = await accept(app, db, secondInvite, 'carla', 'Carla', second, { interrupted: true })
-  last.push(other)
+  last.other = other
   const activity = '/api/activity?space=' + identity.space.channel
   assert.equal((await client.request.get(activity)).status(), 200)
   assert.equal((await client.request.get('/api/activity')).status(), 404)
@@ -220,7 +201,7 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
     await link(studio, 'Scrivi').press('Enter')
     await message.waitFor()
     assert.equal(await message.inputValue(), expected)
-    assert.equal(await studio.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+    assert.equal(await overflow(studio), 0)
   }
   await studio.setViewportSize({ width: 1440, height: 940 })
   const secondAgent = await connect(app, await other.context().newPage(), 'atlante', { purpose: 'Prepara le bozze per Carla' })
@@ -234,7 +215,8 @@ test('two customer pilots from OTP to a real MCP handoff, human decision, delive
   assert.equal((await client.request.get(activity)).status(), 404)
   assert.equal((await client.request.get(file)).status(), 404)
   await unavailable(client, url)
-  assert.doesNotMatch(await (await other.request.get(second)).text(), NOT_FOUND)
+  await other.goto(second)
+  await link(other, 'Scrivi tu').waitFor()
   await studio.getByRole('checkbox', { name: /Ho controllato/ }).check()
   await button(studio, 'Riattiva spazio').click()
   await link(studio, 'Vedi come il cliente').waitFor()

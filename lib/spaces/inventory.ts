@@ -3,7 +3,7 @@ import { pages } from '../board/pages'
 import { CHANNEL_PATTERN } from '../channels/policy'
 import { registerInternalChannels } from '../channels/visibility'
 import type { Queryable } from '../db/queryable'
-import { INTERNAL, SHARED_PATH } from './model'
+import { SHARED_PATH, isShared } from './identity'
 
 async function contents(board: Board, channel: string) {
   let messages = 0,
@@ -59,8 +59,8 @@ export async function inspectSpaces(db: Queryable, board: Board, deep = false) {
     const bound = mapping.get(path)
     const restricted = restrictions.find((r) => r.path === path)
     const present = channels.has(path)
-    const incompatible = !CHANNEL_PATTERN.test(path) || (SHARED_PATH.test(path) && (!bound || bound === INTERNAL || restricted))
-    const status = incompatible ? 'conflict' : bound ? (bound === INTERNAL ? 'internal' : 'shared') : restricted ? 'restricted' : 'unclassified'
+    const incompatible = !CHANNEL_PATTERN.test(path) || (SHARED_PATH.test(path) && (!bound || !isShared(bound) || restricted))
+    const status = incompatible ? 'conflict' : bound ? (isShared(bound) ? 'shared' : 'internal') : restricted ? 'restricted' : 'unclassified'
     inventory.push({
       path,
       status,

@@ -3,7 +3,7 @@ import type { MessageView, ScheduleView, ThreadSummaryView } from '@vercel/board
 import { team } from '@/lib/board'
 import { authorOf, handleOf, scheduleAuthor } from '@/lib/board/actors'
 import { boardPrincipal, isProfileAuthor } from '@/lib/board/connection'
-import type { Identities } from '@/lib/external-agents'
+import type { Identities } from '@/lib/agents'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { dependencyRoots } from '@/lib/tasks/dependencies'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
@@ -29,7 +29,7 @@ export async function viewContext(caller: Caller, messages: (MessageView | null 
 
 function authorView(handle: string, identities: Identities) {
   const author = authorOf(handle, identities)
-  return { ...author, kind: author.kind === 'human' ? 'person' : author.kind, mention: `@${handle}` }
+  return { name: handle, ...author, kind: author.kind === 'human' ? 'person' : author.kind, mention: `@${handle}` }
 }
 
 function taskView(message: MessageView, visibleNeeds: Map<string, MessageView>) {

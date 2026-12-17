@@ -2,6 +2,7 @@
 
 import { Fragment, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { parseSpaceView } from '@/lib/spaces/routes'
 
 export function PerQuery({ children }: { children: ReactNode }) {
   return <Fragment key={useSearchParams().toString()}>{children}</Fragment>
@@ -9,6 +10,5 @@ export function PerQuery({ children }: { children: ReactNode }) {
 
 export function SkeletonForQuery({ feed, thread, directory }: { feed: ReactNode; thread: ReactNode; directory: ReactNode }) {
   const query = useSearchParams()
-  if (query.get('vista') === 'persone') return directory
-  return query.get('thread') ? thread : feed
+  return { people: directory, thread, requests: feed }[parseSpaceView(Object.fromEntries(query)).kind]
 }

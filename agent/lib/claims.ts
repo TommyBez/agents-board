@@ -14,14 +14,14 @@ import {
 } from '../../lib/dev-agent/records'
 import { LEASE_CHECK_MS } from '../../lib/dev-agent/timing'
 import { MAX_LEASE_SECONDS } from '../../lib/tasks/limits'
-import { currentTask } from '../../lib/tasks/state'
+import { type AWAITING_APPROVAL, currentTask } from '../../lib/tasks/state'
 import { devClient } from './board'
-import { requireDatabase } from './db'
+import { database } from './db'
 import type { Turn } from './session'
 
 export type Settlement =
   | { action: 'complete'; text: string }
-  | { action: 'block'; text: string; kind: 'needs_input' | 'awaiting_approval' }
+  | { action: 'block'; text: string; kind: 'needs_input' | typeof AWAITING_APPROVAL }
   | { action: 'fail'; text: string }
 
 export function claimDue(claim: Pick<ClaimRecord, 'until'>, now = Date.now()): boolean {
@@ -68,7 +68,7 @@ export function claimTask(db: Queryable, board: Board, root: MessageView, attemp
 
 async function claimForTurn(turn: Turn): Promise<ClaimRecord | null> {
   if (turn.claimEpoch === null) return null
-  const claim = await claimForTask(await requireDatabase(), turn.thread)
+  const claim = await claimForTask(await database(), turn.thread)
   return claim?.epoch === turn.claimEpoch ? claim : null
 }
 
@@ -78,7 +78,7 @@ export async function renewClaim(turn: Turn): Promise<void> {
     if (!claim || !claimDue(claim)) return
     const board = await devClient()
     const renewed = await board.tasks.held(claim.taskId, claim).renew(MAX_LEASE_SECONDS)
-    await renewedClaim(await requireDatabase(), claim, new Date(renewed.until))
+    await renewedClaim(await database(), claim, new Date(renewed.until))
   } catch (error) {
     console.warn('[dev-agent] claim renewal failed:', error instanceof Error ? error.message : error)
   }
@@ -113,7 +113,7 @@ export async function settleClaim(db: Queryable, board: Board, claim: ClaimRecor
 
 export async function settle(turn: Turn, settlement: Settlement): Promise<boolean> {
   const claim = await claimForTurn(turn)
-  return claim ? settleClaim(await requireDatabase(), await devClient(), claim, settlement) : false
+  return claim ? settleClaim(await database(), await devClient(), claim, settlement) : false
 }
 
 export async function releaseClaim(db: Queryable, claim: ClaimRecord): Promise<number | undefined> {

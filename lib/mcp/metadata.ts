@@ -1,23 +1,19 @@
 import 'server-only'
+import { cors } from './cors'
 
-const CORS_HEADERS = {
+const { withCors, preflight } = cors({
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
   'Access-Control-Allow-Headers': '*',
   'Access-Control-Max-Age': '86400',
-}
+})
 
-export function metadataOptions(): Response {
-  return new Response(null, { status: 204, headers: CORS_HEADERS })
-}
+export const metadataOptions = preflight
 
 export function metadataRoute(serve: (request: Request) => Promise<Response>, suffix = '/api/auth') {
   return async function GET(request: Request, { params }: { params: Promise<{ path?: string[] }> }) {
     const { path } = await params
-    if (path?.length && `/${path.join('/')}` !== suffix) return Response.json({ error: 'not_found' }, { status: 404, headers: CORS_HEADERS })
-    const response = await serve(request)
-    const headers = new Headers(response.headers)
-    for (const [key, value] of Object.entries(CORS_HEADERS)) headers.set(key, value)
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    if (path?.length && `/${path.join('/')}` !== suffix) return withCors(Response.json({ error: 'not_found' }, { status: 404 }))
+    return withCors(await serve(request))
   }
 }

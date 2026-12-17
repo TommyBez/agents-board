@@ -1,29 +1,33 @@
 'use server'
 
-import { asMember } from '@/lib/member-action'
+import { z } from 'zod'
+import type { ActionResult } from '@/lib/action-result'
 import { scopedBoard } from '@/lib/board/scope'
-import { readableThread } from '@/lib/board/threads'
-import { channelAccess } from '@/lib/channels/visibility'
+import { rootContaining } from '@/lib/board/threads'
+import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
-import { changeInbox, validSnooze } from './board'
-import { CHANNEL_INBOX_ACTIONS, INBOX_ACTIONS, type InboxChange } from './model'
+import { channelSchema, messageIdSchema } from '@/lib/inputs'
+import { runAction } from '@/lib/run-action'
+import { changeInbox } from './board'
+import { FOLLOW_ACTIONS, INBOX_ACTIONS, type InboxChange } from './model'
 
-export async function updateInbox(input: InboxChange) {
-  return asMember(async (member) => {
-    const access = await channelAccess(pool, member.userId)
-    let channel: string
-    if ('channel' in input) {
-      if (!CHANNEL_INBOX_ACTIONS.includes(input.action) || !access.canRead(input.channel)) {
-        return { ok: false, error: 'Canale non disponibile.' }
-      }
-      channel = input.channel
-    } else {
-      const thread = INBOX_ACTIONS.includes(input.action) && (await readableThread(input.id, access, { limit: 1 }))
-      if (!thread) return { ok: false, error: 'Conversazione non disponibile.' }
-      channel = thread.message.channel
-      if (input.action === 'snooze' && !validSnooze(input.until)) return { ok: false, error: 'Scegli una data futura.' }
+const changeSchema: z.ZodType<InboxChange> = z.union([
+  z.strictObject({ action: z.literal('snooze'), id: messageIdSchema, until: z.string() }),
+  z.strictObject({ action: z.enum(INBOX_ACTIONS).exclude(['snooze']), id: messageIdSchema }),
+  z.strictObject({ action: z.enum(FOLLOW_ACTIONS), channel: channelSchema }),
+])
+
+export async function updateInbox(input: InboxChange): Promise<ActionResult> {
+  return runAction('member', async (member) => {
+    const parsed = changeSchema.safeParse(input)
+    if (!parsed.success) return { ok: false, error: 'Richiesta non valida.' }
+    const change = parsed.data
+    const access = await channelAccess(pool, member.userId, INTERNAL_SCOPE)
+    const channel = 'channel' in change ? change.channel : (await rootContaining(change.id, access))?.channel
+    if (!channel || !access.canRead(channel)) {
+      return { ok: false, error: 'channel' in change ? 'Canale non disponibile.' : 'Conversazione non disponibile.' }
     }
-    await changeInbox(scopedBoard(access, member.handle, false, channel), input)
-    return { ok: true }
+    const outcome = await changeInbox(scopedBoard(access, member.handle, false, channel), change)
+    return outcome.ok ? outcome : { ok: false, error: 'Scegli una data futura.' }
   })
 }

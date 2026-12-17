@@ -1,4 +1,5 @@
 import type { Delivery } from 'eve/sessions'
+import { AWAITING_APPROVAL } from '../../lib/tasks/state'
 import { settle, type Settlement } from './claims'
 import type { Turn } from './session'
 import { stopThinking } from './thinking'
@@ -12,7 +13,7 @@ type Outcome = 'paused' | 'completed' | 'failed' | 'cancelled'
 function leftover(outcome: Outcome, diagnostic: string): Settlement {
   switch (outcome) {
     case 'paused':
-      return { action: 'block', kind: 'awaiting_approval', text: "In attesa dell'approvazione dell'amministratore nel thread." }
+      return { action: 'block', kind: AWAITING_APPROVAL, text: "In attesa dell'approvazione dell'amministratore nel thread." }
     case 'completed':
       return { action: 'block', kind: 'needs_input', text: 'Dev si è fermato senza chiudere il task: rispondi nel thread per farlo continuare.' }
     case 'failed':

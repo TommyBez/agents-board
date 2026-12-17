@@ -1,22 +1,23 @@
 'use client'
 
 import { CalendarDays, ChevronRight, Flag, GitBranch, MessageSquare, UserRound } from 'lucide-react'
+import { Avatar } from '@/components/ui/avatar'
 import { viaPerson } from '@/lib/mentions'
+import { snippet } from '@/lib/messages/snippet'
 import { overdue } from '@/lib/tasks/overview'
 import { needsReview } from '@/lib/tasks/state'
 import type { ChatMessage, ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { AuthorAvatar, useActor } from './author'
+import { ActorAvatar, ActorName, useActor } from './author'
 import { useDates } from './dates'
 import { useEnvironment } from './environment'
-import { snippet } from './format'
 import { useRoute } from './navigation'
+import { TASK_ROW } from './row-layout'
 import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
 import { TaskStateBadge } from './task-state-badge'
 
 export function TaskPerson({ task }: { task: ChatTask }) {
   const person = task.workingBy ?? task.assignee
-  const actor = useActor(person?.handle ?? '')
   if (!person)
     return (
       <span className="subtle inline-flex min-w-0 items-center gap-1.5">
@@ -28,9 +29,9 @@ export function TaskPerson({ task }: { task: ChatTask }) {
     )
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px]" title={`@${person.handle}`}>
-      <AuthorAvatar {...person} size="xs" />
+      <ActorAvatar {...person} size="xs" />
       <span className="truncate">
-        {actor?.name ?? person.name}
+        <ActorName {...person} />
         {person.via && <span className="text-muted-foreground"> {viaPerson(person.via)}</span>}
       </span>
     </span>
@@ -80,10 +81,10 @@ export function TaskCard({ task, row = false }: { task: ChatTask; row?: boolean 
     <button
       type="button"
       className={cn(
-        'flex min-w-0 w-full flex-col gap-2.5 text-left',
+        'min-w-0 w-full text-left',
         row
-          ? 'px-2 py-3.5 hover:bg-muted/70 @2xl:flex-row @2xl:items-center @2xl:gap-4 @2xl:px-3'
-          : 'rounded-xl border bg-card p-3.5 shadow-[0_1px_2px_#30375208] hover:border-primary/35 hover:shadow-[0_3px_8px_#3037520c]',
+          ? [TASK_ROW, 'hover:bg-muted/70']
+          : 'flex flex-col gap-2.5 rounded-xl border bg-card p-3.5 shadow-[0_1px_2px_#30375208] hover:border-primary/35 hover:shadow-[0_3px_8px_#3037520c]',
         thread === task.id && (row ? 'bg-accent/65' : 'border-primary/50 ring-2 ring-primary/10'),
       )}
       onClick={() => openThread(task.id)}
@@ -141,8 +142,8 @@ export function TaskChip({ root, task }: { root: ChatMessage; task: NonNullable<
     >
       <span className="sr-only">Apri task · {snippet(root.text).slice(0, 100)} · </span>
       <TaskStateBadge state={task.state} />
-      {assigned && <AuthorAvatar {...assigned} size="xs" />}
-      <span className="min-w-0 truncate">{assigned?.name ?? task.assignee ?? 'Da assegnare'}</span>
+      {assigned && <Avatar {...assigned} size="xs" />}
+      <span className="min-w-0 truncate">{task.assignee ? <ActorName handle={task.assignee} /> : 'Da assegnare'}</span>
       {task.project && (
         <span className="hidden max-w-[13em] truncate border-l pl-2 text-[12px] font-normal text-muted-foreground sm:block">
           {task.project}

@@ -1,8 +1,8 @@
 import { profileActor, sameActor } from '../../lib/board/connection'
-import { channelVisibility } from '../../lib/channels/visibility'
+import { channelVisibility, INTERNAL_SCOPE } from '../../lib/channels/visibility'
 import type { AttemptRef } from '../../lib/dev-agent/records'
 import { adminFacts, hasAdmin, type ActiveAdmin, type AdminFacts } from './admin'
-import { requireDatabase } from './db'
+import { database } from './db'
 
 const HANDOFF_AUTHENTICATOR = 't-board'
 
@@ -64,14 +64,14 @@ export function authorizedTurn(caller: CallerLike | null | undefined): Turn | nu
   return { thread, channel, dispatch: { id: dispatch, attempt }, claimEpoch: epoch }
 }
 
-export async function admit(caller: CallerLike | null | undefined): Promise<{ ok: true; turn: Turn } | { ok: false; reason: string }> {
+export async function admit(caller: CallerLike | null | undefined): Promise<{ ok: true } | { ok: false; reason: string }> {
   const turn = authorizedTurn(caller)
   const facts = await adminFacts()
   if (!turn || !isAdminCaller(caller, facts)) return { ok: false, reason: ADMIN_ONLY }
-  const visibility = await channelVisibility(await requireDatabase(), turn.channel, facts.adminUserId)
+  const visibility = await channelVisibility(await database(), turn.channel, facts.adminUserId, INTERNAL_SCOPE)
   if (visibility === 'archived') return { ok: false, reason: `#${turn.channel} è stato archiviato.` }
   if (visibility === 'forbidden') return { ok: false, reason: "L'amministratore non ha più accesso a questo canale." }
-  return { ok: true, turn }
+  return { ok: true }
 }
 
 export function admittedTurn(caller: CallerLike | null | undefined): Turn {

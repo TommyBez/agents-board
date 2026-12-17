@@ -1,54 +1,58 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import type { AccountResult } from '@/lib/accounts/forms'
+import type { ActionResult } from '@/lib/action-result'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
-import { beginCheck } from '@/lib/spaces/receipts'
+import { beginCheck } from '@/lib/connections/receipt'
 import { cancelWatch } from '@/lib/mcp/events/watches'
 import { deleteIdentity } from '@/lib/mcp/identity'
 import { revokeAgentAccess } from '@/lib/mcp/revocation'
-import { getSessionMember, type SessionMember } from '@/lib/session'
+import { runAction } from '@/lib/run-action'
 
-async function disconnect(id: unknown, run: (member: SessionMember, id: string) => Promise<AccountResult>): Promise<AccountResult> {
-  const member = await getSessionMember()
-  if (!member) return { ok: false, error: 'Accedi di nuovo per gestire gli agenti.' }
-  if (typeof id !== 'string' || !id) return { ok: false, error: 'Richiesta non valida.' }
-  try {
-    const result = await run(member, id)
-    if (result.ok) revalidatePath(ACCOUNT_PATHS.agents)
-    return result
-  } catch (error) {
-    console.error('[t-board] disconnecting agent failed:', error)
-    return { ok: false, error: 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.' }
-  }
-}
+const INCOMPLETE = 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.'
 
-export async function revokeClient(clientId: string): Promise<AccountResult> {
-  return disconnect(clientId, async (member, id) => {
-    await revokeAgentAccess({ userId: member.userId, clientId: id })
-    return { ok: true }
-  })
-}
-
-export async function deleteAgentIdentity(profile: string): Promise<AccountResult> {
-  return disconnect(profile, async (member, id) =>
-    (await deleteIdentity(member.userId, id)) ? { ok: true } : { ok: false, error: 'Questa identità non esiste più.' },
+function changeAgents(id: string, change: (userId: string, id: string) => Promise<ActionResult>, failure?: string): Promise<ActionResult> {
+  return runAction(
+    'account',
+    async (me) => {
+      if (typeof id !== 'string' || !id) return { ok: false, error: 'Richiesta non valida.' }
+      const result = await change(me.userId, id)
+      if (result.ok) revalidatePath(ACCOUNT_PATHS.agents)
+      return result
+    },
+    failure,
   )
 }
 
-export async function stopWatch(id: string): Promise<AccountResult> {
-  const member = await getSessionMember()
-  if (!member || typeof id !== 'string') return { ok: false, error: 'Richiesta non valida.' }
-  if (!(await cancelWatch(member.userId, id))) return { ok: false, error: 'Sottoscrizione non disponibile.' }
-  revalidatePath(ACCOUNT_PATHS.agents)
-  return { ok: true }
+export async function revokeClient(clientId: string): Promise<ActionResult> {
+  return changeAgents(
+    clientId,
+    async (userId, id) => {
+      await revokeAgentAccess({ userId, clientId: id })
+      return { ok: true }
+    },
+    INCOMPLETE,
+  )
 }
 
-export async function checkReceipt(clientId: string): Promise<AccountResult> {
-  const member = await getSessionMember()
-  if (!member || typeof clientId !== 'string' || !clientId) return { ok: false, error: 'Accedi di nuovo per verificare la connessione.' }
-  if (!(await beginCheck(member.userId, clientId)))
-    return { ok: false, error: 'Verifica che lo spazio e il collegamento siano attivi. Poi riprova.' }
-  revalidatePath(ACCOUNT_PATHS.agents)
-  return { ok: true }
+export async function deleteAgentIdentity(profile: string): Promise<ActionResult> {
+  return changeAgents(
+    profile,
+    async (userId, id) => ((await deleteIdentity(userId, id)) ? { ok: true } : { ok: false, error: 'Questa identità non esiste più.' }),
+    INCOMPLETE,
+  )
+}
+
+export async function stopWatch(id: string): Promise<ActionResult> {
+  return changeAgents(id, async (userId, watch) =>
+    (await cancelWatch(userId, watch)) ? { ok: true } : { ok: false, error: 'Sottoscrizione non disponibile.' },
+  )
+}
+
+export async function checkReceipt(clientId: string): Promise<ActionResult> {
+  return changeAgents(clientId, async (userId, client) =>
+    (await beginCheck(userId, client))
+      ? { ok: true }
+      : { ok: false, error: 'Verifica che lo spazio e il collegamento siano attivi. Poi riprova.' },
+  )
 }

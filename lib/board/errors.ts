@@ -14,3 +14,9 @@ export function needsChannel(error: unknown): boolean {
   const code = asBoardError(error)?.code
   return code === 'channel_tree_too_large' || code === 'not_supported'
 }
+
+const STALE_PAGE_CODES = new Set(['invalid_cursor', 'invalid_after', 'cursor_expired'])
+
+export function isStalePage(error: unknown): boolean {
+  return STALE_PAGE_CODES.has(asBoardError(error)?.code ?? '')
+}

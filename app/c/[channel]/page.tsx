@@ -1,14 +1,14 @@
 import type { Metadata } from 'next'
-import { notFound, redirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { WorkspaceSeed } from '@/components/t-board/workspace-seed'
 import { ensureSeeded } from '@/lib/bootstrap'
 import { getChannelMembers } from '@/lib/channels/members'
-import { CHANNEL_PATTERN, HOME_CHANNEL } from '@/lib/channels/policy'
-import { channelAccess } from '@/lib/channels/visibility'
+import { HOME_CHANNEL } from '@/lib/channels/policy'
+import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { threadPage } from '@/lib/messages/queries'
-import { requireOnboardedUser, type SessionMember } from '@/lib/session'
+import { requireInternalUser, type SessionMember } from '@/lib/session'
 import { channelKey, membersKey } from '@/lib/workspace'
 
 interface ChannelPageProps {
@@ -26,21 +26,20 @@ interface ChannelDataProps {
 }
 
 async function Threads({ channel, user }: ChannelDataProps) {
-  await ensureSeeded().catch((error: unknown) => console.error('[t-board] seed failed:', error))
-  return <WorkspaceSeed data={{ [channelKey(channel)]: await threadPage(channel, user) }} />
+  if (channel === HOME_CHANNEL) {
+    await ensureSeeded().catch((error: unknown) => console.error('[t-board] seed failed:', error))
+  }
+  return <WorkspaceSeed at={channelKey(channel)} data={await threadPage(channel, user)} />
 }
 
 async function Members({ channel, user }: ChannelDataProps) {
-  return <WorkspaceSeed data={{ [membersKey(channel)]: await getChannelMembers(channel, user) }} />
+  return <WorkspaceSeed at={membersKey(channel)} data={await getChannelMembers(channel, user)} />
 }
 
 async function Channel({ params }: ChannelPageProps) {
   const { channel } = await params
-  if (!CHANNEL_PATTERN.test(channel)) notFound()
-  const user = await requireOnboardedUser()
-  if (!user.internal && channel === HOME_CHANNEL) redirect('/')
-  if (!user.internal) notFound()
-  const access = await channelAccess(pool, user.userId)
+  const user = await requireInternalUser()
+  const access = await channelAccess(pool, user.userId, INTERNAL_SCOPE)
   if (!access.canRead(channel)) notFound()
   return (
     <>

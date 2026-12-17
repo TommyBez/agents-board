@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import useSWRSubscription from 'swr/subscription'
 import { TYPING_REPEAT_MS, TYPING_THREAD_HEADER, TYPING_TIMEOUT_MS, type LiveStatus } from '@/lib/messages/typing'
 import { typingKey } from '@/lib/workspace'
-import { useActor } from './author'
+import { ActorName } from './author'
 
 let last = { thread: '', at: 0 }
 
@@ -53,13 +53,14 @@ export function useTyping(channel?: string) {
 export function TypingStatus({ items, thread }: { items: LiveStatus[]; thread: string }) {
   const here = items.filter((row) => row.thread === thread)
   const first = here[0]
-  const actor = useActor(first?.handle ?? '')
   if (!first) return null
   return (
     <div role="status" className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
       <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
       <span className="truncate">
-        <b className="font-medium text-secondary-foreground">{actor?.name ?? '@' + first.handle}</b>
+        <b className="font-medium text-secondary-foreground">
+          <ActorName handle={first.handle} />
+        </b>
         {first.status ? ' · ' + first.status : ' sta scrivendo…'}
       </span>
       {here.length > 1 && (

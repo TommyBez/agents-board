@@ -6,7 +6,7 @@ import { getPublication, markPublished, publicationFiles, publicationReviewPath 
 import { BASE_BRANCH, REPOSITORY_SLUG, publicationBranch } from '../../lib/dev-agent/repository'
 import { adminFacts } from '../lib/admin'
 import { devClient } from '../lib/board'
-import { requireDatabase } from '../lib/db'
+import { database } from '../lib/db'
 import { publishDraftPullRequest } from '../lib/github'
 import { admittedTurn, isAdminCaller } from '../lib/session'
 import { mayPublishFrom } from '../lib/work'
@@ -33,7 +33,7 @@ export default defineTool({
   },
   async execute({ publication: id }, ctx) {
     const { thread } = admittedTurn(ctx.session.auth.current)
-    const db = await requireDatabase()
+    const db = await database()
     const publication = await getPublication(db, id)
     if (!publication || publication.threadId !== thread) return { ok: false, error: 'Pubblicazione non trovata in questo thread.' }
     if (publication.status !== 'pending') {

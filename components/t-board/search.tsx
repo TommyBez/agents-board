@@ -1,28 +1,29 @@
 'use client'
 
-import { use, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Command, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command'
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { Hash, LockKeyhole, MessageSquare, Plus, Search as SearchIcon, X } from 'lucide-react'
+import { Avatar } from '@/components/ui/avatar'
+import { highlighted } from '@/components/ui/message-body'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { channelPath } from '@/lib/channels/routes'
 import { rankActors } from '@/lib/mentions'
-import { searchCursor, searchKey, type SearchPage } from '@/lib/workspace'
-import { AuthorAvatar } from './author'
-import { highlighted } from './message-body'
-import { Choice } from './choice'
+import { snippet } from '@/lib/messages/snippet'
+import { searchKey } from '@/lib/workspace'
+import { ChannelSelect } from './channel-select'
 import { useDates } from './dates'
-import { plural, snippet } from './format'
+import { plural } from './format'
 import { DESTINATIONS, useRoute } from './navigation'
 import { useOverlays } from './overlays'
 import { ResultsSkeleton } from './skeletons'
 import { More } from './ui'
-import { usePages, WorkspaceDirectory } from './workspace-data'
+import { useDirectory, usePages } from './workspace-data'
 
 export function Search({ inChannel, onClose }: { inChannel: boolean; onClose: () => void }) {
   const router = useRouter()
-  const data = use(WorkspaceDirectory)
+  const directory = useDirectory()
   const { channel, go, openThread } = useRoute()
   const { create } = useOverlays()
   const [scope, setScope] = useState(inChannel ? channel : '')
@@ -34,8 +35,8 @@ export function Search({ inChannel, onClose }: { inChannel: boolean; onClose: ()
     const timeout = setTimeout(() => setDebounced(q), 230)
     return () => clearTimeout(timeout)
   }, [q])
-  const channels = data?.channels?.filter((item) => item.path.includes(filter)).slice(0, 5) ?? []
-  const actors = filter || q === '@' ? rankActors(data?.actors ?? [], filter, q.startsWith('@') ? undefined : 5) : []
+  const channels = directory.channels?.filter((item) => item.path.includes(filter)).slice(0, 5) ?? []
+  const actors = filter || q === '@' ? rankActors(directory.actors, filter, q.startsWith('@') ? undefined : 5) : []
   const actions = [...DESTINATIONS, { key: 'nuovo', title: 'Nuovo task', icon: Plus } as const].filter((action) =>
     action.title.toLowerCase().includes(filter),
   )
@@ -80,15 +81,13 @@ export function Search({ inChannel, onClose }: { inChannel: boolean; onClose: ()
             </button>
           </div>
           <div className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-1">
-            <Choice
+            <ChannelSelect
               label="Dove cercare"
+              all="Tutti i canali"
               value={scope}
               onChange={setScope}
-              compact className="w-[185px] max-w-full"
-              items={[
-                { value: '', label: 'Tutti i canali' },
-                ...(data?.channels ?? []).map(({ path }) => ({ value: path, label: '#' + path })),
-              ]}
+              compact
+              className="w-[185px] max-w-full"
             />
           </div>
           <CommandList className="min-h-28 overflow-y-auto overscroll-contain p-2.5">
@@ -121,7 +120,7 @@ export function Search({ inChannel, onClose }: { inChannel: boolean; onClose: ()
                 <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Task di persone e agenti</CommandGroupLabel>
                 {actors.map((actor) => (
                   <CommandItem key={actor.handle} value={'@' + actor.handle} className="menu-item">
-                    <AuthorAvatar {...actor} size="sm" />
+                    <Avatar {...actor} size="sm" />
                     {actor.name}
                     <span className="truncate text-xs text-muted-foreground">@{actor.handle}</span>
                   </CommandItem>
@@ -140,10 +139,9 @@ export function Search({ inChannel, onClose }: { inChannel: boolean; onClose: ()
 
 function Matches({ scope, text }: { scope: string; text: string }) {
   const { shortDate } = useDates()
-  const list = usePages<SearchPage>((cursor) => searchKey(text, scope, cursor), searchCursor)
+  const list = usePages((after) => searchKey(text, scope, after))
   if (list.denied) return <p className="subtle p-3">Questo canale non è più disponibile.</p>
-  if (list.loading)
-    return <ResultsSkeleton />
+  if (list.loading) return <ResultsSkeleton />
   if (list.first?.channelRequired) return <p className="subtle p-3">Canale richiesto</p>
   return (
     <>

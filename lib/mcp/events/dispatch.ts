@@ -3,10 +3,11 @@ import { and, eq, sql } from 'drizzle-orm'
 import { ExperimentalMcpEventDeliveryError, experimental_validateMcpEventDelivery, type ExperimentalMcpWebhookFailure } from 'mcp-handler'
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
+import { workspaceId } from '@/lib/queue'
 import { FINAL_STATUSES, MAX_DELIVERY_ATTEMPTS } from './limits'
-import { eventDefinition } from './policy'
+import { eventDefinition, mayDeliver } from './policy'
 import { decodeJob } from './queue'
-import { eventsEnabled, workspaceId } from './source'
+import { eventsEnabled } from './source'
 import { liveSubscription, liveSubscriptions, openEndpoint } from './store'
 import { failureOf, postPublic, signedPost, type WebhookTransport } from './webhook'
 
@@ -18,7 +19,7 @@ export async function dispatch(payload: string, attempt: number, transport: Webh
   if (stored?.name !== notice.name) return
   try {
     await experimental_validateMcpEventDelivery({
-      event: eventDefinition(notice.name, notice),
+      event: { ...eventDefinition(notice.name), authorize: (args, { principal }) => mayDeliver(principal, args, notice) },
       payload: notice.data,
       subscription: {
         principal: stored.principal,
@@ -69,8 +70,4 @@ export async function dispatch(payload: string, attempt: number, transport: Webh
     })
     .where(sameTarget)
   if (!final && !exhausted) throw new Error('Event receiver unavailable')
-}
-
-export function retryDelivery(_error: unknown, { deliveryCount }: { deliveryCount: number }) {
-  return deliveryCount >= MAX_DELIVERY_ATTEMPTS ? { acknowledge: true as const } : { afterSeconds: Math.min(300, 2 ** deliveryCount) }
 }

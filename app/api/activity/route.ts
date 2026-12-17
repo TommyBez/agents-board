@@ -1,13 +1,13 @@
-import { cursorParam, isStalePage, memberRoute, requestChannels, sameAsMissing } from '@/lib/api-route'
+import { cursorParam, sameAsMissing, workspaceOrSpaceRoute } from '@/lib/api-route'
+import { isStalePage } from '@/lib/board/errors'
 import { nextPosition, readPositions } from '@/lib/board/read-pages'
 import { readBoards, scopedBoard } from '@/lib/board/scope'
 import type { ActivityPage } from '@/lib/workspace'
 
 export const maxDuration = 30
 
-export const GET = memberRoute(async ({ request, member, query }): Promise<ActivityPage | Response> => {
-  const after = cursorParam(query, 'after')
-  const { access, space } = await requestChannels(member, query)
+export const GET = workspaceOrSpaceRoute(async ({ request, member, query, access, space }): Promise<ActivityPage | Response> => {
+  const after = cursorParam(query)
   const boards = space ? [scopedBoard(access, member.handle, false, space.path)] : readBoards(access, member.handle)
   try {
     const positions = readPositions(boards.length, after)
@@ -22,4 +22,4 @@ export const GET = memberRoute(async ({ request, member, query }): Promise<Activ
     if (after && isStalePage(error)) return { cursor: null, changed: true }
     throw error
   }
-}, true)
+})

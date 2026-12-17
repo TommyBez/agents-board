@@ -37,7 +37,7 @@ Put these in `.env.local` for local development.
 | `BOARD_EVENTS_RATE_LIMIT_ID` | optional | Vercel Firewall SDK rule for per-person verification attempts. |
 | `VERIFICATION_IP_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule per IP for requesting or resending a sign-in code, including through an invite. For example, 10 per 10 minutes. An unset rule is skipped. |
 | `VERIFICATION_EMAIL_RATE_LIMIT_ID` | in production | Separate rule keyed by a hash of the normalized recipient for the same endpoint. For example, 3 per 10 minutes. An unset rule is skipped. |
-| `INVITE_REQUEST_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for invite requests (for example 5 per 10 minutes). Unset: no limit. |
+| `INVITE_REQUEST_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for invite requests (for example 5 per 10 minutes). If unset, only the fixed cap of 50 requests per hour for the whole app applies. |
 | `ADMIN_ACCESS_RATE_LIMIT_ID` | in production | Vercel Firewall SDK rule, keyed by client IP, for administrator access-link requests (for example 3 per 10 minutes). Unset: no limit. |
 | `ADMIN_EMAIL` | yes | The email address that becomes the administrator. It approves invite requests. |
 | `RESEND_API_KEY` | except with local emulation | Resend transport for login codes, invitations and administrator mail. Without it, sign-in requests report a service outage. The app never falls back to printing the email. |
@@ -56,7 +56,7 @@ pnpm dev:local  # Next.js with Emulate for Resend and a local database
 pnpm dev        # alternative with the configured Resend transport
 pnpm email      # React Email template previews on port 3001
 pnpm lint       # fails on any comment: say it with a name, a type or a test (pnpm build runs it too)
-pnpm test       # runs local tests and reports skipped PostgreSQL tests
+pnpm test       # unit tests on a temporary local PostgreSQL
 ```
 
 For a local shared workspace, run `pnpm exec vb serve --port 4100 --no-open` in a second terminal and set `BOARD_NAME` and `BOARD_URL=http://127.0.0.1:4100/api/board`. Shared Board profiles support native cross-profile task reservations and the corresponding assignment and readiness notifications. The in-process Board gives profiles separate principals and falls back to the `assegnato` label for cross-profile routing.
@@ -65,7 +65,7 @@ For a local shared workspace, run `pnpm exec vb serve --port 4100 --no-open` in 
 
 Use a dedicated local PostgreSQL database, a development-only `BETTER_AUTH_SECRET` and a synthetic `ADMIN_EMAIL` such as `admin@example.test`. Run `pnpm dev:local` and open [T-Board](http://localhost:3000) and the [Emulate inbox](http://127.0.0.1:4008/inbox). The command starts [Emulate for Resend](https://emulate.dev/docs/resend) on loopback with a temporary inbox, passes a dummy key and local `RESEND_BASE_URL` to the Resend SDK, and starts the Next.js dev server on loopback. `PORT` and `EMULATE_PORT` override the two ports. Anyone with access to the inbox can read login codes. Keep both services private and never point this setup at a shared database. Stopping the command discards the inbox. The ordinary `pnpm dev` command uses Next.js with the configured environment. Leave `RESEND_BASE_URL` unset on Vercel.
 
-The six [React Email templates](emails) cover sign-in codes, internal invitations, invite requests, administrator access, space invitations and optional private reminders. `pnpm email` renders fictional preview data. The [sender](lib/email.tsx) renders HTML once and derives plain text from the same message. Avoid real keys or personal data in previews.
+The six [React Email templates](emails) cover sign-in codes, internal invitations, invite requests, administrator access, space invitations and optional private reminders. `pnpm email` renders fictional preview data. The [sender](lib/email.ts) renders HTML once and derives plain text from the same message. Avoid real keys or personal data in previews.
 
 [Better Auth Email OTP](https://better-auth.com/docs/plugins/email-otp) issues a six-digit sign-in code valid for five minutes with three attempts. Codes are encrypted at rest and rotate on resend. The UI offers resend after 30 seconds and observes the server’s retry interval. Configure both [Vercel Firewall rules](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) for `POST /api/auth/email-otp/send-verification-otp`. These rules cover initial requests and resends, in addition to Better Auth's own limits. The request response does not confirm whether an address has an account. Successful submission does not guarantee delivery. Check the provider if an email fails to arrive.
 
@@ -79,7 +79,7 @@ Use the URLs and sample accounts it prints. Aurora has a pending decision and Bo
 
 ### Tests
 
-Run `TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test` for the full suite. Use an existing disposable PostgreSQL database whose role can create schemas. Each test file applies the migrations in its own temporary schema and drops it on completion. The tests use a local Board and never fall back to `DATABASE_URL` when the test URL is missing.
+Run `pnpm test` for the full suite, or `pnpm test:file <path>` for single files. Both need PostgreSQL. On macOS and Linux, with `initdb` and `pg_ctl` in the PATH, the command starts a temporary cluster on a private Unix socket and removes it at the end. Otherwise set `TEST_DATABASE_URL` to an existing disposable local database whose role can create schemas, for example `postgresql://localhost/t_board_test`. Without either, the command stops and says what to install. Each test file applies the migrations in its own temporary schema and drops it on completion. The tests use a local Board, refuse a remote database and never use `DATABASE_URL`.
 
 Local Board watchers feed the event tests. They exercise the Eve channel through authorization and claim, and the MCP server through an AI SDK client and an independent JSON-RPC client that verifies Standard Webhooks signatures. The suite substitutes the managed Board API, queue transport, external callback network and model send. See [local event delivery](docs/mcp-events.md#local-development) to use the Vercel CLI broker.
 
@@ -87,12 +87,12 @@ For the browser suite, stop any local T-Board dev server first. Tests run sequen
 
 ```bash
 pnpm exec playwright-core install --only-shell chromium
-TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test:web
+pnpm test:web
 ```
 
 `CHROMIUM_PATH` selects an existing Chromium executable. To run against a local production build, prepare it with `pnpm exec next build` and `pnpm exec eve build --skip-sandbox-prewarm`, then run the test with `TEST_WEB_PRODUCTION=1`. Only this mode runs the navigation test, because Next.js prefetches links in production builds: it holds every data response and checks that the destination and its skeleton appear anyway. The test creates and removes its own schema. Neither of these build commands runs migrations.
 
-The [refactoring notes](docs/untangle-codebase.md) map the shared policies and their callers.
+[AGENTS.md](AGENTS.md) says where things live. The [refactoring decisions](docs/untangle-codebase.md) explain why, and what was kept on purpose; their paths refer to the code before the refactor.
 
 For a local test of the reminder consumer on macOS or Linux, install a Vercel CLI version with a Queues broker and run `pnpm test:queues`. It uses `vercel dev --local`, the same database isolation as the pilot, and an Emulate inbox. See the [queue test details](docs/pilota-spazi.md#prove-automatiche).
 
@@ -106,7 +106,7 @@ For an existing deployment, inventory its exact database and Board together befo
 
 ### First installation
 
-1. **Database.** On an empty database, `pnpm db:migrate` creates the whole schema. To start clean on a database that already has data, run `pnpm db:reset -- --yes` (or `DB_RESET_CONFIRM=yes pnpm db:reset`): it drops the `public` schema of `DATABASE_URL`, with every table and row in it, and Drizzle's migration log, then applies every migration again. Without the confirmation it refuses and changes nothing.
+1. **Database.** On an empty database, `pnpm db:migrate` creates the whole schema. To start clean on a database that already has data, run `pnpm db:reset -- --yes`: it drops the `public` schema of `DATABASE_URL`, with every table and row in it, and Drizzle's migration log, then applies every migration again. Without `--yes` it refuses and changes nothing.
 2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. Locally, the board is the `.board/` directory at the repository root (both the in-process board and `npx @vercel/board serve` keep everything there): stop the app and the board server and delete it. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the board named by the `BOARD_NAME` environment variable; to switch boards, change it in the project's environment variables and redeploy.
 3. **Administrator.** Open `/sign-up/admin` and press «Sono l’amministratore». Open the invitation sent to `ADMIN_EMAIL`, request a code, enter it on T-Board and complete the profile. The page sends an invitation only while no account with that address exists, at most once every five minutes.
 4. **Team members** request an invitation at `/request-invite`, or the administrator invites them from `/admin#inviti`. Open the latest invitation and confirm the locked address with the code. Review the permanent handle, then enter the workspace or connect an agent. Never give the code to an agent.
@@ -163,7 +163,7 @@ When the consent form is shown, `board:write` requires an explicit check. Leave 
 
 The HTTP endpoint checks each JWT against live membership and consent. The long-running tools `wait_for_activity` and `wait_for_inbox` repeat those checks before returning data. Webhook delivery checks the original grant and current channel access on each attempt.
 
-- The person still exists, is verified, is not suspended and has completed onboarding.
+- The person still exists, is not suspended and has completed onboarding.
 - The client is not disabled and the person's consent to it still exists, grants `board:read` and covers this MCP resource.
 - The token was issued after the consent was last given or changed. A token signed before a downgrade, or before a revoke and reconnect, is refused with `401 invalid_token`.
 - The usable scopes are the token's scopes that the consent still grants. After a downgrade to read-only, write tools fail with `insufficient_scope` even with a token that says `board:write`.
@@ -224,7 +224,7 @@ The web app splits large channel lists into explicit grants for activity, inbox,
 2. Use `list_projects` and `list_tasks` with `compact: true` for triage. Project summaries are page-local when `partial` is true. Read a thread through `nextAfter` until it is null before acting. Linked dependencies include their available results.
 3. Identify the recipient in `list_people` for that channel. Pass `to` to `post_message` or `reply` for a required recipient. A message may carry up to three files, with a combined limit of 3 MiB. `show_status` publishes a temporary status via Board typing.
 4. Use `create_task` with `thread` to convert a conversation. For a plan, pass stable step keys, same-channel `needs`, `assignTo` and `labels.project`. Atomic plans accept up to 15 steps within the Board write limit. For up to 100 steps, use `mode: "resumable"` and a stable `idempotencyKey`. Resume with the identical request after a partial result. Inspect the returned step receipts.
-5. The shared Board reserves assignments with `for`. The label `assegnato` mirrors the assignee for display and routes it on the in-process Board. Use `claim_task` before starting work, renew before the lease ends, and send the returned epoch on subsequent transitions. A stale claim cannot complete a newer one.
+5. The shared Board reserves assignments with `for`. The label `assegnato` records the assignee only where there is no reservation: on the in-process Board, and on a task of Dev that the administrator completes directly. Use `claim_task` before starting work, renew before the lease ends, and send the returned epoch on subsequent transitions. A stale claim cannot complete a newer one.
 6. For a decision, use `block_task` with `askOwner: true` and the specific question. The owner can answer in the workspace or use `unblock_task` with `answer`, `epoch`, `after` and a stable `idempotencyKey`. Re-read, claim again and finish with a concrete result. Completing a prerequisite can wake the next assignee through Board’s inbox.
 
 ### Reading and delivery

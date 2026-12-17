@@ -5,17 +5,16 @@ import { useRouter } from 'next/navigation'
 import { Input } from '@ui-sdk/react/input'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { Plus, X } from 'lucide-react'
-import type { AccountResult } from '@/lib/accounts/forms'
-import { PROFILE_LIMITS } from '@/lib/accounts/profile'
-import type { ProfileDefaults } from '@/lib/accounts/profiles'
+import { PROFILE_LIMITS, type ProfileFields } from '@/lib/accounts/profile'
+import type { ActionResult } from '@/lib/action-result'
 import type { ProfileLink } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
 import { useFormAction } from '@/components/account/use-form-action'
 import { FIELD_CLASS, FieldLabel, FormError, NameFields, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXTAREA_CLASS } from '@/components/account/form-ui'
 
-type SaveProfile = (formData: FormData) => Promise<AccountResult>
+type SaveProfile = (formData: FormData) => Promise<ActionResult>
 
-export function ProfileForm({ handle, save, defaults }: { handle: string; save: SaveProfile; defaults: ProfileDefaults }) {
+export function ProfileForm({ handle, save, fields }: { handle: string; save: SaveProfile; fields: ProfileFields }) {
   const router = useRouter()
   const [state, onSubmit, isPending] = useFormAction(save)
   const [saved, setSaved] = useState(false)
@@ -29,7 +28,7 @@ export function ProfileForm({ handle, save, defaults }: { handle: string; save: 
   return (
     <form onSubmit={onSubmit} onChange={() => setSaved(false)} className="flex flex-col gap-5">
       <FixedHandle handle={handle} />
-      <ProfileFields defaults={defaults} />
+      <EditableFields fields={fields} />
       <FormError message={state?.error} />
       {saved && (
         <p role="status" className="text-sm text-primary">
@@ -55,21 +54,21 @@ function FixedHandle({ handle }: { handle: string }) {
   )
 }
 
-function ProfileFields({ defaults }: { defaults: ProfileDefaults }) {
+function EditableFields({ fields }: { fields: ProfileFields }) {
   return (
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <NameFields firstName={defaults.firstName} lastName={defaults.lastName} />
+        <NameFields firstName={fields.firstName} lastName={fields.lastName} />
       </div>
 
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="bio" optional>
           Bio
         </FieldLabel>
-        <Textarea id="bio" name="bio" rows={3} maxLength={PROFILE_LIMITS.bio} defaultValue={defaults.bio} placeholder="Di cosa ti occupi, su cosa puoi aiutare" className={TEXTAREA_CLASS} />
+        <Textarea id="bio" name="bio" rows={3} maxLength={PROFILE_LIMITS.bio} defaultValue={fields.bio ?? undefined} placeholder="Di cosa ti occupi, su cosa puoi aiutare" className={TEXTAREA_CLASS} />
       </div>
 
-      <LinksField initial={defaults.links} />
+      <LinksField initial={fields.links} />
     </>
   )
 }

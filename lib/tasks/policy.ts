@@ -1,10 +1,9 @@
 import type { MessageView, TaskView } from '@vercel/board'
-import { DEV_PROFILE, isDevActorId } from '../agents'
-import { actorHandle, isProfileAuthor, namesProfile, ownsTaskInstructions, profileOf } from '../board/connection'
-import type { Space } from '../spaces/model'
-import type { Identities } from '../external-agents'
+import { DEV_PROFILE, isDevActorId, type Identities } from '../agents'
+import { actorHandle, isProfileAuthor, namesProfile, profileOf } from '../board/connection'
+import { ownsTaskInstructions } from '../dev-agent/tasks'
 import { ASSIGNEE_LABEL } from './labels'
-import { currentTask, isFinished, isOpen } from './state'
+import { AWAITING_APPROVAL, currentTask, isFinished, isOpen } from './state'
 
 export type TaskRoot = MessageView & { task: TaskView }
 
@@ -35,12 +34,13 @@ export function mayEditMessage(person: { isAdmin: boolean; handle: string }, mes
 export type TaskPerson = { userId: string; handle: string; isAdmin: boolean }
 
 export interface TaskViewer {
-  space?: Space
+  organizationId: string
+  shared?: { space: { path: string; manager: boolean } }
   profile: string
   person: TaskPerson
 }
 
-export function actsInPerson(viewer: TaskViewer): boolean {
+export function actsInPerson(viewer: Pick<TaskViewer, 'profile' | 'person'>): boolean {
   return viewer.profile === viewer.person.handle
 }
 
@@ -53,7 +53,7 @@ function ownsTask(viewer: TaskViewer, root: TaskRoot, identities: Identities): b
 export function mayClaim(viewer: TaskViewer, root: Pick<MessageView, 'labels' | 'task'>): boolean {
   if (isDevTask(root)) return false
   const assignee = taskAssignee(root)
-  return (!viewer.space && !assignee) || assignee === viewer.profile
+  return (!viewer.shared && !assignee) || assignee === viewer.profile
 }
 
 export function holdsClaim(viewer: TaskViewer, root: TaskRoot): boolean {
@@ -61,12 +61,17 @@ export function holdsClaim(viewer: TaskViewer, root: TaskRoot): boolean {
   return Boolean(claim && namesProfile(claim.actor, viewer.profile))
 }
 
+export function mayRevise(viewer: TaskViewer, root: TaskRoot): boolean {
+  const { state, blocked } = root.task
+  return Boolean(viewer.shared) && state === 'blocked' && blocked?.kind === AWAITING_APPROVAL && taskAssignee(root) === viewer.profile
+}
+
 export function mayInstructDev(person: Pick<TaskViewer['person'], 'isAdmin' | 'handle'>, message: Pick<MessageView, 'by'>, principal: string): boolean {
   return person.isAdmin && isProfileAuthor(message.by, principal, person.handle)
 }
 
 function mayHandToDev(viewer: TaskViewer, root: TaskRoot, principal: string): boolean {
-  return mayInstructDev(viewer.person, root, principal) && ownsTaskInstructions(root, principal, viewer.person.handle)
+  return viewer.person.isAdmin && ownsTaskInstructions(root, principal, viewer.person.handle)
 }
 
 export type TaskCapabilities = ReturnType<typeof taskCapabilities>
@@ -76,11 +81,12 @@ export function taskCapabilities(root: TaskRoot, viewer: TaskViewer, identities:
   const manage = mayManageTask(viewer.person, root)
   const dev = isDevTask(root)
   const handToDev = mayHandToDev(viewer, root, principal)
-  const owner = manage && (ownsTask(viewer, root, identities) || Boolean(viewer.space?.manager && actsInPerson(viewer)))
-  const shared = Boolean(viewer.space)
+  const owner = manage && (ownsTask(viewer, root, identities) || Boolean(viewer.shared?.space.manager && actsInPerson(viewer)))
+  const shared = Boolean(viewer.shared)
   const held = manage && holdsClaim(viewer, root)
   const claimant = manage && mayClaim(viewer, root)
   const ready = state === 'ready'
+  const reopen = manage && (!shared || (owner && actsInPerson(viewer))) && state === 'failed' && (!dev || handToDev)
   return {
     manage,
     owner,
@@ -89,12 +95,14 @@ export function taskCapabilities(root: TaskRoot, viewer: TaskViewer, identities:
     claim: ready && claimant,
     complete: held || (ready && manage && (claimant || dev)),
     block: held || (!shared && owner && !dev && (ready || state === 'waiting')),
+    revise: mayRevise(viewer, root),
+    answerInThread: manage && dev && state === 'blocked',
     unblock: !shared && owner && !dev && state === 'blocked',
     needs: !shared && owner && isOpen(state),
     assign: manage && isOpen(state) && (!shared || (owner && actsInPerson(viewer) && ready)),
     edit: !shared && manage && !isFinished(state),
     cancel: owner && !isFinished(state) && (!shared || actsInPerson(viewer)),
-    reopen: manage && (!shared || (owner && actsInPerson(viewer))) && state === 'failed' && (!dev || handToDev),
-    redispatch: dev && ready && handToDev,
+    reopen,
+    redispatch: dev && handToDev && (ready || reopen),
   }
 }

@@ -3,26 +3,20 @@ import { createResourceServerChallenge } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth/api'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import { auth } from '@/lib/auth'
-import { MCP_RESOURCE_METADATA_URL, MCP_RESOURCE_URL } from '@/lib/mcp/resource'
-import { MCP_READ_SCOPE, MCP_SCOPES } from '@/lib/mcp/scopes'
-import type { McpAuthExtra } from '@/lib/mcp/context'
+import { cors } from '@/lib/mcp/cors'
+import { MCP_RESOURCE_METADATA_URL, MCP_RESOURCE_URL } from '@/lib/connections/resource'
+import { MCP_READ_SCOPE, MCP_SCOPES } from '@/lib/connections/scopes'
 import { checkGrant, type TokenFacts } from '@/lib/mcp/grant'
 import { mcpHandler } from '@/lib/mcp/server'
 
 export const maxDuration = 300
 
-const CORS_HEADERS = {
+const { withCors, preflight } = cors({
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, DPoP, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID',
   'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id, Mcp-Protocol-Version',
-}
-
-function withCors(response: Response): Response {
-  const headers = new Headers(response.headers)
-  for (const [key, value] of Object.entries(CORS_HEADERS)) headers.set(key, value)
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
-}
+})
 
 function invalidToken(request: Request, description: string): Response {
   const error = new APIError('UNAUTHORIZED', { error: 'invalid_token', error_description: description })
@@ -52,7 +46,6 @@ const authorized = requireMcpAuth(
     const grant = await checkGrant(token)
     if (!grant.ok) return invalidToken(request, grant.reason)
 
-    const extra: McpAuthExtra = { token, member: grant.member, clientName: grant.clientName }
     const authInfo: AuthInfo = {
       token: bearerOf(request),
       clientId,
@@ -60,7 +53,7 @@ const authorized = requireMcpAuth(
       ...(typeof claims.exp === 'number' ? { expiresAt: claims.exp } : {}),
       resource: new URL(MCP_RESOURCE_URL),
       resourceMetadataUrl: MCP_RESOURCE_METADATA_URL,
-      extra: { ...extra },
+      extra: { token },
     }
     request.auth = authInfo
     return mcpHandler(request)
@@ -72,8 +65,4 @@ async function handle(request: Request): Promise<Response> {
   return withCors(await authorized(request))
 }
 
-export { handle as GET, handle as POST, handle as DELETE }
-
-export function OPTIONS() {
-  return new Response(null, { status: 204, headers: CORS_HEADERS })
-}
+export { handle as GET, handle as POST, handle as DELETE, preflight as OPTIONS }

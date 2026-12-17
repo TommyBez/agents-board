@@ -1,5 +1,5 @@
 import { getToken } from '@vercel/connect'
-import { isGitObjectId, type PublicationFile } from '../../lib/dev-agent/git-files'
+import type { PublicationFile } from '../../lib/dev-agent/git-files'
 import type { Publication } from '../../lib/dev-agent/publications'
 import { BASE_BRANCH, GITHUB_CONNECTOR, REPOSITORY, REPOSITORY_SLUG, publicationBranch } from '../../lib/dev-agent/repository'
 
@@ -54,8 +54,6 @@ interface Published {
 }
 
 export async function publishDraftPullRequest(input: PublishInput): Promise<Published> {
-  if (!isGitObjectId(input.base)) throw new Error('bad base commit')
-  if (!input.files.length) throw new Error('no files to publish')
   const branch = publicationBranch(input.id)
   const auth = await token()
 

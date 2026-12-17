@@ -3,24 +3,19 @@ import { cache } from 'react'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import { connection } from 'next/server'
+import { nextStep } from '@/lib/accounts/entry'
+import { readAccount, type Member } from '@/lib/accounts/membership'
 import { auth } from '@/lib/auth'
-import { memberFor, readAccount, type Member } from '@/lib/accounts/membership'
-import { ACCOUNT_PATHS, withQuery } from '@/lib/accounts/routes'
+import type { ReturnTarget } from '@/lib/spaces/routes'
 
-import { inStudio } from './spaces/access'
-import { pool } from './db'
-
-type SessionUser = Member & { email: string; internal: boolean }
+export type SessionUser = Member & { email: string }
 export type SessionMember = Extract<SessionUser, { onboarded: true }>
 
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   await connection()
   const session = await auth.api.getSession({ headers: await headers() })
   const account = session && (await readAccount(session.user.id))
-  if (!account || account.suspended) return null
-  const internal = await inStudio(pool, account.id)
-  const member = memberFor(account, account.profile)
-  return { ...member, isAdmin: internal && member.isAdmin, internal, email: account.email }
+  return account && !account.suspended ? { ...account.member, email: account.email } : null
 })
 
 export async function getSessionMember(): Promise<SessionMember | null> {
@@ -28,10 +23,15 @@ export async function getSessionMember(): Promise<SessionMember | null> {
   return user?.onboarded ? user : null
 }
 
-export async function requireOnboardedUser(query?: string): Promise<SessionMember> {
+export async function requireOnboardedUser(target?: ReturnTarget | null): Promise<SessionMember> {
   const user = await getSessionUser()
-  if (!user) redirect(withQuery(ACCOUNT_PATHS.signIn, query))
-  if (!user.onboarded) redirect(withQuery(ACCOUNT_PATHS.onboarding, query))
+  if (!user?.onboarded) redirect((await nextStep(user, { target })).href)
+  return user
+}
+
+export async function requireInternalUser(): Promise<SessionMember> {
+  const user = await requireOnboardedUser()
+  if (!user.internal) redirect('/')
   return user
 }
 

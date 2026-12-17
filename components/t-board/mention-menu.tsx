@@ -11,16 +11,16 @@ import {
   type TriggerDefinition,
   type TriggerMenuController,
 } from '@ui-sdk/react/trigger-menu'
+import { Avatar, KindBadge } from '@/components/ui/avatar'
 import { MAX_MENTION_SUGGESTIONS, mentionCandidates, mentionItemScore, rankActors, viaPerson } from '@/lib/mentions'
 import type { WorkspaceActor } from '@/lib/types'
-import { AuthorAvatar, KindBadge } from './author'
+import { useEnvironment } from './environment'
 import { plural } from './format'
 import { PeopleSkeleton } from './skeletons'
 import { usePeople } from './workspace-data'
 
 interface MentionMenuProps {
   channel: string
-  viewer: string
   controller: TriggerMenuController
   children: ReactNode
 }
@@ -36,7 +36,8 @@ const TRIGGERS: TriggerDefinition[] = [
   },
 ]
 
-export function MentionMenu({ channel, viewer, controller, children }: MentionMenuProps) {
+export function MentionMenu({ channel, controller, children }: MentionMenuProps) {
+  const { viewer } = useEnvironment()
   const { data, isLoading } = usePeople(channel)
   const candidates = useMemo(() => mentionCandidates(data, viewer), [data, viewer])
   const loading = isLoading && !candidates.length
@@ -80,7 +81,7 @@ function MentionOption({ candidate }: { candidate: WorkspaceActor }) {
       keywords={[candidate.name]}
       className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm data-highlighted:bg-muted"
     >
-      <AuthorAvatar handle={candidate.handle} kind={candidate.kind} size="sm" />
+      <Avatar {...candidate} size="sm" />
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span className="truncate font-medium">
           {candidate.name}

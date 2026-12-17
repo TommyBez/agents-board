@@ -4,21 +4,20 @@ import { WorkspaceSeed } from '@/components/t-board/workspace-seed'
 import { WorkspaceShell } from '@/components/t-board/workspace-shell'
 import { boardDeployment } from '@/lib/board/connection'
 import { listChannels } from '@/lib/channels/directory'
-import { channelAccess } from '@/lib/channels/visibility'
+import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { listActors } from '@/lib/people'
-import { requireOnboardedUser } from '@/lib/session'
+import { requireInternalUser } from '@/lib/session'
 import type { WorkspaceActor } from '@/lib/types'
 import { workspaceKey } from '@/lib/workspace'
 
 async function Channels({ userId, actors }: { userId: string; actors: WorkspaceActor[] }) {
-  const channels = await listChannels(await channelAccess(pool, userId))
-  return <WorkspaceSeed data={{ [workspaceKey]: { channels, actors } }} />
+  const channels = await listChannels(await channelAccess(pool, userId, INTERNAL_SCOPE))
+  return <WorkspaceSeed at={workspaceKey} data={{ channels, actors }} />
 }
 
 async function Workspace({ children }: { children: ReactNode }) {
-  const user = await requireOnboardedUser()
-  if (!user.internal) return children
+  const user = await requireInternalUser()
   const actors = await listActors(user)
   return (
     <WorkspaceShell viewer={user.handle} isAdmin={user.isAdmin} scheduledFiles={boardDeployment().scheduledFiles} actors={actors}>

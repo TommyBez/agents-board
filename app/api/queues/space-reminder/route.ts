@@ -1,9 +1,6 @@
-import { retryDelivery } from '@/lib/mcp/events/dispatch'
-import { eventQueue } from '@/lib/mcp/events/queue'
-import { deliverReminder } from '@/lib/spaces/reminders'
+import { queueRoute } from '@/lib/queue'
+import { deliverReminder, MAX_REMINDER_ATTEMPTS } from '@/lib/spaces/reminders'
 
 export const maxDuration = 60
-export const POST = eventQueue.handleCallback<string>((payload) => deliverReminder(payload), {
-  retry: retryDelivery,
-  visibilityTimeoutSeconds: 90,
-})
+
+export const POST = queueRoute(deliverReminder, MAX_REMINDER_ATTEMPTS)

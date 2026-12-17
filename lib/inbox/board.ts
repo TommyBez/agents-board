@@ -4,6 +4,8 @@ import { pages } from '@/lib/board/pages'
 import { nextPosition, readPositions } from '@/lib/board/read-pages'
 import { readBoards } from '@/lib/board/scope'
 import type { ChannelAccess } from '@/lib/channels/visibility'
+import { isFuture } from '@/lib/dates'
+import type { Outcome } from '@/lib/outcome'
 import type { InboxChange, InboxView } from './model'
 
 export function inboxItem<T>(item: InboxItemView, render: (message: InboxItemView['first']) => T) {
@@ -21,8 +23,12 @@ export function inboxItem<T>(item: InboxItemView, render: (message: InboxItemVie
   }
 }
 
+function inboxItems(board: Board, view: InboxView, limit: number, before?: string) {
+  return board.inbox.items({ limit, before, unread: view === 'unread', snoozed: view === 'snoozed' })
+}
+
 export async function inboxPage(board: Board, access: ChannelAccess, view: InboxView, limit: number, before?: string) {
-  const page = await board.inbox.items({ limit, before, unread: view === 'unread', snoozed: view === 'snoozed' })
+  const page = await inboxItems(board, view, limit, before)
   const live = await access.recheck()
   const items = page.items.filter(({ first }) => live.canRead(first.channel))
   return { items, cursor: page.cursor, older: page.older }
@@ -30,10 +36,8 @@ export async function inboxPage(board: Board, access: ChannelAccess, view: Inbox
 
 export async function workspaceInbox(handle: string, access: ChannelAccess, view: InboxView, limit: number, before?: string) {
   const boards = readBoards(access, handle)
-  if (boards.length === 1) return inboxPage(boards[0], access, view, limit, before)
   const positions = readPositions(boards.length, before)
-  const load = (i: number, size: number) =>
-    boards[i].inbox.items({ limit: size, before: positions[i] || undefined, unread: view === 'unread', snoozed: view === 'snoozed' })
+  const load = (i: number, size: number) => inboxItems(boards[i], view, size, positions[i] || undefined)
   const batches = await Promise.all(positions.map((position, i) => (position === null ? { items: [], older: null } : load(i, limit))))
   const top = batches
     .flatMap(({ items }, i) => items.map((item) => ({ item, i })))
@@ -58,16 +62,11 @@ export async function workspaceInbox(handle: string, access: ChannelAccess, view
   return { items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)), older: nextPosition(next) }
 }
 
-export async function changeInbox(board: Board, input: InboxChange) {
-  if ('channel' in input) {
-    await board.inbox[input.action]({ channel: input.channel })
-    return
-  }
-  const { action } = input
-  switch (action) {
+export async function changeInbox(board: Board, input: InboxChange): Promise<Outcome<'past_date'>> {
+  switch (input.action) {
     case 'follow':
     case 'unfollow':
-      await board.inbox[action]({ thread: input.id })
+      await board.inbox[input.action]('channel' in input ? { channel: input.channel } : { thread: input.id })
       break
     case 'add':
       await board.inbox.add(input.id)
@@ -77,15 +76,17 @@ export async function changeInbox(board: Board, input: InboxChange) {
       break
     case 'read':
     case 'unread':
-      await board.inbox.mark(input.id, { unread: action === 'unread' })
+      await board.inbox.mark(input.id, { unread: input.action === 'unread' })
       break
     case 'snooze':
-      await board.inbox.snooze(input.id, input.until!)
+      if (!isFuture(input.until)) return { ok: false, reason: 'past_date' }
+      await board.inbox.snooze(input.id, input.until)
       break
     case 'unsnooze':
       await board.inbox.snooze(input.id, null)
       break
   }
+  return { ok: true }
 }
 
 export async function followsThread(board: Board, root: Pick<MessageView, 'id' | 'createdAt'>, signal?: AbortSignal) {
@@ -97,8 +98,4 @@ export async function followsThread(board: Board, root: Pick<MessageView, 'id' |
   })
   for await (const follows of all) if (follows.some((row) => row.thread === root.id)) return true
   return false
-}
-
-export function validSnooze(until?: string) {
-  return Boolean(until && Number.isFinite(Date.parse(until)) && Date.parse(until) > Date.now())
 }

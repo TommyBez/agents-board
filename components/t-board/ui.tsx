@@ -1,95 +1,20 @@
 'use client'
 
-import { useState, useTransition, type ReactNode } from 'react'
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import type { ReactNode } from 'react'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { toast, Toast, ToastAction, ToastClose, ToastDescription, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
-import { CircleAlert, X, type LucideIcon } from 'lucide-react'
+import { X, type LucideIcon } from 'lucide-react'
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
-import type { ActionResult } from '@/lib/member-action'
+import { copyText } from '@/components/ui/copy'
+import { ErrorNote } from '@/components/ui/error-note'
 import { cn } from '@/lib/utils'
 
-export function Modal({
-  title,
-  children,
-  onClose,
-  className,
-  busy,
-}: {
-  title: string
-  children: ReactNode
-  onClose: () => void
-  className?: string
-  busy?: boolean
-}) {
-  return (
-    <Dialog
-      open
-      onOpenChange={(open, details) => {
-        if (busy) details.cancel()
-        else if (!open) onClose()
-      }}
-    >
-      <DialogBackdrop className="overlay" />
-      <DialogContent className={cn('modal surface', className)}>
-        <div className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
-          <DialogTitle className="text-[17px] font-semibold tracking-tight">{title}</DialogTitle>
-          <DialogClose aria-label="Chiudi" className="icon-btn" disabled={busy}>
-            <X />
-          </DialogClose>
-        </div>
-        {children}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function ConfirmDialog({
-  title,
-  children,
-  confirm,
-  cancel = 'Annulla',
-  action,
-  onConfirm,
-  onClose,
-}: {
-  title: string
-  children: ReactNode
-  confirm: string
-  cancel?: string
-  action: Pick<ReturnType<typeof useAction>, 'pending' | 'error'>
-  onConfirm: () => void
-  onClose: () => void
-}) {
-  return (
-    <Modal title={title} onClose={onClose} busy={action.pending}>
-      <div className="space-y-4 p-5">
-        <p className="text-sm text-secondary-foreground">{children}</p>
-        <ErrorNote error={action.error} />
-        <div className="flex justify-end gap-2">
-          <button type="button" className="button" disabled={action.pending} onClick={onClose}>
-            {cancel}
-          </button>
-          <button type="button" className="button danger" disabled={action.pending} onClick={onConfirm}>
-            {confirm}
-          </button>
-        </div>
-      </div>
-    </Modal>
-  )
-}
-
-export async function copyText(text: string, done: string, failed: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    toast(done)
-  } catch {
-    toast(failed)
-  }
+export async function copyWithNotice(text: string, done: string, failed: string) {
+  toast((await copyText(text)) ? done : failed)
 }
 
 export function copyLink(path: string) {
-  return copyText(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
+  return copyWithNotice(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
 }
 
 export function Notifications() {
@@ -185,20 +110,6 @@ export function Empty({
   )
 }
 
-export function ErrorNote({ error, retry }: { error: string | null; retry?: () => void }) {
-  return error ? (
-    <div role="alert" className="flex items-start gap-2 rounded-lg bg-destructive/5 px-3 py-2 text-[13px] text-destructive">
-      <CircleAlert className="mt-0.5 size-4 shrink-0" />
-      <span className="min-w-0 flex-1">{error}</span>
-      {retry && (
-        <button type="button" className="font-semibold underline" onClick={retry}>
-          Riprova
-        </button>
-      )}
-    </div>
-  ) : null
-}
-
 export function More({
   list,
   label = 'Carica altri',
@@ -220,27 +131,4 @@ export function More({
       )}
     </>
   ) : null
-}
-
-export function useAction() {
-  const [pending, start] = useTransition()
-  const [error, setError] = useState<string | null>(null)
-  function run(action: () => Promise<ActionResult>, done?: (result: Extract<ActionResult, { ok: true }>) => void) {
-    if (pending) return
-    setError(null)
-    start(async () => {
-      try {
-        const result = await action()
-        if (!result.ok) {
-          setError(result.error)
-          return
-        }
-        if (result.warning) toast(result.warning)
-        done?.(result)
-      } catch {
-        setError('Connessione interrotta. Verifica gli aggiornamenti prima di riprovare.')
-      }
-    })
-  }
-  return { pending, error, run, clear: () => setError(null) }
 }

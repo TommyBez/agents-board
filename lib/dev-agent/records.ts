@@ -1,6 +1,6 @@
-import { CHANNEL_PATTERN } from '../channels/policy'
 import type { Queryable } from '../db/queryable'
-import { MESSAGE_ID_PATTERN } from '../inputs'
+import { MESSAGE_ID_PATTERN } from '../board/limits'
+import { devWorksIn } from './identity'
 import { MESSAGE_TTL_MS, STALE_DELIVERY_MS, TASK_TTL_MS } from './timing'
 
 type DispatchKind = 'message' | 'task'
@@ -45,7 +45,7 @@ function currentAttempt(id: string, attempt: string) {
 }
 
 export async function createDispatch(db: Queryable, input: NewDispatch): Promise<DispatchRecord | null> {
-  if (!MESSAGE_ID_PATTERN.test(input.messageId) || !MESSAGE_ID_PATTERN.test(input.threadId) || !CHANNEL_PATTERN.test(input.channel)) {
+  if (!MESSAGE_ID_PATTERN.test(input.messageId) || !MESSAGE_ID_PATTERN.test(input.threadId) || !devWorksIn(input.channel)) {
     throw new Error('invalid dispatch reference')
   }
   const epoch = input.kind === 'task' ? input.taskEpoch : null
@@ -65,7 +65,7 @@ export async function createDispatch(db: Queryable, input: NewDispatch): Promise
 type ThreadAuthorization = Pick<DispatchRecord, 'threadId' | 'channel' | 'adminUserId'>
 
 export async function authorizeThread(db: Queryable, input: ThreadAuthorization): Promise<void> {
-  if (!MESSAGE_ID_PATTERN.test(input.threadId) || !CHANNEL_PATTERN.test(input.channel)) throw new Error('invalid thread reference')
+  if (!MESSAGE_ID_PATTERN.test(input.threadId) || !devWorksIn(input.channel)) throw new Error('invalid thread reference')
   await db.query(
     `INSERT INTO "dev_agent_thread" ("threadId", "channel", "adminUserId") VALUES ($1, $2, $3) ON CONFLICT ("threadId") DO NOTHING`,
     [input.threadId, input.channel, input.adminUserId],
@@ -146,10 +146,10 @@ export async function pendingForEvent(
   return rows.map(({ id }) => id)
 }
 
-export async function pendingTaskDispatches(db: Queryable, channel: string, limit = 20): Promise<DispatchRecord[]> {
+export async function pendingTaskDispatches(db: Queryable, channel: string): Promise<DispatchRecord[]> {
   const { rows } = await db.query<DispatchRecord>(
-    `SELECT ${COLUMNS} FROM "dev_agent_dispatch" WHERE "taskEpoch" IS NOT NULL AND "status" = 'pending' AND "channel" = $1 ORDER BY "createdAt" LIMIT $2`,
-    [channel, limit],
+    `SELECT ${COLUMNS} FROM "dev_agent_dispatch" WHERE "taskEpoch" IS NOT NULL AND "status" = 'pending' AND "channel" = $1 ORDER BY "createdAt" LIMIT 20`,
+    [channel],
   )
   return rows
 }

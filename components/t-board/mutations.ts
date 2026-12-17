@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react'
 import { toast } from '@ui-sdk/react/toast'
+import type { useAction } from '@/components/ui/use-action'
 import { addChannelMember, archiveChannel, createChannel, removeChannelMember } from '@/lib/channels/actions'
 import { updateInbox } from '@/lib/inbox/actions'
 import { cancelScheduledMessage, editMessage, sendMessage, toggleReaction } from '@/lib/messages/actions'
@@ -9,7 +10,6 @@ import { assignTask, cancelTask, convertToTask, planTasks, retryTask, setTaskNee
 import { REFRESH } from '@/lib/workspace'
 import { useEnvironment } from './environment'
 import { useRoute } from './navigation'
-import type { useAction } from './ui'
 import { useRefresh } from './workspace-data'
 
 export function useMutations() {
@@ -43,11 +43,7 @@ export function useMutations() {
         input.handle === viewer ? REFRESH.workspace : REFRESH.members(input.channel),
       ),
       archiveChannel: changes(archiveChannel, () => REFRESH.workspace),
-      createChannel: async (previous: Awaited<ReturnType<typeof createChannel>> | null, form: FormData) => {
-        const result = await createChannel(previous, form)
-        if (result.ok) void refresh(REFRESH.workspace)
-        return result
-      },
+      createChannel: changes(createChannel, () => REFRESH.workspace),
     }
   }, [refresh, viewer])
 }

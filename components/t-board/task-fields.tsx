@@ -26,12 +26,13 @@ import {
   DatePickerTrigger,
 } from '@ui-sdk/react/date-picker'
 import { CalendarDays, ChevronLeft, ChevronRight, Flag, X } from 'lucide-react'
+import { snippet } from '@/lib/messages/snippet'
 import { MAX_PROJECT, PRIORITIES, type TaskFields } from '@/lib/tasks/labels'
 import { MAX_NEEDS } from '@/lib/tasks/limits'
 import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Choice, CHOICE_POPUP, CHOICE_ROW } from './choice'
-import { localDate, snippet, tomorrow } from './format'
+import { localDate, tomorrow } from './format'
 import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
 
 export function FieldInputs({
@@ -167,7 +168,7 @@ function DueDate({ value, onChange }: { value: string; onChange: (value: string)
               {(cell) => (
                 <CalendarDay
                   value={cell.date}
-                  className="h-9 w-full rounded-lg font-normal tabular-nums hover:bg-muted data-today:font-semibold data-today:text-primary data-outside:text-muted-foreground/60 data-selected:bg-primary data-selected:text-white"
+                  className="h-9 w-full rounded-lg font-normal tabular-nums hover:bg-muted data-today:font-semibold data-today:not-data-selected:text-primary data-outside:text-muted-foreground/60 data-selected:bg-primary data-selected:text-white"
                 />
               )}
             </CalendarWeeks>

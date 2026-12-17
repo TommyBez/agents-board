@@ -1,6 +1,6 @@
 'use client'
 
-import { use, useRef, useState, useTransition } from 'react'
+import { useRef, useState, useTransition, type RefObject } from 'react'
 import {
   FileInput,
   FileInputDropzone,
@@ -22,35 +22,52 @@ import {
   FileText,
   Italic,
   LoaderCircle,
-  LockKeyhole,
   Paperclip,
   ShieldCheck,
   X,
 } from 'lucide-react'
+import { Avatar } from '@/components/ui/avatar'
+import { Modal } from '@/components/ui/dialog'
+import { draftStore } from '@/components/ui/draft-store'
+import { ErrorNote } from '@/components/ui/error-note'
 import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT } from '@/lib/board/limits'
 import { unresolvedMentionsNotice } from '@/lib/mentions'
 import { fileProblem, MAX_FILES_SIZE } from '@/lib/messages/attachments'
-import { REPEATS, scheduleProblem } from '@/lib/messages/repeats'
+import { REPEATS, scheduleProblem, type Repeat } from '@/lib/messages/repeats'
 import type { WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { AuthorAvatar } from './author'
+import { ChannelSelect } from './channel-select'
 import { Choice } from './choice'
-import { emptyDraft, readDraft, saveDraft, type Draft } from './drafts'
 import { useEnvironment } from './environment'
 import { localInput, tomorrow } from './format'
 import { MentionButton, MentionMenu } from './mention-menu'
 import { useMutations } from './mutations'
 import { useRoute } from './navigation'
 import { signalTyping } from './typing'
-import { ErrorNote, Modal } from './ui'
-import { usePeople, WorkspaceDirectory } from './workspace-data'
+import { usePeople } from './workspace-data'
+
+interface Draft {
+  text: string
+  files: File[]
+  at: string | null
+  every: '' | Repeat
+  noSync: boolean
+  clientId?: string
+  destination?: string
+}
+
+const EMPTY: Draft = { text: '', files: [], at: null, every: '', noSync: false }
+const drafts = draftStore<Draft>((draft) => !draft.text && !draft.files.length && !draft.at && !draft.noSync)
+
+type Field = RefObject<HTMLTextAreaElement | null>
 
 export function ChannelComposer({ channel, onPosted }: { channel: string; onPosted: () => void }) {
   const composer = useDraft({ channel })
+  const field = useRef<HTMLTextAreaElement>(null)
   return (
     <MessageField
       composer={composer}
-      id="channel-message"
+      field={field}
       placeholder={`Scrivi in #${composer.channel}…`}
       className="sm:px-6"
       onSent={(_, scheduled) => {
@@ -60,13 +77,20 @@ export function ChannelComposer({ channel, onPosted }: { channel: string; onPost
   )
 }
 
-export function ReplyComposer({ channel, thread, onPosted }: { channel: string; thread: string; onPosted: () => void }) {
+interface ReplyComposerProps {
+  channel: string
+  thread: string
+  field: Field
+  onPosted: () => void
+}
+
+export function ReplyComposer({ channel, thread, field, onPosted }: ReplyComposerProps) {
   const composer = useDraft({ channel, re: thread })
   const { noSync, at } = composer.draft
   return (
     <MessageField
       composer={composer}
-      id="thread-reply"
+      field={field}
       placeholder="Rispondi nella conversazione…"
       className="sm:px-4"
       onType={(text) => {
@@ -81,29 +105,24 @@ export function ReplyComposer({ channel, thread, onPosted }: { channel: string; 
 
 export function DirectMessageDialog({ actor, channel, onClose }: { actor: WorkspaceActor; channel: string; onClose: () => void }) {
   const { openThread } = useRoute()
-  const directory = use(WorkspaceDirectory)
   const composer = useDraft({ channel, to: actor.handle })
+  const field = useRef<HTMLTextAreaElement>(null)
   const { data: people, isLoading } = usePeople(composer.channel)
   const available = Boolean(people && [...people.people, ...people.agents].some(({ handle }) => handle === actor.handle))
   return (
     <Modal title="Nuovo messaggio" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
       <div className="scroll-pane">
         <div className="space-y-3 px-4 pt-4 pb-1 sm:px-5">
-          <Choice
+          <ChannelSelect
             label="Canale"
             showLabel
             value={composer.channel}
             disabled={composer.pending}
             onChange={(destination) => composer.change({ destination })}
             placeholder="Scegli un canale"
-            items={(directory?.channels ?? []).map(({ path, isPrivate }) => ({
-              value: path,
-              label: '#' + path,
-              icon: isPrivate ? <LockKeyhole className="size-4 shrink-0" /> : undefined,
-            }))}
           />
           <div className="flex items-center gap-2 text-sm">
-            <AuthorAvatar {...actor} size="sm" />
+            <Avatar {...actor} size="sm" />
             <strong className="min-w-0 truncate font-medium">{actor.name}</strong>
             <span className="truncate text-[13px] text-muted-foreground">@{actor.handle}</span>
           </div>
@@ -111,7 +130,7 @@ export function DirectMessageDialog({ actor, channel, onClose }: { actor: Worksp
         </div>
         <MessageField
           composer={composer}
-          id="recipient-message"
+          field={field}
           placeholder={`Scrivi in #${composer.channel}…`}
           className="px-4 sm:px-5"
           autoFocus
@@ -129,12 +148,12 @@ export function DirectMessageDialog({ actor, channel, onClose }: { actor: Worksp
 function useDraft({ channel, re, to }: { channel: string; re?: string; to?: string }) {
   const { viewer } = useEnvironment()
   const key = JSON.stringify([viewer, channel, re, to])
-  const [draft, setDraft] = useState(() => readDraft(key))
+  const [draft, setDraft] = useState(() => drafts.read(key) ?? EMPTY)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   function change(patch: Partial<Draft>) {
     const next = { ...draft, clientId: undefined, ...patch }
-    saveDraft(key, next)
+    drafts.save(key, next)
     setDraft(next)
     setError(null)
   }
@@ -150,14 +169,14 @@ function useDraft({ channel, re, to }: { channel: string; re?: string; to?: stri
     pending,
     start,
     clear() {
-      setDraft(emptyDraft)
+      setDraft(EMPTY)
     },
   }
 }
 
 function MessageField({
   composer,
-  id,
+  field,
   placeholder,
   className,
   autoFocus,
@@ -166,7 +185,7 @@ function MessageField({
   onSent,
 }: {
   composer: ReturnType<typeof useDraft>
-  id: string
+  field: Field
   placeholder: string
   className: string
   autoFocus?: boolean
@@ -174,27 +193,26 @@ function MessageField({
   onType?: (text: string) => void
   onSent: (id: string | undefined, scheduled: boolean) => void
 }) {
-  const { scheduledFiles, viewer } = useEnvironment()
+  const { scheduledFiles } = useEnvironment()
   const { go } = useRoute()
   const { sendMessage } = useMutations()
   const { key, draft, channel, re, to, change, error, setError, pending, start } = composer
   const { text, files, noSync, at, every } = draft
-  const textarea = useRef<HTMLTextAreaElement>(null)
   const [menu] = useState(createTriggerMenuController)
   const filesDisabled = !scheduledFiles && at !== null
   const scheduleDisabled = !scheduledFiles && files.length > 0
   const canSend = !pending && available && Boolean(text.trim() || files.length)
 
   function wrap(marker: string) {
-    const field = textarea.current
-    if (!field) return
-    const { selectionStart: from, selectionEnd: to } = field
+    const textarea = field.current
+    if (!textarea) return
+    const { selectionStart: from, selectionEnd: to } = textarea
     const value = text.slice(0, from) + marker + text.slice(from, to) + marker + text.slice(to)
     if (value.length > MAX_TEXT) return
     change({ text: value })
     requestAnimationFrame(() => {
-      field.focus()
-      field.setSelectionRange(from + marker.length, to + marker.length)
+      textarea.focus()
+      textarea.setSelectionRange(from + marker.length, to + marker.length)
     })
   }
 
@@ -222,7 +240,7 @@ function MessageField({
           setError(outcome.error)
           return
         }
-        if (readDraft(key).clientId === clientId) saveDraft(key, emptyDraft)
+        if (drafts.read(key)?.clientId === clientId) drafts.remove(key)
         composer.clear()
         if (at) {
           toast('Messaggio programmato', { action: { label: 'Vedi', onAction: () => go('programmati') } })
@@ -231,7 +249,7 @@ function MessageField({
           if (notice) toast(notice)
         }
         onSent(outcome.id, Boolean(at))
-        requestAnimationFrame(() => textarea.current?.focus())
+        requestAnimationFrame(() => field.current?.focus())
       } catch {
         setError(
           at
@@ -267,7 +285,7 @@ function MessageField({
         }}
       >
         <FileInputDropzone
-          pasteTarget={() => textarea.current}
+          pasteTarget={() => field.current}
           className="relative flex max-h-[50dvh] flex-col overflow-y-auto rounded-2xl border border-[#ccd1dc] bg-white shadow-[0_2px_6px_#0f1f4610] transition-[border-color,box-shadow] focus-within:border-ring/75 focus-within:ring-[3px] focus-within:ring-ring/10 data-dragging:border-primary data-dragging:bg-accent"
         >
           {at !== null && (
@@ -284,7 +302,8 @@ function MessageField({
               />
               <Choice
                 label="Ripetizione"
-                compact className="w-[165px]"
+                compact
+                className="w-[165px]"
                 disabled={pending}
                 value={every}
                 items={[{ value: '', label: 'Una volta' }, ...REPEATS.map(({ every, name }) => ({ value: every, label: name }))]}
@@ -308,7 +327,7 @@ function MessageField({
                   <>
                     <FileText className="size-4 shrink-0 text-primary" />
                     <span className="max-w-40 truncate">{file.name}</span>
-                    <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
+                    <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size, 'it')}</span>
                     <FileInputItemRemove className="icon-btn size-6" aria-label={`Rimuovi ${file.name}`}>
                       <X />
                     </FileInputItemRemove>
@@ -317,12 +336,11 @@ function MessageField({
               </FileInputItem>
             </FileInputList>
           )}
-          <MentionMenu channel={channel} viewer={viewer} controller={menu}>
+          <MentionMenu channel={channel} controller={menu}>
             <TriggerMenuInput
               render={<Textarea />}
-              ref={textarea}
+              ref={field}
               autoFocus={autoFocus}
-              id={id}
               aria-label={placeholder}
               placeholder={placeholder}
               value={text}
@@ -356,7 +374,7 @@ function MessageField({
             >
               <Paperclip />
             </FileInputTrigger>
-            <MentionButton controller={menu} field={textarea} />
+            <MentionButton controller={menu} field={field} />
             <span className="mx-1 hidden h-4 w-px bg-border sm:block" />
             {(
               [

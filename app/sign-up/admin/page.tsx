@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { Fresh } from '@/components/fresh'
+import { nextStep } from '@/lib/accounts/entry'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { getSessionUser } from '@/lib/session'
 import { requestAdminAccessAction } from '@/app/request-invite/actions'
@@ -13,7 +14,8 @@ import { AuthCard, LINK_CLASS } from '@/components/account/form-ui'
 export const metadata: Metadata = { title: 'Accesso amministratore — T-Board' }
 
 async function AccessForm() {
-  if (await getSessionUser()) redirect('/')
+  const me = await getSessionUser()
+  if (me) redirect((await nextStep(me)).href)
   return <AdminAccessRequestForm request={requestAdminAccessAction} />
 }
 

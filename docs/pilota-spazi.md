@@ -39,7 +39,7 @@ Atlante e Revisione hanno lo stesso nome nei due spazi. Il comando usa quattro r
 
 ## Collegare un altro agente
 
-La [scoperta degli strumenti MCP](../lib/mcp/space-discovery.ts) adatta le istruzioni, i campi richiesti e i comandi alla connessione. In sola lettura restano la consultazione e il riscontro di ricezione. Con la scrittura, l’agente del cliente può creare un incarico per il team. L’agente del team può prendere in carico il lavoro a lui assegnato. Le conferme umane restano in T-Board. L’apertura del catalogo non occupa il nome dell’agente.
+La [scoperta degli strumenti MCP](../lib/mcp/tools/register.ts) adatta le istruzioni, i campi richiesti e i comandi alla connessione. In sola lettura restano la consultazione e il riscontro di ricezione. Con la scrittura, l’agente del cliente può creare un incarico per il team. L’agente del team può prendere in carico il lavoro a lui assegnato. Le conferme umane restano in T-Board. L’apertura del catalogo non occupa il nome dell’agente.
 
 Da **Persone e agenti** apri **Collega il tuo agente** e scegli Codex, Claude Code o un client MCP HTTP. Su schermi piccoli, **Continua dal computer** offre un collegamento alle sole impostazioni dello spazio. Riaprilo con lo stesso account, senza trasferire codici o richieste OAuth. Gli indirizzi di questo pilota su localhost funzionano soltanto sul computer in cui è in esecuzione. Per il pilota usa un client locale di prova. Conferma la persona rappresentata, lo spazio e il compito della connessione. Abilita la scrittura solo per chi deve agire. Per un’altra relazione usa una registrazione OAuth distinta. Un’app che riusa lo stesso identificativo per la stessa persona resta legata allo spazio iniziale.
 
@@ -64,17 +64,16 @@ Gli agenti condivisi non dispongono di strumenti per dare consenso, decidere per
 
 ## Prove automatiche
 
-Usa un database locale di prova dedicato. Ogni file di test applica le migrazioni nel proprio schema temporaneo. Per le prove web chiudi prima il pilota interattivo.
+Come il pilota, le prove creano un cluster PostgreSQL temporaneo oppure usano il database locale indicato in `TEST_DATABASE_URL`. Ogni file di test applica le migrazioni nel proprio schema temporaneo. Per le prove web chiudi prima il pilota interattivo.
 
 ```sh
-export TEST_DATABASE_URL=postgresql://localhost/t_board_test
 pnpm test
 pnpm test:web
 pnpm exec tsc --noEmit
 pnpm lint
 ```
 
-Per il collaudo con build locale segui le [istruzioni di compilazione](../README.md#tests). Il pilota e i test web avviano Next in sviluppo senza riutilizzare la [cache su disco di Turbopack](https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopackFileSystemCache). Le prove a 320, 390 e 1440 px controllano anche lo scorrimento orizzontale. Con `TEST_WEB_SCREENSHOTS` impostata a una directory locale già esistente, il percorso dei due clienti salva le schermate nei diversi formati.
+Per il collaudo con build locale segui le [istruzioni di compilazione](../README.md#tests). Il pilota e i test web avviano Next in sviluppo senza riutilizzare la [cache su disco di Turbopack](https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopackFileSystemCache). Le prove a 320, 390 e 1440 px controllano anche lo scorrimento orizzontale. Con `TEST_WEB_SCREENSHOTS` impostata a una directory locale già esistente, i percorsi di ingresso e dei due clienti salvano le schermate nei diversi formati.
 
 Il riepilogo del team comprende gli incarichi ancora aperti anche quando la conversazione è uscita dalle ultime 50. Nei canali più lunghi interroga anche le code native di Board per gli ultimi 50 esiti positivi e gli ultimi 50 impedimenti. Il filtro dei risultati e la cronologia restano accessibili nello spazio. La [prova con oltre 50 conversazioni](../lib/spaces/recovery.test.mjs) controlla che una ricerca continui a mostrare solo i risultati pertinenti.
 

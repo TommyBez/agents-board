@@ -1,31 +1,34 @@
 import 'server-only'
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import { mentionedActors } from '@vercel/board/schemas'
-import { isMentionableHandle, normalizeHandle } from './accounts/handles'
+import { isMentionableHandle } from './accounts/handles'
 import { activeMember, profileColumns } from './accounts/membership'
-import { agentsFor } from './agents'
+import { fullName } from './accounts/profile'
+import { agentsFor, type Identities } from './agents'
 import { team } from './board'
 import { externalAuthor } from './board/actors'
-import { boardPrincipal, profileActor } from './board/connection'
-import { toExactMentions } from './board/mention-text'
-import { readableChannel, type ReadableChannel } from './channels/visibility'
+import { boardPrincipal } from './board/connection'
+import { resolveMentions } from './board/mention-text'
+import { INTERNAL_SCOPE, readableChannel, type ReadableChannel } from './channels/visibility'
 import { db, pool } from './db'
 import { channelMember, profile, user, member } from './db/schema'
-import { listExternalAgentIdentities, type Identities } from './external-agents'
-import { MentionError, personName, type PeopleResponse } from './mentions'
+import { listExternalAgentIdentities } from './external-agents'
+import { MentionError, type PeopleResponse } from './mentions'
+import { INTERNAL } from './spaces/identity'
 import type { WorkspaceActor } from './types'
 
 type Viewer = { userId: string; isAdmin: boolean }
+
+const internalAgents = () => listExternalAgentIdentities(INTERNAL)
 
 async function activePeople(members?: ReadonlySet<string>) {
   const rows = await db
     .select(profileColumns)
     .from(profile)
     .innerJoin(user, eq(user.id, profile.userId))
-    .innerJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, 'interno')))
+    .innerJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, INTERNAL)))
     .where(and(activeMember, members && inArray(profile.userId, [...members])))
     .orderBy(asc(profile.handle))
-  return rows.map(({ handle, firstName, lastName }) => ({ handle: handle!, name: personName(handle!, firstName, lastName), kind: 'human' as const }))
+  return rows.map(({ handle, firstName, lastName }) => ({ handle, name: fullName(firstName, lastName), kind: 'human' as const }))
 }
 
 function visibleAgents(viewer: Viewer, identities: Identities, members?: ReadonlySet<string>) {
@@ -37,7 +40,7 @@ function visibleAgents(viewer: Viewer, identities: Identities, members?: Readonl
 }
 
 export async function listActors(viewer: Viewer): Promise<WorkspaceActor[]> {
-  const [people, identities] = await Promise.all([activePeople(), listExternalAgentIdentities()])
+  const [people, identities] = await Promise.all([activePeople(), internalAgents()])
   return [...visibleAgents(viewer, identities), ...people]
 }
 
@@ -49,7 +52,7 @@ async function memberIds(path: string) {
 export async function listMentionable(
   viewer: Viewer,
   channel?: ReadableChannel,
-  loadIdentities = listExternalAgentIdentities,
+  loadIdentities = internalAgents,
 ): Promise<PeopleResponse> {
   const members = channel?.isPrivate ? await memberIds(channel.path) : undefined
   const [people, identities] = await Promise.all([activePeople(members), loadIdentities()])
@@ -63,17 +66,11 @@ export async function withExactMentions(
   text: string,
   viewer: Viewer,
   path: string,
-  { to, identities = listExternalAgentIdentities }: { to?: string; identities?: () => Promise<Identities> } = {},
+  { to, identities = internalAgents }: { to?: string; identities?: () => Promise<Identities> } = {},
 ): Promise<string> {
   if (to === undefined && !text.includes('@')) return text
-  const channel = await readableChannel(pool, path, viewer.userId)
+  const channel = await readableChannel(pool, path, viewer.userId, INTERNAL_SCOPE)
   if (!channel) throw new MentionError('channel')
   const [{ people, agents }, principal] = await Promise.all([listMentionable(viewer, channel, identities), boardPrincipal(team)])
-  const handles = new Set([...people, ...agents].map((candidate) => candidate.handle))
-  const resolved = toExactMentions(text, (handle) => (handles.has(handle) ? profileActor(principal, handle) : null))
-  if (to === undefined) return resolved
-  const handle = normalizeHandle(to)
-  if (!isMentionableHandle(handle) || !handles.has(handle)) throw new MentionError('recipient')
-  const actor = profileActor(principal, handle)
-  return mentionedActors(resolved).includes(actor) ? resolved : `@[${actor}] ${resolved}`
+  return resolveMentions(text, [...people, ...agents], principal, { to })
 }

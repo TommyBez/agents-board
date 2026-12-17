@@ -1,7 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
 import type { BoardEventView } from '@vercel/board'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { actorHandle } from '@/lib/board/connection'
 import { ToolError } from '../errors'
 import { messageView, viewContext } from '../views'
@@ -22,9 +21,8 @@ function eventChannel(event: BoardEventView): string | null {
   return typeof channel === 'string' ? channel : null
 }
 
-export function registerActivityTool(server: McpServer) {
+export const activityTools = [
   defineTool(
-    server,
     'wait_for_activity',
     {
       title: 'Wait for activity',
@@ -37,6 +35,8 @@ export function registerActivityTool(server: McpServer) {
         timeoutSeconds: waitSecondsField.describe(`How long to wait (1-${MCP_MAX_WAIT_SECONDS} s, default ${MCP_DEFAULT_WAIT_SECONDS}).`),
       },
       errors: { invalid_after: '"after" must be a message ID or a cursor that wait_for_activity returned.' },
+      target: { channel: 'channel', message: 'thread' },
+      shared: {},
     },
     async ({ thread, channel, mentionsYou, after, timeoutSeconds }, caller, ctx) => {
       const filters: { re?: string; channel?: string; mentions?: string } = {}
@@ -75,5 +75,5 @@ export function registerActivityTool(server: McpServer) {
       }
       return { event: null, timedOut: true, after: cursor }
     },
-  )
-}
+  ),
+]

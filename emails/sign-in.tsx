@@ -1,9 +1,9 @@
 import { Text } from 'react-email'
 import { SIGN_IN_CODE } from '../lib/accounts/credentials'
-import { inItalian } from '../lib/accounts/routes'
+import { durationInItalian } from '../lib/dates'
 import { Layout } from './_components/layout'
 
-const duration = inItalian(SIGN_IN_CODE.expiresInSeconds * 1000)
+const duration = durationInItalian(SIGN_IN_CODE.expiresInSeconds * 1000)
 
 export default function SignInEmail({ code }: { code: string }) {
   return (

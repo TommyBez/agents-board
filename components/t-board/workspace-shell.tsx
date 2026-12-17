@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useState, type ReactNode } from 'react'
 import { useParams } from 'next/navigation'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
@@ -11,19 +11,22 @@ import type { WorkspaceActor } from '@/lib/types'
 import { ChannelView } from './channel-view'
 import { DirectMessageDialog } from './composer'
 import { EnvironmentContext } from './environment'
-import { Inbox, Scheduled } from './inbox'
+import { Inbox } from './inbox'
 import { useLocalDay } from './dates'
 import { Route, useRouteState, VIEWS } from './navigation'
 import { Overlays, type OverlayOpeners, type PeopleScope, type TaskSeed } from './overlays'
+import { NewChannel } from './new-channel'
 import { PeopleDialog } from './people-dialog'
+import { Scheduled } from './scheduled'
 import { Search } from './search'
-import { NewChannel, Sidebar } from './sidebar'
+import { Sidebar } from './sidebar'
 import { TaskBoard } from './task-board'
 import { TaskComposer } from './task-composer'
 import { ThreadPanel } from './thread-panel'
 import { useMedia } from './use-media'
 import { Notifications } from './ui'
 import { DirectoryProvider, useActivity } from './workspace-data'
+import { WorkspaceFrame } from './workspace-frame'
 import { Seed } from './workspace-seed'
 
 interface ShellProps {
@@ -41,7 +44,7 @@ type Overlay =
 
 export function WorkspaceShell({ actors, children, ...props }: ShellProps & { actors: WorkspaceActor[]; children: ReactNode }) {
   const [fallback, setFallback] = useState<Record<string, unknown>>({})
-  const seed = useCallback((data: Record<string, unknown>) => setFallback((current) => ({ ...current, ...data })), [])
+  const seed = useCallback((key: string, data: unknown) => setFallback((current) => ({ ...current, [key]: data })), [])
   return (
     <SWRConfig
       key={props.viewer}
@@ -89,34 +92,33 @@ function Workspace(props: ShellProps) {
     <EnvironmentContext value={{ ...props, activity, today, compactMenus }}>
       <Route value={route}>
         <Overlays value={openers}>
-          <div className="flex h-dvh min-h-0 overflow-hidden bg-background">
-            <nav
-              className="hidden w-[226px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex xl:w-[248px]"
-              aria-label="Workspace"
-            >
-              <Sidebar />
-            </nav>
-            <main key={channel} className={`min-w-0 flex-1 flex-col ${thread ? 'hidden lg:flex' : 'flex'}`}>
-              {pane === 'inbox' ? (
-                <Inbox />
-              ) : pane === 'scheduled' ? (
-                <Scheduled />
-              ) : pane === 'tasks' ? (
-                <TaskBoard key={JSON.stringify([view, route.actor, route.project])} />
-              ) : (
-                <ChannelView />
-              )}
-            </main>
-            {thread && (
-              <div
-                role={standalone ? 'main' : 'complementary'}
-                aria-label="Conversazione"
-                className="flex min-w-0 flex-1 flex-col border-l bg-card lg:w-[clamp(390px,35vw,590px)] lg:shrink-0 lg:flex-none"
-              >
-                <ThreadPanel key={JSON.stringify([thread, route.jump])} id={thread} standalone={standalone} />
-              </div>
-            )}
-          </div>
+          <WorkspaceFrame
+            sidebar={<Sidebar />}
+            main={
+              <Fragment key={channel}>
+                {pane === 'inbox' ? (
+                  <Inbox />
+                ) : pane === 'scheduled' ? (
+                  <Scheduled />
+                ) : pane === 'tasks' ? (
+                  <TaskBoard key={JSON.stringify([view, route.actor, route.project])} />
+                ) : (
+                  <ChannelView />
+                )}
+              </Fragment>
+            }
+            panel={
+              thread && (
+                <div
+                  role={standalone ? 'main' : 'complementary'}
+                  aria-label="Conversazione"
+                  className="flex min-w-0 flex-1 flex-col border-l bg-card lg:w-[clamp(390px,35vw,590px)] lg:shrink-0 lg:flex-none"
+                >
+                  <ThreadPanel key={JSON.stringify([thread, route.jump])} id={thread} standalone={standalone} />
+                </div>
+              )
+            }
+          />
           {overlay?.kind === 'navigation' && (
             <Dialog
               open

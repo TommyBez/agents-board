@@ -4,8 +4,11 @@ import { useEffect, useId, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Check, ChevronDown, Copy, Monitor, RefreshCw } from 'lucide-react'
-import { ConfirmDialog, useAction } from '@/components/t-board/ui'
-import type { AccountResult } from '@/lib/accounts/forms'
+import { copyText } from '@/components/ui/copy'
+import { ConfirmDialog } from '@/components/ui/dialog'
+import type { ActionResult } from '@/lib/action-result'
+import type { CheckState } from '@/lib/connections/receipt'
+import { connectionBrief, receiptBrief } from '@/lib/mcp/briefs'
 
 const SMALL_BUTTON = 'button small'
 
@@ -136,13 +139,7 @@ function FirstCall({ standalone = false, destination }: { standalone?: boolean; 
       <CopyField
         forChat
         label="Richiesta di verifica"
-        value={
-          destination
-            ? 'Usa whoami e list_people su T-Board. Dimmi per chi agisci, verifica di essere in ' +
-              destination +
-              ' e dimmi chi può ricevere una revisione. Non pubblicare nulla.'
-            : 'Usa whoami su T-Board. Dimmi il tuo nome, per chi agisci e se puoi scrivere.'
-        }
+        value={connectionBrief(destination)}
       />
     </div>
   )
@@ -160,13 +157,9 @@ function CopyField({ label, value, forChat = false }: { label: string; value: st
   }, [copied])
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(value)
-      setStatus('copied')
-    } catch {
-      setStatus('failed')
-      setExpanded(true)
-    }
+    const done = await copyText(value)
+    setStatus(done ? 'copied' : 'failed')
+    if (!done) setExpanded(true)
   }
 
   const content = (
@@ -221,11 +214,10 @@ interface ConfirmActionProps {
   name: string
   title: string
   consequence: string
-  action: () => Promise<AccountResult>
+  action: () => Promise<ActionResult>
 }
 
 export function ConfirmAction({ label, name, title, consequence, action }: ConfirmActionProps) {
-  const confirmation = useAction()
   const [confirming, setConfirming] = useState(false)
   return (
     <>
@@ -234,10 +226,7 @@ export function ConfirmAction({ label, name, title, consequence, action }: Confi
         className={SMALL_BUTTON}
         aria-label={`${label} ${name}`}
         aria-haspopup="dialog"
-        onClick={() => {
-          confirmation.clear()
-          setConfirming(true)
-        }}
+        onClick={() => setConfirming(true)}
       >
         {label}
       </button>
@@ -245,9 +234,8 @@ export function ConfirmAction({ label, name, title, consequence, action }: Confi
         <ConfirmDialog
           title={title}
           confirm={label}
-          action={confirmation}
+          onConfirm={action}
           onClose={() => setConfirming(false)}
-          onConfirm={() => confirmation.run(action, () => setConfirming(false))}
         >
           <strong>{name}</strong> {consequence}
         </ConfirmDialog>
@@ -258,10 +246,10 @@ export function ConfirmAction({ label, name, title, consequence, action }: Confi
 
 interface CheckProps {
   agent: string
-  state: 'new' | 'waiting' | 'verified' | 'expired'
+  state: CheckState
   confirmed: string
   until: string
-  request: () => Promise<AccountResult>
+  request: () => Promise<ActionResult>
 }
 
 export function ReceiptCheck({ agent, state, confirmed, until, request }: CheckProps) {
@@ -304,7 +292,7 @@ export function ReceiptCheck({ agent, state, confirmed, until, request }: CheckP
           <CopyField
             forChat
             label="Prova di ricezione"
-            value={`Su T-Board usa whoami con as="${agent}". Se trovi deliveryCheck, chiama confirm_receipt con quel checkId e lo stesso as. Non pubblicare nulla.`}
+            value={receiptBrief(agent)}
           />
           <button type="button" className={SMALL_BUTTON} onClick={() => router.refresh()}>
             <RefreshCw aria-hidden />

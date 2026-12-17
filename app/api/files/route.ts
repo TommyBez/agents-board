@@ -1,22 +1,20 @@
-import { sameAsMissing, memberRoute, requestChannels } from '@/lib/api-route'
+import { sameAsMissing, workspaceOrSpaceRoute } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
-import { findMessage, readableThread } from '@/lib/board/threads'
+import { findMessage, rootContaining } from '@/lib/board/threads'
 
-export const GET = memberRoute(async ({ member, query }) => {
+export const GET = workspaceOrSpaceRoute(async ({ member, query, access }) => {
   const id = query.get('message') ?? ''
   const attachmentId = query.get('file')
-  const missing = () => sameAsMissing('File non disponibile')
-  const { access } = await requestChannels(member, query)
-  const root = (await readableThread(id, access, { limit: 1 }))?.message
-  if (!root || !attachmentId) throw missing()
+  const root = await rootContaining(id, access)
+  if (!root || !attachmentId) throw sameAsMissing()
   const board = scopedBoard(access, member.handle, false, root.channel)
   const message = await findMessage(board, root, id)
   const file = message?.attachments.find((entry) => entry.id === attachmentId)
-  if (!message || message.deleted || !file) throw missing()
+  if (!message || message.deleted || !file) throw sameAsMissing()
   const response = await board.download(file.id)
   if (!response.ok || !(await access.recheck()).canRead(root.channel)) {
     await response.body?.cancel()
-    throw missing()
+    throw sameAsMissing()
   }
   const name = encodeURIComponent(file.name.replace(/[\\/\u0000-\u001f]/g, '_')).replace(/'/g, '%27')
   return new Response(response.body, {
@@ -27,4 +25,4 @@ export const GET = memberRoute(async ({ member, query }) => {
       'Cache-Control': 'private, no-store',
     },
   })
-}, true)
+})

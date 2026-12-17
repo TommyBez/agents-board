@@ -11,26 +11,17 @@ export default defineSkill({
 
 1. Chiama lo strumento \`sync_repository\`: clona il repository in \`${WORKDIR}/\` la prima volta e, se \`${WORKDIR}/\` esiste già, aggiorna \`origin/${BASE_BRANCH}\`. Non usare \`git clone\` o \`git fetch\` dalla shell: lì git non ha credenziali.
 2. \`npm install -g pnpm\` (una volta), poi \`cd ${WORKDIR} && pnpm install --frozen-lockfile\`.
-3. Leggi \`AGENTS.md\` del repository, se c'è, prima di toccare il codice. Per Next.js leggi la documentazione in \`node_modules/next/dist/docs/\`.
-
-## Convenzioni del progetto
-
-- TypeScript, niente punto e virgola, apici singoli, indentazione a 2 spazi.
-- Moduli piccoli; testi dell'interfaccia in italiano.
-- Commenti solo per fatti esterni al repository (servizi, librerie, standard, limiti di piattaforma, invarianti di sicurezza o concorrenza); niente commenti che ripetono il codice.
-- Nessuna compatibilità con dati o versioni precedenti.
-- Le server action non lanciano mai eccezioni: restituiscono \`{ ok, error? }\` con un messaggio in italiano.
-- I test unitari sono \`node:test\` in file \`*.test.mjs\` accanto al modulo (\`node --test percorso/file.test.mjs\`).
+3. Leggi \`AGENTS.md\` del repository prima di toccare il codice: contiene le convenzioni, dove sta ogni cosa e come si aggiunge una migrazione.
 
 ## Verificare
 
-Esegui almeno, dalla cartella \`${WORKDIR}/\`:
+Esegui dalla cartella \`${WORKDIR}/\`:
 
+- \`pnpm lint\`
 - \`pnpm exec tsc --noEmit\`
-- i test \`node --test\` dei moduli toccati
-- \`pnpm build\` quando cambi pagine, route o configurazione (può fallire per variabili d'ambiente assenti nella sandbox: in quel caso riportalo, non inventare valori)
+- \`pnpm test\` (richiede PostgreSQL: se nella sandbox manca, i test si fermano con un messaggio che lo dice)
 
-Riporta i comandi eseguiti e l'esito, anche quando falliscono.
+Non usare \`pnpm build\`: applica anche le migrazioni al database. Riporta i comandi eseguiti e l'esito, anche quando falliscono o non possono partire.
 
 ## Pubblicare
 

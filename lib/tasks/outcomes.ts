@@ -26,6 +26,8 @@ export type TaskRefusalCode =
   | 'answer_stale'
   | 'not_blocked'
   | 'owner_unavailable'
+  | 'invalid_field'
+  | 'fields_changed'
 
 export class TaskRefusal extends Error {
   constructor(

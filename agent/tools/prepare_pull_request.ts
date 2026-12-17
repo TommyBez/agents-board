@@ -4,7 +4,7 @@ import { APP_URL } from '../../lib/app-url'
 import { createPublication, publicationReviewPath } from '../../lib/dev-agent/publications'
 import { BASE_BRANCH, WORKDIR } from '../../lib/dev-agent/repository'
 import { readChange } from '../lib/changes'
-import { requireDatabase } from '../lib/db'
+import { database } from '../lib/db'
 import { LIMITS, describeFiles } from '../lib/publish-policy'
 import { admittedTurn } from '../lib/session'
 
@@ -21,7 +21,7 @@ export default defineTool({
   async execute({ title, body }, ctx) {
     const { thread } = admittedTurn(ctx.session.auth.current)
     const change = await readChange(await ctx.getSandbox())
-    const publication = await createPublication(await requireDatabase(), { threadId: thread, title, body, ...change })
+    const publication = await createPublication(await database(), { threadId: thread, title, body, ...change })
     return { publication: publication.id, base: change.base, files: describeFiles(change.files), review: `${APP_URL}${publicationReviewPath(publication.id)}` }
   },
 })

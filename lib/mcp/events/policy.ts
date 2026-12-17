@@ -2,21 +2,18 @@ import 'server-only'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import type { ExperimentalMcpEventDefinition } from 'mcp-handler'
 import { z } from 'zod'
-import { readableThread } from '@/lib/board/threads'
+import { rootContaining } from '@/lib/board/threads'
 import { channelAccess } from '@/lib/channels/visibility'
+import { MCP_RESOURCE_URL } from '@/lib/connections/resource'
 import { pool } from '@/lib/db'
-import { boardGrant } from '../clients'
-import type { McpAuthExtra } from '../context'
-import { checkGrant } from '../grant'
-import { loadMember } from '../member'
-import { MCP_RESOURCE_URL } from '../resource'
-import { MCP_READ_SCOPE } from '../scopes'
-import { eventSchemas, isEventName, matches, MESSAGE_POSTED, parseFilters, type PointerNotice } from './contract'
-import { eventsEnabled, workspaceId } from './source'
+import { workspaceId } from '@/lib/queue'
+import { checkGrant, currentGrant, tokenOf } from '../grant'
+import { eventSchemas, isEventName, matches, MESSAGE_POSTED, parseFilters, type Filters, type PointerNotice } from './contract'
+import { eventsEnabled } from './source'
 
 const principalSchema = z.strictObject({
   workspace: z.string(),
-  organizationId: z.string().default('interno'),
+  organizationId: z.string(),
   resource: z.string(),
   userId: z.string(),
   clientId: z.string(),
@@ -36,14 +33,12 @@ export function isCurrentConsent(owner: EventOwner, consent: { id: string; updat
 }
 
 export async function getPrincipal(auth: AuthInfo) {
-  const { token } = auth.extra as Partial<McpAuthExtra>
-  if (!eventsEnabled() || !token || !auth.scopes.includes(MCP_READ_SCOPE) || token.clientId !== auth.clientId)
-    throw new Error('Missing event authorization')
+  const token = tokenOf(auth)
   const grant = await checkGrant(token)
-  if (!grant.ok || !grant.member.onboarded) throw new Error('Missing event authorization')
+  if (!eventsEnabled() || !grant.ok || !grant.member.onboarded) throw new Error('Missing event authorization')
   return JSON.stringify({
     workspace: workspaceId(),
-    ...(grant.organizationId === 'interno' ? {} : { organizationId: grant.organizationId }),
+    organizationId: grant.space.id,
     resource: MCP_RESOURCE_URL,
     userId: token.userId,
     clientId: token.clientId,
@@ -54,12 +49,38 @@ export async function getPrincipal(auth: AuthInfo) {
 
 async function currentOwner(principal: string) {
   const owner = eventOwner(principal)
-  const [member, grant] = await Promise.all([loadMember(owner.userId), boardGrant(owner.userId, owner.clientId)])
-  const consent = grant && { id: grant.consentId, updatedAt: grant.updatedAt }
-  return member.ok && member.member.onboarded && owner.organizationId === grant?.organizationId && isCurrentConsent(owner, consent) ? owner : null
+  const grant = await currentGrant(owner.userId, owner.clientId)
+  if (!grant.ok || !grant.member.onboarded || grant.space.id !== owner.organizationId) return null
+  return isCurrentConsent(owner, { id: grant.consentId, updatedAt: grant.authorizedAt }) ? owner : null
 }
 
-export function eventDefinition(name: string, notice?: PointerNotice): ExperimentalMcpEventDefinition {
+async function ownerAccess(principal: string) {
+  const owner = await currentOwner(principal)
+  return owner && channelAccess(pool, owner.userId, owner)
+}
+
+export async function resolveFilters(principal: string, name: string, args: unknown): Promise<Filters | null> {
+  const filters = parseFilters(name, args)
+  const access = await ownerAccess(principal)
+  if (!access || (filters.channel && !access.canRead(filters.channel))) return null
+  if (!filters.thread_id) return filters
+  const root = await rootContaining(filters.thread_id, access)
+  if (!root || (filters.channel && filters.channel !== root.channel)) return null
+  return { ...filters, thread_id: root.id, channel: root.channel }
+}
+
+export async function mayDeliver(principal: string, args: unknown, notice: PointerNotice): Promise<boolean> {
+  const filters = parseFilters(notice.name, args)
+  if (!matches(filters, notice)) return false
+  const access = await ownerAccess(principal)
+  const { channel_name, thread_id } = notice.data
+  if (!access?.canRead(channel_name)) return false
+  if (!filters.thread_id) return true
+  const root = await rootContaining(thread_id, access)
+  return root?.id === thread_id && root.channel === channel_name
+}
+
+export function eventDefinition(name: string): ExperimentalMcpEventDefinition {
   if (!isEventName(name)) throw new Error('Unsupported event')
   const { input, payload } = eventSchemas(name)
   return {
@@ -70,19 +91,6 @@ export function eventDefinition(name: string, notice?: PointerNotice): Experimen
         : 'Task changes, including assignment and dependency readiness. Read the current task before acting.',
     inputSchema: input,
     payloadSchema: payload,
-    async authorize(args, { principal, signal }) {
-      const owner = await currentOwner(principal)
-      if (!owner || signal.aborted) return false
-      const filter = parseFilters(name, args)
-      if (notice && !matches(filter, notice)) return false
-      const path = notice?.data.channel_name ?? filter.channel
-      const access = await channelAccess(pool, owner.userId, owner)
-      if (path && !access.canRead(path)) return false
-      if (filter.thread_id) {
-        const root = (await readableThread(filter.thread_id, access, { limit: 1 }))?.message
-        if (!root || (path && root.channel !== path) || (notice && root.id !== notice.data.thread_id)) return false
-      }
-      return true
-    },
+    authorize: async (args, { principal }) => (await resolveFilters(principal, name, args)) !== null,
   }
 }

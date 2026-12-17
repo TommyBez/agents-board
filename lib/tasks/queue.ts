@@ -1,6 +1,6 @@
 import 'server-only'
 import { BoardError, type Board, type ThreadSummaryView } from '@vercel/board'
-import { reservation } from './assignment'
+import { assigneeRecord } from './assignment'
 import { assigneeFilter } from './labels'
 import { taskAssignee } from './policy'
 import { isFinished, needsReview, TASK_STATES, type TaskState } from './state'
@@ -17,8 +17,8 @@ type Filters = {
 
 export async function taskQueuePage(board: Board, query: Filters, assignee?: string) {
   const { after, limit, ...filters } = query
-  const actor = assignee ? await reservation(board, assignee) : null
-  const route = actor ? { for: actor } : assignee ? { label: [...(query.label ?? []), assigneeFilter(assignee)] } : {}
+  const record = await assigneeRecord(board, assignee ?? null)
+  const route = record.for ? { for: record.for } : record.label ? { label: [...(query.label ?? []), assigneeFilter(record.label)] } : {}
   const { tasks, cursor } = await board.tasks.list({ ...filters, ...route, after, limit })
   return {
     tasks: assignee ? tasks.filter(({ message }) => taskAssignee(message) === assignee) : tasks,

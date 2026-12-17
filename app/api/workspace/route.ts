@@ -1,6 +1,9 @@
-import { memberRoute } from '@/lib/api-route'
-import { workspaceData } from '@/lib/channels/directory'
-import { channelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { workspaceRoute } from '@/lib/api-route'
+import { listChannels } from '@/lib/channels/directory'
+import { listActors } from '@/lib/people'
+import type { WorkspaceData } from '@/lib/workspace'
 
-export const GET = memberRoute(async ({ member }) => workspaceData(member, await channelAccess(pool, member.userId)))
+export const GET = workspaceRoute(async ({ member, access }): Promise<WorkspaceData> => {
+  const [channels, actors] = await Promise.all([listChannels(access), listActors(member)])
+  return { channels, actors }
+})

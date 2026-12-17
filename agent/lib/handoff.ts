@@ -118,7 +118,6 @@ async function start(db: Queryable, team: Board, record: DeliveryAttempt, to: Sc
 export async function deliver(to: ScheduleToFn, waitUntil: WaitUntil, id: string): Promise<HandoffResult> {
   try {
     const [db, team] = await Promise.all([database(), boardClient()])
-    if (!db) return { status: 'unavailable', reason: 'DATABASE_URL is not set' }
     if (!team) return { status: 'unavailable', reason: 'board unreachable: set BOARD_URL locally (npx @vercel/board serve)' }
     const record = await beginDelivery(db, id)
     if (!record) return { status: 'skipped', reason: 'not pending' }
@@ -131,7 +130,6 @@ export async function deliver(to: ScheduleToFn, waitUntil: WaitUntil, id: string
 
 export async function recoverOpenDispatches(to: ScheduleToFn, waitUntil: WaitUntil) {
   const db = await database()
-  if (!db) return { tried: 0, started: 0 }
   await stopThinking({ olderThanMs: STALE_THINKING_MS })
   let tried = 0
   let started = 0

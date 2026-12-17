@@ -1,15 +1,15 @@
 import 'server-only'
 import { z } from 'zod'
+import { MAX_HANDLE_INPUT } from '@/lib/accounts/handles'
 import { team } from '@/lib/board'
 import { MAX_TASK_RESULT, MAX_TASK_TEXT } from '@/lib/board/limits'
 import { readableRoot } from '@/lib/board/threads'
-import { prepareInternalChannel } from '@/lib/channels/directory'
-import { channelAccess } from '@/lib/channels/visibility'
+import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { channelSchema, CLIENT_ID_PATTERN, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
 import { STALE_TASK, TASK_REFUSALS } from '@/lib/action-errors'
-import type { ActionResult } from '@/lib/member-action'
+import type { ActionResult } from '@/lib/action-result'
 import { withExactMentions } from '@/lib/people'
 import {
   assignTask,
@@ -26,20 +26,23 @@ import {
   type TaskActor,
 } from './commands'
 import { createPlan, planBatch, promoteThread } from './creation'
+import { internalActor } from './internal'
 import { fieldLabels, MAX_PROJECT, PRIORITIES, validFields, type TaskFields } from './labels'
 import { MAX_ATOMIC_PLAN, MAX_LEASE_SECONDS, MAX_NEEDS, PLAN_KEY_PATTERN } from './limits'
 import { TaskRefusal, type TaskRefusalCode } from './outcomes'
+import type { PlanStep } from './plan-step'
 import type { TaskPerson, TaskRoot } from './policy'
+import { RETRY_WITH_DEV } from './state'
 
-export function memberActor(member: TaskPerson): TaskActor {
+function memberActor(member: TaskPerson): TaskActor {
   let identities: ReturnType<typeof listExternalAgentIdentities> | undefined
-  return {
+  return internalActor({
     profile: member.handle,
     person: member,
     board: team.as(member.handle),
-    identities: () => (identities ??= listExternalAgentIdentities()),
+    identities: () => (identities ??= listExternalAgentIdentities(INTERNAL_SCOPE.organizationId)),
     writeText: (channel, text) => withExactMentions(text, member, channel),
-  }
+  })
 }
 
 type Wording = Partial<Record<TaskRefusalCode, string>>
@@ -63,7 +66,7 @@ const planSchema = z.object({
         .object({
           key: z.string().regex(PLAN_KEY_PATTERN),
           text: z.string().trim().min(1).max(MAX_TASK_TEXT),
-          assignee: z.string().min(1).max(64).nullable(),
+          assignee: z.string().min(1).max(MAX_HANDLE_INPUT).nullable(),
           needs: z.array(messageIdSchema).max(MAX_NEEDS),
           priority: z.enum(PRIORITIES),
           project: z.string().trim().max(MAX_PROJECT),
@@ -75,26 +78,18 @@ const planSchema = z.object({
     .max(MAX_ATOMIC_PLAN),
 })
 
-export interface PlanStep extends TaskFields {
-  key: string
-  text: string
-  assignee: string | null
-  needs: string[]
-}
-
 export interface PlanInput {
   channel: string
   clientId: string
   steps: PlanStep[]
 }
 
-const DEV_NOT_STARTED = 'Attività salvate. Per avviare Dev usa «Riprova» appena il task è pronto.'
+const DEV_NOT_STARTED = `Attività salvate. Per avviare Dev usa «${RETRY_WITH_DEV}» appena il task è pronto.`
 
 export async function planTasks(input: PlanInput, member: TaskPerson): Promise<ActionResult> {
   const parsed = planSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: 'Controlla testo, scadenze e dipendenze del piano.' }
   const { channel, clientId, steps } = parsed.data
-  await prepareInternalChannel(channel, member.userId)
   const actor = memberActor(member)
   return worded(
     {
@@ -116,7 +111,7 @@ export async function planTasks(input: PlanInput, member: TaskPerson): Promise<A
 const UNAVAILABLE = 'Conversazione non disponibile o già convertita.'
 
 export async function convertToTask(input: { id: string; assignee: string | null }, member: TaskPerson): Promise<ActionResult> {
-  const original = await readableRoot(input.id, await channelAccess(pool, member.userId))
+  const original = await readableRoot(input.id, await channelAccess(pool, member.userId, INTERNAL_SCOPE))
   if (!original) return { ok: false, error: UNAVAILABLE }
   return worded(
     {
@@ -134,12 +129,11 @@ export async function convertToTask(input: { id: string; assignee: string | null
 }
 
 export async function assign(root: TaskRoot, input: { assignee: string | null; expected: string | null }, member: TaskPerson): Promise<ActionResult> {
-  const { mirrored } = await assignTask(memberActor(member), root, input.assignee, input.expected)
-  return mirrored ? { ok: true } : { ok: true, warning: 'Assegnazione salvata. Controlla il responsabile aggiornato.' }
+  await assignTask(memberActor(member), root, input.assignee, input.expected)
+  return { ok: true }
 }
 
-export async function updateFields(root: TaskRoot, input: { fields: TaskFields; expected: Record<string, string> }, member: TaskPerson): Promise<ActionResult> {
-  if (!validFields(input.fields)) return { ok: false, error: 'Controlla priorità, progetto e scadenza.' }
+export async function updateFields(root: TaskRoot, input: { fields: TaskFields; expected: TaskFields }, member: TaskPerson): Promise<ActionResult> {
   await setFields(memberActor(member), root, input.fields, input.expected)
   return { ok: true }
 }
@@ -214,7 +208,6 @@ export async function workOnTask(root: TaskRoot, member: TaskPerson, input: Work
         break
       }
       case 'unblock':
-        if (root.task.state !== 'blocked') return { ok: false, error: STALE_TASK }
         await unblockTask(actor, root, { epoch })
         break
       case 'complete': {

@@ -1,7 +1,6 @@
 import type { MessageView, ScheduleView } from '@vercel/board'
-import { DEV_AGENT, isExternalAgentHandle, SYSTEM_HANDLE } from '../agents'
-import type { ExternalAgentIdentity, Identities } from '../external-agents'
-import type { ChatAuthor } from '../types'
+import { DEV_AGENT, isExternalAgentHandle, SYSTEM_HANDLE, type ExternalAgentIdentity, type Identities } from '../agents'
+import type { ChatAuthor, NamedActor } from '../types'
 import { actorHandle } from './connection'
 
 export function handleOf(message: MessageView): string {
@@ -12,7 +11,7 @@ export function scheduleAuthor(schedule: ScheduleView): string {
   return schedule.by.profile ?? actorHandle(schedule.by.actor)
 }
 
-export function externalAuthor(identity: ExternalAgentIdentity): ChatAuthor & { kind: 'external-agent' } {
+export function externalAuthor(identity: ExternalAgentIdentity): NamedActor & { kind: 'external-agent' } {
   return {
     handle: identity.profile,
     name: identity.agentName,
@@ -26,5 +25,5 @@ export function authorOf(handle: string, identities: Identities): ChatAuthor {
   if (identity) return externalAuthor(identity)
   if (handle === SYSTEM_HANDLE) return { handle, name: 'T-Board', kind: 'agent' }
   if (handle === DEV_AGENT.handle) return { handle, name: DEV_AGENT.name, kind: 'agent' }
-  return { handle, name: handle, kind: isExternalAgentHandle(handle) ? 'external-agent' : 'human' }
+  return isExternalAgentHandle(handle) ? { handle, name: handle, kind: 'external-agent' } : { handle, kind: 'human' }
 }

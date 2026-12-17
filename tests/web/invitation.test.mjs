@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { testDatabase } from '../../lib/testing/database.mjs'
-import { workspace } from './workspace.mjs'
-
-const { db, skip } = await testDatabase()
-if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
+import { overflow, workspace } from './browser.mjs'
 
 test(
   'the first administrator and a person requesting access finish onboarding through all four email templates',
   { timeout: 150_000 },
   async (t) => {
-    const app = await workspace(t, db, [])
+    const app = await workspace(t, [])
     const admin = await app.openPage()
     const adminEmail = 'giulia@example.test'
     const enter = async (page) => {
@@ -43,7 +39,7 @@ test(
     assert.ok((await preview.locator('body').textContent()).includes('X'.repeat(650)))
     for (const width of [320, 390, 640]) {
       await preview.setViewportSize({ width, height: 800 })
-      assert.ok(await preview.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Email overflows at ${width}px`)
+      assert.equal(await overflow(preview), 0, `Email overflows at ${width}px`)
     }
     await preview.close()
     await admin.goto('/admin')

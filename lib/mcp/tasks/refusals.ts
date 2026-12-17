@@ -1,4 +1,14 @@
+import { MAX_TASK_TEXT } from '@/lib/board/limits'
+import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
+import type { SpaceRefusalCode } from '@/lib/spaces/refusals'
+import { MAX_PROJECT, type FieldKey } from '@/lib/tasks/labels'
 import type { TaskRefusal, TaskRefusalCode } from '@/lib/tasks/outcomes'
+
+export const FIELD_ISSUES: Record<FieldKey, string> = {
+  priority: 'Choose urgent, high, normal or low.',
+  due: 'Use YYYY-MM-DD.',
+  project: `Use a project name of 1–${MAX_PROJECT} characters with no pipe, control or surrounding spaces.`,
+}
 
 const DEV_TASK = 'dev_task'
 const SAME_CHANNEL = (id?: string) => `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`
@@ -40,9 +50,24 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
     code: 'owner_unavailable',
     message: () => 'No active human owner in this channel. The task is unchanged. Choose a contact from list_people and use reply.',
   },
+  invalid_field: { code: 'invalid_request', message: (key) => FIELD_ISSUES[key as FieldKey] },
+  fields_changed: { code: 'task_changed', message: () => 'The planning fields changed. Read the task again before editing them.' },
 }
 
 export function taskRefusal(refusal: TaskRefusal): { code: string; message?: string } {
   const { code, message } = REFUSALS[refusal.code]
   return { code, message: message?.(refusal.subject) }
+}
+
+export const SPACE_REFUSALS: Record<SpaceRefusalCode, { code: string; message: string }> = {
+  decision_stale: { code: 'task_changed', message: 'The task or its decision changed. Read the thread again and check the current decision version.' },
+  claim_not_held: { code: 'claim_not_held', message: 'Claim the task first, then ask for the decision.' },
+  question_invalid: {
+    code: 'invalid_request',
+    message: `State the question in reason and its effect in consequence, each up to ${MAX_DECISION_TEXT} characters.`,
+  },
+  assignment_too_long: {
+    code: 'invalid_request',
+    message: `Shorten text and expectedResult: together they must fit in ${MAX_TASK_TEXT} characters.`,
+  },
 }

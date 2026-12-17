@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict'
 import { createInterface } from 'node:readline'
-import { pilotDatabase } from '../lib/testing/pilot-database.mjs'
 import { testDatabase } from '../lib/testing/database.mjs'
-import { connect } from '../tests/web/agent.mjs'
-import { accept, button, draft, send } from '../tests/web/space-fixtures.mjs'
-import { workspace } from '../tests/web/workspace.mjs'
+import { localDatabase } from '../lib/testing/local-database.mjs'
+import { connect } from '../lib/testing/web/agent.mjs'
+import { accept, button, draft, send } from '../lib/testing/web/space-fixtures.mjs'
+import { openWorkspace } from '../lib/testing/web/workspace.mjs'
 
-process.env.TEST_WEB_PRODUCTION = '0'
-process.env.TEST_WEB_DEBUG = ''
 const exit = Promise.withResolvers()
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => exit.resolve())
 const resources = []
@@ -127,9 +125,17 @@ async function explore(a) {
 }
 
 try {
-  process.env.TEST_DATABASE_URL = await pilotDatabase(onClose)
-  const { db } = await testDatabase({ onClose })
-  const app = await workspace({ after: onClose, diagnostic: () => {} }, db, ['giulia'])
+  process.env.TEST_DATABASE_URL = await localDatabase(onClose)
+  const { db, url } = await testDatabase({ onClose })
+  const app = await openWorkspace({
+    db,
+    databaseUrl: url,
+    members: ['giulia'],
+    production: false,
+    debug: false,
+    onClose,
+    report: () => {},
+  })
   await db.query(`update profile set "firstName"='Giulia', "lastName"='Bianchi' where handle='giulia'`)
   console.log('Preparo due spazi di prova con Next.js, Vercel Board, Emulate e Chromium locali…')
   const studio = await app.signIn('giulia')

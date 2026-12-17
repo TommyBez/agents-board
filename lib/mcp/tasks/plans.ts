@@ -1,9 +1,11 @@
 import 'server-only'
-import { BoardError, createTasksInChunks, type MessageView, type TaskInBatch } from '@vercel/board'
+import type { MessageView, TaskInBatch } from '@vercel/board'
 import { asBoardError, isTasksInChunksError } from '@/lib/board/errors'
+import { createResumablePlan } from '@/lib/tasks/creation'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 import type { Caller } from '../context'
 import { notFound, toFailure, ToolError } from '../errors'
+import { callerActor } from './access'
 
 function receipts(created: (MessageView | undefined)[], plan: TaskInBatch[]) {
   return created.map((message, index) => {
@@ -14,26 +16,12 @@ function receipts(created: (MessageView | undefined)[], plan: TaskInBatch[]) {
   })
 }
 
-export async function writeResumablePlan(caller: Caller, target: string, plan: TaskInBatch[], id: string) {
+export async function writeResumablePlan(caller: Caller, channel: string, plan: TaskInBatch[], id: string) {
   async function checkAccess() {
-    if (!(await caller.live()).canRead(target)) throw notFound('Channel')
-  }
-  const writer = {
-    tasks: {
-      async createMany(channel: string, batch: TaskInBatch[], options?: { id?: string }) {
-        await checkAccess()
-        try {
-          return await caller.board.tasks.createMany(channel, batch, options)
-        } catch (error) {
-          const failure = asBoardError(error)
-          if (failure && !(error instanceof BoardError)) throw new BoardError(failure.code, failure.message, failure.status, failure)
-          throw error
-        }
-      },
-    },
+    if (!(await caller.live()).canRead(channel)) throw notFound('Channel')
   }
   try {
-    const created = await createTasksInChunks(writer, target, plan, { id })
+    const created = await createResumablePlan(callerActor(caller), channel, plan, id, checkAccess)
     return { complete: true, tasks: receipts(created, plan) }
   } catch (error) {
     if (!isTasksInChunksError(error)) throw error

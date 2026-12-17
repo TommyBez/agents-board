@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ArrowLeft, RefreshCw } from 'lucide-react'
 import { Brand } from '@/components/brand'
-import { SPACES } from '@/lib/spaces/model'
+import { SPACES } from '@/lib/spaces/routes'
 
 export function SpaceUnavailable({ retry }: { retry?: () => void }) {
   return (

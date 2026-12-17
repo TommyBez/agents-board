@@ -1,4 +1,6 @@
-import type { Board, MessageView } from '@vercel/board'
+import type { Board } from '@vercel/board'
+
+export const BOARD_CACHE = Symbol.for('t-board.board')
 
 interface BoardDeployment {
   mode: 'local' | 'url' | 'managed'
@@ -88,9 +90,4 @@ export function isProfileAuthor(
     return author.profile === null && sameActor(author.principal, profileActor(principal, handle))
   }
   return sameActor(author.principal, principal) && sameActor(author.profile, handle)
-}
-
-export function ownsTaskInstructions(root: Pick<MessageView, 'task' | 'by'>, principal: string, handle: string): boolean {
-  if (!root.task || !isProfileAuthor(root.by, principal, handle)) return false
-  return root.task.owner === root.by.principal && sameActor(root.task.by, profileActor(principal, handle))
 }

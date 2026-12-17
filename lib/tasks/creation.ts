@@ -1,12 +1,12 @@
 import 'server-only'
-import type { MessageView, NewTaskOptions, TaskInBatch } from '@vercel/board'
+import { BoardError, createTasksInChunks, type Board, type MessageView, type NewTaskOptions, type TaskInBatch } from '@vercel/board'
 import { DEV_PROFILE } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { boardPrincipal } from '@/lib/board/connection'
-import { devTaskChanged } from '@/lib/dev-agent/app'
-import { planReminder } from '@/lib/spaces/reminders'
-import { assignment, assignmentDirectory } from './assignment'
+import { asBoardError } from '@/lib/board/errors'
+import { assigneeRecord } from './assignment'
 import { assertTaskAccess, checkAssignee, checkNeeds, claimToken, type TaskActor } from './commands'
+import { ASSIGNEE_LABEL } from './labels'
 import { MAX_NEEDS } from './limits'
 import { TaskRefusal } from './outcomes'
 import { actsInPerson, mayInstructDev } from './policy'
@@ -20,9 +20,16 @@ interface StepInput {
   noSync?: boolean
 }
 
+async function assignment(writer: Board, assignee: string | null, labels?: Record<string, string>) {
+  const record = await assigneeRecord(writer, assignee)
+  return {
+    ...(record.for ? { for: record.for } : {}),
+    labels: record.label ? { ...labels, [ASSIGNEE_LABEL]: record.label } : labels,
+  }
+}
+
 export async function planBatch(actor: TaskActor, channel: string, steps: StepInput[]): Promise<TaskInBatch[]> {
-  if (actor.space) throw new TaskRefusal('channel_unavailable')
-  const directory = await assignmentDirectory(channel, actor)
+  const directory = await actor.assignable(channel)
   if (!directory) throw new TaskRefusal('channel_unavailable')
   const keys = new Set(steps.flatMap((step) => (step.key ? [step.key] : [])))
   if (keys.size !== steps.filter((step) => step.key).length) throw new TaskRefusal('duplicate_key')
@@ -36,12 +43,12 @@ export async function planBatch(actor: TaskActor, channel: string, steps: StepIn
   )
   const batch: TaskInBatch[] = []
   for (const step of steps) {
-    const assignee = await checkAssignee(actor, channel, step.assignee, directory)
+    if (step.assignee !== null) checkAssignee(directory, step.assignee)
     batch.push({
       ...(step.key ? { key: step.key } : {}),
       text: await actor.writeText(channel, step.text),
       needs: [...new Set(step.needs)].map((need) => (keys.has(need) ? { key: need } : need)),
-      ...(await assignment(actor.board, assignee, step.labels)),
+      ...(await assignment(actor.board, step.assignee, step.labels)),
       ...(step.noSync ? { noSync: true } : {}),
     })
   }
@@ -53,15 +60,24 @@ export async function createPlan(actor: TaskActor, channel: string, batch: TaskI
   return { tasks, devStarted: await tasksCreated(actor, tasks) }
 }
 
-async function tasksCreated(actor: TaskActor, roots: MessageView[]): Promise<boolean> {
-  if (actor.space) {
-    for (const root of roots) planReminder(actor.space, root.id)
-    return true
+export async function createResumablePlan(actor: TaskActor, channel: string, batch: TaskInBatch[], id: string, checkAccess: () => Promise<void>) {
+  const createMany: Board['tasks']['createMany'] = async (path, chunk, options) => {
+    await checkAccess()
+    const tasks = await actor.board.tasks.createMany(path, chunk, options).catch((error) => {
+      const failure = asBoardError(error)
+      throw failure && !(error instanceof BoardError) ? new BoardError(failure.code, failure.message, failure.status, failure) : error
+    })
+    await tasksCreated(actor, tasks)
+    return tasks
   }
+  return createTasksInChunks({ tasks: { createMany } }, channel, batch, { id })
+}
+
+async function tasksCreated(actor: TaskActor, roots: MessageView[]): Promise<boolean> {
   const handedBy = actsInPerson(actor) ? actor.person.userId : undefined
-  const starts = await Promise.allSettled(roots.map((root) => devTaskChanged({ before: null, after: root, handedBy })))
-  const failed = starts.find((result) => result.status === 'rejected')
-  if (failed) console.error('[t-board] could not authorize Dev after task creation:', failed.reason)
+  const followUps = await Promise.allSettled(roots.map((after) => actor.taskChanged({ before: null, after, handedBy })))
+  const failed = followUps.find((result) => result.status === 'rejected')
+  if (failed) console.error('[t-board] could not follow up after task creation:', failed.reason)
   return !failed
 }
 
@@ -73,15 +89,12 @@ interface NewTask {
 }
 
 async function routing(actor: TaskActor, channel: string, input: NewTask) {
-  if (actor.space && (!input.assignee || input.needs.length || input.claim !== undefined)) throw new TaskRefusal('invalid_assignee')
-  const [needs, assignee] = await Promise.all([
-    checkNeeds(actor, channel, input.needs),
-    checkAssignee(actor, channel, input.assignee),
-  ])
+  const { assignee } = input
+  const [needs, directory] = await Promise.all([checkNeeds(actor, channel, input.needs), assignee === null ? null : actor.assignable(channel)])
+  if (assignee !== null) checkAssignee(directory, assignee)
   if (input.claim !== undefined && assignee && assignee !== actor.profile) throw new TaskRefusal('claim_assigned')
   return {
     needs,
-    assignee,
     claim: input.claim !== undefined ? { claim: true, lease: input.claim, token: claimToken(actor) } : {},
     ...(await assignment(actor.board, assignee, input.labels)),
   }
@@ -103,7 +116,7 @@ export async function createTask(
     labels,
     id: input.id,
     ...(attachments ? { attachments } : {}),
-    ...(actor.space || input.noSync ? { noSync: true } : {}),
+    ...(actor.shared || input.noSync ? { noSync: true } : {}),
     ...claim,
   })
   await tasksCreated(actor, [created.claim?.task ?? created.task])
@@ -114,7 +127,7 @@ export async function promoteThread(actor: TaskActor, original: MessageView, id:
   if (original.id !== id || original.deleted) throw new TaskRefusal('not_a_root')
   if (original.task) throw new TaskRefusal('already_a_task')
   const route = await routing(actor, original.channel, input)
-  if (route.assignee === DEV_PROFILE && !mayInstructDev(actor.person, original, await boardPrincipal(team))) {
+  if (input.assignee === DEV_PROFILE && !mayInstructDev(actor.person, original, await boardPrincipal(team))) {
     throw new TaskRefusal('dev_needs_admin')
   }
   await assertTaskAccess(actor, original.channel)

@@ -1,5 +1,5 @@
 import 'server-only'
-import { SHARED_PATH, spacePath } from '@/lib/spaces/model'
+import { channelTitle } from '@/lib/channels/policy'
 import { threadPath, channelPath } from '@/lib/channels/routes'
 import { listWatches } from '@/lib/mcp/events/watches'
 import type { TaskState } from '@/lib/tasks/state'
@@ -19,7 +19,7 @@ export async function agentWatches(userId: string) {
     const { channel, thread_id, roots_only, state } = watch.filters
     const shown = channel && watch.readable ? channel : null
     const messages = thread_id ? 'Discussione' : roots_only ? 'Nuove discussioni' : 'Messaggi e risposte'
-    const href = shown ? (thread_id ? threadPath(shown, thread_id) : SHARED_PATH.test(shown) ? spacePath(shown) : channelPath(shown)) : null
+    const href = shown ? (thread_id ? threadPath(shown, thread_id) : channelPath(shown)) : null
     return {
       id: watch.id,
       clientId: watch.clientId,
@@ -27,9 +27,7 @@ export async function agentWatches(userId: string) {
       target: !watch.readable
         ? 'Canale non accessibile'
         : shown
-          ? SHARED_PATH.test(shown)
-            ? 'Richieste'
-            : `#${shown}`
+          ? channelTitle(shown)
           : 'Tutti i canali accessibili',
       scope: watch.tasks ? (state ? TASK_SCOPES[state] : 'Aggiornamenti task') : messages,
       href,
