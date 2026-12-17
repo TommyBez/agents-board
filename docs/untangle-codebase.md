@@ -134,12 +134,13 @@ The common cause: client spaces were added beside a product that knew one worksp
   - `lib/dev-agent/nudge.ts:3`, `lib/dev-agent/nudge.ts:4`, `lib/dev-agent/nudge.ts:10`, `agent/channels/t-board.ts:13`, `agent/channels/t-board.ts:14` and 2 more places: A validation layer for messages the application sends to itself: a size limit, a UUID regex, two error codes and two Italian HTTP errors for a body that only nudgeBody produces, behind appOnly authentication.
   - `app/globals.css:3`, `components.json:15`, `components.json:16`, `components.json:18`: tw-animate-css is a dependency imported for its animate-in/out, fade, zoom and slide utilities, and no file uses any of them (the only animations are Tailwind's animate-spin and animate-pulse and the local `arrive` keyframes).
   - `lib/spaces/model.ts:38`, `components/onboarding/continue-authorization.tsx:9`, `components/onboarding/continue-authorization.tsx:11`, `components/spaces/rows.tsx:10`, `components/spaces/rows.tsx:19` and 11 more places: Small surplus interface found by a whole-repository export scan. ConnectionOption has no use at all. The other listed exports are used only inside their own file. pendingTaskDispatches has a limit parameter no caller varies.
+- Drop the upgrade from a database older than client spaces: the inventory, its command, its test and the test hook. The owner has not started using the app in production, so there is no old data to carry over. The channel rules that only that test checked are now in `lib/channels/visibility.test.mjs`.
+  - `lib/spaces/inventory.ts:1`, `lib/spaces/inventory.ts:33`, `lib/spaces/inventory.ts:77`, `scripts/space-inventory.mjs:1`, `package.json:18` and 4 more places: One-time tooling for moving a pre-spaces installation to client spaces: an inventory that can inspect the database before and after the migration, a CLI with its own package script, a hook in the shared test-database helper that runs at migration index 1, and a migration test.
 - Drop the v0 preview: its origins, and the cross-site development cookies that only its embedded preview needed. The owner no longer uses v0.
   - `lib/app-url.ts:2`, `lib/app-url.ts:6`, `lib/app-url.ts:19`: V0_RUNTIME_URL, V0_DEV_APP_URL, V0_BUILD_URL and V0_SANDBOX_URL are leftovers of the v0 preview environment. They appear nowhere else in the repository, including the README environment table.
 - Kept, see below.
   - `lib/spaces/manage.ts:43-50`, `lib/auth.ts:23`, `lib/db/schema.ts:31`: The Better Auth organization plugin is used for one call, createOrganization. Its HTTP endpoints are disabled, and membership, roles and invitations are T-Board's own code.
   - `lib/auth.ts:3`, `lib/auth.ts:23`, `lib/auth.ts:85`, `lib/spaces/manage.ts:43`, `lib/spaces/manage.ts:47` and 1 more places: The Better Auth organization plugin is loaded, then its endpoints are all disabled and its client is not used.
-  - `lib/spaces/inventory.ts:1`, `lib/spaces/inventory.ts:33`, `lib/spaces/inventory.ts:77`, `scripts/space-inventory.mjs:1`, `package.json:18` and 4 more places: One-time tooling for moving a pre-spaces installation to client spaces: an inventory that can inspect the database before and after the migration, a CLI with its own package script, a hook in the shared test-database helper that runs at migration index 1, and a migration test.
 
 ### Interface
 
@@ -222,7 +223,6 @@ The common cause: client spaces were added beside a product that knew one worksp
 
 - The Better Auth organization plugin: `docs/spazi-clienti.md` records it as a product choice, although only `createOrganization` is used.
 - Two invitation tables: Interno and client spaces have different recipients and consequences (`docs/spazi-clienti.md`). They share the token, the lookup and the sending.
-- The inventory tool, its migration test and the `beforeSpaces` hook: the README and the pilot guide describe an upgrade that uses them, and the state of the deployed databases is not visible from the code.
 - Two forms for an expected result: Board label values stop at 256 characters, and the text of a promoted message belongs to its author.
 - `preparing` decisions, the unconfirmed notice and the reconciled answer: Postgres and the Board share no transaction.
 - One pinned agent name per connection in a client space, and the second access check after a shared tool ran: clients must know who answers, and lose results with their access.

@@ -69,7 +69,7 @@ The six [React Email templates](emails) cover sign-in codes, internal invitation
 
 [Better Auth Email OTP](https://better-auth.com/docs/plugins/email-otp) issues a six-digit sign-in code valid for five minutes with three attempts. Codes are encrypted at rest and rotate on resend. The UI offers resend after 30 seconds and observes the server’s retry interval. Configure both [Vercel Firewall rules](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) for `POST /api/auth/email-otp/send-verification-otp`. These rules cover initial requests and resends, in addition to Better Auth's own limits. The request response does not confirm whether an address has an account. Successful submission does not guarantee delivery. Check the provider if an email fails to arrive.
 
-Existing users can sign in directly. A verified code also confirms a previously unverified address. A new account requires a valid invitation for the same address when the account is created. Password endpoints are disabled. OTP alone does not require a migration. The spaces upgrade requires the [database migrations](#database-migrations). Existing accounts and grants are associated with Interno. Password records are left intact. Check delivery to the administrator and a second approved recipient, the configured rules and the OAuth return URL before switching a deployed environment.
+People with an account sign in directly. A new account requires a valid invitation for the same address when the account is created. Password endpoints are disabled. Before you open a deployment to people, check delivery to the administrator and a second approved recipient, the configured rules and the OAuth return URL.
 
 ### Local two-client pilot
 
@@ -101,8 +101,6 @@ For a local test of the reminder consumer on macOS or Linux, install a Vercel CL
 The schema is `lib/db/schema.ts`, migrated with Drizzle Kit. To change it, edit the schema, run `pnpm db:generate` and commit the new file in `drizzle/` with the code that uses it (`pnpm db:generate --custom` gives an empty migration for SQL Drizzle can't express, such as triggers). Never edit a migration that has been deployed.
 
 `pnpm build` runs `drizzle-kit migrate` before `next build`, so every deployment, in every environment, migrates its own database first, and a failed migration fails the build.
-
-For an existing deployment, inventory its exact database and Board together before and after the migration. See [the upgrade checklist](docs/pilota-spazi.md#aggiornare-un-ambiente-esistente). `pnpm spaces:inventory --deep` reports channel bindings and content counts. An unclassified public channel stays unavailable until an operator explicitly lists it with `--internal=channel1,channel2`. A reserved path conflict stops assignment. A database reset is unsuitable for upgrades.
 
 ### First installation
 

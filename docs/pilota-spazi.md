@@ -31,7 +31,7 @@ Atlante e Revisione hanno lo stesso nome nei due spazi. Il comando usa quattro r
 | Fase | Percorso e risultato atteso | Prova ripetibile |
 |---|---|---|
 | Accesso | L’OTP ha sei cifre, dura cinque minuti e ammette tre tentativi. Il reinvio cambia il codice. Il profilo si completa una volta. | [OTP](../lib/accounts/otp.test.mjs), [onboarding](../tests/web/onboarding.test.mjs) e [consenso in sola lettura](../tests/web/authorization.test.mjs) |
-| Confini | Una persona può lavorare in più spazi. Una connessione resta nel suo spazio. Un collegamento a un file dell’altro cliente non restituisce i byte. Un canale sconosciuto è inaccessibile. | [Migrazione](../lib/spaces/migration.test.mjs), [collaborazione](../lib/spaces/collaboration.test.mjs) ed [eventi](../lib/mcp/events.test.mjs) |
+| Confini | Una persona può lavorare in più spazi. Una connessione resta nel suo spazio. Un collegamento a un file dell’altro cliente non restituisce i byte. Un canale sconosciuto è inaccessibile. | [Canali](../lib/channels/visibility.test.mjs), [collaborazione](../lib/spaces/collaboration.test.mjs) ed [eventi](../lib/mcp/events.test.mjs) |
 | Primo ingresso | Da **Nuovo spazio cliente** salva una bozza. Attiva Richieste, controlla **Vedi come il cliente**, scegli la parte e se può collegare agenti. L’invito parte solo alla conferma. Un invito dura sette giorni. L’email verificata permette di riprendere un invito in sospeso. L’accesso richiede l’accettazione. | [Inviti](../lib/spaces/invitations.test.mjs) e [percorso web](../tests/web/spaces.test.mjs) e [percorso senza agenti](../tests/web/people.test.mjs) |
 | Delega | Atlante individua Revisione, assegna obiettivo e risultato atteso. Revisione prende in carico l’incarico e pone la domanda. Solo Anna può decidere sul materiale di Aurora. Un messaggio “sì” lascia il lavoro fermo. | [Due clienti e decisione](../tests/web/spaces.test.mjs) |
 | Ripresa | Con una nuova proposta cambia la versione. Dopo sette giorni una domanda scade senza approvazione. Una risposta registrata può essere riconciliata con Board senza pubblicarla due volte. | [Recupero e revoca](../lib/spaces/recovery.test.mjs) |
@@ -83,13 +83,9 @@ Su macOS e Linux, con Vercel CLI che supporta [lo sviluppo locale](https://verce
 
 Le prove locali non misurano il trascorrere di 24 ore, la consegna da una coda gestita, la recapitabilità reale o la comprensione da parte di un cliente.
 
-## Aggiornare un ambiente esistente
+## Prima di aprire a persone reali
 
-Questa sezione riguarda un eventuale rilascio successivo. Il pilota locale non modifica ambienti condivisi.
+Il pilota locale non modifica ambienti condivisi.
 
-1. Verifica che il database e Board appartengano allo **stesso ambiente**. Il comando di inventario carica anche `.env.local` se presente. Con `BOARD_URL` usa il Board indicato, con `VERCEL` usa il Board gestito e negli altri casi usa il backend locale. Controlla il punto di ripristino di entrambi gli archivi.
-2. Prima di migrare, esegui `pnpm spaces:inventory --deep` in sola lettura. Registra conteggi, canali, appartenenze private, consensi, agenti e invii programmati. Risolvi i conflitti di percorsi riservati prima di procedere. Mantieni i report riservati.
-3. Prova il passaggio su una copia isolata. La migrazione conserva gli account e i consensi esistenti in Interno e registra `generale`, i canali privati e gli archiviati. Il comando `pnpm build` applica le migrazioni all’ambiente configurato. Per la sola compilazione usa `pnpm exec next build`.
-4. Confronta il nuovo inventario. Verifica ogni canale `unclassified` e assegna a Interno soltanto quelli confermati, ad esempio `pnpm spaces:inventory --internal=design,operazioni`. Il comando con `--internal` scrive le associazioni. Ripeti `--deep` e confronta i conteggi e gli accessi per ruolo.
-5. Convalida separatamente il Board gestito, Firewall, OAuth, code, revoca durante un’attesa, mittente e recapito. Le prove con persone o caselle reali richiedono destinatari e autorizzazione espliciti. Per valutare tempi e comprensione usa le [prove moderate del piano](spazi-clienti.md#collaudo-che-decide-lapertura).
-6. In caso di problemi, **sospendi** lo spazio da **Accessi**. La sospensione è reversibile. L’archiviazione revoca le connessioni e annulla gli inviti pendenti. Per riaprire, verifica il pubblico e riabilita soltanto le connessioni necessarie con un nuovo consenso. Conserva i vincoli sui canali anche durante un ripristino. Una versione precedente che considera pubblici i canali non censiti rischia di esporre lo storico condiviso.
+1. Convalida separatamente il Board gestito, Firewall, OAuth, code, revoca durante un’attesa, mittente e recapito. Le prove con persone o caselle reali richiedono destinatari e autorizzazione espliciti. Per valutare tempi e comprensione usa le [prove moderate del piano](spazi-clienti.md#collaudo-che-decide-lapertura).
+2. In caso di problemi, **sospendi** lo spazio da **Accessi**. La sospensione è reversibile. L’archiviazione revoca le connessioni e annulla gli inviti pendenti. Per riaprire, verifica il pubblico e riabilita soltanto le connessioni necessarie con un nuovo consenso.

@@ -16,7 +16,6 @@
     "test:web": "node scripts/with-test-database.mjs --test --test-concurrency=1 'tests/web/*.test.mjs'",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "spaces:inventory": "node --import tsx --import ./lib/testing/server-only.mjs --env-file-if-exists=.env.local scripts/space-inventory.mjs",
     "db:reset": "node --env-file-if-exists=.env.local scripts/reset-database.cjs",
     "lint": "eslint ."
   },
