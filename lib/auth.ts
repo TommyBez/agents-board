@@ -9,7 +9,7 @@ import { readAccount } from '@/lib/accounts/membership'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { signInGate } from '@/lib/accounts/sign-in-gate'
 import { runAfterResponse } from '@/lib/after-response'
-import { APP_URL, isDevServer, trustedOrigins } from '@/lib/app-url'
+import { APP_URL, trustedOrigins } from '@/lib/app-url'
 import { consentGate } from '@/lib/connections/consent-gate'
 import { MCP_RESOURCE_URL } from '@/lib/connections/resource'
 import { DEFAULT_CLIENT_SCOPES, OAUTH_SCOPES } from '@/lib/connections/scopes'
@@ -99,13 +99,5 @@ export const auth = betterAuth({
   ],
   advanced: {
     backgroundTasks: { handler: runAfterResponse },
-    ...(isDevServer()
-      ? {
-          defaultCookieAttributes: {
-            sameSite: 'none' as const,
-            secure: true,
-          },
-        }
-      : {}),
   },
 })
