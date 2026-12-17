@@ -342,14 +342,18 @@ function ChannelSummary({
           <div className="flex flex-wrap gap-1.5">
             {members.map((member) => (
               <button
-                className="rounded-full ring-primary/25 hover:ring-2"
+                className="group flex rounded-md outline-none"
                 key={member.handle}
                 type="button"
                 title={`${member.name} · @${member.handle}`}
                 aria-label={`Task di @${member.handle}`}
                 onClick={() => go('progetti', { actor: member.handle })}
               >
-                <Avatar {...member} size="sm" />
+                <Avatar
+                  {...member}
+                  size="sm"
+                  className="ring-primary/30 ring-offset-1 ring-offset-background group-hover:ring-2 group-focus-visible:ring-2"
+                />
               </button>
             ))}
             {count > members.length && (

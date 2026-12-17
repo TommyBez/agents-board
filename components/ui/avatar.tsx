@@ -55,7 +55,7 @@ export function Avatar({ handle, kind, name, size = 'md', className }: AvatarPro
       aria-hidden
       style={{ backgroundColor, color }}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center overflow-hidden font-semibold uppercase select-none',
+        'inline-flex shrink-0 items-center justify-center overflow-hidden align-middle font-semibold uppercase select-none',
         { xs: 'size-5 text-[9px]', sm: 'size-6 text-[10px]', md: 'size-[36px] text-[14px]' }[size],
         kind === 'human' ? 'rounded-full' : 'rounded-[28%]',
         className,
