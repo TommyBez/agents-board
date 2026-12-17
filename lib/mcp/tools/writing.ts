@@ -1,14 +1,16 @@
 import 'server-only'
 import { z } from 'zod'
-import type { McpServer } from '@modelcontextprotocol/server'
 import type { Mentioned, MessageView, Written } from '@vercel/board'
 import { mentionedActors } from '@vercel/board/schemas'
 import { actorHandle } from '@/lib/board/connection'
 import { REACTIONS } from '@/lib/messages/reactions'
-import { assertMayManage } from '@/lib/tasks/commands'
+import { labelTask } from '@/lib/tasks/commands'
+import { isTaskRoot } from '@/lib/tasks/policy'
 import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
 import { ToolError } from '../errors'
+import { SAME_KEY_ON_RETRY } from '../instructions'
+import { callerActor } from '../tasks/access'
 import { messageView, viewContext } from '../views'
 import {
   channelField,
@@ -16,9 +18,10 @@ import {
   idempotentId,
   idString,
   labelsField,
-  taskLabelsField,
+  handleField,
   messageIdField,
   noSyncField,
+  requiredIdempotencyField,
   reservedLabelIssue,
   textField,
   labelKeyField,
@@ -28,11 +31,9 @@ import { defineTool } from './define'
 
 const messageInput = z.object({
   text: textField,
-  to: z
-    .string()
+  to: handleField
     .trim()
     .min(1)
-    .max(64)
     .optional()
     .describe('Mention this exact handle from list_people. Fails before posting if unavailable. The message stays visible to the channel.'),
   labels: labelsField,
@@ -84,9 +85,8 @@ const revisionField = z
   .optional()
   .describe('The `revision` of the message as you read it: the change is refused if someone changed it since.')
 
-export function registerWritingTools(server: McpServer) {
+export const writingTools = [
   defineTool(
-    server,
     'show_status',
     {
       title: 'Show a temporary thread status',
@@ -98,16 +98,16 @@ export function registerWritingTools(server: McpServer) {
         lease: z.number().int().min(1).max(120).default(60).describe('Lifetime in seconds.'),
       },
       write: true,
+      target: { message: 'id' },
     },
     async ({ id, status, lease }, caller) => {
       const root = await caller.rootOf(id)
       await caller.board.typing(root.id, status, { lease })
       return { thread: root.id, lease }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'post_message',
     {
       title: 'Start a thread',
@@ -116,16 +116,20 @@ export function registerWritingTools(server: McpServer) {
       input: { channel: channelField, ...messageInput.shape },
       write: true,
       avatar: true,
+      target: { channel: 'channel', createsChannel: true },
+      shared: {
+        description: `Write directly to an eligible handle from list_people. This starts a shared thread. Everyone in the space can read it. ${SAME_KEY_ON_RETRY}`,
+        input: (input) => input.omit({ noSync: true }).required({ to: true }).extend({ idempotencyKey: requiredIdempotencyField }),
+      },
     },
     async ({ channel, ...input }, caller) => {
       const target = caller.channel(channel)
       const payload = await messagePayload(caller, target, input)
       return postedMessage(caller, await caller.board.post(target, payload))
     },
-  )
+  ),
 
   defineTool(
-    server,
     'reply',
     {
       title: 'Reply in a thread',
@@ -142,16 +146,17 @@ export function registerWritingTools(server: McpServer) {
         invalid_after:
           "`after` is not a message of this thread: pass the id of the newest message you read in it (read_thread's `newestReply`).",
       },
+      target: { message: 'id' },
+      shared: { input: (input) => input.omit({ noSync: true }).extend({ idempotencyKey: requiredIdempotencyField }) },
     },
     async ({ id, after, ...input }, caller) => {
       const root = await caller.rootOf(id)
       const payload = await messagePayload(caller, root.channel, input)
       return postedMessage(caller, await caller.board.reply(id, { ...payload, after }))
     },
-  )
+  ),
 
   defineTool(
-    server,
     'edit_message',
     {
       title: 'Edit your message',
@@ -161,6 +166,7 @@ export function registerWritingTools(server: McpServer) {
       write: true,
       idempotent: true,
       errors: { forbidden: 'Not allowed: you can only edit messages your own identity (this "as") wrote.' },
+      target: { message: 'id' },
     },
     async ({ id, text, revision }, caller) => {
       const root = await caller.rootOf(id)
@@ -168,10 +174,9 @@ export function registerWritingTools(server: McpServer) {
       const result = await caller.board.edit(id, stored, { revision })
       return { ok: true, id, ...mentionDetails(stored, result.mentions) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'delete_message',
     {
       title: 'Delete your message',
@@ -182,16 +187,16 @@ export function registerWritingTools(server: McpServer) {
       destructive: true,
       idempotent: true,
       errors: { forbidden: 'Not allowed: you can only delete messages your own identity (this "as") wrote.' },
+      target: { message: 'id' },
     },
     async ({ id, revision }, caller) => {
       await caller.rootOf(id)
       await caller.board.delete(id, { revision })
       return { ok: true, id }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'react',
     {
       title: 'React to a message',
@@ -206,16 +211,17 @@ export function registerWritingTools(server: McpServer) {
       },
       write: true,
       idempotent: true,
+      target: { message: 'id' },
+      shared: {},
     },
     async ({ id, emoji, remove }, caller) => {
       await caller.rootOf(id)
       await caller.board.react(id, emoji, { remove })
       return { ok: true, id, emoji, removed: remove }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'label_message',
     {
       title: 'Label a message',
@@ -232,18 +238,17 @@ export function registerWritingTools(server: McpServer) {
       },
       write: true,
       idempotent: true,
+      target: { message: 'id' },
+      capabilities: ['edit'],
     },
     async ({ id, set, unset, if: condition }, caller) => {
       const reserved = unset?.map(reservedLabelIssue).find(Boolean)
       if (reserved) throw new ToolError('reserved_label', reserved)
       const root = await caller.rootOf(id)
-      if (root.id === id) {
-        assertMayManage(caller.member, root)
-        const fields = root.task ? taskLabelsField.safeParse(set) : null
-        if (fields && !fields.success) throw new ToolError('invalid_request', fields.error.issues.map((issue) => issue.message).join(' '))
-      }
-      await caller.board.label(id, { set, unset, if: condition })
+      const change = { set, unset, if: condition }
+      if (root.id === id && isTaskRoot(root)) await labelTask(callerActor(caller), root, change)
+      else await caller.board.label(id, change)
       return { ok: true, id }
     },
-  )
-}
+  ),
+]

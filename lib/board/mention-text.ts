@@ -1,5 +1,8 @@
-import { findBlocks } from '@vercel/board/schemas'
-import { actorHandle, namesProfile } from './connection'
+import { findBlocks, mentionedActors } from '@vercel/board/schemas'
+import { normalizeHandle } from '../accounts/handles'
+import { MentionError } from '../mentions'
+import type { WorkspaceActor } from '../types'
+import { actorHandle, namesProfile, profileActor } from './connection'
 
 const NAME = '[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?'
 const BARE = new RegExp(`(?<![\\w@.-])@(${NAME}(?:/${NAME})?)(?!:\\S|[a-z0-9_/-]|\\.(?=[a-z0-9]))`, 'gi')
@@ -45,6 +48,40 @@ export function toExactMentions(text: string, actorIdFor: (handle: string) => st
     const id = handle.includes('/') ? null : actorIdFor(handle.toLowerCase())
     return id ? `@[${id}]` : null
   })
+}
+
+function agentNames(recipients: readonly WorkspaceActor[]): Map<string, WorkspaceActor | null> {
+  const named = new Map<string, WorkspaceActor | null>()
+  for (const agent of recipients) {
+    if (!agent.via) continue
+    const name = agent.name.toLowerCase()
+    named.set(name, named.has(name) ? null : agent)
+  }
+  return named
+}
+
+export function resolveMentions(
+  text: string,
+  recipients: readonly WorkspaceActor[],
+  principal: string,
+  { to, closed = false }: { to?: string; closed?: boolean } = {},
+): string {
+  const handles = new Map(recipients.map((recipient) => [recipient.handle, recipient]))
+  const names = closed ? agentNames(recipients) : undefined
+  const reach = (handle: string) => {
+    const recipient = handles.get(handle) ?? names?.get(handle)
+    return recipient && (!closed || recipient.canWrite) ? profileActor(principal, recipient.handle) : null
+  }
+  const resolved = toExactMentions(text, (handle) => {
+    const actor = reach(handle)
+    if (!actor && closed) throw new MentionError('recipient')
+    return actor
+  })
+  if (to === undefined) return resolved
+  const recipient = handles.get(normalizeHandle(to))
+  const actor = recipient && reach(recipient.handle)
+  if (!actor) throw new MentionError('recipient')
+  return mentionedActors(resolved).includes(actor) ? resolved : `@[${actor}] ${resolved}`
 }
 
 export function mentionsAsHandles(text: string, names?: ReadonlyMap<string, string>): string {

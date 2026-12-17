@@ -1,16 +1,20 @@
 import 'server-only'
 import { z } from 'zod'
-import { cursorSchema, idempotentMessageId, MAX_MESSAGE_ID } from '@/lib/inputs'
+import { MAX_HANDLE_INPUT, normalizeHandle } from '@/lib/accounts/handles'
+import { MAX_CHANNEL } from '@/lib/channels/policy'
+import { cursorSchema, idempotentMessageId } from '@/lib/inputs'
 import { team } from '@/lib/board'
 import { boardPrincipal, profileActor } from '@/lib/board/connection'
-import { MAX_TEXT } from '@/lib/board/limits'
-import { ASSIGNEE_LABEL, invalidFieldLabels, MAX_PROJECT, validProject, type FieldKey } from '@/lib/tasks/labels'
+import { MAX_MESSAGE_ID, MAX_TEXT } from '@/lib/board/limits'
+import { ASSIGNEE_LABEL, invalidFieldLabels, MAX_PROJECT, validProject } from '@/lib/tasks/labels'
 import type { Caller } from '../context'
+import { FIELD_ISSUES } from '../tasks/refusals'
 
 export const cursorField = cursorSchema.optional()
-export const channelField = z.string().min(1).max(32).describe('Channel name without "#", e.g. "generale".')
+export const channelField = z.string().min(1).max(MAX_CHANNEL).describe('Channel name without "#", e.g. "generale".')
 export const projectField = z.string().trim().min(1).max(MAX_PROJECT).refine(validProject).describe('Exact name of the project, shared across channels.')
 export const idString = z.string().min(1).max(MAX_MESSAGE_ID)
+export const handleField = z.string().max(MAX_HANDLE_INPUT)
 export const messageIdField = idString.describe('A message id. For a thread, any message of it works; the root id is the thread id.')
 export const textField = z.string().trim().min(1).max(MAX_TEXT).describe(`Markdown text, up to ${MAX_TEXT} characters. Mention with @handle (see list_people).`)
 export const limitField = (max: number, fallback: number) => z.number().int().min(1).max(max).default(fallback).describe(`How many to return (1-${max}, default ${fallback}).`)
@@ -39,11 +43,6 @@ const LABEL_KEY = z
   })
 const labels = z.record(LABEL_KEY, labelValueField)
 export const labelsField = labels.optional().describe('Labels as key/value pairs.')
-const FIELD_ISSUES: Record<FieldKey, string> = {
-  priority: 'Choose urgent, high, normal or low.',
-  due: 'Use YYYY-MM-DD.',
-  project: `Use a project name of 1–${MAX_PROJECT} characters with no pipe, control or surrounding spaces.`,
-}
 export const taskLabelsField = labels.superRefine((labels, ctx) => {
   const invalid = invalidFieldLabels(labels)
   for (const [key, message] of Object.entries(FIELD_ISSUES)) {
@@ -53,11 +52,10 @@ export const taskLabelsField = labels.superRefine((labels, ctx) => {
 
 export const noSyncField = z.boolean().optional().describe('Keep this message on the board only: not copied to synced platforms (e.g. a Slack channel synced with this one).')
 
-export const idempotencyField = z
-  .string()
-  .regex(/^[\w-]{1,64}$/)
-  .optional()
-  .describe('Optional key that makes retries safe: the same key never posts twice.')
+const idempotencyKey = z.string().regex(/^[\w-]{1,64}$/)
+const SAFE_RETRIES = 'makes retries safe: the same key never posts twice.'
+export const idempotencyField = idempotencyKey.optional().describe(`Optional key that ${SAFE_RETRIES}`)
+export const requiredIdempotencyField = idempotencyKey.describe(`Required key that ${SAFE_RETRIES}`)
 
 export function idempotentId(caller: Caller, key: string | undefined): string | undefined {
   if (!key) return undefined
@@ -67,5 +65,5 @@ export function idempotentId(caller: Caller, key: string | undefined): string | 
 export async function mentionFilter(handle: string): Promise<string> {
   const bare = handle.trim().replace(/^@/, '')
   if (bare === 'me' || bare.includes(':')) return bare
-  return profileActor(await boardPrincipal(team), bare.toLowerCase())
+  return profileActor(await boardPrincipal(team), normalizeHandle(bare))
 }

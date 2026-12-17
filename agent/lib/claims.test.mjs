@@ -2,36 +2,38 @@ import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import { BoardError } from '@vercel/board'
 import { claimForTask, replaceExpiredClaim, withdrawTaskDispatches } from '../../lib/dev-agent/records.ts'
-import { storeClaim } from '../../lib/testing/claims.mjs'
+import { beginTask, storeClaim } from '../../lib/testing/claims.mjs'
 import { testDatabase } from '../../lib/testing/database.mjs'
+import { createMember } from '../../lib/testing/workspace.mjs'
+import { MAX_LEASE_SECONDS } from '../../lib/tasks/limits.ts'
 import { claimDue, claimTask, ReleasedClaimError, settleClaim } from './claims.ts'
 
-const { db, skip } = await testDatabase()
-before(async () => {
-  if (!skip) await db.query(`INSERT INTO "user" ("id", "name", "email") VALUES ('u_admin', 'Anna', 'anna@example.com')`)
-})
+const { db } = await testDatabase()
+before(() => createMember(db, 'admin'))
 const proof = (id) => ({ taskId: id, epoch: 2, token: 'old', until: new Date(0) })
 const ready = { state: 'ready', epoch: 2, for: 'team+dev' }
 const complete = { action: 'complete', text: 'Ready for review' }
 const lost = async () => { throw new BoardError('claim_lost', 'lease expired', 409) }
 
-test('renewal starts in the last third of the lease', () => {
-  const now = 1_000_000
-  assert.equal(claimDue({ until: new Date(now + 100_001) }, now), false)
-  assert.equal(claimDue({ until: new Date(now + 100_000) }, now), true)
+test('a fresh lease is left alone, while one about to expire or already expired is due for renewal', () => {
+  const now = Date.now()
+  const due = (seconds) => claimDue({ until: new Date(now + seconds * 1000) }, now)
+  assert.equal(due(MAX_LEASE_SECONDS), false)
+  assert.equal(due(MAX_LEASE_SECONDS / 10), true)
+  assert.equal(due(-1), true)
 })
 
 test('a change of epoch or reservation while claiming releases the unintended lease', async () => {
-  const root = { id: 'm1', task: ready }
-  const writable = { query: async () => ({ rowCount: 1 }) }
-  for (const [epoch, reservation] of [[4, 'team+dev'], [3, 'other+dev']]) {
+  for (const [id, epoch, reservation] of [['newer-epoch', 4, 'team+dev'], ['other-holder', 3, 'other+dev']]) {
+    const attempt = await beginTask(db, id, ready.epoch)
     let released = false
     const receipt = {
       epoch, token: 'new', until: new Date().toISOString(), task: { task: { for: reservation } },
       release: async () => { released = true },
     }
-    await assert.rejects(claimTask(writable, { tasks: { claim: async () => receipt } }, root, { id: 'dispatch', attempt: 'unused' }))
+    await assert.rejects(claimTask(db, { tasks: { claim: async () => receipt } }, { id, task: ready }, attempt))
     assert.equal(released, true)
+    assert.equal(await claimForTask(db, id), null)
   }
 })
 
@@ -56,7 +58,7 @@ test('a Board outage is not treated as an expired lease', async () => {
   await assert.rejects(settleClaim({}, board, proof('outage'), complete), unavailable)
 })
 
-test('settlement can reclaim the same expired reservation with or without a Board scheduler', { skip }, async () => {
+test('settlement can reclaim the same expired reservation with or without a Board scheduler', async () => {
   for (const task of [ready, { ...ready, state: 'claimed', claim: { until: new Date(0).toISOString() } }]) {
     const id = task.state
     const claim = await storeClaim(db, proof(id))
@@ -76,7 +78,7 @@ test('settlement can reclaim the same expired reservation with or without a Boar
   }
 })
 
-test('late settlement leaves a new holder, live lease, blocked task or reassignment alone', { skip }, async () => {
+test('late settlement leaves a new holder, live lease, blocked task or reassignment alone', async () => {
   const tasks = [
     { ...ready, epoch: 3 },
     { ...ready, state: 'claimed', claim: { until: new Date(Date.now() + 300_000).toISOString() } },
@@ -95,7 +97,7 @@ test('late settlement leaves a new holder, live lease, blocked task or reassignm
   }
 })
 
-test('blocking preserves the approval reason and both blocking and failing relinquish the claim', { skip }, async () => {
+test('blocking preserves the approval reason and both blocking and failing relinquish the claim', async () => {
   const events = []
   const board = {
     tasks: {
@@ -115,7 +117,7 @@ test('blocking preserves the approval reason and both blocking and failing relin
   assert.deepEqual(events, [{ id: 'block', text: 'Publish?', kind: 'awaiting_approval' }, { id: 'fail', text: 'No permission' }])
 })
 
-test('a late turn cannot reclaim a withdrawn reservation after reassignment at the same epoch', { skip }, async () => {
+test('a late turn cannot reclaim a withdrawn reservation after reassignment at the same epoch', async () => {
   const id = 'returned'
   const previous = await storeClaim(db, proof(id))
   await withdrawTaskDispatches(db, id, 'Removed')

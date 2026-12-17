@@ -26,7 +26,7 @@ export interface ChoiceItem {
   icon?: ReactNode
 }
 
-type ChoiceProps = {
+export interface ChoiceProps {
   label: string
   showLabel?: boolean
   compact?: boolean

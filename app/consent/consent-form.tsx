@@ -2,40 +2,38 @@
 
 import { useState } from 'react'
 import { authClient } from '@/lib/auth-client'
-import { INTERNAL, spaceTitle, type SpaceOption } from '@/lib/spaces/model'
-import { MCP_READ_SCOPE } from '@/lib/mcp/scopes'
+import { isShared } from '@/lib/spaces/identity'
+import { spaceTitle, type SpaceOption } from '@/lib/spaces/model'
+import { MAX_PURPOSE } from '@/lib/connections/choice'
+import type { ConsentChoice } from '@/lib/connections/consent'
+import { scopeLabel } from '@/lib/connections/scopes'
 import { FormError, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 
 interface ConsentFormProps {
   choices: SpaceOption[]
   purpose?: string
   pinned: boolean
-  scopes: { scope: string; label: string }[]
+  scopes: string[]
   writeScope: string | null
 }
 
 export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpose, pinned }: ConsentFormProps) {
   const [spaceId, setSpaceId] = useState(choices.length === 1 ? choices[0].id : '')
   const [purpose, setPurpose] = useState(initialPurpose ?? '')
-  const shared = !!spaceId && spaceId !== INTERNAL
-  const labelFor = (scope: string, label: string) => {
-    if (!shared) return label
-    if (scope === MCP_READ_SCOPE) return 'Leggere la cronologia, scaricare file e ricevere aggiornamenti.'
-    if (scope === writeScope) return 'Messaggi e incarichi. Le decisioni restano ai referenti.'
-    return label
-  }
+  const shared = !!spaceId && isShared(spaceId)
   const [allowWrite, setAllowWrite] = useState(false)
   const [pending, setPending] = useState<'accept' | 'deny' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const granted = scopes.map(({ scope }) => scope).filter((scope) => allowWrite || scope !== writeScope)
+  const granted = scopes.filter((scope) => allowWrite || scope !== writeScope)
 
   async function decide(accept: boolean) {
     setPending(accept ? 'accept' : 'deny')
     setError(null)
+    const choice: ConsentChoice = { spaceId, purpose: shared ? purpose : '' }
     const response = await authClient.oauth2
       .consent({
         accept,
-        ...(accept ? { scope: granted.join(' '), fetchOptions: { body: { spaceId, purpose: shared ? purpose.trim() : '' } } } : {}),
+        ...(accept ? { scope: granted.join(' '), fetchOptions: { body: choice } } : {}),
       })
       .catch(() => null)
     if (response && !response.error) return
@@ -85,7 +83,7 @@ export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpo
               <input
                 id="agent-purpose"
                 required
-                maxLength={120}
+                maxLength={MAX_PURPOSE}
                 className={FIELD_CLASS}
                 value={purpose}
                 disabled={!!pending}
@@ -105,11 +103,11 @@ export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpo
           </h2>
           <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
             {scopes
-              .filter(({ scope }) => scope !== writeScope)
-              .map(({ scope, label }) => (
+              .filter((scope) => scope !== writeScope)
+              .map((scope) => (
                 <li key={scope} className="flex gap-2">
                   <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
-                  {labelFor(scope, label)}
+                  {scopeLabel(scope, shared)}
                 </li>
               ))}
           </ul>
@@ -124,7 +122,7 @@ export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpo
               />
               <span>
                 <strong className="block font-medium">Consenti anche la scrittura</strong>
-                {labelFor(writeScope, scopes.find(({ scope }) => scope === writeScope)?.label ?? '')}
+                {scopeLabel(writeScope, shared)}
               </span>
             </label>
           )}

@@ -31,18 +31,18 @@ async function candidatesFor(caller: Caller, channel: string, label?: string) {
   let after: string | undefined
   let exhausted = false
   for (let page = 0; page < CLAIM_SCAN_PAGES && open.length < CLAIM_ATTEMPTS; page++) {
-    const { tasks, cursor } = await caller.board.tasks.list({
+    const { tasks, next } = await taskQueuePage(caller.board, {
       channel, state: 'ready', label: label ? [label] : undefined, limit: CLAIM_PAGE, after,
     })
     ready += tasks.length
     for (const { message } of tasks) {
       if (!taskAssignee(message) && open.length < CLAIM_ATTEMPTS) open.push(message)
     }
-    if (tasks.length < CLAIM_PAGE || !cursor) {
+    if (!next) {
       exhausted = true
       break
     }
-    after = cursor
+    after = next
   }
   return { roots: open, ready, exhausted }
 }

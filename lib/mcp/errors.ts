@@ -1,8 +1,9 @@
 import 'server-only'
 import { asBoardError } from '@/lib/board/errors'
 import { MentionError } from '@/lib/mentions'
+import { SpaceRefusal } from '@/lib/spaces/refusals'
 import { TaskRefusal } from '@/lib/tasks/outcomes'
-import { taskRefusal } from './tasks/refusals'
+import { SPACE_REFUSALS, taskRefusal } from './tasks/refusals'
 
 const RATE_LIMITED = 'Rate limited: wait a little and try again.'
 
@@ -74,6 +75,7 @@ export function toFailure(error: unknown, messages: Record<string, string> = {})
     const refusal = taskRefusal(error)
     return { code: refusal.code, message: refusal.message ?? messages[refusal.code] ?? MESSAGES[refusal.code] }
   }
+  if (error instanceof SpaceRefusal) return SPACE_REFUSALS[error.code]
   if (error instanceof MentionError) {
     return error.reason === 'channel'
       ? { code: 'not_found', message: 'Channel unavailable.' }

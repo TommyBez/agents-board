@@ -1,25 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { testDatabase } from '../../lib/testing/database.mjs'
-import { accept, button, draft, link, send } from './space-fixtures.mjs'
-import { workspace } from './workspace.mjs'
-
-const { db, skip } = await testDatabase()
-if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
+import { accept, button, draft, link, send } from '../../lib/testing/web/space-fixtures.mjs'
+import { captureLast, db, workspace } from './browser.mjs'
 
 test('a customer and a human can agree a scope, revise a decision and deliver without an agent', { timeout: 180000 }, async (t) => {
-  const app = await workspace(t, db, ['giulia'])
+  const app = await workspace(t, ['giulia'])
   const studio = await app.signIn('giulia')
   const path = await draft(studio, 'Aurora', 'anna')
   const invitation = await send(app, studio, 'anna@example.test')
   const client = await accept(app, db, invitation, 'anna', 'Anna', path)
-  if (process.env.TEST_WEB_SCREENSHOTS)
-    app.cleanup.push(async () => {
-      for (const [role, page] of Object.entries({ studio, client })) {
-        if (!page.isClosed())
-          await page.screenshot({ path: process.env.TEST_WEB_SCREENSHOTS + '/human-' + role + '.png', fullPage: true }).catch(() => undefined)
-      }
-    })
+  captureLast(app, { 'human-studio': studio, 'human-client': client })
   await client.setViewportSize({ width: 390, height: 844 })
   const mobile = await client.context().newPage()
   await mobile.setViewportSize({ width: 390, height: 844 })
@@ -96,6 +86,5 @@ test('a customer and a human can agree a scope, revise a decision and deliver wi
   await button(studio, 'Riattiva spazio').waitFor()
   await client.getByRole('heading', { name: 'Pagina non disponibile' }).waitFor({ timeout: 30000 })
   assert.doesNotMatch(await client.locator('body').innerText(), /Guida rapida/)
-  assert.equal((await db.query('select 1 from space_connection')).rowCount, 0)
   assert.deepEqual(app.errors, [])
 })

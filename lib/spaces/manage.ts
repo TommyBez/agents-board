@@ -1,64 +1,55 @@
 import 'server-only'
-import { randomBytes } from 'node:crypto'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, ne } from 'drizzle-orm'
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
-import { INVITE_TTL_MS } from '@/lib/accounts/routes'
+import { personNameSql } from '@/lib/accounts/profile'
+import { activeAccountSql } from '@/lib/accounts/status'
 import { auth } from '@/lib/auth'
 import { team } from '@/lib/board'
 import { channelAccess } from '@/lib/channels/visibility'
 import { scopedBoard } from '@/lib/board/scope'
-import { db, pool } from '@/lib/db'
+import { contacted, grantsWrite, usableConsent } from '@/lib/connections/live'
+import { revokeGrants } from '@/lib/connections/revoke'
+import { db, pool, type Tx } from '@/lib/db'
 import {
   invitation,
   member,
-  oauthAccessToken,
-  oauthConsent,
-  oauthRefreshToken,
   organization,
   spaceChannel,
   spaceConnection,
-  spaceDecision,
 } from '@/lib/db/schema'
 import type { SessionMember } from '@/lib/session'
-import { spaceFor } from './access'
+import { managedSpace } from './access'
+import { withdrawDecisions } from './decisions'
+import { webName } from './directory'
+import { INTERNAL, newSharedPath, type Side } from './identity'
+import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
+import { isContact } from './membership'
 import { DEFAULT_EXAMPLE, SpaceError, type Space, type SpaceStatus } from './model'
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 const missing = 'Spazio non disponibile.'
 
 export async function createSpace(
-  viewer: Pick<SessionMember, 'userId' | 'isAdmin' | 'internal'>,
+  viewer: Pick<SessionMember, 'userId' | 'isAdmin'>,
   name: string,
   purpose: string,
   example: string,
   address = '',
 ) {
-  if (!viewer.internal || !viewer.isAdmin) throw new SpaceError(missing)
-  if (!name.trim() || name.length > 64 || !purpose.trim() || purpose.length > 240 || example.length > 500) {
+  if (!viewer.isAdmin) throw new SpaceError(missing)
+  if (!name.trim() || name.length > MAX_SPACE_NAME || !purpose.trim() || purpose.length > MAX_SPACE_PURPOSE || example.length > MAX_EXAMPLE) {
     throw new SpaceError('Indica il nome del cliente e lo scopo della collaborazione.')
   }
   const email = normalizeEmail(address)
   if (email && !isValidEmail(email)) throw new SpaceError('Controlla l’indirizzo del primo contatto.')
-  const slug = 's-' + randomBytes(12).toString('hex')
+  const slug = newSharedPath()
   const space = await auth.api.createOrganization({
     body: { name: name.trim(), slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
   })
   if (!space) throw new SpaceError(missing)
   await db
     .update(organization)
-    .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE })
+    .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE, firstContactEmail: email || null })
     .where(eq(organization.id, space.id))
-  if (email)
-    await db
-      .insert(invitation)
-      .values({
-        id: randomBytes(32).toString('hex'),
-        organizationId: space.id,
-        email,
-        status: 'draft',
-        inviterId: viewer.userId,
-        expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-      })
   return slug
 }
 
@@ -67,7 +58,7 @@ async function lockSpace(tx: Tx, userId: string, path: string) {
     .select({ id: organization.id, status: organization.status, lead: organization.clientLeadId })
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
-    .where(and(eq(organization.slug, path), eq(member.userId, userId), eq(member.role, 'owner'), sql`${organization.id} <> 'interno'`))
+    .where(and(eq(organization.slug, path), eq(member.userId, userId), eq(member.role, 'owner'), ne(organization.id, INTERNAL)))
     .for('update')
   if (!space) throw new SpaceError(missing)
   return space
@@ -76,29 +67,20 @@ async function lockSpace(tx: Tx, userId: string, path: string) {
 async function withdraw(tx: Tx, spaceId: string, userId?: string, clientId?: string) {
   const conditions = and(
     eq(spaceConnection.organizationId, spaceId),
-    userId ? eq(spaceConnection.userId, userId) : undefined,
-    clientId ? eq(spaceConnection.clientId, clientId) : undefined,
+    userId !== undefined ? eq(spaceConnection.userId, userId) : undefined,
+    clientId !== undefined ? eq(spaceConnection.clientId, clientId) : undefined,
   )
   const affected = await tx
     .update(spaceConnection)
     .set({ enabled: false })
     .where(conditions)
-    .returning({ user: spaceConnection.userId, client: spaceConnection.clientId })
-  for (const binding of affected) {
-    const matches = (table: typeof oauthConsent | typeof oauthRefreshToken | typeof oauthAccessToken) =>
-      and(eq(table.userId, binding.user), eq(table.clientId, binding.client))
-    await tx.delete(oauthConsent).where(matches(oauthConsent))
-    for (const table of [oauthRefreshToken, oauthAccessToken])
-      await tx
-        .update(table)
-        .set({ revoked: sql`now()` })
-        .where(matches(table))
-  }
+    .returning({ userId: spaceConnection.userId, clientId: spaceConnection.clientId })
+  for (const binding of affected) await revokeGrants(tx, binding)
 }
 
-export async function changeStatus(userId: string, path: string, next: SpaceStatus) {
-  const space = await spaceFor(pool, userId, path, true)
-  if (!space || !['active', 'paused', 'archived'].includes(next)) throw new SpaceError(missing)
+export async function changeStatus(userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>) {
+  const space = await managedSpace(pool, userId, path)
+  if (!space) throw new SpaceError(missing)
   if (next === 'archived' && space.status === 'active') {
     const board = scopedBoard(await channelAccess(pool, userId, { organizationId: space.id }), 't-board')
     const open = await board.tasks.list({ channel: path, state: 'open', limit: 1 })
@@ -106,7 +88,7 @@ export async function changeStatus(userId: string, path: string, next: SpaceStat
   }
   if (space.status === 'draft' && next === 'active') {
     const channel = await team.createChannel(path)
-    if (channel.created) await db.insert(spaceChannel).values({ path, organizationId: space.id, name: 'Richieste' }).onConflictDoNothing()
+    if (channel.created) await db.insert(spaceChannel).values({ path, organizationId: space.id }).onConflictDoNothing()
     const owned = await db
       .select()
       .from(spaceChannel)
@@ -117,7 +99,6 @@ export async function changeStatus(userId: string, path: string, next: SpaceStat
     const current = await lockSpace(tx, userId, path)
     if (space.status !== current.status) throw new SpaceError('Lo stato è cambiato. Aggiorna la pagina.')
     if (current.status === next) return
-    if (next === 'active' && !['draft', 'paused', 'archived'].includes(current.status)) throw new SpaceError(missing)
     if (next !== 'active' && current.status !== 'active') throw new SpaceError('Per archiviare, verifica prima lo spazio attivo.')
     if (next === 'archived') {
       await withdraw(tx, space.id)
@@ -136,12 +117,11 @@ export async function revokeInvitation(userId: string, path: string, id: string)
     await tx
       .update(invitation)
       .set({ status: 'canceled' })
-      .where(and(eq(invitation.id, id), eq(invitation.organizationId, space.id), inArray(invitation.status, ['pending', 'draft'])))
+      .where(and(eq(invitation.id, id), eq(invitation.organizationId, space.id), eq(invitation.status, 'pending')))
   })
 }
 
 export async function setConnection(userId: string, path: string, target: string, clientId: string, enabled: boolean) {
-  if (!clientId || !target) throw new SpaceError(missing)
   await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
     if (!enabled) return withdraw(tx, space.id, target, clientId)
@@ -157,7 +137,14 @@ export async function setConnection(userId: string, path: string, target: string
   })
 }
 
-export async function changeParticipant(userId: string, path: string, target: string, action: 'lead' | 'remove' | 'allow' | 'stop') {
+type SpaceMember = typeof member.$inferSelect
+
+async function changeMember(
+  userId: string,
+  path: string,
+  target: string,
+  change: (tx: Tx, space: Awaited<ReturnType<typeof lockSpace>>, entry: SpaceMember) => Promise<void>,
+) {
   await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
     const [entry] = await tx
@@ -166,41 +153,31 @@ export async function changeParticipant(userId: string, path: string, target: st
       .where(and(eq(member.organizationId, space.id), eq(member.userId, target)))
       .for('update')
     if (!entry || entry.role === 'owner') throw new SpaceError(missing)
-    if (action === 'lead') {
-      if (entry.side !== 'client') throw new SpaceError(missing)
-      if (space.lead !== target)
-        await tx
-          .update(spaceDecision)
-          .set({ status: 'superseded' })
-          .where(
-            and(
-              eq(spaceDecision.organizationId, space.id),
-              eq(spaceDecision.side, 'client'),
-              inArray(spaceDecision.status, ['preparing', 'waiting', 'answered']),
-            ),
-          )
-      await tx.update(organization).set({ clientLeadId: target }).where(eq(organization.id, space.id))
-      return
-    }
-    if (action === 'remove' || action === 'stop') await withdraw(tx, space.id, target)
-    if (action === 'remove') {
-      if (space.lead === target) await tx.update(organization).set({ clientLeadId: null }).where(eq(organization.id, space.id))
-      await tx.delete(member).where(eq(member.id, entry.id))
-      await tx
-        .update(spaceDecision)
-        .set({ status: 'superseded' })
-        .where(
-          and(
-            eq(spaceDecision.organizationId, space.id),
-            eq(spaceDecision.deciderId, target),
-            inArray(spaceDecision.status, ['preparing', 'waiting', 'answered']),
-          ),
-        )
-    } else
-      await tx
-        .update(member)
-        .set({ canConnect: action === 'allow' })
-        .where(eq(member.id, entry.id))
+    await change(tx, space, entry)
+  })
+}
+
+export async function appointLead(userId: string, path: string, target: string) {
+  await changeMember(userId, path, target, async (tx, space, entry) => {
+    if (entry.side !== 'client') throw new SpaceError(missing)
+    if (space.lead !== target) await withdrawDecisions(tx, space.id, { side: 'client' })
+    await tx.update(organization).set({ clientLeadId: target }).where(eq(organization.id, space.id))
+  })
+}
+
+export async function setCanConnect(userId: string, path: string, target: string, allowed: boolean) {
+  await changeMember(userId, path, target, async (tx, space, entry) => {
+    if (!allowed) await withdraw(tx, space.id, target)
+    await tx.update(member).set({ canConnect: allowed }).where(eq(member.id, entry.id))
+  })
+}
+
+export async function removeMember(userId: string, path: string, target: string) {
+  await changeMember(userId, path, target, async (tx, space, entry) => {
+    await withdraw(tx, space.id, target)
+    if (space.lead === target) await tx.update(organization).set({ clientLeadId: null }).where(eq(organization.id, space.id))
+    await tx.delete(member).where(eq(member.id, entry.id))
+    await withdrawDecisions(tx, space.id, { deciderId: target })
   })
 }
 
@@ -211,14 +188,14 @@ export async function roster(space: Space) {
       handle: string | null
       name: string
       email: string
-      side: 'client' | 'studio'
+      side: Side
       canConnect: boolean
-      lead: boolean
+      contact: boolean
       owner: boolean
       suspended: boolean
     }>(
-      `select u.id,p.handle,concat(p."firstName",' ',p."lastName") as name,u.email,m.side,m."canConnect",
-        o."clientLeadId" is not distinct from u.id as lead,m.role='owner' as owner,u."suspendedAt" is not null as suspended
+      `select u.id,p.handle,${personNameSql('p')} as name,u.email,m.side,m."canConnect",
+        ${isContact} as contact,m.role='owner' as owner,not (${activeAccountSql('u')}) as suspended
        from member m join "user" u on u.id=m."userId" join organization o on o.id=m."organizationId"
        left join profile p on p."userId"=m."userId" where m."organizationId"=$1 order by m."createdAt"`,
       [space.id],
@@ -234,23 +211,23 @@ export async function roster(space: Space) {
       authorized: boolean
       write: boolean
     }>(
-      `select sc."clientId",coalesce(c.name,'Applicazione') as client,sc."userId",sc.purpose,sc.enabled,
-      i."agentName" as name,i."lastSeenAt" as seen,g.id is not null and not coalesce(c.disabled,false) as authorized,
-      coalesce(g.scopes @> '["board:write"]'::jsonb,false) as write
-      from space_connection sc join "oauthClient" c on c."clientId"=sc."clientId"
-      left join "oauthConsent" g on g."userId"=sc."userId" and g."clientId"=sc."clientId"
-      left join mcp_agent_identity i on i.profile=sc.profile and i."clientId"=sc."clientId" and i."deletedAt" is null and i."lastSeenAt">=g."updatedAt"
-      where sc."organizationId"=$1 order by sc."createdAt"`,
+      `select sc."clientId", coalesce(client.name, 'Applicazione') as client, sc."userId", sc.purpose, sc.enabled,
+        i."agentName" as name, i."lastSeenAt" as seen, coalesce(${usableConsent}, false) as authorized, coalesce(${grantsWrite}, false) as write
+       from space_connection sc join "oauthClient" client on client."clientId" = sc."clientId"
+       left join "oauthConsent" g on g."userId" = sc."userId" and g."clientId" = sc."clientId"
+       left join mcp_agent_identity i on ${contacted}
+       where sc."organizationId" = $1 order by sc."createdAt"`,
       [space.id],
     ),
   ])
-  return { people: people.rows, connections: connections.rows }
+  return { people: people.rows, connections: connections.rows.map((row) => ({ ...row, name: row.name && webName(row.name) })) }
 }
 
-export async function spaceInvitations(space: Space) {
-  return db
-    .select()
-    .from(invitation)
-    .where(eq(invitation.organizationId, space.id))
-    .orderBy(sql`${invitation.createdAt} desc`)
+export function spaceInvitations(space: Space) {
+  return db.select().from(invitation).where(eq(invitation.organizationId, space.id)).orderBy(desc(invitation.createdAt))
+}
+
+export async function firstContactEmail(space: Space): Promise<string | null> {
+  const [row] = await db.select({ email: organization.firstContactEmail }).from(organization).where(eq(organization.id, space.id))
+  return row.email
 }

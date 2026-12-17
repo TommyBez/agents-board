@@ -3,25 +3,24 @@ import { randomUUID } from 'node:crypto'
 import { ProtocolError } from '@modelcontextprotocol/server'
 import { and, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import type { ExperimentalMcpSubscriptionStore, ExperimentalMcpWebhookFailure } from 'mcp-handler'
-import { readableThread } from '@/lib/board/threads'
-import { channelAccess } from '@/lib/channels/visibility'
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
-import { parseFilters } from './contract'
-import { seal, unseal } from './crypto'
+import { seal, unseal, workspaceId } from '@/lib/queue'
 import { MAX_SUBSCRIPTIONS, PROOF_REUSE_MS, RESERVATION_MS } from './limits'
-import { eventDefinition, eventOwner, isCurrentConsent } from './policy'
-import { eventsEnabled, workspaceId } from './source'
+import { eventOwner, isCurrentConsent, resolveFilters } from './policy'
+import { eventsEnabled } from './source'
+
+const endpointOf = (id: string) => `mcp-webhook:${id}`
 
 type Subscription = typeof subscriptions.$inferSelect
 type ActiveSubscription = Subscription & { endpoint: string; generation: string; activatedAt: Date; expiresAt: Date }
 
-export function activeSubscriptions(sourceId = workspaceId()) {
-  return and(eq(subscriptions.sourceId, sourceId), gt(subscriptions.expiresAt, sql`now()`))
+export function activeSubscriptions() {
+  return and(eq(subscriptions.sourceId, workspaceId()), gt(subscriptions.expiresAt, sql`now()`))
 }
 
-export function liveSubscriptions(sourceId = workspaceId()) {
-  return and(activeSubscriptions(sourceId), eq(subscriptions.suspended, false))
+export function liveSubscriptions() {
+  return and(activeSubscriptions(), eq(subscriptions.suspended, false))
 }
 
 export async function liveSubscription(id: string, generation: string) {
@@ -33,7 +32,7 @@ export async function liveSubscription(id: string, generation: string) {
 }
 
 export async function openEndpoint(subscription: { id: string; endpoint: string }) {
-  const { url, secret } = JSON.parse(await unseal(subscription.id, subscription.endpoint)) as { url: string; secret: string }
+  const { url, secret } = JSON.parse(await unseal(endpointOf(subscription.id), subscription.endpoint)) as { url: string; secret: string }
   return { id: subscription.id, url, secret }
 }
 
@@ -115,18 +114,10 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
   async upsert(subscription, context, operationId) {
     const { id, url, secret, refreshBefore } = subscription
     const sourceId = workspaceId()
-    if (!eventsEnabled() || !refreshBefore || !(await eventDefinition(subscription.name).authorize(subscription.arguments, context)))
-      return denied()
-    const filters = parseFilters(subscription.name, subscription.arguments)
-    if (filters.thread_id) {
-      const owner = eventOwner(context.principal)
-      const access = await channelAccess(pool, owner.userId, owner)
-      const root = (await readableThread(filters.thread_id, access, { limit: 1 }))?.message
-      if (!root || (filters.channel && filters.channel !== root.channel)) return denied()
-      filters.thread_id = root.id
-      filters.channel = root.channel
-    }
-    const endpoint = await seal(id, JSON.stringify({ url, secret }))
+    if (!eventsEnabled() || !refreshBefore) return denied()
+    const filters = await resolveFilters(context.principal, subscription.name, subscription.arguments)
+    if (!filters) return denied()
+    const endpoint = await seal(endpointOf(id), JSON.stringify({ url, secret }))
     const truncated = subscription.cursor !== null || (subscription.maxAgeMs ?? 0) > 0
     return db.transaction(async (tx) => {
       const [row] = await tx

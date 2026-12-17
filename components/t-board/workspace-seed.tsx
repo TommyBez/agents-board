@@ -1,12 +1,13 @@
 'use client'
 
 import { createContext, use, useLayoutEffect } from 'react'
+import type { Key } from '@/lib/workspace'
 
-type SeedData = Record<string, unknown>
-export const Seed = createContext<((data: SeedData) => void) | null>(null)
+export const Seed = createContext<((key: string, data: unknown) => void) | null>(null)
 
-export function WorkspaceSeed({ data }: { data: SeedData }) {
+export function WorkspaceSeed<T>({ at, data }: { at: Key<T>; data: T }) {
   const seed = use(Seed)
-  useLayoutEffect(() => seed?.(data), [seed, data])
+  if (!seed) throw new Error('Missing seed')
+  useLayoutEffect(() => seed(at, data), [seed, at, data])
   return null
 }

@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { activityKey, type ActivityPage } from '@/lib/workspace'
+import { fetchJson } from '@/lib/fetcher'
+import { activityKey } from '@/lib/workspace'
 
 const SWEEP_MS = 60_000
 
@@ -23,15 +24,12 @@ export function useBoardActivity(onChange: () => void, space?: string) {
       const start = Date.now()
       let delay = 0
       try {
-        const response = await fetch(activityKey(cursor, space), { cache: 'no-store', signal })
+        const page = await fetchJson(activityKey(cursor, space), { signal })
         if (signal.aborted) return
-        if (response.status === 401 || response.status === 403 || response.status === 404) {
+        if (!page) {
           all()
           return
         }
-        if (!response.ok) throw new Error('Aggiornamenti non disponibili')
-        const page: ActivityPage = await response.json()
-        if (signal.aborted) return
         cursor = page.cursor ?? ''
         failures = 0
         setState('live')

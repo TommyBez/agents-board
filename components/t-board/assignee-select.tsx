@@ -1,9 +1,9 @@
 'use client'
 
 import { UserRound } from 'lucide-react'
+import { Avatar } from '@/components/ui/avatar'
 import { DEV_PROFILE } from '@/lib/agents'
 import { actorLabel } from '@/lib/mentions'
-import { AuthorAvatar } from './author'
 import { Choice, type ChoiceItem } from './choice'
 import { useEnvironment } from './environment'
 import { usePeople } from './workspace-data'
@@ -12,11 +12,10 @@ interface AssigneeSelectProps {
   channel: string
   value: string | null
   onChange: (value: string | null) => void
-  disabled?: boolean
   allowDev?: boolean
 }
 
-export function AssigneeSelect({ channel, value, onChange, disabled, allowDev = true }: AssigneeSelectProps) {
+export function AssigneeSelect({ channel, value, onChange, allowDev = true }: AssigneeSelectProps) {
   const { viewer } = useEnvironment()
   const { data, isLoading } = usePeople(channel)
   const people = data?.people ?? []
@@ -26,15 +25,14 @@ export function AssigneeSelect({ channel, value, onChange, disabled, allowDev = 
     { value: '', label: 'Chiunque', icon: <UserRound size={15} className="shrink-0 text-muted-foreground" /> },
   ]
   if (extra) items.push({ value, label: `@${value}${!isLoading ? ' · non disponibile' : ''}`, disabled: true })
-  if (people.some((person) => person.handle === viewer)) {
-    items.push({ value: viewer, label: `Io (@${viewer})`, icon: <AuthorAvatar size="xs" handle={viewer} kind="human" /> })
-  }
+  const me = people.find((person) => person.handle === viewer)
+  if (me) items.push({ value: viewer, label: `Io (@${viewer})`, icon: <Avatar {...me} size="xs" /> })
   for (const agent of agents) {
     items.push({
       value: agent.handle,
       label: actorLabel(agent),
       group: 'Agenti',
-      icon: <AuthorAvatar size="xs" handle={agent.handle} kind={agent.kind} />,
+      icon: <Avatar {...agent} size="xs" />,
     })
   }
   for (const person of people) {
@@ -43,7 +41,7 @@ export function AssigneeSelect({ channel, value, onChange, disabled, allowDev = 
       value: person.handle,
       label: `${person.name} (@${person.handle})`,
       group: 'Persone',
-      icon: <AuthorAvatar size="xs" handle={person.handle} kind="human" />,
+      icon: <Avatar {...person} size="xs" />,
     })
   }
   return (
@@ -52,7 +50,7 @@ export function AssigneeSelect({ channel, value, onChange, disabled, allowDev = 
       label="Assegna a"
       items={items}
       value={value ?? ''}
-      disabled={disabled || isLoading}
+      disabled={isLoading}
       onChange={(next) => onChange(next || null)}
     />
   )

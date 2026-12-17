@@ -1,5 +1,7 @@
 import { EXTERNAL_AGENT_SEPARATOR, MAX_PROFILE, RESERVED_HANDLES } from '../agents'
 
+export const MAX_HANDLE_INPUT = 64
+
 export function normalizeHandle(raw: string): string {
   return raw.trim().toLowerCase().replace(/^@/, '')
 }

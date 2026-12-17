@@ -2,10 +2,11 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { Fresh } from '@/components/fresh'
-import { readAuthorization, type PageParams } from '@/lib/auth'
-import { spaceReturn } from '@/lib/spaces/navigation'
+import { readAuthorization, type PageParams } from '@/lib/accounts/authorization'
+import { nextStep } from '@/lib/accounts/entry'
+import { spaceReturn } from '@/lib/spaces/routes'
 import { getSessionUser } from '@/lib/session'
-import { AuthForm } from '@/components/auth-form'
+import { AuthForm } from '@/components/account/auth-form'
 import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { AuthCard } from '@/components/account/form-ui'
 
@@ -34,7 +35,9 @@ async function SignIn({ searchParams }: { searchParams: Promise<PageParams> }) {
       </AuthCard>
     )
   }
-  const destination = !authorization.query ? spaceReturn(params)?.href : undefined
-  if (!authorization.query && (await getSessionUser())) redirect(destination ?? '/')
-  return <AuthForm destination={destination} authorizingAgent={authorization.state === 'valid'} />
+  if (authorization.state === 'valid') return <AuthForm next="/" authorizingAgent />
+  const target = spaceReturn(params)
+  const me = await getSessionUser()
+  if (me) redirect((await nextStep(me, { target })).href)
+  return <AuthForm next={target?.href ?? '/'} />
 }

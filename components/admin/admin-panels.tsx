@@ -3,19 +3,19 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Input } from '@ui-sdk/react/input'
-import type { ArchivedChannelRow, InviteRow, MemberRow, RequestRow } from '@/app/admin/data'
+import type { ArchivedChannelRow, InviteRow, MemberRow, RequestRow } from '@/lib/admin'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
-import { formatDate } from '@/lib/accounts/dates'
-import type { AccountResult } from '@/lib/accounts/forms'
+import { formatDate } from '@/lib/dates'
+import type { ActionResult } from '@/lib/action-result'
 import { memberAccessOptions, type MemberAction } from '@/lib/accounts/member-access'
 import { cn } from '@/lib/utils'
 import { FIELD_CLASS, FormError, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/account/form-ui'
 import { useFormAction } from '@/components/account/use-form-action'
-import { MEMBER_ACTION_BUTTONS } from './member-actions'
+import { MEMBER_ACTION_BUTTONS, RESEND_INVITE } from './member-actions'
 
-type ById = (id: string) => Promise<AccountResult>
+type ById = (id: string) => Promise<ActionResult>
 
-type AdminAction = { label: string; pendingLabel?: string; run: () => Promise<AccountResult>; danger?: boolean }
+type AdminAction = { label: string; pendingLabel?: string; run: () => Promise<ActionResult>; danger?: boolean }
 
 function ActionButtons({ actions }: { actions: AdminAction[] }) {
   const router = useRouter()
@@ -28,7 +28,7 @@ function ActionButtons({ actions }: { actions: AdminAction[] }) {
     setError(null)
     startTransition(async () => {
       const result = await run()
-      if (result.ok || result.refresh) router.refresh()
+      router.refresh()
       if (!result.ok) setError(result.error)
     })
   }
@@ -82,14 +82,15 @@ export function InviteRequests({ requests, approve, reject }: { requests: Reques
   )
 }
 
-export function DirectInviteForm({ send }: { send: (formData: FormData) => Promise<AccountResult> }) {
+export function DirectInviteForm({ send }: { send: (formData: FormData) => Promise<ActionResult> }) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
   const [state, onSubmit, isPending] = useFormAction(send)
 
   useEffect(() => {
-    if (state?.ok) formRef.current?.reset()
-    if (state?.ok || state?.refresh) router.refresh()
+    if (!state) return
+    if (state.ok) formRef.current?.reset()
+    router.refresh()
   }, [state, router])
 
   return (
@@ -148,7 +149,7 @@ export function InviteList({ invites, resend, revoke }: { invites: InviteRow[]; 
           </div>
           {invite.status !== 'used' && (
             <ActionButtons actions={[
-              { label: 'Invia di nuovo', pendingLabel: 'Invio…', run: () => resend(invite.id) },
+              { label: RESEND_INVITE, pendingLabel: 'Invio…', run: () => resend(invite.id) },
               ...(invite.status === 'pending' ? [{ label: 'Revoca', danger: true, run: () => revoke(invite.id) }] : []),
             ]} />
           )}
@@ -158,7 +159,7 @@ export function InviteList({ invites, resend, revoke }: { invites: InviteRow[]; 
   )
 }
 
-type ChangeAccess = (userId: string, action: MemberAction) => Promise<AccountResult>
+type ChangeAccess = (userId: string, action: MemberAction) => Promise<ActionResult>
 
 function memberActions({ id, suspended }: MemberRow, changeAccess: ChangeAccess): AdminAction[] {
   return memberAccessOptions(suspended).map((action) => ({ ...MEMBER_ACTION_BUTTONS[action], run: () => changeAccess(id, action) }))
@@ -176,7 +177,6 @@ export function MemberList({ members, viewerId, changeAccess }: { members: Membe
               {member.handle && <span className="font-mono text-xs text-muted-foreground">@{member.handle}</span>}
               <span className="rounded-sm bg-secondary px-1.5 py-0.5 text-xs font-medium">{member.isAdmin ? 'Amministratore' : 'Membro'}</span>
               {member.suspended && <span className="rounded-sm bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">Sospeso</span>}
-              {!member.emailVerified && <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">Email da confermare</span>}
             </p>
             <p className="text-xs break-all text-muted-foreground">
               {member.email} · iscritto il {formatDate(member.createdAt)}
@@ -194,7 +194,7 @@ export function ArchivedChannelList({
   restore,
 }: {
   channels: ArchivedChannelRow[]
-  restore: (input: { channel: string }) => Promise<AccountResult>
+  restore: (input: { channel: string }) => Promise<ActionResult>
 }) {
   if (channels.length === 0) return <Empty>Nessun canale archiviato.</Empty>
   return (

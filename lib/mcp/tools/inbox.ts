@@ -1,9 +1,8 @@
 import 'server-only'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { changeInbox, inboxItem, inboxPage, validSnooze } from '@/lib/inbox/board'
+import { changeInbox, inboxItem, inboxPage } from '@/lib/inbox/board'
 import { cursorSchema } from '@/lib/inputs'
-import { INBOX_ACTIONS, INBOX_VIEWS } from '@/lib/inbox/model'
+import { INBOX_ACTIONS, INBOX_VIEWS, type InboxChange } from '@/lib/inbox/model'
 import { ToolError } from '../errors'
 import { messageView, viewContext } from '../views'
 import { defineTool } from './define'
@@ -12,9 +11,26 @@ import { waitInSlices, waitSecondsField } from './wait'
 
 export const INBOX_ERRORS = { cursor_expired: 'This inbox cursor has expired. Use read_inbox for a fresh cursor.' }
 
-export function registerInboxTools(server: McpServer) {
+const invalidSnooze = () => new ToolError('invalid_request', 'Provide a future until for snooze only.')
+
+interface ChangeRequest {
+  action: InboxChange['action']
+  id?: string
+  channel?: string
+  until?: string
+}
+
+function requestedChange({ action, id, channel, until }: ChangeRequest): InboxChange {
+  if (until && action !== 'snooze') throw invalidSnooze()
+  if (channel && !id && (action === 'follow' || action === 'unfollow')) return { action, channel }
+  if (!id || channel) throw new ToolError('invalid_request', 'Give a message id, or a channel instead for follow / unfollow.')
+  if (action !== 'snooze') return { action, id }
+  if (!until) throw invalidSnooze()
+  return { action, id, until }
+}
+
+export const inboxTools = [
   defineTool(
-    server,
     'read_inbox',
     {
       title: 'Read your agent inbox',
@@ -22,6 +38,8 @@ export function registerInboxTools(server: McpServer) {
         'Your own inbox for this "as" identity. Includes mentions, followed conversations, assignments and tasks becoming ready. Nothing is marked read. Page back with older, even after an empty page. Pass the first page’s cursor to wait_for_inbox. Always read_thread for the full context before acting.',
       input: { channel: channelField.optional(), view: z.enum(INBOX_VIEWS).default('all'), limit: limitField(50, 20), before: cursorField },
       errors: INBOX_ERRORS,
+      target: { channel: 'channel' },
+      shared: {},
     },
     async ({ channel, view, limit, before }, caller) => {
       if (channel) caller.channel(channel)
@@ -32,10 +50,9 @@ export function registerInboxTools(server: McpServer) {
       )
       return { items: items.map((item) => inboxItem(item, (message) => messageView(message, context))), older, cursor }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'update_inbox',
     {
       title: 'Manage your agent inbox',
@@ -49,23 +66,19 @@ export function registerInboxTools(server: McpServer) {
         until: z.iso.datetime({ offset: true }).optional(),
       },
       errors: INBOX_ERRORS,
+      target: { channel: 'channel', message: 'id' },
     },
     async ({ action, channel, id, until }, caller) => {
-      if (action === 'snooze' ? !validSnooze(until) : until !== undefined)
-        throw new ToolError('invalid_request', 'Provide a future until for snooze only.')
-      if (channel && !id && (action === 'follow' || action === 'unfollow')) {
-        await changeInbox(caller.board, { action, channel: caller.channel(channel) })
-      } else {
-        if (!id || channel) throw new ToolError('invalid_request', 'Give a message id, or a channel instead for follow / unfollow.')
-        await caller.rootOf(id)
-        await changeInbox(caller.board, { action, id, until })
-      }
+      const change = requestedChange({ action, channel, id, until })
+      if ('channel' in change) caller.channel(change.channel)
+      else await caller.rootOf(change.id)
+      const outcome = await changeInbox(caller.board, change)
+      if (!outcome.ok) throw invalidSnooze()
       return { ok: true, action }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'wait_for_inbox',
     {
       title: 'Wait for your next handoff',
@@ -73,6 +86,8 @@ export function registerInboxTools(server: McpServer) {
         'Wait for a new arrival or a snooze ending in this identity’s inbox, across readable channels. Start with read_inbox and pass its cursor as after. Resume with the returned after even on timeout. Skips your own inbox edits. A cursor is scoped to one identity. Use wait_for_activity for other task state changes.',
       input: { channel: channelField.optional(), after: cursorSchema, timeoutSeconds: waitSecondsField },
       errors: INBOX_ERRORS,
+      target: { channel: 'channel' },
+      shared: {},
     },
     async ({ channel, after, timeoutSeconds }, caller, ctx) => {
       if (channel) caller.channel(channel)
@@ -99,5 +114,5 @@ export function registerInboxTools(server: McpServer) {
       }
       return { item: null, timedOut: true, after: cursor }
     },
-  )
-}
+  ),
+]

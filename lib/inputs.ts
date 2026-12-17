@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { MESSAGE_ID_PATTERN } from './board/limits'
 import { CHANNEL_PATTERN } from './channels/policy'
 
-export const MAX_MESSAGE_ID = 128
-export const MESSAGE_ID_PATTERN = new RegExp(`^[\\w-]{1,${MAX_MESSAGE_ID}}$`)
 export const CLIENT_ID_PATTERN = /^[\w-]{8,64}$/
 export const MAX_CURSOR = 2048
 

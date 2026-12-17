@@ -1,4 +1,14 @@
-import type { ChannelSummary, ChatMessage, ChatTask, ChatThread, WorkspaceActor } from './types'
+import type { InboxRow, InboxView } from './inbox/model'
+import type { PeopleResponse } from './mentions'
+import type { ChannelMembersView, ChannelSummary, ChatMessage, ChatTask, ChatThread, WorkspaceActor } from './types'
+
+declare const payload: unique symbol
+export type Key<T> = string & { readonly [payload]?: T }
+
+export interface Page<T> {
+  items: T[]
+  next: string | null
+}
 
 export interface WorkspaceData {
   channels: ChannelSummary[]
@@ -9,22 +19,19 @@ export interface ThreadData {
   source?: { name: string; href: string }
   root: ChatMessage
   replies: ChatMessage[]
-  nextAfter: string | null
   task: ChatTask | null
   dependencies: { id: string; text: string; state: ChatTask['state']; result: string | null }[]
 }
 
-export interface ThreadPage {
-  items: ChatThread[]
-  older: string | null
-}
+export type ThreadPage = Omit<ThreadData, 'replies'> & Page<ChatMessage>
 
-export interface SearchPage {
-  items: { id: string; channel: string; text: string; author: string; replies: number; at: string }[]
-  older: string | null
+export interface SearchPage extends Page<{ id: string; channel: string; text: string; author: string; replies: number; at: string }> {
   channelRequired?: boolean
   partial?: boolean
-  nextChannelsFrom?: string | null
+}
+
+export interface TasksPage extends Page<ChatTask> {
+  channelRequired?: boolean
 }
 
 export interface ActivityPage {
@@ -40,12 +47,6 @@ export interface Schedule {
   next: string
   everyMs: number | null
   files: number
-}
-
-export interface TasksPage {
-  items: ChatTask[]
-  next: string | null
-  channelRequired?: boolean
 }
 
 const ROUTES = {
@@ -67,30 +68,22 @@ const query = (params: Record<string, string | undefined>) => {
   return search ? `?${search}` : ''
 }
 
-export const workspaceKey = ROUTES.workspace
-export const channelKey = (channel: string, before?: string) => ROUTES.channels + encodeURIComponent(channel) + query({ before })
-export const membersKey = (channel: string) => `${channelKey(channel)}/members`
+export const workspaceKey: Key<WorkspaceData> = ROUTES.workspace
+export const channelKey = (channel: string, after?: string): Key<Page<ChatThread>> =>
+  ROUTES.channels + encodeURIComponent(channel) + query({ after })
+export const membersKey = (channel: string): Key<ChannelMembersView> => `${channelKey(channel)}/members`
 export const typingKey = (channel: string) => `${channelKey(channel)}/typing`
-export const threadKey = (id: string, after?: string) => ROUTES.threads + encodeURIComponent(id) + query({ after })
-export const tasksKey = (channel = '', after?: string, project?: string) => ROUTES.tasks + query({ channel, after, project })
-export const inboxKey = (view: string, before?: string) => ROUTES.inbox + query({ view, before })
-export const followsKey = ROUTES.follows
-export const threadFollowKey = (id: string) => `${ROUTES.follows}/${encodeURIComponent(id)}`
-export const schedulesKey = ROUTES.schedules
-export const peopleKey = (channel: string) => ROUTES.people + query({ channel })
-export const activityKey = (after: string, space?: string) => ROUTES.activity + query({ after, space })
-export const fileUrl = (message: string, file: string) => ROUTES.files + query({ message, file })
-
-export const searchKey = (text: string, channel: string, cursor?: string) =>
-  ROUTES.search +
-  query({
-    q: text,
-    channel: channel || undefined,
-    before: cursor?.startsWith('b:') ? cursor.slice(2) : undefined,
-    channelsFrom: cursor?.startsWith('c:') ? cursor.slice(2) : undefined,
-  })
-export const searchCursor = (page: SearchPage) =>
-  page.older ? 'b:' + page.older : page.nextChannelsFrom ? 'c:' + page.nextChannelsFrom : null
+export const threadKey = (id: string, after?: string): Key<ThreadPage> => ROUTES.threads + encodeURIComponent(id) + query({ after })
+export const tasksKey = (channel = '', after?: string, project?: string): Key<TasksPage> => ROUTES.tasks + query({ channel, after, project })
+export const inboxKey = (view: InboxView, after?: string): Key<Page<InboxRow>> => ROUTES.inbox + query({ view, after })
+export const followsKey: Key<string[]> = ROUTES.follows
+export const threadFollowKey = (id: string): Key<boolean> => `${ROUTES.follows}/${encodeURIComponent(id)}`
+export const schedulesKey: Key<Schedule[]> = ROUTES.schedules
+export const peopleKey = (channel: string): Key<PeopleResponse> => ROUTES.people + query({ channel })
+export const searchKey = (text: string, channel: string, after?: string): Key<SearchPage> =>
+  ROUTES.search + query({ q: text, channel: channel || undefined, after })
+export const activityKey = (after: string, space?: string): Key<ActivityPage> => ROUTES.activity + query({ after, space })
+export const fileUrl = (message: string, file: string, space?: string) => ROUTES.files + query({ message, file, space })
 
 export const REFRESH = {
   all: Object.values(ROUTES),

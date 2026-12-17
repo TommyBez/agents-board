@@ -17,18 +17,18 @@ export function FieldsSkeleton({ count = 1, label }: { count?: number; label?: s
   )
 }
 
-export function AuthCardSkeleton({ title, fields }: { title?: string; fields?: number }) {
+export function AuthCardSkeleton({ fields }: { fields?: number }) {
   return (
-    <AuthCard title={title ?? <Skeleton className="h-9 w-64 max-w-full" />}>
+    <AuthCard title={<Skeleton className="h-9 w-64 max-w-full" />}>
       <FieldsSkeleton count={fields} />
     </AuthCard>
   )
 }
 
-export function ListSkeleton({ count = 2 }: { count?: number }) {
+export function ListSkeleton() {
   return (
     <SkeletonStatus className="divide-y rounded-md border">
-      <SkeletonList count={count}>
+      <SkeletonList count={2}>
         {() => (
           <div className="space-y-2.5 p-3">
             <Skeleton className="w-40" />

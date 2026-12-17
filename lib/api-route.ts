@@ -1,86 +1,91 @@
 import 'server-only'
-import { asBoardError } from '@/lib/board/errors'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { spaceFor } from '@/lib/spaces/access'
-import { channelAccess, readableChannel, type ReadableChannel } from '@/lib/channels/visibility'
+import { isStalePage } from '@/lib/board/errors'
+import { channelAccess, INTERNAL_SCOPE, type ChannelAccess } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { MAX_CURSOR } from '@/lib/inputs'
 import { getSessionUser, type SessionMember } from '@/lib/session'
+import { openSpace } from '@/lib/spaces/access'
+import type { Space } from '@/lib/spaces/model'
 
-export function json(data: unknown, status = 200) {
-  return Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
-}
+const HEADERS = { 'Cache-Control': 'private, no-store' }
 
 class RouteError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message)
+  constructor(readonly status: 400 | 401 | 403 | 404 | 503) {
+    super()
   }
 }
 
-export function sameAsMissing(message = 'Non disponibile') {
-  return new RouteError(404, message)
+export function invalid() {
+  return new RouteError(400)
 }
 
-export function invalid(message: string) {
-  return new RouteError(400, message)
+export function sameAsMissing() {
+  return new RouteError(404)
 }
 
-const STALE_PAGE_CODES = new Set(['invalid_cursor', 'invalid_after', 'cursor_expired'])
-
-export function isStalePage(error: unknown) {
-  return STALE_PAGE_CODES.has(asBoardError(error)?.code ?? '')
+export function unavailable() {
+  return new RouteError(503)
 }
 
-export function cursorParam(query: URLSearchParams, name: string): string | undefined {
-  const value = query.get(name) || undefined
-  if (value && value.length > MAX_CURSOR) throw invalid('Pagina non valida')
+export function cursorParam(query: URLSearchParams): string | undefined {
+  const value = query.get('after') || undefined
+  if (value && value.length > MAX_CURSOR) throw invalid()
   return value
 }
 
-export function channelParam(value: string, message = 'Canale non valido'): string {
-  if (!CHANNEL_PATTERN.test(value)) throw invalid(message)
-  return value
+interface Workspace {
+  access: ChannelAccess
 }
 
-interface MemberRequest {
-  request: Request
-  member: SessionMember
-  query: URLSearchParams
+interface WorkspaceOrSpace extends Workspace {
+  space: Space | null
 }
 
-export function memberRoute<Params = object>(handler: (input: MemberRequest, params: Params) => Promise<unknown>, allowShared = false) {
+type MemberRequest<Reach> = Reach & { request: Request; member: SessionMember; query: URLSearchParams }
+type Handler<Reach, Params> = (input: MemberRequest<Reach>, params: Params) => Promise<unknown>
+
+function memberRoute<Reach, Params>(open: (member: SessionMember, query: URLSearchParams) => Promise<Reach>, handler: Handler<Reach, Params>) {
   return async (request: Request, segment: { params: Promise<Params> }) => {
-    const user = await getSessionUser()
-    if (!user) return json({ error: 'Non autenticato' }, 401)
-    if (!user.onboarded) return json({ error: 'Completa il profilo' }, 403)
-    if (!user.internal && !allowShared) return json({ error: 'Non disponibile' }, 404)
     try {
-      const result = await handler({ request, member: user, query: new URL(request.url).searchParams }, await segment.params)
-      return result instanceof Response ? result : json(result)
+      const member = await getSessionUser()
+      if (!member) throw new RouteError(401)
+      if (!member.onboarded) throw new RouteError(403)
+      const query = new URL(request.url).searchParams
+      const result = await handler({ ...(await open(member, query)), request, member, query }, await segment.params)
+      return result instanceof Response ? result : Response.json(result, { headers: HEADERS })
     } catch (error) {
-      if (error instanceof RouteError) return json({ error: error.message }, error.status)
-      if (isStalePage(error)) return json({ error: 'Pagina non disponibile' }, 400)
-      throw error
+      const status = error instanceof RouteError ? error.status : isStalePage(error) ? 400 : null
+      if (!status) throw error
+      return new Response(null, { status, headers: HEADERS })
     }
   }
 }
 
-export function channelRoute(handler: (channel: ReadableChannel, input: MemberRequest) => Promise<unknown>) {
-  return memberRoute<{ channel: string }>(async (input, params) => {
-    const channel = await readableChannel(pool, channelParam(params.channel), input.member.userId)
-    if (!channel) throw sameAsMissing('Canale non disponibile')
-    return handler(channel, input)
-  })
+async function openWorkspace(member: SessionMember): Promise<Workspace> {
+  if (!member.internal) throw sameAsMissing()
+  return { access: await channelAccess(pool, member.userId, INTERNAL_SCOPE) }
 }
 
-export async function requestChannels(member: SessionMember, query: URLSearchParams) {
+async function openWorkspaceOrSpace(member: SessionMember, query: URLSearchParams): Promise<WorkspaceOrSpace> {
   const path = query.get('space')
-  const space = path ? await spaceFor(pool, member.userId, path) : null
-  if (path !== null ? !space : !member.internal) throw sameAsMissing()
-  const access = await channelAccess(pool, member.userId, { organizationId: space?.id })
-  if (space && !access.canRead(space.path)) throw sameAsMissing()
+  if (path === null) return { ...(await openWorkspace(member)), space: null }
+  const space = await openSpace(pool, member.userId, path)
+  const access = space && (await channelAccess(pool, member.userId, { organizationId: space.id }))
+  if (!access?.canRead(path)) throw sameAsMissing()
   return { access, space }
+}
+
+export function workspaceRoute<Params = object>(handler: Handler<Workspace, Params>) {
+  return memberRoute(openWorkspace, handler)
+}
+
+export function workspaceOrSpaceRoute(handler: Handler<WorkspaceOrSpace, object>) {
+  return memberRoute(openWorkspaceOrSpace, handler)
+}
+
+export function channelRoute(handler: (channel: string, input: MemberRequest<Workspace>) => Promise<unknown>) {
+  return workspaceRoute<{ channel: string }>(async (input, { channel }) => {
+    if (!input.access.canRead(channel)) throw sameAsMissing()
+    return handler(channel, input)
+  })
 }

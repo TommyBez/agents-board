@@ -22,7 +22,7 @@ let cached: { at: number; facts: Promise<AdminFacts> } | null = null
 async function load(): Promise<AdminFacts> {
   const [admin, app] = await Promise.all([
     database()
-      .then((db) => (db ? findAdministrator(db) : null))
+      .then(findAdministrator)
       .catch((error: unknown) => {
         console.error('[dev-agent] admin lookup failed:', error instanceof Error ? error.message : error)
         return null

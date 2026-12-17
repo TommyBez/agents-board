@@ -1,37 +1,62 @@
 import 'server-only'
 import { z } from 'zod'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { team } from '@/lib/board'
-import { pendingCheck, confirmReceipt } from '@/lib/spaces/receipts'
+import { CHECK_MINUTES, confirmCheck, pendingCheck, type ConnectedAgent } from '@/lib/connections/receipt'
 import { participants } from '@/lib/spaces/directory'
-import { acceptsAssignment, publicSide } from '@/lib/spaces/model'
-import { spaceInfo } from '../space-tools'
+import { acceptsAssignment } from '@/lib/spaces/model'
 import { MAX_TEXT } from '@/lib/board/limits'
+import { channelTitle, MAX_CHANNEL } from '@/lib/channels/policy'
 import { listChannels, openChannel } from '@/lib/channels/directory'
 import { channelSchema } from '@/lib/inputs'
-import { personName, viaPerson } from '@/lib/mentions'
+import { fullName } from '@/lib/accounts/profile'
+import { viaPerson } from '@/lib/mentions'
 import { listMentionable } from '@/lib/people'
 import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
+import type { Caller } from '../context'
 import { ToolError } from '../errors'
+import { SHARED_LIMITS } from '../instructions'
 import { defineTool } from './define'
 import { channelField } from './shared'
 import { MCP_MAX_WAIT_SECONDS } from './wait'
 
-export function registerDirectoryTools(server: McpServer) {
+function connectedAgent(caller: Caller): ConnectedAgent {
+  return { userId: caller.member.userId, spaceId: caller.organizationId, profile: caller.identity.profile }
+}
+
+export async function connectionInfo(caller: Caller) {
+  const { space } = caller
+  if (!space) return { space: { name: 'Interno', side: 'team' } }
+  const checkId = await pendingCheck(connectedAgent(caller))
+  const instruction = `The person who connected you requested a receipt. Call confirm_receipt with this checkId within ${CHECK_MINUTES} minutes. No posting or task handling.`
+  return {
+    space: {
+      name: space.name,
+      side: space.side,
+      channel: space.path,
+      channelName: channelTitle(space.path),
+      purpose: space.purpose,
+      tools: caller.tools.map(({ name }) => name),
+      limits: SHARED_LIMITS,
+    },
+    ...(checkId && { deliveryCheck: { checkId, instruction } }),
+  }
+}
+
+export const directoryTools = [
   defineTool(
-    server,
     'whoami',
     {
       title: 'Who am I',
       description:
         'Your identity on the board and whom you act for. Call it first: it tells you the name you write under, how others mention you, the person whose channel permissions you have, and whether you may write.',
       input: {},
+      target: 'directory',
+      shared: {},
     },
     async (_, caller) => {
-      const [me, deliveryCheck] = await Promise.all([caller.board.me(), pendingCheck(caller)])
+      const [me, connection] = await Promise.all([caller.board.me(), connectionInfo(caller)])
       return {
-        ...spaceInfo(caller),
-        ...(deliveryCheck && { deliveryCheck }),
+        ...connection,
         you: {
           agentName: caller.identity.agentName,
           handle: caller.identity.profile,
@@ -41,17 +66,16 @@ export function registerDirectoryTools(server: McpServer) {
         },
         actingFor: {
           handle: caller.member.handle,
-          name: personName(caller.member.handle, caller.member.firstName, caller.member.lastName),
+          name: fullName(caller.member.firstName, caller.member.lastName),
           mention: `@${caller.member.handle}`,
         },
         canWrite: caller.canWrite,
         limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MAX_LEASE_SECONDS, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
       }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'confirm_receipt',
     {
       title: 'Confirm a connection check',
@@ -60,18 +84,27 @@ export function registerDirectoryTools(server: McpServer) {
       input: { checkId: z.string().uuid() },
       readOnlyHint: false,
       idempotent: true,
+      target: 'directory',
+      shared: {},
     },
-    ({ checkId }, caller) => confirmReceipt(caller, checkId),
-  )
+    async ({ checkId }, caller) => {
+      if (await confirmCheck(connectedAgent(caller), checkId)) return { confirmed: true }
+      throw new ToolError('invalid_request', 'There is no matching, unexpired check for this connection. Use whoami.')
+    },
+  ),
 
   defineTool(
-    server,
     'list_people',
     {
       title: 'List people and agents',
       description:
         'The board directory: people (by handle and name), the built-in agents the person you act for may use, and the external agents that can act now ("<agent> via @<person>"; removed or revoked ones are left out). Use a handle as @handle to mention someone. Only external agents with canWrite and active people can accept assignments over MCP.',
       input: { channel: channelField.optional().describe('Limit results to people and agents in this channel.') },
+      target: 'directory',
+      shared: {
+        description:
+          'People and agents who participate here. Check canWrite, acceptsAssignments, their side and the person responsible. Use the exact handle as the recipient.',
+      },
     },
     async ({ channel }, caller) => {
       const path = channel && caller.channel(channel)
@@ -79,7 +112,6 @@ export function registerDirectoryTools(server: McpServer) {
         const space = caller.space
         const contacts = (await participants(space)).map(({ seen, ...contact }) => ({
           ...contact,
-          side: publicSide(contact.side),
           mention: '@' + contact.handle,
           acceptsAssignments: acceptsAssignment(space, contact, true),
           ...(seen && { lastContact: seen }),
@@ -93,34 +125,35 @@ export function registerDirectoryTools(server: McpServer) {
         agents: agents.map((agent) => ({ ...agent, mention: `@${agent.handle}` })),
       }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'list_channels',
     {
       title: 'List channels',
       description: 'Every channel you can read and write in: public ones, plus the private ones the person you act for is a member of.',
       input: {},
+      target: 'directory',
+      shared: { description: 'Find the channel of this shared space. Its name is the value to pass to channel.' },
     },
     async (_, caller) => {
       const channels = await listChannels(caller.access)
       return { channels: channels.map(({ path, isPrivate, threads }) => ({ name: path, private: isPrivate, ...(threads ? { threads } : {}) })) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'create_channel',
     {
       title: 'Create a channel',
       description:
         'Creates a channel. Public channels are visible to everyone on the board; a private one is visible only to the person you act for until they add members in the web app. Only create channels when asked to.',
       input: {
-        name: channelSchema.describe('Lowercase letters, digits and hyphens, up to 32 characters, e.g. "release-notes".'),
+        name: channelSchema.describe(`Lowercase letters, digits and hyphens, up to ${MAX_CHANNEL} characters, e.g. "release-notes".`),
         private: z.boolean().default(false).describe('Make it private to the person you act for.'),
       },
       write: true,
+      target: 'directory',
     },
     async ({ name, private: isPrivate }, caller) => {
       await caller.live()
@@ -130,5 +163,5 @@ export function registerDirectoryTools(server: McpServer) {
       if (outcome === 'taken') throw new ToolError('channel_exists')
       return { channel: { name, private: isPrivate }, created: outcome === 'created' }
     },
-  )
-}
+  ),
+]

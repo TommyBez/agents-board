@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { testDatabase } from '../../lib/testing/database.mjs'
-import { connect } from './agent.mjs'
-import { workspace } from './workspace.mjs'
-
-const { db, skip } = await testDatabase()
-if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
+import { connect } from '../../lib/testing/web/agent.mjs'
+import { createMember } from '../../lib/testing/workspace.mjs'
+import { db, workspace } from './browser.mjs'
 
 test('a returning invitee can finish a missing profile during OAuth and grant only read access', { timeout: 150_000 }, async (t) => {
-  const app = await workspace(t, db)
-  await db.query(`INSERT INTO "user" (id, name, email, "emailVerified") VALUES ('livia', '', 'livia@example.test', true)`)
-  await db.query(`INSERT INTO member (id,"userId","organizationId") VALUES ('member-livia','livia','interno')`)
+  const app = await workspace(t)
+  await createMember(db, 'livia', { onboarded: false })
   const page = await app.openPage()
   let signInVisits = 0
   page.on('request', (request) => {

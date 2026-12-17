@@ -5,20 +5,22 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { toast } from '@ui-sdk/react/toast'
 import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, Ellipsis, ExternalLink, Search, X } from 'lucide-react'
+import { ErrorNote } from '@/components/ui/error-note'
+import { useAction } from '@/components/ui/use-action'
 import { channelPath, threadPath } from '@/lib/channels/routes'
 import { inspectTaskBrief } from '@/lib/mcp/briefs'
 import { ReplyComposer } from './composer'
 import { DayBreak } from './dates'
 import { useEnvironment } from './environment'
 import { plural } from './format'
-import { ThreadMessage } from './message-item'
+import { revealMessage, ThreadMessage } from './message-item'
 import { useMutations, useSaveToInbox } from './mutations'
 import { useRoute } from './navigation'
 import { TaskDetails } from './task-details'
 import { ThreadFind, useThreadFind } from './thread-find'
 import { TypingStatus, useTyping } from './typing'
 import { MessagesSkeleton } from './skeletons'
-import { copyLink, copyText, ErrorNote, More, Options, useAction } from './ui'
+import { copyLink, copyWithNotice, More, Options } from './ui'
 import { useStickToBottom } from './use-stick-to-bottom'
 import { useFollowedChannels, useThread, useThreadFollow } from './workspace-data'
 
@@ -38,7 +40,7 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
     heading.current?.focus({ preventScroll: true })
   }, [])
   const stick = useStickToBottom(false)
-  const { scroller } = stick
+  const composer = useRef<HTMLTextAreaElement>(null)
   const positioned = useRef(false)
   const close = () => openThread(null)
   const find = useThreadFind(data, jump?.match)
@@ -56,26 +58,26 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
   const copyBrief = () => {
     if (!data?.task) return
     const assignee = data.task.assignee
-    const brief = inspectTaskBrief(data.task.id, assignee?.via === viewer ? assignee.name : undefined)
-    void copyText(brief, 'Contesto copiato', 'Copia non riuscita.')
+    const mine = assignee?.kind === 'external-agent' && assignee.via === viewer
+    const brief = inspectTaskBrief(data.task.id, mine ? assignee.name : undefined)
+    void copyWithNotice(brief, 'Contesto copiato', 'Copia non riuscita.')
   }
   useShortcut('escape', find.query !== null ? () => find.update(null) : close, { description: 'Chiudi conversazione', allowInInput: false })
   useLayoutEffect(() => {
-    const el = scroller.current
+    const el = stick.ref.current
     if (!data || !el) return
     if (catchUp && !more) {
-      el.scrollTop = el.scrollHeight
+      stick.follow()
       setCatchUp(false)
     } else if (!positioned.current) {
       if (missingTarget && more) return
       positioned.current = true
-      if (target && target !== data.root.id)
-        el.querySelector(`[data-message-id="${CSS.escape(target)}"]`)?.scrollIntoView({ block: 'center' })
-    } else if (find.query === null) stick.follow()
-  }, [stick, scroller, data, target, find.query, missingTarget, more, catchUp])
+      if (target && target !== data.root.id) revealMessage(el, target)
+    } else if (find.query === null) stick.settle()
+  }, [stick, data, target, find.query, missingTarget, more, catchUp])
   useLayoutEffect(() => {
-    if (find.target) scroller.current?.querySelector(`[data-message-id="${CSS.escape(find.target)}"]`)?.scrollIntoView({ block: 'center' })
-  }, [scroller, find.target, find.term])
+    if (find.target && stick.ref.current) revealMessage(stick.ref.current, find.target)
+  }, [stick, find.target, find.term])
 
   const change = (action: 'follow' | 'unfollow', notice?: string) => {
     if (!root) return
@@ -156,10 +158,10 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
           <ErrorNote error="Conversazione non disponibile." />
         </div>
       ) : !data || !root ? (
-        !error && <MessagesSkeleton count={4} className="min-h-0 flex-1 overflow-hidden" />
+        !error && <MessagesSkeleton place="thread" count={4} className="min-h-0 flex-1 overflow-hidden" />
       ) : (
         <>
-          <div className="scroll-pane py-2" ref={scroller} onScroll={stick.onScroll}>
+          <div className="scroll-pane py-2" ref={stick.ref} onScroll={stick.onScroll}>
             <ThreadMessage message={root} highlight={find.target === root.id} match={find.term} />
             {data.source && (
               <div className="mx-5 my-2 rounded-lg bg-sidebar p-3 text-sm">
@@ -169,7 +171,9 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
                 </Link>
               </div>
             )}
-            {data.task && <TaskDetails task={data.task} dependencies={data.dependencies} />}
+            {data.task && (
+              <TaskDetails task={data.task} dependencies={data.dependencies} onAnswer={() => composer.current?.focus()} />
+            )}
             <div className="mx-5 mt-1 flex items-center gap-3 py-2">
               <RepliesHeading className="shrink-0 text-[12px] font-medium text-muted-foreground">
                 {more
@@ -216,8 +220,9 @@ export function ThreadPanel({ id, standalone }: { id: string; standalone: boolea
             key={root.id}
             channel={root.channel}
             thread={root.id}
+            field={composer}
             onPosted={() => {
-              stick.stuck.current = true
+              stick.follow()
               if (more) setCatchUp(true)
             }}
           />

@@ -3,12 +3,12 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { Fresh } from '@/components/fresh'
+import { nextStep, pathAfterInvitation } from '@/lib/accounts/entry'
+import { findInvitation } from '@/lib/accounts/invitations'
 import { ACCOUNT_PATHS, INVITE_PARAM } from '@/lib/accounts/routes'
-import { acceptPath, SPACE_INVITE } from '@/lib/spaces/model'
 import { getSessionUser } from '@/lib/session'
-import { findUsableInvite } from '@/lib/invites'
-import { AuthForm, InvalidInvite } from '@/components/auth-form'
-import { SignOutButton } from '@/components/account/account-menu'
+import { AuthForm, InvalidInvite } from '@/components/account/auth-form'
+import { SignOutButton } from '@/components/account/sign-out-button'
 import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { AuthCard, LINK_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 
@@ -33,27 +33,26 @@ async function SignUp({ searchParams }: SignUpPageProps) {
   const token = (await searchParams)[INVITE_PARAM]
 
   if (typeof token === 'string' && token) {
-    const invite = await findUsableInvite(token)
+    const invite = await findInvitation(token)
     if (me) {
-      if (SPACE_INVITE.test(token) && (!invite || me.email === invite.email)) redirect(acceptPath(token))
-      if (!invite || me.email === invite.email) redirect('/')
+      if (!invite || me.email === invite.email) redirect(pathAfterInvitation(token))
       return (
         <AuthCard title="Hai aperto un altro account" subtitle="L’invito è per un altro indirizzo email.">
           <p className="text-sm wrap-anywhere">
             Account attivo · <strong>{me.email}</strong>
           </p>
-          <SignOutButton className={PRIMARY_BUTTON} changeAccount />
-          <Link className={LINK_CLASS} href={'/'}>
+          <SignOutButton className={PRIMARY_BUTTON} label="Cambia account" />
+          <Link className={LINK_CLASS} href="/">
             Torna a T-Board
           </Link>
         </AuthCard>
       )
     }
     if (!invite) return <InvalidInvite />
-    return <AuthForm invite={{ token, ...invite }} />
+    return <AuthForm invite={{ token, email: invite.email, inviter: invite.inviter }} next={pathAfterInvitation(token)} />
   }
 
-  if (me) redirect('/')
+  if (me) redirect((await nextStep(me)).href)
   return (
     <AuthCard title="T-Board è solo su invito">
       <div className="flex flex-col gap-2 text-sm leading-relaxed">

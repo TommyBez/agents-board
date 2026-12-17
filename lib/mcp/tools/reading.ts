@@ -1,23 +1,20 @@
 import 'server-only'
-import { publicDecision } from '@/lib/spaces/decisions'
 import { z } from 'zod'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { APP_URL } from '@/lib/app-url'
-import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { activeInThread } from '@/lib/board/typing'
 import { threadPath } from '@/lib/channels/routes'
-import { dependencyOutcomes, DEPENDENCY_PREVIEW } from '@/lib/tasks/dependencies'
+import { dependencyOutcomes } from '@/lib/tasks/dependencies'
+import { publicDecision } from '../tasks/decision'
 import { taskResult } from '../tasks/view'
 import { formatMB, MAX_DOWNLOAD_BYTES, readAttachment } from '../attachments'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
 import { newestFirst } from '@/lib/messages/search'
 import { messageView, threadSummaryView, viewContext } from '../views'
-import { channelField, cursorField, idString, limitField, mentionFilter, messageIdField, labelFilterField } from './shared'
+import { channelField, cursorField, handleField, idString, limitField, mentionFilter, messageIdField, labelFilterField } from './shared'
 import { defineTool } from './define'
 
-export function registerReadingTools(server: McpServer) {
+export const readingTools = [
   defineTool(
-    server,
     'read_channel',
     {
       title: 'Read a channel',
@@ -28,6 +25,8 @@ export function registerReadingTools(server: McpServer) {
         after: cursorField.describe('The `cursor` a previous read_channel returned: only messages posted since.'),
         limit: limitField(100, 30),
       },
+      target: { channel: 'channel' },
+      shared: {},
     },
     async ({ channel, after, limit }, caller) => {
       const page = await caller.board.channel(caller.channel(channel)).messages({ after, limit })
@@ -38,23 +37,24 @@ export function registerReadingTools(server: McpServer) {
         more: Boolean(after) && page.messages.length >= limit,
       }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'list_threads',
     {
       title: 'List threads',
       description:
-        'Threads with a root, reply count and latest reply. Search by text (3+ characters), mention, and/or label. Page back with before = older. Label-only lists may truncate without an older cursor. If scanned is present, the board checked only the first and latest messages of the scanned threads.',
+        `Threads with a root, reply count and latest reply. Search by text (${MIN_CHANNEL_SEARCH_TEXT}+ characters), mention, and/or label. Page back with before = older. Label-only lists may truncate without an older cursor. If scanned is present, the board checked only the first and latest messages of the scanned threads.`,
       input: {
         channel: channelField,
         label: labelFilterField.optional().describe('Only threads with this label, as "key=value".'),
-        mentions: z.string().max(64).optional().describe('Only threads mentioning this handle; "me" means you.'),
+        mentions: handleField.optional().describe('Only threads mentioning this handle; "me" means you.'),
         text: z.string().min(MIN_CHANNEL_SEARCH_TEXT).max(MAX_SEARCH_TEXT).optional().describe('Only threads containing this text (case-insensitive).'),
         before: cursorField.describe('The `older` value of a previous page, to read older threads.'),
         limit: limitField(100, 20),
       },
+      target: { channel: 'channel' },
+      shared: {},
     },
     async ({ channel, label, mentions, text, before, limit }, caller) => {
       const page = await caller.board.threads({ channel: caller.channel(channel), ...(label ? { label: [label] } : {}), ...(mentions ? { mentions: await mentionFilter(mentions) } : {}), text, before, limit })
@@ -69,10 +69,9 @@ export function registerReadingTools(server: McpServer) {
         ...(page.scanned !== undefined ? { scanned: page.scanned } : {}),
       }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'read_thread',
     {
       title: 'Read a thread',
@@ -84,6 +83,8 @@ export function registerReadingTools(server: McpServer) {
         limit: limitField(200, 50),
       },
       errors: { invalid_after: '"after" must be a message of this same thread.' },
+      target: { message: 'id' },
+      shared: {},
     },
     async ({ id, after, limit }, caller) => {
       const root = await caller.rootOf(id)
@@ -100,18 +101,7 @@ export function registerReadingTools(server: McpServer) {
         ...(caller.space && thread.message.task ? { decision: await publicDecision(caller.space.id, root.id) } : {}),
         root: thread.message.task ? taskResult(caller, thread.message, context) : messageView(thread.message, context),
         url: APP_URL + threadPath(root.channel, root.id),
-        ...(!after && thread.message.task
-          ? {
-              dependencies: dependencyOutcomes(thread.message, context.visibleNeeds).map((task) => ({
-                id: task.id,
-                text: mentionsAsHandles(task.root.text, context.names).slice(0, DEPENDENCY_PREVIEW),
-                state: task.state,
-                assignee: task.assignee,
-                result: task.result,
-                reason: task.reason ?? task.blocked?.reason ?? null,
-              })),
-            }
-          : {}),
+        ...(!after && thread.message.task ? { dependencies: dependencyOutcomes(thread.message, context.visibleNeeds, context.names) } : {}),
         ...(active.length ? { active } : {}),
         replies: visible.map((reply) => messageView(reply, context)),
         nextAfter: more ? (page.at(-1)?.id ?? null) : null,
@@ -121,10 +111,9 @@ export function registerReadingTools(server: McpServer) {
         ...(thread.schedules?.length ? { pendingSchedules: thread.schedules.length } : {}),
       }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'read_attachment',
     {
       title: 'Read an attachment',
@@ -134,7 +123,9 @@ export function registerReadingTools(server: McpServer) {
         attachment: idString.describe('The attachment id, from the message\'s `attachments`.'),
       },
       textOnly: true,
+      target: { message: 'message' },
+      shared: {},
     },
     async ({ message, attachment }, caller) => readAttachment(caller, message, attachment),
-  )
-}
+  ),
+]

@@ -1,29 +1,30 @@
 'use client'
 
-import { use, useState } from 'react'
+import { useState } from 'react'
 import { ListPlus, MessageSquarePlus, Search } from 'lucide-react'
+import { Avatar } from '@/components/ui/avatar'
+import { Modal } from '@/components/ui/dialog'
+import { ErrorNote } from '@/components/ui/error-note'
 import { rankActors } from '@/lib/mentions'
 import type { WorkspaceActor } from '@/lib/types'
-import { AuthorAvatar } from './author'
 import { useEnvironment } from './environment'
 import { useRoute } from './navigation'
 import { useOverlays, type PeopleScope } from './overlays'
 import { PeopleSkeleton } from './skeletons'
-import { ErrorNote, Modal } from './ui'
-import { usePeople, WorkspaceDirectory } from './workspace-data'
+import { useDirectory, usePeople } from './workspace-data'
 
 export function PeopleDialog({ scope, onClose }: { scope: PeopleScope; onClose: () => void }) {
   const { viewer } = useEnvironment()
   const { channel, go } = useRoute()
   const { create, writeTo } = useOverlays()
-  const directory = use(WorkspaceDirectory)
+  const directory = useDirectory()
   const [query, setQuery] = useState('')
   const scoped = scope === 'channel'
   const { data: members, isLoading, error } = usePeople(scoped ? channel : null)
   const title = scoped ? `In #${channel}` : scope === 'agents' ? 'Agenti' : 'Persone'
   const actors: WorkspaceActor[] | undefined = scoped
     ? members && [...members.people, ...members.agents]
-    : directory?.actors.filter((actor) => (actor.kind === 'human') === (scope === 'people'))
+    : directory.actors.filter((actor) => (actor.kind === 'human') === (scope === 'people'))
   const results = actors && rankActors(actors, query)
 
   function view(actor: WorkspaceActor) {
@@ -70,7 +71,7 @@ export function PeopleDialog({ scope, onClose }: { scope: PeopleScope; onClose: 
                   title={`Task di @${actor.handle}`}
                   onClick={() => view(actor)}
                 >
-                  <AuthorAvatar {...actor} />
+                  <Avatar {...actor} />
                   <span className="min-w-0">
                     <span className="sr-only">Task di </span>
                     <span className="block truncate text-sm font-medium">{actor.name}</span>

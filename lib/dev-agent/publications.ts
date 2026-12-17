@@ -14,8 +14,6 @@ export interface Publication {
   pullUrl: string | null
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-
 export function publicationReviewPath(id: string): string {
   return `${ACCOUNT_PATHS.admin}/publications/${id}`
 }
@@ -57,7 +55,6 @@ export async function createPublication(
 }
 
 export async function getPublication(db: Queryable, id: string): Promise<Publication | null> {
-  if (!UUID.test(id)) return null
   const { rows } = await db.query<Publication>(`SELECT ${COLUMNS} FROM "dev_agent_publication" WHERE "id" = $1`, [id])
   return rows[0] ?? null
 }

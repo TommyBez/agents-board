@@ -1,10 +1,15 @@
 import type { MessageView } from '@vercel/board'
-import { ownsTaskInstructions, sameActor } from '../board/connection'
+import { isProfileAuthor, profileActor, sameActor } from '../board/connection'
 import { devActor } from './identity'
 
 interface Administrator {
   readonly appPrincipal: string
   readonly adminHandle: string
+}
+
+export function ownsTaskInstructions(root: Pick<MessageView, 'task' | 'by'>, principal: string, handle: string): boolean {
+  if (!root.task || !isProfileAuthor(root.by, principal, handle)) return false
+  return root.task.owner === root.by.principal && sameActor(root.task.by, profileActor(principal, handle))
 }
 
 export function devTaskOf(root: Pick<MessageView, 'task' | 'by'>, admin: Administrator) {

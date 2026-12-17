@@ -7,7 +7,7 @@ import { TASK_STATES } from '@/lib/tasks/state'
 
 export const MESSAGE_POSTED = 'messageboard.message.posted'
 export const TASK_CHANGED = 't-board.task.changed'
-export type EventName = typeof MESSAGE_POSTED | typeof TASK_CHANGED
+type EventName = typeof MESSAGE_POSTED | typeof TASK_CHANGED
 
 const scope = {
   channel: channelSchema.optional().describe('Exact channel without #. Omit for all readable channels.'),

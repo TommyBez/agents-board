@@ -1,11 +1,9 @@
 import 'server-only'
 import { z } from 'zod'
-import { requireScopes, type McpServer, type ServerContext } from '@modelcontextprotocol/server'
-import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from '../scopes'
-import { buildCaller, type Caller } from '../context'
-import { toFailure, ToolError } from '../errors'
-import { SpaceError } from '@/lib/spaces/model'
-import { checkSpaceTool } from '../space-tools'
+import type { ServerContext } from '@modelcontextprotocol/server'
+import type { Side } from '@/lib/spaces/identity'
+import type { Space } from '@/lib/spaces/model'
+import type { CallableTool, Caller, Connection } from '../context'
 
 const asField = z
   .string()
@@ -22,75 +20,59 @@ const avatarField = z
   .optional()
   .describe('Optional https URL of an avatar image for your identity. It is remembered for later writes.')
 
-interface ToolSpec<Shape extends z.ZodRawShape> {
+type Args<Shape extends z.ZodRawShape> = z.infer<z.ZodObject<Shape>>
+type Run<Shape extends z.ZodRawShape> = (args: Args<Shape>, caller: Caller, ctx: ServerContext) => Promise<unknown>
+type Target<Field> = 'directory' | { channel?: Field; message?: Field; createsChannel?: true }
+
+interface Contract extends Pick<CallableTool, 'capabilities'> {
   title: string
   description: string
-  input: Shape
   write?: boolean
   destructive?: boolean
   readOnlyHint?: boolean
   idempotent?: boolean
-  avatar?: boolean
   errors?: Record<string, string>
   textOnly?: boolean
 }
 
-type Args<Shape extends z.ZodRawShape> = z.infer<z.ZodObject<Shape>>
-
-function json(data: unknown, textOnly = false) {
-  const structured = (typeof data === 'object' && data !== null && !Array.isArray(data) ? data : { result: data }) as Record<string, unknown>
-  const content = [{ type: 'text' as const, text: JSON.stringify(structured) }]
-  return textOnly ? { content } : { content, structuredContent: structured }
+interface SharedVariant<Shape extends z.ZodRawShape, Shared extends z.ZodRawShape> {
+  description?: string
+  side?: Side
+  input?: (input: z.ZodObject<Shape>) => z.ZodObject<Shared>
+  run?: (args: Args<Shared>, caller: Caller, space: Space) => Promise<unknown>
 }
 
-export function defineTool<Shape extends z.ZodRawShape>(
-  server: McpServer,
+interface ToolSpec<Shape extends z.ZodRawShape, Shared extends z.ZodRawShape> extends Contract {
+  input: Shape
+  target: Target<keyof Shape & string>
+  avatar?: boolean
+  shared?: SharedVariant<Shape, Shared>
+}
+
+export interface Tool extends Contract, CallableTool {
+  input: z.ZodObject
+  target: Target<string>
+  run: Run<z.ZodRawShape>
+  shared?: Omit<SharedVariant<z.ZodRawShape, z.ZodRawShape>, 'input'> & { input: z.ZodObject }
+}
+
+export function defineTool<Shape extends z.ZodRawShape, Shared extends z.ZodRawShape = Shape>(
   name: string,
-  spec: ToolSpec<Shape>,
-  run: (args: Args<Shape>, caller: Caller, ctx: ServerContext) => Promise<unknown>,
-) {
-  const shape = { ...spec.input, as: asField, ...(spec.avatar ? { avatar: avatarField } : {}) }
-  const inputSchema = z.object(shape)
-  server.registerTool(
+  { input: shape, avatar, shared, ...contract }: ToolSpec<Shape, Shared>,
+  run: Run<Shape>,
+): Tool {
+  const identity = { as: asField, ...(avatar ? { avatar: avatarField } : {}) }
+  const input = z.object(shape)
+  return {
+    ...contract,
     name,
-    {
-      title: spec.title,
-      description: spec.description,
-      inputSchema,
-      annotations: {
-        title: spec.title,
-        readOnlyHint: spec.readOnlyHint ?? !spec.write,
-        destructiveHint: spec.write ? Boolean(spec.destructive) : false,
-        idempotentHint: spec.idempotent ?? !spec.write,
-        openWorldHint: false,
-      },
-      ...(spec.write ? { scopeChallenge: requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) } : {}),
-    },
-    async (raw: Record<string, unknown>, ctx: ServerContext) => {
-      const args = raw as Args<Shape> & { as?: string; avatar?: string }
-      let caller: Caller | undefined
-      try {
-        const create = ['post_message', 'create_task', 'plan_tasks', 'schedule_message'].includes(name) ? raw.channel : undefined
-        const message = name === 'cancel_schedule' ? undefined : (raw.id ?? raw.thread ?? raw.message)
-        caller = await buildCaller(ctx.http?.authInfo, {
-          as: args.as,
-          avatar: args.avatar,
-          write: Boolean(spec.write),
-          channel: typeof raw.channel === 'string' && !message ? raw.channel : undefined,
-          messageId: typeof message === 'string' ? message : undefined,
-          directoryOnly: ['whoami', 'confirm_receipt', 'list_channels', 'list_people', 'create_channel'].includes(name),
-          createPath: typeof create === 'string' ? create : undefined,
-        })
-        checkSpaceTool(caller, name, raw)
-        const result = await run(args, caller, ctx)
-        if (caller.space) await caller.live()
-        return json(result, spec.textOnly)
-      } catch (error) {
-        const failure = toFailure(error instanceof SpaceError ? new ToolError('invalid_request', error.message) : error, spec.errors)
-        if (caller?.space) delete failure.detail
-        const text = `${failure.code}: ${failure.message}${failure.detail ? ` (board: ${failure.detail})` : ''}`
-        return { isError: true as const, content: [{ type: 'text' as const, text }], structuredContent: { error: failure } }
-      }
-    },
-  )
+    input: input.extend(identity),
+    ...(shared && { shared: { ...shared, input: (shared.input?.(input) ?? input).extend(identity) } }),
+    run,
+  } as unknown as Tool
+}
+
+export function callable({ write, shared }: Tool, { space, canWrite }: Pick<Connection, 'space' | 'canWrite'>): boolean {
+  if (write && !canWrite) return false
+  return !space || Boolean(shared && (!shared.side || shared.side === space.side))
 }

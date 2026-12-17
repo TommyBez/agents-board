@@ -1,7 +1,14 @@
 import { sql } from 'drizzle-orm'
 import { boolean, check, customType, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core'
+import { OPEN_DECISIONS, type Choice, type DecisionStatus } from '../spaces/decision-state'
+import { INTERNAL, SHARED_PATH, SIDES, type Side } from '../spaces/identity'
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' })
+
+const internal = sql.raw(`'${INTERNAL}'`)
+const sharedPath = sql.raw(`'${SHARED_PATH.source}'`)
+const quoted = (values: readonly string[]) => sql.raw(values.map((value) => `'${value}'`).join(','))
+const sides = quoted(SIDES)
 
 export const user = pgTable(
   'user',
@@ -321,12 +328,9 @@ export const inviteRequest = pgTable(
     note: text('note'),
     status: text('status').$type<InviteRequestStatus>().notNull().default('pending'),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
-    decidedAt: timestamp('decidedAt', { withTimezone: true }),
-    decidedBy: text('decidedBy'),
   },
   (table) => [
     uniqueIndex('invite_request_pending_email').on(sql`lower(${table.email})`).where(sql`${table.status} = 'pending'`),
-    foreignKey({ name: 'invite_request_decidedBy_fkey', columns: [table.decidedBy], foreignColumns: [user.id] }).onDelete('set null'),
     check('invite_request_status_check', sql`${table.status} IN ('pending', 'approved', 'rejected')`),
   ],
 )
@@ -362,7 +366,7 @@ export const mcpAgentIdentity = pgTable(
     profile: text('profile').primaryKey(),
     userId: text('userId').notNull(),
     agentName: text('agentName').notNull(),
-    organizationId: text('organizationId').notNull().default('interno'),
+    organizationId: text('organizationId').notNull(),
     avatar: text('avatar'),
     clientId: text('clientId').notNull(),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
@@ -501,10 +505,11 @@ export const organization = pgTable(
     purpose: text('purpose').notNull().default(''),
     example: text('example').notNull().default(''),
     clientLeadId: text('clientLeadId').references(() => user.id, { onDelete: 'set null' }),
+    firstContactEmail: text('firstContactEmail'),
   },
   (t) => [
     check('space_status', sql`${t.status} in ('draft','active','paused','archived')`),
-    check('space_path', sql`(${t.id} = 'interno' and ${t.slug} = 'interno') or (${t.id} <> 'interno' and ${t.slug} ~ '^s-[a-f0-9]{24}$')`),
+    check('space_path', sql`(${t.id} = ${internal} and ${t.slug} = ${internal}) or (${t.id} <> ${internal} and ${t.slug} ~ ${sharedPath})`),
   ],
 )
 
@@ -519,7 +524,7 @@ export const member = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     role: text('role').notNull().default('member'),
-    side: text('side').$type<'studio' | 'client'>().notNull().default('studio'),
+    side: text('side').$type<Side>().notNull().default('team'),
     canConnect: boolean('canConnect').notNull().default(true),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
     reminders: boolean('reminders').notNull().default(false),
@@ -530,7 +535,7 @@ export const member = pgTable(
     index('member_user_idx').on(t.userId),
     check(
       'member_side',
-      sql`${t.side} in ('studio','client') and (${t.side} = 'studio' or (${t.role} = 'member' and ${t.organizationId} <> 'interno'))`,
+      sql`${t.side} in (${sides}) and (${t.side} = 'team' or (${t.role} = 'member' and ${t.organizationId} <> ${internal}))`,
     ),
   ],
 )
@@ -544,7 +549,7 @@ export const invitation = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
     role: text('role').notNull().default('member'),
-    side: text('side').$type<'studio' | 'client'>().notNull().default('client'),
+    side: text('side').$type<Side>().notNull().default('client'),
     canConnect: boolean('canConnect').notNull().default(true),
     inviterId: text('inviterId')
       .notNull()
@@ -559,7 +564,7 @@ export const invitation = pgTable(
     uniqueIndex('space_pending_email')
       .on(t.organizationId, sql`lower(${t.email})`)
       .where(sql`${t.status} = 'pending'`),
-    check('space_invite_side', sql`${t.side} in ('studio','client') and ${t.organizationId} <> 'interno'`),
+    check('space_invite_side', sql`${t.side} in (${sides}) and ${t.organizationId} <> ${internal}`),
   ],
 )
 
@@ -570,12 +575,8 @@ export const spaceChannel = pgTable(
     organizationId: text('organizationId')
       .notNull()
       .references(() => organization.id, { onDelete: 'restrict' }),
-    name: text('name').notNull(),
   },
-  (t) => [
-    unique('space_channel_name').on(t.organizationId, t.name),
-    check('channel_namespace', sql`(${t.organizationId} = 'interno') = (${t.path} !~ '^s-[a-f0-9]{24}$')`),
-  ],
+  (t) => [check('channel_namespace', sql`(${t.organizationId} = ${internal}) = (${t.path} !~ ${sharedPath})`)],
 )
 
 export const spaceConnection = pgTable(
@@ -619,11 +620,11 @@ export const spaceDecision = pgTable(
     replyId: text('replyId'),
     requestedBy: text('requestedBy').notNull(),
     deciderId: text('deciderId').references(() => user.id),
-    side: text('side').$type<'client' | 'studio'>().notNull().default('client'),
-    choice: text('choice').$type<'accept' | 'limit' | 'revise'>(),
+    side: text('side').$type<Side>().notNull().default('client'),
+    choice: text('choice').$type<Choice>(),
     question: text('question').notNull(),
     consequence: text('consequence').notNull(),
-    status: text('status').$type<'preparing' | 'waiting' | 'revision' | 'answered' | 'resumed' | 'superseded'>().notNull(),
+    status: text('status').$type<DecisionStatus>().notNull(),
     answer: text('answer'),
     decidedAt: timestamp('decidedAt', { withTimezone: true }),
     expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
@@ -633,7 +634,7 @@ export const spaceDecision = pgTable(
     unique('space_task_version').on(t.organizationId, t.taskId, t.version),
     uniqueIndex('space_task_open')
       .on(t.organizationId, t.taskId)
-      .where(sql`${t.status} in ('preparing','waiting','answered')`),
+      .where(sql`${t.status} in (${quoted(OPEN_DECISIONS)})`),
     index('space_decider').on(t.deciderId, t.status),
   ],
 )
@@ -647,7 +648,6 @@ export const spaceReminder = pgTable('space_reminder', {
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
   taskId: text('taskId').notNull(),
-  kind: text('kind').$type<'decision' | 'assignment'>().notNull(),
   createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   sentAt: timestamp('sentAt', { withTimezone: true }),
 })
@@ -673,7 +673,4 @@ export const spaceDiscussion = pgTable('space_discussion', {
     .notNull()
     .references(() => organization.id),
   threadId: text('threadId').notNull(),
-  createdBy: text('createdBy')
-    .notNull()
-    .references(() => user.id),
 })

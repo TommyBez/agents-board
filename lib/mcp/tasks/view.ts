@@ -3,9 +3,9 @@ import type { MessageView, ThreadSummaryView } from '@vercel/board'
 import { APP_URL } from '@/lib/app-url'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { threadPath } from '@/lib/channels/routes'
-import { holdsClaim, taskAssignee, taskCapabilities } from '@/lib/tasks/policy'
+import { expectedResult } from '@/lib/spaces/expected-result'
+import { holdsClaim, taskCapabilities } from '@/lib/tasks/policy'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
-import { spaceTools } from '../space-tools'
 import type { Caller } from '../context'
 import { messageView, viewContext, type ViewContext } from '../views'
 import { callerActor, readTaskRoot } from './access'
@@ -15,20 +15,9 @@ export const PREVIEW_LENGTH = 180
 
 function availableActions(caller: Caller, message: MessageView, context: Pick<ViewContext, 'identities' | 'principal'>): string[] {
   const task = taskSnapshot(message)
-  if (!caller.canWrite || !task) return []
+  if (!task) return []
   const can = taskCapabilities(task.root, callerActor(caller), context.identities, context.principal)
-  const actions: string[] = []
-  if (can.claim) actions.push('claim_task')
-  if (task.state === 'claimed' && can.held) actions.push('renew_task', 'complete_task', 'fail_task', 'block_task', 'release_task')
-  if (can.reopen) actions.push('reopen_task')
-  if (can.unblock) actions.push('unblock_task')
-  if (caller.space && task.state === 'blocked' && taskAssignee(task.root) === caller.identity.profile) actions.push('block_task')
-  if ((task.state === 'ready' || task.state === 'waiting') && can.block) actions.push('block_task')
-  if (can.needs) actions.push('set_task_needs')
-  if (can.assign) actions.push('assign_task')
-  if (can.edit) actions.push('label_message')
-  if (can.cancel) actions.push('cancel_task')
-  return caller.space ? actions.filter((name) => spaceTools(caller).includes(name)) : actions
+  return caller.tools.filter(({ capabilities }) => capabilities?.some((capability) => can[capability])).map(({ name }) => name)
 }
 
 export function compactTask(caller: Caller, row: ThreadSummaryView, context: Pick<ViewContext, 'names' | 'identities' | 'principal'>) {
@@ -51,7 +40,13 @@ export function compactTask(caller: Caller, row: ThreadSummaryView, context: Pic
 }
 
 export function taskResult(caller: Caller, root: MessageView, context: ViewContext, replies?: number) {
-  return { ...messageView(root, context), ...(replies !== undefined ? { replies } : {}), availableActions: availableActions(caller, root, context) }
+  const expected = caller.space && expectedResult(root)
+  return {
+    ...messageView(root, context),
+    ...(replies !== undefined ? { replies } : {}),
+    ...(expected && { expectedResult: mentionsAsHandles(expected.text, context.names) }),
+    availableActions: availableActions(caller, root, context),
+  }
 }
 
 export async function freshTask(caller: Caller, id: string) {

@@ -2,7 +2,7 @@ import type { Queryable } from '../../lib/db/queryable'
 import { THINKING_REACTION } from '../../lib/dev-agent/identity'
 import { clearIndicator, pendingIndicators, setThinking, type AttemptRef } from '../../lib/dev-agent/records'
 import { devClient } from './board'
-import { requireDatabase } from './db'
+import { database } from './db'
 
 function warn(action: string, error: unknown): void {
   console.warn(`[dev-agent] could not ${action} the thinking indicator:`, error instanceof Error ? error.message : error)
@@ -20,7 +20,7 @@ export async function startThinking(db: Queryable, dispatch: AttemptRef, message
 
 export async function stopThinking(scope: AttemptRef | { olderThanMs: number }): Promise<void> {
   try {
-    const db = await requireDatabase()
+    const db = await database()
     const pending = await pendingIndicators(db, scope)
     if (!pending.length) return
     const dev = await devClient()

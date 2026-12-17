@@ -1,13 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { testDatabase } from '../../lib/testing/database.mjs'
-import { button, draft, link } from './space-fixtures.mjs'
-import { workspace } from './workspace.mjs'
+import { button, draft, link, visible } from '../../lib/testing/web/space-fixtures.mjs'
+import { production, workspace } from './browser.mjs'
 
-const { db, skip } = await testDatabase()
-if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
-const production = process.env.TEST_WEB_PRODUCTION === '1'
-const visible = (locator) => locator.filter({ visible: true }).first()
 const loading = (page, name) => visible(page.getByRole('status').filter({ hasText: name }))
 
 async function held(page, run) {
@@ -20,13 +15,27 @@ async function held(page, run) {
     await route.continue().catch(() => undefined)
   }
   await page.route('**/*', handler)
-  page.setDefaultTimeout(1500)
   try {
     await run()
   } finally {
-    page.setDefaultTimeout(20_000)
     await page.unroute('**/*', handler)
     waiting.forEach((release) => release())
+  }
+}
+
+function trackPrefetches(page) {
+  const ready = new Set()
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) ready.clear()
+  })
+  page.on('requestfinished', (request) => {
+    if (!request.headers()['next-router-segment-prefetch']?.endsWith('/__PAGE__')) return
+    const url = new URL(request.url())
+    url.searchParams.delete('_rsc')
+    ready.add(url.pathname + url.search)
+  })
+  return async (href) => {
+    while (!ready.has(href)) await page.waitForEvent('requestfinished')
   }
 }
 
@@ -34,8 +43,9 @@ test(
   'navigation shows the destination before any server data arrives',
   { timeout: 180_000, skip: !production && 'prefetching needs the production build' },
   async (t) => {
-    const app = await workspace(t, db)
+    const app = await workspace(t)
     const page = await app.signIn('giulia')
+    const prefetched = trackPrefetches(page)
     const title = (name) => visible(page.getByRole('heading', { name, exact: true, level: 1 }))
     const message = (text) => visible(page.getByRole('article').getByText(text, { exact: true }))
 
@@ -49,8 +59,7 @@ test(
     await message('Primo messaggio del lancio').waitFor()
     await page.goto('/c/generale')
     await message('Benvenuti in T-Board.').waitFor()
-    await page.waitForLoadState('load')
-    await page.waitForTimeout(1000)
+    await prefetched('/spazi')
 
     const sidebar = await page.getByRole('navigation', { name: 'Workspace' }).elementHandle()
     await held(page, async () => {
@@ -69,20 +78,21 @@ test(
 
     const path = await draft(page, 'Aurora', 'anna')
     await page.goto('/c/generale')
-    await page.waitForTimeout(1000)
+    await prefetched('/spazi')
     await held(page, async () => {
       await visible(page.getByRole('link', { name: /Spazi/ })).click()
       await loading(page, 'Caricamento degli spazi').waitFor()
     })
     await visible(page.getByRole('link', { name: /Aurora/ })).waitFor()
-    await page.waitForTimeout(1000)
+    await prefetched(path)
     await held(page, async () => {
       await visible(page.getByRole('link', { name: /Aurora/ })).click()
       await loading(page, 'Caricamento delle richieste').waitFor()
       assert.equal(new URL(page.url()).pathname, path)
     })
     await link(page, 'Persone e agenti').waitFor()
-    await page.waitForTimeout(1000)
+    await prefetched(path + '?vista=persone')
+    await prefetched(path + '/accessi')
     await held(page, async () => {
       await link(page, 'Persone e agenti').click()
       await loading(page, 'Caricamento di persone e agenti').waitFor()

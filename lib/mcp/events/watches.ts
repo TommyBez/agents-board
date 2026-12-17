@@ -3,10 +3,10 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { channelAccess } from '@/lib/channels/visibility'
 import { db, pool } from '@/lib/db'
 import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
+import { workspaceId } from '@/lib/queue'
 import { parseFilters, TASK_CHANGED } from './contract'
 import { eventOwner, isCurrentConsent } from './policy'
 import { activeSubscriptions } from './store'
-import { workspaceId } from './source'
 
 export async function listWatches(userId: string) {
   const rows = await db

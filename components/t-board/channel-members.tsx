@@ -1,17 +1,21 @@
 'use client'
 
-import { use, useState } from 'react'
+import { useState } from 'react'
 import { UserPlus, Users } from 'lucide-react'
+import { Avatar } from '@/components/ui/avatar'
+import { ConfirmDialog, Modal } from '@/components/ui/dialog'
+import { ErrorNote } from '@/components/ui/error-note'
+import { useAction } from '@/components/ui/use-action'
 import type { ChannelMembersView } from '@/lib/types'
-import { AuthorAvatar } from './author'
+import { ActorAvatar, ActorName } from './author'
 import { Choice } from './choice'
+import { useEnvironment } from './environment'
 import { useMutations } from './mutations'
-import { ConfirmDialog, ErrorNote, Modal, useAction } from './ui'
-import { useChannelExit, WorkspaceDirectory } from './workspace-data'
+import { useChannelExit } from './navigation'
+import { useDirectory } from './workspace-data'
 
 interface ChannelMembersProps {
   channel: string
-  viewer: string
   data: ChannelMembersView
 }
 
@@ -36,16 +40,15 @@ export function ChannelMembers(props: ChannelMembersProps) {
   )
 }
 
-function MemberDialog({ channel, viewer, data, close }: ChannelMembersProps & { close: () => void }) {
-  const action = useAction()
-  const { run, pending, error, clear } = action
-  const directory = use(WorkspaceDirectory)
+function MemberDialog({ channel, data, close }: ChannelMembersProps & { close: () => void }) {
+  const { viewer } = useEnvironment()
+  const { run, pending, error, clear } = useAction()
+  const { actors } = useDirectory()
   const { addChannelMember, removeChannelMember } = useMutations()
   const exit = useChannelExit()
   const [handle, select] = useState('')
   const [removing, confirm] = useState<string | null>(null)
-  const people = directory?.actors.filter((actor) => actor.kind === 'human') ?? []
-  const candidates = people.filter((actor) => !data.members.includes(actor.handle))
+  const candidates = actors.filter((actor) => actor.kind === 'human' && !data.members.includes(actor.handle))
 
   if (removing) {
     const leaving = removing === viewer
@@ -53,23 +56,13 @@ function MemberDialog({ channel, viewer, data, close }: ChannelMembersProps & { 
       <ConfirmDialog
         title={leaving ? `Uscire da #${channel}?` : `Rimuovere @${removing}?`}
         confirm={leaving ? 'Esci dal canale' : 'Rimuovi dal canale'}
-        action={action}
-        onClose={() => {
-          confirm(null)
-          clear()
+        onConfirm={() => removeChannelMember({ channel, handle: removing })}
+        onDone={() => {
+          if (!leaving) return
+          close()
+          exit()
         }}
-        onConfirm={() =>
-          run(
-            () => removeChannelMember({ channel, handle: removing }),
-            () => {
-              confirm(null)
-              if (leaving) {
-                close()
-                exit()
-              }
-            },
-          )
-        }
+        onClose={() => confirm(null)}
       >
         {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii
         programmati nel canale verranno annullati per questo account.
@@ -98,7 +91,7 @@ function MemberDialog({ channel, viewer, data, close }: ChannelMembersProps & { 
               items={candidates.map((person) => ({
                 value: person.handle,
                 label: `${person.name} (@${person.handle})`,
-                icon: <AuthorAvatar {...person} size="xs" />,
+                icon: <Avatar {...person} size="xs" />,
               }))}
               value={handle}
               onChange={(value) => {
@@ -114,39 +107,38 @@ function MemberDialog({ channel, viewer, data, close }: ChannelMembersProps & { 
           </form>
         )}
         <ul className="divide-y">
-          {data.members.map((member) => {
-            const person = people.find((actor) => actor.handle === member)
-            return (
-              <li key={member} className="flex items-center gap-3 py-2.5">
-                <AuthorAvatar handle={member} kind="human" />
-                <div className="min-w-0 flex-1 text-sm">
-                  <div className="truncate font-medium">{person?.name ?? member}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    @{member}
-                    {member === viewer && ' · Tu'}
-                  </div>
+          {data.members.map((member) => (
+            <li key={member} className="flex items-center gap-3 py-2.5">
+              <ActorAvatar handle={member} kind="human" />
+              <div className="min-w-0 flex-1 text-sm">
+                <div className="truncate font-medium">
+                  <ActorName handle={member} />
                 </div>
-                {member === data.owner ? (
-                  <span className="subtle">Creatore</span>
-                ) : (
-                  data.removable.includes(member) && (
-                    <button
-                      type="button"
-                      className="filter-btn"
-                      disabled={pending}
-                      onClick={() => {
-                        confirm(member)
-                        clear()
-                      }}
-                      aria-label={member === viewer ? 'Esci' : `Rimuovi @${member}`}
-                    >
-                      {member === viewer ? 'Esci' : 'Rimuovi'}
-                    </button>
-                  )
-                )}
-              </li>
-            )
-          })}
+                <div className="truncate text-xs text-muted-foreground">
+                  @{member}
+                  {member === viewer && ' · Tu'}
+                </div>
+              </div>
+              {member === data.owner ? (
+                <span className="subtle">Creatore</span>
+              ) : (
+                data.removable.includes(member) && (
+                  <button
+                    type="button"
+                    className="filter-btn"
+                    disabled={pending}
+                    onClick={() => {
+                      confirm(member)
+                      clear()
+                    }}
+                    aria-label={member === viewer ? 'Esci' : `Rimuovi @${member}`}
+                  >
+                    {member === viewer ? 'Esci' : 'Rimuovi'}
+                  </button>
+                )
+              )}
+            </li>
+          ))}
         </ul>
         <ErrorNote error={error} />
       </div>

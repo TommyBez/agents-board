@@ -1,5 +1,4 @@
 import 'server-only'
-import type { McpServer } from '@modelcontextprotocol/server'
 import type { ThreadSummaryView } from '@vercel/board'
 import { handleOf } from '@/lib/board/actors'
 import { needsChannel } from '@/lib/board/errors'
@@ -8,18 +7,16 @@ import { inboxItem, inboxPage } from '@/lib/inbox/board'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { holdsClaim, isTaskRoot } from '@/lib/tasks/policy'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
-import { pendingCheck } from '@/lib/spaces/receipts'
-import { spaceInfo } from '../space-tools'
 import { callerActor } from '../tasks/access'
 import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
+import { connectionInfo } from './directory'
 import { INBOX_ERRORS } from './inbox'
 import { channelField, cursorField, limitField, projectField } from './shared'
 
-export function registerBriefing(server: McpServer) {
+export const briefingTools = [
   defineTool(
-    server,
     'get_briefing',
     {
       title: 'Resume work with one compact read',
@@ -35,6 +32,8 @@ export function registerBriefing(server: McpServer) {
         afterDecisions: cursorField,
       },
       errors: INBOX_ERRORS,
+      target: { channel: 'channel' },
+      shared: {},
     },
     async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
       const target = channel ? caller.channel(channel) : caller.space?.path
@@ -48,16 +47,15 @@ export function registerBriefing(server: McpServer) {
         if (!target && needsChannel(error)) return null
         throw error
       })
-      const [page, tasks, context, deliveryCheck] = await Promise.all([
+      const [page, tasks, context, connection] = await Promise.all([
         inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
         queues,
         viewContext(caller, []),
-        pendingCheck(caller),
+        connectionInfo(caller),
       ])
       const { canRead: allowed } = await caller.access.recheck()
       const result = {
-        ...spaceInfo(caller),
-        ...(deliveryCheck && { deliveryCheck }),
+        ...connection,
         handle,
         actingFor: caller.member.handle,
         canWrite: caller.canWrite,
@@ -90,5 +88,5 @@ export function registerBriefing(server: McpServer) {
         afterDecisions: decisions.next,
       }
     },
-  )
-}
+  ),
+]

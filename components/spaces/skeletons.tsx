@@ -1,19 +1,30 @@
-import { Skeleton, SkeletonList, SkeletonStatus } from '@/components/skeleton'
-import { Frame, FrameHeaderSkeleton, heading, Panel } from './frame'
+import { Skeleton, SkeletonList, SkeletonRow, SkeletonStatus } from '@/components/skeleton'
+import { cn } from '@/lib/utils'
+import { Frame, FrameHeaderSkeleton } from './frame'
+import {
+  AccessLayout,
+  CONVERSATION,
+  DirectoryLayout,
+  FeedLayout,
+  PARTICIPANT_ROW,
+  PERSON_ROW,
+  REQUEST_ROW,
+  SPACE_ROW,
+  ThreadColumn,
+  TOOLBAR,
+} from './layouts'
+import { Panel } from './panel'
 
-export function RequestRowsSkeleton({ count = 4 }: { count?: number }) {
+export function RequestRowsSkeleton() {
   return (
     <div className="divide-y">
-      <SkeletonList count={count}>
+      <SkeletonList count={4}>
         {(index) => (
-          <div className="flex items-start gap-3 px-4 py-[18px] sm:px-6">
-            <Skeleton className="hidden size-9 shrink-0 rounded-full sm:block" />
-            <div className="min-w-0 flex-1 space-y-2.5">
-              <Skeleton className="h-3 w-36" />
-              <Skeleton className={index % 2 ? 'h-4 w-3/4' : 'h-4 w-1/2'} />
-              <Skeleton className="h-3 w-24" />
-            </div>
-          </div>
+          <SkeletonRow className={REQUEST_ROW} avatar="max-sm:hidden">
+            <Skeleton className="h-3 w-36" />
+            <Skeleton className={index % 2 ? 'h-4 w-3/4' : 'h-4 w-1/2'} />
+            <Skeleton className="h-3 w-24" />
+          </SkeletonRow>
         )}
       </SkeletonList>
     </div>
@@ -22,18 +33,17 @@ export function RequestRowsSkeleton({ count = 4 }: { count?: number }) {
 
 export function FeedSkeleton() {
   return (
-    <SkeletonStatus className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]" label="Caricamento delle richieste…">
-      <div className="min-w-0 space-y-5">
+    <SkeletonStatus label="Caricamento delle richieste…">
+      <FeedLayout aside={<Skeleton className="hidden h-56 rounded-2xl lg:block" />}>
         <Skeleton className="h-9 w-40" />
         <Panel>
-          <div className="space-y-4 border-b p-4 sm:px-5">
+          <div className={cn('space-y-4', TOOLBAR)}>
             <Skeleton className="h-8" />
             <Skeleton className="h-6 w-2/3" />
           </div>
           <RequestRowsSkeleton />
         </Panel>
-      </div>
-      <Skeleton className="hidden h-56 rounded-2xl lg:block" />
+      </FeedLayout>
     </SkeletonStatus>
   )
 }
@@ -41,17 +51,14 @@ export function FeedSkeleton() {
 export function ConversationSkeleton() {
   return (
     <SkeletonStatus label="Caricamento della conversazione…">
-      <Panel className="space-y-7 p-5 sm:p-6">
+      <Panel className={cn('space-y-7', CONVERSATION)}>
         <SkeletonList count={3}>
           {(index) => (
-            <div className="flex gap-3">
-              <Skeleton className="size-9 shrink-0 rounded-full" />
-              <div className="min-w-0 flex-1 space-y-2.5">
-                <Skeleton className="w-40" />
-                <Skeleton className="w-11/12" />
-                <Skeleton className={index % 2 ? 'w-1/2' : 'w-2/3'} />
-              </div>
-            </div>
+            <SkeletonRow>
+              <Skeleton className="w-40" />
+              <Skeleton className="w-11/12" />
+              <Skeleton className={index % 2 ? 'w-1/2' : 'w-2/3'} />
+            </SkeletonRow>
           )}
         </SkeletonList>
       </Panel>
@@ -61,60 +68,54 @@ export function ConversationSkeleton() {
 
 export function ThreadSkeleton() {
   return (
-    <div className="mx-auto max-w-[820px] space-y-5">
+    <ThreadColumn>
       <div className="flex min-h-8 items-center">
         <Skeleton className="w-28" />
       </div>
       <ConversationSkeleton />
-    </div>
+    </ThreadColumn>
   )
 }
 
 export function DirectorySkeleton() {
   return (
-    <>
-      <h1 className={heading}>Chi può leggere</h1>
-      <SkeletonStatus label="Caricamento di persone e agenti…">
-        <Skeleton className="mt-3 mb-7 w-96 max-w-full" />
-        <div className="grid items-start gap-5 lg:grid-cols-2">
-          <SkeletonList count={2}>
-            {() => (
-              <Panel>
-                <div className="border-b p-5">
-                  <Skeleton className="h-[18px] w-24" />
-                </div>
-                <div className="flex items-start gap-3 p-5">
-                  <Skeleton className="size-9 shrink-0 rounded-full" />
-                  <div className="min-w-0 flex-1 space-y-2.5">
-                    <Skeleton className="w-36" />
-                    <Skeleton className="h-3 w-48 max-w-full" />
-                  </div>
-                </div>
-              </Panel>
-            )}
-          </SkeletonList>
-        </div>
-      </SkeletonStatus>
-    </>
+    <DirectoryLayout
+      intro={
+        <SkeletonStatus label="Caricamento di persone e agenti…">
+          <Skeleton className="mt-3 mb-7 w-96 max-w-full" />
+        </SkeletonStatus>
+      }
+    >
+      <SkeletonList count={2}>
+        {() => (
+          <Panel>
+            <div className="border-b p-5">
+              <Skeleton className="h-[18px] w-24" />
+            </div>
+            <SkeletonRow className={PERSON_ROW}>
+              <Skeleton className="w-36" />
+              <Skeleton className="h-3 w-48 max-w-full" />
+            </SkeletonRow>
+          </Panel>
+        )}
+      </SkeletonList>
+    </DirectoryLayout>
   )
 }
 
-export function MembersSkeleton() {
+export function ParticipantsSkeleton() {
   return (
     <Panel>
-      <div className="border-b p-5 sm:p-6">
+      <div className={cn('border-b', PARTICIPANT_ROW)}>
         <Skeleton className="h-[18px] w-32" />
       </div>
       <div className="divide-y">
         <SkeletonList count={2}>
           {() => (
-            <div className="flex items-start gap-3 p-5 sm:p-6">
-              <Skeleton className="size-9 shrink-0 rounded-full" />
-              <div className="min-w-0 flex-1 space-y-2.5">
-                <Skeleton className="w-48 max-w-full" />
-                <Skeleton className="h-3 w-32" />
-              </div>
-            </div>
+            <SkeletonRow className={PARTICIPANT_ROW}>
+              <Skeleton className="w-48 max-w-full" />
+              <Skeleton className="h-3 w-32" />
+            </SkeletonRow>
           )}
         </SkeletonList>
       </div>
@@ -129,13 +130,10 @@ export function AccessSkeleton() {
         <Skeleton className="w-16" />
         <Skeleton className="h-8 w-52" />
       </div>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
-        <div className="space-y-5">
-          <Skeleton className="h-40 rounded-2xl" />
-          <MembersSkeleton />
-        </div>
-        <Skeleton className="h-64 rounded-2xl" />
-      </div>
+      <AccessLayout aside={<Skeleton className="h-64 rounded-2xl" />}>
+        <Skeleton className="h-40 rounded-2xl" />
+        <ParticipantsSkeleton />
+      </AccessLayout>
     </SkeletonStatus>
   )
 }
@@ -148,13 +146,10 @@ export function SpacesSkeleton() {
         <Panel className="max-w-2xl divide-y">
           <SkeletonList count={4}>
             {() => (
-              <div className="flex min-h-20 items-center gap-3 px-5 py-4">
-                <Skeleton className="size-10 shrink-0 rounded-xl" />
-                <div className="flex-1 space-y-2.5">
-                  <Skeleton className="w-36" />
-                  <Skeleton className="h-3 w-24" />
-                </div>
-              </div>
+              <SkeletonRow className={SPACE_ROW} avatar="size-10 rounded-xl">
+                <Skeleton className="w-36" />
+                <Skeleton className="h-3 w-24" />
+              </SkeletonRow>
             )}
           </SkeletonList>
         </Panel>

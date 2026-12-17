@@ -2,7 +2,7 @@ import 'server-only'
 import type { Board, MessageView, ThreadView } from '@vercel/board'
 import { team } from '@/lib/board'
 import type { ChannelAccess } from '@/lib/channels/visibility'
-import { MESSAGE_ID_PATTERN } from '@/lib/inputs'
+import { MESSAGE_ID_PATTERN } from './limits'
 import { currentTask } from '@/lib/tasks/state'
 import { asBoardError } from './errors'
 import { pages } from './pages'
@@ -25,7 +25,7 @@ export async function findMessage(board: Board, root: MessageView, id: string): 
   return null
 }
 
-export async function readableThread(id: string, access: ChannelAccess, options: { after?: string; limit: number }): Promise<ThreadView | null> {
+export async function readableThread(id: string, access: Pick<ChannelAccess, 'canRead'>, options: { after?: string; limit: number }): Promise<ThreadView | null> {
   if (!MESSAGE_ID_PATTERN.test(id)) return null
   let thread: ThreadView
   try {
@@ -37,7 +37,11 @@ export async function readableThread(id: string, access: ChannelAccess, options:
   return access.canRead(thread.message.channel) ? { ...thread, message: currentTask(thread.message) } : null
 }
 
-export async function readableRoot(id: string, access: ChannelAccess): Promise<MessageView | null> {
-  const root = (await readableThread(id, access, { limit: 1 }))?.message
+export async function rootContaining(id: string, access: Pick<ChannelAccess, 'canRead'>): Promise<MessageView | null> {
+  return (await readableThread(id, access, { limit: 1 }))?.message ?? null
+}
+
+export async function readableRoot(id: string, access: Pick<ChannelAccess, 'canRead'>): Promise<MessageView | null> {
+  const root = await rootContaining(id, access)
   return root?.id === id && !root.deleted ? root : null
 }

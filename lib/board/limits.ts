@@ -4,10 +4,13 @@ export const MAX_FILE_NAME = 120
 export const MAX_TEXT = 4_000
 export const MAX_TASK_TEXT = 1_000
 export const MAX_TASK_RESULT = 500
+export const MCP_MAX_TASK_RESULT = 1_000
 export const MIN_SEARCH_TEXT = 3
 export const MIN_CHANNEL_SEARCH_TEXT = 2
 export const MAX_SEARCH_TEXT = 200
+export const MAX_MESSAGE_ID = 128
 
+export const MESSAGE_ID_PATTERN = new RegExp(`^[\\w-]{1,${MAX_MESSAGE_ID}}$`)
 export const FILE_NAME_PATTERN = /^[^/\\\u0000-\u001f]+$/
 
 export function validFileName(name: string): boolean {

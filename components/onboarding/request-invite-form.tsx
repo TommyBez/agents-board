@@ -4,13 +4,14 @@ import Link from 'next/link'
 import { Input } from '@ui-sdk/react/input'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
-import type { AccountResult } from '@/lib/accounts/forms'
-import { HONEYPOT, INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-request'
-import { ACCOUNT_PATHS, ADMIN_ACCESS_TTL_MS, inItalian } from '@/lib/accounts/routes'
+import { ADMIN_ACCESS_TTL_MS, HONEYPOT, INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-limits'
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
+import type { ActionResult } from '@/lib/action-result'
+import { durationInItalian } from '@/lib/dates'
 import { useFormAction } from '@/components/account/use-form-action'
 import { FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON, TEXTAREA_CLASS } from '@/components/account/form-ui'
 
-type FormAction = (formData: FormData) => Promise<AccountResult>
+type FormAction = (formData: FormData) => Promise<ActionResult>
 
 function Honeypot() {
   return (
@@ -68,7 +69,7 @@ export function AdminAccessRequestForm({ request }: { request: FormAction }) {
       <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
         <p>Richiesta ricevuta.</p>
         <p className="text-muted-foreground">
-          Se manca l’account amministratore, il link per crearlo arriverà via email. Scade dopo {inItalian(ADMIN_ACCESS_TTL_MS)}.
+          Se manca l’account amministratore, il link per crearlo arriverà via email. Scade dopo {durationInItalian(ADMIN_ACCESS_TTL_MS)}.
         </p>
       </div>
     )

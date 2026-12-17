@@ -1,12 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { testDatabase } from '../../lib/testing/database.mjs'
-import { button, draft, link } from './space-fixtures.mjs'
-import { workspace } from './workspace.mjs'
-
-const { db, skip } = await testDatabase()
-if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
-const visible = (locator) => locator.filter({ visible: true }).first()
+import { button, draft, link, visible } from '../../lib/testing/web/space-fixtures.mjs'
+import { db, workspace } from './browser.mjs'
 
 async function blocked(table, run) {
   const client = await db.connect()
@@ -21,7 +16,7 @@ async function blocked(table, run) {
 }
 
 test('a slow query leaves the other sections of the page usable', { timeout: 180_000 }, async (t) => {
-  const app = await workspace(t, db)
+  const app = await workspace(t)
   const page = await app.signIn('giulia')
   const loading = (name) => visible(page.getByRole('status').filter({ hasText: name }))
   const open = (path) => page.goto(path, { waitUntil: 'commit' })

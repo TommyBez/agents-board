@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useState } from 'react'
 import { toast } from '@ui-sdk/react/toast'
 import {
@@ -11,41 +10,40 @@ import {
   CalendarDays,
   CheckCheck,
   Clock,
-  Inbox as InboxIcon,
   Mail,
   MailOpen,
-  Paperclip,
   Search,
-  Trash2,
 } from 'lucide-react'
-import { channelPath } from '@/lib/channels/routes'
+import { ErrorNote } from '@/components/ui/error-note'
+import { useAction } from '@/components/ui/use-action'
 import { isUnread, type InboxChange, type InboxRow, type InboxView } from '@/lib/inbox/model'
 import { viaPerson } from '@/lib/mentions'
-import { repeatName } from '@/lib/messages/repeats'
+import { snippet } from '@/lib/messages/snippet'
 import { cn } from '@/lib/utils'
-import type { Schedule } from '@/lib/workspace'
-import { AuthorAvatar, useActor } from './author'
+import { ActorAvatar, ActorName } from './author'
 import { useDates } from './dates'
-import { snippet, tomorrow } from './format'
+import { tomorrow } from './format'
 import { useMutations } from './mutations'
 import { useRoute } from './navigation'
-import { MenuButton, useOverlays } from './overlays'
+import { useOverlays } from './overlays'
+import { PanelHeader } from './panel-header'
+import { INBOX_ROW, ROW_LIST } from './row-layout'
 import { RowsSkeleton } from './skeletons'
-import { ConfirmDialog, Empty, ErrorNote, More, Options, useAction } from './ui'
-import { useInbox, useSchedules } from './workspace-data'
+import { Empty, More, Options } from './ui'
+import { useInbox } from './workspace-data'
 
 const views = [
   { key: 'all', title: 'Tutti' },
   { key: 'unread', title: 'Da leggere' },
   { key: 'snoozed', title: 'Posticipati' },
 ] as const
-const reasons: Record<string, string> = {
-  mention: 'Menzione',
-  added: 'Salvato',
-  thread: 'Risposta',
-  task: 'Task',
-  channel: 'Canale seguito',
-}
+const REASONS = [
+  ['mention', 'Menzione'],
+  ['added', 'Salvato'],
+  ['task', 'Task'],
+  ['thread', 'Risposta'],
+  ['channel', 'Canale seguito'],
+] as const
 
 export function Inbox() {
   const { search } = useOverlays()
@@ -53,14 +51,11 @@ export function Inbox() {
   const list = useInbox(view)
   return (
     <>
-      <header className="panel-header">
-        <MenuButton />
-        <InboxIcon className="size-5 text-muted-foreground" />
-        <h1 className="panel-title">In arrivo</h1>
+      <PanelHeader view="posta">
         <button type="button" className="icon-btn ml-auto" onClick={() => search()} aria-label="Cerca">
           <Search />
         </button>
-      </header>
+      </PanelHeader>
       <div className="scroll-pane" key={view}>
         <div className="mx-auto max-w-[980px] px-4 py-5 sm:px-7">
           <div className="mb-5 flex items-center justify-between gap-3">
@@ -79,7 +74,7 @@ export function Inbox() {
           ) : (
             <>
               {list.items.length > 0 ? (
-                <div className="divide-y border-y">
+                <div className={ROW_LIST}>
                   {list.items.map((row) => (
                     <InboxItem key={row.id} row={row} />
                   ))}
@@ -112,14 +107,13 @@ function InboxItem({ row }: { row: InboxRow }) {
   const { pending, run, error } = useAction()
   const { fullDate, shortDate } = useDates()
   const author = row.last.author
-  const actor = useActor(author.handle)
   const unread = isUnread(row)
   const kind =
     row.unreadTask === 'ready'
       ? 'Pronto per te'
       : row.unreadTask === 'assigned'
         ? 'Assegnato a te'
-        : ['mention', 'added', 'task', 'thread', 'channel'].filter((key) => row.reasons.includes(key)).map((key) => reasons[key])[0]
+        : REASONS.find(([key]) => row.reasons.includes(key))?.[1]
   const change = (input: InboxChange) =>
     run(
       () => updateInbox(input),
@@ -143,7 +137,8 @@ function InboxItem({ row }: { row: InboxRow }) {
   return (
     <article
       className={cn(
-        'group relative flex flex-wrap items-center gap-x-3 px-1 py-4 sm:px-3',
+        'group relative flex flex-wrap items-center gap-x-3',
+        INBOX_ROW,
         thread === row.id ? 'bg-accent/65' : 'hover:bg-muted/70',
       )}
     >
@@ -156,7 +151,7 @@ function InboxItem({ row }: { row: InboxRow }) {
         }}
       >
         <span className="relative mt-0.5 flex">
-          <AuthorAvatar {...author} />
+          <ActorAvatar {...author} />
           {unread && (
             <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-white bg-primary">
               <span className="sr-only">Da leggere</span>
@@ -179,7 +174,7 @@ function InboxItem({ row }: { row: InboxRow }) {
             {snippet(row.first.text) || 'Messaggio rimosso'}
           </span>
           <span className="truncate text-sm text-muted-foreground">
-            {actor?.name ?? author.name}
+            <ActorName {...author} />
             {author.via && ` ${viaPerson(author.via)}`}
             {row.last.id !== row.first.id && ` · ${snippet(row.last.text)}`}
           </span>
@@ -243,98 +238,5 @@ function InboxItem({ row }: { row: InboxRow }) {
         </div>
       )}
     </article>
-  )
-}
-
-export function Scheduled() {
-  const { data, error, mutate } = useSchedules()
-  const { openThread } = useRoute()
-  const { cancelScheduledMessage } = useMutations()
-  const [removing, setRemoving] = useState<Schedule | null>(null)
-  const action = useAction()
-  const { fullDate } = useDates()
-  return (
-    <>
-      <header className="panel-header">
-        <MenuButton />
-        <CalendarClock className="size-5 text-muted-foreground" />
-        <h1 className="panel-title">Programmati</h1>
-      </header>
-      <div className="scroll-pane">
-        <div className="mx-auto max-w-[930px] px-4 py-5 sm:px-7">
-          {data === null || error ? (
-            <ErrorNote error="Non riesco a caricare gli invii." retry={() => void mutate()} />
-          ) : !data ? (
-            <RowsSkeleton count={3} label="Caricamento degli invii programmati…" />
-          ) : !data.length ? (
-            <div className="pt-[12vh]">
-              <Empty icon={CalendarClock} title="Nessun invio in programma" />
-            </div>
-          ) : (
-            <>
-              {data.map((schedule) => (
-                <article key={schedule.id} className="flex gap-4 border-t py-5">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                      <span className="font-semibold">{fullDate(schedule.next)}</span>
-                      {schedule.everyMs && <span className="subtle">{repeatName(schedule.everyMs)}</span>}
-                      {schedule.thread ? (
-                        <button className="font-medium text-primary hover:underline" onClick={() => openThread(schedule.thread)}>
-                          Risposta in #{schedule.channel}
-                        </button>
-                      ) : (
-                        <Link className="font-medium text-primary hover:underline" href={channelPath(schedule.channel)}>
-                          #{schedule.channel}
-                        </Link>
-                      )}
-                    </div>
-                    <p className="mt-2 line-clamp-4 text-[15px] wrap-anywhere whitespace-pre-wrap">{schedule.text}</p>
-                    {schedule.files > 0 && (
-                      <span className="subtle mt-2 flex items-center gap-1">
-                        <Paperclip size={14} />
-                        {schedule.files}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    className="icon-btn"
-                    type="button"
-                    title="Annulla invio"
-                    aria-label="Annulla invio"
-                    onClick={() => {
-                      action.clear()
-                      setRemoving(schedule)
-                    }}
-                  >
-                    <Trash2 />
-                  </button>
-                </article>
-              ))}
-            </>
-          )}
-        </div>
-      </div>
-      {removing && (
-        <ConfirmDialog
-          title="Annullare l’invio?"
-          confirm="Annulla invio"
-          cancel="Indietro"
-          action={action}
-          onClose={() => setRemoving(null)}
-          onConfirm={() =>
-            action.run(
-              () => cancelScheduledMessage(removing.id),
-              () => {
-                setRemoving(null)
-                toast('Invio annullato')
-              },
-            )
-          }
-        >
-          Il messaggio previsto per il {fullDate(removing.next)} in #{removing.channel} verrà eliminato
-          {removing.everyMs ? ' insieme a tutte le ripetizioni future' : ''}.
-        </ConfirmDialog>
-      )}
-    </>
   )
 }

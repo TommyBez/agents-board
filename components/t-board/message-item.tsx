@@ -1,35 +1,40 @@
 'use client'
 
 import { useId, useState, type ReactNode } from 'react'
-import { formatFileSize } from '@ui-sdk/react/file-input'
 import { MenuGroup, MenuItem } from '@ui-sdk/react/menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { BookmarkPlus, Copy, Download, Ellipsis, FileText, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
+import { BookmarkPlus, Copy, Ellipsis, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
+import { KindBadge } from '@/components/ui/avatar'
+import { FormDialog } from '@/components/ui/dialog'
+import { ErrorNote } from '@/components/ui/error-note'
+import { MessageBody } from '@/components/ui/message-body'
+import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts'
+import { useAction } from '@/components/ui/use-action'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { threadPath } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
-import { REACTION_DISPLAY as reactions, REACTIONS } from '@/lib/messages/reactions'
+import { reactionDisplay, REACTIONS } from '@/lib/messages/reactions'
+import { snippet } from '@/lib/messages/snippet'
 import type { LiveStatus } from '@/lib/messages/typing'
 import type { ChatMessage, ChatThread } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { fileUrl } from '@/lib/workspace'
-import { AuthorAvatar, KindBadge, useActor } from './author'
+import { ActorAvatar, ActorName } from './author'
 import { useDates } from './dates'
 import { useEnvironment } from './environment'
-import { plural, snippet } from './format'
-import { MessageBody } from './message-body'
+import { plural } from './format'
 import { useMutations, useSaveToInbox } from './mutations'
 import { useRoute } from './navigation'
+import { MESSAGE_ROW, type MessagePlace } from './row-layout'
 import { TaskChip } from './task-card'
-import { ConvertToTaskDialog } from './task-details'
+import { ConvertToTaskDialog } from './task-dialogs'
 import { TypingStatus } from './typing'
-import { copyLink, ErrorNote, Modal, Options, useAction } from './ui'
+import { copyLink, Options } from './ui'
 
 export function FeedMessage({ summary, typing }: { summary: ChatThread; typing: LiveStatus[] }) {
   const { openThread, thread } = useRoute()
   const { root, replies } = summary
   return (
-    <MessageRow message={root} className="sm:px-6" highlight={thread === root.id} onReply={() => openThread(root.id)}>
+    <MessageRow message={root} place="feed" highlight={thread === root.id} onReply={() => openThread(root.id)}>
       {(replies > 0 || root.task) && (
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {root.task && <TaskChip root={root} task={root.task} />}
@@ -42,27 +47,26 @@ export function FeedMessage({ summary, typing }: { summary: ChatThread; typing: 
 }
 
 export function ThreadMessage({ message, highlight, match }: { message: ChatMessage; highlight: boolean; match?: string }) {
-  return <MessageRow message={message} className="sm:px-5" highlight={highlight} match={match} />
+  return <MessageRow message={message} place="thread" highlight={highlight} match={match} />
+}
+
+export function revealMessage(list: HTMLElement, id: string) {
+  list.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })
 }
 
 const REVEAL_ON_HOVER =
   '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-has-aria-expanded:pointer-events-auto group-has-aria-expanded:opacity-100'
 
-function MessageRow({
-  message,
-  highlight,
-  match,
-  onReply,
-  className,
-  children,
-}: {
+interface MessageRowProps {
   message: ChatMessage
+  place: MessagePlace
   highlight: boolean
   match?: string
   onReply?: () => void
-  className: string
   children?: ReactNode
-}) {
+}
+
+function MessageRow({ message, place, highlight, match, onReply, children }: MessageRowProps) {
   const { compactMenus } = useEnvironment()
   const { go } = useRoute()
   const { time, fullDate } = useDates()
@@ -70,25 +74,28 @@ function MessageRow({
   const { run, pending, error } = action
   const { toggleReaction } = useMutations()
   const saveToInbox = useSaveToInbox(action)
-  const save = () => saveToInbox(id)
   const [dialog, setDialog] = useState<'edit' | 'convert' | null>(null)
   const [showReactions, setShowReactions] = useState(false)
   const { author, id, text, channel } = message
   const label = useId()
-  const actor = useActor(author.handle)
-  const canPromote = !message.re && !message.task
-  const asTask = () => setDialog('convert')
+  const mine = new Set(message.reactions.filter((row) => row.mine).map((row) => row.emoji))
+  const choices = REACTIONS.map((emoji) => ({ emoji, ...reactionDisplay(emoji) }))
+  const quick = [
+    onReply && { title: 'Rispondi', icon: MessageSquare, run: onReply },
+    !message.re && !message.task && { title: 'Trasforma in task', icon: ListPlus, run: () => setDialog('convert') },
+    { title: 'Salva in posta', icon: BookmarkPlus, run: () => saveToInbox(id) },
+  ].filter((item) => !!item)
   const react = (emoji: string) => {
     setShowReactions(false)
-    run(() => toggleReaction({ id, emoji, remove: Boolean(message.reactions.find((row) => row.emoji === emoji)?.mine) }))
+    run(() => toggleReaction({ id, emoji, remove: mine.has(emoji) }))
   }
 
   return (
     <article
       data-message-id={id}
       className={cn(
-        'group relative flex min-w-0 gap-3 px-4 py-3 transition-colors hover:bg-[#f7f8fb]',
-        className,
+        'group relative transition-colors hover:bg-[#f7f8fb]',
+        MESSAGE_ROW[place],
         highlight && 'bg-accent/65 hover:bg-accent/75',
       )}
       aria-labelledby={label}
@@ -100,7 +107,7 @@ function MessageRow({
         onClick={() => go('progetti', { actor: author.handle })}
         title={`Task di @${author.handle}`}
       >
-        <AuthorAvatar {...author} />
+        <ActorAvatar {...author} />
       </button>
       <div className="min-w-0 flex-1">
         <header className="mb-1 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 pr-9 md:pr-1 [@media(hover:none)]:pr-9 [@media(pointer:coarse)]:pr-9">
@@ -109,7 +116,7 @@ function MessageRow({
             className="max-w-full truncate text-[15px] leading-5 font-semibold tracking-[-.01em]"
             title={`@${author.handle}`}
           >
-            {actor?.name ?? author.name}
+            <ActorName {...author} />
           </span>
           <KindBadge
             kind={author.kind}
@@ -134,27 +141,7 @@ function MessageRow({
         ) : (
           <>
             <MessageBody text={text} match={match} />
-            {message.attachments.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {message.attachments.map((file) => (
-                  <a
-                    key={file.id}
-                    className="flex min-w-0 items-center gap-2.5 rounded-xl border bg-white p-2.5 text-sm hover:border-primary/40"
-                    href={fileUrl(id, file.id)}
-                    download={file.name}
-                  >
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-primary">
-                      <FileText size={17} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block max-w-[190px] truncate font-medium">{file.name}</span>
-                      <span className="block text-xs text-muted-foreground">{formatFileSize(file.size)}</span>
-                    </span>
-                    <Download size={15} className="ml-auto shrink-0 text-muted-foreground" />
-                  </a>
-                ))}
-              </div>
-            )}
+            <MessageAttachments message={id} files={message.attachments} />
             {message.thinking.length > 0 && (
               <p className="subtle mt-2 flex items-center gap-2" role="status">
                 <span className="size-2 animate-pulse rounded-full bg-amber-400" />
@@ -163,9 +150,8 @@ function MessageRow({
             )}
             {message.reactions.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {message.reactions.map(({ emoji, count, mine }) => {
-                  const [glyph, name] = reactions[emoji as keyof typeof reactions] ?? [emoji, emoji]
-                  const supported = REACTIONS.some((value) => value === emoji)
+                {message.reactions.map(({ emoji, count }) => {
+                  const { name, supported } = reactionDisplay(emoji)
                   return (
                     <button
                       key={emoji}
@@ -173,15 +159,16 @@ function MessageRow({
                       title={name}
                       disabled={pending || !supported}
                       aria-label={`${name} · ${count}`}
-                      aria-pressed={mine}
+                      aria-pressed={mine.has(emoji)}
                       onClick={() => react(emoji)}
                       className={cn(
                         'inline-flex min-h-7 items-center gap-1.5 rounded-lg border px-2 text-sm enabled:hover:border-primary/40',
-                        mine ? 'border-primary/30 bg-accent text-primary' : 'border-border bg-muted/75 text-secondary-foreground',
+                        mine.has(emoji)
+                          ? 'border-primary/30 bg-accent text-primary'
+                          : 'border-border bg-muted/75 text-secondary-foreground',
                       )}
                     >
-                      {glyph}
-                      <span className="text-[12px] font-medium tabular-nums">{count}</span>
+                      <ReactionLabel emoji={emoji} count={count} />
                     </button>
                   )
                 })}
@@ -202,41 +189,26 @@ function MessageRow({
                       <SmilePlus />
                     </PopoverTrigger>
                     <PopoverContent className="surface z-50 flex rounded-xl p-1" side="top" sideOffset={6} aria-label="Reazioni">
-                      {REACTIONS.map((emoji) => (
+                      {choices.map(({ emoji, glyph, name }) => (
                         <button
                           key={emoji}
                           type="button"
                           onClick={() => react(emoji)}
                           className="icon-btn size-9 text-lg"
-                          title={reactions[emoji][1]}
-                          aria-label={reactions[emoji][1]}
-                          aria-pressed={Boolean(message.reactions.find((row) => row.emoji === emoji)?.mine)}
+                          title={name}
+                          aria-label={name}
+                          aria-pressed={mine.has(emoji)}
                         >
-                          {reactions[emoji][0]}
+                          {glyph}
                         </button>
                       ))}
                     </PopoverContent>
                   </Popover>
-                  {onReply && (
-                    <button type="button" className="icon-btn" aria-label="Rispondi" title="Rispondi" onClick={onReply}>
-                      <MessageSquare />
+                  {quick.map(({ title, icon: Icon, run }) => (
+                    <button key={title} type="button" className="icon-btn" title={title} aria-label={title} disabled={pending} onClick={run}>
+                      <Icon />
                     </button>
-                  )}
-                  {canPromote && (
-                    <button type="button" className="icon-btn" title="Trasforma in task" aria-label="Trasforma in task" onClick={asTask}>
-                      <ListPlus />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Salva in posta"
-                    aria-label="Salva in posta"
-                    disabled={pending}
-                    onClick={save}
-                  >
-                    <BookmarkPlus />
-                  </button>
+                  ))}
                 </>
               )}
               <Options
@@ -245,27 +217,25 @@ function MessageRow({
                 header={
                   compactMenus && (
                     <MenuGroup className="mb-1.5 flex border-b pb-1.5" aria-label="Reazioni">
-                      {REACTIONS.map((emoji) => (
+                      {choices.map(({ emoji, glyph, name }) => (
                         <MenuItem
                           key={emoji}
                           value={emoji}
                           onSelect={() => react(emoji)}
                           className={cn(
                             'grid size-10 place-items-center rounded-lg text-xl outline-none data-highlighted:bg-muted',
-                            message.reactions.some((r) => r.emoji === emoji && r.mine) && 'bg-accent ring-1 ring-primary/30',
+                            mine.has(emoji) && 'bg-accent ring-1 ring-primary/30',
                           )}
-                          aria-label={reactions[emoji][1]}
+                          aria-label={name}
                         >
-                          {reactions[emoji][0]}
+                          {glyph}
                         </MenuItem>
                       ))}
                     </MenuGroup>
                   )
                 }
                 items={[
-                  compactMenus && !!onReply && { title: 'Rispondi', icon: MessageSquare, run: onReply },
-                  compactMenus && canPromote && { title: 'Trasforma in task', icon: ListPlus, run: asTask },
-                  compactMenus && { title: 'Salva in posta', icon: BookmarkPlus, run: save },
+                  ...(compactMenus ? quick : []),
                   { title: 'Copia link', icon: Copy, run: () => void copyLink(threadPath(channel, id)) },
                   message.viewerMayEdit && { title: 'Modifica messaggio', icon: Pencil, run: () => setDialog('edit') },
                 ]}
@@ -292,7 +262,6 @@ function RepliesLink({ summary }: { summary: ChatThread }) {
   const { openThread, thread } = useRoute()
   const { shortDate } = useDates()
   const { root, last, replies } = summary
-  const author = useActor(last?.author.handle ?? '')
   return (
     <button
       type="button"
@@ -300,11 +269,11 @@ function RepliesLink({ summary }: { summary: ChatThread }) {
       aria-current={thread === root.id || undefined}
       className="inline-flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-2 text-[13px] text-primary hover:underline"
     >
-      {last ? <AuthorAvatar {...last.author} size="xs" /> : <MessageSquare size={14} />}
+      {last ? <ActorAvatar {...last.author} size="xs" /> : <MessageSquare size={14} />}
       <span className="shrink-0 font-semibold">{plural(replies, 'risposta', 'risposte')}</span>
       {last && (
         <span className="min-w-0 truncate text-muted-foreground">
-          {author?.name ?? last.author.name} · {snippet(last.text)}
+          <ActorName {...last.author} /> · {snippet(last.text)}
         </span>
       )}
       {last && <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline">{shortDate(last.createdAt)}</span>}
@@ -313,37 +282,24 @@ function RepliesLink({ summary }: { summary: ChatThread }) {
 }
 
 function EditMessageDialog({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
-  const { pending, run, error } = useAction()
   const { editMessage } = useMutations()
   const [text, setText] = useState(message.text)
   return (
-    <Modal title="Modifica messaggio" onClose={onClose} busy={pending}>
-      <form
-        className="scroll-pane space-y-4 p-5"
-        onSubmit={(event) => {
-          event.preventDefault()
-          run(() => editMessage({ id: message.id, revision: message.revision, text }), onClose)
-        }}
-      >
-        <textarea
-          aria-label="Testo del messaggio"
-          className="field min-h-32"
-          autoFocus
-          maxLength={MAX_TEXT}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          disabled={pending}
-        />
-        <ErrorNote error={error} />
-        <div className="flex justify-end gap-2">
-          <button type="button" className="button" disabled={pending} onClick={onClose}>
-            Annulla
-          </button>
-          <button type="submit" className="button primary" disabled={pending || !text.trim() || text === message.text}>
-            Salva
-          </button>
-        </div>
-      </form>
-    </Modal>
+    <FormDialog
+      title="Modifica messaggio"
+      submit="Salva"
+      disabled={!text.trim() || text === message.text}
+      onSubmit={() => editMessage({ id: message.id, revision: message.revision, text })}
+      onClose={onClose}
+    >
+      <textarea
+        aria-label="Testo del messaggio"
+        className="field min-h-32"
+        autoFocus
+        maxLength={MAX_TEXT}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+    </FormDialog>
   )
 }

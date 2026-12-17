@@ -4,7 +4,6 @@ import { boardChannelExists, team } from './board'
 import { SYSTEM_HANDLE } from './agents'
 import { HOME_CHANNEL } from './channels/policy'
 
-
 const hot = globalThis as typeof globalThis & { seeded?: Promise<void> }
 
 async function seed() {
@@ -28,7 +27,7 @@ export async function ensureBoardActor(name: string, opts: { avatar?: string } =
 
   await ensureSeeded()
   const { messages } = await team.channel(HOME_CHANNEL).messages({ limit: 20 })
-  const anchor = messages.findLast((message) => !message.deleted && !message.task)
+  const anchor = messages.findLast((message) => !message.deleted)
   if (!anchor) throw new Error(`no message in #${HOME_CHANNEL} to introduce ${name} with`)
   await recordActorWithoutPosting(as, anchor.id)
 }

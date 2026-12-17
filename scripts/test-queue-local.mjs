@@ -6,8 +6,8 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { localDatabase } from '../lib/testing/local-database.mjs'
 import { openPort } from '../lib/testing/local-port.mjs'
-import { pilotDatabase } from '../lib/testing/pilot-database.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const require = createRequire(import.meta.url)
@@ -16,7 +16,7 @@ const directory = join(scratch, 'project')
 const route = 'app/api/queues/space-reminder/route.ts'
 let stopDatabase
 try {
-  const database = await pilotDatabase((stop) => {
+  const database = await localDatabase((stop) => {
     stopDatabase = stop
   })
   const { functions } = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'))

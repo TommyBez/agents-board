@@ -41,8 +41,8 @@ function Diff({ file }: { file: PublicationFile }) {
           className={cn(
             'block whitespace-pre px-3',
             line.startsWith('@@') && 'bg-muted text-muted-foreground',
-            line.startsWith('+') && 'bg-emerald-500/10 text-emerald-900 dark:text-emerald-200',
-            line.startsWith('-') && 'bg-red-500/10 text-red-900 dark:text-red-200',
+            line.startsWith('+') && 'bg-emerald-500/10 text-emerald-900',
+            line.startsWith('-') && 'bg-red-500/10 text-red-900',
           )}
         >
           {line}

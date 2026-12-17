@@ -1,13 +1,9 @@
 @import '@ui-sdk/core/layer.css';
 @import 'tailwindcss' source(none);
-@import 'tw-animate-css';
-@import 'shadcn/tailwind.css';
 
 @source './';
 @source '../components';
 @source '../lib';
-
-@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-sans: var(--font-plex-sans), system-ui, sans-serif;
@@ -160,7 +156,7 @@
   .button.danger { @apply border-destructive bg-destructive text-white enabled:hover:bg-destructive/90; }
   .button.small { @apply min-h-8 gap-1.5 rounded-md px-2.5 py-1 text-[13px]; }
   .icon-btn { @apply size-8 rounded-md text-muted-foreground enabled:hover:bg-secondary enabled:hover:text-foreground; }
-  .icon-btn[aria-pressed=true], .icon-btn[data-state=open] { @apply bg-accent text-primary; }
+  .icon-btn[aria-pressed=true], .icon-btn[aria-expanded=true] { @apply bg-accent text-primary; }
   .nav-item {
     @apply min-h-9 w-full min-w-0 justify-start gap-2.5 px-2.5 text-left text-[14px] font-normal text-sidebar-foreground hover:bg-sidebar-accent;
   }

@@ -1,38 +1,50 @@
 'use client'
 
-import { use, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from '@ui-sdk/react/toast'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
+import { Modal } from '@/components/ui/dialog'
+import { draftStore } from '@/components/ui/draft-store'
+import { ErrorNote } from '@/components/ui/error-note'
+import { useAction } from '@/components/ui/use-action'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
+import { snippet } from '@/lib/messages/snippet'
 import { DEFAULT_FIELDS } from '@/lib/tasks/labels'
 import { MAX_ATOMIC_PLAN as MAX_PLAN, MAX_NEEDS } from '@/lib/tasks/limits'
-import type { PlanStep } from '@/lib/tasks/web'
+import { withoutStep, type PlanStep } from '@/lib/tasks/plan-step'
 import { cn } from '@/lib/utils'
 import { AssigneeSelect } from './assignee-select'
-import { FieldInputs, NeedsInput } from './task-fields'
-import { Choice } from './choice'
-import { readPlanDraft, savePlanDraft, withoutStep, type PlanDraft } from './drafts'
-import { snippet } from './format'
+import { ChannelSelect } from './channel-select'
 import { useEnvironment } from './environment'
 import { MentionButton, MentionMenu } from './mention-menu'
 import { useMutations } from './mutations'
 import { useRoute } from './navigation'
 import { useOverlays, type TaskSeed } from './overlays'
-import { ErrorNote, Modal, More, useAction } from './ui'
-import { useTasks, WorkspaceDirectory } from './workspace-data'
+import { FieldInputs, NeedsInput } from './task-fields'
+import { More } from './ui'
+import { useDirectory, useTasks } from './workspace-data'
+
+interface PlanDraft {
+  channel: string
+  steps: PlanStep[]
+  active: number
+  clientId?: string
+}
+
+const drafts = draftStore<PlanDraft>(() => false)
 
 export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () => void }) {
   const { viewer } = useEnvironment()
   const route = useRoute()
   const { create } = useOverlays()
-  const directory = use(WorkspaceDirectory)
+  const { channels } = useDirectory()
   const initialChannel = seed.channel || route.channel
   const draftKey = JSON.stringify([viewer, initialChannel, seed.project, seed.assignee])
   const [draft, setDraft] = useState<PlanDraft>(() => {
-    const saved = readPlanDraft(draftKey)
-    if (saved && (!directory?.channels || directory.channels.some(({ path }) => path === saved.channel))) return saved
+    const saved = drafts.read(draftKey)
+    if (saved && (!channels || channels.some(({ path }) => path === saved.channel))) return saved
     return {
       channel: initialChannel,
       active: 0,
@@ -59,7 +71,7 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
   function update(patch: Partial<PlanDraft>) {
     const next = { ...draft, ...(patch.steps ? { clientId: undefined } : {}), ...patch }
     clear()
-    savePlanDraft(draftKey, next)
+    drafts.save(draftKey, next)
     setDraft(next)
   }
   function change(patch: Partial<PlanStep>) {
@@ -77,15 +89,15 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
     update({ steps: withoutStep(steps, step), active: Math.max(0, active - 1) })
   }
   function discard() {
-    savePlanDraft(draftKey)
+    drafts.remove(draftKey)
     onClose()
     if (hasDraft)
       toast('Bozza eliminata', {
         action: {
           label: 'Annulla',
           onAction: () => {
-            if (readPlanDraft(draftKey)) return
-            savePlanDraft(draftKey, draft)
+            if (drafts.read(draftKey)) return
+            drafts.save(draftKey, draft)
             create({ ...seed, channel: initialChannel })
           },
         },
@@ -102,7 +114,7 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
     run(
       () => planTasks({ channel, clientId, steps }),
       (result) => {
-        if (readPlanDraft(draftKey)?.clientId === clientId) savePlanDraft(draftKey)
+        if (drafts.read(draftKey)?.clientId === clientId) drafts.remove(draftKey)
         onClose()
         if (result.id) route.openThread(result.id)
       },
@@ -129,11 +141,11 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
         <div className="scroll-pane">
           <fieldset disabled={pending} className="min-w-0 space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">
-              <Choice
+              <ChannelSelect
                 label="Canale"
                 value={channel}
-                compact className="min-w-0 flex-1 sm:max-w-[245px]"
-                items={(directory?.channels ?? []).map(({ path }) => ({ value: path, label: '#' + path }))}
+                compact
+                className="min-w-0 flex-1 sm:max-w-[245px]"
                 onChange={(next) => {
                   update({
                     channel: next,
@@ -244,12 +256,11 @@ function StepText({
 }) {
   const [menu] = useState(createTriggerMenuController)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const { viewer } = useEnvironment()
   return (
     <div className="label">
       <label htmlFor="step-text">{index ? `Passaggio ${index}` : 'Cosa c’è da fare?'}</label>
       <div className="relative">
-        <MentionMenu channel={channel} viewer={viewer} controller={menu}>
+        <MentionMenu channel={channel} controller={menu}>
           <TriggerMenuInput
             render={<Textarea />}
             ref={inputRef}

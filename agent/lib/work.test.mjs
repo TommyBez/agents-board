@@ -1,38 +1,36 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
-import { storeClaim } from '../../lib/testing/claims.mjs'
+import { ADMIN, storeClaim } from '../../lib/testing/claims.mjs'
 import { authorizeThread, beginDelivery, createDispatch, finishDelivery, pendingTaskDispatches } from '../../lib/dev-agent/records.ts'
+import { registerInternalChannels } from '../../lib/channels/visibility.ts'
 import { testDatabase } from '../../lib/testing/database.mjs'
+import { archiveChannel, createMember, joinChannel } from '../../lib/testing/workspace.mjs'
 import { mayPublishFrom, prepareDispatch } from './work.ts'
 
-const facts = { adminUserId: 'u_admin', adminHandle: 'anna', appPrincipal: 'team' }
+const facts = { adminUserId: ADMIN, adminHandle: 'anna', appPrincipal: 'team' }
 const admin = { principal: 'team', profile: 'anna' }
 const task = { owner: 'team', state: 'ready', epoch: 2, by: 'team+anna', for: 'team+dev' }
 const root = { id: 'm1', channel: 'design', by: admin, text: 'Write the docs', task }
 const reply = { id: 'm2', channel: 'design', by: admin, text: 'Include examples' }
-const request = { kind: 'message', threadId: 'm1', messageId: 'm2', channel: 'design', adminUserId: 'u_admin', createdAt: new Date() }
+const request = { kind: 'message', threadId: 'm1', messageId: 'm2', channel: 'design', adminUserId: ADMIN, createdAt: new Date() }
 const board = (message, ...replies) => ({ thread: async () => ({ message, replies }) })
-const emptyStore = { query: async () => ({ rows: [] }) }
-const authorizedStore = { query: async (sql) => ({ rows: sql.includes('space_channel') ? [{ path: 'design', visibility: 'public' }] : [] }) }
 
-const { db, skip } = await testDatabase()
+const { db } = await testDatabase()
 before(async () => {
-  if (skip) return
-  await db.query(`INSERT INTO "user" ("id", "name", "email") VALUES ('u_admin', 'Anna', 'anna@example.com')`)
-  await db.query(`INSERT INTO member (id, "userId","organizationId") VALUES ('admin','u_admin','interno')`)
-  await db.query(`INSERT INTO space_channel (path,name,"organizationId") VALUES ('design','design','interno'),('private','private','interno')`)
+  await createMember(db, 'admin')
+  await registerInternalChannels(db, ['design', 'private'])
   await authorizeThread(db, request)
 })
 
 test('expired or transferred authority stops a dispatch before any Board read', async () => {
   const expired = { ...request, createdAt: new Date(0) }
-  assert.equal((await prepareDispatch(emptyStore, {}, expired, facts)).status, 'expired')
-  assert.equal((await prepareDispatch(emptyStore, {}, request, { ...facts, adminUserId: 'other' })).status, 'refused')
+  assert.equal((await prepareDispatch(db, {}, expired, facts)).status, 'expired')
+  assert.equal((await prepareDispatch(db, {}, request, { ...facts, adminUserId: 'other' })).status, 'refused')
 })
 
 test('only the authorized epoch of a ready task may be claimed', async () => {
   const assignment = { ...request, kind: 'task', messageId: 'm1', taskEpoch: 2 }
-  const inspect = (changes) => prepareDispatch(authorizedStore, board({ ...root, task: { ...task, ...changes } }), assignment, facts)
+  const inspect = (changes) => prepareDispatch(db, board({ ...root, task: { ...task, ...changes } }), assignment, facts)
   const ready = await inspect({})
   assert.equal(ready.status, 'ready')
   assert.equal(ready.task, 'claim')
@@ -43,20 +41,21 @@ test('only the authorized epoch of a ready task may be claimed', async () => {
 })
 
 test('a mention grants authority only for the actual admin message in its original thread', async () => {
+  const opened = { ...root, id: 'm10' }
   const mention = { ...reply, text: '@dev include examples' }
-  const inspect = (message, ...replies) => prepareDispatch(authorizedStore, board(message, ...replies), request, facts)
-  const result = await inspect(root, mention)
+  const inspect = (message, ...replies) => prepareDispatch(db, board(message, ...replies), { ...request, threadId: opened.id }, facts)
+  const result = await inspect(opened, mention)
   assert.equal(result.status, 'ready')
   assert.equal(result.trigger.text, mention.text)
   assert.equal(result.task, null)
   for (const other of [reply, { ...mention, deleted: true }, { ...mention, id: 'm3' }, { ...mention, by: { ...admin, profile: 'other' } }]) {
-    assert.equal((await inspect(root, other)).status, 'refused')
+    assert.equal((await inspect(opened, other)).status, 'refused')
   }
-  assert.equal((await inspect({ ...root, channel: 'other' }, mention)).status, 'refused')
-  assert.equal((await inspect({ ...root, deleted: true }, mention)).status, 'refused')
+  assert.equal((await inspect({ ...opened, channel: 'other' }, mention)).status, 'refused')
+  assert.equal((await inspect({ ...opened, deleted: true }, mention)).status, 'refused')
 })
 
-test('an authorized reply keeps its retry budget while an unblocked task waits on dependencies', { skip }, async () => {
+test('an authorized reply keeps its retry budget while an unblocked task waits on dependencies', async () => {
   const dispatch = await createDispatch(db, request)
   const attempt = await beginDelivery(db, dispatch.id)
   const state = (state) => ({ ...root, task: { ...task, state } })
@@ -78,7 +77,7 @@ test('an authorized reply keeps its retry budget while an unblocked task waits o
   assert.equal((await prepareDispatch(db, board(changed, reply), next, facts)).status, 'refused')
 })
 
-test('an authorized reply steers only the matching held claim', { skip }, async () => {
+test('an authorized reply steers only the matching held claim', async () => {
   const inspect = (state, epoch) => prepareDispatch(db, board({ ...root, task: { ...task, state, epoch } }, reply), request, facts)
   await storeClaim(db, {
     taskId: root.id, epoch: 3, token: 'proof', until: new Date(Date.now() + 300_000),
@@ -89,16 +88,16 @@ test('an authorized reply steers only the matching held claim', { skip }, async 
   assert.equal((await inspect('claimed', 4)).task, null)
 })
 
-test('private membership and archive state are checked before reading an authorized thread', { skip }, async () => {
+test('private membership and archive state are checked before reading an authorized thread', async () => {
   const channel = 'private'
   const record = { ...request, channel, threadId: 'm3' }
   await authorizeThread(db, record)
   await db.query(`INSERT INTO private_channel (path, "ownerUserId") VALUES ($1, $2)`, [channel, request.adminUserId])
   assert.equal((await prepareDispatch(db, {}, record, facts)).status, 'refused')
-  await db.query(`INSERT INTO channel_member (path, "userId") VALUES ($1, $2)`, [channel, request.adminUserId])
+  await joinChannel(db, channel, request.adminUserId)
   const team = board({ ...root, id: 'm3', channel }, { ...reply, channel })
   assert.equal((await prepareDispatch(db, team, record, facts)).status, 'ready')
-  await db.query(`INSERT INTO archived_channel (path) VALUES ($1)`, [channel])
+  await archiveChannel(db, channel)
   assert.equal((await prepareDispatch(db, {}, record, facts)).status, 'refused')
 })
 

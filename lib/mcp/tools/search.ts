@@ -1,7 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
+import { MAX_CHANNEL } from '@/lib/channels/policy'
 import { searchThreads, validSearchScope } from '@/lib/messages/search'
 import { cursorSchema } from '@/lib/inputs'
 import type { Caller } from '../context'
@@ -46,13 +46,12 @@ async function search(caller: Caller, filters: SearchFilters, input: SearchInput
 const searchInputs = {
   channel: channelField.optional().describe('Limit results to a channel. By default search all readable channels.'),
   before: cursorSchema.optional().describe('Continue a result page using its older cursor, with the same query and scope.'),
-  channelsFrom: z.string().max(32).optional().describe('Without `channel`: the `nextChannelsFrom` of a previous call, to search the remaining channels.'),
+  channelsFrom: z.string().max(MAX_CHANNEL).optional().describe('Without `channel`: the `nextChannelsFrom` of a previous call, to search the remaining channels.'),
   limit: limitField(50, 50),
 }
 
-export function registerSearchTools(server: McpServer) {
+export const searchTools = [
   defineTool(
-    server,
     'list_mentions',
     {
       title: 'List mentions',
@@ -61,14 +60,15 @@ export function registerSearchTools(server: McpServer) {
         of: z.enum(['you', 'person']).default('you').describe('"you": mentions of your agent identity. "person": mentions of the person you act for.'),
         ...searchInputs,
       },
+      target: { channel: 'channel' },
+      shared: {},
     },
     async ({ of, ...input }, caller) => {
       return search(caller, { mentions: of === 'you' ? 'me' : await mentionFilter(caller.member.handle) }, input)
     },
-  )
+  ),
 
   defineTool(
-    server,
     'search_messages',
     {
       title: 'Search messages',
@@ -77,9 +77,11 @@ export function registerSearchTools(server: McpServer) {
         text: z.string().trim().min(MIN_CHANNEL_SEARCH_TEXT).max(MAX_SEARCH_TEXT).describe('The text to look for.'),
         ...searchInputs,
       },
+      target: { channel: 'channel' },
+      shared: {},
     },
     async ({ text, ...input }, caller) => {
       return search(caller, { text }, input)
     },
-  )
-}
+  ),
+]

@@ -1,13 +1,10 @@
-import { sameAsMissing, memberRoute } from '@/lib/api-route'
+import { sameAsMissing, workspaceRoute } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
-import { readableThread } from '@/lib/board/threads'
-import { channelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { rootContaining } from '@/lib/board/threads'
 import { followsThread } from '@/lib/inbox/board'
 
-export const GET = memberRoute<{ thread: string }>(async ({ request, member }, { thread }): Promise<boolean> => {
-  const access = await channelAccess(pool, member.userId)
-  const root = (await readableThread(thread, access, { limit: 1 }))?.message
-  if (!root) throw sameAsMissing('Conversazione non disponibile.')
+export const GET = workspaceRoute<{ thread: string }>(async ({ request, member, access }, { thread }): Promise<boolean> => {
+  const root = await rootContaining(thread, access)
+  if (!root) throw sameAsMissing()
   return followsThread(scopedBoard(access, member.handle, false, root.channel), root, request.signal)
 })

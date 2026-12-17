@@ -1,55 +1,45 @@
 'use client'
 
-import { use, useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useShortcutHint } from '@ui-sdk/react/shortcuts'
-import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+import { PopoverTrigger } from '@ui-sdk/react/popover'
 import {
-  Bot,
   ArrowLeftRight,
   ChevronRight,
   ChevronsUpDown,
   Hash,
   LockKeyhole,
-  LogOut,
   Plus,
   Search,
-  ShieldCheck,
-  UserRound,
   X,
 } from 'lucide-react'
 import { Brand } from '@/components/brand'
-import { SignOutButton } from '@/components/account/account-menu'
-import { useMenu } from '@/components/use-menu'
+import { AccountPopover } from '@/components/account/account-popover'
+import { Avatar } from '@/components/ui/avatar'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
-import { MAX_CHANNEL } from '@/lib/channels/policy'
 import { channelPath, HOME_PATH } from '@/lib/channels/routes'
+import { SPACES } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
-import { AuthorAvatar, useActor } from './author'
+import { ActorAvatar, ActorName } from './author'
 import { useEnvironment } from './environment'
-import { useMutations } from './mutations'
 import { DESTINATIONS, useRoute, VIEWS } from './navigation'
 import { useOverlays } from './overlays'
 import { ChannelsSkeleton } from './skeletons'
-import { ErrorNote, Modal } from './ui'
-import { useInbox, WorkspaceDirectory } from './workspace-data'
+import { useDirectory, useInbox } from './workspace-data'
+import { SidebarHeader } from './workspace-frame'
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { viewer, isAdmin, activity } = useEnvironment()
   const { channel, view, actor: persona, go } = useRoute()
   const { search, newChannel, showPeople } = useOverlays()
-  const data = use(WorkspaceDirectory)
-  const me = useActor(viewer)
-  const actors = data?.actors ?? []
+  const { channels, actors } = useDirectory()
   const inbox = useInbox('unread')
   const unread = inbox.denied ? [] : inbox.items
   const hint = useShortcutHint('mod+k')
-  const menu = useMenu()
   const inChannel = VIEWS[view].pane === 'channel'
   return (
     <>
-      <div className="flex h-[68px] shrink-0 items-center justify-between px-5">
+      <SidebarHeader>
         <Link href={HOME_PATH} aria-label="T-Board, torna al canale generale" onClick={onNavigate}>
           <Brand />
         </Link>
@@ -58,10 +48,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <X />
           </button>
         )}
-      </div>
+      </SidebarHeader>
       <div className="shrink-0 px-3 pb-2">
         <Link
-          href="/spazi"
+          href={SPACES}
           onClick={onNavigate}
           className="mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-sidebar-accent"
         >
@@ -114,8 +104,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               <Plus />
             </button>
           </div>
-          {!data?.channels && <ChannelsSkeleton />}
-          {data?.channels?.map((item) => {
+          {!channels && <ChannelsSkeleton />}
+          {channels?.map((item) => {
             const active = inChannel && item.path === channel
             const hasUnread = unread.some(({ first }) => first.channel === item.path)
             return (
@@ -170,7 +160,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     onNavigate?.()
                   }}
                 >
-                  <AuthorAvatar {...actor} size="sm" />
+                  <Avatar {...actor} size="sm" />
                   <span className="truncate">{actor.name}</span>
                   {actor.via && <span className="ml-auto min-w-0 truncate text-xs text-sidebar-muted">@{actor.via}</span>}
                   {actor.role && <span className="ml-auto truncate text-xs text-sidebar-muted">{actor.role}</span>}
@@ -191,87 +181,29 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <div className="safe-bottom shrink-0 border-t border-sidebar-border px-3 pt-2.5">
-        <Popover {...menu.popover}>
-          <PopoverTrigger title="Menu account" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
-            <span className="sr-only">Menu account</span>
-            <AuthorAvatar handle={viewer} kind="human" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-semibold text-foreground">{me?.name ?? viewer}</span>
-              <span className="flex items-center gap-1.5 text-xs text-sidebar-muted">
-                <span className={cn('size-1.5 rounded-full', activity === 'live' ? 'bg-emerald-500' : 'bg-amber-500')} />
-                {activity === 'live' ? 'In tempo reale' : activity === 'offline' ? 'Riconnessione…' : 'Connessione…'}
+        <AccountPopover
+          handle={viewer}
+          isAdmin={isAdmin}
+          side="top"
+          align="start"
+          trigger={
+            <PopoverTrigger title="Menu account" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
+              <span className="sr-only">Menu account</span>
+              <ActorAvatar handle={viewer} kind="human" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-semibold text-foreground">
+                  <ActorName handle={viewer} />
+                </span>
+                <span className="flex items-center gap-1.5 text-xs text-sidebar-muted">
+                  <span className={cn('size-1.5 rounded-full', activity === 'live' ? 'bg-emerald-500' : 'bg-amber-500')} />
+                  {activity === 'live' ? 'In tempo reale' : activity === 'offline' ? 'Riconnessione…' : 'Connessione…'}
+                </span>
               </span>
-            </span>
-            <ChevronsUpDown />
-          </PopoverTrigger>
-          <PopoverContent className="menu surface w-52" side="top" align="start" sideOffset={6} aria-label="Account">
-            <p className="truncate px-2.5 py-2 text-xs text-muted-foreground">@{viewer}</p>
-            <Link href={ACCOUNT_PATHS.profile} className="menu-item">
-              <UserRound />
-              Profilo
-            </Link>
-            <Link href={ACCOUNT_PATHS.agents} className="menu-item">
-              <Bot />I miei agenti
-            </Link>
-            {isAdmin && (
-              <Link href={ACCOUNT_PATHS.admin} className="menu-item">
-                <ShieldCheck />
-                Amministrazione
-              </Link>
-            )}
-            <hr className="my-1" />
-            <SignOutButton className="menu-item" icon={<LogOut />} />
-          </PopoverContent>
-        </Popover>
+              <ChevronsUpDown />
+            </PopoverTrigger>
+          }
+        />
       </div>
     </>
-  )
-}
-
-export function NewChannel({ onClose }: { onClose: () => void }) {
-  const router = useRouter()
-  const { createChannel } = useMutations()
-  const [state, action, pending] = useActionState(createChannel, null)
-  const [privateChannel, setPrivateChannel] = useState(false)
-  useEffect(() => {
-    if (state?.ok && state.id) {
-      router.push(channelPath(state.id))
-      onClose()
-    }
-  }, [state, router, onClose])
-  return (
-    <Modal title="Nuovo canale" onClose={onClose} busy={pending}>
-      <form className="space-y-5 p-5" action={action}>
-        <label className="label">
-          Nome del canale
-          <input className="field" name="channel" autoFocus required maxLength={MAX_CHANNEL} placeholder="es. lancio-app" disabled={pending} />
-        </label>
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm">
-          <LockKeyhole size={17} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <strong className="font-semibold">Canale privato</strong>
-            <span className="subtle mt-1 block">{privateChannel ? 'Solo invitati e relativi agenti' : 'Visibile a tutti'}</span>
-          </span>
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4"
-            name="visibility"
-            value="private"
-            disabled={pending}
-            checked={privateChannel}
-            onChange={(e) => setPrivateChannel(e.target.checked)}
-          />
-        </label>
-        <ErrorNote error={state?.error ?? null} />
-        <div className="flex justify-end gap-2">
-          <button type="button" className="button" disabled={pending} onClick={onClose}>
-            Annulla
-          </button>
-          <button type="submit" className="button primary" disabled={pending}>
-            Crea canale
-          </button>
-        </div>
-      </form>
-    </Modal>
   )
 }

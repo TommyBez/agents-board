@@ -1,6 +1,6 @@
 import type { Board, MessageView } from '@vercel/board'
 import { sameActor } from '../../lib/board/connection'
-import { channelVisibility } from '../../lib/channels/visibility'
+import { channelVisibility, INTERNAL_SCOPE } from '../../lib/channels/visibility'
 import type { Queryable } from '../../lib/db/queryable'
 import { mentionsDev } from '../../lib/dev-agent/identity'
 import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized, type DeliveryAttempt } from '../../lib/dev-agent/records'
@@ -28,7 +28,7 @@ function taskWork(root: MessageView, trigger: MessageView, epoch: number | null,
 export async function prepareDispatch(db: Queryable, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision> {
   if (isExpired(record)) return { status: 'expired', note: 'expired' }
   if (record.adminUserId !== facts.adminUserId) return { status: 'refused', note: 'written for another administrator' }
-  const access = await channelVisibility(db, record.channel, facts.adminUserId)
+  const access = await channelVisibility(db, record.channel, facts.adminUserId, INTERNAL_SCOPE)
   if (access === 'archived') return { status: 'refused', note: 'channel archived' }
   if (access === 'forbidden') return { status: 'refused', note: 'the administrator left the private channel' }
 

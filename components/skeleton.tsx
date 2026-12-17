@@ -17,3 +17,12 @@ export function SkeletonStatus({ className, children, label = 'Caricamento…' }
 export function SkeletonList({ count, children }: { count: number; children: (index: number) => ReactNode }) {
   return Array.from({ length: count }, (_, index) => <div key={index}>{children(index)}</div>)
 }
+
+export function SkeletonRow({ className, avatar, children }: { className?: string; avatar?: string; children: ReactNode }) {
+  return (
+    <div className={cn('flex gap-3', className)}>
+      <Skeleton className={cn('size-9 shrink-0 rounded-full', avatar)} />
+      <div className="min-w-0 flex-1 space-y-2.5">{children}</div>
+    </div>
+  )
+}

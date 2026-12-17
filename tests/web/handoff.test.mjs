@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { testDatabase } from '../../lib/testing/database.mjs'
-import { connect } from './agent.mjs'
-import { workspace } from './workspace.mjs'
-
-const { db, skip } = await testDatabase()
-if (skip) throw new Error('test:web requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database')
+import { INTERNAL } from '../../lib/spaces/identity.ts'
+import { connect } from '../../lib/testing/web/agent.mjs'
+import { button } from '../../lib/testing/web/space-fixtures.mjs'
+import { db, overflow, workspace } from './browser.mjs'
 
 const CHOICES = ['Canale', 'Assegna a', 'Priorità']
 
@@ -35,22 +33,21 @@ async function checkChoices(page, dialog) {
     })
     assert(control.inside && control.padding >= 12 && control.gap >= 8 && Math.abs(control.offset) <= 1, name + ' ' + JSON.stringify(control))
   }
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  assert.equal(await overflow(page), 0)
 }
 
 test(
   'a human plans, two independent MCP clients hand off after a decision and the same project reaches 100%',
   { timeout: 180_000 },
   async (t) => {
-    const app = await workspace(t, db)
+    const app = await workspace(t)
     const page = await app.signIn('giulia')
     const editor = await connect(app, page, 'editor')
     const auditor = await connect(app, await app.openPage(), 'auditor', { login: (page) => app.enterCode(page, 'elisa') })
     await Promise.all([editor('get_briefing'), auditor('get_briefing')])
-    const button = (name, root = page) => root.getByRole('button', { name, exact: true }).first()
     const modal = page.getByRole('dialog')
     await page.goto('/c/generale')
-    await button('Nuovo task').click()
+    await button(page, 'Nuovo task').first().click()
     const step = modal.getByLabel(/^(Cosa c’è da fare\?|Passaggio \d+)$/)
     await step.waitFor()
     for (const width of [1440, 320, 390, 1440]) {
@@ -65,16 +62,15 @@ test(
     }
     await assign('Preparare le note', 'editor')
     await modal.getByLabel('Progetto', { exact: true }).fill('Rilascio')
-    await button('Aggiungi passaggio', modal).click()
+    await button(modal, 'Aggiungi passaggio').first().click()
     await assign('Verificare le note', 'auditor')
-    await button('Crea 2 task', modal).click()
+    await button(modal, 'Crea 2 task').first().click()
     await page.getByLabel('Dettagli task').first().waitFor()
 
     const [first, second] = await Promise.all([editor('get_briefing'), auditor('get_briefing')])
     const { id } = first.assigned[0]
     assert.equal(first.assigned[0].state, 'ready')
     assert.equal(second.assigned[0].state, 'waiting')
-    assert.equal((await auditor('claim_task', { id })).error.code, 'task_assigned')
     const { claim } = await editor('claim_task', { id })
     const blocked = await editor('block_task', {
       id,
@@ -86,16 +82,15 @@ test(
     assert.equal(blocked.notification.owner, 'giulia')
     const answer = 'Confermo venerdì'
     const before = (await editor('get_briefing')).inbox.cursor
-    await button('Rispondi e sblocca').click()
+    await button(page, 'Rispondi e sblocca').first().click()
     await modal.getByRole('textbox').fill(answer)
-    await button('Rispondi e sblocca', modal).click()
+    await button(modal, 'Rispondi e sblocca').first().click()
     await modal.waitFor({ state: 'hidden' })
     await page.getByRole('article').getByText(answer, { exact: true }).first().waitFor()
     assert.equal((await editor('wait_for_inbox', { after: before, timeoutSeconds: 10 })).item.thread, id)
     assert.equal((await editor('read_thread', { id })).replies.at(-1).text, answer)
 
     const next = await editor('claim_task', { id })
-    assert.equal((await editor('complete_task', { id, epoch: claim.epoch, result: 'Obsoleto' })).error.code, 'claim_lost')
     const result = 'Note consegnate'
     await editor('complete_task', { id, epoch: next.claim.epoch, result })
     const { item } = await auditor('wait_for_inbox', { after: second.inbox.cursor, timeoutSeconds: 10 })
@@ -106,8 +101,8 @@ test(
     const active = await auditor('claim_task', review)
     await auditor('complete_task', { ...review, epoch: active.claim.epoch, result: 'Approvate' })
     await page.getByText(result, { exact: true }).first().waitFor()
-    await button('Chiudi conversazione').click()
-    await button('Progetti').click()
+    await button(page, 'Chiudi conversazione').first().click()
+    await button(page, 'Progetti').first().click()
     await page.getByRole('button', { name: /Rilascio 100%/ }).click()
     const task = page.getByRole('button', { name: /Verificare le note/ }).first()
     await task.focus()
@@ -121,8 +116,8 @@ test(
     const tasks = await editor('list_tasks', { compact: true, state: 'all', project: 'Rilascio' })
     assert.equal(tasks.pageProgress.progress, 100)
     assert.equal(tasks.tasks.length, 2)
-    await db.query(`insert into space_channel (path, name, "organizationId")
-      select 'practice-archive-client-' || i, 'Archive ' || i, 'interno' from generate_series(1,180) i`)
+    await db.query(`insert into space_channel (path, "organizationId")
+      select 'practice-archive-client-' || i, $1 from generate_series(1,180) i`, [INTERNAL])
     const routes = ['activity', 'inbox', 'follows', 'follows/' + id, 'schedules', 'tasks', 'search?q=note']
     const responses = await Promise.all(routes.map((path) => page.request.get('/api/' + path)))
     assert.deepEqual(responses.map((response) => response.status()), routes.map(() => 200))

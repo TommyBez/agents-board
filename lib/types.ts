@@ -4,20 +4,18 @@ import type { TaskState } from './tasks/state'
 
 export type AuthorKind = 'human' | 'agent' | 'external-agent'
 
-export interface ChatAuthor {
+export interface NamedActor {
   handle: string
   name: string
   kind: AuthorKind
   via?: string
 }
 
-export interface WorkspaceActor {
-  handle: string
-  name: string
-  kind: AuthorKind
+export type ChatAuthor = Omit<NamedActor, 'kind' | 'name'> & ({ kind: 'human' } | { kind: Exclude<AuthorKind, 'human'>; name: string })
+
+export interface WorkspaceActor extends NamedActor {
   canWrite?: boolean
   role?: string
-  via?: string
 }
 
 export interface ChatMessage {
@@ -50,14 +48,12 @@ export interface ChatTask extends TaskFields {
   text: string
   state: TaskState
   createdAt: string
-  createdBy: string
   creator: ChatAuthor
   assignee: ChatAuthor | null
   workingBy: ChatAuthor | null
   claimUntil: string | null
   epoch: number
   blocked: { kind: string | null; reason: string } | null
-  labels: Record<string, string>
   result: string | null
   reason: string | null
   needs: string[]

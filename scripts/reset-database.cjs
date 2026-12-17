@@ -2,7 +2,7 @@ const { spawnSync } = require('node:child_process')
 const path = require('node:path')
 const { Client } = require('pg')
 
-const confirmed = process.argv.slice(2).includes('--yes') || process.env.DB_RESET_CONFIRM === 'yes'
+const confirmed = process.argv.slice(2).includes('--yes')
 
 function target(connectionString) {
   try {
@@ -18,7 +18,7 @@ async function main() {
   const where = target(process.env.DATABASE_URL)
   if (!confirmed) {
     console.error(`db:reset deletes every table and row of ${where}, then creates the schema again.`)
-    console.error('Run it again with --yes (pnpm db:reset -- --yes) or DB_RESET_CONFIRM=yes to go ahead.')
+    console.error('Run it again with --yes (pnpm db:reset -- --yes) to go ahead.')
     process.exit(1)
   }
 

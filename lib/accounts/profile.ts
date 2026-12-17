@@ -1,15 +1,21 @@
 import type { ProfileLink } from '../db/schema'
-import { field } from './forms'
+import { field } from '../form-data'
 
 export const PROFILE_LIMITS = { name: 60, bio: 500, links: 5, label: 40, url: 300 } as const
 
-export type ProfileFields = { firstName: string; lastName: string; bio: string | null; links: ProfileLink[] }
+export type PersonName = { firstName: string; lastName: string }
+export type ProfileFields = PersonName & { bio: string | null; links: ProfileLink[] }
+type Parsed<Value> = { ok: true; value: Value } | { ok: false; error: string }
 
 export function fullName(firstName: string, lastName: string): string {
   return `${firstName} ${lastName}`
 }
 
-export function splitFullName(name: string): { firstName: string; lastName: string } {
+export function personNameSql(alias: string): string {
+  return `concat(${alias}."firstName", ' ', ${alias}."lastName")`
+}
+
+export function splitFullName(name: string): PersonName {
   const [firstName = '', ...rest] = name.trim().split(/\s+/)
   return { firstName, lastName: rest.join(' ') }
 }
@@ -18,13 +24,19 @@ function trimmedAll(formData: FormData, key: string): string[] {
   return formData.getAll(key).map((value) => (typeof value === 'string' ? value.trim() : ''))
 }
 
-export function parseProfile(formData: FormData): { ok: true; value: ProfileFields } | { ok: false; error: string } {
+export function parseName(formData: FormData): Parsed<PersonName> {
   const firstName = field(formData, 'firstName')
   const lastName = field(formData, 'lastName')
   if (!firstName || !lastName) return { ok: false, error: 'Nome e cognome sono obbligatori.' }
   if (firstName.length > PROFILE_LIMITS.name || lastName.length > PROFILE_LIMITS.name) {
     return { ok: false, error: `Nome e cognome possono avere al massimo ${PROFILE_LIMITS.name} caratteri.` }
   }
+  return { ok: true, value: { firstName, lastName } }
+}
+
+export function parseProfile(formData: FormData): Parsed<ProfileFields> {
+  const name = parseName(formData)
+  if (!name.ok) return name
   const bio = field(formData, 'bio')
   if (bio.length > PROFILE_LIMITS.bio) return { ok: false, error: `La bio può avere al massimo ${PROFILE_LIMITS.bio} caratteri.` }
 
@@ -41,7 +53,7 @@ export function parseProfile(formData: FormData): { ok: true; value: ProfileFiel
     links.push({ label, url })
   }
   if (links.length > PROFILE_LIMITS.links) return { ok: false, error: `Puoi aggiungere al massimo ${PROFILE_LIMITS.links} link.` }
-  return { ok: true, value: { firstName, lastName, bio: bio || null, links } }
+  return { ok: true, value: { ...name.value, bio: bio || null, links } }
 }
 
 function isHttpUrl(value: string): boolean {

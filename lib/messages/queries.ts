@@ -3,24 +3,23 @@ import type { MessageView, ThreadSummaryView } from '@vercel/board'
 import { actorNameMap, team } from '@/lib/board'
 import { authorOf, handleOf } from '@/lib/board/actors'
 import { boardPrincipal, profileActor, sameActor } from '@/lib/board/connection'
-import type { Identities } from '@/lib/external-agents'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { mayEditMessage, mayInstructDev } from '@/lib/tasks/policy'
 import { projectTask, taskContext } from '@/lib/tasks/queries'
-import { dependencyOutcomes, DEPENDENCY_PREVIEW } from '@/lib/tasks/dependencies'
+import { dependencyOutcomes } from '@/lib/tasks/dependencies'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 import { readableThread } from '@/lib/board/threads'
-import { channelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
-import { discussionSource } from '@/lib/spaces/work'
-import { DEV_PROFILE, isDevActorId } from '@/lib/agents'
+import type { ChannelAccess } from '@/lib/channels/visibility'
+import { discussionSource } from '@/lib/spaces/discussions'
+import { DEV_PROFILE, isDevActorId, type Identities } from '@/lib/agents'
 import { THINKING_REACTION } from '@/lib/dev-agent/identity'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
+import { INTERNAL } from '@/lib/spaces/identity'
 import type { SessionMember } from '@/lib/session'
-import type { ChatMessage } from '@/lib/types'
-import type { ThreadData, ThreadPage } from '@/lib/workspace'
+import type { ChatMessage, ChatThread } from '@/lib/types'
+import type { Page, ThreadPage } from '@/lib/workspace'
 
-export interface Reader {
+interface Reader {
   handle: string
   isAdmin: boolean
 }
@@ -54,8 +53,8 @@ function chatMessage(message: MessageView, viewer: Reader, { names, identities, 
     createdAt: message.createdAt,
     editedAt: message.editedAt,
     author,
-    thinking,
     reactions,
+    thinking,
     viewerMayEdit: mayEditMessage(viewer, message, principal),
     viewerMayHandToDev: mayInstructDev(viewer, message, principal),
     task: task && { state: task.state, assignee: task.assignee, project: task.project },
@@ -63,7 +62,7 @@ function chatMessage(message: MessageView, viewer: Reader, { names, identities, 
 }
 
 export async function messageRenderer(viewer: Reader) {
-  const [names, identities, principal] = await Promise.all([actorNameMap(), listExternalAgentIdentities(), boardPrincipal(team)])
+  const [names, identities, principal] = await Promise.all([actorNameMap(), listExternalAgentIdentities(INTERNAL), boardPrincipal(team)])
   return (message: MessageView) => chatMessage(message, viewer, { names, identities, principal })
 }
 
@@ -84,16 +83,15 @@ export function threadSummary({ message, replies, last }: ThreadSummaryView, sea
   }
 }
 
-export async function threadPage(channel: string, viewer: Reader, before?: string): Promise<ThreadPage> {
+export async function threadPage(channel: string, viewer: Reader, before?: string): Promise<Page<ChatThread>> {
   const [page, render] = await Promise.all([team.threads({ channel, limit: 50, before }), messageRenderer(viewer)])
   const items = page.threads.map(({ message, replies, last }) => ({ root: render(message), replies, last: last ? render(last) : null }))
-  return { items, older: page.older ?? null }
+  return { items, next: page.older ?? null }
 }
 
 const REPLY_PAGE = 80
 
-export async function readThread(id: string, viewer: SessionMember, after?: string): Promise<ThreadData | null> {
-  const access = await channelAccess(pool, viewer.userId)
+export async function readThread(id: string, viewer: SessionMember, access: ChannelAccess, after?: string): Promise<ThreadPage | null> {
   let thread = await readableThread(id, access, { after, limit: REPLY_PAGE + 1 })
   if (!after && thread && thread.replies.length > REPLY_PAGE) {
     thread = await readableThread(thread.message.id, access, { after: thread.message.id, limit: REPLY_PAGE + 1 })
@@ -111,14 +109,9 @@ export async function readThread(id: string, viewer: SessionMember, after?: stri
   return {
     root: render(message),
     source,
-    nextAfter: raw.length > page.length ? page.at(-1)!.id : null,
-    replies: replies.map(render),
+    items: replies.map(render),
+    next: raw.length > page.length ? page.at(-1)!.id : null,
     task: projectTask(message, context, replies.length),
-    dependencies: dependencyOutcomes(message, context.visible).map((task) => ({
-      id: task.id,
-      text: mentionsAsHandles(task.root.text, names).slice(0, DEPENDENCY_PREVIEW),
-      state: task.state,
-      result: task.result,
-    })),
+    dependencies: dependencyOutcomes(message, context.visible, names),
   }
 }

@@ -1,19 +1,19 @@
 import 'server-only'
 import { z } from 'zod'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { requestDecision } from '@/lib/spaces/decisions'
+import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
 import { blockTask, completeTask, failTask, releaseTask, renewTask } from '@/lib/tasks/commands'
-import { callerActor, readTaskRoot } from '../tasks/access'
+import { callerActor, callerInSpace, readTaskRoot } from '../tasks/access'
 import { claimInfo, claimNext } from '../tasks/claims'
+import { decisionView } from '../tasks/decision'
 import { freshTask, taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
 import { channelField, labelFilterField } from './shared'
 import { epochField, leaseField, reasonField, taskIdField } from './task-fields'
 
-export function registerTaskClaims(server: McpServer) {
+export const taskClaimTools = [
   defineTool(
-    server,
     'claim_task',
     {
       title: 'Claim a task',
@@ -26,6 +26,12 @@ export function registerTaskClaims(server: McpServer) {
         lease: leaseField,
       },
       write: true,
+      target: { channel: 'channel', message: 'id' },
+      capabilities: ['claim'],
+      shared: {
+        description:
+          'Take an assignment addressed to you by id or take the next one in this channel. Keep the claim epoch and renew before expiry. Read the current thread before working.',
+      },
     },
     async ({ id, channel, label, lease }, caller) => {
       const outcome = await claimNext(caller, { id, channel, label, lease })
@@ -33,10 +39,9 @@ export function registerTaskClaims(server: McpServer) {
       const { task, until } = outcome.claim
       return { claimed: true, task: taskResult(caller, task, await viewContext(caller, [task])), claim: claimInfo(until, outcome.claim.epoch) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'renew_task',
     {
       title: 'Renew a task claim',
@@ -44,46 +49,59 @@ export function registerTaskClaims(server: McpServer) {
       input: { id: taskIdField, epoch: epochField, lease: leaseField },
       write: true,
       idempotent: true,
+      target: { message: 'id' },
+      capabilities: ['held'],
+      shared: { input: (input) => input.required({ epoch: true }) },
     },
     async ({ id, lease, epoch }, caller) => {
       const root = await readTaskRoot(caller, id)
       const renewed = await renewTask(callerActor(caller), root, lease, epoch)
       return { claim: claimInfo(renewed.until, root.task.epoch) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'complete_task',
     {
       title: 'Complete a task',
       description: 'Settles a task you hold as done, with a short result. Tasks that waited for it become ready. Post details in the thread with reply first.',
       input: { id: taskIdField, epoch: epochField, result: reasonField.optional().describe('What came of it, in one or two sentences.') },
       write: true,
+      target: { message: 'id' },
+      capabilities: ['held'],
+      shared: {
+        description:
+          'Deliver the result of the assignment you hold. Respect the current decision. Include the outcome here and post supporting files in the thread first.',
+        input: (input) => input.required({ epoch: true, result: true }),
+      },
     },
     async ({ id, result, epoch }, caller) => {
       await completeTask(callerActor(caller), await readTaskRoot(caller, id), result, epoch)
       return { task: await freshTask(caller, id) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'fail_task',
     {
       title: 'Fail a task',
       description: 'Gives up on a task you hold, saying why. It can be reopened later with reopen_task. Tasks waiting for it keep waiting.',
       input: { id: taskIdField, epoch: epochField, reason: reasonField.describe('Why it failed.') },
       write: true,
+      target: { message: 'id' },
+      capabilities: ['held'],
+      shared: {
+        description: 'Report why the assignment you hold could not be completed. A person can review and reopen it.',
+        input: (input) => input.required({ epoch: true }),
+      },
     },
     async ({ id, reason, epoch }, caller) => {
       await failTask(callerActor(caller), await readTaskRoot(caller, id), reason, epoch)
       return { task: await freshTask(caller, id) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'block_task',
     {
       title: 'Block a task for a person',
@@ -93,12 +111,6 @@ export function registerTaskClaims(server: McpServer) {
         id: taskIdField,
         epoch: epochField,
         reason: reasonField.describe('What you need from a person.'),
-        consequence: reasonField.optional().describe('Required in shared spaces. Explain what will happen within this assignment.'),
-        resourceOwner: z
-          .preprocess((side) => (side === 'studio' ? 'team' : side), z.enum(['client', 'team']))
-          .optional()
-          .describe('Whose resource requires approval. Defaults to the client.'),
-        replaces: z.number().int().positive().optional().describe('When revising a blocked request, pass the previous decision version.'),
         askOwner: z.boolean().default(false).describe('Mention the responsible human in a reply. This also follows the thread for your agent.'),
         kind: z
           .string()
@@ -107,19 +119,41 @@ export function registerTaskClaims(server: McpServer) {
           .describe('What for, e.g. "needs_input" or "awaiting_approval".'),
       },
       write: true,
+      target: { message: 'id' },
+      capabilities: ['block', 'revise'],
+      shared: {
+        description:
+          'Suspend work for a human decision. Explain the question and consequence, and whose resource is affected. Only the designated person can answer in T-Board. To revise a blocked proposal, use its current epoch and set replaces to its last version.',
+        input: (input) =>
+          input
+            .omit({ askOwner: true, kind: true })
+            .required({ epoch: true })
+            .extend({
+              reason: input.shape.reason.max(MAX_DECISION_TEXT),
+              consequence: reasonField.max(MAX_DECISION_TEXT).describe('Explain what will happen within this assignment.'),
+              resourceOwner: z
+                .enum(['client', 'team'])
+                .optional()
+                .describe('Whose resource requires approval. Defaults to the client.'),
+              replaces: z.number().int().positive().optional().describe('When revising a blocked request, pass the previous decision version.'),
+            }),
+        run: async ({ id, epoch, reason, consequence, resourceOwner, replaces }, caller, space) => {
+          const { decision, notified } = await requestDecision(callerInSpace(caller, space), await readTaskRoot(caller, id), {
+            epoch,
+            question: reason,
+            consequence,
+            side: resourceOwner ?? 'client',
+            replaces,
+          })
+          return {
+            task: await freshTask(caller, id),
+            decision: { ...decisionView(decision), ...(!notified && { notificationConfirmed: false }) },
+          }
+        },
+      },
     },
-    async ({ id, reason, kind, epoch, askOwner, consequence, resourceOwner, replaces }, caller) => {
+    async ({ id, reason, kind, epoch, askOwner }, caller) => {
       const root = await readTaskRoot(caller, id)
-      if (caller.space) {
-        const decision = await requestDecision(callerActor(caller), root, {
-          epoch: epoch!,
-          question: reason,
-          consequence: consequence ?? '',
-          side: resourceOwner === 'team' ? 'studio' : 'client',
-          replaces,
-        })
-        return { task: await freshTask(caller, id), decision }
-      }
       const { notification } = await blockTask(callerActor(caller), root, { reason, kind, askOwner, epoch })
       if (!notification) return { task: await freshTask(caller, id) }
       return {
@@ -130,20 +164,22 @@ export function registerTaskClaims(server: McpServer) {
         },
       }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'release_task',
     {
       title: 'Release a task',
       description: 'Gives a task you hold back, unfinished: it is ready again for anyone. Say why in the thread.',
       input: { id: taskIdField, epoch: epochField },
       write: true,
+      target: { message: 'id' },
+      capabilities: ['held'],
+      shared: { input: (input) => input.required({ epoch: true }) },
     },
     async ({ id, epoch }, caller) => {
       await releaseTask(callerActor(caller), await readTaskRoot(caller, id), epoch)
       return { task: await freshTask(caller, id) }
     },
-  )
-}
+  ),
+]

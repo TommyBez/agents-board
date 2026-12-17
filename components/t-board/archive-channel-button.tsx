@@ -2,24 +2,20 @@
 
 import { useState } from 'react'
 import { Archive } from 'lucide-react'
+import { ConfirmDialog } from '@/components/ui/dialog'
 import { useMutations } from './mutations'
-import { ConfirmDialog, useAction } from './ui'
-import { useChannelExit } from './workspace-data'
+import { useChannelExit } from './navigation'
 
 export function ArchiveChannelButton({ channel }: { channel: string }) {
   const exit = useChannelExit()
   const [open, setOpen] = useState(false)
-  const action = useAction()
   const { archiveChannel } = useMutations()
   return (
     <>
       <button
         type="button"
         className="icon-btn"
-        onClick={() => {
-          action.clear()
-          setOpen(true)
-        }}
+        onClick={() => setOpen(true)}
         aria-label={`Archivia #${channel}`}
         title="Archivia canale"
         aria-haspopup="dialog"
@@ -30,17 +26,9 @@ export function ArchiveChannelButton({ channel }: { channel: string }) {
         <ConfirmDialog
           title={`Archiviare #${channel}?`}
           confirm="Archivia canale"
-          action={action}
+          onConfirm={() => archiveChannel({ channel })}
+          onDone={exit}
           onClose={() => setOpen(false)}
-          onConfirm={() =>
-            action.run(
-              () => archiveChannel({ channel }),
-              () => {
-                setOpen(false)
-                exit()
-              },
-            )
-          }
         >
           Il canale sarà nascosto a tutti. Gli invii programmati verranno annullati.
         </ConfirmDialog>

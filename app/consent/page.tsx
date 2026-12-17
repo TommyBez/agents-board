@@ -2,17 +2,16 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { Fresh } from '@/components/fresh'
-import { readAuthorization, type PageParams } from '@/lib/auth'
-import { ACCOUNT_PATHS, withQuery } from '@/lib/accounts/routes'
-import { personName } from '@/lib/mentions'
+import { readAuthorization, type PageParams } from '@/lib/accounts/authorization'
+import { nextStep } from '@/lib/accounts/entry'
+import { fullName } from '@/lib/accounts/profile'
 import { getSessionUser } from '@/lib/session'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
 import { clientName } from '@/components/account/client-name'
-import { getOAuthClientInfo } from '@/lib/mcp/clients'
-import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/mcp/scopes'
-import { connectionChoice } from '@/lib/spaces/access'
-import { pool } from '@/lib/db'
+import { getOAuthClientInfo } from '@/lib/connections/clients'
+import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
+import { connectionChoice } from '@/lib/connections/consent'
 import { ConsentForm } from './consent-form'
 
 export const metadata: Metadata = { title: 'Autorizza un agente — T-Board' }
@@ -50,16 +49,15 @@ async function Consent({ searchParams }: ConsentPageProps) {
 
   const query = new URLSearchParams(signed)
   const user = await getSessionUser()
-  if (!user) redirect(withQuery(ACCOUNT_PATHS.signIn, signed))
-  if (!user.onboarded) redirect(withQuery(ACCOUNT_PATHS.onboarding, signed))
+  if (!user?.onboarded) redirect((await nextStep(user, { authorization: signed })).href)
 
   const clientId = query.get('client_id') ?? ''
   const client = clientId ? await getOAuthClientInfo(clientId) : null
-  const { spaces, existing } = await connectionChoice(pool, user.userId, clientId)
+  const { spaces, existing } = await connectionChoice(user.userId, clientId)
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
   const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host
   const clientIdHost = clientId.startsWith('https://') ? URL.parse(clientId)?.host : null
-  const name = personName(user.handle, user.firstName, user.lastName)
+  const name = fullName(user.firstName, user.lastName)
 
   return (
     <ConsentShell title="Autorizzi questo agente?">
@@ -98,7 +96,7 @@ async function Consent({ searchParams }: ConsentPageProps) {
         choices={spaces.map(({ id, name, path, side }) => ({ id, name, path, side }))}
         purpose={existing?.purpose}
         pinned={!!existing}
-        scopes={scopes.map((scope) => ({ scope, label: scopeLabel(scope) }))}
+        scopes={scopes}
         writeScope={scopes.includes(MCP_WRITE_SCOPE) ? MCP_WRITE_SCOPE : null}
       />
     </ConsentShell>

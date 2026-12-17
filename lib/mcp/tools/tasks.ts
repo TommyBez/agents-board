@@ -1,6 +1,5 @@
 import 'server-only'
 import { z } from 'zod'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { team } from '@/lib/board'
 import { boardPrincipal, profileActor } from '@/lib/board/connection'
 import { assignTask, cancelTask, reopenTask, setNeeds, unblockTask } from '@/lib/tasks/commands'
@@ -9,18 +8,17 @@ import { progressOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { TASK_STATES } from '@/lib/tasks/state'
 import { ToolError } from '../errors'
-import { assigneeInput, callerActor, readTaskRoot, resolveAssignee } from '../tasks/access'
+import { assigneeInput, callerActor, readTaskRoot, resolveHandle } from '../tasks/access'
 import { compactTask, freshTask, taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
-import { channelField, cursorField, idempotencyField, idempotentId, idString, limitField, messageIdField, projectField, labelFilterField } from './shared'
-import { registerTaskClaims } from './task-claims'
-import { registerTaskCreation } from './task-creation'
+import { channelField, cursorField, handleField, idempotencyField, idempotentId, idString, limitField, messageIdField, projectField, labelFilterField } from './shared'
+import { taskClaimTools } from './task-claims'
+import { taskCreationTools } from './task-creation'
 import { assignField, epochField, needsField, reasonField, taskIdField } from './task-fields'
 
-export function registerTaskTools(server: McpServer) {
+export const taskTools = [
   defineTool(
-    server,
     'list_tasks',
     {
       title: 'List tasks',
@@ -35,10 +33,8 @@ export function registerTaskTools(server: McpServer) {
           .enum(['open', 'all', ...TASK_STATES])
           .default('open')
           .describe('"open", "all", or one state.'),
-        assignedTo: z.string().max(64).optional().describe('Only tasks assigned to this handle ("me" for you).'),
-        createdBy: z
-          .string()
-          .max(64)
+        assignedTo: handleField.optional().describe('Only tasks assigned to this handle ("me" for you).'),
+        createdBy: handleField
           .optional()
           .describe('Only tasks created by this handle ("me" for you): a person, or an agent identity.'),
         needs: idString.optional().describe('Only tasks that wait for this task id.'),
@@ -46,11 +42,13 @@ export function registerTaskTools(server: McpServer) {
         after: cursorField.describe('The `cursor` of a previous page.'),
         limit: limitField(100, 30),
       },
+      target: { channel: 'channel' },
+      shared: {},
     },
     async ({ channel, state, project, priority, compact, assignedTo, createdBy, needs, label, after, limit }, caller) => {
       const filter = fieldFilter({ project, priority }, label ? [label] : [])
       if (needs) await readTaskRoot(caller, needs)
-      const by = createdBy ? profileActor(await boardPrincipal(team), resolveAssignee(caller, createdBy)) : undefined
+      const by = createdBy ? profileActor(await boardPrincipal(team), resolveHandle(caller, createdBy)) : undefined
       const page = await taskQueuePage(
         caller.board,
         {
@@ -62,7 +60,7 @@ export function registerTaskTools(server: McpServer) {
           after,
           limit,
         },
-        assignedTo ? resolveAssignee(caller, assignedTo) : undefined,
+        assignedTo ? resolveHandle(caller, assignedTo) : undefined,
       )
       const live = await caller.access.recheck()
       const roots = page.tasks.filter(({ message }) => live.canRead(message.channel) && filter.matches(message.labels))
@@ -80,13 +78,12 @@ export function registerTaskTools(server: McpServer) {
         cursor: page.next,
       }
     },
-  )
+  ),
 
-  registerTaskCreation(server)
-  registerTaskClaims(server)
+  ...taskCreationTools,
+  ...taskClaimTools,
 
   defineTool(
-    server,
     'assign_task',
     {
       title: 'Assign a task',
@@ -103,22 +100,18 @@ export function registerTaskTools(server: McpServer) {
       write: true,
       idempotent: true,
       errors: { task_claimed: 'Someone is working on this task right now.', task_finished: 'This task is already finished.' },
+      target: { message: 'id' },
+      capabilities: ['assign'],
     },
     async ({ id, assignTo, expectedAssignee }, caller) => {
       const root = await readTaskRoot(caller, id)
       const expected = expectedAssignee === undefined ? undefined : assigneeInput(caller, expectedAssignee)
-      const { mirrored } = await assignTask(callerActor(caller), root, assigneeInput(caller, assignTo), expected)
-      return {
-        task: await freshTask(caller, id),
-        ...(!mirrored && {
-          warning: 'Reservation saved. The assignee label could not be updated. Check task.assignee before any further changes.',
-        }),
-      }
+      await assignTask(callerActor(caller), root, assigneeInput(caller, assignTo), expected)
+      return { task: await freshTask(caller, id) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'set_task_needs',
     {
       title: 'Set task dependencies',
@@ -127,15 +120,16 @@ export function registerTaskTools(server: McpServer) {
       input: { id: taskIdField, needs: needsField },
       write: true,
       idempotent: true,
+      target: { message: 'id' },
+      capabilities: ['needs'],
     },
     async ({ id, needs }, caller) => {
       await setNeeds(callerActor(caller), await readTaskRoot(caller, id), needs)
       return { task: await freshTask(caller, id) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'cancel_task',
     {
       title: 'Cancel a task',
@@ -144,15 +138,16 @@ export function registerTaskTools(server: McpServer) {
       input: { id: taskIdField, reason: reasonField.describe('Why it is canceled.') },
       write: true,
       destructive: true,
+      target: { message: 'id' },
+      capabilities: ['cancel'],
     },
     async ({ id, reason }, caller) => {
       await cancelTask(callerActor(caller), await readTaskRoot(caller, id), reason)
       return { task: await freshTask(caller, id) }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'unblock_task',
     {
       title: 'Unblock a task',
@@ -167,6 +162,8 @@ export function registerTaskTools(server: McpServer) {
       },
       write: true,
       idempotent: true,
+      target: { message: 'id' },
+      capabilities: ['unblock'],
     },
     async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
       if (answer !== undefined && (epoch === undefined || !after || !idempotencyKey))
@@ -179,10 +176,9 @@ export function registerTaskTools(server: McpServer) {
       if (!reply) return { task: await freshTask(caller, id) }
       return { task: await freshTask(caller, root.id), ...result, outcome }
     },
-  )
+  ),
 
   defineTool(
-    server,
     'reopen_task',
     {
       title: 'Reopen a failed task',
@@ -190,11 +186,13 @@ export function registerTaskTools(server: McpServer) {
         "Makes a failed task ready again, in place, as the web app's retry does. Tasks waiting for it keep waiting until it completes. Tasks of the built-in dev agent are the administrator's.",
       input: { id: taskIdField },
       write: true,
+      target: { message: 'id' },
+      capabilities: ['reopen'],
     },
     async ({ id }, caller) => {
       const root = await readTaskRoot(caller, id)
       await reopenTask(callerActor(caller), root)
       return { task: await freshTask(caller, id) }
     },
-  )
-}
+  ),
+]

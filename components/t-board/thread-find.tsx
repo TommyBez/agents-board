@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
+import { MAX_SEARCH_TEXT } from '@/lib/board/limits'
 import type { ThreadData } from '@/lib/workspace'
 
 export function useThreadFind(data: ThreadData | null | undefined, initial?: string) {
@@ -35,7 +36,7 @@ export function ThreadFind({ find, more }: { find: ReturnType<typeof useThreadFi
         className="min-w-0 flex-1 text-[16px] sm:text-sm"
         aria-label="Cerca nella conversazione"
         placeholder="Cerca nella conversazione"
-        maxLength={200}
+        maxLength={MAX_SEARCH_TEXT}
         value={find.query}
         onChange={(event) => find.update(event.target.value)}
         onKeyDown={(event) => {

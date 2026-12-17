@@ -13,6 +13,9 @@ export const TASK_STATE = {
 export type TaskState = keyof typeof TASK_STATE
 export const TASK_STATES = Object.keys(TASK_STATE) as TaskState[]
 
+export const AWAITING_APPROVAL = 'awaiting_approval'
+export const RETRY_WITH_DEV = 'Riprova con Dev'
+
 type LaneId = 'todo' | 'doing' | 'hold' | 'closed'
 
 export const LANES = [

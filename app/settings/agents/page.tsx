@@ -1,19 +1,21 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Fresh } from '@/components/fresh'
-import { spacePath, spaceTitle, INTERNAL, type Space } from '@/lib/spaces/model'
+import { isShared } from '@/lib/spaces/identity'
+import { spaceTitle, type Space } from '@/lib/spaces/model'
+import { returnTo, RETURN_PARAM, spacePath } from '@/lib/spaces/routes'
+import { spaceEntry } from '@/lib/channels/routes'
 import { APP_URL } from '@/lib/app-url'
-import { spaceReturn } from '@/lib/spaces/navigation'
-import { spacesFor } from '@/lib/spaces/access'
+import { reachableSpaces } from '@/lib/spaces/access'
 import { cache, Suspense } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
-import { snippet } from '@/components/t-board/format'
+import { snippet } from '@/lib/messages/snippet'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
-import { readableThread } from '@/lib/board/threads'
+import { rootContaining } from '@/lib/board/threads'
 import { channelAccess } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
-import { formatDate } from '@/lib/accounts/dates'
+import { formatDate } from '@/lib/dates'
 import { viaPerson } from '@/lib/mentions'
 import { requireOnboardedUser } from '@/lib/session'
 import { clientName } from '@/components/account/client-name'
@@ -21,10 +23,12 @@ import { AuthCard } from '@/components/account/form-ui'
 import { MemberMenu } from '@/components/account/member-menu'
 import { SectionsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
-import { listAuthorizedClients } from '@/lib/mcp/clients'
+import { mayConnect } from '@/lib/connections/choice'
+import { listAuthorizedClients } from '@/lib/connections/clients'
+import { checkState } from '@/lib/connections/receipt'
 import { listIdentitiesOf } from '@/lib/mcp/identity'
-import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/mcp/resource'
-import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/mcp/scopes'
+import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/connections/resource'
+import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
 import { checkReceipt, deleteAgentIdentity, revokeClient, stopWatch } from './actions'
 import { ConfirmAction, ConnectAgent, ReceiptCheck } from './agent-settings-ui'
 import { agentWatches } from './watches'
@@ -33,7 +37,7 @@ export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
 
 const watchedThread = cache(
   async (id: string, userId: string, organizationId: string) =>
-    (await readableThread(id, await channelAccess(pool, userId, { organizationId }), { limit: 1 }))?.message,
+    rootContaining(id, await channelAccess(pool, userId, { organizationId })),
 )
 
 async function ThreadTitle({ thread, userId, organizationId, href }: { thread: string; userId: string; organizationId: string; href: string }) {
@@ -48,7 +52,7 @@ async function ThreadTitle({ thread, userId, organizationId, href }: { thread: s
 }
 
 interface AgentSettingsProps {
-  searchParams: Promise<{ spazio?: string }>
+  searchParams: Promise<{ [RETURN_PARAM]?: string }>
 }
 
 export default function AgentSettingsPage({ searchParams }: AgentSettingsProps) {
@@ -126,24 +130,23 @@ async function Watches({ userId, spaces, clients, filtered }: WatchesProps) {
 }
 
 async function AgentSettings({ searchParams }: AgentSettingsProps) {
-  const path = (await searchParams).spazio
-  const destination = spaceReturn({ spazio: path, agenti: '1' })
-  const me = await requireOnboardedUser(destination?.query)
+  const path = (await searchParams)[RETURN_PARAM]
+  const destination = returnTo(path, { agents: true })
+  const me = await requireOnboardedUser(destination)
   const [spaces, allClients, allIdentities] = await Promise.all([
-    spacesFor(pool, me.userId, true),
+    reachableSpaces(pool, me.userId),
     listAuthorizedClients(me.userId),
     listIdentitiesOf(me.userId),
   ])
   const space = path ? spaces.find((s) => s.path === path) : undefined
   if (path && !space) notFound()
-  const shared = space && space.id !== INTERNAL ? space : undefined
-  const clients = allClients.filter((c) => !space || c.spacePath === space.path)
+  const shared = space && isShared(space) ? space : undefined
+  const clients = allClients.filter((c) => !space || c.spaceId === space.id)
   const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
   const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
-  const contacts = identities.filter((identity) =>
-    clients.some((client) => client.clientId === identity.clientId && identity.lastSeenAt >= client.authorizedAt),
-  )
-  const latest = contacts.find((i) => clients.some((c) => c.available && c.clientId === i.clientId))
+  const contacts = identities.filter((identity) => identity.contacted)
+  const latest = contacts.find((i) => clients.some((c) => c.live && c.clientId === i.clientId))
+  const now = new Date()
 
   return (
     <>
@@ -151,19 +154,19 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
         <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <Link
             className="inline-flex min-h-9 items-center gap-1 font-semibold text-primary hover:underline"
-            href={spacePath(shared.path) + (shared.status === 'active' ? '' : '/accessi')}
+            href={spaceEntry(shared)}
           >
             <ArrowLeft className="size-4 shrink-0" aria-hidden /> {spaceTitle(shared)}
           </Link>
           {shared.status === 'draft' && <p>In attesa di attivazione</p>}
           {latest && shared.status === 'active' && (
-            <Link className="button small primary" href={spacePath(shared.path) + '?scrivi=incarico'}>
+            <Link className="button small primary" href={spacePath(shared.path, { write: 'assign' })}>
               Nuovo incarico
             </Link>
           )}
         </section>
       )}
-      {(!shared || (shared.canConnect && ['active', 'draft'].includes(shared.status))) && (
+      {(!shared || mayConnect(shared)) && (
         <ConnectAgent
           destination={shared ? spaceTitle(shared) : undefined}
           resumeUrl={shared && destination ? APP_URL + destination.href : undefined}
@@ -187,14 +190,14 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
           <ul className="flex flex-col divide-y rounded-md border">
             {clients.map((client) => {
               const contact = contacts.find((i) => i.clientId === client.clientId)
-              const checked = client.checkRequestedAt && client.checkRequestedAt >= client.authorizedAt
+              const check = checkState(client, now)
               return (
                 <li key={client.clientId} className="flex min-w-0 flex-col p-3">
                   <div className="flex min-w-0 items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <p className="truncate text-sm font-medium">{clientName(client.name)}</p>
                       <p className="text-sm wrap-anywhere">
-                        {client.spaceName ?? 'Spazio non disponibile'}
+                        {client.spaceName}
                         {client.purpose ? ' · ' + client.purpose : ''}
                       </p>
                       {!client.enabled && <p className="text-xs text-amber-900">In attesa di abilitazione dal referente</p>}
@@ -212,11 +215,7 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
                         <ul className="mt-1 list-disc pl-4">
                           {client.scopes.map((scope) => (
                             <li key={scope}>
-                              {client.spacePath !== INTERNAL && scope === 'board:read'
-                                ? 'Leggere Richieste, allegati e cronologia'
-                                : client.spacePath !== INTERNAL && scope === MCP_WRITE_SCOPE
-                                  ? 'Scrivere e gestire incarichi in Richieste'
-                                  : scopeLabel(scope)}
+                              {scopeLabel(scope, isShared(client.spaceId))}
                             </li>
                           ))}
                         </ul>
@@ -230,12 +229,12 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
                       action={revokeClient.bind(null, client.clientId)}
                     />
                   </div>
-                  {client.spacePath && client.spacePath !== INTERNAL && client.available && contact && (
+                  {isShared(client.spaceId) && client.live && contact && (
                     <ReceiptCheck
                       agent={contact.agentName}
-                      state={client.waitingForCheck ? 'waiting' : !checked ? 'new' : client.confirmedAt ? 'verified' : 'expired'}
-                      confirmed={formatDate(client.confirmedAt)}
-                      until={formatDate(client.checkRequestedAt && new Date(client.checkRequestedAt.getTime() + 10 * 60_000), 'time')}
+                      state={check.state}
+                      confirmed={formatDate(check.confirmedAt)}
+                      until={formatDate(check.until, 'time')}
                       request={checkReceipt.bind(null, client.clientId)}
                     />
                   )}

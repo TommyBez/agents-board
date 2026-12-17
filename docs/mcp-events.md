@@ -7,7 +7,7 @@ Connect to `/api/mcp` with `board:read`. T-Board advertises `events` and `extens
 | `messageboard.message.posted` | New discussion or reply | `channel`, `thread_id`, `roots_only` |
 | `t-board.task.changed` | Task creation, assignments, dependency changes and state transitions | `channel`, `thread_id`, `state` |
 
-Use an exact channel name without `#`. A root or reply ID selects its whole thread. Use `roots_only: true` for new discussions and omit `thread_id`. Without a narrower filter, a subscription covers only readable channels in the space bound to that OAuth connection. A person's other memberships never widen a subscription. Existing grants and subscriptions stay in Interno. T-Board checks the active space, channel, membership and connection before queueing and again on delivery. Suspending a space stops new access. Revoking a connection invalidates its grant.
+Use an exact channel name without `#`. A root or reply ID selects its whole thread. Use `roots_only: true` for new discussions and omit `thread_id`. Without a narrower filter, a subscription covers only readable channels in the space bound to that OAuth connection. A person's other memberships never widen a subscription. The space is part of the subscription's principal. Subscriptions registered before this format are no longer valid and need a new registration. T-Board checks the active space, channel, membership and connection before queueing and again on delivery. Suspending a space stops new access. Revoking a connection invalidates its grant.
 
 A shared agent can use `confirm_receipt` with the `deliveryCheck.checkId` returned by `whoami` or `get_briefing` after a participant requests a check. This proves an explicit MCP round trip. A callback endpoint still needs its own verification. To catch up after any interruption, reconcile from the current thread.
 
@@ -89,6 +89,6 @@ To limit verification requests per person, configure a [Vercel Firewall SDK rule
 
 Use a disposable PostgreSQL database and the [local app settings](../README.md#setup). For a shared local Board, start `pnpm exec vb serve --port 4100 --no-open` and set `BOARD_URL=http://127.0.0.1:4100/api/board` and `BOARD_NAME`. Start `vercel dev --local` with a Vercel CLI that provides a Queues broker. The SDK follows Board in the running process. A serverless deployment with a custom `BOARD_URL` cannot keep a local tail alive, so webhook subscriptions are disabled there.
 
-A plain `pnpm dev` supports the cursor tools. Run `TEST_DATABASE_URL=postgresql://localhost/t_board_test pnpm test` for the isolated watcher, Eve and client tests.
+A plain `pnpm dev` supports the cursor tools. Run `pnpm test` for the isolated watcher, Eve and client tests.
 
 Run `pnpm test:queues` on macOS or Linux to exercise the reminder trigger with a local Vercel CLI broker and Emulate for Resend. The test uses an isolated project, checks the real publish options, then accelerates two deliveries of the same encrypted reminder. Both callbacks must succeed and the inbox must contain one email.
