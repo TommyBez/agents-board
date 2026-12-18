@@ -8,7 +8,7 @@ import type { PublicationFile } from '@/lib/dev-agent/git-files'
 import { getPublication, publicationFiles, type PublicationStatus } from '@/lib/dev-agent/publications'
 import { BASE_BRANCH } from '@/lib/dev-agent/repository'
 import { AccountMenu } from '@/components/account/account-menu'
-import { SectionsSkeleton } from '@/components/account/skeletons'
+import { ListSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -72,67 +72,70 @@ interface PublicationProps {
 }
 
 export default function PublicationPage({ params }: PublicationProps) {
+  const id = requireAdminUser()
+    .then(() => params)
+    .then(({ id }) => id)
+  const publication = id.then(async (value) => (await getPublication(pool, value)) ?? notFound())
+  const files = id.then((value) => publicationFiles(pool, value))
   return (
-    <Suspense
-      fallback={
-        <Card title={<Skeleton className="h-7 w-80 max-w-full" />}>
-          <SectionsSkeleton count={3} />
-        </Card>
-      }
-    >
-      <Publication params={params} />
-    </Suspense>
-  )
-}
-
-async function Publication({ params }: PublicationProps) {
-  await requireAdminUser()
-  const { id } = await params
-  const publication = await getPublication(pool, id)
-  if (!publication) notFound()
-  const files = await publicationFiles(pool, publication.id)
-
-  return (
-    <Card title={publication.title}>
+    <Card title={<Suspense fallback={<Skeleton className="h-7 w-80 max-w-full" />}>{publication.then(({ title }) => title)}</Suspense>}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Stato</dt>
         <dd>
-          {STATUS[publication.status]}
-          {publication.pullUrl ? (
-            <>
-              {' · '}
-              <a href={publication.pullUrl} className="underline underline-offset-4" rel="noreferrer" target="_blank">
-                pull request
-              </a>
-            </>
-          ) : null}
+          <Suspense fallback={<Skeleton className="mt-0.5 w-48" />}>
+            {publication.then(({ status, pullUrl }) => (
+              <>
+                {STATUS[status]}
+                {pullUrl ? (
+                  <>
+                    {' · '}
+                    <a href={pullUrl} className="underline underline-offset-4" rel="noreferrer" target="_blank">
+                      pull request
+                    </a>
+                  </>
+                ) : null}
+              </>
+            ))}
+          </Suspense>
         </dd>
         <dt className="text-muted-foreground">Base ({BASE_BRANCH})</dt>
-        <dd className="font-mono break-all">{publication.base}</dd>
+        <dd className="font-mono break-all">
+          <Suspense fallback={<Skeleton className="mt-0.5 w-72 max-w-full" />}>{publication.then(({ base }) => base)}</Suspense>
+        </dd>
         <dt className="text-muted-foreground">File</dt>
-        <dd>{files.length}</dd>
+        <dd>
+          <Suspense fallback={<Skeleton className="mt-0.5 w-8" />}>{files.then((list) => list.length)}</Suspense>
+        </dd>
       </dl>
 
       <section aria-labelledby="body-title" className="flex flex-col gap-3">
         <h2 id="body-title" className="text-lg font-semibold">
           Corpo della pull request
         </h2>
-        <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 text-sm">{publication.body || '(vuoto)'}</pre>
+        <Suspense fallback={<Skeleton className="h-24 rounded-md" />}>
+          {publication.then(({ body }) => (
+            <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 text-sm">{body || '(vuoto)'}</pre>
+          ))}
+        </Suspense>
       </section>
 
       <section aria-labelledby="diff-title" className="flex flex-col gap-4">
         <h2 id="diff-title" className="text-lg font-semibold">
           Diff
         </h2>
-        {files.map((file) => (
-          <article key={file.path} className="overflow-hidden rounded-md border">
-            <p className="border-b bg-muted/40 px-3 py-2 font-mono text-sm break-all">
-              {file.status} {file.path}
-              {file.mode === '100755' ? ' (eseguibile)' : ''}
-            </p>
-            <Diff file={file} />
-          </article>
-        ))}
+        <Suspense fallback={<ListSkeleton />}>
+          {files.then((list) =>
+            list.map((file) => (
+              <article key={file.path} className="overflow-hidden rounded-md border">
+                <p className="border-b bg-muted/40 px-3 py-2 font-mono text-sm break-all">
+                  {file.status} {file.path}
+                  {file.mode === '100755' ? ' (eseguibile)' : ''}
+                </p>
+                <Diff file={file} />
+              </article>
+            )),
+          )}
+        </Suspense>
       </section>
     </Card>
   )

@@ -1,7 +1,11 @@
+import type { NamedActor } from '../types'
+
 export const TYPING_LEASE_SECONDS = 7
 export const TYPING_REPEAT_MS = 3_500
 export const TYPING_TIMEOUT_MS = 3_000
 
 export type LiveStatus = { thread: string; handle: string; status: string | null }
+
+export type TypingActor = NamedActor & Omit<LiveStatus, 'handle'>
 
 export const TYPING_THREAD_HEADER = 'x-t-board-thread'

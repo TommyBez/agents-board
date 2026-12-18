@@ -1,35 +1,43 @@
-import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { connect } from '../../lib/testing/web/agent.mjs'
+import assert from 'node:assert/strict'
 import { createMember } from '../../lib/testing/workspace.mjs'
-import { db, workspace } from './browser.mjs'
+import { db, visible, workspace } from './helpers.mjs'
 
-test('a returning invitee can finish a missing profile during OAuth and grant only read access', { timeout: 150_000 }, async (t) => {
+test('visitors sign in, clients and non-admins stay out, the admin changes access', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  await createMember(db, 'livia', { onboarded: false })
-  const page = await app.openPage()
-  let signInVisits = 0
-  page.on('request', (request) => {
-    if (request.isNavigationRequest() && new URL(request.url()).pathname === '/sign-in') signInVisits++
+  await createMember(db, 'cliente', { internal: false })
+
+  const visitor = await app.openPage()
+  await visitor.goto('/c/generale')
+  await visitor.waitForURL((url) => url.pathname === '/sign-in')
+  await visitor.getByRole('button', { name: 'Invia il codice', exact: true }).waitFor()
+
+  const client = await app.openPage()
+  await client.goto('/sign-in')
+  await app.enterCode(client, 'cliente')
+  await client.waitForURL((url) => url.pathname === '/spazi')
+  await client.goto('/c/generale')
+  await client.waitForURL((url) => url.pathname === '/spazi')
+
+  const elisa = await app.signIn('elisa')
+  await elisa.goto('/admin')
+  await elisa.getByRole('heading', { name: 'Pagina non disponibile' }).waitFor()
+  assert.equal(await elisa.getByRole('heading', { name: /^Membri/ }).count(), 0)
+
+  await elisa.goto('/c/generale/conversazione/missing-thread')
+  await visible(elisa.getByRole('region', { name: 'Conversazione' }).getByText('Conversazione non disponibile.')).first().waitFor()
+
+  const giulia = await app.signIn('giulia')
+  await giulia.goto('/admin')
+  await giulia.evaluate(() => {
+    window.sameDocument = true
   })
-  const agent = await connect(app, page, 'lettore', {
-    write: false,
-    async login(page) {
-      await page.getByRole('heading', { name: 'Accedi per collegare l’agente' }).waitFor()
-      await app.enterCode(page, 'livia')
-      await page.waitForURL((url) => url.pathname === '/onboarding' && url.searchParams.has('sig'))
-      await page.locator('#firstName').fill('Livia')
-      await page.locator('#lastName').fill('Belli')
-      assert.equal(await page.locator('#handle').inputValue(), 'livia-belli')
-      await page.getByRole('button', { name: 'Continua all’autorizzazione' }).click()
-    },
-  })
-  assert.equal(signInVisits, 1, 'The authorization request must survive login without reloading the sign-in form')
-  const me = await agent('whoami')
-  assert.equal(me.actingFor.handle, 'livia-belli')
-  assert.equal(me.canWrite, false)
-  await page.goto('/settings/agents')
-  await page.getByText('Solo lettura', { exact: true }).waitFor()
-  await page.getByText('Ultimo contatto', { exact: true }).waitFor()
+  const row = giulia.getByRole('listitem').filter({ hasText: 'elisa@example.test' })
+  await row.getByRole('button', { name: 'Sospendi', exact: true }).click()
+  await row.getByText('Sospeso', { exact: true }).waitFor()
+  await row.getByRole('button', { name: 'Riattiva', exact: true }).click()
+  await row.getByRole('button', { name: 'Sospendi', exact: true }).waitFor()
+  assert.equal(await row.getByText('Sospeso', { exact: true }).count(), 0)
+  assert.equal(await giulia.evaluate(() => window.sameDocument), true)
   assert.deepEqual(app.errors, [])
 })

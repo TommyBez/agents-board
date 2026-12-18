@@ -1,5 +1,6 @@
 'use server'
 
+import { refresh } from 'next/cache'
 import { z } from 'zod'
 import type { ActionResult } from '@/lib/action-result'
 import { scopedBoard } from '@/lib/board/scope'
@@ -28,6 +29,8 @@ export async function updateInbox(input: InboxChange): Promise<ActionResult> {
       return { ok: false, error: 'channel' in change ? 'Canale non disponibile.' : 'Conversazione non disponibile.' }
     }
     const outcome = await changeInbox(scopedBoard(access, member.handle, false, channel), change)
-    return outcome.ok ? outcome : { ok: false, error: 'Scegli una data futura.' }
+    if (!outcome.ok) return { ok: false, error: 'Scegli una data futura.' }
+    refresh()
+    return outcome
   })
 }

@@ -1,19 +1,17 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, CheckCircle2, ChevronRight, CirclePlus, LockKeyhole, UsersRound } from 'lucide-react'
-import { Fresh } from '@/components/fresh'
-import { AuthCard, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
+import { AuthCard, PRIMARY_BUTTON } from '@/components/account/form-ui'
 import { Frame } from '@/components/spaces/frame'
+import { SpaceDraftForm } from '@/components/spaces/space-draft-form'
 import { FrameHeader } from '@/components/spaces/header'
 import { SPACE_ROW } from '@/components/spaces/layouts'
 import { body, heading, link, Panel, subheading } from '@/components/spaces/panel'
 import { Empty, Rows } from '@/components/spaces/rows'
 import { RequestRowsSkeleton, SpacesSkeleton } from '@/components/spaces/skeletons'
-import { SpaceForm } from '@/components/spaces/space-form'
+import { ActionForm } from '@/components/ui/action-form'
 import { SkeletonStatus } from '@/components/skeleton'
-import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { formatDate } from '@/lib/dates'
 import { nextStep } from '@/lib/accounts/entry'
 import { invitePath } from '@/lib/accounts/routes'
@@ -21,12 +19,11 @@ import { spaceEntry } from '@/lib/channels/routes'
 import { pool } from '@/lib/db'
 import { getSessionUser, type SessionMember } from '@/lib/session'
 import { reachableSpaces } from '@/lib/spaces/access'
-import { acceptInvite, openSpaceDraft } from '@/lib/spaces/actions'
+import { acceptInvite } from '@/lib/spaces/actions'
 import { teamOverview } from '@/lib/spaces/feed'
 import { invitationFor, pendingInvitations, type SpaceInvitation } from '@/lib/spaces/invitations'
 import { isShared } from '@/lib/spaces/identity'
-import { sideTitle, spaceState, spaceTitle, DEFAULT_EXAMPLE, type Space } from '@/lib/spaces/model'
-import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
+import { sideTitle, spaceState, spaceTitle, type Space } from '@/lib/spaces/model'
 import { ACCEPT_PARAM, spacePath } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
@@ -65,11 +62,11 @@ function ConfirmInvitation({ invite, email }: { invite: SpaceInvitation; email: 
         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700" aria-hidden />
         {email} · {sideTitle(invite.side, invite.name)}
       </p>
-      <SpaceForm action={acceptInvite.bind(null, { invitation: invite.id })} className="flex flex-col">
+      <ActionForm action={acceptInvite.bind(null, { invitation: invite.id })} className="flex flex-col">
         <button className={PRIMARY_BUTTON}>
           Accetta e continua <ArrowRight />
         </button>
-      </SpaceForm>
+      </ActionForm>
       <p className="text-xs text-muted-foreground">Scade il {formatDate(invite.expiresAt)}</p>
     </div>
   )
@@ -96,36 +93,7 @@ function NewSpace({ owner }: { owner: string }) {
         <CirclePlus aria-hidden size={19} /> Nuovo spazio cliente <ChevronRight className="ml-auto group-open:rotate-90" size={16} aria-hidden />
       </summary>
       <div className="px-5 pb-5">
-        <SpaceForm action={openSpaceDraft} className="flex flex-col gap-4">
-          <p className={body}>Referente del team · @{owner}</p>
-          <label className="label">
-            Nome del cliente
-            <Input className={FIELD_CLASS} name="name" required maxLength={MAX_SPACE_NAME} placeholder="Aurora" />
-          </label>
-          <label className="label">
-            Su cosa lavorerete?
-            <textarea
-              className="field"
-              rows={3}
-              name="purpose"
-              required
-              maxLength={MAX_SPACE_PURPOSE}
-              placeholder="Rivediamo insieme i testi prima della pubblicazione."
-            />
-          </label>
-          <label className="label">
-            Email del primo contatto (facoltativa)
-            <Input name="email" type="email" className={FIELD_CLASS} placeholder="nome@azienda.it" maxLength={EMAIL_MAX_LENGTH} />
-          </label>
-          <label className="label">
-            Primo messaggio suggerito
-            <textarea name="example" rows={3} className="field" defaultValue={DEFAULT_EXAMPLE} maxLength={MAX_EXAMPLE} />
-          </label>
-          <button className={PRIMARY_BUTTON}>
-            Salva bozza <ArrowRight />
-          </button>
-          <p className="text-xs text-muted-foreground">La bozza non invia inviti.</p>
-        </SpaceForm>
+        <SpaceDraftForm owner={owner} />
       </div>
     </details>
   )
@@ -154,11 +122,9 @@ interface SpacesPageProps {
 
 export default function SpacesPage({ searchParams }: SpacesPageProps) {
   return (
-    <Fresh>
-      <Suspense fallback={<SpacesSkeleton />}>
-        <Spaces searchParams={searchParams} />
-      </Suspense>
-    </Fresh>
+    <Suspense fallback={<SpacesSkeleton />}>
+      <Spaces searchParams={searchParams} />
+    </Suspense>
   )
 }
 

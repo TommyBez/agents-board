@@ -1,36 +1,27 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useActionState, useRef, useState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { Plus, X } from 'lucide-react'
 import { PROFILE_LIMITS, type ProfileFields } from '@/lib/accounts/profile'
-import type { ActionResult } from '@/lib/action-result'
+import type { ActionResult, FormValues } from '@/lib/action-result'
 import type { ProfileLink } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
-import { useFormAction } from '@/components/account/use-form-action'
+import { submitted, type FormAction } from '@/components/ui/action-form'
 import { FIELD_CLASS, FieldLabel, FormError, NameFields, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXTAREA_CLASS } from '@/components/account/form-ui'
 
-type SaveProfile = (formData: FormData) => Promise<ActionResult>
-
-export function ProfileForm({ handle, save, fields }: { handle: string; save: SaveProfile; fields: ProfileFields }) {
-  const router = useRouter()
-  const [state, onSubmit, isPending] = useFormAction(save)
-  const [saved, setSaved] = useState(false)
-
-  useEffect(() => {
-    if (!state?.ok) return
-    setSaved(true)
-    router.refresh()
-  }, [state, router])
+export function ProfileForm({ handle, save, fields }: { handle: string; save: FormAction; fields: ProfileFields }) {
+  const [state, formAction, isPending] = useActionState(submitted(save), null)
+  const [dismissed, dismiss] = useState<ActionResult | null>(null)
+  const shown = state === dismissed ? null : state
 
   return (
-    <form onSubmit={onSubmit} onChange={() => setSaved(false)} className="flex flex-col gap-5">
+    <form action={formAction} onChange={() => dismiss(state)} className="flex flex-col gap-5">
       <FixedHandle handle={handle} />
-      <EditableFields fields={fields} />
-      <FormError message={state?.error} />
-      {saved && (
+      <EditableFields fields={fields} values={state?.values ?? {}} />
+      <FormError message={shown?.ok === false ? shown.error : undefined} />
+      {shown?.ok && (
         <p role="status" className="text-sm text-primary">
           Profilo salvato.
         </p>
@@ -54,18 +45,26 @@ function FixedHandle({ handle }: { handle: string }) {
   )
 }
 
-function EditableFields({ fields }: { fields: ProfileFields }) {
+function EditableFields({ fields, values }: { fields: ProfileFields; values: FormValues }) {
   return (
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <NameFields firstName={fields.firstName} lastName={fields.lastName} />
+        <NameFields firstName={values.firstName ?? fields.firstName} lastName={values.lastName ?? fields.lastName} />
       </div>
 
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="bio" optional>
           Bio
         </FieldLabel>
-        <Textarea id="bio" name="bio" rows={3} maxLength={PROFILE_LIMITS.bio} defaultValue={fields.bio ?? undefined} placeholder="Di cosa ti occupi, su cosa puoi aiutare" className={TEXTAREA_CLASS} />
+        <Textarea
+          id="bio"
+          name="bio"
+          rows={3}
+          maxLength={PROFILE_LIMITS.bio}
+          defaultValue={values.bio ?? fields.bio ?? undefined}
+          placeholder="Di cosa ti occupi, su cosa puoi aiutare"
+          className={TEXTAREA_CLASS}
+        />
       </div>
 
       <LinksField initial={fields.links} />
@@ -76,6 +75,8 @@ function EditableFields({ fields }: { fields: ProfileFields }) {
 function LinksField({ initial }: { initial: ProfileLink[] }) {
   const nextRowId = useRef(initial.length)
   const [rows, setRows] = useState(() => initial.map((link, id) => ({ ...link, id })))
+  const edit = (id: number, change: Partial<ProfileLink>) =>
+    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...change } : row)))
 
   return (
     <fieldset className="flex flex-col gap-2">
@@ -89,7 +90,8 @@ function LinksField({ initial }: { initial: ProfileLink[] }) {
             aria-label={`Etichetta del link ${index + 1}`}
             placeholder="GitHub"
             maxLength={PROFILE_LIMITS.label}
-            defaultValue={row.label}
+            value={row.label}
+            onChange={(event) => edit(row.id, { label: event.target.value })}
             className={cn(FIELD_CLASS, 'w-32 shrink-0')}
           />
           <Input
@@ -99,7 +101,8 @@ function LinksField({ initial }: { initial: ProfileLink[] }) {
             placeholder="https://…"
             maxLength={PROFILE_LIMITS.url}
             pattern="https?://.+"
-            defaultValue={row.url}
+            value={row.url}
+            onChange={(event) => edit(row.id, { url: event.target.value })}
             className={cn(FIELD_CLASS, 'min-w-0 flex-1')}
           />
           <button

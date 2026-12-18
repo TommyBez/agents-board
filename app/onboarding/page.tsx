@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { Fresh } from '@/components/fresh'
 import { readAuthorization, type PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { suggestedName } from '@/lib/accounts/profiles'
@@ -11,17 +10,15 @@ import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { AuthCard } from '@/components/account/form-ui'
 import { ContinueAuthorization } from '@/components/onboarding/continue-authorization'
 import { OnboardingForm } from '@/components/onboarding/onboarding-form'
-import { checkHandle, completeOnboarding } from './actions'
+import { completeOnboarding } from './actions'
 
 export const metadata: Metadata = { title: 'Benvenuto — T-Board' }
 
 export default function OnboardingPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   return (
-    <Fresh>
-      <Suspense fallback={<AuthCardSkeleton fields={4} />}>
-        <Onboarding searchParams={searchParams} />
-      </Suspense>
-    </Fresh>
+    <Suspense fallback={<AuthCardSkeleton fields={4} />}>
+      <Onboarding searchParams={searchParams} />
+    </Suspense>
   )
 }
 
@@ -53,10 +50,8 @@ async function Onboarding({ searchParams }: { searchParams: Promise<PageParams> 
       )}
       <OnboardingForm
         email={me.email}
-        next={step.next}
         shared={Boolean(step.space) || !me.internal}
-        checkHandle={checkHandle}
-        save={completeOnboarding}
+        save={completeOnboarding.bind(null, params)}
         continueAuthorization={authorization.state === 'valid'}
         suggestedName={await suggestedName(me.userId)}
       />

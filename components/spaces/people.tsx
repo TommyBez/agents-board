@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Bot, ChevronRight, ClipboardList, MessageSquare, ShieldCheck } from 'lucide-react'
+import { ActionForm } from '@/components/ui/action-form'
 import { formatDate } from '@/lib/dates'
 import { setEmailReminders } from '@/lib/spaces/actions'
 import { SIDES } from '@/lib/spaces/identity'
@@ -11,7 +12,6 @@ import type { SpaceViewer } from '@/lib/spaces/viewer'
 import { DirectoryLayout, PERSON_ROW } from './layouts'
 import { body, link, Panel, subheading } from './panel'
 import { PersonLine } from './person-line'
-import { SpaceForm } from './space-form'
 
 interface PeopleProps {
   space: SpaceIntro
@@ -124,9 +124,9 @@ export function Directory({ space, viewer, people }: PeopleProps) {
           )}
           {(remindersAvailable() || viewer.reminders) && (
             <>
-              <SpaceForm action={setEmailReminders.bind(null, { space: space.path, enabled: !viewer.reminders })}>
+              <ActionForm action={setEmailReminders.bind(null, { space: space.path, enabled: !viewer.reminders })}>
                 <button className="button">{viewer.reminders ? 'Disattiva promemoria email' : 'Attiva promemoria email'}</button>
-              </SpaceForm>
+              </ActionForm>
               <span className="text-[13px] text-muted-foreground">Un avviso dopo {REMINDER_DELAY_HOURS} ore di attesa.</span>
             </>
           )}

@@ -1,33 +1,37 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, type ComponentProps } from 'react'
 import { LockKeyhole } from 'lucide-react'
-import { FormDialog } from '@/components/ui/dialog'
+import { FormDialog, useDialog } from '@/components/ui/dialog'
 import { MAX_CHANNEL } from '@/lib/channels/policy'
-import { channelPath } from '@/lib/channels/routes'
-import { useMutations } from './mutations'
+import { createChannel } from '@/lib/channels/actions'
 
-export function NewChannel({ onClose }: { onClose: () => void }) {
-  const router = useRouter()
-  const { createChannel } = useMutations()
+export function NewChannelButton(button: Omit<ComponentProps<'button'>, 'type' | 'onClick'>) {
+  const dialog = useDialog()
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" {...button} onClick={dialog.show} />
+      {dialog.key > 0 && <NewChannel key={dialog.key} open={dialog.open} onClose={dialog.close} />}
+    </>
+  )
+}
+
+function NewChannel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [name, setName] = useState('')
   const [isPrivate, setPrivate] = useState(false)
   return (
     <FormDialog
+      open={open}
       title="Nuovo canale"
       submit="Crea canale"
-      onSubmit={() => createChannel({ name, isPrivate })}
-      onDone={({ id }) => {
-        if (id) router.push(channelPath(id))
-      }}
+      action={() => createChannel({ name, isPrivate })}
       onClose={onClose}
     >
       <label className="label">
         Nome del canale
         <input
           className="field"
-          autoFocus
+          data-autofocus
           required
           maxLength={MAX_CHANNEL}
           placeholder="es. lancio-app"

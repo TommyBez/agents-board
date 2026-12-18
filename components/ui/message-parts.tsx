@@ -1,9 +1,10 @@
-'use client'
-
-import { formatFileSize } from '@ui-sdk/react/file-input'
+import { formatFileSize } from '@ui-sdk/core/file-input'
 import { Download, FileText } from 'lucide-react'
 import { reactionDisplay } from '@/lib/messages/reactions'
-import { fileUrl } from '@/lib/workspace'
+
+function fileUrl(message: string, file: string, space?: string) {
+  return `/api/files?${new URLSearchParams(space ? { message, file, space } : { message, file })}`
+}
 
 interface MessageAttachmentsProps {
   message: string

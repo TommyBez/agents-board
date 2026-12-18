@@ -1,6 +1,7 @@
 'use client'
 
-import { useRef, useState, useTransition, type RefObject } from 'react'
+import { useRouter } from 'next/navigation'
+import { startTransition, Suspense, use, useOptimistic, useRef, useState, useTransition, type RefObject } from 'react'
 import {
   FileInput,
   FileInputDropzone,
@@ -27,24 +28,26 @@ import {
   X,
 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
+import { MessageBody } from '@/components/ui/message-body'
 import { Modal } from '@/components/ui/dialog'
-import { draftStore } from '@/components/ui/draft-store'
+import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
 import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT } from '@/lib/board/limits'
-import { unresolvedMentionsNotice } from '@/lib/mentions'
+import { peopleIn, unresolvedMentionsNotice } from '@/lib/mentions'
 import { fileProblem, MAX_FILES_SIZE } from '@/lib/messages/attachments'
+import { channelPath, SCHEDULED_PATH, threadIn } from '@/lib/channels/routes'
 import { REPEATS, scheduleProblem, type Repeat } from '@/lib/messages/repeats'
-import type { WorkspaceActor } from '@/lib/types'
+import type { Directory, NamedActor, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { ChannelSelect } from './channel-select'
+import { sendMessage } from '@/lib/messages/actions'
+import { DirectoryChannelSelect } from './channel-select'
 import { Choice } from './choice'
-import { useEnvironment } from './environment'
 import { localInput, tomorrow } from './format'
 import { MentionButton, MentionMenu } from './mention-menu'
-import { useMutations } from './mutations'
-import { useRoute } from './navigation'
+import { MESSAGE_ROW, type MessagePlace } from './row-layout'
+import { ComposerSkeleton } from './skeletons'
 import { signalTyping } from './typing'
-import { usePeople } from './workspace-data'
+import { closeNavigation } from './sidebar-nav'
 
 interface Draft {
   text: string
@@ -57,63 +60,84 @@ interface Draft {
 }
 
 const EMPTY: Draft = { text: '', files: [], at: null, every: '', noSync: false }
-const drafts = draftStore<Draft>((draft) => !draft.text && !draft.files.length && !draft.at && !draft.noSync)
+const drafts = draftsFor<Draft>('message', (draft) => !draft.text && !draft.files.length && !draft.at && !draft.noSync)
 
 type Field = RefObject<HTMLTextAreaElement | null>
 
-export function ChannelComposer({ channel, onPosted }: { channel: string; onPosted: () => void }) {
+interface Writer {
+  directory: Promise<Directory>
+  scheduledFiles: boolean
+}
+
+interface Echo {
+  place: MessagePlace
+  author: NamedActor | Promise<NamedActor>
+}
+
+interface ChannelComposerProps extends Writer {
+  channel: string
+  viewer: Promise<NamedActor>
+}
+
+export function ChannelComposer({ channel, viewer, ...writer }: ChannelComposerProps) {
   const composer = useDraft({ channel })
   const field = useRef<HTMLTextAreaElement>(null)
   return (
     <MessageField
+      {...writer}
       composer={composer}
       field={field}
       placeholder={`Scrivi in #${composer.channel}…`}
       className="sm:px-6"
-      onSent={(_, scheduled) => {
-        if (!scheduled) onPosted()
-      }}
+      echo={{ place: 'feed', author: viewer }}
     />
   )
 }
 
-interface ReplyComposerProps {
+interface ReplyComposerProps extends Writer {
   channel: string
   thread: string
   field: Field
+  viewer: NamedActor
   onPosted: () => void
 }
 
-export function ReplyComposer({ channel, thread, field, onPosted }: ReplyComposerProps) {
+export function ReplyComposer({ channel, thread, field, viewer, onPosted, ...writer }: ReplyComposerProps) {
   const composer = useDraft({ channel, re: thread })
   const { noSync, at } = composer.draft
   return (
     <MessageField
+      {...writer}
       composer={composer}
       field={field}
       placeholder="Rispondi nella conversazione…"
       className="sm:px-4"
+      echo={{ place: 'thread', author: viewer }}
       onType={(text) => {
         if (!noSync && !at && text.trim()) signalTyping(channel, thread)
       }}
-      onSent={(_, scheduled) => {
-        if (!scheduled) onPosted()
-      }}
+      onSending={onPosted}
     />
   )
 }
 
-export function DirectMessageDialog({ actor, channel, onClose }: { actor: WorkspaceActor; channel: string; onClose: () => void }) {
-  const { openThread } = useRoute()
+interface DirectMessageDialogProps extends Writer {
+  open: boolean
+  actor: WorkspaceActor
+  channel: string
+  base?: string
+  onClose: () => void
+}
+
+export function DirectMessageDialog({ open, actor, channel, base, onClose, ...writer }: DirectMessageDialogProps) {
+  const router = useRouter()
   const composer = useDraft({ channel, to: actor.handle })
-  const field = useRef<HTMLTextAreaElement>(null)
-  const { data: people, isLoading } = usePeople(composer.channel)
-  const available = Boolean(people && [...people.people, ...people.agents].some(({ handle }) => handle === actor.handle))
   return (
-    <Modal title="Nuovo messaggio" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
+    <Modal open={open} title="Nuovo messaggio" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
       <div className="scroll-pane">
         <div className="space-y-3 px-4 pt-4 pb-1 sm:px-5">
-          <ChannelSelect
+          <DirectoryChannelSelect
+            directory={writer.directory}
             label="Canale"
             showLabel
             value={composer.channel}
@@ -126,29 +150,61 @@ export function DirectMessageDialog({ actor, channel, onClose }: { actor: Worksp
             <strong className="min-w-0 truncate font-medium">{actor.name}</strong>
             <span className="truncate text-[13px] text-muted-foreground">@{actor.handle}</span>
           </div>
-          {!isLoading && !available && <ErrorNote error="Destinatario non disponibile in questo canale." />}
         </div>
-        <MessageField
-          composer={composer}
-          field={field}
-          placeholder={`Scrivi in #${composer.channel}…`}
-          className="px-4 sm:px-5"
-          autoFocus
-          available={available}
-          onSent={(id, scheduled) => {
-            onClose()
-            if (id && !scheduled) openThread(id)
-          }}
-        />
+        <Suspense fallback={<ComposerSkeleton />}>
+          <DirectMessageField
+            {...writer}
+            recipient={actor.handle}
+            composer={composer}
+            onSent={(id, scheduled) => {
+              onClose()
+              closeNavigation()
+              if (id && !scheduled) router.push(threadIn(base ?? channelPath(composer.channel), id), { scroll: false })
+            }}
+          />
+        </Suspense>
       </div>
     </Modal>
   )
 }
 
+interface DirectMessageFieldProps extends Writer {
+  recipient: string
+  composer: Composer
+  onSent: (id: string | undefined, scheduled: boolean) => void
+}
+
+function DirectMessageField({ recipient, composer, onSent, ...writer }: DirectMessageFieldProps) {
+  const field = useRef<HTMLTextAreaElement>(null)
+  const people = peopleIn(use(writer.directory), composer.channel)
+  const available = [...people.people, ...people.agents].some(({ handle }) => handle === recipient)
+  return (
+    <>
+      {!available && (
+        <div className="px-4 pb-1 sm:px-5">
+          <ErrorNote error="Destinatario non disponibile in questo canale." />
+        </div>
+      )}
+      <MessageField
+        {...writer}
+        composer={composer}
+        field={field}
+        placeholder={`Scrivi in #${composer.channel}…`}
+        className="px-4 sm:px-5"
+        autoFocus
+        available={available}
+        onSent={onSent}
+      />
+    </>
+  )
+}
+
+type Composer = ReturnType<typeof useDraft>
+
 function useDraft({ channel, re, to }: { channel: string; re?: string; to?: string }) {
-  const { viewer } = useEnvironment()
-  const key = JSON.stringify([viewer, channel, re, to])
+  const key = JSON.stringify([channel, re, to])
   const [draft, setDraft] = useState(() => drafts.read(key) ?? EMPTY)
+  const [shown, show] = useOptimistic(draft)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   function change(patch: Partial<Draft>) {
@@ -159,7 +215,7 @@ function useDraft({ channel, re, to }: { channel: string; re?: string; to?: stri
   }
   return {
     key,
-    draft,
+    draft: shown,
     channel: draft.destination ?? channel,
     re,
     to,
@@ -171,32 +227,40 @@ function useDraft({ channel, re, to }: { channel: string; re?: string; to?: stri
     clear() {
       setDraft(EMPTY)
     },
+    hide() {
+      show(EMPTY)
+    },
   }
 }
 
 function MessageField({
+  directory,
+  scheduledFiles,
   composer,
   field,
   placeholder,
   className,
   autoFocus,
   available = true,
+  echo,
   onType,
+  onSending,
   onSent,
-}: {
-  composer: ReturnType<typeof useDraft>
+}: Writer & {
+  composer: Composer
   field: Field
   placeholder: string
   className: string
   autoFocus?: boolean
   available?: boolean
+  echo?: Echo
   onType?: (text: string) => void
-  onSent: (id: string | undefined, scheduled: boolean) => void
+  onSending?: () => void
+  onSent?: (id: string | undefined, scheduled: boolean) => void
 }) {
-  const { scheduledFiles } = useEnvironment()
-  const { go } = useRoute()
-  const { sendMessage } = useMutations()
+  const router = useRouter()
   const { key, draft, channel, re, to, change, error, setError, pending, start } = composer
+  const [sending, addSending] = useOptimistic<Sending[], Sending>([], (list, message) => [...list, message])
   const { text, files, noSync, at, every } = draft
   const [menu] = useState(createTriggerMenuController)
   const filesDisabled = !scheduledFiles && at !== null
@@ -225,6 +289,11 @@ function MessageField({
     const clientId = draft.clientId ?? crypto.randomUUID()
     change({ clientId })
     start(async () => {
+      if (echo && at === null) {
+        addSending({ clientId, text, files: files.map((file) => file.name) })
+        composer.hide()
+        onSending?.()
+      }
       try {
         const outcome = await sendMessage({
           channel,
@@ -241,14 +310,16 @@ function MessageField({
           return
         }
         if (drafts.read(key)?.clientId === clientId) drafts.remove(key)
-        composer.clear()
+        startTransition(() => {
+          composer.clear()
+          onSent?.(outcome.id, Boolean(at))
+        })
         if (at) {
-          toast('Messaggio programmato', { action: { label: 'Vedi', onAction: () => go('programmati') } })
+          toast('Messaggio programmato', { action: { label: 'Vedi', onAction: () => router.push(SCHEDULED_PATH) } })
         } else {
           const notice = unresolvedMentionsNotice(outcome.unresolvedMentions)
           if (notice) toast(notice)
         }
-        onSent(outcome.id, Boolean(at))
         requestAnimationFrame(() => field.current?.focus())
       } catch {
         setError(
@@ -261,189 +332,223 @@ function MessageField({
   }
 
   return (
-    <form
-      className={cn('safe-bottom shrink-0 px-3 pt-2', className)}
-      onSubmit={(event) => {
-        event.preventDefault()
-        submit()
-      }}
-    >
-      <FileInput
-        multiple
-        value={files}
-        disabled={pending || filesDisabled}
-        maxFiles={MAX_FILES}
-        maxSize={MAX_FILE_BYTES}
-        minSize={1}
-        onReject={() => setError(`Allegato non valido. Massimo ${MAX_FILES} file non vuoti, ${MAX_FILES_SIZE} totali.`)}
-        onValueChange={(next, details) => {
-          const problem = fileProblem(next)
-          if (problem) {
-            details.cancel()
-            setError(problem)
-          } else change({ files: next })
+    <>
+      {echo && sending.length > 0 && (
+        <Suspense fallback={null}>
+          <SendingRows messages={sending} {...echo} />
+        </Suspense>
+      )}
+      <form
+        className={cn('safe-bottom shrink-0 px-3 pt-2', className)}
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
         }}
       >
-        <FileInputDropzone
-          pasteTarget={() => field.current}
-          className="relative flex max-h-[50dvh] flex-col overflow-y-auto rounded-2xl border border-[#ccd1dc] bg-white shadow-[0_2px_6px_#0f1f4610] transition-[border-color,box-shadow] focus-within:border-ring/75 focus-within:ring-[3px] focus-within:ring-ring/10 data-dragging:border-primary data-dragging:bg-accent"
+        <FileInput
+          multiple
+          value={files}
+          disabled={pending || filesDisabled}
+          maxFiles={MAX_FILES}
+          maxSize={MAX_FILE_BYTES}
+          minSize={1}
+          onReject={() => setError(`Allegato non valido. Massimo ${MAX_FILES} file non vuoti, ${MAX_FILES_SIZE} totali.`)}
+          onValueChange={(next, details) => {
+            const problem = fileProblem(next)
+            if (problem) {
+              details.cancel()
+              setError(problem)
+            } else change({ files: next })
+          }}
         >
-          {at !== null && (
-            <div className="flex flex-wrap items-center gap-1.5 border-b bg-accent/70 px-3 py-2 text-sm text-primary">
-              <CalendarClock className="size-4 shrink-0" />
-              <input
-                aria-label="Data e ora dell’invio"
-                type="datetime-local"
-                value={at}
-                required
-                disabled={pending}
-                className="min-w-0 flex-1 rounded border bg-white px-2 py-1 text-[13px] text-foreground"
-                onChange={(e) => change({ at: e.target.value })}
-              />
-              <Choice
-                label="Ripetizione"
-                compact
-                className="w-[165px]"
-                disabled={pending}
-                value={every}
-                items={[{ value: '', label: 'Una volta' }, ...REPEATS.map(({ every, name }) => ({ value: every, label: name }))]}
-                onChange={(value) => change({ every: value as Draft['every'] })}
-              />
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Rimuovi programmazione"
-                disabled={pending}
-                onClick={() => change({ at: null, every: '' })}
-              >
-                <X />
-              </button>
-            </div>
-          )}
-          {files.length > 0 && (
-            <FileInputList className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Allegati">
-              <FileInputItem className="flex min-w-0 items-center gap-1.5 rounded-lg border bg-muted py-1 pr-1 pl-2 text-xs">
-                {({ file }) => (
-                  <>
-                    <FileText className="size-4 shrink-0 text-primary" />
-                    <span className="max-w-40 truncate">{file.name}</span>
-                    <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size, 'it')}</span>
-                    <FileInputItemRemove className="icon-btn size-6" aria-label={`Rimuovi ${file.name}`}>
-                      <X />
-                    </FileInputItemRemove>
-                  </>
-                )}
-              </FileInputItem>
-            </FileInputList>
-          )}
-          <MentionMenu channel={channel} controller={menu}>
-            <TriggerMenuInput
-              render={<Textarea />}
-              ref={field}
-              autoFocus={autoFocus}
-              aria-label={placeholder}
-              placeholder={placeholder}
-              value={text}
-              rows={2}
-              maxLength={MAX_TEXT}
-              readOnly={pending}
-              onChange={(event) => {
-                change({ text: event.target.value })
-                onType?.(event.target.value)
-              }}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229 || menu.isOpen() || event.defaultPrevented) return
-                if ((event.metaKey || event.ctrlKey) && (event.key === 'b' || event.key === 'i')) {
+          <FileInputDropzone
+            pasteTarget={() => field.current}
+            className="relative flex max-h-[50dvh] flex-col overflow-y-auto rounded-2xl border border-[#ccd1dc] bg-white shadow-[0_2px_6px_#0f1f4610] transition-[border-color,box-shadow] focus-within:border-ring/75 focus-within:ring-[3px] focus-within:ring-ring/10 data-dragging:border-primary data-dragging:bg-accent"
+          >
+            {at !== null && (
+              <div className="flex flex-wrap items-center gap-1.5 border-b bg-accent/70 px-3 py-2 text-sm text-primary">
+                <CalendarClock className="size-4 shrink-0" />
+                <input
+                  aria-label="Data e ora dell’invio"
+                  type="datetime-local"
+                  value={at}
+                  required
+                  disabled={pending}
+                  className="min-w-0 flex-1 rounded border bg-white px-2 py-1 text-[13px] text-foreground"
+                  onChange={(e) => change({ at: e.target.value })}
+                />
+                <Choice
+                  label="Ripetizione"
+                  compact
+                  className="w-[165px]"
+                  disabled={pending}
+                  value={every}
+                  items={[{ value: '', label: 'Una volta' }, ...REPEATS.map(({ every, name }) => ({ value: every, label: name }))]}
+                  onChange={(value) => change({ every: value as Draft['every'] })}
+                />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Rimuovi programmazione"
+                  disabled={pending}
+                  onClick={() => change({ at: null, every: '' })}
+                >
+                  <X />
+                </button>
+              </div>
+            )}
+            {files.length > 0 && (
+              <FileInputList className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Allegati">
+                <FileInputItem className="flex min-w-0 items-center gap-1.5 rounded-lg border bg-muted py-1 pr-1 pl-2 text-xs">
+                  {({ file }) => (
+                    <>
+                      <FileText className="size-4 shrink-0 text-primary" />
+                      <span className="max-w-40 truncate">{file.name}</span>
+                      <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size, 'it')}</span>
+                      <FileInputItemRemove className="icon-btn size-6" aria-label={`Rimuovi ${file.name}`}>
+                        <X />
+                      </FileInputItemRemove>
+                    </>
+                  )}
+                </FileInputItem>
+              </FileInputList>
+            )}
+            <MentionMenu directory={directory} channel={channel} controller={menu}>
+              <TriggerMenuInput
+                render={<Textarea />}
+                ref={field}
+                data-autofocus={autoFocus ? true : undefined}
+                aria-label={placeholder}
+                placeholder={placeholder}
+                value={text}
+                rows={2}
+                maxLength={MAX_TEXT}
+                readOnly={pending}
+                onChange={(event) => {
+                  change({ text: event.target.value })
+                  onType?.(event.target.value)
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229 || menu.isOpen() || event.defaultPrevented) return
+                  if ((event.metaKey || event.ctrlKey) && (event.key === 'b' || event.key === 'i')) {
+                    event.preventDefault()
+                    wrap(event.key === 'b' ? '**' : '_')
+                  }
+                  if (event.key !== 'Enter' || event.shiftKey) return
+                  if (!event.metaKey && !event.ctrlKey && matchMedia('(pointer: coarse)').matches) return
                   event.preventDefault()
-                  wrap(event.key === 'b' ? '**' : '_')
-                }
-                if (event.key !== 'Enter' || event.shiftKey) return
-                if (!event.metaKey && !event.ctrlKey && matchMedia('(pointer: coarse)').matches) return
-                event.preventDefault()
-                submit()
-              }}
-              className="max-h-[min(26dvh,240px)] min-h-14 w-full shrink-0 resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed outline-none [field-sizing:content] placeholder:text-[#858da2] focus-visible:outline-none"
-            />
-          </MentionMenu>
-          {noSync && <span className="subtle px-4 pb-1 text-primary">Solo su T-Board</span>}
-          <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
-            <FileInputTrigger
-              className="icon-btn"
-              title={filesDisabled ? 'Allegati solo per invio immediato' : `Allega file (${MAX_FILES_SIZE} in totale)`}
-              aria-label="Allega file"
-            >
-              <Paperclip />
-            </FileInputTrigger>
-            <MentionButton controller={menu} field={field} />
-            <span className="mx-1 hidden h-4 w-px bg-border sm:block" />
-            {(
-              [
-                ['**', Bold, 'Grassetto'],
-                ['_', Italic, 'Corsivo'],
-                ['`', Code2, 'Codice'],
-              ] as const
-            ).map(([marker, Icon, title]) => (
-              <button
-                key={marker}
-                className="icon-btn hidden sm:inline-flex"
-                type="button"
-                title={title}
-                aria-label={title}
-                disabled={pending}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => wrap(marker)}
+                  submit()
+                }}
+                className="max-h-[min(26dvh,240px)] min-h-14 w-full shrink-0 resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed outline-none [field-sizing:content] placeholder:text-[#858da2] focus-visible:outline-none"
+              />
+            </MentionMenu>
+            {noSync && <span className="subtle px-4 pb-1 text-primary">Solo su T-Board</span>}
+            <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
+              <FileInputTrigger
+                className="icon-btn"
+                title={filesDisabled ? 'Allegati solo per invio immediato' : `Allega file (${MAX_FILES_SIZE} in totale)`}
+                aria-label="Allega file"
               >
-                <Icon />
-              </button>
-            ))}
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Solo su T-Board"
-              title="Escludi dalle sincronizzazioni esterne"
-              aria-pressed={noSync}
-              disabled={pending}
-              onClick={() => change({ noSync: !noSync })}
-            >
-              <ShieldCheck />
-            </button>
-            <div className="ml-auto flex items-center gap-1">
-              {text.length >= MAX_TEXT - 150 && <span className="font-mono text-xs text-muted-foreground">{MAX_TEXT - text.length}</span>}
+                <Paperclip />
+              </FileInputTrigger>
+              <MentionButton controller={menu} field={field} />
+              <span className="mx-1 hidden h-4 w-px bg-border sm:block" />
+              {(
+                [
+                  ['**', Bold, 'Grassetto'],
+                  ['_', Italic, 'Corsivo'],
+                  ['`', Code2, 'Codice'],
+                ] as const
+              ).map(([marker, Icon, title]) => (
+                <button
+                  key={marker}
+                  className="icon-btn hidden sm:inline-flex"
+                  type="button"
+                  title={title}
+                  aria-label={title}
+                  disabled={pending}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => wrap(marker)}
+                >
+                  <Icon />
+                </button>
+              ))}
               <button
                 type="button"
                 className="icon-btn"
-                title={scheduleDisabled ? 'Programmazione solo senza allegati' : 'Programma invio'}
-                aria-label="Programma invio"
-                aria-pressed={at !== null}
-                disabled={pending || scheduleDisabled}
-                onClick={() => change({ at: at === null ? localInput(tomorrow()) : null, every: '' })}
+                aria-label="Solo su T-Board"
+                title="Escludi dalle sincronizzazioni esterne"
+                aria-pressed={noSync}
+                disabled={pending}
+                onClick={() => change({ noSync: !noSync })}
               >
-                <Clock3 />
+                <ShieldCheck />
               </button>
-              <button
-                type="submit"
-                className="grid size-9 place-items-center rounded-[10px] bg-primary text-white enabled:hover:bg-[#2946c5] disabled:bg-[#dfe4f8] disabled:text-[#6a7fc6]"
-                disabled={!canSend}
-                aria-label={at === null ? 'Invia' : 'Conferma invio programmato'}
-                title={at === null ? 'Invia' : 'Conferma invio programmato'}
-              >
-                {pending ? (
-                  <LoaderCircle size={17} className="animate-spin" />
-                ) : at === null ? (
-                  <ArrowUp size={20} strokeWidth={2.6} />
-                ) : (
-                  <CalendarClock size={18} />
-                )}
-              </button>
+              <div className="ml-auto flex items-center gap-1">
+                {text.length >= MAX_TEXT - 150 && <span className="font-mono text-xs text-muted-foreground">{MAX_TEXT - text.length}</span>}
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title={scheduleDisabled ? 'Programmazione solo senza allegati' : 'Programma invio'}
+                  aria-label="Programma invio"
+                  aria-pressed={at !== null}
+                  disabled={pending || scheduleDisabled}
+                  onClick={() => change({ at: at === null ? localInput(tomorrow()) : null, every: '' })}
+                >
+                  <Clock3 />
+                </button>
+                <button
+                  type="submit"
+                  className="grid size-9 place-items-center rounded-[10px] bg-primary text-white enabled:hover:bg-[#2946c5] disabled:bg-[#dfe4f8] disabled:text-[#6a7fc6]"
+                  disabled={!canSend}
+                  aria-label={at === null ? 'Invia' : 'Conferma invio programmato'}
+                  title={at === null ? 'Invia' : 'Conferma invio programmato'}
+                >
+                  {pending ? (
+                    <LoaderCircle size={17} className="animate-spin" />
+                  ) : at === null ? (
+                    <ArrowUp size={20} strokeWidth={2.6} />
+                  ) : (
+                    <CalendarClock size={18} />
+                  )}
+                </button>
+              </div>
             </div>
+          </FileInputDropzone>
+        </FileInput>
+        {error && (
+          <div className="mt-2">
+            <ErrorNote error={error} />
           </div>
-        </FileInputDropzone>
-      </FileInput>
-      {error && (
-        <div className="mt-2">
-          <ErrorNote error={error} />
+        )}
+      </form>
+    </>
+  )
+}
+
+interface Sending {
+  clientId: string
+  text: string
+  files: string[]
+}
+
+function SendingRows({ messages, place, author }: Echo & { messages: Sending[] }) {
+  const actor = 'then' in author ? use(author) : author
+  return (
+    <div className="max-h-[40dvh] shrink-0 overflow-y-auto">
+      {messages.map(({ clientId, text, files }) => (
+        <div key={clientId} aria-busy="true" className={cn(MESSAGE_ROW[place], 'opacity-60')}>
+          <Avatar {...actor} />
+          <div className="min-w-0 flex-1">
+            <p className="mb-1 flex min-h-5 items-center gap-2">
+              <span className="truncate text-[15px] leading-5 font-semibold tracking-[-.01em]">{actor.name}</span>
+              <span className="text-[12px] text-muted-foreground">Invio in corso…</span>
+            </p>
+            <MessageBody text={text} />
+            {files.length > 0 && <p className="subtle mt-1 truncate">{files.join(', ')}</p>}
+          </div>
         </div>
-      )}
-    </form>
+      ))}
+    </div>
   )
 }

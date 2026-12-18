@@ -2,6 +2,6 @@
 
 import { SpaceUnavailable } from '@/components/spaces/unavailable'
 
-export default function SpaceErrorPage({ reset }: { reset: () => void }) {
-  return <SpaceUnavailable retry={reset} />
+export default function SpaceErrorPage({ retry }: { error: unknown; retry: () => void }) {
+  return <SpaceUnavailable retry={retry} />
 }

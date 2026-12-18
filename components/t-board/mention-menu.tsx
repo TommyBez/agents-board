@@ -1,6 +1,4 @@
-'use client'
-
-import { useMemo, type ReactNode, type RefObject } from 'react'
+import { Suspense, use, type ReactNode, type RefObject } from 'react'
 import { AtSign } from 'lucide-react'
 import {
   TriggerMenu,
@@ -12,14 +10,12 @@ import {
   type TriggerMenuController,
 } from '@ui-sdk/react/trigger-menu'
 import { Avatar, KindBadge } from '@/components/ui/avatar'
-import { MAX_MENTION_SUGGESTIONS, mentionCandidates, mentionItemScore, rankActors, viaPerson } from '@/lib/mentions'
-import type { WorkspaceActor } from '@/lib/types'
-import { useEnvironment } from './environment'
+import { MAX_MENTION_SUGGESTIONS, mentionCandidates, mentionItemScore, peopleIn, rankActors, viaPerson } from '@/lib/mentions'
+import type { Directory, WorkspaceActor } from '@/lib/types'
 import { plural } from './format'
-import { PeopleSkeleton } from './skeletons'
-import { usePeople } from './workspace-data'
 
 interface MentionMenuProps {
+  directory: Promise<Directory>
   channel: string
   controller: TriggerMenuController
   children: ReactNode
@@ -36,18 +32,12 @@ const TRIGGERS: TriggerDefinition[] = [
   },
 ]
 
-export function MentionMenu({ channel, controller, children }: MentionMenuProps) {
-  const { viewer } = useEnvironment()
-  const { data, isLoading } = usePeople(channel)
-  const candidates = useMemo(() => mentionCandidates(data, viewer), [data, viewer])
-  const loading = isLoading && !candidates.length
-
+export function MentionMenu({ directory, channel, controller, children }: MentionMenuProps) {
   return (
-    <TriggerMenu triggers={TRIGGERS} controller={controller} status={loading ? 'loading' : 'idle'}>
+    <TriggerMenu triggers={TRIGGERS} controller={controller}>
       {children}
       <TriggerMenuStatus className="sr-only">
         {(state) => {
-          if (state.loading) return 'Carico persone e agenti…'
           if (!state.open || !state.count) return ''
           return `${plural(state.count, 'suggerimento', 'suggerimenti')}. Frecce su e giù per scegliere, Invio per inserire`
         }}
@@ -63,14 +53,22 @@ export function MentionMenu({ channel, controller, children }: MentionMenuProps)
           aria-label="Persone e agenti da menzionare"
           className="max-h-80 overflow-y-auto p-1 transition-opacity aria-busy:opacity-60"
         >
-          {(state) => {
-            if (loading) return <PeopleSkeleton count={3} />
-            return rankActors(candidates, state.query, MAX_MENTION_SUGGESTIONS).map((candidate) => <MentionOption key={candidate.handle} candidate={candidate} />)
-          }}
+          {(state) => (
+            <Suspense fallback={null}>
+              <MentionOptions directory={directory} channel={channel} query={state.query} />
+            </Suspense>
+          )}
         </TriggerMenuList>
       </TriggerMenuContent>
     </TriggerMenu>
   )
+}
+
+function MentionOptions({ directory, channel, query }: { directory: Promise<Directory>; channel: string; query: string }) {
+  const known = use(directory)
+  return rankActors(mentionCandidates(peopleIn(known, channel), known.viewer), query, MAX_MENTION_SUGGESTIONS).map((candidate) => (
+    <MentionOption key={candidate.handle} candidate={candidate} />
+  ))
 }
 
 function MentionOption({ candidate }: { candidate: WorkspaceActor }) {

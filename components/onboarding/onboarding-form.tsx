@@ -1,75 +1,67 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
-import { useRouter } from 'next/navigation'
+import { useActionState, useEffect, useState } from 'react'
+import { useFormStatus } from 'react-dom'
 import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, Bot, CheckCircle2 } from 'lucide-react'
+import { submitted, type FormAction } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
 import { FieldLabel, FormError, LINK_CLASS, NameFields, PRIMARY_BUTTON } from '@/components/account/form-ui'
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
-import { ACTION_FAILED, type ActionResult } from '@/lib/action-result'
-import { normalizeHandle, PERSON_HANDLE_INPUT, PERSON_HANDLE_RULES, suggestedHandle } from '@/lib/accounts/handles'
+import type { ActionResult } from '@/lib/action-result'
+import {
+  HANDLE_PROBLEMS,
+  normalizeHandle,
+  PERSON_HANDLE_INPUT,
+  PERSON_HANDLE_RULES,
+  suggestedHandle,
+  type HandleIssue,
+} from '@/lib/accounts/handles'
 import { fullName, splitFullName } from '@/lib/accounts/profile'
 import { cn } from '@/lib/utils'
 import { ContinueAuthorization } from './continue-authorization'
 
-type CheckHandle = (raw: string) => Promise<ActionResult>
-
 interface OnboardingFormProps {
   email: string
-  next: string
   shared: boolean
-  checkHandle: CheckHandle
-  save: (formData: FormData) => Promise<ActionResult>
+  save: FormAction
   suggestedName: string
   continueAuthorization: boolean
 }
 
-export function OnboardingForm({ email, checkHandle, save, suggestedName, continueAuthorization, next, shared }: OnboardingFormProps) {
-  const router = useRouter()
+export function OnboardingForm({ email, save, suggestedName, continueAuthorization, shared }: OnboardingFormProps) {
   const suggested = splitFullName(suggestedName)
   const [name, setName] = useState(fullName(suggested.firstName, suggested.lastName).trim())
   const [customHandle, setCustomHandle] = useState<string | null>(null)
   const handle = customHandle ?? suggestedHandle(name)
   const [result, setResult] = useState<(ActionResult & { handle: string }) | null>(null)
-  const [error, setError] = useState('')
-  const [phase, setPhase] = useState<'editing' | 'saving' | 'connecting' | 'resuming'>('editing')
+  const [state, formAction, busy] = useActionState(submitted(save), null)
+  const [dismissed, dismiss] = useState<ActionResult | null>(null)
+  const values = state?.values ?? {}
   const check = result?.handle === handle ? result : null
-  const busy = phase !== 'editing'
 
   useEffect(() => {
     if (!handle) return
-    let canceled = false
+    const controller = new AbortController()
     const timer = setTimeout(async () => {
-      const response = await checkHandle(handle).catch(() => null)
-      if (!canceled && response) setResult({ ...response, handle })
+      try {
+        const response = await fetch(`/api/handles?handle=${encodeURIComponent(handle)}`, { signal: controller.signal })
+        if (!response.ok) throw new Error(`Richiesta fallita (${response.status})`)
+        const { issue }: { issue: HandleIssue | null } = await response.json()
+        setResult(issue ? { ok: false, error: HANDLE_PROBLEMS[issue], handle } : { ok: true, notice: `@${handle} è disponibile.`, handle })
+      } catch {
+        if (!controller.signal.aborted) setResult({ ok: false, error: 'Impossibile verificare ora la disponibilità.', handle })
+      }
     }, 350)
     return () => {
-      canceled = true
+      controller.abort()
       clearTimeout(timer)
     }
-  }, [handle, checkHandle])
+  }, [handle])
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy) return
-    const form = event.currentTarget
-    const data = new FormData(form, (event.nativeEvent as SubmitEvent).submitter)
-    const connect = data.get('next') === 'agent'
-    setError('')
-    setPhase(connect ? 'connecting' : 'saving')
-    const result = await save(data).catch(() => ({ ok: false as const, error: ACTION_FAILED }))
-    if (!result.ok) {
-      setPhase('editing')
-      setError(result.error)
-    } else if (continueAuthorization) setPhase('resuming')
-    else router.replace(connect ? ACCOUNT_PATHS.agents : next)
-  }
-
-  if (phase === 'resuming') return <ContinueAuthorization />
+  if (state?.ok) return <ContinueAuthorization />
 
   return (
-    <form onSubmit={submit} onChange={() => setError('')} className="flex flex-col gap-5">
+    <form action={formAction} onChange={() => dismiss(state)} className="flex flex-col gap-5">
       <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
         <CheckCircle2 size={16} aria-hidden className="shrink-0 text-emerald-700" />
         <span className="wrap-anywhere">{email} · verificata</span>
@@ -84,7 +76,7 @@ export function OnboardingForm({ email, checkHandle, save, suggestedName, contin
             setName(fullName(String(data.get('firstName')), String(data.get('lastName'))).trim())
           }}
         >
-          <NameFields {...suggested} />
+          <NameFields firstName={values.firstName ?? suggested.firstName} lastName={values.lastName ?? suggested.lastName} />
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <FieldLabel htmlFor="handle">Identificativo</FieldLabel>
@@ -127,31 +119,39 @@ export function OnboardingForm({ email, checkHandle, save, suggestedName, contin
           </section>
         )}
       </fieldset>
-      <FormError message={error} />
-      <div className="flex flex-col gap-2">
-        <button type="submit" className={PRIMARY_BUTTON} disabled={busy}>
-          {phase === 'saving'
-            ? 'Salvataggio…'
-            : continueAuthorization
-              ? 'Continua all’autorizzazione'
-              : shared
-                ? 'Entra nello spazio'
-                : 'Entra in T-Board'}
-          <ArrowRight aria-hidden />
-        </button>
-        {!continueAuthorization && !shared && (
-          <button
-            type="submit"
-            className={cn('flex min-h-11 items-center justify-center gap-2 text-sm disabled:opacity-50', LINK_CLASS)}
-            name="next"
-            value="agent"
-            disabled={busy}
-          >
-            <Bot aria-hidden size={18} />
-            {phase === 'connecting' ? 'Salvataggio…' : 'Salva e collega un agente'}
-          </button>
-        )}
-      </div>
+      <FormError message={state !== dismissed && state?.ok === false ? state.error : undefined} />
+      <SubmitButtons continueAuthorization={continueAuthorization} shared={shared} />
     </form>
+  )
+}
+
+function SubmitButtons({ continueAuthorization, shared }: Pick<OnboardingFormProps, 'continueAuthorization' | 'shared'>) {
+  const { pending, data } = useFormStatus()
+  const connecting = pending && data?.get('next') === 'agent'
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="submit" className={PRIMARY_BUTTON} disabled={pending}>
+        {pending && !connecting
+          ? 'Salvataggio…'
+          : continueAuthorization
+            ? 'Continua all’autorizzazione'
+            : shared
+              ? 'Entra nello spazio'
+              : 'Entra in T-Board'}
+        <ArrowRight aria-hidden />
+      </button>
+      {!continueAuthorization && !shared && (
+        <button
+          type="submit"
+          className={cn('flex min-h-11 items-center justify-center gap-2 text-sm disabled:opacity-50', LINK_CLASS)}
+          name="next"
+          value="agent"
+          disabled={pending}
+        >
+          <Bot aria-hidden size={18} />
+          {connecting ? 'Salvataggio…' : 'Salva e collega un agente'}
+        </button>
+      )}
+    </div>
   )
 }

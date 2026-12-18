@@ -2,7 +2,6 @@ import { Skeleton, SkeletonList, SkeletonRow, SkeletonStatus } from '@/component
 import { cn } from '@/lib/utils'
 import { Frame, FrameHeaderSkeleton } from './frame'
 import {
-  AccessLayout,
   CONVERSATION,
   DirectoryLayout,
   FeedLayout,
@@ -120,21 +119,6 @@ export function ParticipantsSkeleton() {
         </SkeletonList>
       </div>
     </Panel>
-  )
-}
-
-export function AccessSkeleton() {
-  return (
-    <SkeletonStatus label="Caricamento degli accessi…">
-      <div className="mb-6 space-y-3">
-        <Skeleton className="w-16" />
-        <Skeleton className="h-8 w-52" />
-      </div>
-      <AccessLayout aside={<Skeleton className="h-64 rounded-2xl" />}>
-        <Skeleton className="h-40 rounded-2xl" />
-        <ParticipantsSkeleton />
-      </AccessLayout>
-    </SkeletonStatus>
   )
 }
 

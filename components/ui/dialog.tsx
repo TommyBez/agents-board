@@ -1,32 +1,37 @@
-'use client'
-
-import type { ReactNode } from 'react'
+import { useActionState, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { X } from 'lucide-react'
-import type { ActionResult } from '@/lib/action-result'
 import { cn } from '@/lib/utils'
+import { submitted, type ActionDone, type FormAction } from './action-form'
 import { ErrorNote } from './error-note'
-import { useAction, type ActionDone } from './use-action'
 
-export function Modal({
-  title,
-  children,
-  onClose,
-  className,
-  busy,
-}: {
+export function useDialog() {
+  const [dialog, setDialog] = useState({ key: 0, open: false })
+  useLayoutEffect(() => () => setDialog((current) => ({ ...current, open: false })), [])
+  return {
+    key: dialog.key,
+    open: dialog.open,
+    show: () => setDialog((current) => ({ key: current.key + 1, open: true })),
+    close: () => setDialog((current) => ({ ...current, open: false })),
+  }
+}
+
+export interface ModalProps {
+  open: boolean
   title: string
   children: ReactNode
   onClose: () => void
   className?: string
   busy?: boolean
-}) {
+}
+
+export function Modal({ open, title, children, onClose, className, busy }: ModalProps) {
   return (
     <Dialog
-      open
-      onOpenChange={(open, details) => {
+      open={open}
+      onOpenChange={(next, details) => {
         if (busy) details.cancel()
-        else if (!open) onClose()
+        else if (!next) onClose()
       }}
     >
       <DialogBackdrop className="overlay" />
@@ -43,76 +48,35 @@ export function Modal({
   )
 }
 
-interface ConfirmDialogProps {
-  title: string
-  children: ReactNode
-  confirm: string
-  cancel?: string
-  onConfirm: () => Promise<ActionResult>
-  onDone?: ActionDone
-  onClose: () => void
-}
-
-export function ConfirmDialog({ title, children, confirm, cancel = 'Annulla', onConfirm, onDone, onClose }: ConfirmDialogProps) {
-  const { pending, error, run } = useAction()
-  return (
-    <Modal title={title} onClose={onClose} busy={pending}>
-      <div className="space-y-4 p-5">
-        <p className="text-sm text-secondary-foreground">{children}</p>
-        <ErrorNote error={error} />
-        <div className="flex justify-end gap-2">
-          <button type="button" className="button" disabled={pending} onClick={onClose}>
-            {cancel}
-          </button>
-          <button
-            type="button"
-            className="button danger"
-            disabled={pending}
-            onClick={() =>
-              run(onConfirm, (result) => {
-                onClose()
-                onDone?.(result)
-              })
-            }
-          >
-            {confirm}
-          </button>
-        </div>
-      </div>
-    </Modal>
-  )
-}
-
 export interface FormDialogProps {
+  open: boolean
   title: string
   children: ReactNode
   submit: string
   cancel?: string
   danger?: boolean
   disabled?: boolean
-  onSubmit: () => Promise<ActionResult>
-  onDone?: ActionDone
+  action: FormAction
+  onSuccess?: (result: ActionDone) => void
   onClose: () => void
 }
 
-export function FormDialog({ title, children, submit, cancel = 'Annulla', danger, disabled, onSubmit, onDone, onClose }: FormDialogProps) {
-  const { pending, error, run } = useAction()
+export function FormDialog({ children, submit, cancel = 'Annulla', danger, disabled, action, onSuccess, ...modal }: FormDialogProps) {
+  const { onClose } = modal
+  const [state, formAction, pending] = useActionState(
+    submitted(action, (result) => {
+      onClose()
+      onSuccess?.(result)
+    }),
+    null,
+  )
   return (
-    <Modal title={title} onClose={onClose} busy={pending}>
-      <form
-        className="scroll-pane space-y-4 p-5"
-        onSubmit={(event) => {
-          event.preventDefault()
-          run(onSubmit, (result) => {
-            onClose()
-            onDone?.(result)
-          })
-        }}
-      >
+    <Modal {...modal} busy={pending}>
+      <form action={formAction} className="scroll-pane space-y-4 p-5">
         <fieldset className="min-w-0 space-y-4" disabled={pending}>
           {children}
         </fieldset>
-        <ErrorNote error={error} />
+        <ErrorNote error={state?.ok === false ? state.error : null} />
         <div className="flex justify-end gap-2">
           <button type="button" className="button" disabled={pending} onClick={onClose}>
             {cancel}
@@ -123,5 +87,15 @@ export function FormDialog({ title, children, submit, cancel = 'Annulla', danger
         </div>
       </form>
     </Modal>
+  )
+}
+
+type ConfirmDialogProps = Omit<FormDialogProps, 'submit' | 'danger' | 'disabled'> & { confirm: string }
+
+export function ConfirmDialog({ confirm, children, ...dialog }: ConfirmDialogProps) {
+  return (
+    <FormDialog {...dialog} submit={confirm} danger>
+      <p className="text-sm text-secondary-foreground">{children}</p>
+    </FormDialog>
   )
 }

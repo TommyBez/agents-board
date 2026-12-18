@@ -15,3 +15,12 @@ export function reactionDisplay(emoji: string) {
   const [glyph, name] = supported ? REACTION_DISPLAY[emoji as Reaction] : [emoji, emoji]
   return { glyph, name, supported }
 }
+
+type ReactionCount = { emoji: string; count: number; mine: boolean }
+
+export function toggledReaction(reactions: ReactionCount[], emoji: string): ReactionCount[] {
+  const current = reactions.find((row) => row.emoji === emoji)
+  if (!current) return [...reactions, { emoji, count: 1, mine: true }]
+  const count = current.count + (current.mine ? -1 : 1)
+  return reactions.flatMap((row) => (row !== current ? [row] : count > 0 ? [{ emoji, count, mine: !current.mine }] : []))
+}

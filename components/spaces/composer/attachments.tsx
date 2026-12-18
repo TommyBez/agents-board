@@ -1,5 +1,3 @@
-'use client'
-
 import { useId } from 'react'
 import { Paperclip, X } from 'lucide-react'
 import { FILES_HINT } from '@/lib/messages/attachments'

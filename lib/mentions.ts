@@ -1,8 +1,12 @@
-import type { NamedActor, WorkspaceActor } from './types'
+import type { Directory, NamedActor, WorkspaceActor } from './types'
 
 export interface PeopleResponse {
   people: WorkspaceActor[]
   agents: WorkspaceActor[]
+}
+
+export function peopleIn(directory: Directory, channel: string): PeopleResponse {
+  return Object.hasOwn(directory.private, channel) ? directory.private[channel] : directory.everyone
 }
 
 export const MAX_MENTION_SUGGESTIONS = 8
@@ -43,8 +47,7 @@ export function mentionItemScore(item: { label: string; keywords?: readonly stri
   return mentionScore({ handle: item.label, name: item.keywords?.[0] ?? item.label }, query)
 }
 
-export function mentionCandidates(data: PeopleResponse | undefined, viewer: string): WorkspaceActor[] {
-  if (!data) return []
+export function mentionCandidates(data: PeopleResponse, viewer: string): WorkspaceActor[] {
   const seen = new Set([viewer])
   const byName = (a: WorkspaceActor, b: WorkspaceActor) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' })
   const result: WorkspaceActor[] = []

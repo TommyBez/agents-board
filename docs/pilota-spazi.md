@@ -73,7 +73,7 @@ pnpm exec tsc --noEmit
 pnpm lint
 ```
 
-Per il collaudo con build locale segui le [istruzioni di compilazione](../README.md#tests). Il pilota e i test web avviano Next in sviluppo senza riutilizzare la [cache su disco di Turbopack](https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopackFileSystemCache). Le prove a 320, 390 e 1440 px controllano anche lo scorrimento orizzontale. Con `TEST_WEB_SCREENSHOTS` impostata a una directory locale già esistente, i percorsi di ingresso e dei due clienti salvano le schermate nei diversi formati.
+Per il collaudo con build locale segui le [istruzioni di compilazione](../README.md#tests). Il pilota avvia Next in sviluppo. Le prove a 320, 390 e 1440 px controllano anche lo scorrimento orizzontale. Con `TEST_WEB_SCREENSHOTS` impostata a una directory locale già esistente, i percorsi di ingresso e dei due clienti salvano le schermate nei diversi formati.
 
 Il riepilogo del team comprende gli incarichi ancora aperti anche quando la conversazione è uscita dalle ultime 50. Nei canali più lunghi interroga anche le code native di Board per gli ultimi 50 esiti positivi e gli ultimi 50 impedimenti. Il filtro dei risultati e la cronologia restano accessibili nello spazio. La [prova con oltre 50 conversazioni](../lib/spaces/recovery.test.mjs) controlla che una ricerca continui a mostrare solo i risultati pertinenti.
 

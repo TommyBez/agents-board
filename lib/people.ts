@@ -16,9 +16,9 @@ import { MentionError, type PeopleResponse } from './mentions'
 import { INTERNAL } from './spaces/identity'
 import type { WorkspaceActor } from './types'
 
-type Viewer = { userId: string; isAdmin: boolean }
+export type Viewer = { userId: string; isAdmin: boolean }
 
-const internalAgents = () => listExternalAgentIdentities(INTERNAL)
+export const internalAgents = () => listExternalAgentIdentities(INTERNAL)
 
 async function activePeople(members?: ReadonlySet<string>) {
   const rows = await db

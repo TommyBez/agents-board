@@ -1,8 +1,10 @@
 import { channelRoute, invalid, sameAsMissing } from '@/lib/api-route'
+import { namedAuthors } from '@/lib/board/actors'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
 import { typingView } from '@/lib/board/typing'
-import { TYPING_LEASE_SECONDS, TYPING_THREAD_HEADER } from '@/lib/messages/typing'
+import { TYPING_LEASE_SECONDS, TYPING_THREAD_HEADER, type TypingActor } from '@/lib/messages/typing'
+import { internalAgents, listActors } from '@/lib/people'
 import { getSessionMember } from '@/lib/session'
 
 export const maxDuration = 60
@@ -25,6 +27,8 @@ export const GET = channelRoute(async (channel, { request, member, access }) => 
     async start(controller) {
       const encoder = new TextEncoder()
       try {
+        const [actors, identities] = await Promise.all([listActors(member), internalAgents()])
+        const named = namedAuthors(actors, identities)
         for await (const items of board.listTyping({ channel }, { signal })) {
           if (signal.aborted) break
           const rows = typingView(items, channel).filter((row) => row.handle !== member.handle)
@@ -33,7 +37,8 @@ export const GET = channelRoute(async (channel, { request, member, access }) => 
             if (current?.userId !== member.userId || !(await access.recheck()).canRead(channel)) break
           }
           if (signal.aborted) break
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(rows)}\n\n`))
+          const typing: TypingActor[] = rows.map(({ handle, ...row }) => ({ ...named(handle), ...row }))
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(typing)}\n\n`))
         }
       } finally {
         if (!stop.signal.aborted) controller.close()

@@ -1,16 +1,14 @@
-'use client'
-
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { MAX_SEARCH_TEXT } from '@/lib/board/limits'
-import type { ThreadData } from '@/lib/workspace'
+import type { ThreadData } from '@/lib/types'
 
-export function useThreadFind(data: ThreadData | null | undefined, initial?: string) {
+export function useThreadFind(data: ThreadData, initial?: string) {
   const [query, setQuery] = useState(initial ?? null)
   const [position, setPosition] = useState(0)
   const term = query?.trim() || ''
   const matches = useMemo(() => {
-    if (!term || !data) return []
+    if (!term) return []
     const needle = term.toLocaleLowerCase('it')
     return [data.root, ...data.replies].filter((message) => message.text.toLocaleLowerCase('it').includes(needle))
   }, [term, data])

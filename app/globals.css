@@ -5,6 +5,8 @@
 @source '../components';
 @source '../lib';
 
+@custom-variant desktop (@media (hover: hover) and (pointer: fine) and (min-width: 48rem));
+
 @theme inline {
   --font-sans: var(--font-plex-sans), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
@@ -169,7 +171,9 @@
   .tab { @apply -mb-px min-h-10 rounded-none border-b-2 border-transparent px-1 pb-1 text-muted-foreground hover:text-foreground; }
   .tab[aria-current=page] { @apply border-primary text-primary; }
   .filter-btn { @apply min-h-8 gap-1.5 rounded-md px-2.5 text-[13px] text-muted-foreground hover:bg-secondary; }
-  .filter-btn[aria-pressed=true] { @apply bg-card text-foreground shadow-[0_1px_4px_#141c421a,0_0_0_1px_#141c420a]; }
+  .filter-btn:is([aria-pressed=true], [aria-current=page]) {
+    @apply bg-card text-foreground shadow-[0_1px_4px_#141c421a,0_0_0_1px_#141c420a];
+  }
   .surface {
     @apply border border-black/10 bg-card text-foreground shadow-[0_14px_50px_-12px_#1d284a38,0_2px_5px_#1d284a0d];
   }

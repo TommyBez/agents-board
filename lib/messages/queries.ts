@@ -1,9 +1,10 @@
 import 'server-only'
 import type { MessageView, ThreadSummaryView } from '@vercel/board'
 import { actorNameMap, team } from '@/lib/board'
-import { authorOf, handleOf } from '@/lib/board/actors'
+import { handleOf, namedAuthors } from '@/lib/board/actors'
 import { boardPrincipal, profileActor, sameActor } from '@/lib/board/connection'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
+import { MAX_THREAD_REPLIES, THREAD_WINDOW } from '@/lib/board/limits'
 import { mayEditMessage, mayInstructDev } from '@/lib/tasks/policy'
 import { projectTask, taskContext } from '@/lib/tasks/queries'
 import { dependencyOutcomes } from '@/lib/tasks/dependencies'
@@ -11,37 +12,38 @@ import { taskSnapshot } from '@/lib/tasks/snapshot'
 import { readableThread } from '@/lib/board/threads'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { discussionSource } from '@/lib/spaces/discussions'
-import { DEV_PROFILE, isDevActorId, type Identities } from '@/lib/agents'
+import { DEV_PROFILE, isDevActorId } from '@/lib/agents'
 import { THINKING_REACTION } from '@/lib/dev-agent/identity'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
+import { listActors } from '@/lib/people'
 import { INTERNAL } from '@/lib/spaces/identity'
 import type { SessionMember } from '@/lib/session'
-import type { ChatMessage, ChatThread } from '@/lib/types'
-import type { Page, ThreadPage } from '@/lib/workspace'
+import type { ChatAuthor, ChatMessage, ChatThread, NamedActor, Page, ThreadData } from '@/lib/types'
 
 interface Reader {
+  userId: string
   handle: string
   isAdmin: boolean
 }
 
 interface RenderContext {
   names: Map<string, string>
-  identities: Identities
+  author: (handle: string) => ChatAuthor
   principal: string
 }
 
-function chatMessage(message: MessageView, viewer: Reader, { names, identities, principal }: RenderContext): ChatMessage {
+function chatMessage(message: MessageView, viewer: Reader, { names, author: named, principal }: RenderContext): ChatMessage {
   const me = profileActor(principal, viewer.handle)
   const reactions = []
-  const thinking = []
+  const thinking: NamedActor[] = []
   for (const [emoji, actors] of Object.entries(message.reactions)) {
     const dev = emoji === THINKING_REACTION && actors.some(isDevActorId)
-    if (dev) thinking.push(DEV_PROFILE)
+    if (dev) thinking.push(named(DEV_PROFILE))
     const shown = dev ? actors.filter((actor) => !isDevActorId(actor)) : actors
     if (shown.length) reactions.push({ emoji, count: shown.length, mine: shown.some((actor) => sameActor(actor, me)) })
   }
   const task = taskSnapshot(message)
-  const author = authorOf(handleOf(message), identities)
+  const author = named(handleOf(message))
   return {
     id: message.id,
     channel: message.channel,
@@ -57,13 +59,18 @@ function chatMessage(message: MessageView, viewer: Reader, { names, identities, 
     thinking,
     viewerMayEdit: mayEditMessage(viewer, message, principal),
     viewerMayHandToDev: mayInstructDev(viewer, message, principal),
-    task: task && { state: task.state, assignee: task.assignee, project: task.project },
+    task: task && { state: task.state, assignee: task.assignee ? named(task.assignee) : null, project: task.project },
   }
 }
 
 export async function messageRenderer(viewer: Reader) {
-  const [names, identities, principal] = await Promise.all([actorNameMap(), listExternalAgentIdentities(INTERNAL), boardPrincipal(team)])
-  return (message: MessageView) => chatMessage(message, viewer, { names, identities, principal })
+  const [names, actors, identities, principal] = await Promise.all([
+    actorNameMap(),
+    listActors(viewer),
+    listExternalAgentIdentities(INTERNAL),
+    boardPrincipal(team),
+  ])
+  return (message: MessageView) => chatMessage(message, viewer, { names, author: namedAuthors(actors, identities), principal })
 }
 
 export function threadSummary({ message, replies, last }: ThreadSummaryView, search: string) {
@@ -83,34 +90,68 @@ export function threadSummary({ message, replies, last }: ThreadSummaryView, sea
   }
 }
 
-export async function threadPage(channel: string, viewer: Reader, before?: string): Promise<Page<ChatThread>> {
-  const [page, render] = await Promise.all([team.threads({ channel, limit: 50, before }), messageRenderer(viewer)])
-  const items = page.threads.map(({ message, replies, last }) => ({ root: render(message), replies, last: last ? render(last) : null }))
-  return { items, next: page.older ?? null }
+export async function threadPage(channel: string, viewer: Reader, pages = 1): Promise<Page<ChatThread>> {
+  const read = (before?: string) => team.threads({ channel, limit: 50, before })
+  const [render, first] = await Promise.all([messageRenderer(viewer), read()])
+  const threads = [...first.threads]
+  let before = first.older ?? undefined
+  for (let page = 1; page < pages && before; page++) {
+    const older = await read(before)
+    threads.push(...older.threads)
+    before = older.older ?? undefined
+  }
+  const items = threads.map(({ message, replies, last }) => ({ root: render(message), replies, last: last ? render(last) : null }))
+  return { items, next: before ?? null }
 }
 
-const REPLY_PAGE = 80
+const THREAD_PAGE = 200
 
-export async function readThread(id: string, viewer: SessionMember, access: ChannelAccess, after?: string): Promise<ThreadPage | null> {
-  let thread = await readableThread(id, access, { after, limit: REPLY_PAGE + 1 })
-  if (!after && thread && thread.replies.length > REPLY_PAGE) {
-    thread = await readableThread(thread.message.id, access, { after: thread.message.id, limit: REPLY_PAGE + 1 })
+interface ReadOptions {
+  all?: boolean
+  reveal?: string
+}
+
+async function everyReply(root: string): Promise<{ replies: MessageView[]; truncated: boolean }> {
+  const replies: MessageView[] = []
+  let after = root
+  let more = true
+  while (more && replies.length < MAX_THREAD_REPLIES) {
+    const page = (await team.thread(root, { after, limit: THREAD_PAGE + 1 })).replies
+    more = page.length > THREAD_PAGE
+    replies.push(...page.slice(0, THREAD_PAGE))
+    after = replies.at(-1)?.id ?? root
   }
-  if (!thread) return null
+  return { replies, truncated: more }
+}
+
+export async function readThread(
+  id: string,
+  viewer: SessionMember,
+  access: ChannelAccess,
+  { all = false, reveal }: ReadOptions = {},
+): Promise<ThreadData | null> {
+  const latest = await readableThread(id, access, { limit: THREAD_WINDOW + 1 })
+  if (!latest) return null
+  const { message } = latest
+  const window = latest.replies.slice(-THREAD_WINDOW)
+  const shown = (target: string) => target === message.id || window.some((reply) => reply.id === target)
+  const whole = all || !shown(id) || (reveal !== undefined && !shown(reveal))
+  const read = whole
+    ? { ...(await everyReply(message.id)), earlier: false }
+    : { replies: window, truncated: false, earlier: latest.replies.length > THREAD_WINDOW }
   const [names, context, source] = await Promise.all([
     actorNameMap(),
-    taskContext(viewer, access, [thread.message]),
-    discussionSource(thread.message.id, viewer.userId),
+    taskContext(viewer, access, [message]),
+    discussionSource(message.id, viewer.userId),
   ])
-  const render = (message: MessageView) => chatMessage(message, viewer, { names, ...context })
-  const { message, replies: raw } = thread
-  const page = raw.slice(0, REPLY_PAGE)
-  const replies = page.filter((reply) => !reply.deleted)
+  const render = (item: MessageView) => chatMessage(item, viewer, { names, ...context })
+  const replies = read.replies.filter((reply) => !reply.deleted)
   return {
     root: render(message),
     source,
-    items: replies.map(render),
-    next: raw.length > page.length ? page.at(-1)!.id : null,
+    replies: replies.map(render),
+    earlier: read.earlier,
+    truncated: read.truncated,
     task: projectTask(message, context, replies.length),
     dependencies: dependencyOutcomes(message, context.visible, names),
   }

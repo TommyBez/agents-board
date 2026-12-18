@@ -1,5 +1,3 @@
-'use client'
-
 import type { ComponentProps } from 'react'
 import type { Participant } from '@/lib/spaces/model'
 import { RecipientSelect } from '../recipient-select'

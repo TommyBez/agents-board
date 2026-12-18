@@ -1,5 +1,6 @@
 import 'server-only'
 import { asc, eq } from 'drizzle-orm'
+import { fullName } from '@/lib/accounts/profile'
 import { db } from '@/lib/db'
 import { channelMember, privateChannel, profile } from '@/lib/db/schema'
 import type { ChannelMembersView } from '@/lib/types'
@@ -16,7 +17,7 @@ export async function getChannelMembers(path: string, viewer: { userId: string; 
   if (!channel) return { isPrivate: false, owner: null, members: [], removable: [], viewerMayArchive }
 
   const rows = await db
-    .select({ userId: channelMember.userId, handle: profile.handle })
+    .select({ userId: channelMember.userId, handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName })
     .from(channelMember)
     .innerJoin(profile, eq(profile.userId, channelMember.userId))
     .where(eq(channelMember.path, path))
@@ -24,7 +25,7 @@ export async function getChannelMembers(path: string, viewer: { userId: string; 
   return {
     isPrivate: true,
     owner: channel.ownerHandle,
-    members: rows.map((row) => row.handle),
+    members: rows.map((row) => ({ handle: row.handle, name: fullName(row.firstName, row.lastName), kind: 'human' as const })),
     removable: rows.filter((row) => !memberRemovalRefusal(channel.ownerUserId, viewer.userId, row.userId)).map((row) => row.handle),
     viewerMayArchive,
   }

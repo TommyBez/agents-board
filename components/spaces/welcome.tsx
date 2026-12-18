@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ArrowRight, Bot, ChevronRight, ClipboardList, PenLine, UsersRound, X } from 'lucide-react'
+import { ActionForm } from '@/components/ui/action-form'
 import { closeWelcome } from '@/lib/spaces/actions'
 import { participantRole, type Participant, type SpaceIntro } from '@/lib/spaces/model'
 import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spaces/routes'
@@ -8,7 +9,6 @@ import type { SpaceViewer } from '@/lib/spaces/viewer'
 import type { Side } from '@/lib/spaces/identity'
 import { heading } from './panel'
 import { PersonLine } from './person-line'
-import { SpaceForm } from './space-form'
 
 export type AgentConnection = 'new' | 'consent' | 'waiting' | 'seen'
 
@@ -31,11 +31,10 @@ interface WelcomeProps {
   viewer: SpaceViewer
   people: Participant[]
   connection: AgentConnection
-  controls?: ReactNode
   children?: ReactNode
 }
 
-export function Welcome({ space, viewer, people, connection, controls, children }: WelcomeProps) {
+export function Welcome({ space, viewer, people, connection, children }: WelcomeProps) {
   const { person, canConnect, canManage } = viewer
   const { contact, agent, first } = introduction(viewer.side, people)
   const prepare = connection === 'seen' && Boolean(first)
@@ -74,12 +73,11 @@ export function Welcome({ space, viewer, people, connection, controls, children 
         </Link>
         {person && (
           <div className="flex items-center gap-1">
-            {controls}
-            <SpaceForm action={closeWelcome.bind(null, { space: space.path })}>
+            <ActionForm action={closeWelcome.bind(null, { space: space.path })}>
               <button className="icon-btn" aria-label="Chiudi benvenuto">
                 <X aria-hidden />
               </button>
-            </SpaceForm>
+            </ActionForm>
           </div>
         )}
       </header>

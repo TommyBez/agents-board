@@ -1,9 +1,9 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
+import { redirect, RedirectType } from 'next/navigation'
 import { z } from 'zod'
-import type { ActionResult } from '@/lib/action-result'
+import { keepValues, type ActionResult } from '@/lib/action-result'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
 import { clientIdSchema, messageIdSchema } from '@/lib/inputs'
 import { runAction, type Gates } from '@/lib/run-action'
@@ -22,7 +22,7 @@ import { accessPath, onboardingPath, spacePath, SPACES } from './routes'
 import { markSeen, MAX_REVISION } from './thread'
 import { assignRequest, discussInternally, dismissWelcome, handOver, promoteRequest, replyToConversation, requestAt, startConversation } from './work'
 
-type Done = { notice?: string; href?: string } | void
+type Done = { notice?: string } | void
 type Gate = 'account' | 'onboarded'
 
 function checked<Allowed extends Gate, Schema extends z.ZodType>(
@@ -55,6 +55,11 @@ function spaceAction<Allowed extends Gate, Schema extends z.ZodType>(
   })
 }
 
+function arrive(path: string): never {
+  revalidatePath(SPACES, 'layout')
+  redirect(path)
+}
+
 function participantAction<Schema extends z.ZodType<{ space: string }>>(
   schema: Schema,
   input: unknown,
@@ -85,28 +90,30 @@ type SpaceTarget = z.infer<typeof spaceSchema>
 const seenSchema = spaceSchema.extend({ thread: messageIdSchema, revision: z.string().min(1).max(MAX_REVISION) })
 
 export async function markThreadSeen(input: z.infer<typeof seenSchema>): Promise<ActionResult> {
-  return checked('onboarded', seenSchema, input, async (me, { space, thread, revision }) =>
-    markSeen(await humanActor(me, space), thread, revision),
-  )
+  return checked('onboarded', seenSchema, input, async (me, { space, thread, revision }) => {
+    if (await markSeen(await humanActor(me, space), thread, revision)) revalidatePath(SPACES, 'layout')
+  })
 }
 
 const acceptSchema = z.object({ invitation: z.string() })
 
 export async function acceptInvite(input: z.infer<typeof acceptSchema>): Promise<ActionResult> {
-  const result = await spaceAction('account', acceptSchema, input, async (me, { invitation }) => {
+  return checked('account', acceptSchema, input, async (me, { invitation }) => {
     const space = await acceptInvitation(me.userId, invitation)
-    return { href: me.onboarded ? spacePath(space) : onboardingPath(space) }
+    revalidatePath(SPACES, 'layout')
+    redirect(me.onboarded ? spacePath(space) : onboardingPath(space), RedirectType.replace)
   })
-  return result.ok ? redirect(result.href!, 'replace') : result
 }
 
 const newSpaceSchema = z.object({ name: text, purpose: text, example: text, email: text })
 
 export async function openSpaceDraft(form: FormData): Promise<ActionResult> {
-  const result = await spaceAction('onboarded', newSpaceSchema, withFields({}, form), async (me, { name, purpose, example, email }) => ({
-    href: accessPath(await createSpace(me, name, purpose, example, email)),
-  }))
-  return result.ok ? redirect(result.href!) : result
+  return keepValues(
+    form,
+    checked('onboarded', newSpaceSchema, withFields({}, form), async (me, { name, purpose, example, email }) =>
+      arrive(accessPath(await createSpace(me, name, purpose, example, email))),
+    ),
+  )
 }
 
 const statusSchema = spaceSchema.extend({ status: z.enum(['active', 'paused', 'archived']) })
@@ -195,19 +202,19 @@ const postSchema = writtenSchema.extend({ files: z.array(z.instanceof(File)) })
 const messageSchema = postSchema.extend({ to: recipient })
 
 export async function writeMessage(input: z.infer<typeof messageSchema>): Promise<ActionResult> {
-  return participantAction(messageSchema, input, async (actor, values) => ({ href: await startConversation(actor, values) }))
+  return participantAction(messageSchema, input, async (actor, values) => arrive(await startConversation(actor, values)))
 }
 
 const assignmentSchema = postSchema.extend({ to: recipient, expected: text, project: text, due: text })
 
 export async function writeAssignment(input: z.infer<typeof assignmentSchema>): Promise<ActionResult> {
-  return participantAction(assignmentSchema, input, async (actor, values) => ({ href: await assignRequest(actor, values) }))
+  return participantAction(assignmentSchema, input, async (actor, values) => arrive(await assignRequest(actor, values)))
 }
 
 const replySchema = postSchema.extend({ thread: messageIdSchema, to: text.optional() })
 
 export async function writeReply(input: z.infer<typeof replySchema>): Promise<ActionResult> {
-  return participantAction(replySchema, input, async (actor, values) => ({ href: await replyToConversation(actor, values) }))
+  return participantAction(replySchema, input, async (actor, values) => arrive(await replyToConversation(actor, values)))
 }
 
 const internalSchema = writtenSchema.extend({
@@ -216,17 +223,20 @@ const internalSchema = writtenSchema.extend({
 })
 
 export async function writeInternally(input: z.infer<typeof internalSchema>): Promise<ActionResult> {
-  return participantAction(internalSchema, input, async (actor, values) => ({ href: await discussInternally(actor, values) }))
+  return participantAction(internalSchema, input, async (actor, values) => arrive(await discussInternally(actor, values)))
 }
 
 const originalSchema = spaceSchema.extend({ message: messageIdSchema, revision: z.number() })
 const promotionSchema = originalSchema.extend({ to: recipient, expected: text.min(1).max(MAX_EXPECTED_LABEL) })
 
 export async function turnIntoRequest(target: z.infer<typeof originalSchema>, form: FormData): Promise<ActionResult> {
-  return participantAction(promotionSchema, withFields(target, form), async (actor, values) => {
-    await promoteRequest(actor, values)
-    return { notice: 'Messaggio trasformato in incarico.' }
-  })
+  return keepValues(
+    form,
+    participantAction(promotionSchema, withFields(target, form), async (actor, values) => {
+      await promoteRequest(actor, values)
+      return { notice: 'Messaggio trasformato in incarico.' }
+    }),
+  )
 }
 
 const requestSchema = spaceSchema.extend({ task: messageIdSchema, epoch: z.number() })
@@ -266,34 +276,46 @@ const note = text
 const noteSchema = requestSchema.extend({ note })
 
 export async function deliverResult(target: RequestTarget, form: FormData): Promise<ActionResult> {
-  return requestAction(noteSchema, withFields(target, form), async (actor, root, { note, epoch }) => {
-    await completeTask(actor, root, note, epoch)
-    return { notice: 'Risultato consegnato.' }
-  })
+  return keepValues(
+    form,
+    requestAction(noteSchema, withFields(target, form), async (actor, root, { note, epoch }) => {
+      await completeTask(actor, root, note, epoch)
+      return { notice: 'Risultato consegnato.' }
+    }),
+  )
 }
 
 export async function reportObstacle(target: RequestTarget, form: FormData): Promise<ActionResult> {
-  return requestAction(noteSchema, withFields(target, form), async (actor, root, { note, epoch }) => {
-    await failTask(actor, root, note, epoch)
-    return { notice: 'Impedimento registrato.' }
-  })
+  return keepValues(
+    form,
+    requestAction(noteSchema, withFields(target, form), async (actor, root, { note, epoch }) => {
+      await failTask(actor, root, note, epoch)
+      return { notice: 'Impedimento registrato.' }
+    }),
+  )
 }
 
 export async function cancelRequest(target: RequestTarget, form: FormData): Promise<ActionResult> {
-  return requestAction(noteSchema, withFields(target, form), async (actor, root, { note }) => {
-    await cancelTask(actor, root, note)
-    return { notice: 'Incarico annullato.' }
-  })
+  return keepValues(
+    form,
+    requestAction(noteSchema, withFields(target, form), async (actor, root, { note }) => {
+      await cancelTask(actor, root, note)
+      return { notice: 'Incarico annullato.' }
+    }),
+  )
 }
 
 const assignedSchema = requestSchema.extend({ expected: z.string().nullable() })
 const handOverSchema = assignedSchema.extend({ note, to: text.min(1, 'Scegli chi deve occuparsene.') })
 
 export async function reassignRequest(target: z.infer<typeof assignedSchema>, form: FormData): Promise<ActionResult> {
-  return requestAction(handOverSchema, withFields(target, form), async (actor, root, { note: reason, to, expected }) => {
-    await handOver(actor, root, { to, reason, expected })
-    return { notice: 'Responsabile aggiornato.' }
-  })
+  return keepValues(
+    form,
+    requestAction(handOverSchema, withFields(target, form), async (actor, root, { note: reason, to, expected }) => {
+      await handOver(actor, root, { to, reason, expected })
+      return { notice: 'Responsabile aggiornato.' }
+    }),
+  )
 }
 
 const proposalSchema = requestSchema.extend({ replaces: z.number().optional() })
@@ -304,15 +326,18 @@ const questionSchema = proposalSchema.extend({
 })
 
 export async function askDecision(target: z.infer<typeof proposalSchema>, form: FormData): Promise<ActionResult> {
-  return requestAction(questionSchema, withFields(target, form), async (actor, root, values) => {
-    const { decision, notified } = await requestDecision(actor, root, values)
-    if (!notified) return { notice: 'Decisione richiesta. Avviso nel thread da verificare.' }
-    return {
-      notice: decision.handle
-        ? 'Incarico sospeso fino alla decisione.'
-        : 'Lavoro sospeso. Il gestore deve indicare un referente prima di riproporre la domanda.',
-    }
-  })
+  return keepValues(
+    form,
+    requestAction(questionSchema, withFields(target, form), async (actor, root, values) => {
+      const { decision, notified } = await requestDecision(actor, root, values)
+      if (!notified) return { notice: 'Decisione richiesta. Avviso nel thread da verificare.' }
+      return {
+        notice: decision.handle
+          ? 'Incarico sospeso fino alla decisione.'
+          : 'Lavoro sospeso. Il gestore deve indicare un referente prima di riproporre la domanda.',
+      }
+    }),
+  )
 }
 
 const DECISION_NOTICE = {
@@ -327,9 +352,12 @@ const versionSchema = decisionSchema.extend({ version: z.number() })
 const answerSchema = versionSchema.extend({ choice: text, detail: text })
 
 export async function sendDecision(target: z.infer<typeof versionSchema>, form: FormData): Promise<ActionResult> {
-  return participantAction(answerSchema, withFields(target, form), async (actor, { decision, version, choice, detail }) => ({
-    notice: DECISION_NOTICE[await answerDecision(actor, decision, version, choice, detail)],
-  }))
+  return keepValues(
+    form,
+    participantAction(answerSchema, withFields(target, form), async (actor, { decision, version, choice, detail }) => ({
+      notice: DECISION_NOTICE[await answerDecision(actor, decision, version, choice, detail)],
+    })),
+  )
 }
 
 export async function retryDecisionDelivery(input: z.infer<typeof decisionSchema>): Promise<ActionResult> {

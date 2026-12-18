@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { Fresh } from '@/components/fresh'
 import { isShared } from '@/lib/spaces/identity'
 import { spaceTitle, type Space } from '@/lib/spaces/model'
 import { returnTo, RETURN_PARAM, spacePath } from '@/lib/spaces/routes'
@@ -30,7 +29,8 @@ import { listIdentitiesOf } from '@/lib/mcp/identity'
 import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/connections/resource'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
 import { checkReceipt, deleteAgentIdentity, revokeClient, stopWatch } from './actions'
-import { ConfirmAction, ConnectAgent, ReceiptCheck } from './agent-settings-ui'
+import { ConfirmAction } from './agent-settings-ui'
+import { ConnectAgent, ReceiptCheck } from './connection'
 import { agentWatches } from './watches'
 
 export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
@@ -57,13 +57,11 @@ interface AgentSettingsProps {
 
 export default function AgentSettingsPage({ searchParams }: AgentSettingsProps) {
   return (
-    <Fresh>
-      <AuthCard wide title="Agenti collegati" subtitle={<MemberMenu current="agents" />}>
-        <Suspense fallback={<SectionsSkeleton count={2} />}>
-          <AgentSettings searchParams={searchParams} />
-        </Suspense>
-      </AuthCard>
-    </Fresh>
+    <AuthCard wide title="Agenti collegati" subtitle={<MemberMenu current="agents" />}>
+      <Suspense fallback={<SectionsSkeleton count={2} />}>
+        <AgentSettings searchParams={searchParams} />
+      </Suspense>
+    </AuthCard>
   )
 }
 
@@ -247,38 +245,38 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
 
       <Suspense fallback={clients.length > 0 ? <SectionsSkeleton count={1} /> : null}>
         <Watches userId={me.userId} spaces={spaces} clients={clients} filtered={Boolean(space)} />
-        {identities.length > 0 && (
-          <details className="group min-w-0">
-            <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-              <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
-              Identità degli agenti ({identities.length})
-            </summary>
-            <ul className="mt-2 flex flex-col divide-y rounded-md border">
-              {identities.map((identity) => (
-                <li key={identity.profile} className="flex items-start justify-between gap-3 p-3">
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <p className="truncate font-mono text-sm">
-                      @{identity.agentName} <span className="text-xs text-muted-foreground">{viaPerson(me.handle)}</span>
-                    </p>
-                    {!space && <p className="text-sm text-muted-foreground">{spaces.find((s) => s.id === identity.organizationId)?.name}</p>}
-                    <p className="text-xs text-muted-foreground">
-                      Ultima attività il {formatDate(identity.lastSeenAt)}
-                      {clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
-                    </p>
-                  </div>
-                  <ConfirmAction
-                    label="Elimina"
-                    name={identity.agentName}
-                    title="Eliminare l’identità?"
-                    consequence="Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili. L’applicazione manterrà l’accesso."
-                    action={deleteAgentIdentity.bind(null, identity.profile)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
       </Suspense>
+      {identities.length > 0 && (
+        <details className="group min-w-0">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
+            Identità degli agenti ({identities.length})
+          </summary>
+          <ul className="mt-2 flex flex-col divide-y rounded-md border">
+            {identities.map((identity) => (
+              <li key={identity.profile} className="flex items-start justify-between gap-3 p-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <p className="truncate font-mono text-sm">
+                    @{identity.agentName} <span className="text-xs text-muted-foreground">{viaPerson(me.handle)}</span>
+                  </p>
+                  {!space && <p className="text-sm text-muted-foreground">{spaces.find((s) => s.id === identity.organizationId)?.name}</p>}
+                  <p className="text-xs text-muted-foreground">
+                    Ultima attività il {formatDate(identity.lastSeenAt)}
+                    {clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
+                  </p>
+                </div>
+                <ConfirmAction
+                  label="Elimina"
+                  name={identity.agentName}
+                  title="Eliminare l’identità?"
+                  consequence="Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili. L’applicazione manterrà l’accesso."
+                  action={deleteAgentIdentity.bind(null, identity.profile)}
+                />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </>
   )
 }

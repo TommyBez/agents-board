@@ -68,10 +68,10 @@ export async function sharedThread(actor: HumanActor, viewer: Reader, id: string
   }
 }
 
-export async function markSeen(actor: HumanActor, threadId: string, revision: string) {
+export async function markSeen(actor: HumanActor, threadId: string, revision: string): Promise<boolean> {
   const saved = { threadId, organizationId: actor.shared.space.id, userId: actor.person.userId, revision }
   await actor.shared.live()
-  await db
+  const written = await db
     .insert(spaceRead)
     .values(saved)
     .onConflictDoUpdate({
@@ -79,4 +79,6 @@ export async function markSeen(actor: HumanActor, threadId: string, revision: st
       set: { revision },
       setWhere: sql`${spaceRead.revision}<>${revision}`,
     })
+    .returning({ threadId: spaceRead.threadId })
+  return written.length > 0
 }

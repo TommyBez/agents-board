@@ -1,22 +1,23 @@
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 
-interface WorkspaceFrameProps {
-  sidebar: ReactNode
-  main: ReactNode
-  panel?: ReactNode
-}
+export const NAVIGATION = 'sidebar'
 
-export function WorkspaceFrame({ sidebar, main, panel }: WorkspaceFrameProps) {
+export function WorkspaceFrame({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-dvh min-h-0 overflow-hidden bg-background">
       <nav
-        className="hidden w-[226px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex xl:w-[248px]"
-        aria-label="Workspace"
+        id={NAVIGATION}
+        popover="auto"
+        aria-label="Navigazione"
+        className={cn(
+          'inset-y-0 left-0 h-dvh w-[min(88vw,320px)] flex-col overflow-visible border-r border-sidebar-border bg-sidebar text-inherit',
+          'backdrop:bg-[#11162c]/30 open:flex md:static md:flex md:h-auto md:w-[226px] md:shrink-0 xl:w-[248px]',
+        )}
       >
         {sidebar}
       </nav>
-      <main className={`min-w-0 flex-1 flex-col ${panel ? 'hidden lg:flex' : 'flex'}`}>{main}</main>
-      {panel}
+      {children}
     </div>
   )
 }

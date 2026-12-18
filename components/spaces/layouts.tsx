@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { heading } from './panel'
 
 export const REQUEST_ROW = 'flex items-start gap-3 px-4 py-[18px] sm:px-6'
 export const SPACE_ROW = 'flex min-h-20 items-center gap-3 px-5 py-4'
@@ -35,7 +34,6 @@ export function AccessLayout({ children, aside }: ColumnsProps) {
 export function DirectoryLayout({ intro, children }: { intro: ReactNode; children: ReactNode }) {
   return (
     <>
-      <h1 className={heading}>Chi può leggere</h1>
       {intro}
       <div className="grid items-start gap-5 lg:grid-cols-2">{children}</div>
     </>

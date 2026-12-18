@@ -6,29 +6,15 @@ import { SHARED_PATH } from './identity'
 export const SPACES = '/spazi'
 export const ACCEPT_PARAM = 'invito'
 export const RETURN_PARAM = 'spazio'
-export const WRITE_ANCHOR = 'scrivi'
 export const SEARCH_PARAM = 'q'
 
-const KEYS = {
-  view: 'vista',
-  thread: 'thread',
-  preview: 'anteprima',
-  search: SEARCH_PARAM,
-  before: 'prima',
-  project: 'progetto',
-  filter: 'filtro',
-  write: 'scrivi',
-  to: 'a',
-  example: 'esempio',
-  page: 'pagina',
-  after: 'dopo',
-  internal: 'interno',
-  fromInside: 'risposta',
-  agents: 'agenti',
-} as const
-
 const ON = '1'
-const PEOPLE = 'persone'
+const PREVIEW_PARAM = 'anteprima'
+const CONVERSATION = 'conversazione'
+const FEED_QUERY = { search: SEARCH_PARAM, before: 'prima', project: 'progetto', filter: 'filtro' } as const
+const COMPOSE_QUERY = { write: 'scrivi', to: 'a', example: 'esempio', page: 'pagina' } as const
+const REPLY_QUERY = { after: 'dopo', internal: 'interno', fromInside: 'risposta' } as const
+const RETURN_QUERY = { thread: CONVERSATION, agents: 'agenti' } as const
 const EXPIRED = 'scaduta'
 const WRITE = { post: 'messaggio', assign: 'incarico' } as const
 
@@ -43,78 +29,89 @@ export interface FeedView {
   filter: Filter
 }
 
-export interface RequestsView {
-  kind: 'requests'
+interface SpaceQuery {
+  preview: boolean
+  filters: FeedView
+}
+
+export interface RequestsQuery extends SpaceQuery {
   expired: boolean
   write?: WriteMode
   to: string
   example: boolean
 }
 
-interface ThreadView {
-  kind: 'thread'
-  thread: string
+export interface ThreadQuery extends SpaceQuery {
   after?: string
   internal: boolean
   fromInside: boolean
 }
 
-type SpaceView = { preview: boolean; filters: FeedView } & ({ kind: 'people' } | ThreadView | RequestsView)
+type Query = Readonly<Record<string, unknown>>
 
-export function parseSpaceView(query: Readonly<Record<string, unknown>>): SpaceView {
-  const field = (key: keyof typeof KEYS) => {
-    const value = query[KEYS[key]]
-    return typeof value === 'string' ? value.trim() : ''
-  }
-  const search = field('search').slice(0, MAX_SEARCH_TEXT)
-  const shared = {
-    preview: field('preview') === ON,
+function field(query: Query, name: string): string {
+  const value = query[name]
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+export function isPreview(query: Query): boolean {
+  return field(query, PREVIEW_PARAM) === ON
+}
+
+function spaceQuery(query: Query): SpaceQuery {
+  const search = field(query, FEED_QUERY.search).slice(0, MAX_SEARCH_TEXT)
+  const project = field(query, FEED_QUERY.project)
+  return {
+    preview: isPreview(query),
     filters: {
       search: search.length < MIN_CHANNEL_SEARCH_TEXT ? '' : search,
-      before: field('before'),
-      project: validProject(field('project')) ? field('project') : '',
-      filter: FILTERS.find((filter) => filter === field('filter')) ?? 'all',
+      before: field(query, FEED_QUERY.before),
+      project: validProject(project) ? project : '',
+      filter: FILTERS.find((filter) => filter === field(query, FEED_QUERY.filter)) ?? 'all',
     },
-  }
-  if (field('view') === PEOPLE) return { ...shared, kind: 'people' }
-  const thread = field('thread')
-  if (thread) {
-    const after = field('after') || undefined
-    return { ...shared, kind: 'thread', thread, after, internal: field('internal') === ON, fromInside: field('fromInside') === ON }
-  }
-  const write = field('write')
-  return {
-    ...shared,
-    kind: 'requests',
-    expired: field('page') === EXPIRED,
-    write: write === WRITE.assign ? 'assign' : write === WRITE.post ? 'post' : undefined,
-    to: field('to'),
-    example: field('example') === ON,
   }
 }
 
-type Link = Partial<Record<keyof typeof KEYS, string | boolean>>
+export function parseRequestsQuery(query: Query): RequestsQuery {
+  const write = field(query, COMPOSE_QUERY.write)
+  return {
+    ...spaceQuery(query),
+    expired: field(query, COMPOSE_QUERY.page) === EXPIRED,
+    write: write === WRITE.assign ? 'assign' : write === WRITE.post ? 'post' : undefined,
+    to: field(query, COMPOSE_QUERY.to),
+    example: field(query, COMPOSE_QUERY.example) === ON,
+  }
+}
+
+export function parseThreadQuery(query: Query): ThreadQuery {
+  return {
+    ...spaceQuery(query),
+    after: field(query, REPLY_QUERY.after) || undefined,
+    internal: field(query, REPLY_QUERY.internal) === ON,
+    fromInside: field(query, REPLY_QUERY.fromInside) === ON,
+  }
+}
+
 type FeedLink = Partial<FeedView> & { preview?: boolean }
 
-function parameters(link: Link): URLSearchParams {
+function parameters(values: Record<string, string | boolean | undefined>): URLSearchParams {
   const query = new URLSearchParams()
-  for (const key of Object.keys(link) as (keyof Link)[]) {
-    const value = link[key]
-    if (value) query.set(KEYS[key], value === true ? ON : value)
-  }
+  for (const [name, value] of Object.entries(values)) if (value) query.set(name, value === true ? ON : value)
   return query
 }
 
-function feedLink({ preview, search, before, project, filter }: FeedLink): Link {
-  return { preview, search, before, project, filter: filter !== 'all' && filter }
+function feedParameters({ preview, search, before, project, filter }: FeedLink) {
+  return {
+    [PREVIEW_PARAM]: preview,
+    [FEED_QUERY.search]: search,
+    [FEED_QUERY.before]: before,
+    [FEED_QUERY.project]: project,
+    [FEED_QUERY.filter]: filter !== 'all' && filter,
+  }
 }
 
 function pathOf(space: string): string {
   return `${SPACES}/${encodeURIComponent(space)}`
-}
-
-function href(path: string, link: Link, compose = false): string {
-  return withQuery(path, parameters(link).toString()) + (compose ? `#${WRITE_ANCHOR}` : '')
 }
 
 export interface SpaceLink extends FeedLink {
@@ -126,24 +123,34 @@ export interface SpaceLink extends FeedLink {
 
 export function spacePath(space: string, link: SpaceLink = {}): string {
   const { write, to, example, expired } = link
-  return href(pathOf(space), { ...feedLink(link), write: write && WRITE[write], to, example, page: expired && EXPIRED }, Boolean(write))
+  const compose = {
+    [COMPOSE_QUERY.write]: write && WRITE[write],
+    [COMPOSE_QUERY.to]: to,
+    [COMPOSE_QUERY.example]: example,
+    [COMPOSE_QUERY.page]: expired && EXPIRED,
+  }
+  return withQuery(pathOf(space), parameters({ ...feedParameters(link), ...compose }).toString())
 }
 
 export function feedFields(link: FeedLink): [string, string][] {
-  return [...parameters(feedLink(link))]
+  return [...parameters(feedParameters(link))]
 }
 
-export function sharedThreadPath(
-  space: string,
-  thread: string,
-  link: FeedLink & { after?: string; internal?: boolean; fromInside?: boolean } = {},
-): string {
+export interface ThreadLink extends FeedLink {
+  after?: string
+  internal?: boolean
+  fromInside?: boolean
+}
+
+export function sharedThreadPath(space: string, thread: string, link: ThreadLink = {}): string {
   const { after, internal, fromInside } = link
-  return href(pathOf(space), { thread, ...feedLink(link), after, internal, fromInside }, internal)
+  const replies = { [REPLY_QUERY.after]: after, [REPLY_QUERY.internal]: internal, [REPLY_QUERY.fromInside]: fromInside }
+  const path = `${pathOf(space)}/${CONVERSATION}/${encodeURIComponent(thread)}`
+  return withQuery(path, parameters({ ...feedParameters(link), ...replies }).toString())
 }
 
 export function peoplePath(space: string, preview = false): string {
-  return href(pathOf(space), { view: PEOPLE, preview })
+  return withQuery(`${pathOf(space)}/persone`, parameters({ [PREVIEW_PARAM]: preview }).toString())
 }
 
 export function accessPath(space: string): string {
@@ -175,15 +182,15 @@ export function returnTo(space: unknown, { thread, agents }: { thread?: unknown;
   const query = new URLSearchParams({ [RETURN_PARAM]: space })
   let destination = spacePath(space)
   if (typeof thread === 'string' && MESSAGE_ID_PATTERN.test(thread)) {
-    query.set(KEYS.thread, thread)
+    query.set(RETURN_QUERY.thread, thread)
     destination = sharedThreadPath(space, thread)
   } else if (agents) {
-    query.set(KEYS.agents, ON)
+    query.set(RETURN_QUERY.agents, ON)
     destination = agentSettingsPath(space)
   }
   return { space, href: destination, query: query.toString() }
 }
 
-export function spaceReturn(params: Readonly<Record<string, unknown>>) {
-  return returnTo(params[RETURN_PARAM], { thread: params[KEYS.thread], agents: params[KEYS.agents] === ON })
+export function spaceReturn(params: Query) {
+  return returnTo(params[RETURN_PARAM], { thread: params[RETURN_QUERY.thread], agents: params[RETURN_QUERY.agents] === ON })
 }

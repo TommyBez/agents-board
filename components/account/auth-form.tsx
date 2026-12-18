@@ -10,7 +10,7 @@ import { ACCOUNT_SUSPENDED, EMAIL_MAX_LENGTH, EMAIL_UNAVAILABLE, INVITE_REQUIRED
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { authClient } from '@/lib/auth-client'
 import { durationInItalian } from '@/lib/dates'
-import { AuthCard, FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON } from './form-ui'
+import { AuthCard, FIELD_CLASS, FieldLabel, FormError, InvalidInvite, LINK_CLASS, PRIMARY_BUTTON } from './form-ui'
 
 const duration = durationInItalian(SIGN_IN_CODE.expiresInSeconds * 1000)
 const tooMany = 'Troppi tentativi. Attendi prima di riprovare.'
@@ -280,18 +280,5 @@ function FirstAccess() {
         Richiedilo
       </Link>
     </p>
-  )
-}
-
-export function InvalidInvite() {
-  return (
-    <AuthCard title="Invito non valido" subtitle="L’invito è scaduto, revocato o già usato.">
-      <Link href={ACCOUNT_PATHS.requestInvite} className={PRIMARY_BUTTON}>
-        Richiedi un nuovo invito
-      </Link>
-      <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-        Ho già un account
-      </Link>
-    </AuthCard>
   )
 }

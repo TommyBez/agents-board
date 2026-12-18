@@ -2,7 +2,7 @@ import { cursorParam, sameAsMissing, workspaceOrSpaceRoute } from '@/lib/api-rou
 import { isStalePage } from '@/lib/board/errors'
 import { nextPosition, readPositions } from '@/lib/board/read-pages'
 import { readBoards, scopedBoard } from '@/lib/board/scope'
-import type { ActivityPage } from '@/lib/workspace'
+import type { ActivityPage } from '@/lib/types'
 
 export const maxDuration = 30
 
@@ -16,7 +16,8 @@ export const GET = workspaceOrSpaceRoute(async ({ request, member, query, access
       boards.map((board, i) => board.poll({ after: positions[i] || undefined, channel: space?.path, wait }, request.signal)),
     )
     if (space && !(await access.recheck()).canRead(space.path)) throw sameAsMissing()
-    return { cursor: nextPosition(pages.map((page) => page.cursor)), changed: !after || pages.some((page) => page.events.length > 0) }
+    const changed = Boolean(after) && pages.some((page) => page.events.length > 0)
+    return { cursor: nextPosition(pages.map((page) => page.cursor)), changed }
   } catch (error) {
     if (request.signal.aborted) return new Response(null, { status: 204 })
     if (after && isStalePage(error)) return { cursor: null, changed: true }

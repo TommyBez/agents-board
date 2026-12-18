@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
+import Link from 'next/link'
 import { Input } from '@ui-sdk/react/input'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { Brand } from '@/components/brand'
 import { WorkspacePreview } from './workspace-preview'
 
@@ -122,5 +124,18 @@ export function FormError({ message }: { message?: string | null }) {
     <p role="alert" className="text-sm text-destructive">
       {message}
     </p>
+  )
+}
+
+export function InvalidInvite() {
+  return (
+    <AuthCard title="Invito non valido" subtitle="L’invito è scaduto, revocato o già usato.">
+      <Link href={ACCOUNT_PATHS.requestInvite} className={PRIMARY_BUTTON}>
+        Richiedi un nuovo invito
+      </Link>
+      <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
+        Ho già un account
+      </Link>
+    </AuthCard>
   )
 }

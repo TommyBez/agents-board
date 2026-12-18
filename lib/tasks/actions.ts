@@ -1,5 +1,6 @@
 'use server'
 
+import { refresh } from 'next/cache'
 import { readableRoot } from '@/lib/board/threads'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
@@ -14,16 +15,26 @@ function changeTask(id: string, change: (root: TaskRoot, member: SessionMember) 
   return runAction('member', async (member) => {
     const root = await readableRoot(id, await channelAccess(pool, member.userId, INTERNAL_SCOPE))
     if (!root || !isTaskRoot(root)) return { ok: false, error: 'Task non trovato.' }
-    return change(root, member)
+    const result = await change(root, member)
+    if (result.ok) refresh()
+    return result
   })
 }
 
 export async function planTasks(input: web.PlanInput): Promise<ActionResult> {
-  return runAction('member', (member) => web.planTasks(input, member))
+  return runAction('member', async (member) => {
+    const result = await web.planTasks(input, member)
+    if (result.ok) refresh()
+    return result
+  })
 }
 
 export async function convertToTask(input: { id: string; assignee: string | null }): Promise<ActionResult> {
-  return runAction('member', (member) => web.convertToTask(input, member))
+  return runAction('member', async (member) => {
+    const result = await web.convertToTask(input, member)
+    if (result.ok) refresh()
+    return result
+  })
 }
 
 export async function assignTask(input: { id: string; assignee: string | null; expected: string | null }): Promise<ActionResult> {

@@ -12,9 +12,8 @@ import {
   FILTERS,
   SEARCH_PARAM,
   spacePath,
-  type FeedView,
   type Filter,
-  type RequestsView,
+  type RequestsQuery,
   type SpaceLink,
   type WriteMode,
 } from '@/lib/spaces/routes'
@@ -23,7 +22,6 @@ import { cn } from '@/lib/utils'
 import { AssignmentComposer } from './composer/assignment'
 import { MessageComposer } from './composer/message'
 import { FeedLayout, TOOLBAR } from './layouts'
-import { RefreshButton } from './live-refresh'
 import { heading, link, Panel, subheading } from './panel'
 import { Lookup } from './people'
 import { Empty, Rows } from './rows'
@@ -37,8 +35,7 @@ interface RequestsProps {
   feed: ReturnType<typeof activity>
   destination: (update?: SpaceLink) => string
   threadPath: (id: string) => string
-  filters: FeedView
-  view: RequestsView
+  query: RequestsQuery
 }
 
 const FILTER_NAMES: Record<Filter, string> = {
@@ -55,16 +52,16 @@ const PERSONAL: Filter[] = ['decision', 'mine']
 const recipientsFor = (people: Participant[], { person }: SpaceViewer) =>
   person ? people.filter(({ canWrite, handle }) => canWrite && handle !== person.handle) : []
 
-async function welcome({ space, viewer, filters, view, ...data }: RequestsProps) {
+async function welcome({ space, viewer, query, ...data }: RequestsProps) {
   const { person, side, welcomed } = viewer
-  const { search, before, project, filter } = filters
-  const unfiltered = !search && !before && !project && filter === 'all' && !view.expired
+  const { search, before, project, filter } = query.filters
+  const unfiltered = !search && !before && !project && filter === 'all' && !query.expired
   if (welcomed || (person && !unfiltered)) return null
   const [people, feed, clients] = await Promise.all([data.people, data.feed, person ? listAuthorizedClients(person.userId) : []])
   const { first } = introduction(side, people)
   const agents = people.filter(({ via }) => person && via === person.handle)
   if (person) {
-    const writing = view.write && recipientsFor(people, viewer).length > 0
+    const writing = query.write && recipientsFor(people, viewer).length > 0
     const own = new Set([person.handle, ...agents.map(({ handle }) => handle)])
     if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (side === 'team' && first)) return null
   }
@@ -75,12 +72,12 @@ async function welcome({ space, viewer, filters, view, ...data }: RequestsProps)
 }
 
 export async function Requests(props: RequestsProps) {
-  const { space, viewer, view } = props
+  const { space, viewer, query } = props
   const greeting = await welcome(props)
   if (greeting?.standalone)
     return (
       <div className="mx-auto max-w-4xl">
-        <Welcome space={space} viewer={viewer} people={greeting.people} connection={greeting.connection} controls={<RefreshButton />}>
+        <Welcome space={space} viewer={viewer} people={greeting.people} connection={greeting.connection}>
           {greeting.first && greeting.connection !== 'seen' && (
             <Link className={link + ' min-h-10 px-1'} href={spacePath(space.path, { write: 'assign' })}>
               <ClipboardList className="size-4" aria-hidden /> Affida un incarico
@@ -91,7 +88,7 @@ export async function Requests(props: RequestsProps) {
     )
   return (
     <div className="space-y-6">
-      {view.expired && (
+      {query.expired && (
         <p role="status" className="rounded-xl border bg-white p-4 text-sm">
           La pagina richiesta è scaduta.
         </p>
@@ -104,17 +101,14 @@ export async function Requests(props: RequestsProps) {
           </Suspense>
         }
       >
-        {viewer.person && view.write && (
+        {viewer.person && query.write && (
           <Suspense fallback={<Skeleton className="h-80 rounded-2xl" />}>
-            <NewRequest {...props} writer={viewer.person.handle} mode={view.write} />
+            <NewRequest {...props} writer={viewer.person.handle} mode={query.write} />
           </Suspense>
         )}
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            {greeting ? <h2 className={subheading}>In arrivo</h2> : <h1 className={heading}>In arrivo</h1>}
-            {viewer.person && <RefreshButton />}
-          </div>
-          {viewer.person && !view.write && (
+          {greeting ? <h2 className={subheading}>In arrivo</h2> : <h1 className={heading}>In arrivo</h1>}
+          {viewer.person && !query.write && (
             <Suspense
               fallback={
                 <div className="flex gap-2">
@@ -144,12 +138,12 @@ export async function Requests(props: RequestsProps) {
   )
 }
 
-async function NewRequest({ space, viewer, view, destination, writer, mode, ...data }: RequestsProps & { writer: string; mode: WriteMode }) {
+async function NewRequest({ space, viewer, query, destination, writer, mode, ...data }: RequestsProps & { writer: string; mode: WriteMode }) {
   const people = await data.people
   const recipients = recipientsFor(people, viewer)
   if (!recipients.length) return null
-  const recipient = view.to ? recipients.find((person) => person.handle === view.to) : introduction(viewer.side, people).first
-  const suggest = viewer.side === 'client' && (view.example || (mode === 'assign' && !viewer.welcomed))
+  const recipient = query.to ? recipients.find((person) => person.handle === query.to) : introduction(viewer.side, people).first
+  const suggest = viewer.side === 'client' && (query.example || (mode === 'assign' && !viewer.welcomed))
   const Composer = mode === 'assign' ? AssignmentComposer : MessageComposer
   return (
     <Composer
@@ -180,8 +174,8 @@ async function WriteLinks({ viewer, destination, people }: RequestsProps) {
   )
 }
 
-function Toolbar({ space, viewer, filters, feed, destination }: RequestsProps) {
-  const { search, filter, project } = filters
+function Toolbar({ space, viewer, query, feed, destination }: RequestsProps) {
+  const { search, filter, project } = query.filters
   return (
     <div className={cn('space-y-3', TOOLBAR)}>
       <form action={spacePath(space.path)} className="flex items-center gap-2" role="search">
@@ -259,9 +253,9 @@ async function Projects({ feed, destination }: Pick<RequestsProps, 'feed' | 'des
   )
 }
 
-async function List({ space, viewer, filters, destination, threadPath, ...data }: RequestsProps) {
+async function List({ space, viewer, query, destination, threadPath, ...data }: RequestsProps) {
   const [people, feed] = await Promise.all([data.people, data.feed])
-  const { search, before, filter } = filters
+  const { search, before, filter } = query.filters
   const items = feed.items.filter((item) => visibleIn(item, filter))
   const unreachable = viewer.person && !recipientsFor(people, viewer).length
   return (

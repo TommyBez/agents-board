@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { Eye } from 'lucide-react'
 import { Brand } from '@/components/brand'
 import { Skeleton } from '@/components/skeleton'
+import { accessPath } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 import { TABS_BAR } from './layouts'
 
@@ -33,6 +35,15 @@ export function TopBar({ home, children }: { home?: string; children: ReactNode 
   )
 }
 
+export function TopBarSkeleton() {
+  return (
+    <TopBar>
+      <Skeleton className="mx-2 w-28" />
+      <Skeleton className="ml-auto size-7 rounded-full" />
+    </TopBar>
+  )
+}
+
 export function TabsSkeleton() {
   return (
     <div className={cn(TABS_BAR, 'h-[39px]')}>
@@ -45,11 +56,22 @@ export function TabsSkeleton() {
 export function FrameHeaderSkeleton({ tabs = false }: { tabs?: boolean }) {
   return (
     <>
-      <TopBar>
-        <Skeleton className="mx-2 w-28" />
-        <Skeleton className="ml-auto size-7 rounded-full" />
-      </TopBar>
+      <TopBarSkeleton />
       {tabs && <TabsSkeleton />}
     </>
+  )
+}
+
+export function PreviewBanner({ space }: { space: string }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#222c50] px-4 py-3 text-sm text-white">
+      <span className="flex items-center gap-2">
+        <Eye size={16} />
+        Anteprima cliente · sola lettura
+      </span>
+      <Link className="font-semibold underline" href={accessPath(space)}>
+        Torna agli accessi
+      </Link>
+    </div>
   )
 }

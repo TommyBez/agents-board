@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { member, profile, user } from '@/lib/db/schema'
 import { INTERNAL } from '@/lib/spaces/identity'
-import { personHandleIssue } from './handles'
+import { personHandleIssue, type HandleIssue } from './handles'
 import { activeAccountSql, isAdministrator } from './status'
 
 export const activeAccount = sql<boolean>`${sql.raw(activeAccountSql('"user"'))}`
@@ -52,8 +52,6 @@ export async function personId(handle: string): Promise<string | null> {
   const [person] = await db.select({ id: profile.userId }).from(profile).where(eq(profile.handle, handle)).limit(1)
   return person?.id ?? null
 }
-
-type HandleIssue = 'invalid' | 'reserved' | 'taken'
 
 export async function handleIssue(handle: string): Promise<HandleIssue | null> {
   const issue = personHandleIssue(handle)

@@ -1,5 +1,3 @@
-'use client'
-
 import { Children, memo, type ReactNode } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'

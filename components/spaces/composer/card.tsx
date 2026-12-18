@@ -1,12 +1,9 @@
-'use client'
-
 import Link from 'next/link'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowRight, Eye, Send, X, type LucideIcon } from 'lucide-react'
+import { ActionForm } from '@/components/ui/action-form'
 import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
-import { WRITE_ANCHOR } from '@/lib/spaces/routes'
-import { SpaceForm } from '../space-form'
 import { AttachedFiles } from './attachments'
 import type { SpaceDraft } from './draft'
 
@@ -25,19 +22,10 @@ interface ComposerCardProps {
 }
 
 export function ComposerCard({ label, title, close, draft, action, complete, warning, review, audience, send, children }: ComposerCardProps) {
-  const section = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    if (window.location.hash === '#' + WRITE_ANCHOR) section.current?.scrollIntoView()
-  }, [])
   const { reviewing } = draft
   const disabled = !draft.text.trim() || !complete || draft.problem !== ''
   return (
-    <section
-      aria-label={label}
-      className="min-w-0 scroll-mt-32 rounded-2xl border bg-white p-4 shadow-[0_1px_4px_#101e440c] sm:p-5"
-      id={WRITE_ANCHOR}
-      ref={section}
-    >
+    <section aria-label={label} className="min-w-0 rounded-2xl border bg-white p-4 shadow-[0_1px_4px_#101e440c] sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[17px] font-semibold tracking-[-.02em]">{reviewing ? 'Controlla prima di inviare' : title}</h2>
         {close && (
@@ -46,7 +34,7 @@ export function ComposerCard({ label, title, close, draft, action, complete, war
           </Link>
         )}
       </div>
-      <SpaceForm action={action} onDone={draft.sent} className="flex flex-col gap-3.5">
+      <ActionForm action={draft.sending(action)} className="flex flex-col gap-3.5">
         {warning}
         {reviewing ? (
           <div className="space-y-3 rounded-xl bg-sidebar p-4 text-[15px] leading-relaxed">
@@ -96,7 +84,7 @@ export function ComposerCard({ label, title, close, draft, action, complete, war
             )}
           </div>
         </div>
-      </SpaceForm>
+      </ActionForm>
     </section>
   )
 }
