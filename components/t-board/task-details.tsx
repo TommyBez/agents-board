@@ -1,6 +1,6 @@
-'use client'
-
-import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useState, useTransition } from 'react'
 import { toast } from '@ui-sdk/react/toast'
 import {
   Ban,
@@ -17,45 +17,53 @@ import {
   RotateCw,
   UserRound,
 } from 'lucide-react'
-import { ErrorNote } from '@/components/ui/error-note'
+import { attempt } from '@/components/ui/action-form'
+import { useDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
-import { useAction } from '@/components/ui/use-action'
+import type { ActionResult } from '@/lib/action-result'
+import { projectPath, threadIn } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
 import { AWAITING_APPROVAL, RETRY_WITH_DEV } from '@/lib/tasks/state'
-import type { ChatTask } from '@/lib/types'
-import { REFRESH, type ThreadData } from '@/lib/workspace'
-import { ActorName } from './author'
+import type { ChatTask, Directory, ThreadData } from '@/lib/types'
+import { retryTask, taskWork } from '@/lib/tasks/actions'
+import type { TasksPage } from '@/lib/tasks/queries'
 import { useDates } from './dates'
-import { useMutations } from './mutations'
-import { useRoute } from './navigation'
 import { TaskMeta, TaskPerson } from './task-card'
 import { TASK_EDITS, type TaskEdit } from './task-dialogs'
+import { taskList, type TaskList } from './task-fields'
 import { TaskStateBadge } from './task-state-badge'
+import { ThreadLink } from './thread-link'
 import { Options } from './ui'
-import { useRefresh } from './workspace-data'
 
 interface TaskDetailsProps {
   task: ChatTask
+  base: string
   dependencies: ThreadData['dependencies']
+  directory: Promise<Directory>
+  tasks: Promise<TasksPage>
+  viewer: string
   onAnswer: () => void
 }
 
-export function TaskDetails({ task, dependencies, onAnswer }: TaskDetailsProps) {
-  const { openThread, go } = useRoute()
-  const { taskWork, retryTask } = useMutations()
-  const { run, pending, error } = useAction()
-  const [dialog, setDialog] = useState<{ edit: TaskEdit; task: ChatTask } | null>(null)
-  const open = (edit: TaskEdit) => setDialog({ edit, task })
-  const Dialog = dialog && TASK_EDITS[dialog.edit].Dialog
+export function TaskDetails({ task, base, dependencies, directory, tasks, viewer, onAnswer }: TaskDetailsProps) {
+  const [pending, start] = useTransition()
+  const run = (call: () => Promise<ActionResult>, done?: string) =>
+    start(async () => {
+      const result = await attempt(call)
+      if (!result.ok) toast(result.error)
+      else if (done) toast(done)
+    })
+  const [editing, setEditing] = useState<{ edit: TaskEdit; task: ChatTask; tasks: TaskList } | null>(null)
+  const dialog = useDialog()
+  const open = (edit: TaskEdit) => {
+    setEditing({ edit, task, tasks: taskList(task.channel, tasks) })
+    dialog.show()
+  }
+  const Dialog = editing && TASK_EDITS[editing.edit].Dialog
   const { can } = task
   const change = (action: 'claim' | 'renew' | 'release' | 'unblock') =>
-    run(
-      () => taskWork({ id: task.id, epoch: task.epoch, action }),
-      () => {
-        if (action === 'renew') toast('Presa in carico rinnovata')
-      },
-    )
+    run(() => taskWork({ id: task.id, epoch: task.epoch, action }), action === 'renew' ? 'Presa in carico rinnovata' : undefined)
   const menu = [
     { title: TASK_EDITS.fields.title, icon: Pencil, run: () => open('fields') },
     can.assign && { title: TASK_EDITS.assign.title, icon: UserRound, run: () => open('assign') },
@@ -69,12 +77,9 @@ export function TaskDetails({ task, dependencies, onAnswer }: TaskDetailsProps) 
       <div className="flex items-center gap-2">
         <TaskStateBadge state={task.state} />
         {task.project && (
-          <button
-            className="truncate text-[13px] font-medium text-primary hover:underline"
-            onClick={() => go('progetti', { project: task.project })}
-          >
+          <Link className="truncate text-[13px] font-medium text-primary hover:underline" href={projectPath(task.project)}>
             {task.project}
-          </button>
+          </Link>
         )}
         {can.edit && (
           <div className="ml-auto">
@@ -101,7 +106,7 @@ export function TaskDetails({ task, dependencies, onAnswer }: TaskDetailsProps) 
         <TaskMeta task={task} />
       </div>
       <p className="subtle text-[12px]">
-        Creato da <ActorName {...task.creator} />
+        Creato da {task.creator.name}
         {task.creator.via && ` ${viaPerson(task.creator.via)}`}
       </p>
       {task.claimUntil && <Lease until={task.claimUntil} />}
@@ -109,11 +114,11 @@ export function TaskDetails({ task, dependencies, onAnswer }: TaskDetailsProps) 
         <div className="space-y-1.5">
           <h3 className="eyebrow">Dipende da</h3>
           {dependencies.map((item) => (
-            <button
-              type="button"
+            <ThreadLink
               key={item.id}
+              id={item.id}
+              href={threadIn(base, item.id)}
               className="block w-full min-w-0 rounded-lg border bg-white p-2 text-left hover:border-primary/35"
-              onClick={() => openThread(item.id)}
             >
               <span className="flex items-center gap-2">
                 <TaskStateBadge state={item.state} />
@@ -121,7 +126,7 @@ export function TaskDetails({ task, dependencies, onAnswer }: TaskDetailsProps) 
                 <ChevronRight size={14} />
               </span>
               {item.result && <span className="subtle mt-1 line-clamp-3 wrap-anywhere">{item.result}</span>}
-            </button>
+            </ThreadLink>
           ))}
         </div>
       )}
@@ -194,26 +199,35 @@ export function TaskDetails({ task, dependencies, onAnswer }: TaskDetailsProps) 
           )}
         </div>
       )}
-      <ErrorNote error={error} />
-      {Dialog && <Dialog task={dialog.task} onClose={() => setDialog(null)} />}
+      {Dialog && (
+        <Dialog
+          key={dialog.key}
+          open={dialog.open}
+          task={editing.task}
+          tasks={editing.tasks}
+          directory={directory}
+          viewer={viewer}
+          onClose={dialog.close}
+        />
+      )}
     </section>
   )
 }
 
 function Lease({ until }: { until: string }) {
   const [now, setNow] = useState(Date.now)
-  const refresh = useRefresh()
+  const router = useRouter()
   const { fullDate } = useDates()
   useEffect(() => {
     const interval = setInterval(() => {
       setNow(Date.now())
       if (Date.now() >= Date.parse(until)) {
         clearInterval(interval)
-        void refresh(REFRESH.conversations)
+        router.refresh()
       }
     }, 1000)
     return () => clearInterval(interval)
-  }, [until, refresh])
+  }, [until, router])
   const s = Math.max(0, Math.ceil((Date.parse(until) - now) / 1000))
   return (
     <p className="subtle flex items-center gap-1.5 text-[12px] tabular-nums" title={fullDate(until)}>

@@ -1,63 +1,15 @@
-'use client'
-
-import { useEffect, useRef, useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
-import { Input } from '@ui-sdk/react/input'
+import type { ReactNode } from 'react'
 import type { ArchivedChannelRow, InviteRow, MemberRow, RequestRow } from '@/lib/admin'
-import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { formatDate } from '@/lib/dates'
 import type { ActionResult } from '@/lib/action-result'
 import { memberAccessOptions, type MemberAction } from '@/lib/accounts/member-access'
 import { cn } from '@/lib/utils'
-import { FIELD_CLASS, FormError, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/account/form-ui'
-import { useFormAction } from '@/components/account/use-form-action'
+import { ActionButtons, type AdminAction } from './action-buttons'
 import { MEMBER_ACTION_BUTTONS, RESEND_INVITE } from './member-actions'
 
 type ById = (id: string) => Promise<ActionResult>
 
-type AdminAction = { label: string; pendingLabel?: string; run: () => Promise<ActionResult>; danger?: boolean }
-
-function ActionButtons({ actions }: { actions: AdminAction[] }) {
-  const router = useRouter()
-  const [isPending, startTransition] = useTransition()
-  const [active, setActive] = useState('')
-  const [error, setError] = useState<string | null>(null)
-
-  function perform({ label, run }: AdminAction) {
-    setActive(label)
-    setError(null)
-    startTransition(async () => {
-      const result = await run()
-      router.refresh()
-      if (!result.ok) setError(result.error)
-    })
-  }
-
-  return (
-    <span className="inline-flex flex-col items-end gap-1">
-      <span className="flex flex-wrap gap-2">
-        {actions.map((action) => (
-          <button
-            key={action.label}
-            type="button"
-            disabled={isPending}
-            onClick={() => perform(action)}
-            className={cn(SECONDARY_BUTTON, action.danger && 'text-destructive')}
-          >
-            {isPending && active === action.label ? (action.pendingLabel ?? '…') : action.label}
-          </button>
-        ))}
-      </span>
-      {error && (
-        <span role="alert" className="max-w-56 text-right text-xs text-destructive">
-          {error}
-        </span>
-      )}
-    </span>
-  )
-}
-
-function Empty({ children }: { children: React.ReactNode }) {
+function Empty({ children }: { children: ReactNode }) {
   return <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{children}</p>
 }
 
@@ -73,44 +25,12 @@ export function InviteRequests({ requests, approve, reject }: { requests: Reques
             <p className="text-xs text-muted-foreground">Richiesta il {formatDate(request.createdAt)}</p>
           </div>
           <ActionButtons actions={[
-            { label: 'Approva e invita', pendingLabel: 'Invio…', run: () => approve(request.id) },
-            { label: 'Rifiuta', danger: true, run: () => reject(request.id) },
+            { label: 'Approva e invita', pendingLabel: 'Invio…', action: approve.bind(null, request.id) },
+            { label: 'Rifiuta', danger: true, action: reject.bind(null, request.id) },
           ]} />
         </li>
       ))}
     </ul>
-  )
-}
-
-export function DirectInviteForm({ send }: { send: (formData: FormData) => Promise<ActionResult> }) {
-  const router = useRouter()
-  const formRef = useRef<HTMLFormElement>(null)
-  const [state, onSubmit, isPending] = useFormAction(send)
-
-  useEffect(() => {
-    if (!state) return
-    if (state.ok) formRef.current?.reset()
-    router.refresh()
-  }, [state, router])
-
-  return (
-    <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-2">
-      <label htmlFor="invite-email" className="text-sm font-medium">
-        Invita direttamente
-      </label>
-      <div className="flex gap-2">
-        <Input id="invite-email" name="email" type="email" required maxLength={EMAIL_MAX_LENGTH} placeholder="nome@esempio.it" className={cn(FIELD_CLASS, 'min-w-0 flex-1')} />
-        <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-          {isPending ? 'Invio…' : 'Invia invito'}
-        </button>
-      </div>
-      <FormError message={state?.error} />
-      {state?.ok && (
-        <p role="status" className="text-sm text-primary">
-          Invito inviato.
-        </p>
-      )}
-    </form>
   )
 }
 
@@ -149,8 +69,8 @@ export function InviteList({ invites, resend, revoke }: { invites: InviteRow[]; 
           </div>
           {invite.status !== 'used' && (
             <ActionButtons actions={[
-              { label: RESEND_INVITE, pendingLabel: 'Invio…', run: () => resend(invite.id) },
-              ...(invite.status === 'pending' ? [{ label: 'Revoca', danger: true, run: () => revoke(invite.id) }] : []),
+              { label: RESEND_INVITE, pendingLabel: 'Invio…', action: resend.bind(null, invite.id) },
+              ...(invite.status === 'pending' ? [{ label: 'Revoca', danger: true, action: revoke.bind(null, invite.id) }] : []),
             ]} />
           )}
         </li>
@@ -162,7 +82,7 @@ export function InviteList({ invites, resend, revoke }: { invites: InviteRow[]; 
 type ChangeAccess = (userId: string, action: MemberAction) => Promise<ActionResult>
 
 function memberActions({ id, suspended }: MemberRow, changeAccess: ChangeAccess): AdminAction[] {
-  return memberAccessOptions(suspended).map((action) => ({ ...MEMBER_ACTION_BUTTONS[action], run: () => changeAccess(id, action) }))
+  return memberAccessOptions(suspended).map((action) => ({ ...MEMBER_ACTION_BUTTONS[action], action: changeAccess.bind(null, id, action) }))
 }
 
 export function MemberList({ members, viewerId, changeAccess }: { members: MemberRow[]; viewerId: string; changeAccess: ChangeAccess }) {
@@ -208,7 +128,7 @@ export function ArchivedChannelList({
               {channel.archivedBy && <> da @{channel.archivedBy}</>}
             </p>
           </div>
-          <ActionButtons actions={[{ label: 'Ripristina', run: () => restore({ channel: channel.path }) }]} />
+          <ActionButtons actions={[{ label: 'Ripristina', action: restore.bind(null, { channel: channel.path }) }]} />
         </li>
       ))}
     </ul>

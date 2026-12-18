@@ -1,7 +1,4 @@
-'use client'
-
 import { useMemo, useSyncExternalStore } from 'react'
-import { useEnvironment } from './environment'
 import { localDate } from './format'
 
 function subscribe(onDayChange: () => void) {
@@ -51,6 +48,7 @@ function formats(today: string | null) {
     return (key.slice(0, 4) === today.slice(0, 4) ? day : year).format(new Date(value))
   }
   return {
+    today,
     dateKey,
     time,
     dayLabel,
@@ -61,7 +59,7 @@ function formats(today: string | null) {
 }
 
 export function useDates() {
-  const { today } = useEnvironment()
+  const today = useLocalDay()
   return useMemo(() => formats(today), [today])
 }
 

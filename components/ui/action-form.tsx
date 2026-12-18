@@ -1,0 +1,100 @@
+'use client'
+
+import { startTransition, useActionState, useState, type FormEvent, type ReactNode } from 'react'
+import { unstable_rethrow } from 'next/navigation'
+import { toast } from '@ui-sdk/react/toast'
+import { Check, LoaderCircle } from 'lucide-react'
+import { formValues, type ActionResult, type FormValues } from '@/lib/action-result'
+import { cn } from '@/lib/utils'
+import { ErrorNote } from './error-note'
+
+export type ActionDone = Extract<ActionResult, { ok: true }>
+export type FormAction = (form: FormData) => Promise<ActionResult>
+
+const CONNECTION_LOST = 'Connessione interrotta. Verifica gli aggiornamenti prima di riprovare.'
+
+export async function attempt(call: () => Promise<ActionResult>, form?: FormData): Promise<ActionResult> {
+  try {
+    return await call()
+  } catch (error) {
+    unstable_rethrow(error)
+    return { ok: false, error: CONNECTION_LOST, values: form && formValues(form) }
+  }
+}
+
+export function submitted(action: FormAction, onSuccess?: (result: ActionDone) => void) {
+  return async (_: ActionResult | null, form: FormData): Promise<ActionResult> => {
+    const result = await attempt(() => action(form), form)
+    if (!result.ok) return result
+    if (result.warning) toast(result.warning)
+    if (onSuccess) startTransition(() => onSuccess(result))
+    return result
+  }
+}
+
+interface ActionFormProps {
+  action: FormAction
+  onSuccess?: (result: ActionDone) => void
+  confirm?: string
+  className?: string
+  children: ReactNode | ((values: FormValues) => ReactNode)
+}
+
+export function ActionForm({ action, onSuccess, confirm, className, children }: ActionFormProps) {
+  const [asking, ask] = useState(false)
+  const [state, formAction, pending] = useActionState(
+    submitted(action, (result) => {
+      ask(false)
+      onSuccess?.(result)
+    }),
+    null,
+  )
+  const [dismissed, dismiss] = useState<ActionResult | null>(null)
+  const shown = state === dismissed ? null : state
+  function submit(event: FormEvent<HTMLFormElement>) {
+    if (!confirm || asking) return
+    event.preventDefault()
+    ask(true)
+  }
+  return (
+    <form action={formAction} onSubmit={submit} onChange={() => dismiss(state)} className="min-w-0 space-y-2" aria-busy={pending}>
+      <fieldset disabled={pending} className={cn('min-w-0 disabled:opacity-70', className)}>
+        {typeof children === 'function' ? children(state?.values ?? {}) : children}
+        {asking && confirm && <Confirmation text={confirm} back={() => ask(false)} />}
+      </fieldset>
+      {pending && (
+        <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+          <LoaderCircle aria-hidden size={14} className="animate-spin" />
+          Un momento…
+        </span>
+      )}
+      {shown?.ok && shown.notice && !pending && (
+        <p role="status" className="flex items-start gap-1.5 text-sm wrap-anywhere text-emerald-800">
+          <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
+          {shown.notice}
+        </p>
+      )}
+      <ErrorNote error={shown?.ok === false ? shown.error : null} />
+    </form>
+  )
+}
+
+function Confirmation({ text, back }: { text: string; back: () => void }) {
+  const [approved, approve] = useState(false)
+  return (
+    <div className="basis-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+      <label className="flex items-start gap-2">
+        <input className="mt-1 size-4 shrink-0" type="checkbox" required checked={approved} onChange={(e) => approve(e.target.checked)} />
+        {text}
+      </label>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="button small danger" disabled={!approved}>
+          Conferma
+        </button>
+        <button type="button" className="button small" onClick={back}>
+          Indietro
+        </button>
+      </div>
+    </div>
+  )
+}

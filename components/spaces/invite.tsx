@@ -4,13 +4,13 @@ import { useState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, MailCheck, Send } from 'lucide-react'
 import { FIELD_CLASS } from '@/components/account/form-ui'
+import { ActionForm } from '@/components/ui/action-form'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
 import { durationInItalian } from '@/lib/dates'
 import { inviteParticipant } from '@/lib/spaces/actions'
 import type { Side } from '@/lib/spaces/identity'
 import { sideTitle } from '@/lib/spaces/model'
-import { SpaceForm } from './space-form'
 
 interface Props {
   space: string
@@ -85,10 +85,10 @@ export function InviteForm({ space, name, email = '', side = 'client', agents = 
       </form>
     )
   return (
-    <SpaceForm
+    <ActionForm
       action={() => inviteParticipant({ space, email: address, side: part, canConnect: allowed })}
       className="flex flex-col gap-3"
-      onDone={({ notice }) => setSent(notice)}
+      onSuccess={({ notice }) => setSent(notice)}
     >
       <div className="rounded-xl bg-sidebar p-4 text-sm leading-relaxed">
         <h3 className="font-semibold">{address}</h3>
@@ -107,6 +107,6 @@ export function InviteForm({ space, name, email = '', side = 'client', agents = 
           Invia invito
         </button>
       </div>
-    </SpaceForm>
+    </ActionForm>
   )
 }

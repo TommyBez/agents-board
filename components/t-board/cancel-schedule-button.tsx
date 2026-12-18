@@ -1,0 +1,48 @@
+'use client'
+
+import { toast } from '@ui-sdk/react/toast'
+import { Trash2 } from 'lucide-react'
+import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
+import { cancelScheduledMessage } from '@/lib/messages/actions'
+import { useDates } from './dates'
+
+interface CancelScheduleButtonProps {
+  id: string
+  next: string
+  channel: string
+  repeats: boolean
+}
+
+export function CancelScheduleButton({ id, next, channel, repeats }: CancelScheduleButtonProps) {
+  const dialog = useDialog()
+  const { fullDate } = useDates()
+  return (
+    <>
+      <button
+        className="icon-btn"
+        type="button"
+        title="Annulla invio"
+        aria-label="Annulla invio"
+        aria-haspopup="dialog"
+        onClick={dialog.show}
+      >
+        <Trash2 />
+      </button>
+      {dialog.key > 0 && (
+        <ConfirmDialog
+          key={dialog.key}
+          open={dialog.open}
+          title="Annullare l’invio?"
+          confirm="Annulla invio"
+          cancel="Indietro"
+          action={() => cancelScheduledMessage(id)}
+          onSuccess={() => toast('Invio annullato')}
+          onClose={dialog.close}
+        >
+          Il messaggio previsto per il {fullDate(next)} in #{channel} verrà eliminato
+          {repeats ? ' insieme a tutte le ripetizioni future' : ''}.
+        </ConfirmDialog>
+      )}
+    </>
+  )
+}

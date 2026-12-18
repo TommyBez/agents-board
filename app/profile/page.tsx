@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
-import { Fresh } from '@/components/fresh'
 import { MemberMenu } from '@/components/account/member-menu'
 import { AuthCard } from '@/components/account/form-ui'
 import { FieldsSkeleton } from '@/components/account/skeletons'
@@ -18,12 +17,10 @@ async function Profile() {
 
 export default function ProfilePage() {
   return (
-    <Fresh>
-      <AuthCard wide title="Il tuo profilo" subtitle={<MemberMenu current="profile" />}>
-        <Suspense fallback={<FieldsSkeleton count={4} label="Caricamento del profilo…" />}>
-          <Profile />
-        </Suspense>
-      </AuthCard>
-    </Fresh>
+    <AuthCard wide title="Il tuo profilo" subtitle={<MemberMenu current="profile" />}>
+      <Suspense fallback={<FieldsSkeleton count={4} label="Caricamento del profilo…" />}>
+        <Profile />
+      </Suspense>
+    </AuthCard>
   )
 }

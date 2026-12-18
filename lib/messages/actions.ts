@@ -1,5 +1,6 @@
 'use server'
 
+import { refresh } from 'next/cache'
 import { z } from 'zod'
 import { team } from '@/lib/board'
 import type { ActionResult } from '@/lib/action-result'
@@ -39,8 +40,13 @@ export async function sendMessage(input: z.input<typeof messageSchema>): Promise
     const { channel, re, clientId, at, every, files, to, noSync } = parsed.data
     const text = parsed.data.text || (files.length ? (files.length === 1 ? 'Allegato' : 'Allegati') : '')
     const target = re ? { thread: re } : { channel }
-    if (at !== undefined) return { ok: true, id: (await scheduleMessage(member, target, { text, files, to, noSync }, { at, every })).id }
+    if (at !== undefined) {
+      const { id } = await scheduleMessage(member, target, { text, files, to, noSync }, { at, every })
+      refresh()
+      return { ok: true, id }
+    }
     const message = await postMessage(member, target, { id: idempotentMessageId(member.userId, clientId), text, files, to, noSync })
+    refresh()
     const unresolved = message.mentions?.filter((mention) => mention.actor === null).map((mention) => mention.written)
     return { ok: true, id: message.id, ...(unresolved?.length ? { unresolvedMentions: [...new Set(unresolved)] } : {}) }
   })
@@ -49,8 +55,10 @@ export async function sendMessage(input: z.input<typeof messageSchema>): Promise
 export async function toggleReaction(input: { id: string; emoji: string; remove: boolean }): Promise<ActionResult> {
   return runAction('member', async (member) => {
     if (!REACTIONS.some((emoji) => emoji === input.emoji)) return { ok: false, error: 'Reazione non supportata.' }
-    if (!(await rootContaining(input.id, await channelAccess(pool, member.userId, INTERNAL_SCOPE)))) return { ok: false, error: 'Messaggio non trovato.' }
+    const access = await channelAccess(pool, member.userId, INTERNAL_SCOPE)
+    if (!(await rootContaining(input.id, access))) return { ok: false, error: 'Messaggio non trovato.' }
     await team.as(member.handle).react(input.id, input.emoji, { remove: input.remove })
+    refresh()
     return { ok: true }
   })
 }
@@ -62,9 +70,11 @@ export async function editMessage(input: { id: string; revision: number; text: s
     const root = await rootContaining(input.id, await channelAccess(pool, member.userId, INTERNAL_SCOPE))
     if (!root) return { ok: false, error: 'Messaggio non disponibile.' }
     const message = await findMessage(team, root, input.id)
-    if (!message || !mayEditMessage(member, message, await boardPrincipal(team)))
+    if (!message || !mayEditMessage(member, message, await boardPrincipal(team))) {
       return { ok: false, error: 'Puoi modificare solo i tuoi messaggi.' }
+    }
     await team.as(member.handle).edit(input.id, await withExactMentions(text, member, root.channel), { revision: input.revision })
+    refresh()
     return { ok: true }
   })
 }
@@ -75,6 +85,8 @@ export async function cancelScheduledMessage(id: string): Promise<ActionResult> 
     const schedule = (await ownSchedules(access, member.handle)).find((item) => item.id === id)
     if (!schedule) return { ok: false, error: 'Invio non disponibile.' }
     const { canceled } = await scopedBoard(access, member.handle, true, schedule.channel).cancelSchedule(id)
-    return canceled ? { ok: true } : { ok: false, error: 'Invio già concluso.' }
+    if (!canceled) return { ok: false, error: 'Invio già concluso.' }
+    refresh()
+    return { ok: true }
   })
 }

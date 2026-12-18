@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { Fresh } from '@/components/fresh'
 import { readAuthorization, type PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { fullName } from '@/lib/accounts/profile'
@@ -22,18 +21,16 @@ interface ConsentPageProps {
 
 export default function ConsentPage({ searchParams }: ConsentPageProps) {
   return (
-    <Fresh>
-      <Suspense
-        fallback={
-          <ConsentShell title={<Skeleton className="h-7 w-64 max-w-full" />}>
-            <Skeleton className="h-28" />
-            <FieldsSkeleton count={2} />
-          </ConsentShell>
-        }
-      >
-        <Consent searchParams={searchParams} />
-      </Suspense>
-    </Fresh>
+    <Suspense
+      fallback={
+        <ConsentShell title={<Skeleton className="h-7 w-64 max-w-full" />}>
+          <Skeleton className="h-28" />
+          <FieldsSkeleton count={2} />
+        </ConsentShell>
+      }
+    >
+      <Consent searchParams={searchParams} />
+    </Suspense>
   )
 }
 
@@ -52,8 +49,10 @@ async function Consent({ searchParams }: ConsentPageProps) {
   if (!user?.onboarded) redirect((await nextStep(user, { authorization: signed })).href)
 
   const clientId = query.get('client_id') ?? ''
-  const client = clientId ? await getOAuthClientInfo(clientId) : null
-  const { spaces, existing } = await connectionChoice(user.userId, clientId)
+  const [client, { spaces, existing }] = await Promise.all([
+    clientId ? getOAuthClientInfo(clientId) : null,
+    connectionChoice(user.userId, clientId),
+  ])
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
   const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host
   const clientIdHost = clientId.startsWith('https://') ? URL.parse(clientId)?.host : null

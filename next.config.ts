@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    ...(process.env.TBOARD_TEST_WORKSPACE === '1' ? { turbopackFileSystemCacheForDev: false } : {}),
+    exposeTestingApiInProductionBuild: process.env.EXPOSE_TESTING_API === '1',
     serverActions: { bodySizeLimit: `${MAX_FILE_BYTES / 1024 / 1024 + 1}mb` },
   },
   images: {

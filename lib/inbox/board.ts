@@ -2,11 +2,21 @@ import 'server-only'
 import { BoardError, type Board, type InboxItemView, type MessageView } from '@vercel/board'
 import { pages } from '@/lib/board/pages'
 import { nextPosition, readPositions } from '@/lib/board/read-pages'
-import { readBoards } from '@/lib/board/scope'
+import { readBoards, scopedBoard } from '@/lib/board/scope'
+import { rootContaining } from '@/lib/board/threads'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { isFuture } from '@/lib/dates'
+import { messageRenderer } from '@/lib/messages/queries'
 import type { Outcome } from '@/lib/outcome'
-import type { InboxChange, InboxView } from './model'
+import { INBOX_LIMIT, type InboxChange, type InboxRow, type InboxView, type UnreadSummary } from './model'
+
+const INBOX_PAGE = 40
+
+interface Reader {
+  userId: string
+  handle: string
+  isAdmin: boolean
+}
 
 export function inboxItem<T>(item: InboxItemView, render: (message: InboxItemView['first']) => T) {
   return {
@@ -62,6 +72,44 @@ export async function workspaceInbox(handle: string, access: ChannelAccess, view
   return { items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)), older: nextPosition(next) }
 }
 
+async function collectInbox(handle: string, access: ChannelAccess, view: InboxView) {
+  const items: InboxItemView[] = []
+  let before: string | null = null
+  do {
+    const page = await workspaceInbox(handle, access, view, Math.min(INBOX_PAGE, INBOX_LIMIT - items.length), before ?? undefined)
+    items.push(...page.items)
+    before = page.older
+  } while (before && items.length < INBOX_LIMIT)
+  return { items, more: Boolean(before) }
+}
+
+export async function inboxRows(member: Reader, access: ChannelAccess, view: InboxView): Promise<{ items: InboxRow[]; more: boolean }> {
+  const [{ items, more }, render] = await Promise.all([collectInbox(member.handle, access, view), messageRenderer(member)])
+  return { items: items.map((item) => inboxItem(item, render)), more }
+}
+
+export async function unreadSummary(member: Pick<Reader, 'handle'>, access: ChannelAccess): Promise<UnreadSummary> {
+  const { items, older } = await workspaceInbox(member.handle, access, 'unread', INBOX_PAGE)
+  return {
+    count: items.length,
+    more: Boolean(older),
+    channels: [...new Set(items.map(({ first }) => first.channel))],
+    ids: items.map((item) => item.message ?? item.thread),
+  }
+}
+
+export async function followedChannels(handle: string, access: ChannelAccess): Promise<string[]> {
+  const pages = await Promise.all(readBoards(access, handle).map((board) => board.inbox.follows()))
+  const live = await access.recheck()
+  return pages.flatMap(({ follows }) => follows.flatMap((item) => (item.channel && live.canRead(item.channel) ? [item.channel] : [])))
+}
+
+export async function threadFollowed(member: Pick<Reader, 'handle'>, access: ChannelAccess, id: string): Promise<boolean | null> {
+  const root = await rootContaining(id, access)
+  if (!root) return null
+  return followsThread(scopedBoard(access, member.handle, false, root.channel), root)
+}
+
 export async function changeInbox(board: Board, input: InboxChange): Promise<Outcome<'past_date'>> {
   switch (input.action) {
     case 'follow':
@@ -89,9 +137,8 @@ export async function changeInbox(board: Board, input: InboxChange): Promise<Out
   return { ok: true }
 }
 
-export async function followsThread(board: Board, root: Pick<MessageView, 'id' | 'createdAt'>, signal?: AbortSignal) {
+async function followsThread(board: Board, root: Pick<MessageView, 'id' | 'createdAt'>) {
   const all = pages(async (before) => {
-    signal?.throwIfAborted()
     const { follows, older } = await board.inbox.follows({ limit: 100, before })
     const done = !older || older === before || follows.some((row) => row.thread && row.at < root.createdAt)
     return { items: follows, cursor: done ? null : older }

@@ -1,6 +1,7 @@
 'use server'
 
-import type { ActionResult } from '@/lib/action-result'
+import { refresh } from 'next/cache'
+import { keepValues, type ActionResult } from '@/lib/action-result'
 import { approveRequest, rejectRequest } from '@/lib/accounts/invite-requests'
 import type { MemberAction } from '@/lib/accounts/member-access'
 import { changeMemberAccess, type MemberAccessFailure } from '@/lib/accounts/suspension'
@@ -26,14 +27,19 @@ const ACCESS_FAILURES: Record<MemberAccessFailure, string> = {
   revoke_failed: `L’account resta sospeso. La revoca degli accessi degli agenti non è riuscita. Premi «${MEMBER_ACTION_BUTTONS.revoke.label}» per riprovare.`,
 }
 
-function worded<Reason extends string>(outcome: Outcome<Reason>, failures: Record<Reason, string>): ActionResult {
+function settled<Reason extends string>(outcome: Outcome<Reason>, failures: Record<Reason, string>): ActionResult {
+  refresh()
   return outcome.ok ? outcome : { ok: false, error: failures[outcome.reason] }
+}
+
+function found(done: boolean): Outcome<'unavailable'> {
+  return done ? { ok: true } : { ok: false, reason: 'unavailable' }
 }
 
 function issueInvite(issue: (adminId: string) => Promise<Outcome<InviteFailure>>, unavailable = 'Invito non trovato o già usato.'): Promise<ActionResult> {
   return runAction(
     'administrator',
-    async (me) => worded(await issue(me.userId), { ...INVITE_FAILURES, unavailable }),
+    async (me) => settled(await issue(me.userId), { ...INVITE_FAILURES, unavailable }),
     'Operazione sugli inviti non riuscita, riprova.',
   )
 }
@@ -43,11 +49,14 @@ export async function approveInviteRequest(requestId: string): Promise<ActionRes
 }
 
 export async function rejectInviteRequest(requestId: string): Promise<ActionResult> {
-  return runAction('administrator', async () => ((await rejectRequest(requestId)) ? { ok: true } : { ok: false, error: REQUEST_UNAVAILABLE }))
+  return runAction('administrator', async () => settled(found(await rejectRequest(requestId)), { unavailable: REQUEST_UNAVAILABLE }))
 }
 
 export async function sendDirectInvite(formData: FormData): Promise<ActionResult> {
-  return issueInvite((adminId) => inviteByEmail(field(formData, 'email'), adminId))
+  return keepValues(
+    formData,
+    issueInvite((adminId) => inviteByEmail(field(formData, 'email'), adminId)),
+  )
 }
 
 export async function resendInviteAction(inviteId: string): Promise<ActionResult> {
@@ -56,10 +65,10 @@ export async function resendInviteAction(inviteId: string): Promise<ActionResult
 
 export async function revokeInviteAction(inviteId: string): Promise<ActionResult> {
   return runAction('administrator', async () =>
-    (await revokeInvite(inviteId)) ? { ok: true } : { ok: false, error: 'Invito non trovato, già usato o già revocato.' },
+    settled(found(await revokeInvite(inviteId)), { unavailable: 'Invito non trovato, già usato o già revocato.' }),
   )
 }
 
 export async function changeAccess(userId: string, action: MemberAction): Promise<ActionResult> {
-  return runAction('administrator', async () => worded(await changeMemberAccess(userId, action), ACCESS_FAILURES))
+  return runAction('administrator', async () => settled(await changeMemberAccess(userId, action), ACCESS_FAILURES))
 }

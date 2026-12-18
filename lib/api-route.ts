@@ -27,8 +27,8 @@ export function unavailable() {
   return new RouteError(503)
 }
 
-export function cursorParam(query: URLSearchParams): string | undefined {
-  const value = query.get('after') || undefined
+export function cursorParam(query: URLSearchParams, name = 'after'): string | undefined {
+  const value = query.get(name) || undefined
   if (value && value.length > MAX_CURSOR) throw invalid()
   return value
 }

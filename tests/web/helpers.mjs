@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict'
+import { testDatabase } from '../../lib/testing/database.mjs'
+import { openWorkspace } from '../../lib/testing/web/workspace.mjs'
+
+const { TEST_WEB_DEBUG, TEST_WEB_DEV, TEST_WEB_SCREENSHOTS } = process.env
+export const production = TEST_WEB_DEV !== '1'
+
+const { db, url } = await testDatabase()
+export { db }
+
+export async function workspace(t, members = ['giulia', 'elisa']) {
+  const app = await openWorkspace({
+    db,
+    databaseUrl: url,
+    members,
+    production,
+    debug: Boolean(TEST_WEB_DEBUG),
+    onClose: (close) => t.after(close),
+    report: (message) => t.diagnostic(message),
+  })
+  t.after(() => assert.deepEqual(app.insights(), [], 'Next.js dev server messages'))
+  return app
+}
+
+export function visible(locator) {
+  return locator.filter({ visible: true })
+}
+
+export async function checkLayout(page, name) {
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: width < 400 ? 844 : 940 })
+    if (TEST_WEB_SCREENSHOTS) await page.screenshot({ path: `${TEST_WEB_SCREENSHOTS}/${name}-${width}.png`, fullPage: true })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${name} at ${width}`)
+  }
+}

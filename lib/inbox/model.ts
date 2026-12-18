@@ -1,7 +1,8 @@
-import type { ChatMessage } from '@/lib/types'
+import type { ChatMessage } from '../types'
 
 export const INBOX_VIEWS = ['all', 'unread', 'snoozed'] as const
 export type InboxView = (typeof INBOX_VIEWS)[number]
+export const INBOX_LIMIT = 120
 
 export const INBOX_ACTIONS = ['add', 'read', 'unread', 'remove', 'snooze', 'unsnooze', 'follow', 'unfollow'] as const
 type InboxAction = (typeof INBOX_ACTIONS)[number]
@@ -25,6 +26,35 @@ export interface InboxRow {
   at: string
 }
 
+export interface UnreadSummary {
+  count: number
+  more: boolean
+  channels: string[]
+  ids: string[]
+}
+
 export function isUnread(item: Pick<InboxRow, 'unread' | 'unreadTask'>) {
   return item.unread > 0 || item.unreadTask !== null
+}
+
+interface InboxRowState {
+  unread: boolean
+  snoozed: string | null
+  gone: boolean
+}
+
+export function changedRow(row: InboxRowState, change: InboxChange, view: InboxView): InboxRowState {
+  switch (change.action) {
+    case 'read':
+    case 'unread':
+      return { ...row, unread: change.action === 'unread' }
+    case 'remove':
+      return { ...row, gone: true }
+    case 'snooze':
+      return { ...row, snoozed: change.until, gone: view !== 'snoozed' }
+    case 'unsnooze':
+      return { ...row, snoozed: null, gone: view === 'snoozed' }
+    default:
+      return row
+  }
 }

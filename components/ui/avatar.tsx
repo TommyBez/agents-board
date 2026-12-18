@@ -1,5 +1,3 @@
-'use client'
-
 import { Avatar as AvatarFrame, AvatarFallback } from '@ui-sdk/react/avatar'
 import { DEV_PROFILE } from '@/lib/agents'
 import type { AuthorKind } from '@/lib/types'

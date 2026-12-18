@@ -4,6 +4,12 @@ import { listChannels } from '@/lib/channels/directory'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { asBoardError } from '@/lib/board/errors'
 import { MIN_SEARCH_TEXT } from '@/lib/board/limits'
+import type { Page } from '@/lib/types'
+
+export interface SearchPage extends Page<{ id: string; channel: string; text: string; author: string; replies: number; at: string }> {
+  channelRequired?: boolean
+  partial?: boolean
+}
 
 export function validSearchScope(input: { channel?: string; before?: string; channelsFrom?: string; text?: string }): boolean {
   if (input.channelsFrom) return !input.channel && !input.before

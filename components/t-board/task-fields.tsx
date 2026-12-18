@@ -1,6 +1,4 @@
-'use client'
-
-import { useId } from 'react'
+import { Suspense, useId, type ReactNode } from 'react'
 import {
   Autocomplete,
   AutocompleteContent,
@@ -26,13 +24,16 @@ import {
   DatePickerTrigger,
 } from '@ui-sdk/react/date-picker'
 import { CalendarDays, ChevronLeft, ChevronRight, Flag, X } from 'lucide-react'
+import { ErrorNote } from '@/components/ui/error-note'
 import { snippet } from '@/lib/messages/snippet'
 import { MAX_PROJECT, PRIORITIES, type TaskFields } from '@/lib/tasks/labels'
 import { MAX_NEEDS } from '@/lib/tasks/limits'
+import type { TasksPage } from '@/lib/tasks/queries'
 import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Choice, CHOICE_POPUP, CHOICE_ROW } from './choice'
 import { localDate, tomorrow } from './format'
+import { paged, Pages, type Paged } from './paged'
 import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
 
 export function FieldInputs({
@@ -187,5 +188,36 @@ function DueDate({ value, onChange }: { value: string; onChange: (value: string)
         </DatePickerContent>
       </DatePicker>
     </div>
+  )
+}
+
+export type TaskList = Paged<TasksPage>
+
+export function taskList(channel: string, first?: TasksPage | Promise<TasksPage>): TaskList {
+  return paged((after) => `/api/tasks?${new URLSearchParams(after ? { channel, dopo: after } : { channel })}`, first)
+}
+
+interface ChannelTasksProps {
+  list: TaskList
+  onChange: (list: TaskList) => void
+  label?: string
+  children: (tasks: ChatTask[], loaded: boolean) => ReactNode
+}
+
+export function ChannelTasks({ list, onChange, label = 'Carica altri', children }: ChannelTasksProps) {
+  return (
+    <Suspense fallback={children([], false)}>
+      <Pages list={list} onChange={onChange} label={label}>
+        {(pages, denied) => (
+          <>
+            {children(
+              pages.flatMap((page) => page.items),
+              true,
+            )}
+            {denied && <ErrorNote error="Canale non disponibile." />}
+          </>
+        )}
+      </Pages>
+    </Suspense>
   )
 }

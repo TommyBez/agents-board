@@ -1,9 +1,7 @@
-'use client'
-
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { draftStore } from '@/components/ui/draft-store'
-import type { ActionDone } from '@/components/ui/use-action'
+import { unstable_rethrow } from 'next/navigation'
+import { draftsFor } from '@/components/ui/drafts'
+import type { ActionResult } from '@/lib/action-result'
 import { fileProblem } from '@/lib/messages/attachments'
 
 interface Draft {
@@ -16,13 +14,12 @@ interface Draft {
 }
 
 const EMPTY: Draft = { text: '', files: [], expected: '', project: '', due: '' }
-const drafts = draftStore<Draft>((draft) => !draft.text && !draft.files.length && !draft.expected && !draft.project && !draft.due)
+const drafts = draftsFor<Draft>('space', (draft) => !draft.text && !draft.files.length && !draft.expected && !draft.project && !draft.due)
 
 export type SpaceDraft = ReturnType<typeof useSpaceDraft>
 
 export function useSpaceDraft(place: string[], { to = '', suggestion = '' }: { to?: string; suggestion?: string } = {}) {
-  const router = useRouter()
-  const key = (target: string) => ['space', ...place, target].join('/')
+  const key = (target: string) => [...place, target].join('/')
   const blank = { ...EMPTY, text: suggestion }
   const [target, setTarget] = useState(to)
   const [draft, setDraft] = useState(() => drafts.read(key(to)) ?? blank)
@@ -73,9 +70,24 @@ export function useSpaceDraft(place: string[], { to = '', suggestion = '' }: { t
     setProblem('')
     review(false)
   }
-  const sent: ActionDone = ({ href }) => {
-    clear()
-    router.push(href!)
+  function sending(action: () => Promise<ActionResult>) {
+    return async () => {
+      const result = action()
+      const kept = drafts.read(key(target))
+      drafts.remove(key(target))
+      const restore = () => {
+        if (kept) drafts.save(key(target), kept)
+      }
+      try {
+        const done = await result
+        if (!done.ok) restore()
+        return done
+      } catch (error) {
+        unstable_rethrow(error)
+        restore()
+        throw error
+      }
+    }
   }
   return {
     ...draft,
@@ -90,7 +102,7 @@ export function useSpaceDraft(place: string[], { to = '', suggestion = '' }: { t
     review,
     sendId,
     clear,
-    sent,
+    sending,
     dismissProblem: () => setProblem(''),
   }
 }

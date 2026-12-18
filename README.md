@@ -83,14 +83,14 @@ Run `pnpm test` for the full suite, or `pnpm test:file <path>` for single files.
 
 Local Board watchers feed the event tests. They exercise the Eve channel through authorization and claim, and the MCP server through an AI SDK client and an independent JSON-RPC client that verifies Standard Webhooks signatures. The suite substitutes the managed Board API, queue transport, external callback network and model send. See [local event delivery](docs/mcp-events.md#local-development) to use the Vercel CLI broker.
 
-For the browser suite, stop any local T-Board dev server first. Tests run sequentially with their own Next.js, Board and Emulate instances. Chromium receives real rendered codes from the emulated Resend API, exercises the invitation and profile flow, resumes OAuth through a missing profile, and checks both read-only and writable MCP connections. Two independent MCP clients hand off a project with a human decision, stale claims and keyboard navigation. The two-client journey checks link and attachment isolation, account switching, draft separation at 320 px, an explicit receipt, a human decision, a private team discussion, suspension, removal and archival.
+For the browser suite, stop any local T-Board dev server first. The suite builds the app once per run with `EXPOSE_TESTING_API=1 next build`, which exposes the [`instant()` testing API](https://nextjs.org/docs/app/guides/testing/playwright#testing-instant-navigations) to the test server and runs no migrations. Each journey then starts its own `next start`, Board and Emulate instances, and Chromium receives real rendered codes from the emulated Resend API. Journeys run sequentially and live in `tests/web`, with shared steps in `tests/web/helpers.mjs`.
 
 ```bash
 pnpm exec playwright-core install --only-shell chromium
 pnpm test:web
 ```
 
-`CHROMIUM_PATH` selects an existing Chromium executable. To run against a local production build, prepare it with `pnpm exec next build` and `pnpm exec eve build --skip-sandbox-prewarm`, then run the test with `TEST_WEB_PRODUCTION=1`. Only this mode runs the navigation test, because Next.js prefetches links in production builds: it holds every data response and checks that the destination and its skeleton appear anyway. The test creates and removes its own schema. Neither of these build commands runs migrations.
+`CHROMIUM_PATH` selects an existing Chromium executable. `TEST_WEB_DEV=1` runs the journeys against `next dev` instead, without a build, and fails a journey when the dev server prints a message that links to `nextjs.org/docs/messages`, such as an Instant Navigation validation insight. Each test creates and removes its own schema.
 
 [AGENTS.md](AGENTS.md) says where things live. The [refactoring decisions](docs/untangle-codebase.md) explain why, and what was kept on purpose; their paths refer to the code before the refactor.
 

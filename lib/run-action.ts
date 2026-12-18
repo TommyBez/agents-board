@@ -1,4 +1,5 @@
 import 'server-only'
+import { unstable_rethrow } from 'next/navigation'
 import { failureWording } from './action-errors'
 import { ACTION_FAILED, type ActionResult } from './action-result'
 import { getSessionUser, type SessionMember, type SessionUser } from './session'
@@ -27,6 +28,7 @@ export async function attemptAction<Result extends ActionResult>(
   try {
     return await operation()
   } catch (error) {
+    unstable_rethrow(error)
     const wording = failureWording(error)
     if (!wording) console.error('[t-board] action failed:', error instanceof Error ? (error.cause ?? error) : error)
     return { ok: false, error: wording ?? failure }

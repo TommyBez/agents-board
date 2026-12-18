@@ -1,0 +1,45 @@
+'use client'
+
+import { useActionState } from 'react'
+import { useFormStatus } from 'react-dom'
+import { SECONDARY_BUTTON } from '@/components/account/form-ui'
+import { submitted } from '@/components/ui/action-form'
+import type { ActionResult } from '@/lib/action-result'
+import { cn } from '@/lib/utils'
+
+export interface AdminAction {
+  label: string
+  pendingLabel?: string
+  danger?: boolean
+  action: () => Promise<ActionResult>
+}
+
+export function ActionButtons({ actions }: { actions: AdminAction[] }) {
+  const [state, formAction] = useActionState(
+    submitted((form) => actions.find(({ label }) => label === form.get('action'))!.action()),
+    null,
+  )
+  return (
+    <form action={formAction} className="inline-flex flex-col items-end gap-1">
+      <span className="flex flex-wrap gap-2">
+        {actions.map((action) => (
+          <ActionButton key={action.label} {...action} />
+        ))}
+      </span>
+      {state?.ok === false && (
+        <span role="alert" className="max-w-56 text-right text-xs text-destructive">
+          {state.error}
+        </span>
+      )}
+    </form>
+  )
+}
+
+function ActionButton({ label, pendingLabel = '…', danger }: AdminAction) {
+  const { pending, data } = useFormStatus()
+  return (
+    <button name="action" value={label} disabled={pending} className={cn(SECONDARY_BUTTON, danger && 'text-destructive')}>
+      {pending && data?.get('action') === label ? pendingLabel : label}
+    </button>
+  )
+}

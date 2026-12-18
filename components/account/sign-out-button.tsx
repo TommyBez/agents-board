@@ -1,8 +1,6 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
-import { clearDrafts } from '@/components/ui/draft-store'
 import { signOut } from '@/lib/auth-client'
 
 interface SignOutButtonProps {
@@ -13,7 +11,6 @@ interface SignOutButtonProps {
 }
 
 export function SignOutButton({ className, label = 'Esci', icon, destination }: SignOutButtonProps) {
-  const router = useRouter()
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -26,9 +23,8 @@ export function SignOutButton({ className, label = 'Esci', icon, destination }: 
       setIsSigningOut(false)
       return
     }
-    clearDrafts()
-    if (destination) router.replace(destination)
-    router.refresh()
+    if (destination) window.location.assign(destination)
+    else window.location.reload()
   }
 
   return (

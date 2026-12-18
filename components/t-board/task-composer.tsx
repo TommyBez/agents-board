@@ -1,30 +1,31 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useActionState, useRef, useState, type ComponentProps, type FormEvent } from 'react'
 import { toast } from '@ui-sdk/react/toast'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
-import { Modal } from '@/components/ui/dialog'
-import { draftStore } from '@/components/ui/draft-store'
+import { submitted } from '@/components/ui/action-form'
+import { Modal, useDialog } from '@/components/ui/dialog'
+import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
-import { useAction } from '@/components/ui/use-action'
+import type { ActionResult } from '@/lib/action-result'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
+import { channelTasksPath, threadIn } from '@/lib/channels/routes'
 import { snippet } from '@/lib/messages/snippet'
 import { DEFAULT_FIELDS } from '@/lib/tasks/labels'
 import { MAX_ATOMIC_PLAN as MAX_PLAN, MAX_NEEDS } from '@/lib/tasks/limits'
 import { withoutStep, type PlanStep } from '@/lib/tasks/plan-step'
+import type { TasksPage } from '@/lib/tasks/queries'
+import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { planTasks } from '@/lib/tasks/actions'
 import { AssigneeSelect } from './assignee-select'
-import { ChannelSelect } from './channel-select'
-import { useEnvironment } from './environment'
+import { DirectoryChannelSelect } from './channel-select'
 import { MentionButton, MentionMenu } from './mention-menu'
-import { useMutations } from './mutations'
-import { useRoute } from './navigation'
-import { useOverlays, type TaskSeed } from './overlays'
-import { FieldInputs, NeedsInput } from './task-fields'
-import { More } from './ui'
-import { useDirectory, useTasks } from './workspace-data'
+import { ChannelTasks, FieldInputs, NeedsInput, taskList, type TaskList } from './task-fields'
+import { closeNavigation } from './sidebar-nav'
 
 interface PlanDraft {
   channel: string
@@ -33,24 +34,83 @@ interface PlanDraft {
   clientId?: string
 }
 
-const drafts = draftStore<PlanDraft>(() => false)
+const drafts = draftsFor<PlanDraft>('task', () => false)
 
-export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () => void }) {
-  const { viewer } = useEnvironment()
-  const route = useRoute()
-  const { create } = useOverlays()
-  const { channels } = useDirectory()
-  const initialChannel = seed.channel || route.channel
-  const draftKey = JSON.stringify([viewer, initialChannel, seed.project, seed.assignee])
-  const [draft, setDraft] = useState<PlanDraft>(() => {
-    const saved = drafts.read(draftKey)
-    if (saved && (!channels || channels.some(({ path }) => path === saved.channel))) return saved
-    return {
-      channel: initialChannel,
-      active: 0,
-      steps: [{ ...DEFAULT_FIELDS, key: 's1', text: '', needs: [], project: seed.project ?? '', assignee: seed.assignee ?? null }],
-    }
-  })
+export interface TaskSeed {
+  channel: string
+  project?: string
+  assignee?: string
+}
+
+interface Composing {
+  seed: TaskSeed
+  draft: PlanDraft
+  tasks: TaskList
+}
+
+const draftKey = (seed: TaskSeed) => JSON.stringify([seed.channel, seed.project, seed.assignee])
+
+function composing(seed: TaskSeed, known?: TasksPage | Promise<TasksPage>): Composing {
+  const draft = drafts.read(draftKey(seed)) ?? {
+    channel: seed.channel,
+    active: 0,
+    steps: [{ ...DEFAULT_FIELDS, key: 's1', text: '', needs: [], project: seed.project ?? '', assignee: seed.assignee ?? null }],
+  }
+  return { seed, draft, tasks: draft.channel === seed.channel ? taskList(seed.channel, known) : taskList(draft.channel) }
+}
+
+export function useTaskComposer(directory: Promise<Directory>, base?: string) {
+  const dialog = useDialog()
+  const [composer, setComposer] = useState<Composing | null>(null)
+  function create(seed: TaskSeed, known?: TasksPage | Promise<TasksPage>) {
+    setComposer(composing(seed, known))
+    dialog.show()
+  }
+  const element = composer && (
+    <TaskComposerDialog
+      key={dialog.key}
+      open={dialog.open}
+      {...composer}
+      directory={directory}
+      base={base}
+      onClose={dialog.close}
+      onReopen={() => create(composer.seed)}
+    />
+  )
+  return { create, element }
+}
+
+interface NewTaskButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'onClick'> {
+  seed: TaskSeed | Promise<TaskSeed>
+  directory: Promise<Directory>
+  base?: string
+  tasks?: TasksPage | Promise<TasksPage>
+}
+
+export function NewTaskButton({ seed, directory, base, tasks, ...button }: NewTaskButtonProps) {
+  const composer = useTaskComposer(directory, base)
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" {...button} onClick={async () => composer.create(await seed, tasks)} />
+      {composer.element}
+    </>
+  )
+}
+
+interface TaskComposerDialogProps extends Composing {
+  open: boolean
+  directory: Promise<Directory>
+  base?: string
+  onClose: () => void
+  onReopen: () => void
+}
+
+function TaskComposerDialog({ open, seed, draft: initial, tasks, directory, base, onClose, onReopen }: TaskComposerDialogProps) {
+  const router = useRouter()
+  const initialChannel = seed.channel
+  const key = draftKey(seed)
+  const [draft, setDraft] = useState(initial)
+  const [list, setList] = useState(tasks)
   const { channel, steps, active } = draft
   const step = steps[active]
   const multi = steps.length > 1
@@ -64,15 +124,33 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
     step.assignee !== (seed.assignee ?? null) ||
     step.project !== (seed.project ?? '')
   const tooMany = steps.findIndex((item) => item.needs.length > MAX_NEEDS)
-  const { planTasks } = useMutations()
-  const list = useTasks(channel)
-  const { run, pending, error, clear } = useAction()
+  const [state, formAction, pending] = useActionState(
+    submitted(
+      async () => {
+        const clientId = draft.clientId ?? crypto.randomUUID()
+        keep({ ...draft, clientId })
+        const result = await planTasks({ channel, clientId, steps })
+        if (result.ok && drafts.read(key)?.clientId === clientId) drafts.remove(key)
+        return result
+      },
+      (result) => {
+        onClose()
+        closeNavigation()
+        if (result.id) router.push(threadIn(base ?? channelTasksPath(channel), result.id), { scroll: false })
+      },
+    ),
+    null,
+  )
+  const [dismissed, dismiss] = useState<ActionResult | null>(null)
+  const error = state !== dismissed && state?.ok === false ? state.error : null
 
-  function update(patch: Partial<PlanDraft>) {
-    const next = { ...draft, ...(patch.steps ? { clientId: undefined } : {}), ...patch }
-    clear()
-    drafts.save(draftKey, next)
+  function keep(next: PlanDraft) {
+    drafts.save(key, next)
     setDraft(next)
+  }
+  function update(patch: Partial<PlanDraft>) {
+    dismiss(state)
+    keep({ ...draft, ...(patch.steps ? { clientId: undefined } : {}), ...patch })
   }
   function change(patch: Partial<PlanStep>) {
     update({ steps: steps.map((item, index) => (index === active ? { ...item, ...patch } : item)) })
@@ -89,64 +167,49 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
     update({ steps: withoutStep(steps, step), active: Math.max(0, active - 1) })
   }
   function discard() {
-    drafts.remove(draftKey)
+    drafts.remove(key)
     onClose()
     if (hasDraft)
       toast('Bozza eliminata', {
         action: {
           label: 'Annulla',
           onAction: () => {
-            if (drafts.read(draftKey)) return
-            drafts.save(draftKey, draft)
-            create({ ...seed, channel: initialChannel })
+            if (drafts.read(key)) return
+            drafts.save(key, draft)
+            onReopen()
           },
         },
       })
   }
-  function submit() {
+  function submit(event: FormEvent<HTMLFormElement>) {
     const empty = steps.findIndex((item) => !item.text.trim())
-    if (empty >= 0 || tooMany >= 0) {
-      update({ active: empty >= 0 ? empty : tooMany })
-      return
-    }
-    const clientId = draft.clientId ?? crypto.randomUUID()
-    update({ clientId })
-    run(
-      () => planTasks({ channel, clientId, steps }),
-      (result) => {
-        if (drafts.read(draftKey)?.clientId === clientId) drafts.remove(draftKey)
-        onClose()
-        if (result.id) route.openThread(result.id)
-      },
-    )
+    if (empty < 0 && tooMany < 0) return
+    event.preventDefault()
+    update({ active: empty >= 0 ? empty : tooMany })
   }
-  const choices = [
-    ...steps.slice(0, active).map((item, index) => ({ id: item.key, text: `Passaggio ${index + 1} · ${item.text || 'Senza titolo'}` })),
-    ...list.items.filter((item) => item.state !== 'canceled'),
-  ]
+  const earlier = steps
+    .slice(0, active)
+    .map((item, index) => ({ id: item.key, text: `Passaggio ${index + 1} · ${item.text || 'Senza titolo'}` }))
   return (
     <Modal
+      open={open}
       title={multi ? 'Nuovo piano' : 'Nuovo task'}
       onClose={onClose}
       busy={pending}
       className={multi ? 'max-w-[810px]' : 'max-w-[580px]'}
     >
-      <form
-        className="flex min-h-0 flex-1 flex-col"
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
+      <form className="flex min-h-0 flex-1 flex-col" action={formAction} onSubmit={submit}>
         <div className="scroll-pane">
           <fieldset disabled={pending} className="min-w-0 space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">
-              <ChannelSelect
+              <DirectoryChannelSelect
+                directory={directory}
                 label="Canale"
                 value={channel}
                 compact
                 className="min-w-0 flex-1 sm:max-w-[245px]"
                 onChange={(next) => {
+                  setList(taskList(next))
                   update({
                     channel: next,
                     steps: steps.map((item) => ({
@@ -200,13 +263,33 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
                 </div>
               )}
               <div className="min-w-0 space-y-4" key={step.key}>
-                <StepText channel={channel} value={step.text} onChange={(text) => change({ text })} index={multi ? active + 1 : 0} />
-                <div className="grid gap-3.5 min-[460px]:grid-cols-2">
-                  <AssigneeSelect channel={channel} value={step.assignee} onChange={(assignee) => change({ assignee })} />
-                  <FieldInputs fields={step} onChange={change} tasks={list.items} />
-                </div>
-                <NeedsInput choices={choices} value={step.needs} onChange={(needs) => change({ needs })} />
-                <More list={list} label="Altri task del canale" />
+                <StepText
+                  directory={directory}
+                  channel={channel}
+                  value={step.text}
+                  onChange={(text) => change({ text })}
+                  index={multi ? active + 1 : 0}
+                />
+                <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
+                  {(items) => (
+                    <>
+                      <div className="grid gap-3.5 min-[460px]:grid-cols-2">
+                        <AssigneeSelect
+                          directory={directory}
+                          channel={channel}
+                          value={step.assignee}
+                          onChange={(assignee) => change({ assignee })}
+                        />
+                        <FieldInputs fields={step} onChange={change} tasks={items} />
+                      </div>
+                      <NeedsInput
+                        choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
+                        value={step.needs}
+                        onChange={(needs) => change({ needs })}
+                      />
+                    </>
+                  )}
+                </ChannelTasks>
                 {multi && (
                   <div className="flex justify-end">
                     <button type="button" className="filter-btn text-destructive" onClick={remove}>
@@ -220,11 +303,7 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
           </fieldset>
         </div>
         <div className="shrink-0 space-y-3 border-t bg-white px-5 py-4">
-          <ErrorNote
-            error={
-              list.denied ? 'Canale non disponibile.' : tooMany >= 0 ? `Passaggio ${tooMany + 1} · massimo ${MAX_NEEDS} dipendenze.` : error
-            }
-          />
+          <ErrorNote error={tooMany >= 0 ? `Passaggio ${tooMany + 1} · massimo ${MAX_NEEDS} dipendenze.` : error} />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" className="button" disabled={pending} onClick={discard}>
               {hasDraft ? 'Elimina bozza' : 'Annulla'}
@@ -232,7 +311,7 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
             <button
               type="submit"
               className="button primary"
-              disabled={pending || list.denied || tooMany >= 0 || steps.some((item) => !item.text.trim())}
+              disabled={pending || tooMany >= 0 || steps.some((item) => !item.text.trim())}
             >
               {pending ? 'Creazione…' : multi ? `Crea ${steps.length} task` : 'Crea task'}
             </button>
@@ -244,11 +323,13 @@ export function TaskComposer({ seed, onClose }: { seed: TaskSeed; onClose: () =>
 }
 
 function StepText({
+  directory,
   channel,
   value,
   onChange,
   index,
 }: {
+  directory: Promise<Directory>
   channel: string
   value: string
   onChange: (value: string) => void
@@ -260,13 +341,13 @@ function StepText({
     <div className="label">
       <label htmlFor="step-text">{index ? `Passaggio ${index}` : 'Cosa c’è da fare?'}</label>
       <div className="relative">
-        <MentionMenu channel={channel} controller={menu}>
+        <MentionMenu directory={directory} channel={channel} controller={menu}>
           <TriggerMenuInput
             render={<Textarea />}
             ref={inputRef}
             id="step-text"
             value={value}
-            autoFocus
+            data-autofocus
             rows={3}
             maxLength={MAX_TASK_TEXT}
             onChange={(e) => onChange(e.target.value)}

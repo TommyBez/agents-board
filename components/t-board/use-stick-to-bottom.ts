@@ -1,5 +1,3 @@
-'use client'
-
 import { useMemo, useRef, type UIEvent } from 'react'
 
 const NEAR_BOTTOM = 72

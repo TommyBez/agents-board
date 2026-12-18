@@ -4,7 +4,8 @@ import { eq } from 'drizzle-orm'
 import { boardChannelExists, boardChannels } from '@/lib/board'
 import { db, pool } from '@/lib/db'
 import { channelMember, privateChannel, spaceChannel } from '@/lib/db/schema'
-import type { ChannelSummary } from '@/lib/types'
+import { internalAgents, listMentionable, type Viewer } from '@/lib/people'
+import type { ChannelSummary, Directory } from '@/lib/types'
 import { HOME_CHANNEL, isInternalChannel } from './policy'
 import { INTERNAL } from '@/lib/spaces/identity'
 import { isInternalMember } from '@/lib/spaces/access'
@@ -19,6 +20,18 @@ export async function listChannels(access: ChannelAccess): Promise<ChannelSummar
     .filter(([path]) => live.canRead(path))
     .map(([path, threads]) => ({ path, threads, isPrivate: live.memberOf.has(path) }))
     .sort((a, b) => a.path.localeCompare(b.path))
+}
+
+export async function channelDirectory(viewer: Viewer & { handle: string }, access: ChannelAccess): Promise<Directory> {
+  const channels = await listChannels(access)
+  const identities = internalAgents()
+  const load = () => identities
+  const closed = channels.filter((channel) => channel.isPrivate)
+  const [everyone, ...members] = await Promise.all([
+    listMentionable(viewer, undefined, load),
+    ...closed.map(({ path, isPrivate }) => listMentionable(viewer, { path, isPrivate }, load)),
+  ])
+  return { viewer: viewer.handle, channels, everyone, private: Object.fromEntries(closed.map(({ path }, i) => [path, members[i]])) }
 }
 
 export async function prepareInternalChannel(path: string, userId: string) {

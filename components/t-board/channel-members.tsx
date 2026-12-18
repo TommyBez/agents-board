@@ -1,26 +1,25 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, use, useActionState, useState } from 'react'
 import { UserPlus, Users } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
-import { ConfirmDialog, Modal } from '@/components/ui/dialog'
+import { ConfirmDialog, Modal, useDialog } from '@/components/ui/dialog'
+import { submitted } from '@/components/ui/action-form'
 import { ErrorNote } from '@/components/ui/error-note'
-import { useAction } from '@/components/ui/use-action'
-import type { ChannelMembersView } from '@/lib/types'
-import { ActorAvatar, ActorName } from './author'
+import type { ActionResult } from '@/lib/action-result'
+import type { ChannelMembersView, NamedActor, WorkspaceActor } from '@/lib/types'
+import { addChannelMember, removeChannelMember } from '@/lib/channels/actions'
 import { Choice } from './choice'
-import { useEnvironment } from './environment'
-import { useMutations } from './mutations'
-import { useChannelExit } from './navigation'
-import { useDirectory } from './workspace-data'
 
 interface ChannelMembersProps {
   channel: string
   data: ChannelMembersView
+  viewer: string
+  actors: Promise<WorkspaceActor[]>
 }
 
 export function ChannelMembers(props: ChannelMembersProps) {
-  const [open, setOpen] = useState(false)
+  const dialog = useDialog()
   const count = props.data.members.length
   return (
     <>
@@ -30,118 +29,134 @@ export function ChannelMembers(props: ChannelMembersProps) {
         aria-haspopup="dialog"
         aria-label={`Membri di #${props.channel} (${count})`}
         title="Membri del canale"
-        onClick={() => setOpen(true)}
+        onClick={dialog.show}
       >
         <Users />
         {count}
       </button>
-      {open && <MemberDialog {...props} close={() => setOpen(false)} />}
+      {dialog.key > 0 && <MemberDialog key={dialog.key} {...props} open={dialog.open} close={dialog.close} />}
     </>
   )
 }
 
-function MemberDialog({ channel, data, close }: ChannelMembersProps & { close: () => void }) {
-  const { viewer } = useEnvironment()
-  const { run, pending, error, clear } = useAction()
-  const { actors } = useDirectory()
-  const { addChannelMember, removeChannelMember } = useMutations()
-  const exit = useChannelExit()
-  const [handle, select] = useState('')
-  const [removing, confirm] = useState<string | null>(null)
-  const candidates = actors.filter((actor) => actor.kind === 'human' && !data.members.includes(actor.handle))
+interface MemberDialogProps extends ChannelMembersProps {
+  open: boolean
+  close: () => void
+}
 
-  if (removing) {
-    const leaving = removing === viewer
-    return (
-      <ConfirmDialog
-        title={leaving ? `Uscire da #${channel}?` : `Rimuovere @${removing}?`}
-        confirm={leaving ? 'Esci dal canale' : 'Rimuovi dal canale'}
-        onConfirm={() => removeChannelMember({ channel, handle: removing })}
-        onDone={() => {
-          if (!leaving) return
-          close()
-          exit()
-        }}
-        onClose={() => confirm(null)}
-      >
-        {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii
-        programmati nel canale verranno annullati per questo account.
-      </ConfirmDialog>
-    )
-  }
+function MemberDialog({ open, channel, data, viewer, actors, close }: MemberDialogProps) {
+  const [handle, select] = useState('')
+  const [state, add, pending] = useActionState(
+    submitted(
+      () => addChannelMember({ channel, handle }),
+      () => select(''),
+    ),
+    null,
+  )
+  const [dismissed, dismiss] = useState<ActionResult | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
+  const confirm = useDialog()
+  const leaving = removing === viewer
   return (
-    <Modal title={`Membri di #${channel}`} onClose={close} busy={pending}>
+    <Modal open={open} title={`Membri di #${channel}`} onClose={close} busy={pending}>
       <div className="scroll-pane space-y-4 p-5">
-        {candidates.length > 0 && (
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (handle)
-                run(
-                  () => addChannelMember({ channel, handle }),
-                  () => select(''),
-                )
+        <Suspense fallback={null}>
+          <AddMember
+            actors={actors}
+            members={data.members}
+            handle={handle}
+            pending={pending}
+            action={add}
+            onSelect={(value) => {
+              select(value)
+              dismiss(state)
             }}
-          >
-            <Choice
-              label="Aggiungi persona"
-              placeholder="Nome o handle"
-              className="flex-1"
-              items={candidates.map((person) => ({
-                value: person.handle,
-                label: `${person.name} (@${person.handle})`,
-                icon: <Avatar {...person} size="xs" />,
-              }))}
-              value={handle}
-              onChange={(value) => {
-                select(value)
-                clear()
-              }}
-              disabled={pending}
-            />
-            <button className="button primary h-10" type="submit" disabled={!handle || pending} aria-label="Aggiungi">
-              <UserPlus />
-              <span className="hidden sm:inline">Aggiungi</span>
-            </button>
-          </form>
-        )}
+          />
+        </Suspense>
         <ul className="divide-y">
           {data.members.map((member) => (
-            <li key={member} className="flex items-center gap-3 py-2.5">
-              <ActorAvatar handle={member} kind="human" />
+            <li key={member.handle} className="flex items-center gap-3 py-2.5">
+              <Avatar {...member} />
               <div className="min-w-0 flex-1 text-sm">
-                <div className="truncate font-medium">
-                  <ActorName handle={member} />
-                </div>
+                <div className="truncate font-medium">{member.name}</div>
                 <div className="truncate text-xs text-muted-foreground">
-                  @{member}
-                  {member === viewer && ' · Tu'}
+                  @{member.handle}
+                  {member.handle === viewer && ' · Tu'}
                 </div>
               </div>
-              {member === data.owner ? (
+              {member.handle === data.owner ? (
                 <span className="subtle">Creatore</span>
               ) : (
-                data.removable.includes(member) && (
+                data.removable.includes(member.handle) && (
                   <button
                     type="button"
                     className="filter-btn"
                     disabled={pending}
                     onClick={() => {
-                      confirm(member)
-                      clear()
+                      setRemoving(member.handle)
+                      confirm.show()
+                      dismiss(state)
                     }}
-                    aria-label={member === viewer ? 'Esci' : `Rimuovi @${member}`}
+                    aria-label={member.handle === viewer ? 'Esci' : `Rimuovi @${member.handle}`}
                   >
-                    {member === viewer ? 'Esci' : 'Rimuovi'}
+                    {member.handle === viewer ? 'Esci' : 'Rimuovi'}
                   </button>
                 )
               )}
             </li>
           ))}
         </ul>
-        <ErrorNote error={error} />
+        <ErrorNote error={state !== dismissed && state?.ok === false ? state.error : null} />
       </div>
+      {removing && (
+        <ConfirmDialog
+          key={confirm.key}
+          open={confirm.open}
+          title={leaving ? `Uscire da #${channel}?` : `Rimuovere @${removing}?`}
+          confirm={leaving ? 'Esci dal canale' : 'Rimuovi dal canale'}
+          action={() => removeChannelMember({ channel, handle: removing })}
+          onClose={confirm.close}
+        >
+          {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii
+          programmati nel canale verranno annullati per questo account.
+        </ConfirmDialog>
+      )}
     </Modal>
+  )
+}
+
+interface AddMemberProps {
+  actors: Promise<WorkspaceActor[]>
+  members: NamedActor[]
+  handle: string
+  pending: boolean
+  action: (form: FormData) => void
+  onSelect: (handle: string) => void
+}
+
+function AddMember({ actors, members, handle, pending, action, onSelect }: AddMemberProps) {
+  const inside = new Set(members.map((member) => member.handle))
+  const candidates = use(actors).filter((actor) => actor.kind === 'human' && !inside.has(actor.handle))
+  if (!candidates.length) return null
+  return (
+    <form className="flex items-center gap-2" action={action}>
+      <Choice
+        label="Aggiungi persona"
+        placeholder="Nome o handle"
+        className="flex-1"
+        items={candidates.map((person) => ({
+          value: person.handle,
+          label: `${person.name} (@${person.handle})`,
+          icon: <Avatar {...person} size="xs" />,
+        }))}
+        value={handle}
+        onChange={onSelect}
+        disabled={pending}
+      />
+      <button className="button primary h-10" type="submit" disabled={!handle || pending} aria-label="Aggiungi">
+        <UserPlus />
+        <span className="hidden sm:inline">Aggiungi</span>
+      </button>
+    </form>
   )
 }

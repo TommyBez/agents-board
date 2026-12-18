@@ -35,7 +35,7 @@ pnpm test:file lib/tasks/policy.test.mjs      # one test file
 | `components/t-board/` | The Interno workspace |
 | `components/spaces/` | Client spaces |
 | `components/account/`, `components/admin/`, `components/onboarding/` | Sign-in and settings, administration, first access |
-| `components/ui/` | Pieces shared by those screens: avatars, dialogs, message parts, drafts, `useAction` |
+| `components/ui/` | Pieces shared by those screens: avatars, dialogs, forms (`ActionForm`), message parts, drafts, live updates |
 | `lib/accounts/` | Profiles, sign-in codes, invitations and status of a person |
 | `lib/connections/` | OAuth connections of agents: consent, scopes, revocation |
 | `lib/spaces/` | Client spaces: access, invitations, requests, decisions, reminders |
@@ -59,3 +59,11 @@ pnpm test:file lib/tasks/policy.test.mjs      # one test file
 3. Read the new file in `drizzle/` and commit it with the code that uses it.
 
 Never edit a migration that is already on the main branch. Tests apply every migration to a new schema, so `pnpm test` also checks the new one.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

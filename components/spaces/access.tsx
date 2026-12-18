@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Archive, ArrowRight, Bot, ChevronRight, Pause, UserPlus } from 'lucide-react'
+import { ActionForm } from '@/components/ui/action-form'
 import { formatDate } from '@/lib/dates'
 import type { SessionMember } from '@/lib/session'
 import {
@@ -19,7 +20,6 @@ import { InviteForm } from './invite'
 import { PARTICIPANT_ROW } from './layouts'
 import { body, link, Panel, subheading } from './panel'
 import { PersonLine } from './person-line'
-import { SpaceForm } from './space-form'
 
 export function Lifecycle({ space: { status, path } }: { space: Space }) {
   const draft = status === 'draft'
@@ -28,7 +28,7 @@ export function Lifecycle({ space: { status, path } }: { space: Space }) {
       <h2 className={subheading}>{draft ? 'Apri la collaborazione' : status === 'active' ? 'Gestione dello spazio' : spaceState[status]}</h2>
       {status === 'active' ? (
         <div className="space-y-2">
-          <SpaceForm
+          <ActionForm
             action={setSpaceStatus.bind(null, { space: path, status: 'paused' })}
             className="space-y-2"
             confirm="Sospendi per entrambe le parti accessi e notifiche. Le attività già avviate altrove possono continuare."
@@ -37,8 +37,8 @@ export function Lifecycle({ space: { status, path } }: { space: Space }) {
               <Pause />
               Sospendi spazio
             </button>
-          </SpaceForm>
-          <SpaceForm
+          </ActionForm>
+          <ActionForm
             action={setSpaceStatus.bind(null, { space: path, status: 'archived' })}
             className="space-y-2"
             confirm="Chiudi lo spazio e revoca inviti e collegamenti. La cronologia resta salvata."
@@ -47,7 +47,7 @@ export function Lifecycle({ space: { status, path } }: { space: Space }) {
               <Archive />
               Archivia spazio
             </button>
-          </SpaceForm>
+          </ActionForm>
         </div>
       ) : (
         <>
@@ -58,7 +58,7 @@ export function Lifecycle({ space: { status, path } }: { space: Space }) {
                 ? 'La riattivazione ripristina gli accessi validi.'
                 : 'I vecchi collegamenti resteranno disabilitati.'}
           </p>
-          <SpaceForm action={setSpaceStatus.bind(null, { space: path, status: 'active' })} className="space-y-3">
+          <ActionForm action={setSpaceStatus.bind(null, { space: path, status: 'active' })} className="space-y-3">
             {!draft && (
               <label className="flex gap-2 text-sm">
                 <input className="mt-1 size-4 shrink-0" type="checkbox" required />
@@ -68,7 +68,7 @@ export function Lifecycle({ space: { status, path } }: { space: Space }) {
             <button className="button primary min-h-10 w-full">
               {draft ? 'Attiva spazio' : 'Riattiva spazio'} <ArrowRight />
             </button>
-          </SpaceForm>
+          </ActionForm>
         </>
       )}
     </Panel>
@@ -105,13 +105,13 @@ function AgentConnection({ space, person, connection }: { space: Space; person: 
         <p className="mt-1 text-xs text-muted-foreground">{connectionState(connection)}</p>
       </div>
       {person.canConnect && space.status === 'active' && (
-        <SpaceForm
+        <ActionForm
           action={setAgentConnection.bind(null, { space: space.path, person: person.id, client: clientId, enabled: !enabled })}
           className="space-y-2"
           confirm={enabled ? 'Revoca accesso e notifiche. Gli incarichi rimangono aperti.' : undefined}
         >
           <button className="button small">{enabled ? 'Revoca agente' : 'Abilita agente'}</button>
-        </SpaceForm>
+        </ActionForm>
       )}
     </div>
   )
@@ -126,28 +126,28 @@ function ManageAccess({ space, person }: { space: Space; person: Person }) {
       </summary>
       <div className="mt-2 flex flex-col items-start gap-2">
         {person.side === 'client' && !person.contact && (
-          <SpaceForm
+          <ActionForm
             action={appointContact.bind(null, target)}
             className="space-y-2"
             confirm="Le decisioni in sospeso andranno richieste di nuovo."
           >
             <button className="button small">Nomina referente</button>
-          </SpaceForm>
+          </ActionForm>
         )}
-        <SpaceForm
+        <ActionForm
           action={setMayConnect.bind(null, { ...target, allowed: !person.canConnect })}
           className="space-y-2"
           confirm={person.canConnect ? 'Revoca tutti i suoi agenti. La persona mantiene l’accesso.' : undefined}
         >
           <button className="button small">{person.canConnect ? 'Disabilita collegamenti' : 'Consenti collegamenti'}</button>
-        </SpaceForm>
-        <SpaceForm
+        </ActionForm>
+        <ActionForm
           action={removeParticipant.bind(null, target)}
           className="space-y-2"
           confirm="La persona e i suoi agenti perderanno l’accesso. Messaggi e incarichi resteranno nello spazio."
         >
           <button className="button small text-destructive">Rimuovi dallo spazio</button>
-        </SpaceForm>
+        </ActionForm>
       </div>
     </details>
   )
@@ -232,9 +232,9 @@ function InvitationEntry({ space, invitation }: { space: Space; invitation: Invi
         </details>
       )}
       {pending && !expired && (
-        <SpaceForm action={revokeInvite.bind(null, { space: space.path, invitation: id })}>
+        <ActionForm action={revokeInvite.bind(null, { space: space.path, invitation: id })}>
           <button className="button small">Revoca invito</button>
-        </SpaceForm>
+        </ActionForm>
       )}
     </li>
   )

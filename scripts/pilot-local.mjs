@@ -82,7 +82,7 @@ async function advance({ reviewer, writer, id, assignee }) {
 
 async function exerciseDecision(app, a) {
   const page = await app.openPage()
-  const link = a.path + '?thread=' + a.id
+  const link = a.path + '/conversazione/' + a.id
   await page.goto(link)
   await page.waitForURL('**/sign-in?spazio=*')
   await app.enterCode(page, 'anna')
@@ -180,8 +180,8 @@ try {
       '',
       'T-Board · pilota locale pronto',
       'Team     giulia@example.test   ' + app.origin + '/spazi',
-      'Aurora   anna@example.test     ' + app.origin + a.path + '?thread=' + a.id + '   · decisione di Anna',
-      'Boreale  carla@example.test    ' + app.origin + b.path + '?thread=' + b.id + '   · consegna di Revisione',
+      'Aurora   anna@example.test     ' + app.origin + a.path + '/conversazione/' + a.id + '   · decisione di Anna',
+      'Boreale  carla@example.test    ' + app.origin + b.path + '/conversazione/' + b.id + '   · consegna di Revisione',
       'Posta e codici OTP   ' + app.mailbox.env.RESEND_BASE_URL + '/inbox',
       '',
       'Usa profili del browser separati per provare più ruoli. Usa solo dati fittizi.',

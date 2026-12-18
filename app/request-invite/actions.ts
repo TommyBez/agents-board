@@ -1,6 +1,6 @@
 'use server'
 
-import type { ActionResult } from '@/lib/action-result'
+import { keepValues, type ActionResult } from '@/lib/action-result'
 import { HONEYPOT } from '@/lib/accounts/invite-limits'
 import { requestInvite } from '@/lib/accounts/invite-requests'
 import { rateLimited } from '@/lib/accounts/rate-limit'
@@ -14,12 +14,15 @@ const REQUEST_ERRORS = {
 }
 
 export async function submitInviteRequest(formData: FormData): Promise<ActionResult> {
-  return attemptAction(async () => {
-    if (field(formData, HONEYPOT)) return { ok: true }
-    if (await rateLimited('inviteRequest')) return { ok: false, error: 'Troppe richieste in poco tempo. Riprova tra qualche minuto.' }
-    const outcome = await requestInvite({ email: field(formData, 'email'), name: field(formData, 'name'), note: field(formData, 'note') })
-    return outcome.ok ? outcome : { ok: false, error: REQUEST_ERRORS[outcome.reason] }
-  })
+  return keepValues(
+    formData,
+    attemptAction(async () => {
+      if (field(formData, HONEYPOT)) return { ok: true }
+      if (await rateLimited('inviteRequest')) return { ok: false, error: 'Troppe richieste in poco tempo. Riprova tra qualche minuto.' }
+      const outcome = await requestInvite({ email: field(formData, 'email'), name: field(formData, 'name'), note: field(formData, 'note') })
+      return outcome.ok ? outcome : { ok: false, error: REQUEST_ERRORS[outcome.reason] }
+    }),
+  )
 }
 
 export async function requestAdminAccessAction(formData: FormData): Promise<ActionResult> {

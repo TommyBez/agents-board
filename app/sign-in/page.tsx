@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { Fresh } from '@/components/fresh'
 import { readAuthorization, type PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { spaceReturn } from '@/lib/spaces/routes'
@@ -14,11 +13,9 @@ export const metadata: Metadata = { title: 'Accedi — T-Board' }
 
 export default function SignInPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   return (
-    <Fresh>
-      <Suspense fallback={<AuthCardSkeleton />}>
-        <SignIn searchParams={searchParams} />
-      </Suspense>
-    </Fresh>
+    <Suspense fallback={<AuthCardSkeleton />}>
+      <SignIn searchParams={searchParams} />
+    </Suspense>
   )
 }
 

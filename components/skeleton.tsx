@@ -7,8 +7,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function SkeletonStatus({ className, children, label = 'Caricamento…' }: { className?: string; children: ReactNode; label?: string }) {
   return (
-    <div role="status" className={className}>
-      <span className="sr-only">{label}</span>
+    <div role="status" aria-label={label} className={className}>
       {children}
     </div>
   )

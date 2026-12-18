@@ -1,25 +1,25 @@
-'use client'
-
+import { useRouter } from 'next/navigation'
 import { useRef, useState, type ComponentType, type TextareaHTMLAttributes } from 'react'
 import { FormDialog, type FormDialogProps } from '@/components/ui/dialog'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
+import { threadIn } from '@/lib/channels/routes'
 import { snippet } from '@/lib/messages/snippet'
 import type { TaskFields } from '@/lib/tasks/labels'
-import type { ChatMessage, ChatTask } from '@/lib/types'
+import type { ChatMessage, ChatTask, Directory } from '@/lib/types'
+import { assignTask, cancelTask, convertToTask, setTaskNeeds, taskWork, updateTaskFields } from '@/lib/tasks/actions'
 import { AssigneeSelect } from './assignee-select'
-import { useEnvironment } from './environment'
-import { useMutations } from './mutations'
-import { useRoute } from './navigation'
-import { FieldInputs, NeedsInput } from './task-fields'
-import { More } from './ui'
-import { useTasks } from './workspace-data'
+import { ChannelTasks, FieldInputs, NeedsInput, type TaskList } from './task-fields'
 
 interface TaskDialogProps {
+  open: boolean
   task: ChatTask
+  directory: Promise<Directory>
+  viewer: string
+  tasks: TaskList
   onClose: () => void
 }
 
-function TaskDialog({ task, children, ...form }: TaskDialogProps & Omit<FormDialogProps, 'cancel'>) {
+function TaskDialog({ task, children, ...form }: Pick<TaskDialogProps, 'task'> & Omit<FormDialogProps, 'cancel'>) {
   return (
     <FormDialog {...form} cancel="Indietro">
       <p className="line-clamp-3 text-sm font-medium wrap-anywhere">{snippet(task.text)}</p>
@@ -42,7 +42,7 @@ function Note({ label, hint, onChange, ...field }: NoteProps) {
       <textarea
         {...field}
         className="field min-h-24 resize-y"
-        autoFocus
+        data-autofocus
         maxLength={MAX_TASK_RESULT}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -51,8 +51,7 @@ function Note({ label, hint, onChange, ...field }: NoteProps) {
   )
 }
 
-function AssignDialog({ task, onClose }: TaskDialogProps) {
-  const { assignTask } = useMutations()
+function AssignDialog({ open, task, directory, onClose }: TaskDialogProps) {
   const current = task.assignee?.handle ?? null
   const [assignee, setAssignee] = useState(current)
   return (
@@ -60,17 +59,17 @@ function AssignDialog({ task, onClose }: TaskDialogProps) {
       task={task}
       title={TASK_EDITS.assign.title}
       submit="Salva"
-      onSubmit={() => assignTask({ id: task.id, assignee, expected: current })}
+      action={() => assignTask({ id: task.id, assignee, expected: current })}
+      open={open}
       onClose={onClose}
     >
-      <AssigneeSelect channel={task.channel} value={assignee} onChange={setAssignee} allowDev={task.can.handToDev} />
+      <AssigneeSelect directory={directory} channel={task.channel} value={assignee} onChange={setAssignee} allowDev={task.can.handToDev} />
     </TaskDialog>
   )
 }
 
-function FieldsDialog({ task, onClose }: TaskDialogProps) {
-  const { updateTaskFields } = useMutations()
-  const { items } = useTasks(task.channel)
+function FieldsDialog({ open, task, tasks, onClose }: TaskDialogProps) {
+  const [list, setList] = useState(tasks)
   const current: TaskFields = { project: task.project, priority: task.priority, due: task.due }
   const [fields, setFields] = useState(current)
   return (
@@ -78,37 +77,45 @@ function FieldsDialog({ task, onClose }: TaskDialogProps) {
       task={task}
       title={TASK_EDITS.fields.title}
       submit="Salva"
-      onSubmit={() => updateTaskFields({ id: task.id, fields, expected: current })}
+      action={() => updateTaskFields({ id: task.id, fields, expected: current })}
+      open={open}
       onClose={onClose}
     >
-      <FieldInputs fields={fields} onChange={(patch) => setFields({ ...fields, ...patch })} tasks={items} />
+      <ChannelTasks list={list} onChange={setList}>
+        {(items) => <FieldInputs fields={fields} onChange={(patch) => setFields({ ...fields, ...patch })} tasks={items} />}
+      </ChannelTasks>
     </TaskDialog>
   )
 }
 
-function NeedsDialog({ task, onClose }: TaskDialogProps) {
-  const { setTaskNeeds } = useMutations()
-  const list = useTasks(task.channel)
+function NeedsDialog({ open, task, tasks, onClose }: TaskDialogProps) {
+  const [list, setList] = useState(tasks)
   const [needs, setNeeds] = useState(task.needs)
-  const choices = list.items.filter((item) => item.id !== task.id && item.state !== 'canceled')
   return (
     <TaskDialog
       task={task}
       title={TASK_EDITS.needs.title}
       submit="Salva"
-      onSubmit={() => setTaskNeeds({ id: task.id, needs })}
+      action={() => setTaskNeeds({ id: task.id, needs })}
+      open={open}
       onClose={onClose}
     >
-      <NeedsInput choices={choices} value={needs} onChange={setNeeds} />
-      {!choices.length && !needs.length && <p className="subtle">Non ci sono altri task disponibili in questo canale.</p>}
-      <More list={list} />
+      <ChannelTasks list={list} onChange={setList}>
+        {(items, loaded) => {
+          const choices = items.filter((item) => item.id !== task.id && item.state !== 'canceled')
+          return (
+            <>
+              <NeedsInput choices={choices} value={needs} onChange={setNeeds} />
+              {loaded && !choices.length && !needs.length && <p className="subtle">Non ci sono altri task disponibili in questo canale.</p>}
+            </>
+          )
+        }}
+      </ChannelTasks>
     </TaskDialog>
   )
 }
 
-function BlockDialog({ task, onClose }: TaskDialogProps) {
-  const { viewer } = useEnvironment()
-  const { taskWork } = useMutations()
+function BlockDialog({ open, task, viewer, onClose }: TaskDialogProps) {
   const [text, setText] = useState('')
   const [askOwner, setAskOwner] = useState(false)
   const owner = task.creator.via ?? task.creator.handle
@@ -119,7 +126,8 @@ function BlockDialog({ task, onClose }: TaskDialogProps) {
       title={title}
       submit={title}
       disabled={!text.trim()}
-      onSubmit={() => taskWork({ id: task.id, epoch: task.epoch, action: 'block', text, askOwner })}
+      action={() => taskWork({ id: task.id, epoch: task.epoch, action: 'block', text, askOwner })}
+      open={open}
       onClose={onClose}
     >
       <Note label="Cosa serve per procedere?" required value={text} onChange={setText} />
@@ -138,8 +146,7 @@ function BlockDialog({ task, onClose }: TaskDialogProps) {
   )
 }
 
-function CompleteDialog({ task, onClose }: TaskDialogProps) {
-  const { taskWork } = useMutations()
+function CompleteDialog({ open, task, onClose }: TaskDialogProps) {
   const [text, setText] = useState('')
   const { title } = TASK_EDITS.complete
   return (
@@ -147,7 +154,8 @@ function CompleteDialog({ task, onClose }: TaskDialogProps) {
       task={task}
       title={title}
       submit={title}
-      onSubmit={() => taskWork({ id: task.id, epoch: task.epoch, action: 'complete', text })}
+      action={() => taskWork({ id: task.id, epoch: task.epoch, action: 'complete', text })}
+      open={open}
       onClose={onClose}
     >
       <Note label="Risultato del lavoro" placeholder="Risultato o link…" value={text} onChange={setText} />
@@ -155,18 +163,24 @@ function CompleteDialog({ task, onClose }: TaskDialogProps) {
   )
 }
 
-function CancelDialog({ task, onClose }: TaskDialogProps) {
-  const { cancelTask } = useMutations()
+function CancelDialog({ open, task, onClose }: TaskDialogProps) {
   const { title } = TASK_EDITS.cancel
   return (
-    <TaskDialog task={task} title={title} submit={title} danger onSubmit={() => cancelTask({ id: task.id })} onClose={onClose}>
+    <TaskDialog
+      task={task}
+      title={title}
+      submit={title}
+      danger
+      action={() => cancelTask({ id: task.id })}
+      open={open}
+      onClose={onClose}
+    >
       <p className="subtle">Il lavoro si interromperà. I task dipendenti resteranno in attesa.</p>
     </TaskDialog>
   )
 }
 
-function AnswerDialog({ task, onClose }: TaskDialogProps) {
-  const { taskWork } = useMutations()
+function AnswerDialog({ open, task, onClose }: TaskDialogProps) {
   const [text, setText] = useState('')
   const client = useRef<string | null>(null)
   const { title } = TASK_EDITS.answer
@@ -177,10 +191,11 @@ function AnswerDialog({ task, onClose }: TaskDialogProps) {
       title={title}
       submit={title}
       disabled={!text.trim()}
-      onSubmit={() => {
+      action={() => {
         client.current ??= crypto.randomUUID()
         return taskWork({ id: task.id, epoch: task.epoch, action: 'answer', text, clientId: client.current, question })
       }}
+      open={open}
       onClose={onClose}
     >
       <p className="rounded-lg bg-agent-soft p-3 text-sm wrap-anywhere">{question}</p>
@@ -210,20 +225,36 @@ export const TASK_EDITS: Record<TaskEdit, { title: string; Dialog: ComponentType
   answer: { title: 'Rispondi e sblocca', Dialog: AnswerDialog },
 }
 
-export function ConvertToTaskDialog({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
-  const { openThread } = useRoute()
-  const { convertToTask } = useMutations()
+interface ConvertToTaskDialogProps {
+  open: boolean
+  message: ChatMessage
+  directory: Promise<Directory>
+  base?: string
+  onClose: () => void
+}
+
+export function ConvertToTaskDialog({ open, message, directory, base, onClose }: ConvertToTaskDialogProps) {
+  const router = useRouter()
   const [assignee, setAssignee] = useState<string | null>(null)
   return (
     <FormDialog
       title="Trasforma in task"
       submit="Crea task"
-      onSubmit={() => convertToTask({ id: message.id, assignee })}
-      onDone={() => openThread(message.id)}
+      action={() => convertToTask({ id: message.id, assignee })}
+      onSuccess={() => {
+        if (base) router.push(threadIn(base, message.id), { scroll: false })
+      }}
+      open={open}
       onClose={onClose}
     >
       <p className="line-clamp-5 rounded-xl bg-muted p-3 text-sm wrap-anywhere">{snippet(message.text)}</p>
-      <AssigneeSelect value={assignee} onChange={setAssignee} channel={message.channel} allowDev={message.viewerMayHandToDev} />
+      <AssigneeSelect
+        directory={directory}
+        channel={message.channel}
+        value={assignee}
+        onChange={setAssignee}
+        allowDev={message.viewerMayHandToDev}
+      />
     </FormDialog>
   )
 }

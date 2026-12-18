@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { Fresh } from '@/components/fresh'
 import { nextStep } from '@/lib/accounts/entry'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { getSessionUser } from '@/lib/session'
@@ -21,18 +20,16 @@ async function AccessForm() {
 
 export default function AdminAccessPage() {
   return (
-    <Fresh>
-      <AuthCard title="Accesso amministratore" subtitle="Invito riservato all’indirizzo dell’amministratore.">
-        <Suspense fallback={<FieldsSkeleton />}>
-          <AccessForm />
-        </Suspense>
-        <p className="text-sm text-muted-foreground">
-          Hai già creato l’account?{' '}
-          <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-            Accedi
-          </Link>
-        </p>
-      </AuthCard>
-    </Fresh>
+    <AuthCard title="Accesso amministratore" subtitle="Invito riservato all’indirizzo dell’amministratore.">
+      <Suspense fallback={<FieldsSkeleton />}>
+        <AccessForm />
+      </Suspense>
+      <p className="text-sm text-muted-foreground">
+        Hai già creato l’account?{' '}
+        <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
+          Accedi
+        </Link>
+      </p>
+    </AuthCard>
   )
 }

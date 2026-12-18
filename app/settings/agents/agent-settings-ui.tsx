@@ -1,151 +1,54 @@
 'use client'
 
-import { useEffect, useId, useState, useTransition } from 'react'
+import { useActionState, useEffect, useId, useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
-import { Check, ChevronDown, Copy, Monitor, RefreshCw } from 'lucide-react'
+import { Check, Copy, RefreshCw } from 'lucide-react'
 import { copyText } from '@/components/ui/copy'
-import { ConfirmDialog } from '@/components/ui/dialog'
+import { submitted } from '@/components/ui/action-form'
+import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
 import type { ActionResult } from '@/lib/action-result'
-import type { CheckState } from '@/lib/connections/receipt'
-import { connectionBrief, receiptBrief } from '@/lib/mcp/briefs'
 
 const SMALL_BUTTON = 'button small'
 
-interface ConnectionProps {
-  url: string
-  destination?: string
-  resumeUrl?: string
-  server: string
+interface ConnectionStatusProps {
   hasClients: boolean
   lastContact: string | null
 }
 
-export function ConnectAgent({ url, server, hasClients, lastContact, destination, resumeUrl }: ConnectionProps) {
+export function ConnectionStatus({ hasClients, lastContact }: ConnectionStatusProps) {
   const router = useRouter()
   const [refreshing, refresh] = useTransition()
   const [checked, setChecked] = useState(false)
-  const awaitingFirstCall = hasClients && !lastContact
-
-  useEffect(() => {
-    if (lastContact) return
-    const checkOnReturn = () => refresh(() => router.refresh())
-    window.addEventListener('focus', checkOnReturn)
-    return () => window.removeEventListener('focus', checkOnReturn)
-  }, [lastContact, refresh, router])
-
-  const commands = [
-    {
-      client: 'MCP',
-      command: url,
-      label: 'Indirizzo MCP',
-      add: 'Server remoto · HTTP',
-      authorize: 'Connetti dall’app',
-    },
-    {
-      client: 'Codex',
-      command: `codex mcp add ${server} --url ${url}`,
-      label: 'Comando per Codex',
-      add: 'Aggiungi da terminale',
-      authorize: 'Accedi da terminale',
-      login: `codex mcp login ${server}`,
-    },
-    {
-      client: 'Claude Code',
-      command: `claude mcp add --transport http ${server} ${url}`,
-      label: 'Comando per Claude Code',
-      add: 'Aggiungi da terminale',
-      authorize: `In Claude Code scegli ${server}`,
-      login: '/mcp',
-    },
-  ]
   return (
-    <section aria-label="Collegamento" className="flex min-w-0 flex-col gap-3">
-      <details open={!hasClients} className="group/setup">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded text-base font-semibold focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-          {awaitingFirstCall ? 'Configurazione' : hasClients ? 'Collega un altro agente' : 'Collega il tuo primo agente'}
-          <ChevronDown className="size-4 shrink-0 group-open/setup:rotate-180" aria-hidden />
-        </summary>
-        <div className="mt-3 flex min-w-0 flex-col gap-4 text-sm leading-relaxed">
-          {destination && resumeUrl && (
-            <details className="group/resume rounded-lg border px-3">
-              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 font-medium text-primary [&::-webkit-details-marker]:hidden">
-                <Monitor aria-hidden className="size-4" /> Continua dal computer
-                <ChevronDown aria-hidden className="ml-auto size-4 group-open/resume:rotate-180" />
-              </summary>
-              <div className="pb-2">
-                <CopyField label="Pagina per il computer" value={resumeUrl} />
-              </div>
-            </details>
-          )}
-          <Tabs defaultValue="MCP">
-            <TabsList aria-label="Applicazione" className="flex w-fit max-w-full rounded-lg bg-muted p-1">
-              {commands.map(({ client }) => (
-                <TabsTab
-                  key={client}
-                  value={client}
-                  className="min-h-8 rounded-md px-2.5 text-[13px] font-medium text-muted-foreground aria-selected:bg-white aria-selected:text-foreground aria-selected:shadow-sm"
-                >
-                  {client}
-                </TabsTab>
-              ))}
-            </TabsList>
-            {commands.map(({ client, command, label, login, add, authorize }) => (
-              <TabsPanel key={client} value={client} className="mt-4 space-y-2.5">
-                <h2 className="font-semibold">1. {add}</h2>
-                <CopyField label={label} value={command} />
-                <h2 className="mt-4 wrap-anywhere font-semibold">2. {authorize}</h2>
-                {login && <CopyField label={`Accesso · ${client}`} value={login} />}
-              </TabsPanel>
-            ))}
-          </Tabs>
-          {lastContact && <FirstCall destination={destination} />}
-        </div>
-      </details>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sidebar p-3">
-        <div role="status" className="min-w-0 flex-1 basis-36 text-sm leading-relaxed wrap-anywhere">
-          <p className="font-medium">
-            {lastContact
-              ? 'Ultimo contatto'
-              : hasClients
-                ? 'Applicazione autorizzata'
-                : checked && !refreshing
-                  ? 'Nessun accesso rilevato'
-                  : 'In attesa di autorizzazione'}
-          </p>
-          {lastContact && <p className="text-muted-foreground">{lastContact}</p>}
-        </div>
-        <button
-          type="button"
-          className={SMALL_BUTTON}
-          disabled={refreshing}
-          onClick={() => {
-            setChecked(true)
-            refresh(() => router.refresh())
-          }}
-        >
-          <RefreshCw className="size-3.5" aria-hidden /> {refreshing ? 'Verifica…' : 'Aggiorna stato'}
-        </button>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sidebar p-3">
+      <div role="status" className="min-w-0 flex-1 basis-36 text-sm leading-relaxed wrap-anywhere">
+        <p className="font-medium">
+          {lastContact
+            ? 'Ultimo contatto'
+            : hasClients
+              ? 'Applicazione autorizzata'
+              : checked && !refreshing
+                ? 'Nessun accesso rilevato'
+                : 'In attesa di autorizzazione'}
+        </p>
+        {lastContact && <p className="text-muted-foreground">{lastContact}</p>}
       </div>
-      {!lastContact && <FirstCall destination={destination} standalone={awaitingFirstCall} />}
-    </section>
-  )
-}
-
-function FirstCall({ standalone = false, destination }: { standalone?: boolean; destination?: string }) {
-  return (
-    <div className="flex flex-col gap-3 text-sm leading-relaxed">
-      <h2 className="mt-1 font-semibold">{standalone ? 'Prova il collegamento' : '3. Prova il collegamento'}</h2>
-      <CopyField
-        forChat
-        label="Richiesta di verifica"
-        value={connectionBrief(destination)}
-      />
+      <button
+        type="button"
+        className={SMALL_BUTTON}
+        disabled={refreshing}
+        onClick={() => {
+          setChecked(true)
+          refresh(() => router.refresh())
+        }}
+      >
+        <RefreshCw className="size-3.5" aria-hidden /> {refreshing ? 'Verifica…' : 'Aggiorna stato'}
+      </button>
     </div>
   )
 }
 
-function CopyField({ label, value, forChat = false }: { label: string; value: string; forChat?: boolean }) {
+export function CopyField({ label, value, forChat = false }: { label: string; value: string; forChat?: boolean }) {
   const id = useId()
   const [expanded, setExpanded] = useState(false)
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -218,7 +121,7 @@ interface ConfirmActionProps {
 }
 
 export function ConfirmAction({ label, name, title, consequence, action }: ConfirmActionProps) {
-  const [confirming, setConfirming] = useState(false)
+  const dialog = useDialog()
   return (
     <>
       <button
@@ -226,16 +129,18 @@ export function ConfirmAction({ label, name, title, consequence, action }: Confi
         className={SMALL_BUTTON}
         aria-label={`${label} ${name}`}
         aria-haspopup="dialog"
-        onClick={() => setConfirming(true)}
+        onClick={dialog.show}
       >
         {label}
       </button>
-      {confirming && (
+      {dialog.key > 0 && (
         <ConfirmDialog
+          key={dialog.key}
+          open={dialog.open}
           title={title}
           confirm={label}
-          onConfirm={action}
-          onClose={() => setConfirming(false)}
+          action={action}
+          onClose={dialog.close}
         >
           <strong>{name}</strong> {consequence}
         </ConfirmDialog>
@@ -244,20 +149,37 @@ export function ConfirmAction({ label, name, title, consequence, action }: Confi
   )
 }
 
-interface CheckProps {
-  agent: string
-  state: CheckState
-  confirmed: string
-  until: string
-  request: () => Promise<ActionResult>
+export function RefreshButton({ children }: { children: ReactNode }) {
+  const router = useRouter()
+  return (
+    <button type="button" className={SMALL_BUTTON} onClick={() => router.refresh()}>
+      <RefreshCw aria-hidden />
+      {children}
+    </button>
+  )
 }
 
-export function ReceiptCheck({ agent, state, confirmed, until, request }: CheckProps) {
+export function ReceiptForm({ label, request }: { label: string; request: () => Promise<ActionResult> }) {
+  const [result, formAction, busy] = useActionState(submitted(request), null)
+  return (
+    <>
+      <form action={formAction}>
+        <button disabled={busy} className={SMALL_BUTTON}>
+          {busy ? 'Avvio…' : label}
+        </button>
+      </form>
+      {result?.ok === false && (
+        <p role="alert" className="basis-full text-destructive">
+          {result.error}
+        </p>
+      )}
+    </>
+  )
+}
+
+export function AwaitingConnection() {
   const router = useRouter()
-  const [busy, begin] = useTransition()
-  const [error, setError] = useState('')
   useEffect(() => {
-    if (state !== 'waiting') return
     const refresh = () => {
       if (document.visibilityState === 'visible') router.refresh()
     }
@@ -267,60 +189,6 @@ export function ReceiptCheck({ agent, state, confirmed, until, request }: CheckP
       clearInterval(timer)
       window.removeEventListener('focus', refresh)
     }
-  }, [state, router])
-  function start() {
-    setError('')
-    begin(async () => {
-      try {
-        const result = await request()
-        if (!result.ok) setError(result.error)
-      } catch {
-        setError('Verifica non avviata. Riprova tra poco.')
-      }
-    })
-  }
-  return (
-    <section className="mt-3 min-w-0 space-y-2 border-t pt-3 text-[13px] leading-relaxed">
-      {state === 'waiting' ? (
-        <>
-          <p role="status" className="font-medium">
-            In attesa di conferma
-          </p>
-          <p className="text-muted-foreground">
-            Per @{agent} · Scade alle {until}
-          </p>
-          <CopyField
-            forChat
-            label="Prova di ricezione"
-            value={receiptBrief(agent)}
-          />
-          <button type="button" className={SMALL_BUTTON} onClick={() => router.refresh()}>
-            <RefreshCw aria-hidden />
-            Controlla risposta
-          </button>
-        </>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {state === 'verified' && (
-            <div role="status">
-              <p className="flex items-center gap-1 font-medium">
-                <Check aria-hidden className="size-4 text-emerald-700" />
-                Ricezione verificata
-              </p>
-              <p className="text-muted-foreground">{confirmed}</p>
-            </div>
-          )}
-          {state === 'expired' && <p role="status">Prova scaduta</p>}
-          <button type="button" disabled={busy} className={SMALL_BUTTON} onClick={start}>
-            {busy ? 'Avvio…' : state === 'new' ? 'Verifica ricezione' : 'Ripeti la prova'}
-          </button>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
-    </section>
-  )
+  }, [router])
+  return null
 }

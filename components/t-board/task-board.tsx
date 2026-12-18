@@ -1,42 +1,36 @@
 'use client'
 
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Suspense, use, useState } from 'react'
 import {
   CalendarDays,
-  ChevronLeft,
   CircleCheckBig,
   Columns3,
   Folder,
-  Link2,
   List,
-  MessageSquarePlus,
   Plus,
   Search,
   SlidersHorizontal,
   X,
 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
-import { ErrorNote } from '@/components/ui/error-note'
-import { nameVia, viaPerson } from '@/lib/mentions'
+import { nameVia } from '@/lib/mentions'
 import { compareTasks, concerns, mine, needsDecision, overdue, projectsOf, progressOf } from '@/lib/tasks/overview'
-import { projectPath } from '@/lib/channels/routes'
+import { HOME_CHANNEL } from '@/lib/channels/policy'
+import { channelTasksPath, projectPath } from '@/lib/channels/routes'
+import type { TasksPage } from '@/lib/tasks/queries'
 import { isFinished, LANES, laneFor, TASK_STATE, type TaskState } from '@/lib/tasks/state'
-import type { ChatTask } from '@/lib/types'
+import type { ChatTask, Directory, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { ActorAvatar, ActorName, useActor } from './author'
-import { ChannelSelect } from './channel-select'
+import { DirectoryChannelSelect } from './channel-select'
 import { Choice } from './choice'
 import { useDates } from './dates'
-import { useEnvironment } from './environment'
-import { useRoute, VIEWS } from './navigation'
-import { useOverlays } from './overlays'
-import { PanelHeader } from './panel-header'
+import { IntentLink } from './sidebar-nav'
 import { KANBAN, KANBAN_LANE, KANBAN_WIDTH, ROW_LIST } from './row-layout'
-import { TasksSkeleton } from './skeletons'
 import { TaskCard } from './task-card'
-import { copyLink, Empty, More } from './ui'
+import { NewTaskButton } from './task-composer'
+import { Empty } from './empty'
 import { useWideEnough } from './use-wide-enough'
-import { useDirectory, useTasks } from './workspace-data'
 
 const STATE_FILTERS = ['ready', 'claimed', 'waiting', 'blocked', 'failed'] as const satisfies readonly TaskState[]
 type StateFilter = (typeof STATE_FILTERS)[number]
@@ -85,15 +79,31 @@ function matches(task: ChatTask, filter: Filter, viewer: string, today: string) 
   }
 }
 
-export function TaskBoard() {
-  const { viewer, today: localDay } = useEnvironment()
-  const { dueDay } = useDates()
-  const { channel, view, actor: persona, project: progetto, go } = useRoute()
-  const { create, writeTo } = useOverlays()
-  const { actors } = useDirectory()
-  const actor = useActor(persona ?? '')
-  const personal = VIEWS[view].tasks === 'mine'
-  const inChannel = VIEWS[view].tasks === 'channel'
+export type TaskBoardMode =
+  | { kind: 'channel'; channel: string }
+  | { kind: 'mine' }
+  | { kind: 'all' }
+  | { kind: 'project'; project: string }
+  | { kind: 'person'; actor: WorkspaceActor }
+
+interface TaskBoardProps {
+  mode: TaskBoardMode
+  base: string
+  tasks: TasksPage
+  viewer: string
+  actors: Promise<WorkspaceActor[]>
+  directory: Promise<Directory>
+}
+
+export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }: TaskBoardProps) {
+  const { today: localDay, dueDay } = useDates()
+  const today = localDay ?? ''
+  const inChannel = mode.kind === 'channel'
+  const personal = mode.kind === 'mine'
+  const actor = mode.kind === 'person' ? mode.actor : undefined
+  const persona = actor?.handle ?? null
+  const progetto = mode.kind === 'project' ? mode.project : null
+  const router = useRouter()
   const [scope, setScope] = useState('')
   const [pane, wide] = useWideEnough(KANBAN_WIDTH)
   const [preferred, setLayout] = useState<'list' | 'kanban' | null>(null)
@@ -102,13 +112,12 @@ export function TaskBoard() {
   const [person, setPerson] = useState('')
   const [project, setProject] = useState('')
   const [extra, setExtra] = useState(false)
-  const list = useTasks(inChannel ? channel : scope, progetto ?? undefined)
-  const today = localDay ?? ''
-  const tasks = (list.denied ? [] : list.items).filter(
-    (task) => (!personal || mine(task, viewer)) && (!persona || concerns(task, persona)) && (!progetto || task.project === progetto),
+  const more = Boolean(page.next)
+  const tasks = page.items.filter(
+    (task) => (!personal || mine(task, viewer)) && (!persona || concerns(task, persona)) && (!scope || task.channel === scope),
   )
   const projects = projectsOf(tasks)
-  const related = new Set(tasks.flatMap((task) => [task.assignee?.handle, task.workingBy?.handle]).filter(Boolean))
+  const related = new Set(tasks.flatMap((task) => [task.assignee, task.workingBy]).flatMap((actor) => (actor ? [actor.handle] : [])))
   const visible = tasks
     .filter((task) => {
       if (person && !(person === '*' ? !task.assignee && !task.workingBy : concerns(task, person))) return false
@@ -123,12 +132,17 @@ export function TaskBoard() {
   const layout = preferred ?? (!personal && wide && multipleLanes ? 'kanban' : 'list')
   const activeFilters = query || person || project || scope || filter !== 'all'
   const overview = !personal && !inChannel && !persona && !progetto
-  const newTask = () =>
-    create({
-      channel: inChannel ? channel : scope || tasks[0]?.channel || channel,
+  const channel = inChannel ? mode.channel : scope || tasks[0]?.channel || HOME_CHANNEL
+  const newTask = {
+    seed: {
+      channel,
       project: progetto || project || undefined,
       assignee: personal ? viewer : actor?.canWrite !== false && persona ? persona : undefined,
-    })
+    },
+    directory,
+    base,
+    tasks: inChannel ? page : undefined,
+  }
   const reset = () => {
     setScope('')
     setPerson('')
@@ -137,288 +151,253 @@ export function TaskBoard() {
     setQuery('')
   }
   return (
-    <>
-      {!inChannel && (
-        <PanelHeader
-          view={personal ? 'lavoro' : 'progetti'}
-          lead={
-            persona || progetto ? (
-              <>
-                <button className="icon-btn" type="button" aria-label="Tutti i progetti" onClick={() => go('progetti')}>
-                  <ChevronLeft />
-                </button>
-                {actor && <Avatar {...actor} size="sm" />}
-              </>
-            ) : undefined
-          }
-          title={
-            personal ? undefined : persona ? (
-              <>
-                <span className="max-sm:sr-only">Task di </span>
-                <ActorName handle={persona} />
-              </>
-            ) : (
-              progetto || undefined
-            )
-          }
-        >
-          {actor?.via && <span className="subtle hidden truncate sm:inline">{viaPerson(actor.via)}</span>}
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            {progetto && (
+    <div className="scroll-pane @container" ref={pane}>
+      <div className="page space-y-5">
+        {progetto && tasks.length > 0 && <ProjectStatus items={tasks} partial={more} />}
+        {personal && (
+          <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+            {(
+              [
+                ['mine', 'Assegnati a me'],
+                ['agents', 'I miei agenti'],
+                ['decision', 'Da decidere'],
+                ['overdue', 'In ritardo'],
+              ] as const
+            ).map(([key, title]) => (
               <button
                 type="button"
-                className="icon-btn"
-                aria-label="Copia link al progetto"
-                title="Copia link al progetto"
-                onClick={() => void copyLink(projectPath(progetto))}
+                key={key}
+                className={cn(
+                  'flex flex-col gap-1 rounded-xl border p-3.5 text-left hover:bg-muted',
+                  filter === key && 'border-primary/40 bg-accent/70',
+                )}
+                aria-pressed={filter === key}
+                onClick={() => setFilter(filter === key ? 'open' : key)}
               >
-                <Link2 />
+                <span className="text-[13px] text-muted-foreground">{title}</span>
+                <span className="text-[23px] leading-7 font-semibold tracking-tight tabular-nums">
+                  {tasks.filter((task) => matches(task, key, viewer, today)).length}
+                  {more && '+'}
+                </span>
               </button>
-            )}
-            {actor && actor.handle !== viewer && (
-              <button
-                type="button"
-                className="button max-sm:px-2.5"
-                aria-label={`Scrivi a @${actor.handle}`}
-                title="Scrivi"
-                onClick={() => writeTo(actor, scope || channel)}
-              >
-                <MessageSquarePlus />
-                <span className="hidden sm:inline">Scrivi</span>
-              </button>
-            )}
-            <button type="button" className="button primary max-sm:px-2.5" aria-label="Nuovo task" title="Nuovo task" onClick={newTask}>
-              <Plus />
-              <span className={actor || progetto ? 'hidden sm:inline' : ''}>Nuovo task</span>
-            </button>
+            ))}
           </div>
-        </PanelHeader>
-      )}
-      <div className="scroll-pane @container" ref={pane}>
-        <div className="page space-y-5">
-          {progetto && tasks.length > 0 && <ProjectStatus items={tasks} partial={list.more} />}
-          {personal && (
-            <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
-              {(
-                [
-                  ['mine', 'Assegnati a me'],
-                  ['agents', 'I miei agenti'],
-                  ['decision', 'Da decidere'],
-                  ['overdue', 'In ritardo'],
-                ] as const
-              ).map(([key, title]) => (
-                <button
-                  type="button"
-                  key={key}
-                  className={cn(
-                    'flex flex-col gap-1 rounded-xl border p-3.5 text-left hover:bg-muted',
-                    filter === key && 'border-primary/40 bg-accent/70',
+        )}
+        {overview && projects.length > 0 && (
+          <section aria-label="Progetti" className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
+            {projects.map(({ name, total, done, progress, blocked, nextDue }) => (
+              <IntentLink
+                className={cn(
+                  'block min-w-0 space-y-3 rounded-xl border bg-card p-4 text-left shadow-[0_1px_3px_#16214308]',
+                  'hover:border-primary/35 hover:bg-accent/20',
+                )}
+                key={name}
+                href={projectPath(name)}
+              >
+                <span className="flex items-center gap-2 text-[15px] font-semibold">
+                  <Folder size={17} className="shrink-0 text-primary" />
+                  <span className="truncate">{name}</span>
+                  <span className="ml-auto text-[13px] font-medium tabular-nums text-muted-foreground">{progress}%</span>
+                </span>
+                <span className="block h-1.5 overflow-hidden rounded-full bg-muted">
+                  <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: progress + '%' }} />
+                </span>
+                <span className="flex items-center gap-2 text-[12px] text-muted-foreground">
+                  <span>
+                    {done} di {total} completati
+                  </span>
+                  {blocked > 0 ? (
+                    <span className="ml-auto font-medium text-destructive">{blocked} da verificare</span>
+                  ) : (
+                    nextDue && (
+                      <time
+                        dateTime={nextDue}
+                        title="Prossima scadenza"
+                        className={cn('ml-auto inline-flex items-center gap-1', nextDue < today && 'font-medium text-destructive')}
+                      >
+                        <CalendarDays size={13} />
+                        {dueDay(nextDue)}
+                      </time>
+                    )
                   )}
-                  aria-pressed={filter === key}
-                  onClick={() => setFilter(filter === key ? 'open' : key)}
-                >
-                  <span className="text-[13px] text-muted-foreground">{title}</span>
-                  <span className="text-[23px] leading-7 font-semibold tracking-tight tabular-nums">
-                    {list.loading ? '–' : tasks.filter((task) => matches(task, key, viewer, today)).length}
-                    {list.more && '+'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {overview && projects.length > 0 && (
-            <section aria-label="Progetti" className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
-              {projects.map(({ name, total, done, progress, blocked, nextDue }) => (
-                <button
-                  className="min-w-0 space-y-3 rounded-xl border bg-card p-4 text-left shadow-[0_1px_3px_#16214308] hover:border-primary/35 hover:bg-accent/20"
-                  type="button"
-                  key={name}
-                  onClick={() => go('progetti', { project: name })}
-                >
-                  <span className="flex items-center gap-2 text-[15px] font-semibold">
-                    <Folder size={17} className="shrink-0 text-primary" />
-                    <span className="truncate">{name}</span>
-                    <span className="ml-auto text-[13px] font-medium tabular-nums text-muted-foreground">{progress}%</span>
-                  </span>
-                  <span className="block h-1.5 overflow-hidden rounded-full bg-muted">
-                    <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: progress + '%' }} />
-                  </span>
-                  <span className="flex items-center gap-2 text-[12px] text-muted-foreground">
-                    <span>
-                      {done} di {total} completati
-                    </span>
-                    {blocked > 0 ? (
-                      <span className="ml-auto font-medium text-destructive">{blocked} da verificare</span>
-                    ) : (
-                      nextDue && (
-                        <time
-                          dateTime={nextDue}
-                          title="Prossima scadenza"
-                          className={cn('ml-auto inline-flex items-center gap-1', nextDue < today && 'font-medium text-destructive')}
-                        >
-                          <CalendarDays size={13} />
-                          {dueDay(nextDue)}
-                        </time>
-                      )
-                    )}
-                  </span>
-                </button>
-              ))}
-            </section>
-          )}
-          {actor?.canWrite === false && <p className="subtle">Agente in sola lettura</p>}
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @xl:flex">
-              <label className="col-span-3 flex h-10 min-w-0 flex-1 @xl:h-9 items-center gap-2 rounded-lg border px-2.5 focus-within:border-primary @2xl:max-w-[290px]">
-                <Search size={15} className="shrink-0 text-muted-foreground" />
-                <input
-                  className="min-w-0 flex-1 text-[13px] outline-none focus-visible:outline-none"
-                  type="search"
-                  aria-label="Filtra task"
-                  placeholder="Filtra task…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-              <Choice
-                label="Stato e priorità"
-                value={filter}
-                onChange={(value) => setFilter(value as Filter)}
-                compact
-                className="@xl:w-[165px]"
-                items={filters.map(([value, label]) => ({ value, label }))}
+                </span>
+              </IntentLink>
+            ))}
+          </section>
+        )}
+        {actor?.canWrite === false && <p className="subtle">Agente in sola lettura</p>}
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @xl:flex">
+            <label
+              className={cn(
+                'col-span-3 flex h-10 min-w-0 flex-1 @xl:h-9 items-center gap-2 rounded-lg border px-2.5',
+                'focus-within:border-primary @2xl:max-w-[290px]',
+              )}
+            >
+              <Search size={15} className="shrink-0 text-muted-foreground" />
+              <input
+                className="min-w-0 flex-1 text-[13px] outline-none focus-visible:outline-none"
+                type="search"
+                aria-label="Filtra task"
+                placeholder="Filtra task…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
               />
+            </label>
+            <Choice
+              label="Stato e priorità"
+              value={filter}
+              onChange={(value) => setFilter(value as Filter)}
+              compact
+              className="@xl:w-[165px]"
+              items={filters.map(([value, label]) => ({ value, label }))}
+            />
+            <button
+              type="button"
+              className={cn('button h-full px-3', (extra || person || project || scope) && 'border-primary/25 bg-accent text-primary')}
+              aria-pressed={extra}
+              aria-label="Altri filtri"
+              title="Altri filtri"
+              onClick={() => setExtra(!extra)}
+            >
+              <SlidersHorizontal />
+            </button>
+            <div className="ml-auto flex h-full rounded-lg bg-muted p-0.5">
               <button
                 type="button"
-                className={cn('button h-full px-3', (extra || person || project || scope) && 'border-primary/25 bg-accent text-primary')}
-                aria-pressed={extra}
-                aria-label="Altri filtri"
-                title="Altri filtri"
-                onClick={() => setExtra(!extra)}
+                className="filter-btn"
+                title="Elenco"
+                aria-label="Elenco"
+                aria-pressed={layout === 'list'}
+                onClick={() => setLayout('list')}
               >
-                <SlidersHorizontal />
+                <List />
               </button>
-              <div className="ml-auto flex h-full rounded-lg bg-muted p-0.5">
-                <button
-                  type="button"
-                  className="filter-btn"
-                  title="Elenco"
-                  aria-label="Elenco"
-                  aria-pressed={layout === 'list'}
-                  onClick={() => setLayout('list')}
-                >
-                  <List />
-                </button>
-                <button
-                  type="button"
-                  className="filter-btn"
-                  title="Kanban"
-                  aria-label="Kanban"
-                  aria-pressed={layout === 'kanban'}
-                  onClick={() => setLayout('kanban')}
-                >
-                  <Columns3 />
-                </button>
-              </div>
+              <button
+                type="button"
+                className="filter-btn"
+                title="Kanban"
+                aria-label="Kanban"
+                aria-pressed={layout === 'kanban'}
+                onClick={() => setLayout('kanban')}
+              >
+                <Columns3 />
+              </button>
             </div>
-            {(extra || list.first?.channelRequired) && (
-              <div className="flex flex-wrap gap-2">
-                {!inChannel && (
-                  <ChannelSelect
-                    compact
-                    className="min-w-40 flex-1"
-                    label="Filtra per canale"
-                    all="Tutti i canali"
-                    value={scope}
-                    onChange={(value) => {
-                      setScope(value)
-                      setPerson('')
-                      setProject('')
-                    }}
-                  />
-                )}
-                {!persona && (
-                  <Choice
-                    compact
-                    className="min-w-44 flex-1"
-                    label="Filtra per responsabile"
-                    value={person}
-                    onChange={setPerson}
-                    items={[
-                      { value: '', label: 'Tutti i responsabili' },
-                      { value: '*', label: 'Da assegnare' },
-                      ...actors
-                        .filter((actor) => related.has(actor.handle))
-                        .map((actor) => ({
-                          value: actor.handle,
-                          label: nameVia(actor),
-                          icon: <Avatar {...actor} size="xs" />,
-                        })),
-                    ]}
-                  />
-                )}
-                {!progetto && (
-                  <Choice
-                    compact
-                    className="min-w-40 flex-1"
-                    label="Filtra per progetto"
-                    value={project}
-                    onChange={setProject}
-                    items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map(({ name }) => ({ value: name, label: name }))]}
-                  />
-                )}
-                {activeFilters && (
-                  <button type="button" onClick={reset} className="filter-btn ml-auto" aria-label="Azzera filtri">
-                    <X />
+          </div>
+          {extra && (
+            <div className="flex flex-wrap gap-2">
+              {!inChannel && (
+                <DirectoryChannelSelect
+                  directory={directory}
+                  compact
+                  className="min-w-40 flex-1"
+                  label="Filtra per canale"
+                  all="Tutti i canali"
+                  value={scope}
+                  onChange={(value) => {
+                    setScope(value)
+                    setPerson('')
+                    setProject('')
+                  }}
+                />
+              )}
+              {!persona && (
+                <Suspense fallback={<PersonFilter people={[]} value={person} onChange={setPerson} disabled />}>
+                  <RelatedPeople actors={actors} related={related} value={person} onChange={setPerson} />
+                </Suspense>
+              )}
+              {!progetto && (
+                <Choice
+                  compact
+                  className="min-w-40 flex-1"
+                  label="Filtra per progetto"
+                  value={project}
+                  onChange={setProject}
+                  items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map(({ name }) => ({ value: name, label: name }))]}
+                />
+              )}
+              {activeFilters && (
+                <button type="button" onClick={reset} className="filter-btn ml-auto" aria-label="Azzera filtri">
+                  <X />
+                  Azzera filtri
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {more && <p className="subtle">Risultati parziali · {page.items.length} task caricati</p>}
+        {page.channelRequired ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="subtle">Canale richiesto</p>
+            <DirectoryChannelSelect
+              directory={directory}
+              compact
+              className="min-w-40"
+              label="Scegli un canale"
+              value=""
+              onChange={(value) => router.push(channelTasksPath(value))}
+            />
+          </div>
+        ) : visible.length ? (
+          layout === 'list' ? (
+            <div className={ROW_LIST}>
+              {visible.map((task) => (
+                <TaskCard task={task} key={task.id} base={base} row showChannel={!inChannel} showProject={!progetto} />
+              ))}
+            </div>
+          ) : (
+            <Kanban tasks={visible} base={base} showChannel={!inChannel} showProject={!progetto} />
+          )
+        ) : (
+          <div className="pt-[5vh]">
+            <Empty
+              icon={CircleCheckBig}
+              title={tasks.length || more ? 'Nessun task corrispondente' : personal ? 'Sei in pari' : 'Nessun task'}
+              action={
+                activeFilters && tasks.length ? (
+                  <button type="button" className="button" onClick={reset}>
                     Azzera filtri
                   </button>
-                )}
-              </div>
-            )}
+                ) : (
+                  <NewTaskButton {...newTask} className="button primary">
+                    <Plus />
+                    Nuovo task
+                  </NewTaskButton>
+                )
+              }
+            />
           </div>
-          {list.more && <p className="subtle">Risultati parziali · {list.items.length} task caricati</p>}
-          {list.loading ? (
-            <TasksSkeleton layout={layout} />
-          ) : list.denied ? (
-            <ErrorNote error="Canale non disponibile." />
-          ) : list.first?.channelRequired ? (
-            <p className="subtle">Canale richiesto</p>
-          ) : visible.length ? (
-            layout === 'list' ? (
-              <div className={ROW_LIST}>
-                {visible.map((task) => (
-                  <TaskCard task={task} key={task.id} row />
-                ))}
-              </div>
-            ) : (
-              <Kanban tasks={visible} />
-            )
-          ) : (
-            !list.failed && (
-              <div className="pt-[5vh]">
-                <Empty
-                  icon={CircleCheckBig}
-                  title={tasks.length || list.more ? 'Nessun task corrispondente' : personal ? 'Sei in pari' : 'Nessun task'}
-                  action={
-                    activeFilters && tasks.length ? (
-                      <button type="button" className="button" onClick={reset}>
-                        Azzera filtri
-                      </button>
-                    ) : (
-                      <button type="button" className="button primary" onClick={newTask}>
-                        <Plus />
-                        Nuovo task
-                      </button>
-                    )
-                  }
-                />
-              </div>
-            )
-          )}
-          <More list={list} label="Carica altri task" />
-        </div>
+        )}
       </div>
-    </>
+    </div>
+  )
+}
+
+interface PersonFilterProps {
+  value: string
+  onChange: (value: string) => void
+}
+
+function RelatedPeople({ actors, related, ...filter }: PersonFilterProps & { actors: Promise<WorkspaceActor[]>; related: Set<string> }) {
+  return <PersonFilter {...filter} people={use(actors).filter((actor) => related.has(actor.handle))} />
+}
+
+function PersonFilter({ people, value, onChange, disabled }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) {
+  return (
+    <Choice
+      compact
+      className="min-w-44 flex-1"
+      label="Filtra per responsabile"
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      items={[
+        { value: '', label: 'Tutti i responsabili' },
+        { value: '*', label: 'Da assegnare' },
+        ...people.map((actor) => ({ value: actor.handle, label: nameVia(actor), icon: <Avatar {...actor} size="xs" /> })),
+      ]}
+    />
   )
 }
 
@@ -453,7 +432,7 @@ function ProjectStatus({ items, partial }: { items: ChatTask[]; partial: boolean
         <div className="hidden shrink-0 -space-x-1.5 @md:flex">
           {people.slice(0, 5).map((person) => (
             <span key={person.handle} title={`@${person.handle}`}>
-              <ActorAvatar {...person} size="sm" className="ring-2 ring-white" />
+              <Avatar {...person} size="sm" className="ring-2 ring-white" />
             </span>
           ))}
           {people.length > 5 && (
@@ -465,7 +444,14 @@ function ProjectStatus({ items, partial }: { items: ChatTask[]; partial: boolean
   )
 }
 
-function Kanban({ tasks }: { tasks: ChatTask[] }) {
+interface KanbanProps {
+  tasks: ChatTask[]
+  base: string
+  showChannel: boolean
+  showProject: boolean
+}
+
+function Kanban({ tasks, base, showChannel, showProject }: KanbanProps) {
   return (
     <div className={KANBAN}>
       {LANES.map(({ id, name, tone }) => {
@@ -478,7 +464,7 @@ function Kanban({ tasks }: { tasks: ChatTask[] }) {
               <span className="ml-auto text-[12px] font-medium text-muted-foreground tabular-nums">{items.length}</span>
             </h2>
             {items.length ? (
-              items.map((task) => <TaskCard key={task.id} task={task} />)
+              items.map((task) => <TaskCard key={task.id} task={task} base={base} showChannel={showChannel} showProject={showProject} />)
             ) : (
               <p className="rounded-xl border border-dashed py-5 text-center text-xs text-muted-foreground">Nessun task</p>
             )}
