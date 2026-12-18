@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { instant } from '@next/playwright'
 import { visible, workspace } from './helpers.mjs'
 
-test('a member signs in, writes, opens a channel and archives it', { timeout: 240_000 }, async (t) => {
+test('a member signs in, writes, moves between client spaces and the workspace, and archives a channel', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
   const page = await app.signIn('giulia')
   const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
@@ -18,6 +18,17 @@ test('a member signs in, writes, opens a channel and archives it', { timeout: 24
   await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill('Prima prova del giorno')
   await visible(page.getByRole('button', { name: 'Invia', exact: true })).click()
   await visible(page.getByRole('article').filter({ hasText: 'Prima prova del giorno' })).waitFor()
+
+  for (const start of ['link', 'load']) {
+    if (start === 'load') await page.goto('/spazi')
+    else await sidebar.getByRole('link', { name: 'Interno Spazi', exact: true }).click()
+    await page.waitForURL((url) => url.pathname === '/spazi')
+    await visible(page.getByRole('main').getByRole('link', { name: /Interno.*Solo il team/ })).click()
+    await page.waitForURL((url) => url.pathname === '/c/generale')
+    await heading('generale').waitFor()
+    await visible(page.getByRole('article').filter({ hasText: 'Prima prova del giorno' })).waitFor()
+    assert.deepEqual(app.errors, [])
+  }
 
   await page.getByRole('button', { name: 'Nuovo canale', exact: true }).click()
   await page.getByRole('dialog').getByLabel('Nome del canale').fill('lancio-app')
