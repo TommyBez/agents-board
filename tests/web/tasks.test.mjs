@@ -44,10 +44,19 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await button(details, 'Opzioni task').click()
   await page.getByRole('menuitem', { name: 'Modifica dettagli' }).click()
   const fields = page.getByRole('dialog', { name: 'Modifica dettagli' })
-  await fields.getByLabel('Progetto').fill('Apollo')
+  await fields.getByLabel('Progetto').fill('Apollo 100%')
   await button(fields, 'Salva').click()
   await fields.waitFor({ state: 'hidden' })
-  await details.getByRole('link', { name: 'Apollo', exact: true }).waitFor()
+  await details.getByRole('link', { name: 'Apollo 100%', exact: true }).click()
+  await page.waitForURL((url) => url.pathname === '/progetti/Apollo%20100%25')
+  for (const open of [() => undefined, () => page.reload()]) {
+    await open()
+    await visible(page.getByRole('heading', { name: 'Apollo 100%', exact: true })).waitFor()
+    await visible(page.getByText('Registrare il video')).first().waitFor()
+    await page.waitForFunction(() => document.title === 'Apollo 100% — T-Board')
+  }
+  await page.goBack()
+  await page.waitForURL(threadUrl('/c/generale/task'))
 
   const assign = page.getByRole('dialog', { name: 'Assegna task' })
   await details.getByTitle('Cambia responsabile').click()

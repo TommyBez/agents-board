@@ -13,7 +13,7 @@ interface PersonLayoutProps {
 }
 
 export async function generateMetadata({ params }: Pick<PersonLayoutProps, 'params'>): Promise<Metadata> {
-  return { title: `Task di @${decodedParam((await params).handle)} — T-Board` }
+  return { title: `Task di @${(await params).handle} — T-Board` }
 }
 
 async function PersonBoard({ handle }: { handle: string }) {

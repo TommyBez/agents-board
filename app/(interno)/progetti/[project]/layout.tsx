@@ -13,18 +13,16 @@ interface ProjectLayoutProps {
   children: ReactNode
 }
 
-function projectName(param: string) {
-  const project = decodedParam(param)
-  if (!validProject(project)) notFound()
-  return project
-}
-
 export async function generateMetadata({ params }: Pick<ProjectLayoutProps, 'params'>): Promise<Metadata> {
-  return { title: `${projectName((await params).project)} — T-Board` }
+  return { title: `${(await params).project} — T-Board` }
 }
 
 export default function ProjectLayout({ params, children }: ProjectLayoutProps) {
-  const project = params.then((value) => projectName(value.project))
+  const project = params.then((value) => {
+    const name = decodedParam(value.project)
+    if (!validProject(name)) notFound()
+    return name
+  })
   return (
     <ViewGrid header={<ProjectHeader project={project} />}>
       <ViewMain>
