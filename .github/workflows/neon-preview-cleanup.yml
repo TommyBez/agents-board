@@ -3,10 +3,11 @@ name: Cleanup Neon preview branch
 # The Neon/Vercel integration creates preview/<git-branch> databases.
 # This workflow deletes the matching preview when a same-repository PR closes.
 # Requires the repository variable NEON_PROJECT_ID and secret NEON_API_KEY.
-# pull_request_target also runs for closed PRs with merge conflicts. Never
-# check out or execute PR code here; the job skips fork PRs.
+# GitHub blocks pull_request_target on public repositories. pull_request does
+# not run for PRs closed with merge conflicts: delete those previews by hand.
+# Fork PRs get no secrets, so the job skips them.
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
