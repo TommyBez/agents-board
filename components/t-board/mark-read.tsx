@@ -1,19 +1,29 @@
 'use client'
 
-import { startTransition, useEffect, useRef } from 'react'
+import { startTransition, useEffect, useEffectEvent, useRef } from 'react'
 
 import { updateInbox } from '@/lib/inbox/actions'
 
-export const MarkRead = ({ id, unread }: { id: string; unread: boolean }) => {
-  const toMark = useRef(unread)
-  useEffect(() => {
-    if (!toMark.current) {
-      return
-    }
-    toMark.current = false
+import { keptUnread } from './kept-unread'
+
+const markOpened = async (id: string, unread: Promise<boolean>) => {
+  if ((await unread) && !keptUnread.has(id)) {
     startTransition(() => {
       updateInbox({ action: 'read', id }).catch(() => null)
     })
-  }, [id])
+  }
+}
+
+export const MarkRead = ({ id, unread }: { id: string; unread: Promise<boolean> }) => {
+  const handled = useRef<Promise<boolean> | null>(null)
+  const markOnOpen = useEffectEvent(() => {
+    if (handled.current !== unread) {
+      handled.current = unread
+      markOpened(id, unread).catch(() => null)
+    }
+  })
+  useEffect(() => {
+    markOnOpen()
+  }, [])
   return null
 }

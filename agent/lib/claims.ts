@@ -48,6 +48,9 @@ const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRe
     token: claim.token,
     until: new Date(claim.until),
   }
+  if (record.until.getTime() <= Date.now()) {
+    throw new ReleasedClaimError(claim.epoch, new Error('the lease ended before Board answered'))
+  }
   let saved: boolean
   try {
     saved = await save(record)

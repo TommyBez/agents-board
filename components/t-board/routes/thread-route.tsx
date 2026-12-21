@@ -12,7 +12,6 @@ import {
   viewerActor,
 } from '@/app/(interno)/workspace'
 import { ErrorNote } from '@/components/ui/error-note'
-import { RegionError } from '@/components/ui/region-error'
 import { boardDeployment } from '@/lib/board/connection'
 import { pagedPath, parseJump } from '@/lib/channels/routes'
 import type { ThreadJump } from '@/lib/channels/routes'
@@ -82,18 +81,10 @@ const Thread = async ({ base, id, jump, markRead }: ThreadProps) => {
         following={threadFollowing(root.id)}
         channelFollowed={followed().then((channels) => channels.includes(root.channel))}
       />
-      {markRead && (
-        <RegionError>
-          <Suspense fallback={null}>
-            <MarkReadOnOpen id={id} />
-          </Suspense>
-        </RegionError>
-      )}
+      {markRead && <MarkRead id={id} unread={threadUnread(id)} />}
     </>
   )
 }
-
-const MarkReadOnOpen = async ({ id }: { id: string }) => <MarkRead id={id} unread={await threadUnread(id)} />
 
 const ThreadMissing = ({ base }: { base: string }) => (
   <>

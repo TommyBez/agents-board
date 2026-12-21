@@ -78,7 +78,7 @@ const start = async (
   if (work.status !== 'ready') {
     await finishDelivery(db, record, work)
     if (work.status === 'deferred') {
-      return { status: 'skipped', reason: 'task waiting' }
+      return { status: work.boardWillWakeIt ? 'skipped' : 'unavailable', reason: work.note }
     }
     console.warn(`[dev-agent] refused dispatch ${record.id}: ${work.note}`)
     return { status: 'skipped', reason: work.note }

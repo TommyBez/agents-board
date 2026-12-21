@@ -3,6 +3,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 
 import { MESSAGE_ID_PATTERN } from '../board/limits'
 import type { Database } from '../db/database'
+import { isUniqueViolation } from '../db/failure'
 import { devAgentClaim, devAgentDispatch, devAgentThread } from '../db/schema'
 import { devWorksIn } from './identity'
 import { MESSAGE_TTL_MS, STALE_DELIVERY_MS, TASK_TTL_MS } from './timing'
@@ -109,7 +110,7 @@ type Outcome =
   | { status: 'pending' | 'failed'; note?: string; releasedEpoch?: number }
   | { status: 'delivered' | 'refused' | 'expired'; note?: string }
 
-export const finishDelivery = async (db: Database, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> => {
+const recordOutcome = async (db: Database, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> => {
   const deferred = outcome.status === 'deferred'
   const released = 'releasedEpoch' in outcome ? outcome.releasedEpoch : undefined
   const { rowCount } = await db
@@ -123,6 +124,18 @@ export const finishDelivery = async (db: Database, attempt: DeliveryAttempt, out
     })
     .where(currentAttempt(attempt))
   return rowCount === 1
+}
+
+export const finishDelivery = async (db: Database, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> => {
+  try {
+    return await recordOutcome(db, attempt, outcome)
+  } catch (error) {
+    if (!isUniqueViolation(error)) {
+      throw error
+    }
+    await recordOutcome(db, attempt, { status: 'refused', note: 'another delivery has the task at the released epoch' })
+    return false
+  }
 }
 
 interface Cursor {

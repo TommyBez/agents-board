@@ -7,7 +7,7 @@ import { mentionsDev } from '../../lib/dev-agent/identity'
 import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../../lib/dev-agent/records'
 import type { DeliveryAttempt } from '../../lib/dev-agent/records'
 import { devTaskOf } from '../../lib/dev-agent/tasks'
-import { currentTask } from '../../lib/tasks/state'
+import { currentTask, isOpen } from '../../lib/tasks/state'
 import { hasAdmin, isAdminAuthor } from './admin'
 import type { ActiveAdmin, AdminFacts } from './admin'
 
@@ -17,10 +17,14 @@ type Work = {
   trigger: MessageView
 } & ({ task: 'claim' | null } | { task: 'held'; epoch: number })
 
-type Decision = Work | { status: 'refused' | 'expired' | 'deferred'; note: string } | { status: 'failed'; error: unknown }
+type Decision =
+  | Work
+  | { status: 'refused' | 'expired'; note: string }
+  | { status: 'deferred'; note: string; boardWillWakeIt: boolean }
+  | { status: 'failed'; error: unknown }
 
 const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, facts: ActiveAdmin): Decision => {
-  const task = devTaskOf(root, facts)
+  const task = devTaskOf(currentTask(root), facts)
   if (root.deleted || !task) {
     return { status: 'refused', note: 'not a task the administrator gave Dev' }
   }
@@ -28,12 +32,36 @@ const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null,
     return { status: 'refused', note: 'task changed since authorization' }
   }
   if (task.state === 'waiting') {
-    return { status: 'deferred', note: 'waiting' }
+    return { status: 'deferred', note: 'waiting', boardWillWakeIt: true }
   }
   if (task.state !== 'ready') {
     return { status: 'refused', note: `task is ${task.state}` }
   }
   return { status: 'ready', root, trigger, task: 'claim' }
+}
+
+const replyWork = async (
+  db: Database,
+  root: MessageView,
+  trigger: MessageView,
+  resumesTask: boolean,
+  facts: ActiveAdmin
+): Promise<Decision> => {
+  const task = devTaskOf(root, facts)
+  if (task?.state === 'claimed') {
+    const claim = await claimForTask(db, root.id)
+    if (claim?.epoch === task.epoch) {
+      return { status: 'ready', root, trigger, task: 'held', epoch: task.epoch }
+    }
+  }
+  const current = devTaskOf(currentTask(root), facts)
+  if (current?.state === 'claimed') {
+    return { status: 'deferred', note: 'another delivery is claiming the task', boardWillWakeIt: false }
+  }
+  if (resumesTask && (!current || isOpen(current.state)) && current?.state !== 'blocked') {
+    return taskWork(root, trigger, current?.epoch ?? null, facts)
+  }
+  return { status: 'ready', root, trigger, task: null }
 }
 
 const authorizedWork = async (
@@ -45,26 +73,17 @@ const authorizedWork = async (
   facts: ActiveAdmin
 ): Promise<Decision> => {
   const task = devTaskOf(root, facts)
-  if (task?.state === 'blocked' && (record.taskEpoch === null || record.taskEpoch === task.epoch)) {
-    try {
-      if (!(await bindTaskResume(db, record, task.epoch))) {
-        return { status: 'refused', note: 'dispatch withdrawn' }
-      }
-      return taskWork(await team.tasks.unblock(root.id), trigger, task.epoch, facts)
-    } catch (error) {
-      return { status: 'failed', error }
+  if (task?.state !== 'blocked' || (record.taskEpoch !== null && record.taskEpoch !== task.epoch)) {
+    return await replyWork(db, root, trigger, record.taskEpoch !== null, facts)
+  }
+  try {
+    if (!(await bindTaskResume(db, record, task.epoch))) {
+      return { status: 'refused', note: 'dispatch withdrawn' }
     }
+    return await replyWork(db, await team.tasks.unblock(root.id), trigger, true, facts)
+  } catch (error) {
+    return { status: 'failed', error }
   }
-  if (record.taskEpoch !== null) {
-    return taskWork(root, trigger, record.taskEpoch, facts)
-  }
-  if (task?.state === 'claimed') {
-    const claim = await claimForTask(db, root.id)
-    if (claim?.epoch === task.epoch) {
-      return { status: 'ready', root, trigger, task: 'held', epoch: task.epoch }
-    }
-  }
-  return { status: 'ready', root, trigger, task: null }
 }
 
 const messageWork = async (
