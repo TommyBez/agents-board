@@ -15,7 +15,7 @@ import type { TaskRoot } from '@/lib/tasks/policy'
 import { AWAITING_APPROVAL } from '@/lib/tasks/state'
 
 import type { HumanActor, SpaceActor } from './actor'
-import { CHOICES, isChoice, isOpenDecision, OPEN_DECISIONS } from './decision-state'
+import { CHOICES, CLOSED_DECISIONS, isChoice, isOpenDecision, OPEN_DECISIONS } from './decision-state'
 import { expectedResult } from './expected-result'
 import type { Side } from './identity'
 import { DECISION_TTL_MS, MAX_DECISION_TEXT } from './limits'
@@ -311,16 +311,16 @@ const isRefusal = (error: unknown) =>
 
 const outcomeOfAnotherDelivery = async (reader: Database, row: DecisionRow) => {
   const [{ status }] = await reader.select({ status: decision.status }).from(decision).where(eq(decision.id, row.id))
-  return status === 'resumed' ? status : ('answered' as const)
+  return CLOSED_DECISIONS.find((closed) => closed === status) ?? 'answered'
 }
 
 const resumeWhileTheAnswerStands = async (actor: HumanActor, row: DecisionRow, root: TaskRoot) =>
   await db.transaction(async (tx) => {
     await tx
       .select({ id: user.id })
-      .from(user)
-      .innerJoin(organization, eq(organization.id, row.organizationId))
-      .where(eq(user.id, actor.person.userId))
+      .from(organization)
+      .innerJoin(user, eq(user.id, actor.person.userId))
+      .where(eq(organization.id, row.organizationId))
       .for('share')
     const standing = await tx
       .select({ id: decision.id })
@@ -354,7 +354,7 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
   if (!row?.choice) {
     refuse('decision_stale')
   }
-  const finish = async (status: 'revision' | 'resumed' | 'superseded') => {
+  const finish = async (status: (typeof CLOSED_DECISIONS)[number]) => {
     await db
       .update(decision)
       .set({ status })

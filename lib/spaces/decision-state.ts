@@ -4,6 +4,8 @@ export type Choice = 'accept' | 'limit' | 'revise'
 
 export const OPEN_DECISIONS = ['preparing', 'waiting', 'answered'] as const satisfies readonly DecisionStatus[]
 
+export const CLOSED_DECISIONS = ['revision', 'resumed', 'superseded'] as const satisfies readonly DecisionStatus[]
+
 export const isOpenDecision = (status: DecisionStatus): boolean => OPEN_DECISIONS.some((open) => open === status)
 
 export interface DecisionRecord {
