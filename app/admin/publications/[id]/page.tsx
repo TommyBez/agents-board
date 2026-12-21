@@ -11,13 +11,18 @@ import { db } from '@/lib/db'
 import type { PublicationStatus } from '@/lib/db/schema'
 import type { PublicationFile } from '@/lib/dev-agent/git-files'
 import { getPublication, publicationFiles } from '@/lib/dev-agent/publications'
-import { BASE_BRANCH } from '@/lib/dev-agent/repository'
+import { BASE_BRANCH, publicationBranch } from '@/lib/dev-agent/repository'
 import { requireAdminUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = { title: 'Pubblicazione di Dev — T-Board' }
 
-const STATUS: Record<PublicationStatus, string> = { pending: 'In attesa di approvazione', published: 'Pubblicata', invalidated: 'Decaduta' }
+const STATUS: Record<PublicationStatus, string> = {
+  pending: 'In attesa di approvazione',
+  publishing: 'Pubblicazione in corso',
+  published: 'Pubblicata',
+  invalidated: 'Decaduta',
+}
 
 const text = (bytes: Uint8Array | null): string | null => {
   if (!bytes) {
@@ -88,9 +93,15 @@ export default function PublicationPage({ params }: PublicationProps) {
         <dt className="text-muted-foreground">Stato</dt>
         <dd>
           <Suspense fallback={<Skeleton className="mt-0.5 w-48" />}>
-            {publication.then(({ status, pullUrl }) => (
+            {publication.then(({ id: publicationId, status, pullUrl }) => (
               <>
                 {STATUS[status]}
+                {status === 'publishing' && (
+                  <span className="text-muted-foreground block text-xs">
+                    Se resta così, controlla su GitHub il branch{' '}
+                    <span className="font-mono break-all">{publicationBranch(publicationId)}</span>
+                  </span>
+                )}
                 {pullUrl !== null && (
                   <>
                     {' · '}

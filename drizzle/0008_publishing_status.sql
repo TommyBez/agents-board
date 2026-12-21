@@ -1,0 +1,2 @@
+ALTER TABLE "dev_agent_publication" DROP CONSTRAINT "dev_agent_publication_status_check";--> statement-breakpoint
+ALTER TABLE "dev_agent_publication" ADD CONSTRAINT "dev_agent_publication_status_check" CHECK ("dev_agent_publication"."status" IN ('pending', 'publishing', 'published', 'invalidated'));

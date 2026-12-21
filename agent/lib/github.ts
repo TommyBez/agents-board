@@ -8,17 +8,7 @@ import { BASE_BRANCH, GITHUB_CONNECTOR, REPOSITORY, REPOSITORY_SLUG, publication
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
 
-class GitHubError extends Error {
-  readonly status: number
-
-  constructor(status: number, message: string) {
-    super(message)
-    this.name = 'GitHubError'
-    this.status = status
-  }
-}
-
-const token = async (): Promise<string> =>
+export const githubToken = async (): Promise<string> =>
   await getToken(GITHUB_CONNECTOR, {
     subject: { type: 'app' },
     authorizationDetails: [
@@ -46,7 +36,7 @@ const request = async (auth: string, method: string, path: string, body?: unknow
   })
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
-    throw new GitHubError(response.status, `GitHub ${method} ${path.split('?')[0]} answered ${response.status}: ${detail.slice(0, 200)}`)
+    throw new Error(`GitHub ${method} ${path.split('?')[0]} answered ${response.status}: ${detail.slice(0, 200)}`)
   }
   return await response.json()
 }
@@ -56,7 +46,7 @@ const comparisonSchema = z.object({ status: z.string() })
 const commitSchema = z.object({ tree: objectSchema })
 const pullSchema = z.object({ html_url: z.string(), number: z.number() })
 
-type PublishInput = Pick<Publication, 'id' | 'base' | 'title' | 'body'> & { readonly files: readonly PublicationFile[] }
+type CommitInput = Pick<Publication, 'base' | 'title'> & { readonly files: readonly PublicationFile[] }
 
 interface Published {
   readonly url: string
@@ -84,10 +74,7 @@ const treeEntry = async (auth: string, file: PublicationFile): Promise<TreeEntry
   return { path: file.path, mode: file.mode, type: 'blob', sha: blob.sha }
 }
 
-export const publishDraftPullRequest = async (input: PublishInput): Promise<Published> => {
-  const branch = publicationBranch(input.id)
-  const auth = await token()
-
+export const uploadCommit = async (auth: string, input: CommitInput): Promise<string> => {
   const comparison = comparisonSchema.parse(await request(auth, 'GET', `/compare/${input.base}...${BASE_BRANCH}`))
   if (comparison.status !== 'ahead' && comparison.status !== 'identical') {
     throw new Error(`base ${input.base} is not on ${BASE_BRANCH}`)
@@ -104,23 +91,35 @@ export const publishDraftPullRequest = async (input: PublishInput): Promise<Publ
       author: { name: 'Dev (T-Board)', email: 'dev-agent@users.noreply.github.com' },
     })
   )
-  try {
-    await request(auth, 'POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha })
-  } catch (error) {
-    if (error instanceof GitHubError && error.status === 422) {
-      throw new Error(`il branch ${branch} esiste già: prepara una nuova pubblicazione`, { cause: error })
-    }
-    throw error
-  }
+  return commit.sha
+}
+
+const publishedAs = (pull: z.infer<typeof pullSchema>, branch: string): Published => ({ url: pull.html_url, number: pull.number, branch })
+
+export const openDraftPullRequest = async (
+  auth: string,
+  publication: Pick<Publication, 'id' | 'title' | 'body'>,
+  commitSha: string
+): Promise<Published> => {
+  const branch = publicationBranch(publication.id)
+  await request(auth, 'POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commitSha })
   const pull = pullSchema.parse(
     await request(auth, 'POST', '/pulls', {
-      title: input.title,
-      body: input.body,
+      title: publication.title,
+      body: publication.body,
       head: branch,
       base: BASE_BRANCH,
       draft: true,
       maintainer_can_modify: false,
     })
   )
-  return { url: pull.html_url, number: pull.number, branch }
+  return publishedAs(pull, branch)
+}
+
+export const findPullRequest = async (auth: string, id: string): Promise<Published | null> => {
+  const branch = publicationBranch(id)
+  const query = new URLSearchParams({ head: `${REPOSITORY.owner}:${branch}`, state: 'all' })
+  const pulls = z.array(pullSchema).parse(await request(auth, 'GET', `/pulls?${query}`))
+  const pull = pulls.at(0)
+  return pull ? publishedAs(pull, branch) : null
 }
