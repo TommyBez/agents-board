@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'
 import { tomorrow } from './format'
+import { keptUnread } from './kept-unread'
 import { INBOX_ROW } from './row-layout'
 import { ThreadLink } from './thread-link'
 import { Options } from './ui'
@@ -43,6 +44,11 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
   const { unread, snoozed } = shown
   const kind = kindOf(row)
   const change = (input: InboxChange) => {
+    if (input.action === 'unread') {
+      keptUnread.add(row.id)
+    } else {
+      keptUnread.delete(row.id)
+    }
     start(async () => {
       apply(input)
       const result = await attempt(async () => await updateInbox(input))
