@@ -28,13 +28,14 @@ const ownAddress = eq(sql`lower(${user.email})`, invitation.email)
 const usable = and(eq(invitation.status, 'pending'), gt(invitation.expiresAt, sql`now()`))
 
 export const findSpaceInvitation = async (token: string) => {
-  const [record] = await db
+  const records = await db
     .select({ email: invitation.email, firstName: profile.firstName, lastName: profile.lastName })
     .from(invitation)
     .innerJoin(organization, ofActiveSpace)
     .innerJoin(profile, eq(profile.userId, invitation.inviterId))
     .where(and(eq(invitation.id, tokenDigest(token)), usable))
-  return record ? { email: record.email, inviter: fullName(record.firstName, record.lastName) } : null
+  const record = records.at(0)
+  return record === undefined ? null : { email: record.email, inviter: fullName(record.firstName, record.lastName) }
 }
 
 const spacesOf = async (tx: Tx, userId: string) => {
@@ -60,20 +61,21 @@ export const inviteToSpace = async (
   const { url, digest: id } = newInvitationToken('space')
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
   const inviter = await db.transaction(async (tx) => {
-    const [active] = await tx
+    const activeSpaces = await tx
       .select({ contact: organization.firstContactEmail })
       .from(organization)
       .where(and(eq(organization.id, space.id), eq(organization.status, 'active')))
       .for('update')
+    const active = activeSpaces.at(0)
     if (!active) {
       throw new SpaceError(unavailable)
     }
     const invited = await accountByEmail(tx, email)
-    const spaces = invited && (await spacesOf(tx, invited.id))
-    if (spaces?.has(space.id)) {
+    const memberships = invited && (await spacesOf(tx, invited.id))
+    if (memberships?.has(space.id) === true) {
       throw new SpaceError('Questa persona fa già parte dello spazio.')
     }
-    if (side === 'team' && !spaces?.has(INTERNAL)) {
+    if (side === 'team' && memberships?.has(INTERNAL) !== true) {
       throw new SpaceError('Prima aggiungi questa persona a Interno.')
     }
     await tx
@@ -90,7 +92,7 @@ export const inviteToSpace = async (
       .where(eq(profile.userId, userId))
     return fullName(sender.firstName, sender.lastName)
   })
-  return deliverInvitation(
+  return await deliverInvitation(
     spaceInviteEmail(email, { inviter, canConnect, space: space.name, purpose: space.purpose, url, expiresAt }),
     () => db.update(invitation).set({ sentAt: new Date() }).where(eq(invitation.id, id))
   )
@@ -132,8 +134,8 @@ const invitationsTo = async (userId: string, condition: SQL | undefined): Promis
   return rows.map(({ firstName, lastName, ...row }) => ({ ...row, inviter: fullName(firstName, lastName) }))
 }
 
-export const pendingInvitations = (userId: string): Promise<SpaceInvitation[]> =>
-  invitationsTo(userId, and(usable, isNotNull(invitation.sentAt)))
+export const pendingInvitations = async (userId: string): Promise<SpaceInvitation[]> =>
+  await invitationsTo(userId, and(usable, isNotNull(invitation.sentAt)))
 
 export const invitationFor = async (token: string, userId: string): Promise<SpaceInvitation | null> => {
   const alreadyAccepted = and(eq(invitation.status, 'accepted'), eq(invitation.acceptedBy, userId), isNotNull(member.id))
@@ -141,9 +143,9 @@ export const invitationFor = async (token: string, userId: string): Promise<Spac
   return found ?? null
 }
 
-export const acceptInvitation = (userId: string, id: string): Promise<string> =>
-  db.transaction(async (tx) => {
-    const [match] = await tx
+export const acceptInvitation = async (userId: string, id: string): Promise<string> =>
+  await db.transaction(async (tx) => {
+    const matches = await tx
       .select({
         usable: sql<boolean>`${usable}`,
         status: invitation.status,
@@ -157,6 +159,7 @@ export const acceptInvitation = (userId: string, id: string): Promise<string> =>
       .innerJoin(user, ownAddress)
       .where(and(eq(invitation.id, id), eq(user.id, userId), activeAccount))
       .for('update')
+    const match = matches.at(0)
     if (!match) {
       throw new SpaceError(unavailable)
     }
@@ -168,16 +171,16 @@ export const acceptInvitation = (userId: string, id: string): Promise<string> =>
     if (!match.usable || (side === 'team' && !spaces.has(INTERNAL))) {
       throw new SpaceError(unavailable)
     }
-    const [joined] = await tx
+    const joined = await tx
       .insert(member)
       .values({ id: randomUUID(), organizationId: space.id, userId, side, canConnect })
       .onConflictDoNothing()
       .returning({ id: member.id })
-    if (!joined) {
+    if (joined.length === 0) {
       throw new SpaceError(unavailable)
     }
     await tx.update(invitation).set({ status: 'accepted', acceptedBy: userId }).where(eq(invitation.id, id))
-    if (side === 'client' && !space.lead) {
+    if (side === 'client' && space.lead === null) {
       await tx.update(organization).set({ clientLeadId: userId }).where(eq(organization.id, space.id))
     }
     return space.path

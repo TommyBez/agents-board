@@ -10,13 +10,17 @@ import { defineTool } from './define'
 import { channelField, cursorField, messageIdField } from './shared'
 import { MCP_DEFAULT_WAIT_SECONDS, MCP_MAX_WAIT_SECONDS, waitInSlices, waitSecondsField } from './wait'
 
-const eventPayload = (payload: unknown): Record<string, string | number | boolean | null> | undefined => {
+type Scalar = string | number | boolean | null
+
+const isScalar = (value: unknown): value is Scalar => value === null || ['string', 'number', 'boolean'].includes(typeof value)
+
+const eventPayload = (payload: unknown): Record<string, Scalar> | undefined => {
   if (typeof payload !== 'object' || payload === null) {
     return undefined
   }
   const fields = Object.entries(payload).filter(
-    ([key, value]) => key !== 'text' && key !== 'token' && (value === null || ['string', 'number', 'boolean'].includes(typeof value))
-  ) as [string, string | number | boolean | null][]
+    (entry: [string, unknown]): entry is [string, Scalar] => entry[0] !== 'text' && entry[0] !== 'token' && isScalar(entry[1])
+  )
   return fields.length > 0 ? Object.fromEntries(fields) : undefined
 }
 
@@ -45,11 +49,11 @@ export const activityTools = [
     async ({ thread, channel, mentionsYou, after, timeoutSeconds }, caller, ctx) => {
       const filters: { re?: string; channel?: string; mentions?: string } = {}
       let scope: string | null = null
-      if (thread) {
+      if (thread !== undefined) {
         const root = await caller.rootOf(thread)
         scope = root.channel
         filters.re = root.id
-      } else if (channel) {
+      } else if (channel !== undefined) {
         scope = caller.channel(channel)
         filters.channel = scope
       }
@@ -62,11 +66,14 @@ export const activityTools = [
       if (cursor === undefined) {
         ;({ cursor } = await caller.board.poll({ ...filters, wait: 0 }, signal))
       }
-      const slices = waitInSlices(caller, signal, timeoutSeconds, (ms) =>
-        caller.board.wait({ ...filters, after: cursor }, { timeout: ms, signal })
+      const slices = waitInSlices(
+        caller,
+        signal,
+        timeoutSeconds,
+        async (ms) => await caller.board.wait({ ...filters, after: cursor }, { timeout: ms, signal })
       )
       for await (const { result: event, live } of slices) {
-        if (scope && !live.canRead(scope)) {
+        if (scope !== null && !live.canRead(scope)) {
           throw new ToolError('not_found', `Channel "${scope}" is no longer readable by the person you act for.`)
         }
         if (!event) {
@@ -74,7 +81,7 @@ export const activityTools = [
         }
         ;({ cursor } = event)
         const eventChannelName = eventChannel(event) ?? scope
-        if (!eventChannelName || !live.canRead(eventChannelName)) {
+        if (eventChannelName === null || !live.canRead(eventChannelName)) {
           continue
         }
         const details = eventPayload(event.payload)

@@ -40,13 +40,9 @@ export const finishTurn = async (turn: Turn, outcome: Outcome): Promise<void> =>
 }
 
 export const observeDelivery = async (delivery: Delivery, turn: Turn): Promise<void> => {
-  let failure: string
+  let result: Awaited<ReturnType<Delivery['result']>>
   try {
-    const result = await delivery.result()
-    if (result.status !== 'failed') {
-      return stopThinking(turn.dispatch)
-    }
-    failure = result.error.message
+    result = await delivery.result()
   } catch (error) {
     console.warn(
       `[dev-agent] ${diagnosticId(turn.dispatch.id)} delivery result unavailable:`,
@@ -54,6 +50,12 @@ export const observeDelivery = async (delivery: Delivery, turn: Turn): Promise<v
     )
     return
   }
-  console.error(`[dev-agent] ${diagnosticId(turn.dispatch.id)} session failed in thread ${turn.thread}: ${failure.slice(0, 500)}`)
+  if (result.status !== 'failed') {
+    await stopThinking(turn.dispatch)
+    return
+  }
+  console.error(
+    `[dev-agent] ${diagnosticId(turn.dispatch.id)} session failed in thread ${turn.thread}: ${result.error.message.slice(0, 500)}`
+  )
   await finishTurn(turn, 'failed')
 }

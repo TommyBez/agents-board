@@ -22,7 +22,7 @@ const availableActions = (caller: Caller, message: MessageView, context: Pick<Vi
     return []
   }
   const can = taskCapabilities(task.root, callerActor(caller), context.identities, context.principal)
-  return caller.tools.filter(({ capabilities }) => capabilities?.some((capability) => can[capability])).map(({ name }) => name)
+  return caller.tools.filter(({ capabilities }) => capabilities?.some((capability) => can[capability]) === true).map(({ name }) => name)
 }
 
 export const compactTask = (caller: Caller, row: ThreadSummaryView, context: Pick<ViewContext, 'names' | 'identities' | 'principal'>) => {
@@ -36,7 +36,7 @@ export const compactTask = (caller: Caller, row: ThreadSummaryView, context: Pic
     channel: task.channel,
     url: APP_URL + threadPath(task.channel, task.id),
     createdBy: task.createdBy,
-    ...(task.claimedBy && { claimedBy: task.claimedBy }),
+    ...(task.claimedBy !== null && { claimedBy: task.claimedBy }),
     title: mentionsAsHandles(root.text, context.names).slice(0, PREVIEW_LENGTH),
     project: task.project,
     priority: task.priority,
@@ -46,9 +46,9 @@ export const compactTask = (caller: Caller, row: ThreadSummaryView, context: Pic
     assignee: task.assignee,
     replies: row.replies,
     ...(task.blocked && { blocked: task.blocked.reason.slice(0, PREVIEW_LENGTH) }),
-    ...(task.reason && { reason: task.reason.slice(0, PREVIEW_LENGTH) }),
-    ...(task.result && { result: task.result.slice(0, PREVIEW_LENGTH) }),
-    ...(task.claimUntil && holdsClaim(callerActor(caller), root) && { claim: claimInfo(task.claimUntil, task.epoch) }),
+    ...(task.reason !== null && task.reason !== '' && { reason: task.reason.slice(0, PREVIEW_LENGTH) }),
+    ...(task.result !== null && task.result !== '' && { result: task.result.slice(0, PREVIEW_LENGTH) }),
+    ...(task.claimUntil !== null && holdsClaim(callerActor(caller), root) && { claim: claimInfo(task.claimUntil, task.epoch) }),
     availableActions: availableActions(caller, root, context),
   }
 }

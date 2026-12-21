@@ -186,8 +186,8 @@ const PeopleLinks = async ({ agents }: { agents: boolean }) => {
         <NavLink key={actor.handle} href={personPath(actor.handle)} className="nav-item" title={`Task di @${actor.handle}`}>
           <Avatar {...actor} size="sm" />
           <span className="truncate">{actor.name}</span>
-          {actor.via && <span className="text-sidebar-muted ml-auto min-w-0 truncate text-xs">@{actor.via}</span>}
-          {actor.role && <span className="text-sidebar-muted ml-auto truncate text-xs">{actor.role}</span>}
+          {actor.via !== undefined && <span className="text-sidebar-muted ml-auto min-w-0 truncate text-xs">@{actor.via}</span>}
+          {actor.role !== undefined && <span className="text-sidebar-muted ml-auto truncate text-xs">{actor.role}</span>}
           {actor.handle === viewer.handle && <span className="text-sidebar-muted ml-auto text-xs">Tu</span>}
         </NavLink>
       ))}

@@ -16,7 +16,7 @@ export const getChannelMembers = async (path: string, viewer: { userId: string; 
     .leftJoin(profile, eq(profile.userId, privateChannel.ownerUserId))
     .where(eq(privateChannel.path, path))
     .limit(1)
-  if (!channel) {
+  if (channel === undefined) {
     return { isPrivate: false, owner: null, members: [], removable: [], viewerMayArchive }
   }
 
@@ -30,7 +30,7 @@ export const getChannelMembers = async (path: string, viewer: { userId: string; 
     isPrivate: true,
     owner: channel.ownerHandle,
     members: rows.map((row) => ({ handle: row.handle, name: fullName(row.firstName, row.lastName), kind: 'human' as const })),
-    removable: rows.filter((row) => !memberRemovalRefusal(channel.ownerUserId, viewer.userId, row.userId)).map((row) => row.handle),
+    removable: rows.filter((row) => memberRemovalRefusal(channel.ownerUserId, viewer.userId, row.userId) === null).map((row) => row.handle),
     viewerMayArchive,
   }
 }

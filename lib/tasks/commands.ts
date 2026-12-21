@@ -101,7 +101,7 @@ const ownerBoard = (actor: TaskActor, root: TaskRoot): Board =>
   !actsInPerson(actor) && actorHandle(root.task.by) === actor.profile ? actor.board : team
 
 export const claimToken = (actor: TaskViewer): string => {
-  const secret = process.env.BETTER_AUTH_SECRET
+  const secret = process.env.BETTER_AUTH_SECRET ?? ''
   if (!secret) {
     throw new Error('Missing BETTER_AUTH_SECRET')
   }
@@ -109,7 +109,7 @@ export const claimToken = (actor: TaskViewer): string => {
 }
 
 export const checkAssignee = (directory: ReadonlySet<string> | null, assignee: string) => {
-  if (!directory?.has(assignee)) {
+  if (directory?.has(assignee) !== true) {
     refuse('invalid_assignee', assignee)
   }
 }
@@ -156,21 +156,21 @@ export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: str
     checkAssignee(await actor.assignable(root.channel), assignee)
   }
   if (assignee === DEV_PROFILE) {
-    return handToDev(actor, root, can)
+    return await handToDev(actor, root, can)
   }
-  return changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(actor.board, assignee)))
+  return await changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(actor.board, assignee)))
 }
 
 const recordAssignee = async (actor: TaskActor, root: TaskRoot, record: AssigneeRecord): Promise<MessageView> => {
   const label = root.labels[ASSIGNEE_LABEL] ?? null
   if (label !== record.label) {
     await actor.board.label(root.id, {
-      ...(record.label ? { set: { [ASSIGNEE_LABEL]: record.label } } : { unset: [ASSIGNEE_LABEL] }),
+      ...(record.label === null ? { unset: [ASSIGNEE_LABEL] } : { set: { [ASSIGNEE_LABEL]: record.label } }),
       if: { [ASSIGNEE_LABEL]: label },
     })
   }
-  const reserved = record.for ? sameActor(root.task.for, record.for) : !root.task.for
-  return reserved ? root : team.tasks.assign(root.id, record.for)
+  const reserved = record.for === null ? root.task.for === null : sameActor(root.task.for, record.for)
+  return reserved ? root : await team.tasks.assign(root.id, record.for)
 }
 
 const handToDev = async (actor: TaskActor, root: TaskRoot, can: TaskCapabilities) => {
@@ -179,7 +179,7 @@ const handToDev = async (actor: TaskActor, root: TaskRoot, can: TaskCapabilities
   }
   const current = root.task.state === 'failed' ? taskRootOf(await team.tasks.reopen(root.id)) : root
   const task = await recordAssignee(actor, current, { for: devActor(root.task.owner), label: null })
-  return changed(actor, root, task, actor.person.userId)
+  return await changed(actor, root, task, actor.person.userId)
 }
 
 export const labelTask = async (
@@ -221,7 +221,7 @@ export const setNeeds = async (actor: TaskActor, root: TaskRoot, needs: string[]
     refuse('invalid_needs')
   }
   const ids = await checkNeeds(actor, root.channel, needs, root.id)
-  return changed(actor, root, await ownerBoard(actor, root).tasks.needs(root.id, ids))
+  return await changed(actor, root, await ownerBoard(actor, root).tasks.needs(root.id, ids))
 }
 
 export const cancelTask = async (actor: TaskActor, root: TaskRoot, reason: string) => {
@@ -232,7 +232,7 @@ export const cancelTask = async (actor: TaskActor, root: TaskRoot, reason: strin
   if (!can.cancel) {
     refuse('task_finished')
   }
-  return changed(actor, root, await ownerBoard(actor, root).tasks.cancel(root.id, reason))
+  return await changed(actor, root, await ownerBoard(actor, root).tasks.cancel(root.id, reason))
 }
 
 export const reopenTask = async (actor: TaskActor, root: TaskRoot) => {
@@ -240,7 +240,7 @@ export const reopenTask = async (actor: TaskActor, root: TaskRoot) => {
   if (!can.reopen) {
     refuse(root.task.state === 'failed' ? 'dev_needs_admin' : 'task_not_failed')
   }
-  return reopen(actor, root, can)
+  return await reopen(actor, root, can)
 }
 
 export const retryTask = async (actor: TaskActor, root: TaskRoot) => {
@@ -248,14 +248,14 @@ export const retryTask = async (actor: TaskActor, root: TaskRoot) => {
   if (!can.reopen && !can.redispatch) {
     refuse(isDevTask(root) && !can.handToDev ? 'dev_needs_admin' : 'task_not_failed')
   }
-  return reopen(actor, root, can)
+  return await reopen(actor, root, can)
 }
 
 const reopen = async (actor: TaskActor, root: TaskRoot, can: TaskCapabilities) => {
   if (isDevTask(root)) {
-    return handToDev(actor, root, can)
+    return await handToDev(actor, root, can)
   }
-  return changed(actor, root, await team.tasks.reopen(root.id))
+  return await changed(actor, root, await team.tasks.reopen(root.id))
 }
 
 export const claimTask = async (actor: TaskActor, root: MessageView, lease: number) => {
@@ -287,22 +287,22 @@ const heldTask = async (actor: TaskActor, root: TaskRoot, epoch: number | undefi
 
 export const renewTask = async (actor: TaskActor, root: TaskRoot, lease: number, epoch?: number) => {
   const claim = await heldTask(actor, root, epoch)
-  return claim.renew(lease)
+  return await claim.renew(lease)
 }
 
 export const releaseTask = async (actor: TaskActor, root: TaskRoot, epoch?: number) => {
   const claim = await heldTask(actor, root, epoch)
-  return changed(actor, root, await claim.release())
+  return await changed(actor, root, await claim.release())
 }
 
 export const completeTask = async (actor: TaskActor, root: TaskRoot, result: string | undefined, epoch?: number) => {
   const claim = await heldTask(actor, root, epoch)
-  return changed(actor, root, await claim.complete(result))
+  return await changed(actor, root, await claim.complete(result))
 }
 
 export const failTask = async (actor: TaskActor, root: TaskRoot, reason: string, epoch?: number) => {
   const claim = await heldTask(actor, root, epoch)
-  return changed(actor, root, await claim.fail(reason))
+  return await changed(actor, root, await claim.fail(reason))
 }
 
 export const completeNow = async (actor: TaskActor, root: TaskRoot, result: string, epoch: number) => {
@@ -311,16 +311,16 @@ export const completeNow = async (actor: TaskActor, root: TaskRoot, result: stri
     refuse('stale_epoch')
   }
   if (can.held) {
-    return changed(actor, root, await held(actor, root).complete(result))
+    return await changed(actor, root, await held(actor, root).complete(result))
   }
   if (!can.complete) {
     refuse(root.task.state === 'ready' ? 'task_assigned' : stateRefusal(root.task.state))
   }
-  if (isDevTask(root) && root.task.for) {
+  if (isDevTask(root) && root.task.for !== null) {
     await changed(actor, root, await recordAssignee(actor, root, { for: null, label: DEV_PROFILE }))
   }
   const claim = await actor.board.tasks.claim(root.id, { lease: DIRECT_COMPLETION_LEASE_SECONDS, token: claimToken(actor) })
-  return changed(actor, root, await claim.complete(result))
+  return await changed(actor, root, await claim.complete(result))
 }
 
 interface OwnerNotification {
@@ -338,8 +338,8 @@ export const blockTask = async (
   if (input.epoch !== undefined && root.task.epoch !== input.epoch) {
     refuse('stale_epoch')
   }
-  const question = input.askOwner ? await ownerQuestion(actor, root, input.reason) : null
-  if (input.askOwner && !question) {
+  const question = input.askOwner === true ? await ownerQuestion(actor, root, input.reason) : null
+  if (input.askOwner === true && !question) {
     refuse('owner_unavailable')
   }
   let task: MessageView
@@ -364,12 +364,11 @@ const ownerQuestion = async (actor: TaskActor, root: TaskRoot, reason: string) =
   const identities = await actor.identities()
   const author = actorHandle(root.task.by)
   const handle = identities.get(author)?.userHandle ?? author
-  const directory = () => Promise.resolve(identities)
-  const { people } = await listMentionable(actor.person, scope, directory)
+  const { people } = await listMentionable(actor.person, scope, actor.identities)
   if (!people.some((person) => person.handle === handle)) {
     return null
   }
-  const text = await withExactMentions(`@${handle} ${reason}`, actor.person, root.channel, { identities: directory })
+  const text = await withExactMentions(`@${handle} ${reason}`, actor.person, root.channel, { identities: actor.identities })
   return { handle, text }
 }
 
@@ -386,7 +385,7 @@ const postQuestion = async (board: Board, root: TaskRoot, question: { handle: st
 }
 
 export const resumeTask = async (actor: TaskActor, root: TaskRoot) =>
-  changed(actor, root, await ownerBoard(actor, root).tasks.unblock(root.id))
+  await changed(actor, root, await ownerBoard(actor, root).tasks.unblock(root.id))
 
 type UnblockOutcome = 'unblocked' | 'changed' | 'unconfirmed'
 

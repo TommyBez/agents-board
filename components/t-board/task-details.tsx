@@ -39,33 +39,79 @@ interface TaskDetailsProps {
 
 export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer, onAnswer }: TaskDetailsProps) => {
   const [pending, start] = useTransition()
-  const run = (call: () => Promise<ActionResult>, done?: string) =>
+  const run = (call: () => Promise<ActionResult>, done?: string) => {
     start(async () => {
       const result = await attempt(call)
       if (!result.ok) {
         toast(result.error)
-      } else if (done) {
+      } else if (done !== undefined) {
         toast(done)
       }
     })
+  }
   const [editing, setEditing] = useState<OpenEdit | null>(null)
   const dialog = useDialog()
   const show = (edit: OpenEdit) => {
     setEditing(edit)
     dialog.handleShow()
   }
-  const open = (edit: TaskEdit) => show({ edit, task, tasks: taskList(task.channel, tasks) })
-  const answer = (question: string) => show({ edit: 'answer', task, question })
+  const open = (edit: TaskEdit) => {
+    show({ edit, task, tasks: taskList(task.channel, tasks) })
+  }
+  const answer = (question: string) => {
+    show({ edit: 'answer', task, question })
+  }
   const { can } = task
-  const change = (action: ClaimChange) =>
-    run(() => taskWork({ id: task.id, epoch: task.epoch, action }), action === 'renew' ? 'Presa in carico rinnovata' : undefined)
+  const change = (action: ClaimChange) => {
+    run(
+      async () => await taskWork({ id: task.id, epoch: task.epoch, action }),
+      action === 'renew' ? 'Presa in carico rinnovata' : undefined
+    )
+  }
   const menu = [
-    { title: TASK_EDITS.fields.title, icon: Pencil, handleSelect: () => open('fields') },
-    can.assign && { title: TASK_EDITS.assign.title, icon: UserRound, handleSelect: () => open('assign') },
-    can.needs && { title: TASK_EDITS.needs.title, icon: GitBranch, handleSelect: () => open('needs') },
-    can.block && { title: TASK_EDITS.block.title, icon: CirclePause, handleSelect: () => open('block') },
-    can.held && { title: 'Rilascia task', icon: Hand, handleSelect: () => change('release') },
-    can.cancel && { title: TASK_EDITS.cancel.title, icon: Ban, danger: true, handleSelect: () => open('cancel') },
+    {
+      title: TASK_EDITS.fields.title,
+      icon: Pencil,
+      handleSelect: () => {
+        open('fields')
+      },
+    },
+    can.assign && {
+      title: TASK_EDITS.assign.title,
+      icon: UserRound,
+      handleSelect: () => {
+        open('assign')
+      },
+    },
+    can.needs && {
+      title: TASK_EDITS.needs.title,
+      icon: GitBranch,
+      handleSelect: () => {
+        open('needs')
+      },
+    },
+    can.block && {
+      title: TASK_EDITS.block.title,
+      icon: CirclePause,
+      handleSelect: () => {
+        open('block')
+      },
+    },
+    can.held && {
+      title: 'Rilascia task',
+      icon: Hand,
+      handleSelect: () => {
+        change('release')
+      },
+    },
+    can.cancel && {
+      title: TASK_EDITS.cancel.title,
+      icon: Ban,
+      danger: true,
+      handleSelect: () => {
+        open('cancel')
+      },
+    },
   ]
   return (
     <section className="mx-4 mb-4 space-y-3 rounded-xl border bg-[#fafbfe] p-3.5 text-sm" aria-label="Dettagli task">
@@ -89,7 +135,9 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
           <button
             type="button"
             className="hover:text-primary flex min-w-0 items-center gap-1.5"
-            onClick={() => open('assign')}
+            onClick={() => {
+              open('assign')
+            }}
             title="Cambia responsabile"
           >
             <TaskPerson task={task} />
@@ -102,18 +150,18 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
       </div>
       <p className="subtle text-[12px]">
         Creato da {task.creator.name}
-        {task.creator.via && ` ${viaPerson(task.creator.via)}`}
+        {task.creator.via !== undefined && ` ${viaPerson(task.creator.via)}`}
       </p>
-      {task.claimUntil && <Lease until={task.claimUntil} />}
+      {task.claimUntil !== null && <Lease until={task.claimUntil} />}
       {dependencies.length > 0 && <TaskDependencies dependencies={dependencies} base={base} />}
       {task.blocked && <BlockedNotice blocked={task.blocked} onAnswer={can.answerInThread ? onAnswer : undefined} />}
-      {task.result && (
+      {task.result !== null && (
         <div className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
           <h3 className="mb-1 text-[12px] font-semibold">Risultato</h3>
           <MessageBody text={task.result} />
         </div>
       )}
-      {task.reason && <p className="text-muted-foreground wrap-anywhere whitespace-pre-wrap">{task.reason}</p>}
+      {task.reason !== null && <p className="text-muted-foreground wrap-anywhere whitespace-pre-wrap">{task.reason}</p>}
       {can.manage && (
         <TaskActions
           task={task}
@@ -121,7 +169,9 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
           onEdit={open}
           onAnswer={answer}
           onChange={change}
-          onRetry={() => run(() => retryTask({ id: task.id }))}
+          onRetry={() => {
+            run(async () => await retryTask({ id: task.id }))
+          }}
         />
       )}
       {editing && (
@@ -153,7 +203,7 @@ const TaskDependencies = ({ dependencies, base }: Pick<TaskDetailsProps, 'depend
           <span className="min-w-0 flex-1 truncate text-[13px]">{snippet(item.text)}</span>
           <ChevronRight size={14} />
         </span>
-        {item.result && <span className="subtle mt-1 line-clamp-3 wrap-anywhere">{item.result}</span>}
+        {item.result !== null && <span className="subtle mt-1 line-clamp-3 wrap-anywhere">{item.result}</span>}
       </ThreadLink>
     ))}
   </div>
@@ -188,7 +238,9 @@ const Lease = ({ until }: { until: string }) => {
         router.refresh()
       }
     }, 1000)
-    return () => clearInterval(interval)
+    return () => {
+      clearInterval(interval)
+    }
   }, [until, router])
   const s = Math.max(0, Math.ceil((Date.parse(until) - now) / 1000))
   return (

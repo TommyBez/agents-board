@@ -16,14 +16,15 @@ export const consentChoiceSchema = z
 export type ConsentChoice = z.infer<typeof consentChoiceSchema>
 
 export const connectionChoice = async (userId: string, clientId: string) => {
-  const [spaces, [existing]] = await Promise.all([
+  const [spaces, connections] = await Promise.all([
     spacesOf(pool, userId),
     db
       .select({ id: spaceConnection.organizationId, enabled: spaceConnection.enabled, purpose: spaceConnection.purpose })
       .from(spaceConnection)
       .where(and(eq(spaceConnection.userId, userId), eq(spaceConnection.clientId, clientId))),
   ])
-  return { existing, spaces: spaces.filter((s) => mayConnect(s) && (!existing || (s.id === existing.id && existing.enabled))) }
+  const existing = connections.at(0)
+  return { existing, spaces: spaces.filter((s) => mayConnect(s) && (existing === undefined || (s.id === existing.id && existing.enabled))) }
 }
 
 export const bindConnection = async (userId: string, clientId: string, { spaceId, purpose }: ConsentChoice): Promise<boolean> => {

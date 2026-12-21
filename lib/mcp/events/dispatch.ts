@@ -27,7 +27,7 @@ export const dispatch = async (payload: string, attempt: number, transport: Webh
   }
   try {
     await experimental_validateMcpEventDelivery({
-      event: { ...eventDefinition(notice.name), authorize: (args, { principal }) => mayDeliver(principal, args, notice) },
+      event: { ...eventDefinition(notice.name), authorize: async (args, { principal }) => await mayDeliver(principal, args, notice) },
       payload: notice.data,
       subscription: {
         principal: stored.principal,

@@ -32,7 +32,7 @@ export const DirectInviteForm = ({ send }: { send: FormAction }) => {
         </button>
       </div>
       <FormError message={state?.ok === false ? state.error : undefined} />
-      {state?.ok && (
+      {state?.ok === true && (
         <p aria-live="polite" aria-atomic="true" className="text-primary text-sm">
           Invito inviato.
         </p>

@@ -43,7 +43,7 @@ export const sendMessage = async (input: z.input<typeof messageSchema>): Promise
     const { channel, re, clientId, at, every, files, to, noSync } = parsed.data
     const attachmentsOnly = files.length === 1 ? 'Allegato' : 'Allegati'
     const text = parsed.data.text || (files.length ? attachmentsOnly : '')
-    const target = re ? { thread: re } : { channel }
+    const target = re === undefined ? { channel } : { thread: re }
     if (at !== undefined) {
       const { id } = await scheduleMessage(member, target, { text, files, to, noSync }, { at, every })
       refresh()
@@ -51,8 +51,8 @@ export const sendMessage = async (input: z.input<typeof messageSchema>): Promise
     }
     const message = await postMessage(member, target, { id: idempotentMessageId(member.userId, clientId), text, files, to, noSync })
     refresh()
-    const unresolved = message.mentions?.filter((mention) => mention.actor === null).map((mention) => mention.written)
-    return { ok: true, id: message.id, ...(unresolved?.length ? { unresolvedMentions: [...new Set(unresolved)] } : {}) }
+    const unresolved = (message.mentions ?? []).filter((mention) => mention.actor === null).map((mention) => mention.written)
+    return { ok: true, id: message.id, ...(unresolved.length ? { unresolvedMentions: [...new Set(unresolved)] } : {}) }
   })
 
 export const toggleReaction = async (input: { id: string; emoji: string; remove: boolean }): Promise<ActionResult> =>

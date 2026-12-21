@@ -64,20 +64,20 @@ const currentOwner = async (principal: string) => {
 
 const ownerAccess = async (principal: string) => {
   const owner = await currentOwner(principal)
-  return owner && channelAccess(pool, owner.userId, owner)
+  return owner ? await channelAccess(pool, owner.userId, owner) : null
 }
 
 export const resolveFilters = async (principal: string, name: string, args: unknown): Promise<Filters | null> => {
   const filters = parseFilters(name, args)
   const access = await ownerAccess(principal)
-  if (!access || (filters.channel && !access.canRead(filters.channel))) {
+  if (!access || (filters.channel !== undefined && !access.canRead(filters.channel))) {
     return null
   }
-  if (!filters.thread_id) {
+  if (filters.thread_id === undefined) {
     return filters
   }
   const root = await rootContaining(filters.thread_id, access)
-  if (!root || (filters.channel && filters.channel !== root.channel)) {
+  if (!root || (filters.channel !== undefined && filters.channel !== root.channel)) {
     return null
   }
   return { ...filters, thread_id: root.id, channel: root.channel }
@@ -90,10 +90,10 @@ export const mayDeliver = async (principal: string, args: unknown, notice: Point
   }
   const access = await ownerAccess(principal)
   const { channel_name, thread_id } = notice.data
-  if (!access?.canRead(channel_name)) {
+  if (access?.canRead(channel_name) !== true) {
     return false
   }
-  if (!filters.thread_id) {
+  if (filters.thread_id === undefined) {
     return true
   }
   const root = await rootContaining(thread_id, access)

@@ -28,8 +28,8 @@ interface StepInput {
 const assignment = async (writer: Board, assignee: string | null, labels?: Record<string, string>) => {
   const record = await assigneeRecord(writer, assignee)
   return {
-    ...(record.for ? { for: record.for } : {}),
-    labels: record.label ? { ...labels, [ASSIGNEE_LABEL]: record.label } : labels,
+    ...(record.for === null ? {} : { for: record.for }),
+    labels: record.label === null ? labels : { ...labels, [ASSIGNEE_LABEL]: record.label },
   }
 }
 
@@ -38,11 +38,11 @@ export const planBatch = async (actor: TaskActor, channel: string, steps: StepIn
   if (!directory) {
     throw new TaskRefusalError('channel_unavailable')
   }
-  const keys = new Set(steps.flatMap((step) => (step.key ? [step.key] : [])))
-  if (keys.size !== steps.filter((step) => step.key).length) {
+  const keys = new Set(steps.flatMap((step) => (step.key === undefined ? [] : [step.key])))
+  if (keys.size !== steps.filter((step) => step.key !== undefined).length) {
     throw new TaskRefusalError('duplicate_key')
   }
-  if (steps.some((step) => step.needs.length > MAX_NEEDS || (step.key && step.needs.includes(step.key)))) {
+  if (steps.some((step) => step.needs.length > MAX_NEEDS || (step.key !== undefined && step.needs.includes(step.key)))) {
     throw new TaskRefusalError('invalid_needs')
   }
   await checkNeeds(
@@ -55,14 +55,14 @@ export const planBatch = async (actor: TaskActor, channel: string, steps: StepIn
       checkAssignee(directory, assignee)
     }
   }
-  return mapInBatches(steps, 8, async (step) => {
+  return await mapInBatches(steps, 8, async (step) => {
     const [text, assigned] = await Promise.all([actor.writeText(channel, step.text), assignment(actor.board, step.assignee, step.labels)])
     return {
-      ...(step.key ? { key: step.key } : {}),
+      ...(step.key === undefined ? {} : { key: step.key }),
       text,
       needs: [...new Set(step.needs)].map((need) => (keys.has(need) ? { key: need } : need)),
       ...assigned,
-      ...(step.noSync ? { noSync: true } : {}),
+      ...(step.noSync === true ? { noSync: true } : {}),
     }
   })
 }
@@ -72,7 +72,7 @@ export const createPlan = async (actor: TaskActor, channel: string, batch: TaskI
   return { tasks, devStarted: await tasksCreated(actor, tasks) }
 }
 
-export const createResumablePlan = (
+export const createResumablePlan = async (
   actor: TaskActor,
   channel: string,
   batch: TaskInBatch[],
@@ -81,19 +81,23 @@ export const createResumablePlan = (
 ) => {
   const createMany: Board['tasks']['createMany'] = async (path, chunk, options) => {
     await checkAccess()
-    const tasks = await actor.board.tasks.createMany(path, chunk, options).catch((error) => {
+    const tasks = await actor.board.tasks.createMany(path, chunk, options).catch((error: unknown) => {
       const failure = asBoardError(error)
       throw failure && !(error instanceof BoardError) ? new BoardError(failure.code, failure.message, failure.status, failure) : error
     })
     await tasksCreated(actor, tasks)
     return tasks
   }
-  return createTasksInChunks({ tasks: { createMany } }, channel, batch, { id })
+  return await createTasksInChunks({ tasks: { createMany } }, channel, batch, { id })
 }
 
 const tasksCreated = async (actor: TaskActor, roots: MessageView[]): Promise<boolean> => {
   const handedBy = actsInPerson(actor) ? actor.person.userId : undefined
-  const followUps = await Promise.allSettled(roots.map((after) => actor.taskChanged({ before: null, after, handedBy })))
+  const followUps = await Promise.allSettled(
+    roots.map(async (after) => {
+      await actor.taskChanged({ before: null, after, handedBy })
+    })
+  )
   const failed = followUps.find((result) => result.status === 'rejected')
   if (failed) {
     console.error('[t-board] could not follow up after task creation:', failed.reason)
@@ -117,7 +121,7 @@ const routing = async (actor: TaskActor, channel: string, input: NewTask) => {
   if (assignee !== null) {
     checkAssignee(directory, assignee)
   }
-  if (input.claim !== undefined && assignee && assignee !== actor.profile) {
+  if (input.claim !== undefined && assignee !== null && assignee !== actor.profile) {
     throw new TaskRefusalError('claim_assigned')
   }
   return {
@@ -139,11 +143,11 @@ export const createTask = async (
   const created = await actor.board.tasks.create(channel, {
     text,
     needs,
-    ...(reserved ? { for: reserved } : {}),
+    ...(reserved === undefined ? {} : { for: reserved }),
     labels,
     id: input.id,
     ...(attachments ? { attachments } : {}),
-    ...(actor.shared || input.noSync ? { noSync: true } : {}),
+    ...(actor.shared || input.noSync === true ? { noSync: true } : {}),
     ...claim,
   })
   await tasksCreated(actor, [created.claim?.task ?? created.task])

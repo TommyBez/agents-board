@@ -13,7 +13,13 @@ export const CopyLink = ({ path }: { path: string }) => {
   }
   return (
     <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
-      <button className="button small" type="button" onClick={copy}>
+      <button
+        className="button small"
+        type="button"
+        onClick={() => {
+          void copy()
+        }}
+      >
         <Copy aria-hidden />
         Copia link
       </button>

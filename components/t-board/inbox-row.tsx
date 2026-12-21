@@ -42,10 +42,10 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
   const { author } = row.last
   const { unread, snoozed } = shown
   const kind = kindOf(row)
-  const change = (input: InboxChange) =>
+  const change = (input: InboxChange) => {
     start(async () => {
       apply(input)
-      const result = await attempt(() => updateInbox(input))
+      const result = await attempt(async () => await updateInbox(input))
       if (!result.ok) {
         toast(result.error)
       } else if (input.action === 'remove' || input.action === 'snooze') {
@@ -54,7 +54,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
           action: {
             label: removed ? 'Riaggiungi' : 'Annulla',
             onAction: async () => {
-              const outcome = await attempt(() => updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
+              const outcome = await attempt(async () => await updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
               if (!outcome.ok) {
                 toast(outcome.error)
               }
@@ -63,7 +63,10 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
         })
       }
     })
-  const snooze = (date: Date) => change({ action: 'snooze', id: row.id, until: date.toISOString() })
+  }
+  const snooze = (date: Date) => {
+    change({ action: 'snooze', id: row.id, until: date.toISOString() })
+  }
   const title = unread ? 'Segna come letto' : 'Segna come da leggere'
   if (shown.gone) {
     return null
@@ -77,7 +80,11 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
     >
       <ThreadLink
         id={row.id}
-        href={threadIn(INBOX_PATHS[view], row.id, row.unreadFrom && row.id === row.thread ? { unread: row.unreadFrom } : undefined)}
+        href={threadIn(
+          INBOX_PATHS[view],
+          row.id,
+          row.unreadFrom !== null && row.id === row.thread ? { unread: row.unreadFrom } : undefined
+        )}
         className="flex min-w-0 flex-1 items-start gap-3 text-left"
       >
         <span className="relative mt-0.5 flex">
@@ -91,7 +98,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
             <span className="font-medium">#{row.first.channel}</span>
-            {kind && (
+            {kind !== undefined && (
               <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', unread ? 'bg-accent text-primary' : 'bg-secondary')}>
                 {kind}
               </span>
@@ -105,10 +112,10 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
           </span>
           <span className="text-muted-foreground truncate text-sm">
             {author.name}
-            {author.via && ` ${viaPerson(author.via)}`}
+            {author.via !== undefined && ` ${viaPerson(author.via)}`}
             {row.last.id !== row.first.id && ` · ${snippet(row.last.text)}`}
           </span>
-          {snoozed && (
+          {snoozed !== null && (
             <span className="text-primary mt-1 flex items-center gap-1 text-xs">
               <Clock size={13} />
               {fullDate(snoozed)}
@@ -123,33 +130,55 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
           disabled={pending}
           title={title}
           aria-label={title}
-          onClick={() => change({ id: row.id, action: unread ? 'read' : 'unread' })}
+          onClick={() => {
+            change({ id: row.id, action: unread ? 'read' : 'unread' })
+          }}
         >
           {unread ? <MailOpen /> : <Mail />}
         </button>
-        {snoozed ? (
+        {snoozed === null ? (
+          <Options
+            disabled={pending}
+            title="Posticipa"
+            items={[
+              {
+                title: 'Tra un’ora',
+                icon: Clock,
+                handleSelect: () => {
+                  snooze(new Date(Date.now() + 3_600_000))
+                },
+              },
+              {
+                title: 'Domani alle 9',
+                icon: CalendarDays,
+                handleSelect: () => {
+                  snooze(tomorrow())
+                },
+              },
+              {
+                title: 'Tra una settimana',
+                icon: CalendarClock,
+                handleSelect: () => {
+                  snooze(new Date(Date.now() + 7 * 86_400_000))
+                },
+              },
+            ]}
+          >
+            <AlarmClock />
+          </Options>
+        ) : (
           <button
             type="button"
             className="icon-btn"
             disabled={pending}
             aria-label="Riporta in posta"
             title="Riporta in posta"
-            onClick={() => change({ id: row.id, action: 'unsnooze' })}
+            onClick={() => {
+              change({ id: row.id, action: 'unsnooze' })
+            }}
           >
             <AlarmClockOff />
           </button>
-        ) : (
-          <Options
-            disabled={pending}
-            title="Posticipa"
-            items={[
-              { title: 'Tra un’ora', icon: Clock, handleSelect: () => snooze(new Date(Date.now() + 3_600_000)) },
-              { title: 'Domani alle 9', icon: CalendarDays, handleSelect: () => snooze(tomorrow()) },
-              { title: 'Tra una settimana', icon: CalendarClock, handleSelect: () => snooze(new Date(Date.now() + 7 * 86_400_000)) },
-            ]}
-          >
-            <AlarmClock />
-          </Options>
         )}
         <button
           type="button"
@@ -157,7 +186,9 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
           disabled={pending}
           title="Rimuovi dalla posta"
           aria-label="Rimuovi dalla posta"
-          onClick={() => change({ id: row.id, action: 'remove' })}
+          onClick={() => {
+            change({ id: row.id, action: 'remove' })
+          }}
         >
           <Archive />
         </button>

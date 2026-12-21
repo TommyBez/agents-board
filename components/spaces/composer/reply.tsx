@@ -29,8 +29,8 @@ export const ReplyComposer = ({ space, writer, thread, recipients, reviewed }: R
       label="Nuova risposta"
       title="Rispondi"
       draft={draft}
-      action={() =>
-        writeReply({
+      action={async () =>
+        await writeReply({
           space: space.path,
           thread,
           clientId: draft.sendId(),

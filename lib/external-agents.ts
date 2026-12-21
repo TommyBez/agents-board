@@ -29,7 +29,7 @@ export const scheduleOwners = async (userId: string, clientId?: string): Promise
   const owners = new Set(rows.map((row) => row.profile))
   if (clientId === undefined) {
     const [person] = await db.select({ handle: profile.handle }).from(profile).where(eq(profile.userId, userId))
-    if (person) {
+    if (person !== undefined) {
       owners.add(person.handle)
     }
   }

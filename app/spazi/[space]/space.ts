@@ -9,7 +9,7 @@ import { actorIn } from '@/lib/spaces/actor'
 import { returnTo } from '@/lib/spaces/routes'
 import { spaceViewer } from '@/lib/spaces/viewer'
 
-export const spaceOf = cache((userId: string, path: string) => membership(pool, userId, path))
+export const spaceOf = cache(async (userId: string, path: string) => await membership(pool, userId, path))
 
 export const spaceSession = cache(async (path: string, preview: boolean, thread: string) => {
   const target = returnTo(path, { thread })

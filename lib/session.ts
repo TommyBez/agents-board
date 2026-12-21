@@ -22,12 +22,12 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
 
 export const getSessionMember = async (): Promise<SessionMember | null> => {
   const user = await getSessionUser()
-  return user?.onboarded ? user : null
+  return user?.onboarded === true ? user : null
 }
 
 export const requireOnboardedUser = async (target?: ReturnTarget | null): Promise<SessionMember> => {
   const user = await getSessionUser()
-  if (!user?.onboarded) {
+  if (user?.onboarded !== true) {
     const { href } = await nextStep(user, { target })
     redirect(href)
   }

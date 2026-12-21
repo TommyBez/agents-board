@@ -31,14 +31,14 @@ export const findWorkspaceInvitation = async (token: string) => {
     .leftJoin(profile, eq(profile.userId, invite.invitedBy))
     .where(and(eq(invite.tokenHash, tokenDigest(token)), usable))
     .limit(1)
-  if (!row) {
+  if (row === undefined) {
     return null
   }
-  return { email: row.email, inviter: row.firstName && row.lastName ? fullName(row.firstName, row.lastName) : null }
+  return { email: row.email, inviter: row.firstName !== null && row.lastName !== null ? fullName(row.firstName, row.lastName) : null }
 }
 
-export const acceptWorkspaceInvitation = (token: string, account: { userId: string; email: string }): Promise<boolean> =>
-  db.transaction(async (tx) => {
+export const acceptWorkspaceInvitation = async (token: string, account: { userId: string; email: string }): Promise<boolean> =>
+  await db.transaction(async (tx) => {
     const accepted = await tx
       .update(invite)
       .set({ usedAt: new Date(), usedByUserId: account.userId })
@@ -81,21 +81,24 @@ const issue = async (tx: Tx, { email, invitedBy, requestId }: Issue) => {
     .values({ id, email, tokenHash: digest, invitedBy, requestId, expiresAt, createdAt: now })
     .onConflictDoNothing()
     .returning({ id: invite.id })
-  if (!created) {
+  if (created === undefined) {
     throw new InviteRefusedError('concurrent_invite')
   }
-  const [sender] = invitedBy
-    ? await tx
-        .select({ firstName: profile.firstName, lastName: profile.lastName })
-        .from(profile)
-        .where(eq(profile.userId, invitedBy))
-        .limit(1)
-    : []
-  return { id, email, url, expiresAt, inviter: sender && fullName(sender.firstName, sender.lastName) }
+  const [sender] =
+    invitedBy === null
+      ? []
+      : await tx
+          .select({ firstName: profile.firstName, lastName: profile.lastName })
+          .from(profile)
+          .where(eq(profile.userId, invitedBy))
+          .limit(1)
+  return { id, email, url, expiresAt, inviter: sender === undefined ? undefined : fullName(sender.firstName, sender.lastName) }
 }
 
-const deliver = ({ id, email, url, expiresAt, inviter }: Awaited<ReturnType<typeof issue>>, template: typeof inviteEmail) =>
-  deliverInvitation(template(email, url, expiresAt, inviter), () => db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, id)))
+const deliver = async ({ id, email, url, expiresAt, inviter }: Awaited<ReturnType<typeof issue>>, template: typeof inviteEmail) =>
+  await deliverInvitation(template(email, url, expiresAt, inviter), () =>
+    db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, id))
+  )
 
 interface Recipient {
   email: string
@@ -103,7 +106,7 @@ interface Recipient {
 }
 
 export const inviteRecipient = async (
-  recipient: (tx: Tx) => Promise<Recipient | undefined>,
+  recipient: (tx: Tx) => Recipient | Promise<Recipient | undefined>,
   invitedBy: string
 ): Promise<Outcome<InviteFailure>> => {
   try {
@@ -116,10 +119,10 @@ export const inviteRecipient = async (
       if (!isValidEmail(email)) {
         throw new InviteRefusedError('invalid_email')
       }
-      if (await accountByEmail(tx, email)) {
+      if ((await accountByEmail(tx, email)) !== null) {
         throw new InviteRefusedError('account_exists')
       }
-      return issue(tx, { ...found, email, invitedBy })
+      return await issue(tx, { ...found, email, invitedBy })
     })
     return await deliver(issued, inviteEmail)
   } catch (error) {
@@ -130,11 +133,11 @@ export const inviteRecipient = async (
   }
 }
 
-export const inviteByEmail = (email: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
-  inviteRecipient(() => Promise.resolve({ email }), adminUserId)
+export const inviteByEmail = async (email: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
+  await inviteRecipient(() => ({ email }), adminUserId)
 
-export const resendInvite = (inviteId: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
-  inviteRecipient(async (tx) => {
+export const resendInvite = async (inviteId: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
+  await inviteRecipient(async (tx) => {
     const [previous] = await tx
       .select({ email: invite.email, requestId: invite.requestId })
       .from(invite)
@@ -156,7 +159,7 @@ export const requestAdminAccess = async (): Promise<void> => {
   const email = adminEmail()
   const issued = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('t-board:admin-access'))`)
-    if (await accountByEmail(tx, email)) {
+    if ((await accountByEmail(tx, email)) !== null) {
       return null
     }
     const [recent] = await tx
@@ -164,10 +167,10 @@ export const requestAdminAccess = async (): Promise<void> => {
       .from(invite)
       .where(and(addressedTo(email), isNull(invite.invitedBy), gt(invite.createdAt, new Date(Date.now() - ADMIN_ACCESS_COOLDOWN_MS))))
       .limit(1)
-    if (recent) {
+    if (recent !== undefined) {
       return null
     }
-    return issue(tx, { email, invitedBy: null })
+    return await issue(tx, { email, invitedBy: null })
   })
   if (issued) {
     await deliver(issued, adminAccessEmail)

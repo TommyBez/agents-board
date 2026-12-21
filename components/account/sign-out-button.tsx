@@ -25,16 +25,23 @@ export const SignOutButton = ({ className, label = 'Esci', icon, destination }: 
       setIsSigningOut(false)
       return
     }
-    if (destination) {
-      window.location.assign(destination)
-    } else {
+    if (destination === undefined) {
       window.location.reload()
+    } else {
+      window.location.assign(destination)
     }
   }
 
   return (
     <>
-      <button type="button" onClick={handleSignOut} disabled={isSigningOut} className={className}>
+      <button
+        type="button"
+        onClick={() => {
+          void handleSignOut()
+        }}
+        disabled={isSigningOut}
+        className={className}
+      >
         {icon}
         {isSigningOut ? 'Uscita…' : label}
       </button>

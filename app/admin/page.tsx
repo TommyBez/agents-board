@@ -38,7 +38,7 @@ const Count = async ({ rows }: { rows: Promise<unknown[]> }) => {
   return <span className="text-muted-foreground font-normal">({length})</span>
 }
 
-const Loaded = async <Row,>({ rows, children }: Pick<SectionProps<Row>, 'rows' | 'children'>) => children(await rows)
+const Loaded = async <Row,>({ rows, children }: Pick<SectionProps<Row>, 'rows' | 'children'>) => await children(await rows)
 
 const Section = <Row,>({ id, title, anchor, rows, counted = true, before, children }: SectionProps<Row>) => (
   <section id={anchor} aria-labelledby={id} className="flex flex-col gap-3">
@@ -72,23 +72,23 @@ export default function AdminPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Amministrazione</h1>
           <AccountMenu isAdmin current="admin" />
         </header>
-        <Section id="requests-title" title="Richieste di invito" rows={gate.then(() => pendingRequests())}>
+        <Section id="requests-title" title="Richieste di invito" rows={gate.then(async () => await pendingRequests())}>
           {(requests) => <InviteRequests requests={requests} approve={approveInviteRequest} reject={rejectInviteRequest} />}
         </Section>
         <Section
           id="invites-title"
           anchor="inviti"
           title="Inviti"
-          rows={gate.then(() => listInvites())}
+          rows={gate.then(async () => await listInvites())}
           counted={false}
           before={<DirectInviteForm send={sendDirectInvite} />}
         >
           {(invites) => <InviteList invites={invites} resend={resendInviteAction} revoke={revokeInviteAction} />}
         </Section>
-        <Section id="members-title" title="Membri" rows={gate.then(() => listMembers())}>
+        <Section id="members-title" title="Membri" rows={gate.then(async () => await listMembers())}>
           {(members) => <Members gate={gate} members={members} />}
         </Section>
-        <Section id="archived-title" title="Canali archiviati" rows={gate.then(() => archivedChannels())}>
+        <Section id="archived-title" title="Canali archiviati" rows={gate.then(async () => await archivedChannels())}>
           {(archived) => <ArchivedChannelList channels={archived} restore={restoreChannel} />}
         </Section>
       </div>

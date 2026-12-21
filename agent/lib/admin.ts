@@ -13,7 +13,8 @@ export interface AdminFacts {
 
 export type ActiveAdmin = { [K in keyof AdminFacts]: string }
 
-export const hasAdmin = (facts: AdminFacts): facts is ActiveAdmin => Boolean(facts.adminUserId && facts.adminHandle && facts.appPrincipal)
+export const hasAdmin = (facts: AdminFacts): facts is ActiveAdmin =>
+  facts.adminUserId !== null && facts.adminHandle !== null && facts.appPrincipal !== null
 
 let cached: { at: number; facts: Promise<AdminFacts> } | null = null
 
@@ -26,7 +27,7 @@ const load = async (): Promise<AdminFacts> => {
         return null
       }),
     boardClient()
-      .then((team) => (team ? boardPrincipal(team) : null))
+      .then(async (team) => (team ? await boardPrincipal(team) : null))
       .catch((error: unknown) => {
         console.error('[dev-agent] board identity lookup failed:', error instanceof Error ? error.message : error)
         return null
@@ -42,15 +43,15 @@ const forgetWithoutAdmin = async (facts: Promise<AdminFacts>): Promise<void> => 
   }
 }
 
-export const freshAdminFacts = (): Promise<AdminFacts> => {
+export const freshAdminFacts = async (): Promise<AdminFacts> => {
   const facts = load()
   cached = { at: Date.now(), facts }
   void forgetWithoutAdmin(facts)
-  return facts
+  return await facts
 }
 
-export const adminFacts = (): Promise<AdminFacts> =>
-  cached && Date.now() - cached.at < ADMIN_FACTS_TTL_MS ? cached.facts : freshAdminFacts()
+export const adminFacts = async (): Promise<AdminFacts> =>
+  cached && Date.now() - cached.at < ADMIN_FACTS_TTL_MS ? await cached.facts : await freshAdminFacts()
 
 export const isAdminAuthor = (author: { principal: string; profile: string | null }, facts: AdminFacts): boolean =>
   isProfileAuthor(author, facts.appPrincipal, facts.adminHandle)

@@ -20,10 +20,10 @@ interface Filters {
 }
 
 const assigneeRoute = (record: AssigneeRecord, label: string[] = []) => {
-  if (record.for) {
+  if (record.for !== null) {
     return { for: record.for }
   }
-  return record.label ? { label: [...label, assigneeFilter(record.label)] } : {}
+  return record.label === null ? {} : { label: [...label, assigneeFilter(record.label)] }
 }
 
 export const taskQueuePage = async (board: Board, query: Filters, assignee?: string) => {
@@ -32,7 +32,7 @@ export const taskQueuePage = async (board: Board, query: Filters, assignee?: str
   const route = assigneeRoute(record, query.label)
   const { tasks, cursor } = await board.tasks.list({ ...filters, ...route, after, limit })
   return {
-    tasks: assignee ? tasks.filter(({ message }) => taskAssignee(message) === assignee) : tasks,
+    tasks: assignee === undefined ? tasks : tasks.filter(({ message }) => taskAssignee(message) === assignee),
     next: tasks.length === limit ? cursor : null,
   }
 }
@@ -41,21 +41,21 @@ const finished = TASK_STATES.filter(isFinished)
 const DASHBOARD_STATES: Filters['state'][] = ['open', ...finished.filter(needsReview), ...finished.filter((state) => !needsReview(state))]
 
 export const dashboardPage = async (board: Board, query: Omit<Filters, 'state'>) => {
-  if (!query.after) {
+  if (query.after === undefined) {
     const all = await taskQueuePage(board, { ...query, state: 'all' })
-    if (!all.next) {
+    if (all.next === null) {
       return all
     }
   }
-  return orderedPage(board, query, DASHBOARD_STATES)
+  return await orderedPage(board, query, DASHBOARD_STATES)
 }
 
-export const decisionPage = (board: Board, query: Omit<Filters, 'state'> & { by: string }) =>
-  orderedPage(board, query, TASK_STATES.filter(needsReview))
+export const decisionPage = async (board: Board, query: Omit<Filters, 'state'> & { by: string }) =>
+  await orderedPage(board, query, TASK_STATES.filter(needsReview))
 
 const orderedPage = async (board: Board, query: Omit<Filters, 'state'>, states: readonly Filters['state'][]) => {
   const { after } = query
-  if (!after) {
+  if (after === undefined) {
     return await statesPage(board, query, states)
   }
   const start = states.findIndex((state) => after.startsWith(`${state}:`))
@@ -72,7 +72,7 @@ const statesPage = async (
   [state, ...later]: readonly Filters['state'][]
 ): Promise<{ tasks: ThreadSummaryView[]; next: string | null }> => {
   const { tasks, next } = await taskQueuePage(board, { ...query, state })
-  if (next) {
+  if (next !== null) {
     return { tasks, next: `${state}:${next}` }
   }
   if (!later.length) {

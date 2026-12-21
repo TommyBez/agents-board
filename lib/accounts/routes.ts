@@ -10,7 +10,8 @@ export const ACCOUNT_PATHS = {
   admin: '/admin',
 } as const
 
-export const withQuery = (path: string, query?: string | null): string => (query ? `${path}?${query}` : path)
+export const withQuery = (path: string, query?: string | null): string =>
+  typeof query === 'string' && query !== '' ? `${path}?${query}` : path
 
 export const INVITE_PARAM = 'invite'
 

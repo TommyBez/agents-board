@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   experimental: {
     exposeTestingApiInProductionBuild: process.env.EXPOSE_TESTING_API === '1',
     serverActions: { bodySizeLimit: `${MAX_FILE_BYTES / 1024 / 1024 + 1}mb` },
-  }
+  },
 }
 
 export default withEve(nextConfig)

@@ -39,7 +39,14 @@ export const AttachedFiles = ({ draft }: { draft: SpaceDraft }) => {
           <Paperclip size={14} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">{file.name}</span>
           {!draft.reviewing && (
-            <button type="button" className="icon-btn" aria-label={`Rimuovi ${file.name}`} onClick={() => draft.detach(index)}>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={`Rimuovi ${file.name}`}
+              onClick={() => {
+                draft.detach(index)
+              }}
+            >
               <X />
             </button>
           )}

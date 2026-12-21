@@ -25,7 +25,7 @@ export interface Viewer {
   isAdmin: boolean
 }
 
-export const internalAgents = () => listExternalAgentIdentities(INTERNAL)
+export const internalAgents = async () => await listExternalAgentIdentities(INTERNAL)
 
 const activePeople = async (members?: ReadonlySet<string>) => {
   const rows = await db
@@ -61,7 +61,7 @@ export const listMentionable = async (
   channel?: ReadableChannel,
   loadIdentities = internalAgents
 ): Promise<PeopleResponse> => {
-  const members = channel?.isPrivate ? await memberIds(channel.path) : undefined
+  const members = channel?.isPrivate === true ? await memberIds(channel.path) : undefined
   const [people, identities] = await Promise.all([activePeople(members), loadIdentities()])
   return {
     people,

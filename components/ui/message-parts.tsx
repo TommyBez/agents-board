@@ -4,7 +4,7 @@ import { Download, FileText } from 'lucide-react'
 import { reactionDisplay } from '@/lib/messages/reactions'
 
 const fileUrl = (message: string, file: string, space?: string) =>
-  `/api/files?${new URLSearchParams(space ? { message, file, space } : { message, file })}`
+  `/api/files?${new URLSearchParams(space === undefined ? { message, file } : { message, file, space })}`
 
 interface MessageAttachmentsProps {
   message: string

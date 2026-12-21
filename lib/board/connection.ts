@@ -11,10 +11,11 @@ interface BoardDeployment {
 }
 
 const boardMode = (): BoardDeployment['mode'] => {
-  if (process.env.BOARD_URL) {
+  const { BOARD_URL = '', VERCEL = '' } = process.env
+  if (BOARD_URL) {
     return 'url'
   }
-  return process.env.VERCEL ? 'managed' : 'local'
+  return VERCEL ? 'managed' : 'local'
 }
 
 export const boardDeployment = (): BoardDeployment => {
@@ -30,17 +31,19 @@ export const boardDeployment = (): BoardDeployment => {
 }
 
 const boardName = (): string => {
-  const name = process.env.BOARD_NAME?.trim()
+  const name = (process.env.BOARD_NAME ?? '').trim()
   if (!name) {
     throw new Error("BOARD_NAME is not set: name the Vercel Board the app and @dev use (`vb list` shows the team's boards).")
   }
   return name
 }
 
-export const boardTarget = (): { url: string } | { name: string } =>
-  process.env.BOARD_URL ? { url: process.env.BOARD_URL } : { name: boardName() }
+export const boardTarget = (): { url: string } | { name: string } => {
+  const { BOARD_URL = '' } = process.env
+  return BOARD_URL ? { url: BOARD_URL } : { name: boardName() }
+}
 
-export const sharedBoardOptions = (): { name?: string } => (process.env.BOARD_URL ? {} : { name: boardName() })
+export const sharedBoardOptions = (): { name?: string } => (boardMode() === 'url' ? {} : { name: boardName() })
 
 const principals = new WeakMap<Board, Promise<string>>()
 
@@ -54,14 +57,14 @@ const readPrincipal = async (board: Board): Promise<string> => {
   }
 }
 
-export const boardPrincipal = (board: Board): Promise<string> => {
+export const boardPrincipal = async (board: Board): Promise<string> => {
   const cached = principals.get(board)
   if (cached) {
-    return cached
+    return await cached
   }
   const principal = readPrincipal(board)
   principals.set(board, principal)
-  return principal
+  return await principal
 }
 
 const LOCAL_PRINCIPAL = 'board:client'
@@ -79,7 +82,7 @@ export const profileOf = (actor: string, principal: string): string | null => {
 export const actorHandle = (actor: string): string => actor.split(/[:+/]/u).at(-1) ?? actor
 
 export const sameActor = (a: string | null | undefined, b: string | null | undefined): boolean =>
-  !!a && !!b && a.toLowerCase() === b.toLowerCase()
+  typeof a === 'string' && a !== '' && a.toLowerCase() === b?.toLowerCase()
 
 export const namesProfile = (actor: string, handle: string): boolean => {
   const id = actor.toLowerCase()
@@ -91,7 +94,7 @@ export const isProfileAuthor = (
   principal: string | null,
   handle: string | null
 ): boolean => {
-  if (!principal || !handle) {
+  if (principal === null || handle === null) {
     return false
   }
   if (isLocalPrincipal(principal)) {

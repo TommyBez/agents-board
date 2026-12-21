@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { DirectoryChannelSelect } from './channel-select'
 import { Choice } from './choice'
 import { isFiltering, STATUS_FILTERS, UNASSIGNED } from './task-filters'
-import type { StatusFilter, TaskFilters } from './task-filters'
+import type { TaskFilters } from './task-filters'
 
 export type TaskLayout = 'list' | 'kanban'
 
@@ -49,13 +49,17 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
             aria-label="Filtra task"
             placeholder="Filtra task…"
             value={filters.query}
-            onChange={(e) => onChange({ query: e.target.value })}
+            onChange={(e) => {
+              onChange({ query: e.target.value })
+            }}
           />
         </label>
         <Choice
           label="Stato e priorità"
           value={filters.status}
-          onChange={(value) => onChange({ status: value as StatusFilter })}
+          onChange={(value) => {
+            onChange({ status: value })
+          }}
           compact
           className="@xl:w-[165px]"
           items={STATUS_FILTERS.map(([value, label]) => ({ value, label }))}
@@ -80,7 +84,9 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
             title="Elenco"
             aria-label="Elenco"
             aria-pressed={layout === 'list'}
-            onClick={() => onLayout('list')}
+            onClick={() => {
+              onLayout('list')
+            }}
           >
             <List />
           </button>
@@ -90,7 +96,9 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
             title="Kanban"
             aria-label="Kanban"
             aria-pressed={layout === 'kanban'}
-            onClick={() => onLayout('kanban')}
+            onClick={() => {
+              onLayout('kanban')
+            }}
           >
             <Columns3 />
           </button>
@@ -102,7 +110,9 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
 }
 
 const MoreFilters = ({ filters, onChange, onReset, hidden, directory, actors, related, projects }: MoreFiltersProps) => {
-  const setPerson = (person: string) => onChange({ person })
+  const setPerson = (person: string) => {
+    onChange({ person })
+  }
   return (
     <div className="flex flex-wrap gap-2">
       {!hidden.channel && (
@@ -113,7 +123,9 @@ const MoreFilters = ({ filters, onChange, onReset, hidden, directory, actors, re
           label="Filtra per canale"
           all="Tutti i canali"
           value={filters.scope}
-          onChange={(scope) => onChange({ scope, person: '', project: '' })}
+          onChange={(scope) => {
+            onChange({ scope, person: '', project: '' })
+          }}
         />
       )}
       {!hidden.person && (
@@ -127,7 +139,9 @@ const MoreFilters = ({ filters, onChange, onReset, hidden, directory, actors, re
           className="min-w-40 flex-1"
           label="Filtra per progetto"
           value={filters.project}
-          onChange={(project) => onChange({ project })}
+          onChange={(project) => {
+            onChange({ project })
+          }}
           items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map((name) => ({ value: name, label: name }))]}
         />
       )}

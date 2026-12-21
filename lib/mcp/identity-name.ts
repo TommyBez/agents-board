@@ -1,3 +1,4 @@
+import 'server-only'
 import { createHash } from 'node:crypto'
 
 import { DEV_AGENT, EXTERNAL_AGENT_SEPARATOR, MAX_PROFILE, SYSTEM_HANDLE } from '../agents'

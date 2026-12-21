@@ -7,7 +7,7 @@ export default defineTool({
   description:
     "Mette in attesa il task di questo thread con una sola domanda per l'amministratore. La sua risposta nel thread lo riprende.",
   inputSchema: z.object({ question: taskAnswer.describe("La domanda per l'amministratore.") }),
-  execute({ question }, ctx) {
-    return settleTask(ctx.session.auth.current, { action: 'block', kind: 'needs_input', text: question })
+  async execute({ question }, ctx) {
+    return await settleTask(ctx.session.auth.current, { action: 'block', kind: 'needs_input', text: question })
   },
 })

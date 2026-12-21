@@ -50,6 +50,6 @@ export const completeOnboarding = async (params: PageParams, formData: FormData)
       const target = authorization.state === 'absent' ? spaceReturn(params) : null
       const account = await readAccount(me.userId)
       const { href } = await nextStep(account?.member ?? null, { target })
-      redirect(href)
+      return redirect(href)
     })
   )

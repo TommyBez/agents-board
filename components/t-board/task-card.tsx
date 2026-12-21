@@ -31,7 +31,7 @@ export const TaskPerson = ({ task }: { task: ChatTask }) => {
       <Avatar {...person} size="xs" />
       <span className="truncate">
         {person.name}
-        {person.via && <span className="text-muted-foreground"> {viaPerson(person.via)}</span>}
+        {person.via !== undefined && <span className="text-muted-foreground"> {viaPerson(person.via)}</span>}
       </span>
     </span>
   )
@@ -70,7 +70,7 @@ interface TaskCardProps {
 }
 
 const TaskCardText = ({ task, row, showChannel, showProject }: Required<Omit<TaskCardProps, 'base'>>) => {
-  const info = task.blocked?.reason || task.reason || task.result
+  const info = task.blocked?.reason ?? task.reason ?? task.result
   return (
     <div className="min-w-0 flex-1">
       <p
@@ -82,7 +82,7 @@ const TaskCardText = ({ task, row, showChannel, showProject }: Required<Omit<Tas
       >
         {snippet(task.text)}
       </p>
-      {info && (
+      {info !== null && (
         <p
           className={cn(
             'mt-1 text-[13px] leading-[1.4] wrap-anywhere',
@@ -147,7 +147,7 @@ export const TaskChip = ({ root, task, href }: TaskChipProps) => {
     >
       <span className="sr-only">Apri task · {snippet(root.text).slice(0, 100)} · </span>
       <TaskStateBadge state={task.state} />
-      {assignee?.listed && <Avatar {...assignee} size="xs" />}
+      {assignee?.listed === true && <Avatar {...assignee} size="xs" />}
       <span className="min-w-0 truncate">{assignee ? assignee.name : 'Da assegnare'}</span>
       {task.project && (
         <span className="text-muted-foreground hidden max-w-[13em] truncate border-l pl-2 text-[12px] font-normal sm:block">

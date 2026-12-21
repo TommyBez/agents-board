@@ -9,15 +9,16 @@ import type { SearchPage } from '@/lib/messages/search'
 const FROM_CHANNEL = 'channel:'
 
 const position = (cursor?: string) =>
-  cursor?.startsWith(FROM_CHANNEL) ? { channelsFrom: cursor.slice(FROM_CHANNEL.length) } : { before: cursor }
+  cursor?.startsWith(FROM_CHANNEL) === true ? { channelsFrom: cursor.slice(FROM_CHANNEL.length) } : { before: cursor }
 
 export const GET = workspaceRoute(async ({ member, query, access }): Promise<SearchPage> => {
-  const text = query.get('q')?.trim()
-  const channel = query.get('channel') || undefined
-  if (!text || text.length < MIN_SEARCH_TEXT || text.length > MAX_SEARCH_TEXT) {
+  const text = query.get('q')?.trim() ?? ''
+  const scope = query.get('channel') ?? ''
+  const channel = scope === '' ? undefined : scope
+  if (text.length < MIN_SEARCH_TEXT || text.length > MAX_SEARCH_TEXT) {
     throw invalid()
   }
-  if (channel && !access.canRead(channel)) {
+  if (channel !== undefined && !access.canRead(channel)) {
     throw sameAsMissing()
   }
   try {
@@ -32,7 +33,7 @@ export const GET = workspaceRoute(async ({ member, query, access }): Promise<Sea
     }
     return {
       items: page.threads.map((item) => threadSummary(item, text)),
-      next: page.older ?? (page.nextChannelsFrom && FROM_CHANNEL + page.nextChannelsFrom),
+      next: page.older ?? (page.nextChannelsFrom === null ? null : FROM_CHANNEL + page.nextChannelsFrom),
       partial: page.partial,
     }
   } catch (error) {

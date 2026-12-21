@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react'
+import { z } from 'zod/mini'
 
 import { TYPING_REPEAT_MS, TYPING_THREAD_HEADER, TYPING_TIMEOUT_MS } from '@/lib/messages/typing'
 import type { TypingActor } from '@/lib/messages/typing'
+
+const typingActors: z.ZodMiniType<TypingActor[]> = z.array(
+  z.object({
+    handle: z.string(),
+    name: z.string(),
+    kind: z.enum(['human', 'agent', 'external-agent']),
+    via: z.optional(z.string()),
+    thread: z.string(),
+    status: z.nullable(z.string()),
+  })
+)
 
 const NOBODY: TypingActor[] = []
 
@@ -26,16 +38,23 @@ export const useTyping = (channel: string) => {
   const [typing, setTyping] = useState({ channel, items: NOBODY })
   useEffect(() => {
     let source: EventSource | undefined
-    const show = (items: TypingActor[]) => setTyping({ channel, items })
+    const show = (items: TypingActor[]) => {
+      setTyping({ channel, items })
+    }
     const connect = () => {
       source?.close()
       source = undefined
       if (document.visibilityState === 'hidden') {
-        return show(NOBODY)
+        show(NOBODY)
+        return
       }
       source = new EventSource(typingUrl(channel))
-      source.addEventListener('message', (event) => show(JSON.parse(event.data)))
-      source.addEventListener('error', () => show(NOBODY))
+      source.addEventListener('message', (event: MessageEvent<string>) => {
+        show(typingActors.parse(JSON.parse(event.data)))
+      })
+      source.addEventListener('error', () => {
+        show(NOBODY)
+      })
     }
     connect()
     document.addEventListener('visibilitychange', connect)
@@ -49,7 +68,7 @@ export const useTyping = (channel: string) => {
 
 export const TypingStatus = ({ items, thread }: { items: TypingActor[]; thread: string }) => {
   const here = items.filter((row) => row.thread === thread)
-  const [first] = here
+  const first = here.at(0)
   if (!first) {
     return null
   }
@@ -58,7 +77,7 @@ export const TypingStatus = ({ items, thread }: { items: TypingActor[]; thread: 
       <span className="bg-primary size-1.5 shrink-0 animate-pulse rounded-full" />
       <span className="truncate">
         <b className="text-secondary-foreground font-medium">{first.name}</b>
-        {first.status ? ` · ${first.status}` : ' sta scrivendo…'}
+        {first.status === null ? ' sta scrivendo…' : ` · ${first.status}`}
       </span>
       {here.length > 1 && (
         <span

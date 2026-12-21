@@ -37,8 +37,10 @@ export const CancelScheduleButton = ({ id, next, channel, repeats }: CancelSched
           title="Annullare l’invio?"
           confirm="Annulla invio"
           cancel="Indietro"
-          action={() => cancelScheduledMessage(id)}
-          onSuccess={() => toast('Invio annullato')}
+          action={async () => await cancelScheduledMessage(id)}
+          onSuccess={() => {
+            toast('Invio annullato')
+          }}
           onClose={dialog.handleClose}
         >
           Il messaggio previsto per il {fullDate(next)} in #{channel} verrà eliminato

@@ -75,5 +75,5 @@ const isHttpUrl = (value: string): boolean => {
     return false
   }
   const url = URL.parse(value)
-  return Boolean(url?.hostname && (url.protocol === 'http:' || url.protocol === 'https:'))
+  return url !== null && url.hostname !== '' && (url.protocol === 'http:' || url.protocol === 'https:')
 }

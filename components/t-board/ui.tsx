@@ -10,8 +10,9 @@ export const copyWithNotice = async (text: string, done: string, failed: string)
   toast((await copyText(text)) ? done : failed)
 }
 
-export const copyLink = (path: string) =>
-  copyWithNotice(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
+export const copyLink = async (path: string) => {
+  await copyWithNotice(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
+}
 
 interface Option {
   title: string
@@ -30,7 +31,7 @@ export const Options = ({
 }: {
   title: string
   children: ReactNode
-  items: (Option | false | null | undefined)[]
+  items: (Option | false)[]
   header?: ReactNode
   disabled?: boolean
 }) => (
@@ -42,12 +43,12 @@ export const Options = ({
       {header}
       {items.map(
         (item) =>
-          item && (
+          item !== false && (
             <MenuItem
               key={item.title}
               value={item.title}
               onSelect={item.handleSelect}
-              className={cn('menu-item', item.danger && 'text-destructive', item.className)}
+              className={cn('menu-item', item.danger === true && 'text-destructive', item.className)}
             >
               {item.icon && <item.icon />}
               {item.title}

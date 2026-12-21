@@ -47,11 +47,11 @@ const capabilities = async (actor: HumanActor, { root, task, record, progress }:
 export type SharedThread = NonNullable<Awaited<ReturnType<typeof sharedThread>>>
 
 export const sharedThread = async (actor: HumanActor, viewer: Reader, id: string, after?: string) => {
-  if (!MESSAGE_ID_PATTERN.test(id) || (after && !MESSAGE_ID_PATTERN.test(after))) {
+  if (!MESSAGE_ID_PATTERN.test(id) || (after !== undefined && !MESSAGE_ID_PATTERN.test(after))) {
     return null
   }
   const [thread, history] = await Promise.all([
-    actor.board.thread(id, { after: after || id, limit: PAGE + 1 }).catch((error) => {
+    actor.board.thread(id, { after: after ?? id, limit: PAGE + 1 }).catch((error: unknown) => {
       if ([400, 403, 404].includes(asBoardError(error)?.status ?? 0)) {
         return null
       }

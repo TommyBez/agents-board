@@ -1,5 +1,5 @@
-import type { GitHubLeaseBroker } from 'eve/extensions/git'
-import type { SandboxNetworkPolicy, SandboxNetworkRule } from 'eve/sandbox'
+import type { GitHubLeaseBroker, GitHubLeaseRule } from 'eve/extensions/git'
+import type { SandboxNetworkPolicy, SandboxNetworkRule, SandboxSession } from 'eve/sandbox'
 import type { VercelSandboxSession } from 'eve/sandbox/vercel'
 
 const allow: Readonly<Record<string, readonly SandboxNetworkRule[]>> = {
@@ -11,15 +11,25 @@ const allow: Readonly<Record<string, readonly SandboxNetworkRule[]>> = {
 
 export const baseNetworkPolicy = { allow } satisfies SandboxNetworkPolicy
 
+const isVercelSandbox = (sandbox: SandboxSession): sandbox is VercelSandboxSession => 'setNetworkPolicy' in sandbox
+
+const hasExactMatchers = (rule: GitHubLeaseRule): rule is GitHubLeaseRule & SandboxNetworkRule =>
+  (rule.match?.headers ?? []).every(({ value }) => !value || (value.exact === undefined) !== (value.regex === undefined))
+
 export const brokerGitHubLease: GitHubLeaseBroker = async (sandbox, rules) => {
-  const session = sandbox as VercelSandboxSession
+  if (!isVercelSandbox(sandbox)) {
+    throw new Error('GitHub access needs a Vercel sandbox.')
+  }
   if (rules === null) {
-    await session.setNetworkPolicy(baseNetworkPolicy, { persist: false })
+    await sandbox.setNetworkPolicy(baseNetworkPolicy, { persist: false })
     return
   }
   const leased: Record<string, readonly SandboxNetworkRule[]> = { ...allow }
   for (const [host, hostRules] of Object.entries(rules)) {
-    leased[host] = [...(hostRules as readonly SandboxNetworkRule[]), ...(allow[host] ?? [])]
+    if (!hostRules.every(hasExactMatchers)) {
+      throw new Error(`Ambiguous GitHub network rule for ${host}.`)
+    }
+    leased[host] = [...hostRules, ...(allow[host] ?? [])]
   }
-  await session.setNetworkPolicy({ allow: leased }, { persist: false })
+  await sandbox.setNetworkPolicy({ allow: leased }, { persist: false })
 }

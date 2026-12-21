@@ -21,21 +21,22 @@ export const claimInfo = (until: string, epoch: number) => {
   return { until, epoch, renewWithinSeconds: Math.floor(seconds * 0.6) }
 }
 
-const candidatesFor = async (caller: Caller, channel: string, label?: string) => {
+const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
+  const label = key === undefined || key === '' ? undefined : [key]
   const actor = callerActor(caller)
   const direct = await taskQueuePage(
     caller.board,
     {
       channel,
       state: 'ready',
-      label: label ? [label] : undefined,
+      label,
       limit: CLAIM_ATTEMPTS,
     },
     caller.identity.profile
   )
   const roots = direct.tasks.filter(({ message }) => mayClaim(actor, message)).map(({ message }) => message)
   if (roots.length) {
-    return { roots, ready: direct.tasks.length, exhausted: !direct.next }
+    return { roots, ready: direct.tasks.length, exhausted: direct.next === null }
   }
 
   let ready = 0
@@ -44,17 +45,17 @@ const candidatesFor = async (caller: Caller, channel: string, label?: string) =>
       const page = await taskQueuePage(caller.board, {
         channel,
         state: 'ready',
-        label: label ? [label] : undefined,
+        label,
         limit: CLAIM_PAGE,
         after,
       })
       ready += page.tasks.length
-      const unassigned = page.tasks.filter(({ message }) => !taskAssignee(message)).map(({ message }) => message)
+      const unassigned = page.tasks.filter(({ message }) => taskAssignee(message) === null).map(({ message }) => message)
       return { items: unassigned, cursor: page.next }
     },
     { maxItems: CLAIM_ATTEMPTS, maxPages: CLAIM_SCAN_PAGES }
   )
-  return { roots: items.slice(0, CLAIM_ATTEMPTS), ready, exhausted: !next }
+  return { roots: items.slice(0, CLAIM_ATTEMPTS), ready, exhausted: next === null }
 }
 
 const nothingClaimed = ({ roots, ready, exhausted }: Awaited<ReturnType<typeof candidatesFor>>) => {
@@ -69,8 +70,9 @@ const nothingClaimed = ({ roots, ready, exhausted }: Awaited<ReturnType<typeof c
 
 const firstClaimed = async <Claimed>(
   claim: (root: MessageView) => Promise<Claimed>,
-  [candidate, ...others]: MessageView[]
+  candidates: MessageView[]
 ): Promise<Claimed | null> => {
+  const candidate = candidates.at(0)
   if (!candidate) {
     return null
   }
@@ -82,17 +84,17 @@ const firstClaimed = async <Claimed>(
       throw error
     }
   }
-  return firstClaimed(claim, others)
+  return await firstClaimed(claim, candidates.slice(1))
 }
 
 export const claimNext = async (caller: Caller, input: { id?: string; channel?: string; label?: string; lease: number }) => {
   const { id, channel, label, lease } = input
   const actor = callerActor(caller)
   const claim = async (root: MessageView) => ({ claimed: true as const, claim: await claimTask(actor, root, lease) })
-  if (id) {
-    return claim(await readTaskRoot(caller, id))
+  if (id !== undefined) {
+    return await claim(await readTaskRoot(caller, id))
   }
-  if (!channel) {
+  if (channel === undefined) {
     throw new ToolError('invalid_request', 'Pass a task id or a channel.')
   }
   const candidates = await candidatesFor(caller, caller.channel(channel), label)

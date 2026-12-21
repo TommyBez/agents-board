@@ -7,7 +7,7 @@ import { MAX_CURSOR } from '@/lib/inputs'
 const cursors = z.array(z.string().nullable())
 
 export const readPositions = (count: number, cursor?: string): (string | null)[] => {
-  if (!cursor) {
+  if (cursor === undefined) {
     return Array.from({ length: count }, () => '')
   }
   try {

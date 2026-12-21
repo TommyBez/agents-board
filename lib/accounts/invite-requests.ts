@@ -30,7 +30,7 @@ export const requestInvite = async (input: { email: string; name: string; note: 
   if (!isValidEmail(email)) {
     return { ok: false, reason: 'invalid_email' }
   }
-  if (await accountByEmail(db, email)) {
+  if ((await accountByEmail(db, email)) !== null) {
     return { ok: true }
   }
   const name = input.name.trim().slice(0, INVITE_REQUEST_LIMITS.name) || null
@@ -40,9 +40,11 @@ export const requestInvite = async (input: { email: string; name: string; note: 
     .values({ id: randomUUID(), email, name, note })
     .onConflictDoNothing()
     .returning({ id: inviteRequest.id })
-  if (created) {
-    await sendEmail(inviteRequestNotice(adminEmail(), { email, name, note }, `${APP_URL}${ACCOUNT_PATHS.admin}`)).catch((error) =>
-      console.error('[t-board] invite request notice failed:', error instanceof Error ? error.message : error)
+  if (created !== undefined) {
+    await sendEmail(inviteRequestNotice(adminEmail(), { email, name, note }, `${APP_URL}${ACCOUNT_PATHS.admin}`)).catch(
+      (error: unknown) => {
+        console.error('[t-board] invite request notice failed:', error instanceof Error ? error.message : error)
+      }
     )
   }
   return { ok: true }
@@ -57,7 +59,7 @@ const decide = async (tx: Pick<typeof db, 'update'>, requestId: string, status: 
   return request
 }
 
-export const approveRequest = (requestId: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
-  inviteRecipient((tx) => decide(tx, requestId, 'approved'), adminUserId)
+export const approveRequest = async (requestId: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
+  await inviteRecipient(async (tx) => await decide(tx, requestId, 'approved'), adminUserId)
 
 export const rejectRequest = async (requestId: string): Promise<boolean> => (await decide(db, requestId, 'rejected')) !== undefined

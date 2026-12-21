@@ -21,7 +21,7 @@ type Params = Promise<{ space: string }>
 const managedSpace = cache(async (path: string) => {
   const me = await requireOnboardedUser()
   const space = await spaceOf(me.userId, path)
-  if (!space?.manager) {
+  if (space?.manager !== true) {
     notFound()
   }
   return { me, space }
@@ -29,7 +29,7 @@ const managedSpace = cache(async (path: string) => {
 
 const managed = async (params: Params) => {
   const { space } = await params
-  return managedSpace(space)
+  return await managedSpace(space)
 }
 
 export default function AccessPage({ params }: { params: Params }) {

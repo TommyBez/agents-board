@@ -38,8 +38,9 @@ import { agentWatches } from './watches'
 
 export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
 
-const watchedThread = cache(async (id: string, userId: string, organizationId: string) =>
-  rootContaining(id, await channelAccess(pool, userId, { organizationId }))
+const watchedThread = cache(
+  async (id: string, userId: string, organizationId: string) =>
+    await rootContaining(id, await channelAccess(pool, userId, { organizationId }))
 )
 
 const ThreadTitle = async ({
@@ -107,19 +108,19 @@ const Watches = async ({ userId, spaces, clients, filtered }: WatchesProps) => {
               <div className="text-muted-foreground flex min-w-0 flex-1 basis-36 flex-col gap-1 text-xs wrap-anywhere">
                 <span className="text-foreground text-sm font-medium">
                   {app}
-                  {spaceName && ` · ${spaceName}`}
+                  {spaceName !== undefined && ` · ${spaceName}`}
                 </span>
                 <span>
                   {watch.scope} ·{' '}
-                  {watch.href ? (
+                  {watch.href === null ? (
+                    watch.target
+                  ) : (
                     <Link className="text-primary hover:underline" href={watch.href}>
                       {watch.target}
                     </Link>
-                  ) : (
-                    watch.target
                   )}
                 </span>
-                {watch.thread && watch.href && (
+                {watch.thread !== undefined && watch.href !== null && (
                   <Suspense fallback={<Skeleton className="h-3 w-48" />}>
                     <ThreadTitle organizationId={watch.organizationId} thread={watch.thread} userId={userId} href={watch.href} />
                   </Suspense>
@@ -160,7 +161,7 @@ const SharedSpaceBar = ({ space, connected }: { space: Space; connected: boolean
 
 const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const query = await searchParams
-  const path = query[RETURN_PARAM]
+  const path = query[RETURN_PARAM] ?? ''
   const destination = returnTo(path, { agents: true })
   const me = await requireOnboardedUser(destination)
   const [spaces, allClients, allIdentities] = await Promise.all([

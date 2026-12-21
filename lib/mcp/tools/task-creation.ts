@@ -53,10 +53,12 @@ const taskSource = ({
   noSync,
   idempotencyKey,
 }: SourceFields): { thread: string } | { channel: string; text: string } => {
-  if (thread && !(channel || text || attachments || noSync || idempotencyKey)) {
+  const describesNewThread =
+    channel !== undefined || text !== undefined || attachments !== undefined || noSync === true || idempotencyKey !== undefined
+  if (thread !== undefined && !describesNewThread) {
     return { thread }
   }
-  if (!thread && channel && text) {
+  if (thread === undefined && channel !== undefined && text !== undefined) {
     return { channel, text }
   }
   throw new ToolError(
@@ -113,17 +115,17 @@ export const createTaskTool = defineTool(
     } else {
       created = await createTask(actor, caller.channel(source.channel), {
         ...task,
-        text: expectedResult ? assignmentText(source.text, expectedResult) : source.text,
-        id: idempotencyKey && idempotentId(caller, idempotencyKey),
+        text: expectedResult === undefined ? source.text : assignmentText(source.text, expectedResult),
+        id: idempotencyKey === undefined ? undefined : idempotentId(caller, idempotencyKey),
         noSync,
-        attachments: () => uploadAttachments(caller, attachments),
+        attachments: async () => await uploadAttachments(caller, attachments),
       })
     }
-    const root = thread ? await readTaskRoot(caller, created.task.id) : (created.claim?.task ?? created.task)
+    const root = 'thread' in source ? await readTaskRoot(caller, created.task.id) : (created.claim?.task ?? created.task)
     const context = await viewContext(caller, [root])
     return {
       task: taskResult(caller, root, context),
-      ...(warning && { warning }),
+      ...(warning !== undefined && { warning }),
       ...(created.claim ? { claim: claimInfo(created.claim.until, created.claim.epoch) } : {}),
     }
   }
@@ -167,8 +169,8 @@ export const taskCreationTools = [
       if (mode === 'atomic' && tasks.length > MAX_ATOMIC_PLAN) {
         throw new ToolError('batch_too_large', `Use mode="resumable" and an idempotencyKey for more than ${MAX_ATOMIC_PLAN} tasks.`)
       }
-      const id = idempotencyKey && idempotentId(caller, idempotencyKey)
-      if (mode === 'resumable' && !id) {
+      const id = idempotencyKey === undefined ? undefined : idempotentId(caller, idempotencyKey)
+      if (mode === 'resumable' && id === undefined) {
         throw new ToolError('invalid_request', 'A resumable plan needs a stable idempotencyKey.')
       }
       const actor = callerActor(caller)
@@ -177,8 +179,8 @@ export const taskCreationTools = [
         target,
         tasks.map((task) => ({ ...task, needs: task.needs ?? [], assignee: assigneeInput(caller, task.assignTo), noSync }))
       )
-      if (mode === 'resumable' && id) {
-        return writeResumablePlan(caller, target, batch, id)
+      if (mode === 'resumable' && id !== undefined) {
+        return await writeResumablePlan(caller, target, batch, id)
       }
       const { tasks: created } = await createPlan(actor, target, batch, id)
       const context = await viewContext(caller, created)

@@ -6,7 +6,7 @@ import { ArrowRight, MailCheck } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import {
   ACCOUNT_SUSPENDED,
@@ -57,10 +57,7 @@ const useCooldown = (onElapsed: () => void) => {
   const announceElapsed = useEffectEvent(onElapsed)
 
   useEffect(() => {
-    if (!retryAt) {
-      return
-    }
-    const interval = setInterval(() => {
+    const tick = () => {
       const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))
       setSeconds(remaining)
       if (!remaining) {
@@ -68,8 +65,11 @@ const useCooldown = (onElapsed: () => void) => {
         setLimited(null)
         announceElapsed()
       }
-    }, 1000)
-    return () => clearInterval(interval)
+    }
+    const interval = retryAt ? setInterval(tick, 1000) : undefined
+    return () => {
+      clearInterval(interval)
+    }
   }, [retryAt])
 
   const start = (wait: number) => {
@@ -96,18 +96,19 @@ const useCooldown = (onElapsed: () => void) => {
   }
 }
 
-const emailHeading = (invite?: Invite, authorizingAgent?: boolean) => {
+const emailHeading = (invite: Invite | undefined, authorizingAgent: boolean) => {
   if (!invite) {
     return { title: authorizingAgent ? 'Accedi per collegare l’agente' : 'Accedi a T-Board' }
   }
   return {
     step: 1 as const,
     title: 'Hai un invito a T-Board',
-    subtitle: invite.inviter && (
-      <>
-        <strong className="text-foreground font-semibold wrap-anywhere">{invite.inviter}</strong> ti ha invitato a collaborare.
-      </>
-    ),
+    subtitle:
+      invite.inviter === null ? undefined : (
+        <>
+          <strong className="text-foreground font-semibold wrap-anywhere">{invite.inviter}</strong> ti ha invitato a collaborare.
+        </>
+      ),
   }
 }
 
@@ -122,7 +123,7 @@ const codeHeading = (email: string, invite?: Invite) => ({
   ),
 })
 
-export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
+export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormProps) => {
   const router = useRouter()
   const [email, setEmail] = useState(invite?.email ?? '')
   const [codeSent, setCodeSent] = useState(false)
@@ -132,21 +133,27 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
   const [notice, setNotice] = useState('')
   const [otp, setOtp] = useState('')
   const controller = useMemo(() => createOTPInputController(), [])
-  const cooldown = useCooldown(() => setError((message) => (message === tooMany ? null : message)))
+  const cooldown = useCooldown(() => {
+    setError((message) => (message === tooMany ? null : message))
+  })
   const { seconds, requestsLimited, verifyingLimited } = cooldown
   const busy = Boolean(pending)
   const requestOptions = (request: Request) => ({
     ...(invite ? { body: { inviteToken: invite.token } } : {}),
-    onError: ({ response }: { response: Response }) => cooldown.limit(request, response),
+    onError: ({ response }: { response: Response }) => {
+      cooldown.limit(request, response)
+    },
   })
 
   const showFailure = (failure: { code?: string; status: number; error?: unknown }) => {
     const code = failure.code ?? (typeof failure.error === 'string' ? failure.error : '')
     if (invite && code === INVITE_REQUIRED.code) {
-      return setInvalidInvite(true)
+      setInvalidInvite(true)
+      return
     }
     if (failure.status === 429) {
-      return setError(tooMany)
+      setError(tooMany)
+      return
     }
     setError(errors[code] ?? 'Non è stato possibile continuare. Riprova tra poco.')
   }
@@ -159,7 +166,8 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
       fetchOptions: requestOptions('send'),
     })
     if (failure) {
-      return showFailure(failure)
+      showFailure(failure)
+      return
     }
     setEmail(address)
     setOtp('')
@@ -186,13 +194,13 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
     setPending(null)
   }
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const submit = async () => {
     if (busy || verifyingLimited) {
       return
     }
     if (!codeSent) {
-      return sendCode()
+      await sendCode()
+      return
     }
     if (otp.length !== SIGN_IN_CODE.length) {
       return
@@ -209,7 +217,7 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
         controller.focus()
         return
       }
-      if (data && 'redirect' in data && data.redirect && 'url' in data && data.url) {
+      if ('redirect' in data && data.redirect === true && 'url' in data && typeof data.url === 'string') {
         return
       }
       router.replace(next)
@@ -233,7 +241,13 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
 
   return (
     <AuthCard {...(codeSent ? codeHeading(email, invite) : emailHeading(invite, authorizingAgent))}>
-      <form onSubmit={submit} className="flex flex-col gap-5">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+        className="flex flex-col gap-5"
+      >
         {codeSent ? (
           <>
             <CodeField
@@ -252,8 +266,10 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
             </CodeField>
             <SubmitButton
               disabled={busy || verifyingLimited || otp.length !== SIGN_IN_CODE.length}
-              pendingLabel={pending === 'verify' && 'Verifica…'}
-              wait={verifyingLimited && seconds}
+              pending={pending === 'verify'}
+              pendingLabel="Verifica…"
+              limited={verifyingLimited}
+              seconds={seconds}
             >
               {invite || authorizingAgent ? 'Verifica e continua' : 'Accedi'}
             </SubmitButton>
@@ -270,14 +286,27 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
               }}
             />
             <FormError message={error} />
-            <SubmitButton disabled={busy || requestsLimited} pendingLabel={busy && 'Invio…'} wait={requestsLimited && seconds}>
+            <SubmitButton
+              disabled={busy || requestsLimited}
+              pending={busy}
+              pendingLabel="Invio…"
+              limited={requestsLimited}
+              seconds={seconds}
+            >
               Invia il codice
             </SubmitButton>
           </>
         )}
       </form>
       {codeSent ? (
-        <ResendCode busy={busy} sending={pending === 'send'} seconds={seconds} onResend={sendCode} />
+        <ResendCode
+          busy={busy}
+          sending={pending === 'send'}
+          seconds={seconds}
+          onResend={() => {
+            void sendCode()
+          }}
+        />
       ) : (
         !invite && <FirstAccess />
       )}
@@ -287,16 +316,21 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
 
 interface SubmitButtonProps {
   disabled: boolean
-  pendingLabel: string | false
-  wait: number | false
+  pending: boolean
+  pendingLabel: string
+  limited: boolean
+  seconds: number
   children: ReactNode
 }
 
-const SubmitButton = ({ disabled, pendingLabel, wait, children }: SubmitButtonProps) => (
-  <button type="submit" disabled={disabled} className={PRIMARY_BUTTON}>
-    {pendingLabel || (wait ? `Riprova tra ${wait} s` : children)} <ArrowRight aria-hidden />
-  </button>
-)
+const SubmitButton = ({ disabled, pending, pendingLabel, limited, seconds, children }: SubmitButtonProps) => {
+  const label = limited && seconds > 0 ? `Riprova tra ${seconds} s` : children
+  return (
+    <button type="submit" disabled={disabled} className={PRIMARY_BUTTON}>
+      {pending ? pendingLabel : label} <ArrowRight aria-hidden />
+    </button>
+  )
+}
 
 interface EmailFieldProps {
   label: string
@@ -320,7 +354,9 @@ const EmailField = ({ label, value, readOnly, onChange }: EmailFieldProps) => (
       placeholder="nome@azienda.it"
       value={value}
       readOnly={readOnly}
-      onChange={(event) => onChange(event.currentTarget.value)}
+      onChange={(event) => {
+        onChange(event.currentTarget.value)
+      }}
       className={FIELD_CLASS}
     />
   </div>

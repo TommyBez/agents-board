@@ -26,8 +26,8 @@ export const ConnectionStatus = ({ hasClients, lastContact }: ConnectionStatusPr
   return (
     <div className="bg-sidebar flex flex-wrap items-center justify-between gap-2 rounded-xl p-3">
       <output className="min-w-0 flex-1 basis-36 text-sm leading-relaxed wrap-anywhere">
-        <span className="block font-medium">{lastContact ? 'Ultimo contatto' : awaiting}</span>
-        {lastContact && <span className="text-muted-foreground block">{lastContact}</span>}
+        <span className="block font-medium">{lastContact === null ? awaiting : 'Ultimo contatto'}</span>
+        {lastContact !== null && <span className="text-muted-foreground block">{lastContact}</span>}
       </output>
       <button
         type="button"
@@ -35,7 +35,9 @@ export const ConnectionStatus = ({ hasClients, lastContact }: ConnectionStatusPr
         disabled={refreshing}
         onClick={() => {
           setChecked(true)
-          refresh(() => router.refresh())
+          refresh(() => {
+            router.refresh()
+          })
         }}
       >
         <RefreshCw className="size-3.5" aria-hidden /> {refreshing ? 'Verifica…' : 'Aggiorna stato'}
@@ -51,11 +53,14 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
   const copied = status === 'copied'
   const copyLabel = forChat ? 'Copia per la chat' : 'Copia'
   useEffect(() => {
-    if (!copied) {
-      return
+    const reset = copied
+      ? setTimeout(() => {
+          setStatus('idle')
+        }, 2000)
+      : undefined
+    return () => {
+      clearTimeout(reset)
     }
-    const reset = setTimeout(() => setStatus('idle'), 2000)
-    return () => clearTimeout(reset)
   }, [copied])
 
   const copy = async () => {
@@ -81,7 +86,9 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
         {!forChat && content}
         <button
           type="button"
-          onClick={copy}
+          onClick={() => {
+            void copy()
+          }}
           className={forChat ? 'button small primary' : SMALL_BUTTON}
           aria-label={forChat ? undefined : `${copied ? 'Copiato' : 'Copia'} · ${label}`}
         >
@@ -94,7 +101,9 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
             className="text-primary min-h-9 rounded px-1 text-[13px] font-medium hover:underline"
             aria-expanded={expanded}
             aria-controls={id}
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => {
+              setExpanded(!expanded)
+            }}
           >
             {expanded ? 'Nascondi' : 'Mostra testo'}
           </button>
@@ -138,7 +147,13 @@ export const ConfirmAction = ({ label, name, title, consequence, action }: Confi
 export const RefreshButton = ({ children }: { children: ReactNode }) => {
   const router = useRouter()
   return (
-    <button type="button" className={SMALL_BUTTON} onClick={() => router.refresh()}>
+    <button
+      type="button"
+      className={SMALL_BUTTON}
+      onClick={() => {
+        router.refresh()
+      }}
+    >
       <RefreshCw aria-hidden />
       {children}
     </button>

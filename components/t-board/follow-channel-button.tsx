@@ -11,16 +11,17 @@ export const FollowChannelButton = ({ channel, followed }: { channel: string; fo
   const [pending, start] = useTransition()
   const [following, setFollowing] = useOptimistic(followed)
   const label = following ? 'Non seguire più il canale' : 'Segui il canale in posta'
-  const toggle = () =>
+  const toggle = () => {
     start(async () => {
       setFollowing(!following)
-      const result = await attempt(() => updateInbox({ action: following ? 'unfollow' : 'follow', channel }))
+      const result = await attempt(async () => await updateInbox({ action: following ? 'unfollow' : 'follow', channel }))
       if (result.ok) {
         toast(following ? 'Hai smesso di seguire il canale' : `Ora segui #${channel}`)
       } else {
         toast(result.error)
       }
     })
+  }
   return (
     <button
       type="button"

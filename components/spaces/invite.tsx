@@ -22,13 +22,13 @@ interface Props {
   resend?: boolean
 }
 
-export const InviteForm = ({ space, name, email = '', side = 'client', agents = true, resend }: Props) => {
+export const InviteForm = ({ space, name, email = '', side = 'client', agents = true, resend = false }: Props) => {
   const [address, setAddress] = useState(email)
   const [part, setPart] = useState<Side>(side)
   const [allowed, setAllowed] = useState(agents)
   const [review, setReview] = useState(false)
   const [sent, setSent] = useState<string>()
-  if (sent) {
+  if (sent !== undefined) {
     return (
       <output className="flex items-start gap-2 text-sm text-emerald-800">
         <MailCheck size={18} className="shrink-0" />
@@ -67,19 +67,34 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
             required
             value={address}
             readOnly={resend}
-            onChange={(e) => setAddress(e.target.value)}
+            onChange={(e) => {
+              setAddress(e.target.value)
+            }}
             maxLength={EMAIL_MAX_LENGTH}
           />
         </label>
         <label className="label">
           Parte
-          <select className={FIELD_CLASS} value={part} onChange={(e) => setPart(e.target.value as Side)}>
+          <select
+            className={FIELD_CLASS}
+            value={part}
+            onChange={(e) => {
+              setPart(e.target.value === 'team' ? 'team' : 'client')
+            }}
+          >
             <option value="client">Cliente · {name}</option>
             <option value="team">{sideTitle('team', name)}</option>
           </select>
         </label>
         <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1 size-4 shrink-0" checked={allowed} onChange={(e) => setAllowed(e.target.checked)} />
+          <input
+            type="checkbox"
+            className="mt-1 size-4 shrink-0"
+            checked={allowed}
+            onChange={(e) => {
+              setAllowed(e.target.checked)
+            }}
+          />
           Può collegare il proprio agente
         </label>
         <button type="submit" className="button primary min-h-10">
@@ -90,9 +105,11 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
   }
   return (
     <ActionForm
-      action={() => inviteParticipant({ space, email: address, side: part, canConnect: allowed })}
+      action={async () => await inviteParticipant({ space, email: address, side: part, canConnect: allowed })}
       className="flex flex-col gap-3"
-      onSuccess={({ notice }) => setSent(notice)}
+      onSuccess={({ notice }) => {
+        setSent(notice)
+      }}
     >
       <div className="bg-sidebar rounded-xl p-4 text-sm leading-relaxed">
         <h3 className="font-semibold">{address}</h3>
@@ -103,7 +120,13 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
         <p className="mt-2">Valido {durationInItalian(INVITE_TTL_MS)}. Sostituisce eventuali inviti precedenti a questo spazio.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="button" onClick={() => setReview(false)}>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            setReview(false)
+          }}
+        >
           Modifica
         </button>
         <button type="submit" className="button primary flex-1">

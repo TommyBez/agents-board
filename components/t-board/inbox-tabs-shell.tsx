@@ -14,7 +14,7 @@ export const InboxTabsShell = ({ current, open }: { current?: InboxView; open?: 
     {FOLDERS.map(({ view, title }) => (
       <Link
         key={view}
-        href={open ? threadIn(INBOX_PATHS[view], open) : INBOX_PATHS[view]}
+        href={open === undefined ? INBOX_PATHS[view] : threadIn(INBOX_PATHS[view], open)}
         scroll={false}
         className="filter-btn"
         aria-current={view === current ? 'page' : undefined}

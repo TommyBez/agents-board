@@ -19,14 +19,14 @@ const chosenAction = (actions: AdminAction[], form: FormData) => {
   const label = form.get('action')
   const chosen = actions.find((action) => action.label === label)
   if (!chosen) {
-    throw new Error(`Unknown admin action: ${label}`)
+    throw new Error('Unknown admin action', { cause: label })
   }
   return chosen
 }
 
 export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
   const [state, formAction] = useActionState(
-    submitted((form) => chosenAction(actions, form).action()),
+    submitted(async (form) => await chosenAction(actions, form).action()),
     null
   )
   return (
@@ -45,7 +45,7 @@ export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
   )
 }
 
-const ActionButton = ({ label, pendingLabel = '…', danger }: AdminAction) => {
+const ActionButton = ({ label, pendingLabel = '…', danger = false }: AdminAction) => {
   const { pending, data } = useFormStatus()
   return (
     <button type="submit" name="action" value={label} disabled={pending} className={cn(SECONDARY_BUTTON, danger && 'text-destructive')}>

@@ -68,7 +68,7 @@ export const authorizedTurn = (caller: CallerLike | null | undefined): Turn | nu
     return null
   }
   const epoch = typeof claimEpoch === 'string' ? Number(claimEpoch) : null
-  if (claimEpoch !== undefined && (!epoch || epoch < 1 || !Number.isSafeInteger(epoch))) {
+  if (claimEpoch !== undefined && (epoch === null || epoch < 1 || !Number.isSafeInteger(epoch))) {
     return null
   }
   return { thread, channel, dispatch: { id: dispatch, attempt }, claimEpoch: epoch }

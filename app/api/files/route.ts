@@ -6,7 +6,7 @@ export const GET = workspaceOrSpaceRoute(async ({ member, query, access }) => {
   const id = query.get('message') ?? ''
   const attachmentId = query.get('file')
   const root = await rootContaining(id, access)
-  if (!root || !attachmentId) {
+  if (!root || attachmentId === null) {
     throw sameAsMissing()
   }
   const board = scopedBoard(access, member.handle, false, root.channel)
@@ -17,7 +17,7 @@ export const GET = workspaceOrSpaceRoute(async ({ member, query, access }) => {
   }
   const response = await board.download(file.id)
   const live = response.ok ? await access.recheck() : null
-  if (!live?.canRead(root.channel)) {
+  if (live?.canRead(root.channel) !== true) {
     await response.body?.cancel()
     throw sameAsMissing()
   }

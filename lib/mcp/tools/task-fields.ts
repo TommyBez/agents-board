@@ -1,3 +1,4 @@
+import 'server-only'
 import { z } from 'zod'
 
 import { MCP_MAX_TASK_RESULT } from '@/lib/board/limits'

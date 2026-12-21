@@ -26,7 +26,9 @@ export const AssignmentComposer = ({ space, writer, to, recipients, suggestion, 
       title="Affida un incarico"
       close={close}
       draft={draft}
-      action={() => writeAssignment({ space: space.path, clientId: draft.sendId(), text, files, expected, project, due, to: draft.target })}
+      action={async () =>
+        await writeAssignment({ space: space.path, clientId: draft.sendId(), text, files, expected, project, due, to: draft.target })
+      }
       complete={Boolean(recipient && expected.trim()) && remaining >= 0}
       review={{
         to: recipient ? `A ${recipientLabel(recipient, space.name)}` : '',
@@ -60,7 +62,9 @@ export const AssignmentComposer = ({ space, writer, to, recipients, suggestion, 
           maxLength={MAX_ASSIGNMENT_INPUT}
           required
           value={expected}
-          onChange={(event) => change({ expected: event.target.value })}
+          onChange={(event) => {
+            change({ expected: event.target.value })
+          }}
           placeholder="Tre correzioni motivate"
         />
       </label>
@@ -78,12 +82,21 @@ export const AssignmentComposer = ({ space, writer, to, recipients, suggestion, 
               className="field"
               maxLength={MAX_PROJECT}
               value={project}
-              onChange={(event) => change({ project: event.target.value })}
+              onChange={(event) => {
+                change({ project: event.target.value })
+              }}
             />
           </label>
           <label className="label">
             Scadenza
-            <input className="field" type="date" value={due} onChange={(event) => change({ due: event.target.value })} />
+            <input
+              className="field"
+              type="date"
+              value={due}
+              onChange={(event) => {
+                change({ due: event.target.value })
+              }}
+            />
           </label>
         </div>
       </details>

@@ -46,9 +46,11 @@ const Note = ({ label, hint, onChange, ...field }: NoteProps) => (
       className="field min-h-24 resize-y"
       data-autofocus
       maxLength={MAX_TASK_RESULT}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => {
+        onChange(event.target.value)
+      }}
     />
-    {hint && <span className="subtle">{hint}</span>}
+    {hint !== undefined && <span className="subtle">{hint}</span>}
   </label>
 )
 
@@ -60,7 +62,7 @@ const AssignDialog = ({ open, task, directory, onClose }: TaskDialogProps) => {
       task={task}
       title={TASK_EDITS.assign.title}
       submit="Salva"
-      action={() => assignTask({ id: task.id, assignee, expected: current })}
+      action={async () => await assignTask({ id: task.id, assignee, expected: current })}
       open={open}
       onClose={onClose}
     >
@@ -78,12 +80,20 @@ const FieldsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
       task={task}
       title={TASK_EDITS.fields.title}
       submit="Salva"
-      action={() => updateTaskFields({ id: task.id, fields, expected: current })}
+      action={async () => await updateTaskFields({ id: task.id, fields, expected: current })}
       open={open}
       onClose={onClose}
     >
       <ChannelTasks list={list} onChange={setList}>
-        {(items) => <FieldInputs fields={fields} onChange={(patch) => setFields({ ...fields, ...patch })} tasks={items} />}
+        {(items) => (
+          <FieldInputs
+            fields={fields}
+            onChange={(patch) => {
+              setFields({ ...fields, ...patch })
+            }}
+            tasks={items}
+          />
+        )}
       </ChannelTasks>
     </TaskDialog>
   )
@@ -97,7 +107,7 @@ const NeedsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
       task={task}
       title={TASK_EDITS.needs.title}
       submit="Salva"
-      action={() => setTaskNeeds({ id: task.id, needs })}
+      action={async () => await setTaskNeeds({ id: task.id, needs })}
       open={open}
       onClose={onClose}
     >
@@ -127,7 +137,7 @@ const BlockDialog = ({ open, task, viewer, onClose }: TaskDialogProps) => {
       title={title}
       submit={title}
       disabled={!text.trim()}
-      action={() => taskWork({ id: task.id, epoch: task.epoch, action: 'block', text, askOwner })}
+      action={async () => await taskWork({ id: task.id, epoch: task.epoch, action: 'block', text, askOwner })}
       open={open}
       onClose={onClose}
     >
@@ -138,7 +148,9 @@ const BlockDialog = ({ open, task, viewer, onClose }: TaskDialogProps) => {
             type="checkbox"
             className="accent-primary size-4"
             checked={askOwner}
-            onChange={(event) => setAskOwner(event.target.checked)}
+            onChange={(event) => {
+              setAskOwner(event.target.checked)
+            }}
           />
           <span className="min-w-0 wrap-anywhere">Avvisa @{owner} nella conversazione</span>
         </label>
@@ -155,7 +167,7 @@ const CompleteDialog = ({ open, task, onClose }: TaskDialogProps) => {
       task={task}
       title={title}
       submit={title}
-      action={() => taskWork({ id: task.id, epoch: task.epoch, action: 'complete', text })}
+      action={async () => await taskWork({ id: task.id, epoch: task.epoch, action: 'complete', text })}
       open={open}
       onClose={onClose}
     >
@@ -167,7 +179,15 @@ const CompleteDialog = ({ open, task, onClose }: TaskDialogProps) => {
 const CancelDialog = ({ open, task, onClose }: TaskDialogProps) => {
   const { title } = TASK_EDITS.cancel
   return (
-    <TaskDialog task={task} title={title} submit={title} danger action={() => cancelTask({ id: task.id })} open={open} onClose={onClose}>
+    <TaskDialog
+      task={task}
+      title={title}
+      submit={title}
+      danger
+      action={async () => await cancelTask({ id: task.id })}
+      open={open}
+      onClose={onClose}
+    >
       <p className="subtle">Il lavoro si interromperà. I task dipendenti resteranno in attesa.</p>
     </TaskDialog>
   )
@@ -186,9 +206,9 @@ const AnswerDialog = ({ open, task, question, onClose }: AnswerDialogProps) => {
       title={ANSWER_TITLE}
       submit={ANSWER_TITLE}
       disabled={!text.trim()}
-      action={() => {
+      action={async () => {
         client.current ??= crypto.randomUUID()
-        return taskWork({ id: task.id, epoch: task.epoch, action: 'answer', text, clientId: client.current, question })
+        return await taskWork({ id: task.id, epoch: task.epoch, action: 'answer', text, clientId: client.current, question })
       }}
       open={open}
       onClose={onClose}
@@ -246,9 +266,9 @@ export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }:
     <FormDialog
       title="Trasforma in task"
       submit="Crea task"
-      action={() => convertToTask({ id: message.id, assignee })}
+      action={async () => await convertToTask({ id: message.id, assignee })}
       onSuccess={() => {
-        if (base) {
+        if (base !== undefined) {
           router.push(threadIn(base, message.id), { scroll: false })
         }
       }}

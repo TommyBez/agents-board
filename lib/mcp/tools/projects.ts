@@ -27,7 +27,7 @@ export const projectTools = [
     },
     async ({ channel, project, after, limit }, caller) => {
       const page = await taskQueuePage(caller.board, {
-        channel: channel ? caller.channel(channel) : undefined,
+        channel: channel === undefined ? undefined : caller.channel(channel),
         state: 'all',
         after,
         limit,
@@ -50,7 +50,7 @@ export const projectTools = [
           url: APP_URL + projectPath(summary.name, caller.space?.path),
         })),
         cursor: page.next,
-        partial: Boolean(after || page.next),
+        partial: after !== undefined || page.next !== null,
       }
     }
   ),

@@ -50,7 +50,15 @@ export const FeedMessage = ({ summary, typing, pages, ...reader }: FeedMessagePr
   const href = threadIn(reader.base, root.id, { pages })
   const open = usePathname() === threadIn(reader.base, root.id)
   return (
-    <MessageRow {...reader} message={root} place="feed" highlight={open} onReply={() => router.push(href, { scroll: false })}>
+    <MessageRow
+      {...reader}
+      message={root}
+      place="feed"
+      highlight={open}
+      onReply={() => {
+        router.push(href, { scroll: false })
+      }}
+    >
       {(replies > 0 || root.task) && (
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {root.task && <TaskChip root={root} task={root.task} href={href} />}
@@ -108,9 +116,22 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
   const choices = REACTIONS.map((emoji) => ({ emoji, ...reactionDisplay(emoji) }))
   const quick = [
     onReply && { title: 'Rispondi', icon: MessageSquare, handleSelect: onReply },
-    !message.re && !message.task && { title: 'Trasforma in task', icon: ListPlus, handleSelect: () => open('convert') },
-    { title: 'Salva in posta', icon: BookmarkPlus, handleSelect: () => saveToInbox(id) },
-  ].filter((item) => !!item)
+    message.re === null &&
+      !message.task && {
+        title: 'Trasforma in task',
+        icon: ListPlus,
+        handleSelect: () => {
+          open('convert')
+        },
+      },
+    {
+      title: 'Salva in posta',
+      icon: BookmarkPlus,
+      handleSelect: () => {
+        saveToInbox(id)
+      },
+    },
+  ].filter((item) => item !== undefined && item !== false)
   const react = (emoji: string) => {
     setShowReactions(false)
     reactions.toggle(emoji, mine.has(emoji))
@@ -140,7 +161,9 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
             kind={author.kind}
             className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] leading-[14px] font-semibold tracking-[.04em] uppercase"
           />
-          {author.via && <span className="text-muted-foreground max-w-full truncate text-[12px]">{viaPerson(author.via)}</span>}
+          {author.via !== undefined && (
+            <span className="text-muted-foreground max-w-full truncate text-[12px]">{viaPerson(author.via)}</span>
+          )}
           <time
             dateTime={message.createdAt}
             title={fullDate(message.createdAt)}
@@ -148,7 +171,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
           >
             {time(message.createdAt)}
           </time>
-          {message.editedAt && (
+          {message.editedAt !== null && (
             <span className="text-muted-foreground text-[11px]" title={fullDate(message.editedAt)}>
               modificato
             </span>
@@ -178,7 +201,9 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                       disabled={!supported}
                       aria-label={`${name} · ${count}`}
                       aria-pressed={mine.has(emoji)}
-                      onClick={() => react(emoji)}
+                      onClick={() => {
+                        react(emoji)
+                      }}
                       className={cn(
                         'enabled:hover:border-primary/40 inline-flex min-h-7 items-center gap-1.5 rounded-lg border px-2 text-sm',
                         mine.has(emoji) ? 'border-primary/30 bg-accent text-primary' : 'border-border bg-muted/75 text-secondary-foreground'
@@ -201,7 +226,9 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                       <button
                         key={emoji}
                         type="button"
-                        onClick={() => react(emoji)}
+                        onClick={() => {
+                          react(emoji)
+                        }}
                         className="icon-btn size-9 text-lg"
                         title={name}
                         aria-label={name}
@@ -235,7 +262,9 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                       <MenuItem
                         key={emoji}
                         value={emoji}
-                        onSelect={() => react(emoji)}
+                        onSelect={() => {
+                          react(emoji)
+                        }}
                         className={cn(
                           'data-highlighted:bg-muted grid size-10 place-items-center rounded-lg text-xl outline-none',
                           mine.has(emoji) && 'bg-accent ring-primary/30 ring-1'
@@ -249,8 +278,20 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                 }
                 items={[
                   ...quick.map((item) => ({ ...item, className: 'desktop:hidden' })),
-                  { title: 'Copia link', icon: Copy, handleSelect: () => copyLink(threadPath(channel, id)) },
-                  message.viewerMayEdit && { title: 'Modifica messaggio', icon: Pencil, handleSelect: () => open('edit') },
+                  {
+                    title: 'Copia link',
+                    icon: Copy,
+                    handleSelect: () => {
+                      void copyLink(threadPath(channel, id))
+                    },
+                  },
+                  message.viewerMayEdit && {
+                    title: 'Modifica messaggio',
+                    icon: Pencil,
+                    handleSelect: () => {
+                      open('edit')
+                    },
+                  },
                 ]}
               >
                 <Ellipsis />
@@ -280,7 +321,7 @@ const useReactions = (id: string, reactions: ChatMessage['reactions']) => {
   const toggle = (emoji: string, remove: boolean) => {
     startTransition(async () => {
       toggleShown(emoji)
-      const result = await attempt(() => toggleReaction({ id, emoji, remove }))
+      const result = await attempt(async () => await toggleReaction({ id, emoji, remove }))
       if (!result.ok) {
         toast(result.error)
       }
@@ -318,7 +359,7 @@ const EditMessageDialog = ({ open, message, onClose }: { open: boolean; message:
       title="Modifica messaggio"
       submit="Salva"
       disabled={!text.trim() || text === message.text}
-      action={() => editMessage({ id: message.id, revision: message.revision, text })}
+      action={async () => await editMessage({ id: message.id, revision: message.revision, text })}
       onClose={onClose}
     >
       <textarea
@@ -327,7 +368,9 @@ const EditMessageDialog = ({ open, message, onClose }: { open: boolean; message:
         data-autofocus
         maxLength={MAX_TEXT}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value)
+        }}
       />
     </FormDialog>
   )
@@ -336,15 +379,23 @@ const EditMessageDialog = ({ open, message, onClose }: { open: boolean; message:
 export const useSaveToInbox = () => {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const save = (id: string) =>
+  const save = (id: string) => {
     start(async () => {
-      const result = await attempt(() => updateInbox({ id, action: 'add' }))
+      const result = await attempt(async () => await updateInbox({ id, action: 'add' }))
       if (result.ok) {
-        toast('Salvato in posta', { action: { label: 'Apri', onAction: () => router.push(INBOX_PATHS.all) } })
+        toast('Salvato in posta', {
+          action: {
+            label: 'Apri',
+            onAction: () => {
+              router.push(INBOX_PATHS.all)
+            },
+          },
+        })
       } else {
         toast(result.error)
       }
     })
+  }
   return { pending, save }
 }
 

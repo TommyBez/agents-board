@@ -6,7 +6,7 @@ if (existsSync('.env.local')) {
   process.loadEnvFile('.env.local')
 }
 
-const { DATABASE_URL } = process.env
+const { DATABASE_URL = '' } = process.env
 
 export default defineConfig({
   dialect: 'postgresql',

@@ -27,7 +27,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="font-sans antialiased">
         {children}
         <Notifications />
-        {process.env.VERCEL && isProduction() && <Analytics />}
+        {process.env.VERCEL === '1' && isProduction() && <Analytics />}
       </body>
     </html>
   )

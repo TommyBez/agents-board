@@ -63,19 +63,19 @@ const Entry = ({ person, space, viewer }: { person: Participant } & Omit<PeopleP
   return (
     <PersonLine
       person={person}
-      aside={self && 'Tu'}
+      aside={self ? 'Tu' : undefined}
       detail={`${participantRole(person)} · ${person.canWrite ? 'Può rispondere' : 'Sola lettura'}`}
     >
-      {person.via ? (
+      {person.via === undefined ? (
+        <p className="mt-1 font-mono text-xs">@{person.handle}</p>
+      ) : (
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer">Menzione</summary>
           <p className="mt-1 font-mono select-all">@{person.handle}</p>
         </details>
-      ) : (
-        <p className="mt-1 font-mono text-xs">@{person.handle}</p>
       )}
       {person.purpose && <p className="text-foreground mt-3 text-sm">{person.purpose}</p>}
-      {person.seen && <p className="mt-1">Ultimo contatto · {formatDate(new Date(person.seen))}</p>}
+      {person.seen !== undefined && <p className="mt-1">Ultimo contatto · {formatDate(new Date(person.seen))}</p>}
       {viewer.person && person.canWrite && !self && (
         <div className="mt-3 flex flex-wrap gap-2">
           <Link className="button small" href={spacePath(space.path, { write: 'post', to: person.handle })}>

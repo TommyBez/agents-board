@@ -31,7 +31,7 @@ interface DecisionCardProps {
   who: string
 }
 
-const decider = ({ handle }: Decision) => (handle ? `@${handle}` : 'Referente da indicare')
+const decider = ({ handle }: Decision) => (handle === null ? 'Referente da indicare' : `@${handle}`)
 
 export const DecisionCard = ({ space, record, phase, decides, who }: DecisionCardProps) => {
   const asked = decides && phase === 'waiting'
@@ -103,7 +103,7 @@ export const DecisionHistory = ({ history }: { history: Decision[] }) => (
         <p className={body}>
           {decider(record)} · {decisionOutcome(record)} · {formatDate(record.decidedAt ?? record.createdAt)}
         </p>
-        {record.answer && <p>{record.answer}</p>}
+        {record.answer !== null && record.answer !== '' && <p>{record.answer}</p>}
       </div>
     ))}
   </details>

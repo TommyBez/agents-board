@@ -25,9 +25,9 @@ try {
   await copyFile(path.join(root, route), path.join(directory, route))
   await mkdir(path.join(directory, 'node_modules'))
   await Promise.all(
-    ['next', 'react', 'react-dom'].map((pkg) =>
-      symlink(path.dirname(require.resolve(`${pkg}/package.json`)), path.join(directory, 'node_modules', pkg), 'dir')
-    )
+    ['next', 'react', 'react-dom'].map(async (pkg) => {
+      await symlink(path.dirname(require.resolve(`${pkg}/package.json`)), path.join(directory, 'node_modules', pkg), 'dir')
+    })
   )
   await writeFile(
     path.join(directory, 'package.json'),
@@ -64,7 +64,9 @@ try {
     },
   })
   const exited = once(cli, 'exit')
-  const stop = () => completed.resolve(false)
+  const stop = () => {
+    completed.resolve(false)
+  }
   const timer = setTimeout(stop, 90_000)
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)

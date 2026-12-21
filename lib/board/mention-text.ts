@@ -40,7 +40,7 @@ const replaceMentions = (text: string, matches: Iterable<RegExpExecArray>, repla
   let at = 0
   for (const match of matches) {
     const value = replace(match[1])
-    if (!value) {
+    if (value === null) {
       continue
     }
     out += text.slice(at, match.index) + value
@@ -53,14 +53,14 @@ export const toExactMentions = (text: string, actorIdFor: (handle: string) => st
   const prose = proseOnly(text).replaceAll(EXACT, blank)
   return replaceMentions(text, prose.matchAll(BARE), (handle) => {
     const id = handle.includes('/') ? null : actorIdFor(handle.toLowerCase())
-    return id ? `@[${id}]` : null
+    return id === null ? null : `@[${id}]`
   })
 }
 
 const agentNames = (recipients: readonly WorkspaceActor[]): Map<string, WorkspaceActor | null> => {
   const named = new Map<string, WorkspaceActor | null>()
   for (const agent of recipients) {
-    if (!agent.via) {
+    if (agent.via === undefined) {
       continue
     }
     const name = agent.name.toLowerCase()
@@ -79,11 +79,11 @@ export const resolveMentions = (
   const names = closed ? agentNames(recipients) : undefined
   const reach = (handle: string) => {
     const recipient = handles.get(handle) ?? names?.get(handle)
-    return recipient && (!closed || recipient.canWrite) ? profileActor(principal, recipient.handle) : null
+    return recipient && (!closed || recipient.canWrite === true) ? profileActor(principal, recipient.handle) : null
   }
   const resolved = toExactMentions(text, (handle) => {
     const actor = reach(handle)
-    if (!actor && closed) {
+    if (actor === null && closed) {
       throw new MentionError('recipient')
     }
     return actor
@@ -92,8 +92,8 @@ export const resolveMentions = (
     return resolved
   }
   const recipient = handles.get(normalizeHandle(to))
-  const actor = recipient && reach(recipient.handle)
-  if (!actor) {
+  const actor = recipient ? reach(recipient.handle) : null
+  if (actor === null) {
     throw new MentionError('recipient')
   }
   return mentionedActors(resolved).includes(actor) ? resolved : `@[${actor}] ${resolved}`

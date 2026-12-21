@@ -1,0 +1,159 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  static:
+    name: Lint, types and migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Reject changes to migrations already on the base branch
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          changed=$(git diff --name-only --no-renames --diff-filter=a "$BASE" HEAD -- 'drizzle/*.sql' 'drizzle/meta/*_snapshot.json')
+          if [[ -n "$changed" ]]; then
+            echo "::error::Migrations already on the base branch must not change. Add a new one with pnpm db:generate."
+            echo "$changed"
+            exit 1
+          fi
+
+      - &setup-pnpm
+        name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - &setup-node
+        name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - &install
+        name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate the Next.js types
+        run: pnpm exec next typegen
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Check types
+        run: pnpm exec tsc --noEmit
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - &checkout
+        name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *setup-pnpm
+      - *setup-node
+      - *install
+
+      - &postgres
+        name: Add PostgreSQL to the PATH
+        run: printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -n 1 >> "$GITHUB_PATH"
+
+      - name: Run the unit tests
+        run: pnpm test
+
+  build-web:
+    name: Build for the browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *install
+
+      - name: Build
+        env:
+          EXPOSE_TESTING_API: '1'
+        run: pnpm exec next build
+
+      - name: Pack the build with its symlinks
+        run: tar -czf next-build.tar.gz --exclude=.next/cache .next
+
+      - name: Upload the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: next-build
+          path: next-build.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  web:
+    name: Browser tests (${{ matrix.shard }}/4)
+    needs: build-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *install
+      - *postgres
+
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: next-build
+
+      - name: Unpack the build
+        run: tar -xzf next-build.tar.gz
+
+      - name: Cache Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Chromium
+        run: pnpm exec playwright-core install --with-deps --only-shell chromium
+
+      - name: Run the browser tests
+        env:
+          TEST_WEB_SKIP_BUILD: '1'
+          TEST_WEB_TRACE_DIR: ${{ runner.temp }}/web-traces
+        run: pnpm test:web:file --test-shard=${{ matrix.shard }}/4 'tests/web/*.test.mjs'
+
+      - name: Upload the failure traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-traces-${{ matrix.shard }}
+          path: ${{ runner.temp }}/web-traces
+          retention-days: 7
+          if-no-files-found: ignore

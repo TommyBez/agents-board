@@ -63,7 +63,7 @@ interface ThreadProps {
 }
 
 const Thread = async ({ base, id, jump, markRead }: ThreadProps) => {
-  const [data, viewer] = await Promise.all([thread(id, Boolean(jump.all || jump.find), jump.unread ?? ''), viewerActor()])
+  const [data, viewer] = await Promise.all([thread(id, jump.all === true || jump.find !== undefined, jump.unread ?? ''), viewerActor()])
   if (!data) {
     return <ThreadMissing base={base} />
   }

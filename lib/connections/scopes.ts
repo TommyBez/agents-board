@@ -26,5 +26,5 @@ export const DEFAULT_CLIENT_SCOPES = SCOPES.filter(({ byDefault }) => byDefault)
 
 export const scopeLabel = (scope: string, shared: boolean): string => {
   const entry = SCOPES.find((known) => known.scope === scope)
-  return (shared && entry?.shared) || (entry?.label ?? scope)
+  return (shared ? entry?.shared : undefined) ?? entry?.label ?? scope
 }

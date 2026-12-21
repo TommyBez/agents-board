@@ -19,18 +19,18 @@ const seed = async () => {
   }
 }
 
-export const ensureSeeded = (): Promise<void> => {
+export const ensureSeeded = async (): Promise<void> => {
   hot.seeded ??= seed()
-  return hot.seeded
+  await hot.seeded
 }
 
 export const ensureBoardActor = async (name: string, opts: { avatar?: string } = {}): Promise<void> => {
-  const as = opts.avatar ? team.as({ name, avatar: opts.avatar }) : team.as(name)
+  const as = opts.avatar === undefined ? team.as(name) : team.as({ name, avatar: opts.avatar })
   const me = await as.me()
   const {
     actors: [known],
   } = await team.actors({ id: [me.actor] })
-  if (known && (!opts.avatar || known.avatar === opts.avatar)) {
+  if (known !== undefined && (opts.avatar === undefined || known.avatar === opts.avatar)) {
     return
   }
 
@@ -43,4 +43,5 @@ export const ensureBoardActor = async (name: string, opts: { avatar?: string } =
   await recordActorWithoutPosting(as, anchor.id)
 }
 
-const recordActorWithoutPosting = (as: Board, messageId: string) => as.label(messageId, { unset: ['t-board-actor-seen-never-set'] })
+const recordActorWithoutPosting = async (as: Board, messageId: string) =>
+  await as.label(messageId, { unset: ['t-board-actor-seen-never-set'] })

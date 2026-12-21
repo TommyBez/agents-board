@@ -20,12 +20,12 @@ export const TopBar = ({ home, children }: { home?: string; children: ReactNode 
   const brand = <Brand className="max-sm:gap-0 max-sm:text-[0px] max-sm:[&_img]:size-8" />
   return (
     <div className="mx-auto flex h-16 max-w-[1192px] items-center gap-1 px-3 sm:gap-3 sm:px-7">
-      {home ? (
+      {home === undefined ? (
+        brand
+      ) : (
         <Link aria-label="T-Board" href={home} className="flex shrink-0">
           {brand}
         </Link>
-      ) : (
-        brand
       )}
       <span aria-hidden className="text-input">
         /

@@ -46,7 +46,7 @@ export interface Participant extends WorkspaceActor {
 }
 
 export const participantRole = (person: Participant): string => {
-  if (person.via) {
+  if (person.via !== undefined) {
     return `Agente ${viaPerson(person.via)}`
   }
   return person.contact ? 'Referente' : 'Partecipante'

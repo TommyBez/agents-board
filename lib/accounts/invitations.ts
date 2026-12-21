@@ -7,7 +7,7 @@ import { findWorkspaceInvitation } from './workspace-invitations'
 
 const LOOKUPS = { workspace: findWorkspaceInvitation, space: findSpaceInvitation }
 
-export const findInvitation = (token: string) => LOOKUPS[invitationKind(token)](token)
+export const findInvitation = async (token: string) => await LOOKUPS[invitationKind(token)](token)
 
 export const isInvited = async (token: string, email: string): Promise<boolean> => {
   const invitation = await findInvitation(token)

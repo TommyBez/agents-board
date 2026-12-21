@@ -37,7 +37,9 @@ export const startsDev = async (author: DevAuthor, message: Pick<MessageView, 't
   if (mentionsDev(message.text)) {
     return true
   }
-  return !!message.re && (await isThreadAuthorized(pool, { adminUserId: author.userId, threadId: message.re, channel: message.channel }))
+  return (
+    message.re !== null && (await isThreadAuthorized(pool, { adminUserId: author.userId, threadId: message.re, channel: message.channel }))
+  )
 }
 
 export const devMessagePosted = async (author: DevAuthor, message: MessageView): Promise<void> => {
@@ -60,7 +62,7 @@ export const devMessagePosted = async (author: DevAuthor, message: MessageView):
 
 export const devTaskChanged = async ({ before, after, handedBy }: TaskChange): Promise<void> => {
   const { task } = after
-  if (handedBy && task && isDevActorId(task.for)) {
+  if (handedBy !== undefined && task && isDevActorId(task.for)) {
     await authorizeDevTask(handedBy, { ...after, task })
   } else if (isDevActorId(before?.task?.for) && !(task && isDevActorId(task.for) && !isFinished(task.state))) {
     await withdrawDevTask(after.id, task && isFinished(task.state) ? `task ${task.state}` : 'task reassigned')
@@ -104,7 +106,7 @@ const checkReadiness = async (taskId: string, epoch: number, dispatchId: string)
 const nudgePendingTasks = async (channel: string): Promise<void> => {
   try {
     const records = await pendingTaskDispatches(pool, channel)
-    await Promise.all(records.map((record) => nudgeDevAgent(record.id)))
+    await Promise.all(records.map(async (record) => await nudgeDevAgent(record.id)))
   } catch (error) {
     console.error('[t-board] dev agent nudge failed:', error)
   }
@@ -125,7 +127,7 @@ export const wakeAuthorizedDev = async (event: BoardEventView) => {
   const { channel, id, re, task } = message
   let match
   if (event.type === 'message.posted') {
-    if (!re && !mentionsDev(message.text)) {
+    if (re === null && !mentionsDev(message.text)) {
       return
     }
     match = { messageId: id }
@@ -149,10 +151,11 @@ const thisDeploymentOriginNotHostHeader = (): string => {
   if (!boardDeployment().hosted) {
     return `http://localhost:${process.env.PORT ?? 3000}`
   }
-  if (!process.env.VERCEL_URL) {
+  const host = process.env.VERCEL_URL
+  if (host === undefined || host === '') {
     throw new Error('Missing Eve deployment origin')
   }
-  return `https://${process.env.VERCEL_URL}`
+  return `https://${host}`
 }
 
 const authHeaders = async (): Promise<Record<string, string>> => {

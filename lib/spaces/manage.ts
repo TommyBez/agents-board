@@ -54,9 +54,6 @@ export const createSpace = async (
   const space = await auth.api.createOrganization({
     body: { name: name.trim(), slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
   })
-  if (!space) {
-    throw new SpaceError(missing)
-  }
   await db
     .update(organization)
     .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE, firstContactEmail: email || null })
@@ -65,12 +62,13 @@ export const createSpace = async (
 }
 
 const lockSpace = async (tx: Tx, userId: string, path: string) => {
-  const [space] = await tx
+  const spaces = await tx
     .select({ id: organization.id, status: organization.status, lead: organization.clientLeadId })
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
     .where(and(eq(organization.slug, path), eq(member.userId, userId), eq(member.role, 'owner'), ne(organization.id, INTERNAL)))
     .for('update')
+  const space = spaces.at(0)
   if (!space) {
     throw new SpaceError(missing)
   }
@@ -152,13 +150,14 @@ export const setConnection = async (userId: string, path: string, target: string
   await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
     if (!enabled) {
-      return withdraw(tx, space.id, target, clientId)
+      await withdraw(tx, space.id, target, clientId)
+      return
     }
-    const [active] = await tx
+    const active = await tx
       .select()
       .from(member)
       .where(and(eq(member.userId, target), eq(member.organizationId, space.id), eq(member.canConnect, true)))
-    if (!active || space.status !== 'active') {
+    if (active.length === 0 || space.status !== 'active') {
       throw new SpaceError('Prima abilita la persona e lo spazio.')
     }
     await tx
@@ -178,11 +177,12 @@ const changeMember = async (
 ) => {
   await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
-    const [entry] = await tx
+    const entries = await tx
       .select()
       .from(member)
       .where(and(eq(member.organizationId, space.id), eq(member.userId, target)))
       .for('update')
+    const entry = entries.at(0)
     if (!entry || entry.role === 'owner') {
       throw new SpaceError(missing)
     }
@@ -261,7 +261,10 @@ export const roster = async (space: Space) => {
       [space.id]
     ),
   ])
-  return { people: people.rows, connections: connections.rows.map((row) => ({ ...row, name: row.name && webName(row.name) })) }
+  return {
+    people: people.rows,
+    connections: connections.rows.map((row) => ({ ...row, name: row.name === null ? null : webName(row.name) })),
+  }
 }
 
 export const spaceInvitations = (space: Space) =>

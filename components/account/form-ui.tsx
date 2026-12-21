@@ -1,7 +1,7 @@
 import { Input } from '@ui-sdk/react/input'
 import { Check } from 'lucide-react'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 import { Brand } from '@/components/brand'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
@@ -26,11 +26,11 @@ export const AuthCard = ({
   title,
   subtitle,
   children,
-  wide,
+  wide = false,
   step,
 }: {
   title: ReactNode
-  subtitle?: ReactNode
+  subtitle?: ReactElement | string
   children: ReactNode
   wide?: boolean
   step?: 1 | 2 | 3
@@ -53,7 +53,7 @@ export const AuthCard = ({
         </ol>
       )}
       <h1 className="text-[30px] leading-tight font-semibold tracking-[-.04em] text-balance">{title}</h1>
-      {subtitle && <div className="text-muted-foreground text-[15px] leading-relaxed text-pretty">{subtitle}</div>}
+      {subtitle !== undefined && <div className="text-muted-foreground text-[15px] leading-relaxed text-pretty">{subtitle}</div>}
     </div>
   )
   if (wide) {
@@ -81,7 +81,7 @@ export const AuthCard = ({
   )
 }
 
-export const FieldLabel = ({ htmlFor, children, optional }: { htmlFor: string; children: ReactNode; optional?: boolean }) => (
+export const FieldLabel = ({ htmlFor, children, optional = false }: { htmlFor: string; children: ReactNode; optional?: boolean }) => (
   <label htmlFor={htmlFor} className="text-sm font-medium">
     {children}
     {optional && <span className="text-muted-foreground font-normal"> (facoltativo)</span>}
@@ -118,7 +118,7 @@ export const NameFields = ({ firstName, lastName }: { firstName?: string; lastNa
 )
 
 export const FormError = ({ message }: { message?: string | null }) => {
-  if (!message) {
+  if (message === undefined || message === null) {
     return null
   }
   return (

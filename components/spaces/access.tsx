@@ -168,7 +168,7 @@ const activeRole = ({ owner, contact, handle }: Person): string => {
   if (contact) {
     return 'Referente cliente'
   }
-  return handle ? 'Partecipante' : 'Profilo da completare'
+  return handle === null ? 'Profilo da completare' : 'Partecipante'
 }
 
 const roleOf = (person: Person): string => (person.suspended ? `${activeRole(person)} · Sospeso` : activeRole(person))
@@ -184,7 +184,7 @@ export const Participants = async ({ space }: { space: Space }) => {
         {people.map((person) => (
           <li key={person.id} className={`space-y-3 ${PARTICIPANT_ROW}`}>
             <PersonLine
-              person={{ name: person.handle ? person.name : person.email, handle: person.handle ?? person.email, kind: 'human' }}
+              person={{ name: person.handle === null ? person.email : person.name, handle: person.handle ?? person.email, kind: 'human' }}
               aside={sideTitle(person.side, space.name)}
               detail={roleOf(person)}
             />
@@ -280,11 +280,11 @@ export const Invitations = async ({ space }: { space: Space }) => {
           <InviteForm name={space.name} space={space.path} email={firstContact ?? undefined} />
         </Panel>
       )}
-      {(prepared || invitations.length > 0) && (
+      {(prepared !== null || invitations.length > 0) && (
         <Panel className="p-5">
           <h2 className={`mb-2 ${subheading}`}>Inviti</h2>
           <ul className="divide-y">
-            {prepared && (
+            {prepared !== null && (
               <li className="space-y-2 py-3 text-sm">
                 <p className="font-medium">{prepared}</p>
                 <p className="text-muted-foreground text-[13px]">Preparato · {sideTitle('client', space.name)}</p>

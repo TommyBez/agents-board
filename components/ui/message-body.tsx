@@ -14,7 +14,7 @@ interface Segment {
   matches: boolean
 }
 
-const segments = (text: string, match?: string) => {
+const segments = (text: string, match = '') => {
   if (!match) {
     return [{ text, start: 0, matches: false }]
   }
@@ -56,13 +56,13 @@ const element = (tagName: string, className: string, children: HtmlContent[]): H
   children,
 })
 
-const markMatches = (value: string, match?: string) =>
+const markMatches = (value: string, match: string) =>
   segments(value, match).map(({ text, matches }): HtmlContent => {
     const node: HtmlContent = { type: 'text', value: text }
     return matches ? element('mark', MATCH_CLASS, [node]) : node
   })
 
-const markMentions = (value: string, match?: string) =>
+const markMentions = (value: string, match: string) =>
   value.split(MENTION).flatMap((part, index) => {
     const marked = markMatches(part, match)
     return index % 2 ? [element('span', MENTION_CLASS, marked)] : marked
@@ -71,7 +71,7 @@ const markMentions = (value: string, match?: string) =>
 const MENTION_TAGS = ['p', 'li']
 const SEARCHED_MENTION_TAGS = [...MENTION_TAGS, 'strong', 'em']
 
-const rehypeMarks = (match?: string) => {
+const rehypeMarks = (match = '') => {
   const mentionTags = match ? SEARCHED_MENTION_TAGS : MENTION_TAGS
   const markerOf = (tagName: string) => {
     if (mentionTags.includes(tagName)) {
@@ -103,10 +103,10 @@ const components: Components = {
       {children}
     </a>
   ),
-  img: ({ src, alt }) =>
+  img: ({ src, alt = '' }) =>
     typeof src === 'string' && src ? (
       <a href={src} target="_blank" rel="noreferrer">
-        {alt || 'Apri immagine'}
+        {alt === '' ? 'Apri immagine' : alt}
       </a>
     ) : (
       <span>{alt}</span>

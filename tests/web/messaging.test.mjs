@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 import { board } from '@vercel/board'
 
-import { visible, workspace } from './helpers.mjs'
+import { toast, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 const article = (scope, text) => visible(scope.getByRole('article').filter({ hasText: text })).first()
@@ -49,9 +49,19 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
     await article(feed, text).waitFor()
   }
 
-  const pending = await watchFor(page, '[aria-busy="true"]')
-  await send('Pianifichiamo il rilascio')
-  assert.equal(await pending(), true, 'the message shows as pending before the server answers')
+  const answer = Promise.withResolvers()
+  const holdAction = async (route) => {
+    if (route.request().method() === 'POST') {
+      await answer.promise
+    }
+    await route.continue()
+  }
+  await page.route('**/c/generale', holdAction)
+  const sending = send('Pianifichiamo il rilascio')
+  await visible(page.locator('[aria-busy="true"]', { hasText: 'Pianifichiamo il rilascio' })).waitFor()
+  answer.resolve()
+  await sending
+  await page.unroute('**/c/generale', holdAction)
   assert.equal(await visible(page.locator('[aria-busy="true"]')).count(), 0)
   await until(async () => (await composer().inputValue()) === '', 'the composer empties after sending')
 
@@ -87,7 +97,7 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await button(page.getByRole('main'), 'Programma invio').click()
   await visible(page.getByLabel('Data e ora dell’invio')).waitFor()
   await button(page.getByRole('main'), 'Conferma invio programmato').click()
-  await visible(page.getByText('Messaggio programmato', { exact: true })).waitFor()
+  await toast(page, 'Messaggio programmato').waitFor()
   await until(async () => (await composer().inputValue()) === '', 'the composer empties after scheduling')
   await page.goto('/programmati')
   const schedule = article(page, 'Promemoria di domani')
@@ -155,15 +165,15 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
 
   process.env.BOARD_URL = app.boardUrl
   const elisa = board({}).as('elisa')
-  await Array.fromAsync({ length: 55 }, (_, index) => elisa.post('generale', { text: `Storico ${index}`, noSync: true }))
+  await Array.fromAsync({ length: 55 }, async (_, index) => await elisa.post('generale', { text: `Storico ${index}`, noSync: true }))
   await page.reload()
   await article(feed, 'Storico 54').waitFor()
   const loaded = await feed.getByRole('article').count()
   assert.equal(loaded, 50)
-  await until(() => feed.evaluate((node) => node.scrollTop > 0), 'the feed starts at the newest message')
+  await until(async () => await feed.evaluate((node) => node.scrollTop > 0), 'the feed starts at the newest message')
   await feed.hover()
   await page.mouse.wheel(0, -100_000)
-  await until(() => feed.evaluate((node) => node.scrollTop === 0), 'the feed scrolls to the top')
+  await until(async () => await feed.evaluate((node) => node.scrollTop === 0), 'the feed scrolls to the top')
   const oldest = feed.getByRole('article').first()
   const marker = await oldest.getAttribute('data-message-id')
   const before = await oldest.evaluate((node) => node.getBoundingClientRect().top)

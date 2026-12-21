@@ -10,7 +10,15 @@ import { DirectMessageDialog } from './composer'
 import { copyLink } from './ui'
 
 export const CopyLinkButton = ({ href, label }: { href: string; label: string }) => (
-  <button type="button" className="icon-btn" aria-label={label} title={label} onClick={() => copyLink(href)}>
+  <button
+    type="button"
+    className="icon-btn"
+    aria-label={label}
+    title={label}
+    onClick={() => {
+      void copyLink(href)
+    }}
+  >
     <Link2 />
   </button>
 )

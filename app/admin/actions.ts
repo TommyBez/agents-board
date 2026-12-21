@@ -38,18 +38,18 @@ const settled = <Reason extends string>(outcome: Outcome<Reason>, failures: Reco
 
 const found = (done: boolean): Outcome<'unavailable'> => (done ? { ok: true } : { ok: false, reason: 'unavailable' })
 
-const issueInvite = (
+const issueInvite = async (
   issue: (adminId: string) => Promise<Outcome<InviteFailure>>,
   unavailable = 'Invito non trovato o già usato.'
 ): Promise<ActionResult> =>
-  runAction(
+  await runAction(
     'administrator',
     async (me) => settled(await issue(me.userId), { ...INVITE_FAILURES, unavailable }),
     'Operazione sugli inviti non riuscita, riprova.'
   )
 
 export const approveInviteRequest = async (requestId: string): Promise<ActionResult> =>
-  await issueInvite((adminId) => approveRequest(requestId, adminId), REQUEST_UNAVAILABLE)
+  await issueInvite(async (adminId) => await approveRequest(requestId, adminId), REQUEST_UNAVAILABLE)
 
 export const rejectInviteRequest = async (requestId: string): Promise<ActionResult> =>
   await runAction('administrator', async () => settled(found(await rejectRequest(requestId)), { unavailable: REQUEST_UNAVAILABLE }))
@@ -57,11 +57,11 @@ export const rejectInviteRequest = async (requestId: string): Promise<ActionResu
 export const sendDirectInvite = async (formData: FormData): Promise<ActionResult> =>
   await keepValues(
     formData,
-    issueInvite((adminId) => inviteByEmail(field(formData, 'email'), adminId))
+    issueInvite(async (adminId) => await inviteByEmail(field(formData, 'email'), adminId))
   )
 
 export const resendInviteAction = async (inviteId: string): Promise<ActionResult> =>
-  await issueInvite((adminId) => resendInvite(inviteId, adminId))
+  await issueInvite(async (adminId) => await resendInvite(inviteId, adminId))
 
 export const revokeInviteAction = async (inviteId: string): Promise<ActionResult> =>
   await runAction('administrator', async () =>

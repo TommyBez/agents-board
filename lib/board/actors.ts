@@ -14,7 +14,7 @@ export const externalAuthor = (identity: ExternalAgentIdentity): NamedActor & { 
   handle: identity.profile,
   name: identity.agentName,
   kind: 'external-agent',
-  ...(identity.userHandle ? { via: identity.userHandle } : {}),
+  ...(identity.userHandle === null ? {} : { via: identity.userHandle }),
 })
 
 export type BoardAuthor = Omit<NamedActor, 'kind' | 'name'> & ({ kind: 'human' } | { kind: Exclude<AuthorKind, 'human'>; name: string })

@@ -27,7 +27,7 @@ export default function SharedThreadPage({ params, searchParams }: SharedThreadP
       </Suspense>
       <Suspense fallback={<ThreadSkeleton />}>
         {route.then(({ path, thread, query }) => (
-          <ThreadPanel path={path} id={thread} query={query} session={() => spaceSession(path, query.preview, thread)} />
+          <ThreadPanel path={path} id={thread} query={query} session={async () => await spaceSession(path, query.preview, thread)} />
         ))}
       </Suspense>
     </>

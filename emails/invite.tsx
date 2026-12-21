@@ -16,12 +16,12 @@ export default function InviteEmail({ inviter, url, expires }: InviteProps) {
       footer="Invito personale e monouso. Se non lo aspettavi, ignora questa email."
     >
       <Text className="text-base wrap-anywhere [word-break:break-word]">
-        {inviter ? (
+        {inviter === undefined ? (
+          'Hai ricevuto un invito a collaborare.'
+        ) : (
           <>
             <strong>{inviter}</strong> ti ha invitato a collaborare.
           </>
-        ) : (
-          'Hai ricevuto un invito a collaborare.'
         )}
       </Text>
       <Text className="text-base">Apri l’invito entro il {expires} (ora italiana). Riceverai un codice a questo indirizzo.</Text>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { visible, workspace } from './helpers.mjs'
+import { toast, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
@@ -64,7 +64,7 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   await page.goto('/posta')
   await row.getByRole('button', { name: 'Posticipa', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Domani alle 9' }).click()
-  await visible(page.getByText('Conversazione posticipata', { exact: true })).waitFor()
+  await toast(page, 'Conversazione posticipata').waitFor()
   await row.waitFor({ state: 'detached' })
   await folder('Posticipati').click()
   await page.waitForURL((url) => url.pathname === '/posta/posticipate')
@@ -72,7 +72,7 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   await row.getByRole('button', { name: 'Segna come da leggere', exact: true }).click()
   await row.getByRole('button', { name: 'Segna come letto', exact: true }).waitFor()
   await row.getByRole('button', { name: 'Rimuovi dalla posta', exact: true }).click()
-  await visible(page.getByText('Rimosso dalla posta', { exact: true })).waitFor()
+  await toast(page, 'Rimosso dalla posta').waitFor()
   await row.waitFor({ state: 'detached' })
   await page.reload()
   await folder('Posticipati').waitFor()

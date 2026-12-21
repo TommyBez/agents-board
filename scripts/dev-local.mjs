@@ -13,7 +13,8 @@ if (BOARD_URL && !isLoopback(new URL(BOARD_URL).hostname)) {
   throw new Error('Use a local BOARD_URL or leave it unset when running with Emulate.')
 }
 
-const port = process.env.PORT || '3000'
+const { PORT = '' } = process.env
+const port = PORT === '' ? '3000' : PORT
 const origin = `http://localhost:${port}`
 const next = createRequire(import.meta.url).resolve('next/dist/bin/next')
 const mail = await localResend({ port: Number(process.env.EMULATE_PORT ?? 4008) })
@@ -24,7 +25,9 @@ try {
     env: { ...process.env, ...localEnvironment({ origin, mail: mail.env }), BOARD_URL },
   })
   for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.once(signal, () => server.kill(signal))
+    process.once(signal, () => {
+      server.kill(signal)
+    })
   }
   const [code] = await once(server, 'exit')
   process.exitCode = code ?? 0

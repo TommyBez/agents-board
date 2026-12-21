@@ -24,7 +24,7 @@ export const RequestInviteForm = ({ submit }: { submit: FormAction }) => {
   const [state, formAction, isPending] = useActionState(submitted(submit), null)
   const values = state?.values ?? {}
 
-  if (state?.ok) {
+  if (state?.ok === true) {
     return (
       <output className="flex flex-col gap-3 text-sm leading-relaxed">
         <span>Richiesta ricevuta.</span>
@@ -90,7 +90,7 @@ export const RequestInviteForm = ({ submit }: { submit: FormAction }) => {
 
 export const AdminAccessRequestForm = ({ request }: { request: FormAction }) => {
   const [state, formAction, isPending] = useActionState(submitted(request), null)
-  if (state?.ok) {
+  if (state?.ok === true) {
     return (
       <output className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
         <span>Richiesta ricevuta.</span>

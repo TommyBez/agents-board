@@ -56,9 +56,9 @@ const messagePayload = async (caller: Caller, channel: string, input: z.infer<ty
   return {
     text,
     labels: input.labels,
-    id: input.idempotencyKey && idempotentId(caller, input.idempotencyKey),
+    id: input.idempotencyKey === undefined ? undefined : idempotentId(caller, input.idempotencyKey),
     ...(files ? { attachments: files } : {}),
-    ...(caller.space || input.noSync ? { noSync: true } : {}),
+    ...(caller.space || input.noSync === true ? { noSync: true } : {}),
   }
 }
 
@@ -130,7 +130,7 @@ export const writingTools = [
     async ({ channel, ...input }, caller) => {
       const target = caller.channel(channel)
       const payload = await messagePayload(caller, target, input)
-      return postedMessage(caller, await caller.board.post(target, payload))
+      return await postedMessage(caller, await caller.board.post(target, payload))
     }
   ),
 
@@ -157,7 +157,7 @@ export const writingTools = [
     async ({ id, after, ...input }, caller) => {
       const root = await caller.rootOf(id)
       const payload = await messagePayload(caller, root.channel, input)
-      return postedMessage(caller, await caller.board.reply(id, { ...payload, after }))
+      return await postedMessage(caller, await caller.board.reply(id, { ...payload, after }))
     }
   ),
 
@@ -247,8 +247,8 @@ export const writingTools = [
       capabilities: ['edit'],
     },
     async ({ id, set, unset, if: condition }, caller) => {
-      const reserved = unset?.map(reservedLabelIssue).find(Boolean)
-      if (reserved) {
+      const reserved = unset?.map(reservedLabelIssue).find((issue) => issue !== null)
+      if (reserved !== undefined) {
         throw new ToolError('reserved_label', reserved)
       }
       const root = await caller.rootOf(id)

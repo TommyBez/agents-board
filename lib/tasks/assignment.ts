@@ -11,7 +11,7 @@ export interface AssigneeRecord {
 }
 
 export const assigneeRecord = async (writer: Board, assignee: string | null): Promise<AssigneeRecord> => {
-  if (!assignee) {
+  if (assignee === null) {
     return { for: null, label: null }
   }
   const principal = await boardPrincipal(team)

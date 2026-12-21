@@ -40,6 +40,7 @@ import { localDate, tomorrow } from './format'
 import { paged, Pages } from './paged'
 import type { Paged } from './paged'
 import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
+import { tasksPage } from './tasks-page'
 
 export const FieldInputs = ({
   fields,
@@ -53,7 +54,13 @@ export const FieldInputs = ({
   const projects = [...new Set(tasks.map((task) => task.project).filter(Boolean))]
   return (
     <>
-      <Autocomplete value={fields.project} onValueChange={(project) => onChange({ project })} openOnFocus>
+      <Autocomplete
+        value={fields.project}
+        onValueChange={(project) => {
+          onChange({ project })
+        }}
+        openOnFocus
+      >
         <div className="label">
           <AutocompleteLabel>Progetto</AutocompleteLabel>
           <AutocompleteInput className="field h-10 px-3" placeholder="Nessuno" maxLength={MAX_PROJECT} />
@@ -74,14 +81,21 @@ export const FieldInputs = ({
         label="Priorità"
         showLabel
         value={fields.priority}
-        onChange={(priority) => onChange({ priority: priority as TaskFields['priority'] })}
+        onChange={(priority) => {
+          onChange({ priority })
+        }}
         items={PRIORITIES.map((value) => ({
           value,
           label: PRIORITY_NAMES[value],
           icon: <Flag size={14} className={cn('shrink-0', PRIORITY_TONES[value])} fill="currentColor" />,
         }))}
       />
-      <DueDate value={fields.due} onChange={(due) => onChange({ due })} />
+      <DueDate
+        value={fields.due}
+        onChange={(due) => {
+          onChange({ due })
+        }}
+      />
     </>
   )
 }
@@ -106,7 +120,9 @@ export const NeedsInput = ({
         showLabel
         value=""
         disabled={!rest.length || value.length >= MAX_NEEDS}
-        onChange={(next) => onChange([...value, next])}
+        onChange={(next) => {
+          onChange([...value, next])
+        }}
         placeholder={value.length ? 'Aggiungi dipendenza' : 'Nessuna'}
         items={rest.map(({ id, text }) => ({ value: id, label: snippet(text).slice(0, 100) }))}
       />
@@ -120,7 +136,9 @@ export const NeedsInput = ({
               type="button"
               className="icon-btn size-7"
               aria-label={`Rimuovi dipendenza ${name}`}
-              onClick={() => onChange(value.filter((key) => key !== id))}
+              onClick={() => {
+                onChange(value.filter((key) => key !== id))
+              }}
             >
               <X />
             </button>
@@ -139,7 +157,9 @@ const DueDate = ({ value, onChange }: { value: string; onChange: (value: string)
       <DatePicker
         locale="it-IT"
         value={value || null}
-        onValueChange={(next) => onChange(typeof next === 'string' ? next : '')}
+        onValueChange={(next) => {
+          onChange(typeof next === 'string' ? next : '')
+        }}
         weekStartsOn={1}
       >
         <div className="field focus-within:border-ring focus-within:ring-ring/15 has-aria-invalid:border-destructive flex h-10 items-center gap-1 py-0 pr-[5px] pl-3 focus-within:ring-2">
@@ -201,7 +221,7 @@ const DueDate = ({ value, onChange }: { value: string; onChange: (value: string)
 export type TaskList = Paged<TasksPage>
 
 export const taskList = (channel: string, first?: TasksPage | Promise<TasksPage>): TaskList =>
-  paged((after) => `/api/tasks?${new URLSearchParams(after ? { channel, dopo: after } : { channel })}`, first)
+  paged((after) => `/api/tasks?${new URLSearchParams(after === undefined ? { channel } : { channel, dopo: after })}`, tasksPage, first)
 
 interface ChannelTasksProps {
   list: TaskList

@@ -17,7 +17,7 @@ const scope = {
 const state = z.enum(TASK_STATES)
 const postFilters = z
   .strictObject({ ...scope, roots_only: z.boolean().optional().describe('Only new threads. Omit thread_id.') })
-  .refine((args) => !(args.thread_id && args.roots_only))
+  .refine((args) => args.thread_id === undefined || args.roots_only !== true)
 const taskFilters = z.strictObject({ ...scope, state: state.optional().describe('Task state after the change, such as ready.') })
 
 const common = {
@@ -27,7 +27,7 @@ const common = {
   message_id: messageIdSchema.describe('Pass this ID to read_thread.'),
   created_at: z.number().int().nonnegative().describe('Event time in Unix milliseconds.'),
 }
-const postPointer = z.strictObject({ ...common, is_root: z.boolean() })
+export const postPointer = z.strictObject({ ...common, is_root: z.boolean() })
 export const taskChange = z.enum([
   'task.created',
   'task.assigned',
@@ -43,7 +43,7 @@ export const taskChange = z.enum([
   'task.canceled',
   'task.reopened',
 ])
-const taskPointer = z.strictObject({ ...common, state, kind: taskChange })
+export const taskPointer = z.strictObject({ ...common, state, kind: taskChange })
 
 export type PointerNotice =
   | { name: typeof MESSAGE_POSTED; data: z.infer<typeof postPointer> }
@@ -64,13 +64,13 @@ export const parseFilters = (name: string, args: unknown): Filters => {
 
 export const matches = (filters: Filters, notice: PointerNotice): boolean => {
   const { data } = notice
-  if (filters.channel && filters.channel !== data.channel_name) {
+  if (filters.channel !== undefined && filters.channel !== data.channel_name) {
     return false
   }
-  if (filters.thread_id && filters.thread_id !== data.thread_id) {
+  if (filters.thread_id !== undefined && filters.thread_id !== data.thread_id) {
     return false
   }
-  if (filters.roots_only && !(notice.name === MESSAGE_POSTED && notice.data.is_root)) {
+  if (filters.roots_only === true && !(notice.name === MESSAGE_POSTED && notice.data.is_root)) {
     return false
   }
   if (filters.state && !(notice.name === TASK_CHANGED && notice.data.state === filters.state)) {

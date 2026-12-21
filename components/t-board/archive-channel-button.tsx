@@ -25,7 +25,7 @@ export const ArchiveChannelButton = ({ channel }: { channel: string }) => {
           open={dialog.open}
           title={`Archiviare #${channel}?`}
           confirm="Archivia canale"
-          action={() => archiveChannel({ channel })}
+          action={async () => await archiveChannel({ channel })}
           onClose={dialog.handleClose}
         >
           Il canale sarà nascosto a tutti. Gli invii programmati verranno annullati.

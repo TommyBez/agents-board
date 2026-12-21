@@ -12,8 +12,12 @@ import { runAction } from '@/lib/run-action'
 
 const INCOMPLETE = 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.'
 
-const changeAgents = (id: string, change: (userId: string, id: string) => Promise<ActionResult>, failure?: string): Promise<ActionResult> =>
-  runAction(
+const changeAgents = async (
+  id: string,
+  change: (userId: string, id: string) => Promise<ActionResult>,
+  failure?: string
+): Promise<ActionResult> =>
+  await runAction(
     'account',
     async (me) => {
       if (typeof id !== 'string' || !id) {

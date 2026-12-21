@@ -34,7 +34,7 @@ export class TaskRefusalError extends Error {
   readonly subject?: string
 
   constructor(code: TaskRefusalCode, subject?: string) {
-    super(subject ? `${code}: ${subject}` : code)
+    super(subject === undefined ? code : `${code}: ${subject}`)
     this.name = 'TaskRefusalError'
     this.code = code
     this.subject = subject

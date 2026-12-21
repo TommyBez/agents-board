@@ -4,7 +4,7 @@ import { toast } from '@ui-sdk/react/toast'
 import { Check, LoaderCircle } from 'lucide-react'
 import { unstable_rethrow } from 'next/navigation'
 import { startTransition, useActionState, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { ReactNode, SubmitEvent } from 'react'
 
 import { formValues } from '@/lib/action-result'
 import type { ActionResult, FormValues } from '@/lib/action-result'
@@ -29,15 +29,17 @@ export const attempt = async (call: () => Promise<ActionResult>, form?: FormData
 export const submitted =
   (action: FormAction, onSuccess?: (result: ActionDone) => void) =>
   async (_: ActionResult | null, form: FormData): Promise<ActionResult> => {
-    const result = await attempt(() => action(form), form)
+    const result = await attempt(async () => await action(form), form)
     if (!result.ok) {
       return result
     }
-    if (result.warning) {
+    if (result.warning !== undefined) {
       toast(result.warning)
     }
     if (onSuccess) {
-      startTransition(() => onSuccess(result))
+      startTransition(() => {
+        onSuccess(result)
+      })
     }
     return result
   }
@@ -61,18 +63,33 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
   )
   const [dismissed, setDismissed] = useState<ActionResult | null>(null)
   const shown = state === dismissed ? null : state
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    if (!confirm || asking) {
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
+    if (confirm === undefined || asking) {
       return
     }
     event.preventDefault()
     setAsking(true)
   }
   return (
-    <form action={formAction} onSubmit={submit} onChange={() => setDismissed(state)} className="min-w-0 space-y-2" aria-busy={pending}>
+    <form
+      action={formAction}
+      onSubmit={submit}
+      onChange={() => {
+        setDismissed(state)
+      }}
+      className="min-w-0 space-y-2"
+      aria-busy={pending}
+    >
       <fieldset disabled={pending} className={cn('min-w-0 disabled:opacity-70', className)}>
         {typeof children === 'function' ? children(state?.values ?? {}) : children}
-        {asking && confirm && <Confirmation text={confirm} back={() => setAsking(false)} />}
+        {asking && confirm !== undefined && (
+          <Confirmation
+            text={confirm}
+            back={() => {
+              setAsking(false)
+            }}
+          />
+        )}
       </fieldset>
       {pending && (
         <span aria-live="polite" aria-atomic="true" className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
@@ -80,7 +97,7 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
           Un momento…
         </span>
       )}
-      {shown?.ok && shown.notice && !pending && (
+      {shown?.ok === true && shown.notice !== undefined && !pending && (
         <p aria-live="polite" aria-atomic="true" className="flex items-start gap-1.5 text-sm wrap-anywhere text-emerald-800">
           <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
           {shown.notice}
@@ -101,7 +118,9 @@ const Confirmation = ({ text, back }: { text: string; back: () => void }) => {
           type="checkbox"
           required
           checked={approved}
-          onChange={(e) => setApproved(e.target.checked)}
+          onChange={(e) => {
+            setApproved(e.target.checked)
+          }}
         />
         {text}
       </label>

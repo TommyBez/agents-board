@@ -18,7 +18,8 @@ export const TASK_STATE = {
 } as const satisfies Record<TaskView['state'], { phase: string; lane: LaneId; review: boolean; name: string; plural: string; tone: string }>
 
 export type TaskState = keyof typeof TASK_STATE
-export const TASK_STATES = Object.keys(TASK_STATE) as TaskState[]
+const isTaskState = (state: string): state is TaskState => Object.hasOwn(TASK_STATE, state)
+export const TASK_STATES = Object.keys(TASK_STATE).filter(isTaskState)
 
 export const AWAITING_APPROVAL = 'awaiting_approval'
 export const RETRY_WITH_DEV = 'Riprova con Dev'

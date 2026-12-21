@@ -50,8 +50,10 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
   const [handle, setHandle] = useState('')
   const [state, add, pending] = useActionState(
     submitted(
-      () => addChannelMember({ channel, handle }),
-      () => setHandle('')
+      async () => await addChannelMember({ channel, handle }),
+      () => {
+        setHandle('')
+      }
     ),
     null
   )
@@ -110,13 +112,13 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
         </ul>
         <ErrorNote error={state !== dismissed && state?.ok === false ? state.error : null} />
       </div>
-      {removing && (
+      {removing !== null && (
         <ConfirmDialog
           key={confirm.key}
           open={confirm.open}
           title={leaving ? `Uscire da #${channel}?` : `Rimuovere @${removing}?`}
           confirm={leaving ? 'Esci dal canale' : 'Rimuovi dal canale'}
-          action={() => removeChannelMember({ channel, handle: removing })}
+          action={async () => await removeChannelMember({ channel, handle: removing })}
           onClose={confirm.handleClose}
         >
           {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii

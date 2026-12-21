@@ -17,7 +17,7 @@ export interface Schedule {
 
 export const ownSchedules = async (access: ChannelAccess, handle: string) => {
   const [pending, principal] = await Promise.all([
-    Promise.all(readBoards(access, handle).map((board) => board.schedules())),
+    Promise.all(readBoards(access, handle).map(async (board) => await board.schedules())),
     boardPrincipal(team),
   ])
   const live = await access.recheck()
@@ -28,7 +28,7 @@ export const listSchedules = async (access: ChannelAccess, handle: string): Prom
   const own = await ownSchedules(access, handle)
   return own
     .flatMap((schedule) => {
-      if (!schedule.next) {
+      if (schedule.next === null) {
         return []
       }
       return [

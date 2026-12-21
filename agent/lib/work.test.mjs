@@ -5,7 +5,7 @@ import { registerInternalChannels } from '../../lib/channels/visibility.ts'
 import { authorizeThread, beginDelivery, createDispatch, finishDelivery, pendingTaskDispatches } from '../../lib/dev-agent/records.ts'
 import { ADMIN, storeClaim } from '../../lib/testing/claims.mjs'
 import { testDatabase } from '../../lib/testing/database.mjs'
-import { archiveChannel, createMember, joinChannel } from '../../lib/testing/workspace.mjs'
+import { archiveChannel, createMember, joinChannel, makePrivate } from '../../lib/testing/workspace.mjs'
 import { mayPublishFrom, prepareDispatch } from './work.ts'
 
 const facts = { adminUserId: ADMIN, adminHandle: 'anna', appPrincipal: 'team' }
@@ -98,7 +98,8 @@ test('an authorized reply keeps its retry budget while an unblocked task waits o
 })
 
 test('an authorized reply steers only the matching held claim', async () => {
-  const inspect = (state, epoch) => prepareDispatch(db, board({ ...root, task: { ...task, state, epoch } }, reply), request, facts)
+  const inspect = async (state, epoch) =>
+    await prepareDispatch(db, board({ ...root, task: { ...task, state, epoch } }, reply), request, facts)
   await storeClaim(db, {
     taskId: root.id,
     epoch: 3,
@@ -116,7 +117,7 @@ test('private membership and archive state are checked before reading an authori
   const channel = 'private'
   const record = { ...request, channel, threadId: 'm3' }
   await authorizeThread(db, record)
-  await db.query(`INSERT INTO private_channel (path, "ownerUserId") VALUES ($1, $2)`, [channel, request.adminUserId])
+  await makePrivate(db, channel, request.adminUserId)
   assert.equal(await dispatchStatus({}, record), 'refused')
   await joinChannel(db, channel, request.adminUserId)
   const team = board({ ...root, id: 'm3', channel }, { ...reply, channel })

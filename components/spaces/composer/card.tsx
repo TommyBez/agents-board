@@ -43,7 +43,7 @@ export const ComposerCard = ({
     <section aria-label={label} className="min-w-0 rounded-2xl border bg-white p-4 shadow-[0_1px_4px_#101e440c] sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[17px] font-semibold tracking-[-.02em]">{reviewing ? 'Controlla prima di inviare' : title}</h2>
-        {close && (
+        {close !== undefined && (
           <Link href={close} className="icon-btn" aria-label="Chiudi compositore">
             <X />
           </Link>
@@ -76,7 +76,13 @@ export const ComposerCard = ({
           </p>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {reviewing ? (
-              <button className="button" type="button" onClick={() => draft.review(false)}>
+              <button
+                className="button"
+                type="button"
+                onClick={() => {
+                  draft.review(false)
+                }}
+              >
                 Modifica
               </button>
             ) : (
@@ -91,7 +97,15 @@ export const ComposerCard = ({
               )
             )}
             {review && !reviewing ? (
-              <button key="review" type="button" className="button primary min-h-10" disabled={disabled} onClick={() => draft.review(true)}>
+              <button
+                key="review"
+                type="button"
+                className="button primary min-h-10"
+                disabled={disabled}
+                onClick={() => {
+                  draft.review(true)
+                }}
+              >
                 <Eye />
                 Verifica invio <ArrowRight />
               </button>

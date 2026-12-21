@@ -11,7 +11,7 @@ import { getSessionMember } from '@/lib/session'
 export const maxDuration = 60
 
 export const POST = channelRoute(async (channel, { request, member, access }) => {
-  const thread = request.headers.get(TYPING_THREAD_HEADER)
+  const thread = request.headers.get(TYPING_THREAD_HEADER) ?? ''
   if (!thread) {
     throw invalid()
   }
@@ -65,13 +65,11 @@ export const GET = channelRoute((channel, { request, member, access }) => {
       stop.abort()
     },
   })
-  return Promise.resolve(
-    new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'private, no-store, no-transform',
-        'X-Accel-Buffering': 'no',
-      },
-    })
-  )
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'private, no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+    },
+  })
 })

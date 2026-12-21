@@ -14,8 +14,8 @@ import { isTaskRoot } from './policy'
 import type { TaskRoot } from './policy'
 import * as web from './web'
 
-const changeTask = (id: string, change: (root: TaskRoot, member: SessionMember) => Promise<ActionResult>): Promise<ActionResult> =>
-  runAction('member', async (member) => {
+const changeTask = async (id: string, change: (root: TaskRoot, member: SessionMember) => Promise<ActionResult>): Promise<ActionResult> =>
+  await runAction('member', async (member) => {
     const root = await readableRoot(id, await channelAccess(pool, member.userId, INTERNAL_SCOPE))
     if (!root || !isTaskRoot(root)) {
       return { ok: false, error: 'Task non trovato.' }
@@ -46,19 +46,19 @@ export const convertToTask = async (input: { id: string; assignee: string | null
   })
 
 export const assignTask = async (input: { id: string; assignee: string | null; expected: string | null }): Promise<ActionResult> =>
-  await changeTask(input.id, (root, member) => web.assign(root, input, member))
+  await changeTask(input.id, async (root, member) => await web.assign(root, input, member))
 
 export const taskWork = async (input: web.WorkInput): Promise<ActionResult> =>
-  await changeTask(input.id, (root, member) => web.workOnTask(root, member, input))
+  await changeTask(input.id, async (root, member) => await web.workOnTask(root, member, input))
 
 export const updateTaskFields = async (input: { id: string; fields: TaskFields; expected: TaskFields }): Promise<ActionResult> =>
-  await changeTask(input.id, (root, member) => web.updateFields(root, input, member))
+  await changeTask(input.id, async (root, member) => await web.updateFields(root, input, member))
 
 export const setTaskNeeds = async (input: { id: string; needs: string[] }): Promise<ActionResult> =>
-  await changeTask(input.id, (root, member) => web.updateNeeds(root, input.needs, member))
+  await changeTask(input.id, async (root, member) => await web.updateNeeds(root, input.needs, member))
 
 export const cancelTask = async ({ id }: { id: string }): Promise<ActionResult> =>
-  await changeTask(id, (root, member) => web.cancel(root, member))
+  await changeTask(id, async (root, member) => await web.cancel(root, member))
 
 export const retryTask = async ({ id }: { id: string }): Promise<ActionResult> =>
-  await changeTask(id, (root, member) => web.retry(root, member))
+  await changeTask(id, async (root, member) => await web.retry(root, member))

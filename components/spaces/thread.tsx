@@ -118,7 +118,7 @@ const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
               {bubble(message)}
             </div>
           ))}
-          {more && (
+          {more !== null && (
             <Link className={`m-5 ${link}`} href={sharedThreadPath(space.path, root.id, { ...here, after: more })}>
               Altre risposte <ArrowRight size={14} />
             </Link>
@@ -127,7 +127,7 @@ const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
       )}
       {viewer.person && (
         <>
-          {!more && <MarkSeen space={space.path} thread={root.id} revision={thread.revision} />}
+          {more === null && <MarkSeen space={space.path} thread={root.id} revision={thread.revision} />}
           {viewer.canDiscuss && (
             <div className="flex justify-end">
               <Link href={sharedThreadPath(space.path, root.id, { ...here, internal: !internal })} scroll={false} className="button small">

@@ -19,14 +19,18 @@ export const workspace = async (t, members = ['giulia', 'elisa']) => {
     onClose: (close) => t.after(close),
     report: (message) => t.diagnostic(message),
   })
-  t.after(() => assert.deepEqual(app.insights(), [], 'Next.js dev server messages'))
+  t.after(() => {
+    assert.deepEqual(app.insights(), [], 'Next.js dev server messages')
+  })
   return app
 }
 
 export const visible = (locator) => locator.filter({ visible: true })
 
+export const toast = (page, title) => visible(page.getByRole('region', { name: 'Notifications' }).getByText(title, { exact: true }))
+
 export const checkLayout = async (page, name) => {
-  await page.evaluate(() => document.fonts.ready)
+  await page.evaluate(async () => await document.fonts.ready)
   await Array.fromAsync([320, 390, 1440], async (width) => {
     await page.setViewportSize({ width, height: width < 400 ? 844 : 940 })
     if (TEST_WEB_SCREENSHOTS) {

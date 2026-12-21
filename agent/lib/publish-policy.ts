@@ -8,11 +8,13 @@ type Verdict<T> = { readonly ok: true; readonly value: T } | { readonly ok: fals
 
 const ZERO = '0'.repeat(40)
 
+const BELOW_SPACE = /[^ -\u{10FFFF}]/u
+
 const isPublishablePath = (path: string): boolean => {
   if (!path || path.length > 400 || path.startsWith('/') || path.endsWith('/')) {
     return false
   }
-  if ([...path].some((character) => character < ' ' || character === '\u007F' || character === '\\')) {
+  if (BELOW_SPACE.test(path) || path.includes('\u007F') || path.includes('\\')) {
     return false
   }
   const segments = path.split('/')

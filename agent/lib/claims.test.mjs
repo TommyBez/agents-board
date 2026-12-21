@@ -11,11 +11,11 @@ import { createMember } from '../../lib/testing/workspace.mjs'
 import { claimDue, claimTask, ReleasedClaimError, settleClaim } from './claims.ts'
 
 const { db } = await testDatabase()
-before(() => createMember(db, 'admin'))
+before(async () => await createMember(db, 'admin'))
 const proof = (id) => ({ taskId: id, epoch: 2, token: 'old', until: new Date(0) })
 const ready = { state: 'ready', epoch: 2, for: 'team+dev' }
 const complete = { action: 'complete', text: 'Ready for review' }
-const lost = () => Promise.reject(new BoardError('claim_lost', 'lease expired', 409))
+const lost = async () => await Promise.reject(new BoardError('claim_lost', 'lease expired', 409))
 
 test('a fresh lease is left alone, while one about to expire or already expired is due for renewal', () => {
   const now = Date.now()
@@ -51,11 +51,13 @@ test('a change of epoch or reservation while claiming releases the unintended le
 
 test('a failed claim write allows retry at the new epoch only after Board confirms release', async () => {
   const failure = new Error('write failed')
-  const failingDb = { query: () => Promise.reject(failure) }
+  const failingDb = {
+    query: async () => await Promise.reject(failure),
+  }
   const root = { id: 'm1', task: ready }
   const attempt = { id: 'dispatch', attempt: 'write' }
-  const claim = (release) =>
-    claimTask(
+  const claim = async (release) =>
+    await claimTask(
       failingDb,
       {
         tasks: { claim: () => ({ epoch: 3, token: 'proof', until: new Date(), task: root, release }) },
@@ -72,7 +74,7 @@ test('a failed claim write allows retry at the new epoch only after Board confir
   )
   const releaseFailure = new Error('release failed')
   await assert.rejects(
-    claim(() => Promise.reject(releaseFailure)),
+    claim(async () => await Promise.reject(releaseFailure)),
     (error) => error === releaseFailure
   )
 })
@@ -82,7 +84,7 @@ test('a Board outage is not treated as an expired lease', async () => {
   const board = {
     tasks: {
       held: () => ({
-        complete: () => Promise.reject(unavailable),
+        complete: async () => await Promise.reject(unavailable),
       }),
     },
   }

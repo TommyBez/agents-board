@@ -7,7 +7,7 @@ import type { ThreadData } from '@/lib/types'
 export const useThreadFind = (data: ThreadData, initial?: string) => {
   const [query, setQuery] = useState(initial ?? null)
   const [position, setPosition] = useState(0)
-  const term = query?.trim() || ''
+  const term = query?.trim() ?? ''
   const matches = useMemo(() => {
     if (!term) {
       return []
@@ -47,7 +47,9 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
         placeholder="Cerca nella conversazione"
         maxLength={MAX_SEARCH_TEXT}
         value={find.query}
-        onChange={(event) => find.update(event.target.value)}
+        onChange={(event) => {
+          find.update(event.target.value)
+        }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) {
             return
@@ -70,7 +72,9 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
         aria-label="Precedente"
         title="Precedente"
         disabled={find.length < 2}
-        onClick={() => find.move(-1)}
+        onClick={() => {
+          find.move(-1)
+        }}
       >
         <ChevronUp />
       </button>
@@ -80,11 +84,21 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
         aria-label="Successivo"
         title="Successivo"
         disabled={find.length < 2}
-        onClick={() => find.move(1)}
+        onClick={() => {
+          find.move(1)
+        }}
       >
         <ChevronDown />
       </button>
-      <button type="button" className="icon-btn" aria-label="Chiudi ricerca" title="Chiudi ricerca" onClick={() => find.update(null)}>
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label="Chiudi ricerca"
+        title="Chiudi ricerca"
+        onClick={() => {
+          find.update(null)
+        }}
+      >
         <X />
       </button>
     </div>

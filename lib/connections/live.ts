@@ -39,8 +39,8 @@ export const liveConnection = async (db: Queryable, userId: string, clientId: st
      ${grantedConnections} where ${isLive} and sc."userId" = $1 and sc."clientId" = $2`,
     [userId, clientId]
   )
-  const [granted] = rows
-  if (!granted) {
+  const granted = rows.at(0)
+  if (granted === undefined) {
     return null
   }
   const { clientName, scopes, consentId, authorizedAt, ...space } = granted

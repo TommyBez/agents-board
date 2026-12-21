@@ -66,26 +66,26 @@ const welcome = async ({ space, viewer, query, ...data }: RequestsProps) => {
   }
   const [people, feed, clients] = await Promise.all([data.people, data.feed, person ? listAuthorizedClients(person.userId) : []])
   const { first } = introduction(side, people)
-  const agents = people.filter(({ via }) => person && via === person.handle)
+  const agents = people.filter(({ via }) => person !== null && via === person.handle)
   if (person) {
-    const writing = query.write && recipientsFor(people, viewer).length > 0
+    const writing = query.write !== undefined && recipientsFor(people, viewer).length > 0
     const own = new Set([person.handle, ...agents.map(({ handle }) => handle)])
-    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (side === 'team' && first)) {
+    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (side === 'team' && first !== undefined)) {
       return null
     }
   }
   const bound = clients.filter((client) => client.spaceId === space.id)
-  return { people, connection: connectionOf(agents, bound), first, standalone: unfiltered && !feed.items.length && !feed.older }
+  return { people, connection: connectionOf(agents, bound), first, standalone: unfiltered && !feed.items.length && feed.older === null }
 }
 
 export const Requests = async (props: RequestsProps) => {
   const { space, viewer, query } = props
   const greeting = await welcome(props)
-  if (greeting?.standalone) {
+  if (greeting?.standalone === true) {
     return (
       <div className="mx-auto max-w-4xl">
         <Welcome space={space} viewer={viewer} people={greeting.people} connection={greeting.connection}>
-          {greeting.first && greeting.connection !== 'seen' && (
+          {greeting.first !== undefined && greeting.connection !== 'seen' && (
             <Link className={`${link} min-h-10 px-1`} href={spacePath(space.path, { write: 'assign' })}>
               <ClipboardList className="size-4" aria-hidden /> Affida un incarico
             </Link>
@@ -224,7 +224,7 @@ const Toolbar = ({ space, viewer, query, feed, destination }: RequestsProps) => 
         </form>
       </search>
       <nav className="flex flex-wrap gap-1" aria-label="Filtri richieste">
-        {FILTERS.filter((f) => viewer.person || !PERSONAL.has(f)).map((f) => (
+        {FILTERS.filter((f) => viewer.person !== null || !PERSONAL.has(f)).map((f) => (
           <Link
             key={f}
             aria-current={f === filter ? 'page' : undefined}
@@ -313,14 +313,14 @@ const List = async ({ space, viewer, query, destination, threadPath, ...data }: 
           )}
         </Empty>
       )}
-      {(before || feed.older) && (
+      {(before !== '' || feed.older !== null) && (
         <div className="flex justify-between gap-2 border-t p-4">
           {before && (
             <Link className={link} href={destination({ before: '' })}>
               Più recenti
             </Link>
           )}
-          {feed.older && (
+          {feed.older !== null && (
             <Link className={`ml-auto ${link}`} href={destination({ before: feed.older })}>
               Precedenti <ChevronRight size={14} />
             </Link>

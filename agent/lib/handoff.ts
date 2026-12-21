@@ -69,10 +69,10 @@ const start = async (
   try {
     work = await prepareDispatch(db, team, record, facts)
   } catch (error) {
-    return failedAttempt(db, record, false, error)
+    return await failedAttempt(db, record, false, error)
   }
   if (work.status === 'failed') {
-    return failedAttempt(db, record, true, work.error)
+    return await failedAttempt(db, record, true, work.error)
   }
   if (work.status !== 'ready') {
     await finishDelivery(db, record, work)
@@ -112,7 +112,7 @@ const start = async (
     await stopThinking(record)
     const alreadyReleased = error instanceof ReleasedClaimError ? error.epoch : undefined
     const releasedEpoch = claimed ? await releaseClaim(db, claimed) : alreadyReleased
-    return failedAttempt(db, record, true, error, releasedEpoch)
+    return await failedAttempt(db, record, true, error, releasedEpoch)
   }
 
   try {
@@ -153,7 +153,7 @@ const recoverPages = async (
   after?: { createdAt: string; id: string }
 ): Promise<{ tried: number; started: number }> => {
   const records = await openDispatches(db, { limit: RECOVERY_PAGE_SIZE, after })
-  const results = await Array.fromAsync(records, ({ id }) => deliver(to, waitUntil, id))
+  const results = await Array.fromAsync(records, async ({ id }) => await deliver(to, waitUntil, id))
   const tried = results.length
   const started = results.filter(({ status }) => status === 'started').length
   if (records.length < RECOVERY_PAGE_SIZE || pagesLeft === 1) {
@@ -166,5 +166,5 @@ const recoverPages = async (
 export const recoverOpenDispatches = async (to: ScheduleToFn, waitUntil: WaitUntil) => {
   const db = await database()
   await stopThinking({ olderThanMs: STALE_THINKING_MS })
-  return recoverPages(db, to, waitUntil, RECOVERY_PAGES)
+  return await recoverPages(db, to, waitUntil, RECOVERY_PAGES)
 }

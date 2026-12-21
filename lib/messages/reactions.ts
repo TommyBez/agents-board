@@ -8,11 +8,12 @@ const REACTION_DISPLAY = {
 } as const
 
 type Reaction = keyof typeof REACTION_DISPLAY
-export const REACTIONS = Object.keys(REACTION_DISPLAY) as [Reaction, ...Reaction[]]
+const isReaction = (emoji: string): emoji is Reaction => Object.hasOwn(REACTION_DISPLAY, emoji)
+export const REACTIONS = Object.keys(REACTION_DISPLAY).filter(isReaction)
 
 export const reactionDisplay = (emoji: string) => {
-  const supported = Object.hasOwn(REACTION_DISPLAY, emoji)
-  const [glyph, name] = supported ? REACTION_DISPLAY[emoji as Reaction] : [emoji, emoji]
+  const supported = isReaction(emoji)
+  const [glyph, name] = supported ? REACTION_DISPLAY[emoji] : [emoji, emoji]
   return { glyph, name, supported }
 }
 

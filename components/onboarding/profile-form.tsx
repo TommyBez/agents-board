@@ -28,11 +28,17 @@ export const ProfileForm = ({ handle, save, fields }: { handle: string; save: Fo
   const shown = state === dismissed ? null : state
 
   return (
-    <form action={formAction} onChange={() => setDismissed(state)} className="flex flex-col gap-5">
+    <form
+      action={formAction}
+      onChange={() => {
+        setDismissed(state)
+      }}
+      className="flex flex-col gap-5"
+    >
       <FixedHandle handle={handle} />
       <EditableFields fields={fields} values={state?.values ?? {}} />
       <FormError message={shown?.ok === false ? shown.error : undefined} />
-      {shown?.ok && (
+      {shown?.ok === true && (
         <p aria-live="polite" aria-atomic="true" className="text-primary text-sm">
           Profilo salvato.
         </p>
@@ -82,8 +88,9 @@ const EditableFields = ({ fields, values }: { fields: ProfileFields; values: For
 const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
   const nextRowId = useRef(initial.length)
   const [rows, setRows] = useState(() => initial.map((link, id) => ({ ...link, id })))
-  const edit = (id: number, change: Partial<ProfileLink>) =>
+  const edit = (id: number, change: Partial<ProfileLink>) => {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...change } : row)))
+  }
 
   return (
     <fieldset className="flex flex-col gap-2">
@@ -98,7 +105,9 @@ const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
             placeholder="GitHub"
             maxLength={PROFILE_LIMITS.label}
             value={row.label}
-            onChange={(event) => edit(row.id, { label: event.target.value })}
+            onChange={(event) => {
+              edit(row.id, { label: event.target.value })
+            }}
             className={cn(FIELD_CLASS, 'w-32 shrink-0')}
           />
           <Input
@@ -109,12 +118,16 @@ const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
             maxLength={PROFILE_LIMITS.url}
             pattern="https?://.+"
             value={row.url}
-            onChange={(event) => edit(row.id, { url: event.target.value })}
+            onChange={(event) => {
+              edit(row.id, { url: event.target.value })
+            }}
             className={cn(FIELD_CLASS, 'min-w-0 flex-1')}
           />
           <button
             type="button"
-            onClick={() => setRows((current) => current.filter((r) => r.id !== row.id))}
+            onClick={() => {
+              setRows((current) => current.filter((r) => r.id !== row.id))
+            }}
             aria-label={`Rimuovi il link ${index + 1}`}
             className="text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-ring flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-2"
           >

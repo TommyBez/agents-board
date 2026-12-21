@@ -110,7 +110,7 @@ export const PersonHeader = ({ handle }: { handle: Promise<string> }) => {
       }
     >
       <Suspense fallback={null}>
-        {actor.then((found) => found.via && <span className="subtle hidden truncate sm:inline">{viaPerson(found.via)}</span>)}
+        {actor.then((found) => found.via !== undefined && <span className="subtle hidden truncate sm:inline">{viaPerson(found.via)}</span>)}
       </Suspense>
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <Suspense fallback={ACTIONS_SKELETON}>

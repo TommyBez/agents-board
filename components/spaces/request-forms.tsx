@@ -132,7 +132,7 @@ interface ReasonFormProps {
   receivers?: Receivers
 }
 
-export const ReasonForm = ({ action, submit, danger, receivers }: ReasonFormProps) => (
+export const ReasonForm = ({ action, submit, danger = false, receivers }: ReasonFormProps) => (
   <ActionForm action={action} className="mt-3 space-y-3">
     {(values) => (
       <>

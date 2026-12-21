@@ -19,21 +19,21 @@ import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 
-export interface ChoiceItem {
-  value: string
+export interface ChoiceItem<Value extends string = string> {
+  value: Value
   label: string
   disabled?: boolean
   group?: string
   icon?: ReactNode
 }
 
-export interface ChoiceProps {
+export interface ChoiceProps<Value extends string = string> {
   label: string
   showLabel?: boolean
   compact?: boolean
-  value: string
-  onChange: (value: string) => void
-  items: readonly ChoiceItem[]
+  value: NoInfer<Value>
+  onChange: (value: Value) => void
+  items: readonly ChoiceItem<Value>[]
   placeholder?: string
   disabled?: boolean
   className?: string
@@ -44,8 +44,18 @@ export const CHOICE_POPUP =
 export const CHOICE_ROW =
   'flex min-h-9 items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-sm leading-5 text-foreground outline-none pointer-coarse:min-h-[42px] data-highlighted:bg-muted data-selected:bg-accent/70 data-selected:font-medium data-selected:text-primary [&[data-selected][data-highlighted]]:bg-accent data-disabled:cursor-default data-disabled:opacity-50'
 
-export const Choice = ({ label, showLabel, compact, items, value, onChange, disabled, placeholder, className }: ChoiceProps) => {
-  const groups = new Map<string, ChoiceItem[]>()
+export const Choice = <Value extends string>({
+  label,
+  showLabel = false,
+  compact = false,
+  items,
+  value,
+  onChange,
+  disabled,
+  placeholder,
+  className,
+}: ChoiceProps<Value>) => {
+  const groups = new Map<string, ChoiceItem<Value>[]>()
   for (const item of items) {
     const group = item.group ?? ''
     const members = groups.get(group)
@@ -57,14 +67,15 @@ export const Choice = ({ label, showLabel, compact, items, value, onChange, disa
   }
   const current = items.find((item) => item.value === value)
   const search = items.length > 6
-  const key = (item: ChoiceItem) => `option:${item.value}`
+  const key = (item: ChoiceItem<Value>) => `option:${item.value}`
   return (
     <div className={cn('min-w-0', showLabel && 'label', className)}>
-      <Select<string>
+      <Select
         value={current ? key(current) : null}
         onValueChange={(next) => {
-          if (next !== null) {
-            onChange(next.slice('option:'.length))
+          const chosen = items.find((item) => key(item) === next)
+          if (chosen) {
+            onChange(chosen.value)
           }
         }}
         disabled={disabled}

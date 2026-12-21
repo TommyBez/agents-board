@@ -11,12 +11,21 @@ import { ErrorNote } from './error-note'
 
 export const useDialog = () => {
   const [dialog, setDialog] = useState({ key: 0, open: false })
-  useLayoutEffect(() => () => setDialog((current) => ({ ...current, open: false })), [])
+  useLayoutEffect(
+    () => () => {
+      setDialog((current) => ({ ...current, open: false }))
+    },
+    []
+  )
   return {
     key: dialog.key,
     open: dialog.open,
-    handleShow: () => setDialog((current) => ({ key: current.key + 1, open: true })),
-    handleClose: () => setDialog((current) => ({ ...current, open: false })),
+    handleShow: () => {
+      setDialog((current) => ({ key: current.key + 1, open: true }))
+    },
+    handleClose: () => {
+      setDialog((current) => ({ ...current, open: false }))
+    },
   }
 }
 
@@ -29,7 +38,7 @@ export interface ModalProps {
   busy?: boolean
 }
 
-export const Modal = ({ open, title, children, onClose, className, busy }: ModalProps) => (
+export const Modal = ({ open, title, children, onClose, className, busy = false }: ModalProps) => (
   <Dialog
     open={open}
     onOpenChange={(next, details) => {
@@ -66,7 +75,16 @@ export interface FormDialogProps {
   onClose: () => void
 }
 
-export const FormDialog = ({ children, submit, cancel = 'Annulla', danger, disabled, action, onSuccess, ...modal }: FormDialogProps) => {
+export const FormDialog = ({
+  children,
+  submit,
+  cancel = 'Annulla',
+  danger = false,
+  disabled = false,
+  action,
+  onSuccess,
+  ...modal
+}: FormDialogProps) => {
   const { onClose } = modal
   const [state, formAction, pending] = useActionState(
     submitted(action, (result) => {

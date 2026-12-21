@@ -4,10 +4,18 @@ import { defineDynamic } from 'eve'
 import { defineInstructions } from 'eve/instructions'
 
 const hasSandboxCredentials = (): boolean => {
-  if (process.env.VERCEL || process.env.VERCEL_OIDC_TOKEN) {
+  const {
+    VERCEL = '',
+    VERCEL_OIDC_TOKEN = '',
+    VERCEL_TOKEN = '',
+    VERCEL_TEAM_ID = '',
+    VERCEL_ORG_ID = '',
+    VERCEL_PROJECT_ID = '',
+  } = process.env
+  if (VERCEL || VERCEL_OIDC_TOKEN) {
     return true
   }
-  if (process.env.VERCEL_TOKEN && (process.env.VERCEL_TEAM_ID || process.env.VERCEL_ORG_ID) && process.env.VERCEL_PROJECT_ID) {
+  if (VERCEL_TOKEN && (VERCEL_TEAM_ID || VERCEL_ORG_ID) && VERCEL_PROJECT_ID) {
     return true
   }
   return existsSync('.vercel/project.json')

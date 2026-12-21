@@ -49,16 +49,16 @@ const waitingFor = async (space: Space, taskId: string): Promise<Target | null> 
   }
   if (task.state === 'blocked') {
     const request = await waitingDecision(space.id, taskId, task.epoch)
-    if (!request?.deciderId) {
+    if (!request || request.deciderId === null) {
       return null
     }
     const contact = await openSpace(pool, request.deciderId, space.path)
-    if (!contact?.contact || contact.side !== request.side) {
+    if (contact?.contact !== true || contact.side !== request.side) {
       return null
     }
     return { userId: request.deciderId, kind: 'decision', stamp: request.id }
   }
-  if (task.state !== 'ready' || !task.assignee) {
+  if (task.state !== 'ready' || task.assignee === null) {
     return null
   }
   const people = await participants(space)
@@ -66,10 +66,9 @@ const waitingFor = async (space: Space, taskId: string): Promise<Target | null> 
   if (!receiver) {
     return null
   }
-  const {
-    rows: [person],
-  } = await pool.query<{ id: string }>(`select "userId" as id from profile where handle=$1`, [receiver.via ?? receiver.handle])
-  return person ? { userId: person.id, kind: 'assignment', stamp: `${task.assignee}-${task.epoch}` } : null
+  const { rows } = await pool.query<{ id: string }>(`select "userId" as id from profile where handle=$1`, [receiver.via ?? receiver.handle])
+  const person = rows.at(0)
+  return person === undefined ? null : { userId: person.id, kind: 'assignment', stamp: `${task.assignee}-${task.epoch}` }
 }
 
 const key = (spaceId: string, task: string, target: Target) =>
@@ -86,7 +85,7 @@ export const queueReminder = async (space: Space, taskId: string) => {
     return
   }
   const recipientSpace = await openSpace(pool, target.userId, space.path)
-  if (!recipientSpace?.reminders) {
+  if (recipientSpace?.reminders !== true) {
     return
   }
   const id = key(space.id, taskId, target)
@@ -111,19 +110,20 @@ export const planReminder = (space: Space, taskId: string) => {
 
 export const deliverReminder = async (payload: string): Promise<void> => {
   const id = await unseal(purpose(), payload).catch(() => null)
-  if (!id || !remindersAvailable()) {
+  if (id === null || !remindersAvailable()) {
     return
   }
-  const [record] = await db
+  const records = await db
     .select({ task: spaceReminder.taskId, uid: spaceReminder.userId, path: organization.slug, created: spaceReminder.createdAt })
     .from(spaceReminder)
     .innerJoin(organization, eq(organization.id, spaceReminder.organizationId))
     .where(and(eq(spaceReminder.id, id), isNull(spaceReminder.sentAt)))
+  const record = records.at(0)
   if (!record || record.created.getTime() + delay * 1000 > Date.now()) {
     return
   }
   const space = await openSpace(pool, record.uid, record.path)
-  if (!space?.reminders) {
+  if (space?.reminders !== true) {
     return
   }
   const target = await waitingFor(space, record.task)
@@ -131,11 +131,10 @@ export const deliverReminder = async (payload: string): Promise<void> => {
     return
   }
   await db.transaction(async (tx) => {
-    const {
-      rows: [recipient],
-    } = await tx.execute<{ email: string }>(sql`select u.email ${sql.raw(activeMembership)}
+    const { rows } = await tx.execute<{ email: string }>(sql`select u.email ${sql.raw(activeMembership)}
       join space_reminder r on r."organizationId"=o.id and r."userId"=u.id
       where r.id=${id} and r."sentAt" is null and o.status='active' and m.reminders for update of r`)
+    const recipient = rows.at(0)
     if (!recipient) {
       return
     }
