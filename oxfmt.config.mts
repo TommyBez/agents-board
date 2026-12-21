@@ -12,7 +12,6 @@ export default defineConfig({
     '.claude/skills/',
     'drizzle/',
     'next-env.d.ts',
-    'skills-lock.json',
   ],
   printWidth: 140,
   semi: false,

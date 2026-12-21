@@ -26,7 +26,12 @@ export default defineTool({
   ].join(' '),
   inputSchema: z.object({
     title: z.string().trim().min(1).max(LIMITS.title).describe('Titolo della pull request: specifico.'),
-    body: z.string().max(LIMITS.body).describe('Corpo della pull request: perché, approccio, verifiche eseguite con il loro esito.'),
+    body: z
+      .string()
+      .max(LIMITS.body)
+      .describe(
+        'Corpo della pull request: perché, approccio, verifiche eseguite con il loro esito e, per un errore, lo stesso comando prima e dopo la correzione.'
+      ),
   }),
   async execute({ title, body }, ctx) {
     const { thread } = admittedTurn(ctx.session.auth.current)

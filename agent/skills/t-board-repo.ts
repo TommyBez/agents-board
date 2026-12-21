@@ -24,12 +24,14 @@ Esegui dalla cartella \`${WORKDIR}/\`:
 
 Non usare \`pnpm build\`: applica anche le migrazioni al database. Riporta i comandi eseguiti e l'esito, anche quando falliscono o non possono partire.
 
+Per un errore, riproducilo prima di correggerlo e conserva il comando con il suo esito: dopo la correzione rilancia lo stesso comando.
+
 ## Pubblicare
 
 Non serve committare né fare push: lavora nei file di \`${WORKDIR}/\` e lascia le modifiche lì.
 
-1. \`prepare_pull_request\` con un titolo specifico e il corpo (perché, approccio, verifiche con l'esito): copia le modifiche di \`${WORKDIR}/\` rispetto a \`origin/${BASE_BRANCH}\` in una pubblicazione sul server e restituisce \`publication\`, i file e il link \`review\` alla pagina in cui l'amministratore legge il diff. Se un file non è ammesso (${forbidden}, link simbolici, file troppo grandi), sistemalo e riprova. Se dopo cambi ancora i file, rifallo.
-2. \`publish_pull_request\` con quella \`publication\`: pubblica i file salvati (non quelli della sandbox) su un nuovo branch \`${publicationBranch('<publication>')}\` e apre una pull request in bozza. L'amministratore approva nel thread.
+1. \`prepare_pull_request\` con un titolo specifico e il corpo (perché, approccio, verifiche con l'esito e, per un errore, lo stesso comando prima e dopo la correzione): copia le modifiche di \`${WORKDIR}/\` rispetto a \`origin/${BASE_BRANCH}\` in una pubblicazione sul server e restituisce \`publication\`, i file e il link \`review\` alla pagina in cui l'amministratore legge il diff. Se un file non è ammesso (${forbidden}, link simbolici, file troppo grandi), sistemalo e riprova. Se dopo cambi ancora i file, rifallo.
+2. \`publish_pull_request\` con quella \`publication\`: pubblica i file salvati (non quelli della sandbox) su un nuovo branch \`${publicationBranch('<publication>')}\` e apre una pull request in bozza. L'amministratore approva nel thread. Sulla bozza GitHub Actions esegue da solo lint, tipi, test e prove nel browser.
 3. Scrivi nel thread il link della PR in una riga.
 
 Il merge lo fa l'amministratore, dopo la revisione.`,
