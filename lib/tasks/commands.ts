@@ -101,7 +101,7 @@ const ownerBoard = (actor: TaskActor, root: TaskRoot): Board =>
   !actsInPerson(actor) && actorHandle(root.task.by) === actor.profile ? actor.board : team
 
 export const claimToken = (actor: TaskViewer): string => {
-  const secret = process.env.BETTER_AUTH_SECRET
+  const secret = process.env.BETTER_AUTH_SECRET ?? ''
   if (!secret) {
     throw new Error('Missing BETTER_AUTH_SECRET')
   }
@@ -109,7 +109,7 @@ export const claimToken = (actor: TaskViewer): string => {
 }
 
 export const checkAssignee = (directory: ReadonlySet<string> | null, assignee: string) => {
-  if (!directory?.has(assignee)) {
+  if (directory?.has(assignee) !== true) {
     refuse('invalid_assignee', assignee)
   }
 }
@@ -165,11 +165,11 @@ const recordAssignee = async (actor: TaskActor, root: TaskRoot, record: Assignee
   const label = root.labels[ASSIGNEE_LABEL] ?? null
   if (label !== record.label) {
     await actor.board.label(root.id, {
-      ...(record.label ? { set: { [ASSIGNEE_LABEL]: record.label } } : { unset: [ASSIGNEE_LABEL] }),
+      ...(record.label === null ? { unset: [ASSIGNEE_LABEL] } : { set: { [ASSIGNEE_LABEL]: record.label } }),
       if: { [ASSIGNEE_LABEL]: label },
     })
   }
-  const reserved = record.for ? sameActor(root.task.for, record.for) : !root.task.for
+  const reserved = record.for === null ? root.task.for === null : sameActor(root.task.for, record.for)
   return reserved ? root : await team.tasks.assign(root.id, record.for)
 }
 
@@ -316,7 +316,7 @@ export const completeNow = async (actor: TaskActor, root: TaskRoot, result: stri
   if (!can.complete) {
     refuse(root.task.state === 'ready' ? 'task_assigned' : stateRefusal(root.task.state))
   }
-  if (isDevTask(root) && root.task.for) {
+  if (isDevTask(root) && root.task.for !== null) {
     await changed(actor, root, await recordAssignee(actor, root, { for: null, label: DEV_PROFILE }))
   }
   const claim = await actor.board.tasks.claim(root.id, { lease: DIRECT_COMPLETION_LEASE_SECONDS, token: claimToken(actor) })
@@ -338,8 +338,8 @@ export const blockTask = async (
   if (input.epoch !== undefined && root.task.epoch !== input.epoch) {
     refuse('stale_epoch')
   }
-  const question = input.askOwner ? await ownerQuestion(actor, root, input.reason) : null
-  if (input.askOwner && !question) {
+  const question = input.askOwner === true ? await ownerQuestion(actor, root, input.reason) : null
+  if (input.askOwner === true && !question) {
     refuse('owner_unavailable')
   }
   let task: MessageView
@@ -364,12 +364,11 @@ const ownerQuestion = async (actor: TaskActor, root: TaskRoot, reason: string) =
   const identities = await actor.identities()
   const author = actorHandle(root.task.by)
   const handle = identities.get(author)?.userHandle ?? author
-  const directory = async () => identities
-  const { people } = await listMentionable(actor.person, scope, directory)
+  const { people } = await listMentionable(actor.person, scope, actor.identities)
   if (!people.some((person) => person.handle === handle)) {
     return null
   }
-  const text = await withExactMentions(`@${handle} ${reason}`, actor.person, root.channel, { identities: directory })
+  const text = await withExactMentions(`@${handle} ${reason}`, actor.person, root.channel, { identities: actor.identities })
   return { handle, text }
 }
 

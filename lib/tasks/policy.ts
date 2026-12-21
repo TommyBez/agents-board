@@ -17,8 +17,8 @@ export const taskAssignee = (root: Pick<MessageView, 'labels' | 'task'>): string
   if (isDevActorId(actor)) {
     return DEV_PROFILE
   }
-  const profile = actor && root.task ? profileOf(actor, root.task.owner) : null
-  if (profile) {
+  const profile = typeof actor === 'string' && root.task ? profileOf(actor, root.task.owner) : null
+  if (profile !== null) {
     return profile
   }
   return root.labels[ASSIGNEE_LABEL] ?? null
@@ -63,7 +63,7 @@ export const mayClaim = (viewer: TaskViewer, root: Pick<MessageView, 'labels' | 
     return false
   }
   const assignee = taskAssignee(root)
-  return (!viewer.shared && !assignee) || assignee === viewer.profile
+  return (!viewer.shared && assignee === null) || assignee === viewer.profile
 }
 
 export const holdsClaim = (viewer: TaskViewer, root: TaskRoot): boolean => {
@@ -106,7 +106,7 @@ const standingOn = (root: TaskRoot, viewer: TaskViewer, identities: Identities, 
     shared: Boolean(viewer.shared),
     inPerson,
     manage,
-    owner: manage && (ownsTask(viewer, root, identities) || Boolean(viewer.shared?.space.manager && inPerson)),
+    owner: manage && (ownsTask(viewer, root, identities) || (viewer.shared?.space.manager === true && inPerson)),
     held: manage && holdsClaim(viewer, root),
     claimant: manage && mayClaim(viewer, root),
     handToDev: mayHandToDev(viewer, root, principal),

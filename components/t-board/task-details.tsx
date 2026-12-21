@@ -44,7 +44,7 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
       const result = await attempt(call)
       if (!result.ok) {
         toast(result.error)
-      } else if (done) {
+      } else if (done !== undefined) {
         toast(done)
       }
     })
@@ -150,18 +150,18 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
       </div>
       <p className="subtle text-[12px]">
         Creato da {task.creator.name}
-        {task.creator.via && ` ${viaPerson(task.creator.via)}`}
+        {task.creator.via !== undefined && ` ${viaPerson(task.creator.via)}`}
       </p>
-      {task.claimUntil && <Lease until={task.claimUntil} />}
+      {task.claimUntil !== null && <Lease until={task.claimUntil} />}
       {dependencies.length > 0 && <TaskDependencies dependencies={dependencies} base={base} />}
       {task.blocked && <BlockedNotice blocked={task.blocked} onAnswer={can.answerInThread ? onAnswer : undefined} />}
-      {task.result && (
+      {task.result !== null && (
         <div className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
           <h3 className="mb-1 text-[12px] font-semibold">Risultato</h3>
           <MessageBody text={task.result} />
         </div>
       )}
-      {task.reason && <p className="text-muted-foreground wrap-anywhere whitespace-pre-wrap">{task.reason}</p>}
+      {task.reason !== null && <p className="text-muted-foreground wrap-anywhere whitespace-pre-wrap">{task.reason}</p>}
       {can.manage && (
         <TaskActions
           task={task}
@@ -203,7 +203,7 @@ const TaskDependencies = ({ dependencies, base }: Pick<TaskDetailsProps, 'depend
           <span className="min-w-0 flex-1 truncate text-[13px]">{snippet(item.text)}</span>
           <ChevronRight size={14} />
         </span>
-        {item.result && <span className="subtle mt-1 line-clamp-3 wrap-anywhere">{item.result}</span>}
+        {item.result !== null && <span className="subtle mt-1 line-clamp-3 wrap-anywhere">{item.result}</span>}
       </ThreadLink>
     ))}
   </div>

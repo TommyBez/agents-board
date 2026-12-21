@@ -48,8 +48,13 @@ export const inboxPage = async (board: Board, access: ChannelAccess, view: Inbox
 export const workspaceInbox = async (handle: string, access: ChannelAccess, view: InboxView, limit: number, before?: string) => {
   const boards = readBoards(access, handle)
   const positions = readPositions(boards.length, before)
-  const load = async (i: number, size: number) => await inboxItems(boards[i], view, size, positions[i] || undefined)
-  const batches = await Promise.all(positions.map((position, i) => (position === null ? { items: [], older: null } : load(i, limit))))
+  const load = async (i: number, size: number) => {
+    const position = positions[i] ?? ''
+    return await inboxItems(boards[i], view, size, position === '' ? undefined : position)
+  }
+  const batches = await Promise.all(
+    positions.map(async (position, i) => (position === null ? { items: [], older: null } : await load(i, limit)))
+  )
   const top = batches
     .flatMap(({ items }, i) => items.map((item) => ({ item, i })))
     .toSorted((a, b) => b.item.at.localeCompare(a.item.at))
@@ -108,7 +113,9 @@ export const unreadSummary = async (member: Pick<Reader, 'handle'>, access: Chan
 export const followedChannels = async (handle: string, access: ChannelAccess): Promise<string[]> => {
   const followed = await Promise.all(readBoards(access, handle).map(async (board) => await board.inbox.follows()))
   const live = await access.recheck()
-  return followed.flatMap(({ follows }) => follows.flatMap((item) => (item.channel && live.canRead(item.channel) ? [item.channel] : [])))
+  return followed.flatMap(({ follows }) =>
+    follows.flatMap((item) => (item.channel !== undefined && live.canRead(item.channel) ? [item.channel] : []))
+  )
 }
 
 export const threadFollowed = async (member: Pick<Reader, 'handle'>, access: ChannelAccess, id: string): Promise<boolean | null> => {
@@ -148,7 +155,7 @@ export const changeInbox = async (board: Board, input: InboxChange): Promise<Out
 const followsThread = async (board: Board, root: Pick<MessageView, 'id' | 'createdAt'>) => {
   const all = pages(async (before) => {
     const { follows, older } = await board.inbox.follows({ limit: 100, before })
-    const done = !older || older === before || follows.some((row) => row.thread && row.at < root.createdAt)
+    const done = older === null || older === before || follows.some((row) => row.thread !== undefined && row.at < root.createdAt)
     return { items: follows, cursor: done ? null : older }
   })
   for await (const { items: follows } of all) {

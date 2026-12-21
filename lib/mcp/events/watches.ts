@@ -42,7 +42,7 @@ export const listWatches = async (userId: string) => {
         organizationId: eventOwner(row.principal).organizationId,
         tasks: row.name === TASK_CHANGED,
         filters,
-        readable: filters.channel ? accesses[index].canRead(filters.channel) : accesses[index].allowed.size > 0,
+        readable: filters.channel === undefined ? accesses[index].allowed.size > 0 : accesses[index].canRead(filters.channel),
         suspended: row.suspended,
         failing: row.lastError !== null,
         last: row.last,

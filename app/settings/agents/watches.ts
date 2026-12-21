@@ -17,10 +17,10 @@ const TASK_SCOPES: Record<TaskState, string> = {
 type Watch = Awaited<ReturnType<typeof listWatches>>[number]
 
 const messageScope = ({ thread_id, roots_only }: Watch['filters']) => {
-  if (thread_id) {
+  if (thread_id !== undefined) {
     return 'Discussione'
   }
-  return roots_only ? 'Nuove discussioni' : 'Messaggi e risposte'
+  return roots_only === true ? 'Nuove discussioni' : 'Messaggi e risposte'
 }
 
 const taskScope = ({ state }: Watch['filters']) => (state ? TASK_SCOPES[state] : 'Aggiornamenti task')
@@ -36,10 +36,10 @@ const watchedChannel = ({ filters: { channel, thread_id }, readable }: Watch) =>
   if (!readable) {
     return { target: 'Canale non accessibile', href: null }
   }
-  if (!channel) {
+  if (channel === undefined) {
     return { target: 'Tutti i canali accessibili', href: null }
   }
-  return { target: channelTitle(channel), href: thread_id ? threadPath(channel, thread_id) : channelPath(channel) }
+  return { target: channelTitle(channel), href: thread_id === undefined ? channelPath(channel) : threadPath(channel, thread_id) }
 }
 
 export const agentWatches = async (userId: string) => {
@@ -53,7 +53,7 @@ export const agentWatches = async (userId: string) => {
       target,
       scope: watch.tasks ? taskScope(watch.filters) : messageScope(watch.filters),
       href,
-      thread: href ? watch.filters.thread_id : undefined,
+      thread: href === null ? undefined : watch.filters.thread_id,
       last: watch.last,
       expires: watch.expires,
       state: watchState(watch),

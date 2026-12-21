@@ -39,7 +39,7 @@ export const readAccount = async (userId: string): Promise<Account | null> => {
     .leftJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, INTERNAL)))
     .where(eq(user.id, userId))
     .limit(1)
-  if (!row) {
+  if (row === undefined) {
     return null
   }
   const { email, suspended: isSuspended, internal, profile: person } = row
@@ -51,7 +51,10 @@ export const readAccount = async (userId: string): Promise<Account | null> => {
   }
 }
 
-export const accountByEmail = async (reader: Pick<typeof db, 'select'>, email: string) => {
+export const accountByEmail = async (
+  reader: Pick<typeof db, 'select'>,
+  email: string
+): Promise<{ id: string; suspended: boolean } | null> => {
   const [account] = await reader
     .select({ id: user.id, suspended })
     .from(user)
@@ -73,5 +76,5 @@ export const handleIssue = async (handle: string): Promise<HandleIssue | null> =
   if (issue) {
     return issue
   }
-  return (await personId(handle)) ? 'taken' : null
+  return (await personId(handle)) === null ? null : 'taken'
 }

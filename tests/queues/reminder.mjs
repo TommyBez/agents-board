@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { isLoopback } from '../../lib/testing/environment.mjs'
 import { captureMail } from '../../lib/testing/sign-in.mjs'
 import { createPilot } from '../../lib/testing/spaces.mjs'
+import { makeRemindersDue } from '../../lib/testing/time.mjs'
 import { testWorkspace } from '../../lib/testing/workspace.mjs'
 
 const { VERCEL_CLI_VERSION, VERCEL_QUEUE_BASE_URL, VERCEL_QUEUE_TOKEN, PORT, TBOARD_QUEUE_TEST } = process.env
@@ -26,17 +27,17 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
     return await localFetch(input, { ...options, redirect: 'error' })
   })
   const mail = await captureMail(t)
-  const { customer, studio, space, path } = await createPilot(db)
+  const { customer, studio, path } = await createPilot(db)
   const { humanActor } = await import('../../lib/spaces/actor.ts')
   const { assignRequest } = await import('../../lib/spaces/work.ts')
-  const { remindersAvailable } = await import('../../lib/spaces/reminders.ts')
+  const { remindersAvailable, setReminders } = await import('../../lib/spaces/reminders.ts')
   const { queue, SPACE_REMINDER_TOPIC } = await import('../../lib/queue.ts')
   const { POST } = await import('../../app/api/queues/space-reminder/route.ts')
   assert.ok(remindersAvailable())
 
   const callbacks = []
   const completed = Promise.withResolvers()
-  const server = createServer(async (req, res) => {
+  const answer = async (req, res) => {
     try {
       const url = new URL(req.url, `http://127.0.0.1:${PORT}`)
       if (req.method !== 'POST' || url.pathname !== '/api/queues/space-reminder') {
@@ -53,12 +54,15 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
       res.writeHead(500).end()
       completed.reject(error)
     }
+  }
+  const server = createServer((req, res) => {
+    void answer(req, res)
   })
   server.listen(Number(PORT), '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
   const actor = await humanActor(customer, path)
-  await db.query('update member set reminders=true where "organizationId"=$1 and "userId"=$2', [space.id, studio.userId])
+  await setReminders(await humanActor(studio, path), true)
   const scheduled = Promise.withResolvers()
   const publish = queue.send.bind(queue)
   const send = t.mock.method(queue, 'send', async (...args) => {
@@ -87,7 +91,7 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
   assert.equal(topic, SPACE_REMINDER_TOPIC)
   assert.ok(options.retentionSeconds > options.delaySeconds)
   assert.equal(await mail.count(), 0)
-  await db.query(`update space_reminder set "createdAt"=now()-interval '25 hours'`)
+  await makeRemindersDue(db)
   await Array.fromAsync(
     { length: 2 },
     async () => await publish(topic, payload, { retentionSeconds: 180, delaySeconds: 1, idempotencyKey: randomUUID() })

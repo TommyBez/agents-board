@@ -51,8 +51,9 @@ export const createDispatch = async (db: Queryable, input: NewDispatch): Promise
      RETURNING ${COLUMNS}`,
     [crypto.randomUUID(), key, input.kind, input.adminUserId, input.messageId, input.threadId, input.channel, epoch]
   )
-  if (inserted.rows[0]) {
-    return inserted.rows[0]
+  const created = inserted.rows.at(0)
+  if (created) {
+    return created
   }
   const existing = await db.query<DispatchRecord>(`SELECT ${COLUMNS} FROM "dev_agent_dispatch" WHERE "key" = $1 AND "status" = 'pending'`, [
     key,

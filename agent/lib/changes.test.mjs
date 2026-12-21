@@ -9,7 +9,7 @@ import { promisify } from 'node:util'
 import { BASE_BRANCH } from '../../lib/dev-agent/repository.ts'
 import { readChange } from './changes.ts'
 
-const execute = promisify(execFile)
+const execute = execFile[promisify.custom]
 const text = (bytes) => bytes && Buffer.from(bytes).toString()
 
 const localSandbox = async (t) => {

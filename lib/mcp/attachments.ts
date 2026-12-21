@@ -44,7 +44,7 @@ export const attachmentsField = z
 type AttachmentInput = NonNullable<z.infer<typeof attachmentsField>>
 
 const declaredType = ({ name, type, text }: AttachmentInput[number]) =>
-  type || (text !== undefined && !/\.\w+$/u.test(name) ? 'text/plain' : undefined)
+  type ?? (text !== undefined && !/\.\w+$/u.test(name) ? 'text/plain' : undefined)
 
 export const uploadAttachments = async (caller: Caller, files: AttachmentInput | undefined): Promise<Attachment[] | undefined> => {
   if (!files || files.length === 0) {
@@ -58,7 +58,7 @@ export const uploadAttachments = async (caller: Caller, files: AttachmentInput |
       }
       return { file, data: new Uint8Array(Buffer.from(compact, 'base64')) }
     }
-    return { file, data: new TextEncoder().encode(file.text ?? '') }
+    return { file, data: new Uint8Array(Buffer.from(file.text ?? '')) }
   })
   const total = decoded.reduce((sum, { data }) => sum + data.byteLength, 0)
   if (total > MAX_FILE_BYTES) {
@@ -70,7 +70,7 @@ export const uploadAttachments = async (caller: Caller, files: AttachmentInput |
   return await Promise.all(
     decoded.map(async ({ file, data }) => {
       const type = declaredType(file)
-      return await caller.board.upload({ data, name: file.name, ...(type ? { type } : {}) })
+      return await caller.board.upload({ data, name: file.name, ...(type === undefined ? {} : { type }) })
     })
   )
 }

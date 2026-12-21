@@ -47,12 +47,20 @@ export interface AvatarProps {
   className?: string
 }
 
+const seedOf = (handle: string) => {
+  let seed = 0
+  for (const character of handle) {
+    seed = (seed * 31 + (character.codePointAt(0) ?? 0)) % 2 ** 32
+  }
+  return seed
+}
+
 export const Avatar = ({ handle, kind, name, size = 'md', className }: AvatarProps) => {
-  const seed = [...handle].reduce((s, char) => (s * 31 + (char.codePointAt(0) ?? 0)) % 2 ** 32, 0)
+  const seed = seedOf(handle)
   const [backgroundColor, color] = kind === 'agent' ? ['#ffdb8d', '#6d4800'] : swatches[seed % swatches.length]
   const [firstWord, ...otherWords] = name.replace(/^@/u, '').trim().split(/\s+/u)
   const lastWord = otherWords.at(-1)
-  const initials = lastWord ? firstWord[0] + lastWord[0] : firstWord.slice(0, 2)
+  const initials = lastWord === undefined ? firstWord.slice(0, 2) : firstWord[0] + lastWord[0]
   return (
     <AvatarFrame
       aria-hidden

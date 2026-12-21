@@ -26,8 +26,8 @@ export const InviteRequests = ({ requests, approve, reject }: { requests: Reques
       {requests.map((request) => (
         <li key={request.id} className="flex flex-wrap items-start justify-between gap-3 p-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="text-sm font-medium break-all">{request.name ? `${request.name} · ${request.email}` : request.email}</p>
-            {request.note && <p className="text-muted-foreground text-sm whitespace-pre-line">{request.note}</p>}
+            <p className="text-sm font-medium break-all">{request.name === null ? request.email : `${request.name} · ${request.email}`}</p>
+            {request.note !== null && <p className="text-muted-foreground text-sm whitespace-pre-line">{request.note}</p>}
             <p className="text-muted-foreground text-xs">Richiesta il {formatDate(request.createdAt)}</p>
           </div>
           <ActionButtons
@@ -111,7 +111,7 @@ export const MemberList = ({ members, viewerId, changeAccess }: { members: Membe
           <div className="flex min-w-0 flex-col gap-0.5">
             <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
               {member.name}
-              {member.handle && <span className="text-muted-foreground font-mono text-xs">@{member.handle}</span>}
+              {member.handle !== null && <span className="text-muted-foreground font-mono text-xs">@{member.handle}</span>}
               <span className="bg-secondary rounded-sm px-1.5 py-0.5 text-xs font-medium">
                 {member.isAdmin ? 'Amministratore' : 'Membro'}
               </span>
@@ -148,7 +148,7 @@ export const ArchivedChannelList = ({
             <p className="font-mono text-sm font-medium">#{channel.path}</p>
             <p className="text-muted-foreground text-xs">
               Archiviato il {formatDate(channel.archivedAt)}
-              {channel.archivedBy && <> da @{channel.archivedBy}</>}
+              {channel.archivedBy !== null && <> da @{channel.archivedBy}</>}
             </p>
           </div>
           <ActionButtons actions={[{ label: 'Ripristina', action: restore.bind(null, { channel: channel.path }) }]} />

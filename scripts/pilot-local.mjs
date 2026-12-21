@@ -10,10 +10,14 @@ import { openWorkspace } from '../lib/testing/web/workspace.mjs'
 
 const exit = Promise.withResolvers()
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => exit.resolve())
+  process.once(signal, () => {
+    exit.resolve()
+  })
 }
 const resources = []
-const onClose = (close) => resources.push(close)
+const onClose = (close) => {
+  resources.push(close)
+}
 
 const prepare = async (app, db, studio, { name, handle, first, surname, agent, objective, expected }) => {
   const path = await draft(studio, name, handle)
@@ -147,22 +151,25 @@ const explore = async (a) => {
   console.log('Dopo la risposta di Anna, premi Invio qui per far avanzare Revisione sulla sola bozza di Aurora.')
   console.log('Con Ctrl+C chiudi i servizi e rimuovi i dati del pilota.')
   const prompt = createInterface({ input: process.stdin, output: process.stdout })
-  prompt.on('SIGINT', () => exit.resolve())
-  let step
-  prompt.on('line', () => {
-    if (step) {
-      return
+  prompt.on('SIGINT', () => {
+    exit.resolve()
+  })
+  let advancing = false
+  let step = Promise.resolve()
+  const takeStep = async () => {
+    advancing = true
+    try {
+      console.log(outcome[await advance(a)])
+    } catch {
+      console.log(outcome.unavailable)
+    } finally {
+      advancing = false
     }
-    step = advance(a)
-      .then((status) => {
-        console.log(outcome[status])
-      })
-      .catch(() => {
-        console.log(outcome.unavailable)
-      })
-      .finally(() => {
-        step = undefined
-      })
+  }
+  prompt.on('line', () => {
+    if (!advancing) {
+      step = takeStep()
+    }
   })
   await exit.promise
   prompt.close()
@@ -179,7 +186,6 @@ const runPilot = async () => {
     production: false,
     debug: false,
     onClose,
-    report: () => null,
   })
   await db.query(`update profile set "firstName"='Giulia', "lastName"='Bianchi' where handle='giulia'`)
   console.log('Preparo due spazi di prova con Next.js, Vercel Board, Emulate e Chromium locali…')

@@ -3,10 +3,7 @@ import { useCallback, useState } from 'react'
 export const useWideEnough = (width: number) => {
   const [wide, setWide] = useState(false)
   const ref = useCallback(
-    (element: HTMLElement | null) => {
-      if (!element) {
-        return
-      }
+    (element: HTMLDivElement) => {
       const measure = () => {
         setWide(element.offsetWidth >= width)
       }

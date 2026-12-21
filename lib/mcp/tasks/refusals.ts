@@ -1,7 +1,8 @@
+import 'server-only'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
 import type { SpaceRefusalCode } from '@/lib/spaces/refusals'
-import { MAX_PROJECT } from '@/lib/tasks/labels'
+import { FIELD_KEYS, MAX_PROJECT } from '@/lib/tasks/labels'
 import type { FieldKey } from '@/lib/tasks/labels'
 import type { TaskRefusalError, TaskRefusalCode } from '@/lib/tasks/outcomes'
 
@@ -11,10 +12,15 @@ export const FIELD_ISSUES: Record<FieldKey, string> = {
   project: `Use a project name of 1–${MAX_PROJECT} characters with no pipe, control or surrounding spaces.`,
 }
 
+const fieldIssue = (key?: string): string | undefined => {
+  const field = FIELD_KEYS.find((known) => known === key)
+  return field && FIELD_ISSUES[field]
+}
+
 const DEV_TASK = 'dev_task'
 const SAME_CHANNEL = (id?: string) => `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`
 
-const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: string) => string }> = {
+const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: string) => string | undefined }> = {
   not_found: { code: 'not_found', message: (id) => `Message "${id}" not found, or not readable by the person you act for.` },
   channel_unavailable: { code: 'not_found', message: () => 'Channel unavailable.' },
   not_a_task: { code: 'not_a_task', message: (id) => `Message ${id} is not a task: create_task can make a thread one.` },
@@ -55,7 +61,7 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
     code: 'owner_unavailable',
     message: () => 'No active human owner in this channel. The task is unchanged. Choose a contact from list_people and use reply.',
   },
-  invalid_field: { code: 'invalid_request', message: (key) => FIELD_ISSUES[key as FieldKey] },
+  invalid_field: { code: 'invalid_request', message: fieldIssue },
   fields_changed: { code: 'task_changed', message: () => 'The planning fields changed. Read the task again before editing them.' },
 }
 

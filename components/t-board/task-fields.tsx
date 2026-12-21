@@ -40,6 +40,7 @@ import { localDate, tomorrow } from './format'
 import { paged, Pages } from './paged'
 import type { Paged } from './paged'
 import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
+import { tasksPage } from './tasks-page'
 
 export const FieldInputs = ({
   fields,
@@ -81,7 +82,7 @@ export const FieldInputs = ({
         showLabel
         value={fields.priority}
         onChange={(priority) => {
-          onChange({ priority: priority as TaskFields['priority'] })
+          onChange({ priority })
         }}
         items={PRIORITIES.map((value) => ({
           value,
@@ -220,7 +221,7 @@ const DueDate = ({ value, onChange }: { value: string; onChange: (value: string)
 export type TaskList = Paged<TasksPage>
 
 export const taskList = (channel: string, first?: TasksPage | Promise<TasksPage>): TaskList =>
-  paged((after) => `/api/tasks?${new URLSearchParams(after ? { channel, dopo: after } : { channel })}`, first)
+  paged((after) => `/api/tasks?${new URLSearchParams(after === undefined ? { channel } : { channel, dopo: after })}`, tasksPage, first)
 
 interface ChannelTasksProps {
   list: TaskList

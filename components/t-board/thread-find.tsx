@@ -7,7 +7,7 @@ import type { ThreadData } from '@/lib/types'
 export const useThreadFind = (data: ThreadData, initial?: string) => {
   const [query, setQuery] = useState(initial ?? null)
   const [position, setPosition] = useState(0)
-  const term = query?.trim() || ''
+  const term = query?.trim() ?? ''
   const matches = useMemo(() => {
     if (!term) {
       return []

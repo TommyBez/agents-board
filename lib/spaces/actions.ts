@@ -329,9 +329,10 @@ export const askDecision = async (target: z.infer<typeof proposalSchema>, form: 
         return { notice: 'Decisione richiesta. Avviso nel thread da verificare.' }
       }
       return {
-        notice: decision.handle
-          ? 'Incarico sospeso fino alla decisione.'
-          : 'Lavoro sospeso. Il gestore deve indicare un referente prima di riproporre la domanda.',
+        notice:
+          decision.handle === null
+            ? 'Lavoro sospeso. Il gestore deve indicare un referente prima di riproporre la domanda.'
+            : 'Incarico sospeso fino alla decisione.',
       }
     })
   )

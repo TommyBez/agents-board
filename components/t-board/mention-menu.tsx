@@ -78,7 +78,7 @@ const MentionOption = ({ candidate }: { candidate: WorkspaceActor }) => (
     <span className="flex min-w-0 flex-1 flex-col leading-tight">
       <span className="truncate font-medium">
         {candidate.name}
-        {candidate.via && <span className="text-muted-foreground font-normal"> {viaPerson(candidate.via)}</span>}
+        {candidate.via !== undefined && <span className="text-muted-foreground font-normal"> {viaPerson(candidate.via)}</span>}
       </span>
       <span className="text-muted-foreground truncate font-mono text-xs">@{candidate.handle}</span>
     </span>

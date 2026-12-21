@@ -15,8 +15,8 @@ export const CopyLinkButton = ({ href, label }: { href: string; label: string })
     className="icon-btn"
     aria-label={label}
     title={label}
-    onClick={async () => {
-      await copyLink(href)
+    onClick={() => {
+      void copyLink(href)
     }}
   >
     <Link2 />

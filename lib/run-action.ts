@@ -20,17 +20,13 @@ interface Refused {
   error: string
 }
 
-const refusal = (gate: Gate, me: SessionUser): string | null => {
-  if (gate === 'account') {
-    return null
-  }
-  if (gate === 'administrator' && !me.isAdmin) {
-    return 'Operazione riservata all’amministratore.'
-  }
-  if (!me.onboarded) {
-    return 'Completa prima il tuo profilo.'
-  }
-  return gate === 'member' && !me.internal ? 'Spazio non disponibile.' : null
+const onboarded = (me: SessionUser): SessionMember | string => (me.onboarded ? me : 'Completa prima il tuo profilo.')
+
+const admitted: { [G in Gate]: (me: SessionUser) => Gates[G] | string } = {
+  account: (me) => me,
+  onboarded,
+  member: (me) => (me.onboarded && !me.internal ? 'Spazio non disponibile.' : onboarded(me)),
+  administrator: (me) => (me.isAdmin ? onboarded(me) : 'Operazione riservata all’amministratore.'),
 }
 
 export const attemptAction = async <Result extends ActionResult>(
@@ -42,7 +38,7 @@ export const attemptAction = async <Result extends ActionResult>(
   } catch (error) {
     unstable_rethrow(error)
     const wording = failureWording(error)
-    if (!wording) {
+    if (wording === null) {
       console.error('[t-board] action failed:', error instanceof Error ? (error.cause ?? error) : error)
     }
     return { ok: false, error: wording ?? failure }
@@ -56,6 +52,6 @@ export const runAction = async <Allowed extends Gate, Result extends ActionResul
 ): Promise<Result | Refused> =>
   await attemptAction<Result | Refused>(async () => {
     const me = await getSessionUser()
-    const error = me ? refusal(gate, me) : 'La sessione è scaduta. Accedi di nuovo.'
-    return error ? { ok: false, error } : await operation(me as Gates[Allowed])
+    const outcome = me ? admitted[gate](me) : 'La sessione è scaduta. Accedi di nuovo.'
+    return typeof outcome === 'string' ? { ok: false, error: outcome } : await operation(outcome)
   }, failure)

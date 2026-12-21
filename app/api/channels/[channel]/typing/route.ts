@@ -11,7 +11,7 @@ import { getSessionMember } from '@/lib/session'
 export const maxDuration = 60
 
 export const POST = channelRoute(async (channel, { request, member, access }) => {
-  const thread = request.headers.get(TYPING_THREAD_HEADER)
+  const thread = request.headers.get(TYPING_THREAD_HEADER) ?? ''
   if (!thread) {
     throw invalid()
   }
@@ -23,7 +23,7 @@ export const POST = channelRoute(async (channel, { request, member, access }) =>
   return new Response(null, { status: 204 })
 })
 
-export const GET = channelRoute(async (channel, { request, member, access }) => {
+export const GET = channelRoute((channel, { request, member, access }) => {
   const board = scopedBoard(access, member.handle, false, channel)
 
   const stop = new AbortController()

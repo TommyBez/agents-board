@@ -11,6 +11,7 @@ import { checkRateLimit } from '@vercel/firewall'
 import ipaddr from 'ipaddr.js'
 import type { ExperimentalMcpWebhookDelivery, ExperimentalMcpWebhookFailure } from 'mcp-handler'
 import { Webhook } from 'standardwebhooks'
+import { z } from 'zod'
 
 import { eventOwner } from './policy'
 import { verifiedEndpoint } from './store'
@@ -24,7 +25,7 @@ export type WebhookTransport = (request: Request, verification?: boolean) => Pro
 
 export const checkChallengeLimit = async (principal: string, check = checkRateLimit) => {
   const rule = process.env.BOARD_EVENTS_RATE_LIMIT_ID?.trim()
-  if (!rule) {
+  if (rule === undefined || rule === '') {
     return
   }
   const { workspace, resource, userId } = eventOwner(principal)
@@ -56,15 +57,19 @@ const approvedAddresses = async (hostname: string): Promise<LookupAddress[] | Er
   }
 }
 
-const connectOnlyToTheAddressesApproved: LookupFunction = async (hostname, options, done) => {
+const answerWithApprovedAddresses = async (...[hostname, options, done]: Parameters<LookupFunction>) => {
   const records = await approvedAddresses(hostname)
   if (records instanceof Error) {
     done(records, '', 0)
-  } else if (options.all) {
+  } else if (options.all === true) {
     done(null, records)
   } else {
     done(null, records[0].address, records[0].family)
   }
+}
+
+const connectOnlyToTheAddressesApproved: LookupFunction = (...query) => {
+  void answerWithApprovedAddresses(...query)
 }
 
 export const postPublic: WebhookTransport = async (input, verification) => {
@@ -94,7 +99,7 @@ export const postPublic: WebhookTransport = async (input, verification) => {
     (res) => {
       const status = res.statusCode ?? 500
       res.once('error', reject)
-      if (!verification || status < 200 || status >= 300 || status === 204 || status === 205) {
+      if (verification !== true || status < 200 || status >= 300 || status === 204 || status === 205) {
         res.destroy()
         resolve(new Response(null, { status: status >= 200 && status <= 599 ? status : 502 }))
         return
@@ -159,6 +164,8 @@ export const signedPost = async (
   )
 }
 
+const challengeAnswerSchema = z.object({ challenge: z.string() })
+
 export const webhookDelivery = (transport: WebhookTransport = postPublic): ExperimentalMcpWebhookDelivery => ({
   async verifyEndpoint(target, context) {
     if (await verifiedEndpoint(target)) {
@@ -176,8 +183,8 @@ export const webhookDelivery = (transport: WebhookTransport = postPublic): Exper
         return { verified: false, reason: 'http_4xx' }
       }
       if (response.ok) {
-        const answer = await response.json().catch(() => null)
-        if (answer?.challenge === challenge) {
+        const answer = challengeAnswerSchema.safeParse(await response.json().catch(() => null))
+        if (answer.data?.challenge === challenge) {
           return { verified: true }
         }
       }

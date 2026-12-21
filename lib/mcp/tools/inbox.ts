@@ -25,19 +25,19 @@ interface ChangeRequest {
 }
 
 const requestedChange = ({ action, id, channel, until }: ChangeRequest): InboxChange => {
-  if (until && action !== 'snooze') {
+  if (until !== undefined && action !== 'snooze') {
     throw invalidSnooze()
   }
-  if (channel && !id && (action === 'follow' || action === 'unfollow')) {
+  if (channel !== undefined && id === undefined && (action === 'follow' || action === 'unfollow')) {
     return { action, channel }
   }
-  if (!id || channel) {
+  if (id === undefined || channel !== undefined) {
     throw new ToolError('invalid_request', 'Give a message id, or a channel instead for follow / unfollow.')
   }
   if (action !== 'snooze') {
     return { action, id }
   }
-  if (!until) {
+  if (until === undefined) {
     throw invalidSnooze()
   }
   return { action, id, until }
@@ -61,7 +61,7 @@ export const inboxTools = [
       shared: {},
     },
     async ({ channel, view, limit, before }, caller) => {
-      if (channel) {
+      if (channel !== undefined) {
         caller.channel(channel)
       }
       const { items, cursor, older } = await inboxPage(caller.board, caller.access, view, limit, before)
@@ -116,7 +116,7 @@ export const inboxTools = [
       shared: {},
     },
     async ({ channel, after, timeoutSeconds }, caller, ctx) => {
-      if (channel) {
+      if (channel !== undefined) {
         caller.channel(channel)
       }
       const { signal } = ctx.mcpReq
@@ -128,7 +128,7 @@ export const inboxTools = [
         async (ms) => await caller.board.inbox.poll({ after: cursor, wait: Math.max(1, Math.round(ms / 1000)) }, signal)
       )
       for await (const { result: page, live } of slices) {
-        if (channel && !live.canRead(channel)) {
+        if (channel !== undefined && !live.canRead(channel)) {
           throw new ToolError('not_found', 'Channel unavailable.')
         }
         const handoff = page.events.filter(isHandoff).find(({ item }) => live.canRead(item.first.channel))

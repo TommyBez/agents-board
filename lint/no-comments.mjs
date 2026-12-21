@@ -9,4 +9,4 @@ const noComments = {
   }),
 }
 
-export default { meta: { name: 't-board' }, rules: { 'no-comments': noComments } }
+export default noComments

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 
 import type { BoardEventView } from '@vercel/board'
 import { and, eq, gt, lte, sql } from 'drizzle-orm'
+import { z } from 'zod'
 
 import { pages } from '@/lib/board/pages'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
@@ -12,25 +13,30 @@ import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
 import { BOARD_EVENT_TOPIC, seal, sendAll, unseal, workspaceId } from '@/lib/queue'
 
-import { MESSAGE_POSTED, prefilter, TASK_CHANGED, taskChange } from './contract'
-import type { PointerNotice } from './contract'
+import { MESSAGE_POSTED, postPointer, prefilter, TASK_CHANGED, taskChange, taskPointer } from './contract'
 import { eventsEnabled } from './source'
 import { liveSubscriptions } from './store'
 
 const PURPOSE = 'mcp-event'
 const RECIPIENT_PAGE = 100
 
-type Notice = PointerNotice & { eventId: string; timestamp: string; cursor: null }
+const envelopeFields = { eventId: z.string(), timestamp: z.string(), cursor: z.null() }
+const noticeSchema = z.discriminatedUnion('name', [
+  z.object({ ...envelopeFields, name: z.literal(MESSAGE_POSTED), data: postPointer }),
+  z.object({ ...envelopeFields, name: z.literal(TASK_CHANGED), data: taskPointer }),
+])
+type Notice = z.infer<typeof noticeSchema>
 
-interface Delivery {
-  id: string
-  sourceId: string
-  subscriptionId: string
-  generation: string
-  notice: Notice
-}
+const deliverySchema = z.object({
+  id: z.string(),
+  sourceId: z.string(),
+  subscriptionId: z.string(),
+  generation: z.string(),
+  notice: noticeSchema,
+})
+type Delivery = z.infer<typeof deliverySchema>
 
-export const decodeJob = async (payload: string): Promise<Delivery> => JSON.parse(await unseal(PURPOSE, payload))
+export const decodeJob = async (payload: string): Promise<Delivery> => deliverySchema.parse(JSON.parse(await unseal(PURPOSE, payload)))
 
 const noticeFor = (event: BoardEventView): Notice | null => {
   const { message, type } = event
@@ -49,7 +55,7 @@ const noticeFor = (event: BoardEventView): Notice | null => {
   }
   const envelope = { eventId: common.change_id, timestamp: new Date(common.created_at).toISOString(), cursor: null }
   if (type === 'message.posted') {
-    return { ...envelope, name: MESSAGE_POSTED, data: { ...common, is_root: !message.re } }
+    return { ...envelope, name: MESSAGE_POSTED, data: { ...common, is_root: message.re === null } }
   }
   const kind = taskChange.safeParse(type)
   if (!kind.success || !message.task) {

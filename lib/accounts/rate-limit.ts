@@ -12,11 +12,11 @@ const RULES = {
 } as const
 
 export const rateLimited = async (rule: keyof typeof RULES, email?: string): Promise<boolean> => {
-  const id = process.env[RULES[rule]]?.trim()
+  const id = (process.env[RULES[rule]] ?? '').trim()
   if (!id) {
     return false
   }
-  const rateLimitKey = email && createHash('sha256').update(email).digest('hex')
+  const rateLimitKey = email === undefined ? undefined : createHash('sha256').update(email).digest('hex')
   const { rateLimited: exceeded, error } = await checkRateLimit(id, { rateLimitKey, headers: await headers(), timeout: 1500 })
   return exceeded || Boolean(error)
 }

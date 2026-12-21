@@ -17,7 +17,7 @@ interface ConnectionProps {
 }
 
 export const ConnectAgent = ({ url, server, hasClients, lastContact, destination, resumeUrl }: ConnectionProps) => {
-  const awaitingFirstCall = hasClients && !lastContact
+  const awaitingFirstCall = hasClients && lastContact === null
   const connectLabel = hasClients ? 'Collega un altro agente' : 'Collega il tuo primo agente'
   const commands = [
     {
@@ -52,7 +52,7 @@ export const ConnectAgent = ({ url, server, hasClients, lastContact, destination
           <ChevronDown className="size-4 shrink-0 group-open/setup:rotate-180" aria-hidden />
         </summary>
         <div className="mt-3 flex min-w-0 flex-col gap-4 text-sm leading-relaxed">
-          {destination && resumeUrl && (
+          {destination !== undefined && resumeUrl !== undefined && (
             <details className="group/resume rounded-lg border px-3">
               <summary className="text-primary flex min-h-10 cursor-pointer list-none items-center gap-2 font-medium [&::-webkit-details-marker]:hidden">
                 <Monitor aria-hidden className="size-4" /> Continua dal computer
@@ -80,16 +80,16 @@ export const ConnectAgent = ({ url, server, hasClients, lastContact, destination
                 <h2 className="font-semibold">1. {add}</h2>
                 <CopyField label={label} value={command} />
                 <h2 className="mt-4 font-semibold wrap-anywhere">2. {authorize}</h2>
-                {login && <CopyField label={`Accesso · ${client}`} value={login} />}
+                {login !== undefined && <CopyField label={`Accesso · ${client}`} value={login} />}
               </TabsPanel>
             ))}
           </Tabs>
-          {lastContact && <FirstCall destination={destination} />}
+          {lastContact !== null && <FirstCall destination={destination} />}
         </div>
       </details>
       <ConnectionStatus hasClients={hasClients} lastContact={lastContact} />
-      {!lastContact && <FirstCall destination={destination} standalone={awaitingFirstCall} />}
-      {!lastContact && <AwaitingConnection />}
+      {lastContact === null && <FirstCall destination={destination} standalone={awaitingFirstCall} />}
+      {lastContact === null && <AwaitingConnection />}
     </section>
   )
 }

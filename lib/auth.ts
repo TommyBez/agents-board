@@ -1,3 +1,4 @@
+import 'server-only'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { mcp } from '@better-auth/mcp'
@@ -91,7 +92,7 @@ export const auth = betterAuth({
         page: ACCOUNT_PATHS.onboarding,
         shouldRedirect: async ({ user }) => {
           const account = await readAccount(user.id)
-          return !account?.member.onboarded
+          return account?.member.onboarded !== true
         },
       },
       scopes: OAUTH_SCOPES,

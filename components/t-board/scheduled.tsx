@@ -21,8 +21,12 @@ export const Scheduled = ({ schedules }: { schedules: Schedule[] }) => (
                 <span className="font-semibold">
                   <LocalDateTime value={schedule.next} />
                 </span>
-                {schedule.everyMs && <span className="subtle">{repeatName(schedule.everyMs)}</span>}
-                {schedule.thread ? (
+                {schedule.everyMs !== null && <span className="subtle">{repeatName(schedule.everyMs)}</span>}
+                {schedule.thread === null ? (
+                  <Link className="text-primary font-medium hover:underline" href={channelPath(schedule.channel)}>
+                    #{schedule.channel}
+                  </Link>
+                ) : (
                   <ThreadLink
                     id={schedule.thread}
                     href={threadIn(SCHEDULED_PATH, schedule.thread)}
@@ -30,10 +34,6 @@ export const Scheduled = ({ schedules }: { schedules: Schedule[] }) => (
                   >
                     Risposta in #{schedule.channel}
                   </ThreadLink>
-                ) : (
-                  <Link className="text-primary font-medium hover:underline" href={channelPath(schedule.channel)}>
-                    #{schedule.channel}
-                  </Link>
                 )}
               </div>
               <p className="mt-2 line-clamp-4 text-[15px] wrap-anywhere whitespace-pre-wrap">{schedule.text}</p>

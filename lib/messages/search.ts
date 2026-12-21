@@ -13,10 +13,10 @@ export interface SearchPage extends Page<{ id: string; channel: string; text: st
 }
 
 export const validSearchScope = (input: { channel?: string; before?: string; channelsFrom?: string; text?: string }): boolean => {
-  if (input.channelsFrom) {
-    return !input.channel && !input.before
+  if (input.channelsFrom !== undefined) {
+    return input.channel === undefined && input.before === undefined
   }
-  return !input.before || Boolean(input.channel) || input.text === undefined || input.text.length >= MIN_SEARCH_TEXT
+  return input.before === undefined || input.channel !== undefined || input.text === undefined || input.text.length >= MIN_SEARCH_TEXT
 }
 
 export const newestFirst = (a: ThreadSummaryView, b: ThreadSummaryView) =>
@@ -56,7 +56,7 @@ const searchByChannel = async (
   channelsPerPage: number
 ): Promise<SearchResult> => {
   const listed = await listChannels(access)
-  const remaining = listed.map(({ path }) => path).filter((path) => !channelsFrom || path.localeCompare(channelsFrom) >= 0)
+  const remaining = listed.map(({ path }) => path).filter((path) => channelsFrom === undefined || path.localeCompare(channelsFrom) >= 0)
   const channels = remaining.slice(0, channelsPerPage)
   const pages = await Promise.allSettled(channels.map(async (channel) => await board.threads({ ...query, channel })))
   const live = await access.recheck()
@@ -89,7 +89,7 @@ const searchByChannel = async (
     moreMatches,
     nextChannelsFrom,
     partial,
-    complete: !partial && !nextChannelsFrom,
+    complete: !partial && nextChannelsFrom === null,
   }
 }
 
@@ -100,7 +100,7 @@ export const searchThreads = async (
   channelsPerPage = 20
 ): Promise<SearchResult> => {
   const { channelsFrom, ...query } = input
-  if (query.channel || (!channelsFrom && ('mentions' in query || query.text.length >= MIN_SEARCH_TEXT))) {
+  if (query.channel !== undefined || (channelsFrom === undefined && ('mentions' in query || query.text.length >= MIN_SEARCH_TEXT))) {
     try {
       const page = await board.threads(query)
       const live = await access.recheck()
@@ -119,7 +119,7 @@ export const searchThreads = async (
         complete: !partial && older === null,
       }
     } catch (error) {
-      if (query.channel || query.before || asBoardError(error)?.code !== 'not_supported') {
+      if (query.channel !== undefined || query.before !== undefined || asBoardError(error)?.code !== 'not_supported') {
         throw error
       }
     }

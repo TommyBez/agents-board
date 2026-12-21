@@ -61,7 +61,7 @@ export const listMentionable = async (
   channel?: ReadableChannel,
   loadIdentities = internalAgents
 ): Promise<PeopleResponse> => {
-  const members = channel?.isPrivate ? await memberIds(channel.path) : undefined
+  const members = channel?.isPrivate === true ? await memberIds(channel.path) : undefined
   const [people, identities] = await Promise.all([activePeople(members), loadIdentities()])
   return {
     people,

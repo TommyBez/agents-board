@@ -119,7 +119,7 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
                 </li>
               ))}
           </ul>
-          {writeScope && (
+          {writeScope !== null && (
             <label className="flex items-start gap-2 rounded-md border p-3 text-sm leading-relaxed">
               <input
                 type="checkbox"
@@ -142,8 +142,8 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button
           type="button"
-          onClick={async () => {
-            await decide(false)
+          onClick={() => {
+            void decide(false)
           }}
           disabled={pending !== null}
           className="hover:bg-muted focus-visible:outline-ring inline-flex h-10 items-center justify-center rounded-md border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
@@ -152,8 +152,8 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
         </button>
         <button
           type="button"
-          onClick={async () => {
-            await decide(true)
+          onClick={() => {
+            void decide(true)
           }}
           disabled={pending !== null || !granted.length || !spaceId || (shared && !purpose.trim())}
           className={PRIMARY_BUTTON}

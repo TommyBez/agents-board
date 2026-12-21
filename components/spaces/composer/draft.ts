@@ -15,7 +15,7 @@ interface Draft {
 }
 
 const EMPTY: Draft = { text: '', files: [], expected: '', project: '', due: '' }
-const drafts = draftsFor<Draft>('space', (draft) => !draft.text && !draft.files.length && !draft.expected && !draft.project && !draft.due)
+const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length && !draft.expected && !draft.project && !draft.due)
 
 export type SpaceDraft = ReturnType<typeof useSpaceDraft>
 
@@ -39,7 +39,7 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
   const select = (value: string, current: string) => {
     const next = drafts.read(key(value))
     const previous = drafts.read(key(target))
-    const carried = !target && !next && previous && !previous.clientId ? previous : undefined
+    const carried = !target && !next && previous && previous.clientId === undefined ? previous : undefined
     const restored = next ? 'Bozza ripristinata.' : ''
     if (carried) {
       drafts.remove(key(''))
@@ -55,7 +55,7 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     const files = [...draft.files, ...added]
     const issue = fileProblem(files)
     setProblem(issue ?? '')
-    if (!issue) {
+    if (issue === null) {
       change({ files })
     }
   }

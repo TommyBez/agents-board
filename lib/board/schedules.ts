@@ -12,7 +12,7 @@ export const cancelSchedules = async ({ channel, profiles }: { channel?: string;
     (schedule) => (channel === undefined || schedule.channel === channel) && (!profiles || profiles.has(scheduleAuthor(schedule)))
   )
   const results = await Promise.allSettled(targets.map(async (schedule) => await team.cancelSchedule(schedule.id)))
-  const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []))
+  const failures = results.filter((result) => result.status === 'rejected').map(({ reason }): unknown => reason)
   if (failures.length) {
     throw new AggregateError(failures, `Could not cancel ${failures.length} schedule(s).`)
   }

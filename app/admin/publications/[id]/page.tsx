@@ -91,14 +91,14 @@ export default function PublicationPage({ params }: PublicationProps) {
             {publication.then(({ status, pullUrl }) => (
               <>
                 {STATUS[status]}
-                {pullUrl ? (
+                {pullUrl !== null && (
                   <>
                     {' · '}
                     <a href={pullUrl} className="underline underline-offset-4" rel="noreferrer" target="_blank">
                       pull request
                     </a>
                   </>
-                ) : null}
+                )}
               </>
             ))}
           </Suspense>

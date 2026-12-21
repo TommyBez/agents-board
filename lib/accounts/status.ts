@@ -2,10 +2,11 @@ import type { Queryable } from '../db/queryable'
 import { normalizeEmail } from './credentials'
 
 export const adminEmail = (): string => {
-  if (!process.env.ADMIN_EMAIL) {
+  const { ADMIN_EMAIL = '' } = process.env
+  if (!ADMIN_EMAIL) {
     throw new Error('ADMIN_EMAIL is not set.')
   }
-  return normalizeEmail(process.env.ADMIN_EMAIL)
+  return normalizeEmail(ADMIN_EMAIL)
 }
 
 export const activeAccountSql = (alias: string): string => `${alias}."suspendedAt" is null`

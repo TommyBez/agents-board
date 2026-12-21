@@ -102,7 +102,7 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
       code: board.code,
       message,
       ...(detail ? { detail } : {}),
-      ...(board.retryAfter ? { retryAfterSeconds: board.retryAfter } : {}),
+      ...(board.retryAfter !== undefined && board.retryAfter > 0 ? { retryAfterSeconds: board.retryAfter } : {}),
     }
   }
   console.error('[t-board] MCP tool failed:', error)

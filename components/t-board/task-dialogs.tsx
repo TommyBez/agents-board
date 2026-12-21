@@ -50,7 +50,7 @@ const Note = ({ label, hint, onChange, ...field }: NoteProps) => (
         onChange(event.target.value)
       }}
     />
-    {hint && <span className="subtle">{hint}</span>}
+    {hint !== undefined && <span className="subtle">{hint}</span>}
   </label>
 )
 
@@ -268,7 +268,7 @@ export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }:
       submit="Crea task"
       action={async () => await convertToTask({ id: message.id, assignee })}
       onSuccess={() => {
-        if (base) {
+        if (base !== undefined) {
           router.push(threadIn(base, message.id), { scroll: false })
         }
       }}

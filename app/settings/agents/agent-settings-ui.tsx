@@ -26,8 +26,8 @@ export const ConnectionStatus = ({ hasClients, lastContact }: ConnectionStatusPr
   return (
     <div className="bg-sidebar flex flex-wrap items-center justify-between gap-2 rounded-xl p-3">
       <output className="min-w-0 flex-1 basis-36 text-sm leading-relaxed wrap-anywhere">
-        <span className="block font-medium">{lastContact ? 'Ultimo contatto' : awaiting}</span>
-        {lastContact && <span className="text-muted-foreground block">{lastContact}</span>}
+        <span className="block font-medium">{lastContact === null ? awaiting : 'Ultimo contatto'}</span>
+        {lastContact !== null && <span className="text-muted-foreground block">{lastContact}</span>}
       </output>
       <button
         type="button"
@@ -53,12 +53,11 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
   const copied = status === 'copied'
   const copyLabel = forChat ? 'Copia per la chat' : 'Copia'
   useEffect(() => {
-    if (!copied) {
-      return
-    }
-    const reset = setTimeout(() => {
-      setStatus('idle')
-    }, 2000)
+    const reset = copied
+      ? setTimeout(() => {
+          setStatus('idle')
+        }, 2000)
+      : undefined
     return () => {
       clearTimeout(reset)
     }
@@ -87,7 +86,9 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
         {!forChat && content}
         <button
           type="button"
-          onClick={copy}
+          onClick={() => {
+            void copy()
+          }}
           className={forChat ? 'button small primary' : SMALL_BUTTON}
           aria-label={forChat ? undefined : `${copied ? 'Copiato' : 'Copia'} · ${label}`}
         >

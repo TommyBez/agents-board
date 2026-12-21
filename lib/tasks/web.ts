@@ -56,7 +56,7 @@ const worded = async (wording: Wording, run: () => Promise<ActionResult>): Promi
     return await run()
   } catch (error) {
     const override = error instanceof TaskRefusalError ? wording[error.code] : undefined
-    if (!override) {
+    if (override === undefined) {
       throw error
     }
     return { ok: false, error: override }

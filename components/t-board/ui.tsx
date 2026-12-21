@@ -31,7 +31,7 @@ export const Options = ({
 }: {
   title: string
   children: ReactNode
-  items: (Option | false | null | undefined)[]
+  items: (Option | false)[]
   header?: ReactNode
   disabled?: boolean
 }) => (
@@ -43,12 +43,12 @@ export const Options = ({
       {header}
       {items.map(
         (item) =>
-          item && (
+          item !== false && (
             <MenuItem
               key={item.title}
               value={item.title}
               onSelect={item.handleSelect}
-              className={cn('menu-item', item.danger && 'text-destructive', item.className)}
+              className={cn('menu-item', item.danger === true && 'text-destructive', item.className)}
             >
               {item.icon && <item.icon />}
               {item.title}

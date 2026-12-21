@@ -116,7 +116,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
   const choices = REACTIONS.map((emoji) => ({ emoji, ...reactionDisplay(emoji) }))
   const quick = [
     onReply && { title: 'Rispondi', icon: MessageSquare, handleSelect: onReply },
-    !message.re &&
+    message.re === null &&
       !message.task && {
         title: 'Trasforma in task',
         icon: ListPlus,
@@ -131,7 +131,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
         saveToInbox(id)
       },
     },
-  ].filter((item) => !!item)
+  ].filter((item) => item !== undefined && item !== false)
   const react = (emoji: string) => {
     setShowReactions(false)
     reactions.toggle(emoji, mine.has(emoji))
@@ -161,7 +161,9 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
             kind={author.kind}
             className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] leading-[14px] font-semibold tracking-[.04em] uppercase"
           />
-          {author.via && <span className="text-muted-foreground max-w-full truncate text-[12px]">{viaPerson(author.via)}</span>}
+          {author.via !== undefined && (
+            <span className="text-muted-foreground max-w-full truncate text-[12px]">{viaPerson(author.via)}</span>
+          )}
           <time
             dateTime={message.createdAt}
             title={fullDate(message.createdAt)}
@@ -169,7 +171,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
           >
             {time(message.createdAt)}
           </time>
-          {message.editedAt && (
+          {message.editedAt !== null && (
             <span className="text-muted-foreground text-[11px]" title={fullDate(message.editedAt)}>
               modificato
             </span>
@@ -279,8 +281,8 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                   {
                     title: 'Copia link',
                     icon: Copy,
-                    handleSelect: async () => {
-                      await copyLink(threadPath(channel, id))
+                    handleSelect: () => {
+                      void copyLink(threadPath(channel, id))
                     },
                   },
                   message.viewerMayEdit && {

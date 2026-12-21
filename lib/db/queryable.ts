@@ -1,3 +1,3 @@
-export interface Queryable {
-  query: <R = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<{ rows: R[]; rowCount?: number | null }>
-}
+import type { Pool } from 'pg'
+
+export type Queryable = Pick<Pool, 'query'>

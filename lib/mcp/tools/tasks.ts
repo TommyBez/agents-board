@@ -11,7 +11,7 @@ import { TASK_STATES } from '@/lib/tasks/state'
 
 import type { Caller } from '../context'
 import { ToolError } from '../errors'
-import { assigneeInput, callerActor, readTaskRoot, resolveHandle } from '../tasks/access'
+import { assigneeInput, callerActor, readTaskRoot } from '../tasks/access'
 import { compactTask, freshTask, taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
@@ -34,14 +34,14 @@ import { assignField, epochField, needsField, reasonField, taskIdField } from '.
 const answerReply = (
   caller: Caller,
   { epoch, answer, after, idempotencyKey }: { epoch?: number; answer?: string; after?: string; idempotencyKey?: string }
-) => {
+): { id: string; text: string; after: string } | null => {
   if (answer === undefined) {
-    if (after || idempotencyKey) {
+    if (after !== undefined || idempotencyKey !== undefined) {
       throw new ToolError('invalid_request', 'Only use after and idempotencyKey with an answer.')
     }
-    return
+    return null
   }
-  if (epoch === undefined || !after || !idempotencyKey) {
+  if (epoch === undefined || after === undefined || idempotencyKey === undefined) {
     throw new ToolError('invalid_request', 'An answer requires epoch, after and idempotencyKey.')
   }
   return { id: idempotentId(caller, idempotencyKey), text: answer, after }
@@ -74,23 +74,24 @@ export const taskTools = [
       shared: {},
     },
     async ({ channel, state, project, priority, compact, assignedTo, createdBy, needs, label, after, limit }, caller) => {
-      const filter = fieldFilter({ project, priority }, label ? [label] : [])
-      if (needs) {
+      const filter = fieldFilter({ project, priority }, label === undefined || label === '' ? [] : [label])
+      if (needs !== undefined) {
         await readTaskRoot(caller, needs)
       }
-      const by = createdBy ? profileActor(await boardPrincipal(team), resolveHandle(caller, createdBy)) : undefined
+      const creator = assigneeInput(caller, createdBy)
+      const by = creator === null ? undefined : profileActor(await boardPrincipal(team), creator)
       const page = await taskQueuePage(
         caller.board,
         {
-          ...(channel ? { channel: caller.channel(channel) } : {}),
+          ...(channel === undefined ? {} : { channel: caller.channel(channel) }),
           state,
           ...(filter.label ? { label: filter.label } : {}),
-          ...(by ? { by } : {}),
-          ...(needs ? { needs } : {}),
+          ...(by === undefined ? {} : { by }),
+          ...(needs === undefined ? {} : { needs }),
           after,
           limit,
         },
-        assignedTo ? resolveHandle(caller, assignedTo) : undefined
+        assigneeInput(caller, assignedTo) ?? undefined
       )
       const live = await caller.access.recheck()
       const roots = page.tasks.filter(({ message }) => live.canRead(message.channel) && filter.matches(message.labels))
@@ -198,7 +199,7 @@ export const taskTools = [
     async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
       const reply = answerReply(caller, { epoch, answer, after, idempotencyKey })
       const root = await readTaskRoot(caller, id)
-      const { outcome, ...result } = await unblockTask(callerActor(caller), root, { epoch, answer: reply })
+      const { outcome, ...result } = await unblockTask(callerActor(caller), root, { epoch, answer: reply ?? undefined })
       if (!reply) {
         return { task: await freshTask(caller, id) }
       }

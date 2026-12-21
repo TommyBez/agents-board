@@ -30,7 +30,7 @@ const Assignees = ({ directory, channel, value, onChange, allowDev = true }: Ass
   const { viewer } = known
   const { people, agents: all } = peopleIn(known, channel)
   const agents = all.filter((a) => a.canWrite !== false && (a.handle !== DEV_PROFILE || allowDev))
-  const extra = value && ![...people, ...agents].some((actor) => actor.handle === value)
+  const extra = value !== null && ![...people, ...agents].some((actor) => actor.handle === value)
   const items = [ANYONE]
   if (extra) {
     items.push({ value, label: `@${value} · non disponibile`, disabled: true })

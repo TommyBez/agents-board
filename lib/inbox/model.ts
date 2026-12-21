@@ -42,22 +42,14 @@ interface InboxRowState {
 }
 
 export const changedRow = (row: InboxRowState, change: InboxChange, view: InboxView): InboxRowState => {
-  switch (change.action) {
-    case 'read':
-    case 'unread': {
-      return { ...row, unread: change.action === 'unread' }
-    }
-    case 'remove': {
-      return { ...row, gone: true }
-    }
-    case 'snooze': {
-      return { ...row, snoozed: change.until, gone: view !== 'snoozed' }
-    }
-    case 'unsnooze': {
-      return { ...row, snoozed: null, gone: view === 'snoozed' }
-    }
-    default: {
-      return row
-    }
+  if (change.action === 'read' || change.action === 'unread') {
+    return { ...row, unread: change.action === 'unread' }
   }
+  if (change.action === 'remove') {
+    return { ...row, gone: true }
+  }
+  if (change.action === 'snooze') {
+    return { ...row, snoozed: change.until, gone: view !== 'snoozed' }
+  }
+  return change.action === 'unsnooze' ? { ...row, snoozed: null, gone: view === 'snoozed' } : row
 }

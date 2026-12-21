@@ -20,7 +20,7 @@ export const agentMentions = async (identities: Identities) => {
   return new Map(
     [...identities.values()].map(({ profile, agentName, userHandle }) => [
       profileActor(principal, profile),
-      agentName + (userHandle ? ` (${viaPerson(userHandle)})` : ''),
+      agentName + (userHandle === null ? '' : ` (${viaPerson(userHandle)})`),
     ])
   )
 }
@@ -67,7 +67,7 @@ export const nameDirectory = (people: Participant[], identities: Identities): ((
       return person
     }
     const author = authorOf(handle, identities)
-    const name = author.kind === 'external-agent' && author.via ? webName(author.name) : `@${handle}`
+    const name = author.kind === 'external-agent' && author.via !== undefined ? webName(author.name) : `@${handle}`
     return { ...author, name }
   }
 }

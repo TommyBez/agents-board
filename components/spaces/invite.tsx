@@ -22,13 +22,13 @@ interface Props {
   resend?: boolean
 }
 
-export const InviteForm = ({ space, name, email = '', side = 'client', agents = true, resend }: Props) => {
+export const InviteForm = ({ space, name, email = '', side = 'client', agents = true, resend = false }: Props) => {
   const [address, setAddress] = useState(email)
   const [part, setPart] = useState<Side>(side)
   const [allowed, setAllowed] = useState(agents)
   const [review, setReview] = useState(false)
   const [sent, setSent] = useState<string>()
-  if (sent) {
+  if (sent !== undefined) {
     return (
       <output className="flex items-start gap-2 text-sm text-emerald-800">
         <MailCheck size={18} className="shrink-0" />
@@ -79,7 +79,7 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
             className={FIELD_CLASS}
             value={part}
             onChange={(e) => {
-              setPart(e.target.value as Side)
+              setPart(e.target.value === 'team' ? 'team' : 'client')
             }}
           >
             <option value="client">Cliente · {name}</option>

@@ -63,10 +63,12 @@ export const readingTools = [
       shared: {},
     },
     async ({ channel, label, mentions, text, before, limit }, caller) => {
+      const byLabel = label !== undefined && label !== ''
+      const byMention = mentions !== undefined && mentions !== ''
       const page = await caller.board.threads({
         channel: caller.channel(channel),
-        ...(label ? { label: [label] } : {}),
-        ...(mentions ? { mentions: await mentionFilter(mentions) } : {}),
+        ...(byLabel ? { label: [label] } : {}),
+        ...(byMention ? { mentions: await mentionFilter(mentions) } : {}),
         text,
         before,
         limit,
@@ -75,7 +77,7 @@ export const readingTools = [
         caller,
         page.threads.flatMap((summary) => [summary.message, summary.last])
       )
-      if (label && !mentions && !text && !page.older) {
+      if (byLabel && !byMention && text === undefined && typeof page.older !== 'string') {
         const threads = [...page.threads].toSorted(newestFirst)
         return { threads: threads.map((summary) => threadSummaryView(summary, context)), truncated: threads.length >= limit }
       }
@@ -112,21 +114,23 @@ export const readingTools = [
       const more = thread.replies.length > limit
       const [context, active] = await Promise.all([
         viewContext(caller, [thread.message, ...page]),
-        after ? [] : activeInThread(caller.board, root.channel, root.id),
+        after === undefined ? activeInThread(caller.board, root.channel, root.id) : [],
       ])
       const visible = page.filter((reply) => !reply.deleted)
       return {
         ...(caller.space && thread.message.task ? { decision: await publicDecision(caller.space.id, root.id) } : {}),
         root: thread.message.task ? taskResult(caller, thread.message, context) : messageView(thread.message, context),
         url: APP_URL + threadPath(root.channel, root.id),
-        ...(!after && thread.message.task ? { dependencies: dependencyOutcomes(thread.message, context.visibleNeeds, context.names) } : {}),
+        ...(after === undefined && thread.message.task
+          ? { dependencies: dependencyOutcomes(thread.message, context.visibleNeeds, context.names) }
+          : {}),
         ...(active.length ? { active } : {}),
         replies: visible.map((reply) => messageView(reply, context)),
         nextAfter: more ? (page.at(-1)?.id ?? null) : null,
         complete: !more,
         ...(more ? {} : { newestReply: page.at(-1)?.id ?? start }),
         waitCursor: thread.cursor,
-        ...(thread.schedules?.length ? { pendingSchedules: thread.schedules.length } : {}),
+        ...(thread.schedules && thread.schedules.length > 0 ? { pendingSchedules: thread.schedules.length } : {}),
       }
     }
   ),

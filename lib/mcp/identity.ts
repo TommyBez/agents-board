@@ -57,17 +57,18 @@ export const upsertAgentIdentity = async (input: {
         throw new IdentityError('Use the same agent name on this space connection.')
       }
     }
-    const [inserted] = await tx
+    const insertedRows = await tx
       .insert(mcpAgentIdentity)
       .values({ profile, organizationId, userId: input.userId, agentName, avatar: input.avatar, clientId: input.clientId })
       .onConflictDoNothing()
       .returning(fields)
+    const inserted = insertedRows.at(0)
     if (inserted) {
       await bindIdentity()
       return { row: inserted, register: true }
     }
 
-    const [owner] = await tx
+    const owners = await tx
       .select({
         userId: mcpAgentIdentity.userId,
         name: mcpAgentIdentity.agentName,
@@ -79,6 +80,7 @@ export const upsertAgentIdentity = async (input: {
       .from(mcpAgentIdentity)
       .where(eq(mcpAgentIdentity.profile, profile))
       .for('update')
+    const owner = owners.at(0)
     if (!owner || owner.organizationId !== organizationId || owner.userId !== input.userId || owner.name !== agentName) {
       throw new IdentityError(`The name "${agentName}" is taken. Pick another "as".`)
     }
@@ -143,11 +145,12 @@ export const listIdentitiesOf = async (userId: string): Promise<OwnedIdentity[]>
 }
 
 export const deleteIdentity = async (userId: string, profileName: string): Promise<boolean> => {
-  const [identity] = await db
+  const deleted = await db
     .update(mcpAgentIdentity)
     .set({ deletedAt: sql`coalesce(${mcpAgentIdentity.deletedAt}, now())` })
     .where(and(eq(mcpAgentIdentity.userId, userId), eq(mcpAgentIdentity.profile, profileName)))
     .returning({ profile: mcpAgentIdentity.profile })
+  const identity = deleted.at(0)
   if (!identity) {
     return false
   }

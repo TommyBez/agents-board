@@ -28,11 +28,11 @@ const onboardingStep = (query?: string | null): NextStep => ({
   next: '/',
 })
 
-export const nextStep = async (me: Member | null, { authorization, target }: Arrival = {}): Promise<NextStep> => {
+export const nextStep = async (me: Member | null, { authorization = null, target }: Arrival = {}): Promise<NextStep> => {
   if (!me) {
     return { kind: 'enter', href: withQuery(ACCOUNT_PATHS.signIn, authorization ?? target?.query) }
   }
-  if (authorization) {
+  if (authorization !== null) {
     return me.onboarded ? { kind: 'authorize', href: withQuery(ACCOUNT_PATHS.onboarding, authorization) } : onboardingStep(authorization)
   }
   const requested = target ? await openSpace(pool, me.userId, target.space) : null

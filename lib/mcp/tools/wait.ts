@@ -12,7 +12,7 @@ const SLICE_MS = 20_000
 
 export const waitSecondsField = z.number().int().min(1).max(MCP_MAX_WAIT_SECONDS).default(MCP_DEFAULT_WAIT_SECONDS)
 
-const slicesUntil = function* slicesUntil<T>(deadline: number, wait: (ms: number) => Promise<T>) {
+const slicesUntil = async function* slicesUntil<T>(deadline: number, wait: (ms: number) => Promise<T>) {
   for (let remaining = deadline - Date.now(); remaining >= 500; remaining = deadline - Date.now()) {
     yield wait(Math.min(remaining, SLICE_MS))
   }

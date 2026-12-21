@@ -37,7 +37,7 @@ const authorView = (handle: string, identities: Identities) => {
 const taskView = (message: MessageView, visibleNeeds: Map<string, MessageView>) => {
   const task = taskSnapshot(message)
   if (!task) {
-    return
+    return null
   }
   return {
     state: task.state,
@@ -72,7 +72,7 @@ export const messageView = (message: MessageView, context: ViewContext) => {
     author: authorView(handle, context.identities),
     text: message.deleted ? '' : mentionsAsHandles(message.text, context.names),
     createdAt: message.createdAt,
-    ...(message.editedAt ? { editedAt: message.editedAt } : {}),
+    ...(message.editedAt === null ? {} : { editedAt: message.editedAt }),
     revision: message.revision,
     ...(isProfileAuthor(message.by, context.principal, context.self) ? { yours: true as const } : {}),
     ...(Object.keys(labels).length > 0 ? { labels } : {}),

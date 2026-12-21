@@ -26,7 +26,7 @@ export const introduction = (side: Side, people: Participant[]) => {
   const other = people.filter((person) => person.side !== side && person.canWrite)
   const contact = other.find((person) => person.contact)
   const agent = other.find((person) => person.kind === 'external-agent')
-  return { agent, contact, first: agent ?? contact ?? other[0] }
+  return { agent, contact, first: agent ?? contact ?? other.at(0) }
 }
 
 interface WelcomeProps {

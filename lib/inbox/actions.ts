@@ -31,7 +31,7 @@ export const updateInbox = async (input: InboxChange): Promise<ActionResult> =>
     const access = await channelAccess(pool, member.userId, INTERNAL_SCOPE)
     const root = 'channel' in change ? null : await rootContaining(change.id, access)
     const channel = 'channel' in change ? change.channel : root?.channel
-    if (!channel || !access.canRead(channel)) {
+    if (channel === undefined || !access.canRead(channel)) {
       return { ok: false, error: 'channel' in change ? 'Canale non disponibile.' : 'Conversazione non disponibile.' }
     }
     const outcome = await changeInbox(scopedBoard(access, member.handle, false, channel), change)

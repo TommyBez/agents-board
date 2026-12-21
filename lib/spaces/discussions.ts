@@ -17,6 +17,6 @@ export const discussionSource = async (internalId: string, userId: string) => {
     where d."internalId"=$1 and m."userId"=$2 and m.side='team' and o.status='active'`,
     [internalId, userId]
   )
-  const [source] = rows
-  return source ? { name: source.name, href: sharedThreadPath(source.path, source.thread, { fromInside: true }) } : undefined
+  const source = rows.at(0)
+  return source === undefined ? undefined : { name: source.name, href: sharedThreadPath(source.path, source.thread, { fromInside: true }) }
 }

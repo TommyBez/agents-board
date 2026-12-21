@@ -97,7 +97,7 @@ type FeedLink = Partial<FeedView> & { preview?: boolean }
 const parameters = (values: Record<string, string | boolean | undefined>): URLSearchParams => {
   const query = new URLSearchParams()
   for (const [name, value] of Object.entries(values)) {
-    if (value) {
+    if (value !== undefined && value !== false && value !== '') {
       query.set(name, value === true ? ON : value)
     }
   }
@@ -127,7 +127,7 @@ export const spacePath = (space: string, link: SpaceLink = {}): string => {
     [COMPOSE_QUERY.write]: write && WRITE[write],
     [COMPOSE_QUERY.to]: to,
     [COMPOSE_QUERY.example]: example,
-    [COMPOSE_QUERY.page]: expired && EXPIRED,
+    [COMPOSE_QUERY.page]: expired === true && EXPIRED,
   }
   return withQuery(pathOf(space), parameters({ ...feedParameters(link), ...compose }).toString())
 }
@@ -175,7 +175,7 @@ export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown;
   if (typeof thread === 'string' && MESSAGE_ID_PATTERN.test(thread)) {
     query.set(RETURN_QUERY.thread, thread)
     destination = sharedThreadPath(space, thread)
-  } else if (agents) {
+  } else if (agents === true) {
     query.set(RETURN_QUERY.agents, ON)
     destination = agentSettingsPath(space)
   }

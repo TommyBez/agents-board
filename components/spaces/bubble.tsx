@@ -27,7 +27,7 @@ export const Bubble = ({ message, author, person, space, mentions }: BubbleProps
       <div className="min-w-0 flex-1">
         <div className="text-muted-foreground mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
           <strong className="text-foreground text-[15px] font-semibold">{author.name}</strong>
-          {author.via && <span className="rounded bg-violet-50 px-1.5 text-violet-800">Agente {viaPerson(author.via)}</span>}
+          {author.via !== undefined && <span className="rounded bg-violet-50 px-1.5 text-violet-800">Agente {viaPerson(author.via)}</span>}
           {person ? <span>{sideTitle(person.side, space.name)}</span> : <span>Non più attivo</span>}
           <time dateTime={message.createdAt} className="text-xs">
             {formatDate(new Date(message.createdAt))}

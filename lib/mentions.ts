@@ -39,7 +39,7 @@ const mentionScore = (candidate: Mentionable, query: string): number => {
   if (name.includes(q)) {
     return 30
   }
-  if (candidate.via && foldText(candidate.via).includes(q)) {
+  if (candidate.via !== undefined && foldText(candidate.via).includes(q)) {
     return 20
   }
   return 0
@@ -89,9 +89,9 @@ export class MentionError extends Error {
 export const viaPerson = (handle: string): string => `via @${handle}`
 
 export const nameVia = (actor: Pick<WorkspaceActor, 'name' | 'via'>): string =>
-  actor.via ? `${actor.name} ${viaPerson(actor.via)}` : actor.name
+  actor.via === undefined ? actor.name : `${actor.name} ${viaPerson(actor.via)}`
 
-export const actorLabel = (actor: Mentionable): string => (actor.via ? nameVia(actor) : `@${actor.handle}`)
+export const actorLabel = (actor: Mentionable): string => (actor.via === undefined ? `@${actor.handle}` : nameVia(actor))
 
 export const unresolvedMentionsNotice = (handles: readonly string[] | undefined): string | null => {
   const list = [...new Set((handles ?? []).map((handle) => handle.replace(/^@/u, '')).filter(Boolean))]

@@ -37,13 +37,13 @@ const dateTime = new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeSty
 const iso = (value: string) => new Date(value).toISOString()
 
 const formats = (today: string | null) => {
-  const dateKey = (value: string) => (today ? localDate(new Date(value)) : iso(value).slice(0, 10))
-  const time = (value: string) => (today ? hour.format(new Date(value)) : `${iso(value).slice(11, 16)} UTC`)
-  const yesterday = today ? new Date(`${today}T12:00:00`) : null
+  const dateKey = (value: string) => (today === null ? iso(value).slice(0, 10) : localDate(new Date(value)))
+  const time = (value: string) => (today === null ? `${iso(value).slice(11, 16)} UTC` : hour.format(new Date(value)))
+  const yesterday = today === null ? null : new Date(`${today}T12:00:00`)
   yesterday?.setDate(yesterday.getDate() - 1)
   const dayLabel = (value: string) => {
     const key = dateKey(value)
-    if (!today) {
+    if (today === null) {
       return key
     }
     if (key === today) {
@@ -59,9 +59,9 @@ const formats = (today: string | null) => {
     dateKey,
     time,
     dayLabel,
-    fullDate: (value: string) => (today ? dateTime.format(new Date(value)) : iso(value)),
+    fullDate: (value: string) => (today === null ? iso(value) : dateTime.format(new Date(value))),
     shortDate: (value: string) => (dateKey(value) === today ? time(value) : dayLabel(value)),
-    dueDay: (date: string) => (today ? dayLabel(`${date}T12:00:00`) : date),
+    dueDay: (date: string) => (today === null ? date : dayLabel(`${date}T12:00:00`)),
   }
 }
 
@@ -72,7 +72,7 @@ export const useDates = () => {
 
 export const DayBreak = ({ at, previous }: { at: string; previous?: string }) => {
   const { dateKey, dayLabel } = useDates()
-  if (previous && dateKey(previous) === dateKey(at)) {
+  if (previous !== undefined && dateKey(previous) === dateKey(at)) {
     return null
   }
   return (

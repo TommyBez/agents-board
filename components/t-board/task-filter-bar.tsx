@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { DirectoryChannelSelect } from './channel-select'
 import { Choice } from './choice'
 import { isFiltering, STATUS_FILTERS, UNASSIGNED } from './task-filters'
-import type { StatusFilter, TaskFilters } from './task-filters'
+import type { TaskFilters } from './task-filters'
 
 export type TaskLayout = 'list' | 'kanban'
 
@@ -58,7 +58,7 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
           label="Stato e priorità"
           value={filters.status}
           onChange={(value) => {
-            onChange({ status: value as StatusFilter })
+            onChange({ status: value })
           }}
           compact
           className="@xl:w-[165px]"

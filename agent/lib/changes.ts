@@ -42,7 +42,7 @@ export const readChange = async (sandbox: SandboxSession): Promise<Change> => {
   let total = 0
   let reads = 0
   const blob = async (sha: string | null, path: string): Promise<Uint8Array | null> => {
-    if (!sha) {
+    if (sha === null) {
       return null
     }
     const reportedSize = await run(sandbox, `${GIT_IGNORING_SANDBOX_REPO_CONFIG} cat-file -s ${sha}`)

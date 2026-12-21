@@ -90,7 +90,7 @@ const channelInScope = async (target: CallTarget, access: ChannelAccess, write: 
   if (target.channel !== undefined || !needsChannelScope(access, write)) {
     return target.channel
   }
-  if (!target.message) {
+  if (target.message === undefined) {
     throw new ToolError('channel_tree_too_large')
   }
   const root = await rootIn(access, target.message)
@@ -132,8 +132,8 @@ export const buildCaller = async (connection: Connection, options: CallerOptions
     throw error
   }
 
-  const profile = identity.avatar ? { name: identity.profile, avatar: identity.avatar } : identity.profile
-  if (!space && target !== 'directory' && target.createsChannel && target.channel) {
+  const profile = identity.avatar === null ? identity.profile : { name: identity.profile, avatar: identity.avatar }
+  if (!space && target !== 'directory' && target.createsChannel === true && target.channel !== undefined) {
     await prepareInternalChannel(target.channel, member.userId)
   }
   const access = await channelAccess(pool, member.userId, { organizationId, clientId: token.clientId })

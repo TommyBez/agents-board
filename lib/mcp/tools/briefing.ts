@@ -38,7 +38,7 @@ export const briefingTools = [
       shared: {},
     },
     async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
-      const target = channel ? caller.channel(channel) : caller.space?.path
+      const target = channel === undefined ? caller.space?.path : caller.channel(channel)
       const handle = caller.identity.profile
       const filter = { channel: target, label: fieldFilter({ project }).label }
       const readQueues = async () => {
@@ -51,7 +51,7 @@ export const briefingTools = [
               .then(async ({ actor }) => await decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
           ])
         } catch (error) {
-          if (!target && needsChannel(error)) {
+          if (target === undefined && needsChannel(error)) {
             return null
           }
           throw error

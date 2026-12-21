@@ -21,7 +21,7 @@ export const openSpace = async (db: Queryable, userId: string, path: string): Pr
 
 export const managedSpace = async (db: Queryable, userId: string, path: string): Promise<Space | null> => {
   const space = await membership(db, userId, path)
-  return space?.manager ? space : null
+  return space?.manager === true ? space : null
 }
 
 export const reachableSpaces = async (db: Queryable, userId: string): Promise<Space[]> => {

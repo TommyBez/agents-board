@@ -112,7 +112,7 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
         </ul>
         <ErrorNote error={state !== dismissed && state?.ok === false ? state.error : null} />
       </div>
-      {removing && (
+      {removing !== null && (
         <ConfirmDialog
           key={confirm.key}
           open={confirm.open}

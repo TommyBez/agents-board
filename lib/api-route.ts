@@ -35,11 +35,11 @@ const expectedStatus = (error: unknown) => {
 }
 
 export const cursorParam = (query: URLSearchParams, name = 'after'): string | undefined => {
-  const value = query.get(name) || undefined
-  if (value && value.length > MAX_CURSOR) {
+  const value = query.get(name) ?? ''
+  if (value.length > MAX_CURSOR) {
     throw invalid()
   }
-  return value
+  return value === '' ? undefined : value
 }
 
 interface Workspace {
@@ -51,7 +51,7 @@ interface WorkspaceOrSpace extends Workspace {
 }
 
 type MemberRequest<Reach> = Reach & { request: Request; member: SessionMember; query: URLSearchParams }
-type Handler<Reach, Params> = (input: MemberRequest<Reach>, params: Params) => Promise<unknown>
+type Handler<Reach, Params> = (input: MemberRequest<Reach>, params: Params) => unknown
 
 const memberRoute =
   <Reach, Params>(open: (member: SessionMember, query: URLSearchParams) => Promise<Reach>, handler: Handler<Reach, Params>) =>
@@ -90,7 +90,7 @@ const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParam
   }
   const space = await openSpace(pool, member.userId, path)
   const access = space && (await channelAccess(pool, member.userId, { organizationId: space.id }))
-  if (!access?.canRead(path)) {
+  if (access?.canRead(path) !== true) {
     throw sameAsMissing()
   }
   return { access, space }
@@ -100,7 +100,7 @@ export const workspaceRoute = <Params = object>(handler: Handler<Workspace, Para
 
 export const workspaceOrSpaceRoute = (handler: Handler<WorkspaceOrSpace, object>) => memberRoute(openWorkspaceOrSpace, handler)
 
-export const channelRoute = (handler: (channel: string, input: MemberRequest<Workspace>) => Promise<unknown>) =>
+export const channelRoute = (handler: (channel: string, input: MemberRequest<Workspace>) => unknown) =>
   workspaceRoute<{ channel: string }>(async (input, { channel }) => {
     if (!input.access.canRead(channel)) {
       throw sameAsMissing()

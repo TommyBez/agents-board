@@ -13,7 +13,7 @@ export const metadataOptions = preflight
 export const metadataRoute = (serve: (request: Request) => Promise<Response>, suffix = '/api/auth') =>
   async function GET(request: Request, { params }: { params: Promise<{ path?: string[] }> }) {
     const { path } = await params
-    if (path?.length && `/${path.join('/')}` !== suffix) {
+    if (path && `/${path.join('/')}` !== suffix) {
       return withCors(Response.json({ error: 'not_found' }, { status: 404 }))
     }
     return withCors(await serve(request))

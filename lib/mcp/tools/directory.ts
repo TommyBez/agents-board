@@ -45,7 +45,7 @@ export const connectionInfo = async (caller: Caller) => {
       tools: caller.tools.map(({ name }) => name),
       limits: SHARED_LIMITS,
     },
-    ...(checkId && { deliveryCheck: { checkId, instruction } }),
+    ...(checkId !== null && { deliveryCheck: { checkId, instruction } }),
   }
 }
 
@@ -88,7 +88,7 @@ export const directoryTools = [
       title: 'Confirm a connection check',
       description:
         'Acknowledge the optional connection test your person requested in T-Board. Use only a deliveryCheck.checkId returned by whoami or get_briefing for this shared connection. This updates the connection status only, even in read-only mode. It never publishes or approves work.',
-      input: { checkId: z.string().uuid() },
+      input: { checkId: z.uuid() },
       readOnlyHint: false,
       idempotent: true,
       target: 'directory',
@@ -116,7 +116,7 @@ export const directoryTools = [
       },
     },
     async ({ channel }, caller) => {
-      const path = channel && caller.channel(channel)
+      const path = channel === undefined ? undefined : caller.channel(channel)
       if (caller.space) {
         const { space } = caller
         const present = await participants(space)
@@ -124,11 +124,11 @@ export const directoryTools = [
           ...contact,
           mention: `@${contact.handle}`,
           acceptsAssignments: acceptsAssignment(space, contact, true),
-          ...(seen && { lastContact: seen }),
+          ...(seen !== undefined && { lastContact: seen }),
         }))
         return { people: contacts.filter((p) => p.kind === 'human'), agents: contacts.filter((p) => p.kind === 'external-agent') }
       }
-      const scope = path ? { path, isPrivate: caller.access.memberOf.has(path) } : undefined
+      const scope = path === undefined ? undefined : { path, isPrivate: caller.access.memberOf.has(path) }
       const { people, agents } = await listMentionable(caller.member, scope, caller.identities)
       return {
         people: people.map(({ handle, name }) => ({ handle, name, mention: `@${handle}` })),

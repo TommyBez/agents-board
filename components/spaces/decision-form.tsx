@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
 import { sendDecision } from '@/lib/spaces/actions'
-import { CHOICES } from '@/lib/spaces/decision-state'
+import { CHOICES, isChoice } from '@/lib/spaces/decision-state'
 import type { Choice } from '@/lib/spaces/decision-state'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
 import { cn } from '@/lib/utils'
@@ -35,28 +35,30 @@ export const DecisionForm = ({ space, id, version }: { space: string; id: string
         <>
           <fieldset className="space-y-2">
             <legend className="sr-only">La tua decisione</legend>
-            {(Object.keys(CHOICES) as Choice[]).map((value) => (
-              <label
-                key={value}
-                className={cn(
-                  'flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border bg-white px-3 py-2 text-sm',
-                  'has-checked:border-primary has-checked:ring-primary has-checked:ring-1'
-                )}
-              >
-                <input
-                  type="radio"
-                  name="choice"
-                  value={value}
-                  checked={selected === value}
-                  required
-                  onChange={() => {
-                    setSelected(value)
-                  }}
-                  className="accent-primary size-4 shrink-0"
-                />
-                <strong className="font-medium">{CHOICES[value].option}</strong>
-              </label>
-            ))}
+            {Object.keys(CHOICES)
+              .filter(isChoice)
+              .map((value) => (
+                <label
+                  key={value}
+                  className={cn(
+                    'flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border bg-white px-3 py-2 text-sm',
+                    'has-checked:border-primary has-checked:ring-primary has-checked:ring-1'
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="choice"
+                    value={value}
+                    checked={selected === value}
+                    required
+                    onChange={() => {
+                      setSelected(value)
+                    }}
+                    className="accent-primary size-4 shrink-0"
+                  />
+                  <strong className="font-medium">{CHOICES[value].option}</strong>
+                </label>
+              ))}
           </fieldset>
           {selected && (
             <label className="label">

@@ -6,7 +6,7 @@ import type { Participant } from '@/lib/spaces/model'
 import { cn } from '@/lib/utils'
 
 export const recipientLabel = ({ name, side, via }: Participant, client: string): string =>
-  [name, sideTitle(side, client), via && viaPerson(via)].filter(Boolean).join(' · ')
+  [name, sideTitle(side, client), via === undefined ? '' : viaPerson(via)].filter(Boolean).join(' · ')
 
 interface RecipientSelectProps extends ComponentProps<'select'> {
   label: string
@@ -27,6 +27,6 @@ export const RecipientSelect = ({ label, empty, people, client, hint, className,
         </option>
       ))}
     </select>
-    {hint && <span className="text-muted-foreground font-normal">{hint}</span>}
+    {hint !== undefined && <span className="text-muted-foreground font-normal">{hint}</span>}
   </label>
 )

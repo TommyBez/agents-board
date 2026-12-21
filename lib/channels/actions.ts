@@ -67,7 +67,7 @@ const changeMembership = async (
       return { ok: false, error: 'Handle non valido.' }
     }
     const targetId = await personId(handle)
-    if (!targetId || !(await isInternalMember(pool, targetId))) {
+    if (targetId === null || !(await isInternalMember(pool, targetId))) {
       return { ok: false, error: `Nessuna persona con handle ${handle}.` }
     }
     return await change(member, targetId, handle)
@@ -91,11 +91,11 @@ export const removeChannelMember = async (input: MemberInput): Promise<ActionRes
   await changeMembership(input, async (member, userId) => {
     const owners = db.select({ owner: privateChannel.ownerUserId }).from(privateChannel)
     const [channel] = await owners.where(eq(privateChannel.path, input.channel))
-    if (!channel) {
+    if (channel === undefined) {
       return NOT_FOUND
     }
     const refusal = memberRemovalRefusal(channel.owner, member.userId, userId)
-    if (refusal) {
+    if (refusal !== null) {
       return { ok: false, error: refusal }
     }
     await db.delete(channelMember).where(and(eq(channelMember.path, input.channel), eq(channelMember.userId, userId)))
@@ -109,7 +109,7 @@ export const removeChannelMember = async (input: MemberInput): Promise<ActionRes
 
 const stopSchedules = async (channel: string, userId?: string): Promise<boolean> => {
   try {
-    await cancelSchedules({ channel, profiles: userId ? await scheduleOwners(userId) : undefined })
+    await cancelSchedules({ channel, profiles: userId === undefined ? undefined : await scheduleOwners(userId) })
     return true
   } catch (error) {
     console.error('[t-board] channel schedule cancellation failed:', error)

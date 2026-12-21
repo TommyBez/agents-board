@@ -61,11 +61,11 @@ const Assignment = ({ task, progress, owner }: AssignmentProps) => (
   <>
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <State {...progress} />
-      {task.assignee && <span className="font-medium">{owner ? nameVia(owner) : `@${task.assignee}`}</span>}
+      {task.assignee !== null && <span className="font-medium">{owner ? nameVia(owner) : `@${task.assignee}`}</span>}
       {task.project && <span className={body}>· {task.project}</span>}
       {task.due && <span className={body}>Entro il {formatDate(new Date(task.due), 'day')}</span>}
     </div>
-    {task.claimUntil && (
+    {task.claimUntil !== null && (
       <p className={`flex items-start gap-2 ${body}`}>
         <Timer size={16} aria-hidden className="mt-1 shrink-0" />
         Presa in carico fino al {formatDate(new Date(task.claimUntil))}
@@ -88,7 +88,7 @@ export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
   return (
     <div className="mt-5 space-y-4 border-t pt-4">
       <Assignment task={task} progress={progress} owner={owner} />
-      {task.result && (
+      {task.result !== null && (
         <div className="rounded-xl bg-emerald-50 p-4 text-emerald-950">
           <h2 className="mb-2 flex items-center gap-2 font-semibold">
             <CheckCircle2 size={17} />
@@ -97,7 +97,7 @@ export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
           <p className="text-[15px] leading-relaxed whitespace-pre-line">{task.result}</p>
         </div>
       )}
-      {task.reason && <p className="bg-sidebar rounded-lg p-3 text-sm whitespace-pre-line">{task.reason}</p>}
+      {task.reason !== null && <p className="bg-sidebar rounded-lg p-3 text-sm whitespace-pre-line">{task.reason}</p>}
       <div className="flex flex-wrap gap-2 empty:hidden">
         {can.claim && (
           <ActionForm action={takeRequest.bind(null, target)}>

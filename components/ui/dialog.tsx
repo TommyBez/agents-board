@@ -38,7 +38,7 @@ export interface ModalProps {
   busy?: boolean
 }
 
-export const Modal = ({ open, title, children, onClose, className, busy }: ModalProps) => (
+export const Modal = ({ open, title, children, onClose, className, busy = false }: ModalProps) => (
   <Dialog
     open={open}
     onOpenChange={(next, details) => {
@@ -75,7 +75,16 @@ export interface FormDialogProps {
   onClose: () => void
 }
 
-export const FormDialog = ({ children, submit, cancel = 'Annulla', danger, disabled, action, onSuccess, ...modal }: FormDialogProps) => {
+export const FormDialog = ({
+  children,
+  submit,
+  cancel = 'Annulla',
+  danger = false,
+  disabled = false,
+  action,
+  onSuccess,
+  ...modal
+}: FormDialogProps) => {
   const { onClose } = modal
   const [state, formAction, pending] = useActionState(
     submitted(action, (result) => {

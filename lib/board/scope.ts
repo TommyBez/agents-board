@@ -41,7 +41,7 @@ export const scopedBoard = (access: ChannelAccess, profile: ProfileOption, canWr
   const selected = channel !== undefined && access.canRead(channel) ? [channel] : []
   const paths = channel === undefined ? access.allowed : selected
   const [can, overflow] = permissionGroups(paths, canWrite ? write : read)
-  if (overflow) {
+  if (overflow !== undefined) {
     throw new BoardError('channel_tree_too_large', 'Select a channel for this request', 400)
   }
   return team.as(profile, { can })

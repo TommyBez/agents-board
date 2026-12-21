@@ -1,5 +1,5 @@
 import 'server-only'
-import { requireScopes } from '@modelcontextprotocol/server'
+import { isSpecType, requireScopes } from '@modelcontextprotocol/server'
 import type { McpServer, Result, ServerContext, Tool as ListedTool } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
@@ -13,11 +13,10 @@ import type { Tool } from './define'
 
 type CallInput = Record<string, unknown> & { as?: string; avatar?: string }
 
+const isRecord = (data: unknown): data is Record<string, unknown> => typeof data === 'object' && data !== null && !Array.isArray(data)
+
 const json = (data: unknown, textOnly = false) => {
-  const structured = (typeof data === 'object' && data !== null && !Array.isArray(data) ? data : { result: data }) as Record<
-    string,
-    unknown
-  >
+  const structured = isRecord(data) ? data : { result: data }
   const content = [{ type: 'text' as const, text: JSON.stringify(structured) }]
   return textOnly ? { content } : { content, structuredContent: structured }
 }
@@ -26,16 +25,21 @@ const targetOf = ({ target }: Tool, args: CallInput): CallTarget => {
   if (target === 'directory') {
     return target
   }
-  const named = (field?: string) => (field === undefined ? undefined : (args[field] as string | undefined))
+  const named = (field?: string) => {
+    const value = field === undefined ? undefined : args[field]
+    return typeof value === 'string' ? value : undefined
+  }
   const message = named(target.message)
-  if (message) {
+  if (message !== undefined) {
     return { message }
   }
   return { channel: named(target.channel), createsChannel: target.createsChannel }
 }
 
 const sharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
-  const hidden = Object.keys(args).filter((key) => !(key in input.shape) && args[key] !== tool.input.shape[key].safeParse(undefined).data)
+  const hidden = Object.keys(args).filter(
+    (key) => !(key in input.shape) && args[key] !== z.safeParse(tool.input.shape[key], undefined).data
+  )
   if (hidden.length) {
     throw new ToolError(
       'invalid_request',
@@ -47,7 +51,7 @@ const sharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
     return parsed.data
   }
   const { issues } = parsed.error
-  const missing = issues.filter(({ path: [field] }) => args[field as string] === undefined).map(({ path }) => path.join('.'))
+  const missing = issues.filter(({ path: [field] }) => args[String(field)] === undefined).map(({ path }) => path.join('.'))
   throw new ToolError(
     'invalid_request',
     missing.length
@@ -88,15 +92,15 @@ const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: Se
     if (hideDetail) {
       delete failure.detail
     }
-    const text = `${failure.code}: ${failure.message}${failure.detail ? ` (board: ${failure.detail})` : ''}`
+    const text = `${failure.code}: ${failure.message}${failure.detail === undefined ? '' : ` (board: ${failure.detail})`}`
     return { isError: true as const, content: [{ type: 'text' as const, text }], structuredContent: { error: failure } }
   }
 }
 
 const acceptedInput = ({ input, shared }: Tool) => (shared ? shared.input.partial().extend(input.shape) : input)
 
-const listing = (listed: ListedTool, { description, input }: Pick<Tool, 'input'> & { description?: string }): ListedTool => {
-  const inputSchema = { type: 'object', ...z.toJSONSchema(input, { io: 'input' }) } as ListedTool['inputSchema']
+const listing = (listed: ListedTool, { description, input }: Pick<Tool, 'input'> & { description?: string }) => {
+  const inputSchema = { ...z.toJSONSchema(input, { io: 'input' }), type: 'object' as const }
   return { ...listed, description: description ?? listed.description, inputSchema }
 }
 
@@ -105,7 +109,7 @@ const offeredTools = (result: Result, tools: readonly Tool[], connection: Connec
     return result
   }
   const { space } = connection
-  const listed = new Map((result.tools as ListedTool[]).map((tool) => [tool.name, tool]))
+  const listed = new Map(result.tools.filter(isSpecType.Tool).map((tool) => [tool.name, tool]))
   return {
     ...result,
     tools: tools.flatMap((tool) => {
@@ -118,7 +122,7 @@ const offeredTools = (result: Result, tools: readonly Tool[], connection: Connec
 
 export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
   for (const tool of tools) {
-    const { name, title, description, write, readOnlyHint, destructive, idempotent } = tool
+    const { name, title, description, write = false, readOnlyHint, destructive = false, idempotent } = tool
     server.registerTool(
       name,
       {
@@ -128,7 +132,7 @@ export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
         annotations: {
           title,
           readOnlyHint: readOnlyHint ?? !write,
-          destructiveHint: write ? Boolean(destructive) : false,
+          destructiveHint: write && destructive,
           idempotentHint: idempotent ?? !write,
           openWorldHint: false,
         },

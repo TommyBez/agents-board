@@ -12,10 +12,10 @@ const durationField = z.string().regex(/^\d{1,5}(?:s|m|h|d)$/u, 'A duration like
 const timeField = z.iso.datetime({ offset: true })
 
 const destinationOf = (channel?: string, thread?: string): { channel: string } | { thread: string } => {
-  if (thread && !channel) {
+  if (thread !== undefined && channel === undefined) {
     return { thread }
   }
-  if (channel && !thread) {
+  if (channel !== undefined && thread === undefined) {
     return { channel }
   }
   throw new ToolError('invalid_request', 'Pass either channel or thread.')
@@ -45,7 +45,7 @@ export const scheduleTools = [
     },
     async ({ channel, thread, text, labels, in: delay, at, every, until, times, noSync }, caller) => {
       const destination = destinationOf(channel, thread)
-      if (!delay && !at && !every) {
+      if (delay === undefined && at === undefined && every === undefined) {
         throw new ToolError('invalid_request', 'Say when: in, at or every.')
       }
       let target: string | { re: string }
@@ -66,7 +66,7 @@ export const scheduleTools = [
         every,
         until,
         times,
-        ...(noSync ? { noSync } : {}),
+        ...(noSync === true ? { noSync } : {}),
       })
       return { schedule: scheduleView(schedule) }
     }
@@ -86,12 +86,12 @@ export const scheduleTools = [
       target: { channel: 'channel', message: 'thread' },
     },
     async ({ channel, thread, all }, caller) => {
-      if (thread) {
+      if (thread !== undefined) {
         await caller.rootOf(thread)
       }
       const schedules = await caller.board.schedules({
-        ...(channel ? { channel: caller.channel(channel) } : {}),
-        ...(thread ? { re: thread } : {}),
+        ...(channel === undefined ? {} : { channel: caller.channel(channel) }),
+        ...(thread === undefined ? {} : { re: thread }),
         all,
       })
       return { schedules: schedules.filter((schedule) => caller.access.canRead(schedule.channel)).map(scheduleView) }
@@ -110,7 +110,7 @@ export const scheduleTools = [
       target: { channel: 'channel' },
     },
     async ({ id, channel }, caller) => {
-      const schedules = await caller.board.schedules({ all: true, ...(channel ? { channel: caller.channel(channel) } : {}) })
+      const schedules = await caller.board.schedules({ all: true, ...(channel === undefined ? {} : { channel: caller.channel(channel) }) })
       const schedule = schedules.find((item) => item.id === id)
       if (!schedule || !caller.access.canRead(schedule.channel)) {
         throw notFound(`Schedule "${id}"`)

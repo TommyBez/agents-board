@@ -66,7 +66,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
     }
     const node = panel.current
     return () => {
-      if (node?.contains(document.activeElement)) {
+      if (node?.contains(document.activeElement) === true) {
         requestAnimationFrame(() => {
           returnFocus(id)
         })
@@ -102,7 +102,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
     const opening = shown.current === null
     shown.current = data
     if (opening) {
-      if (target && target !== root.id) {
+      if (target !== undefined && target !== root.id) {
         revealMessage(el, target)
       }
     } else if (find.query === null) {
@@ -271,14 +271,14 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
   const [changing, start] = useTransition()
   const pending = saving.pending || changing
   const [following, show] = useOptimistic(resolved)
-  const followLabel = following ? 'Smetti di seguire la conversazione' : 'Segui conversazione'
+  const followLabel = following === true ? 'Smetti di seguire la conversazione' : 'Segui conversazione'
   const change = (action: 'follow' | 'unfollow', notice?: string) => {
     start(async () => {
       show(action === 'follow')
       const result = await attempt(async () => await updateInbox({ id: root.id, action }))
       if (!result.ok) {
         toast(result.error)
-      } else if (notice) {
+      } else if (notice !== undefined) {
         toast(notice)
       }
     })
@@ -313,8 +313,8 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
         className="icon-btn"
         title="Copia link"
         aria-label="Copia link"
-        onClick={async () => {
-          await copyLink(threadPath(root.channel, id))
+        onClick={() => {
+          void copyLink(threadPath(root.channel, id))
         }}
       >
         <Copy />
@@ -333,7 +333,7 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
             },
           },
           following === false &&
-            muted && {
+            muted === true && {
               title: 'Silenzia conversazione',
               icon: BellOff,
               handleSelect: () => {

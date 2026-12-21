@@ -43,7 +43,7 @@ export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProp
         <span className="bg-[#20ae82]" style={{ width: `${(completed / total) * 100}%` }} />
         <span className="bg-[#f7b157]" style={{ width: `${(issues.length / total) * 100}%` }} />
       </div>
-      {tasks.next && <p className="subtle mb-3">Primi {items.length} task</p>}
+      {tasks.next !== null && <p className="subtle mb-3">Primi {items.length} task</p>}
       <div className="space-y-2.5">
         {[...new Set([...issues, ...open])].slice(0, 4).map((task) => (
           <ThreadLink

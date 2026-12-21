@@ -67,6 +67,8 @@ const SPACE_REFUSALS: Record<SpaceRefusalCode, string> = {
   assignment_too_long: `Riduci obiettivo e risultato atteso. L’incarico completo deve stare entro ${MAX_TASK_TEXT.toLocaleString('it', { useGrouping: 'always' })} caratteri.`,
 }
 
+const isKnownBoardCode = (code: string): code is keyof typeof BOARD_ERRORS => Object.hasOwn(BOARD_ERRORS, code)
+
 export const failureWording = (error: unknown): string | null => {
   if (error instanceof MessageRefusalError || error instanceof SpaceError) {
     return error.message
@@ -81,5 +83,5 @@ export const failureWording = (error: unknown): string | null => {
     return TASK_REFUSALS[error.code]
   }
   const board = asBoardError(error)
-  return board && Object.hasOwn(BOARD_ERRORS, board.code) ? BOARD_ERRORS[board.code as keyof typeof BOARD_ERRORS] : null
+  return board && isKnownBoardCode(board.code) ? BOARD_ERRORS[board.code] : null
 }

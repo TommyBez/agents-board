@@ -23,8 +23,10 @@ const validDate = (value: string) => {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+const BELOW_SPACE = /[^ -\u{10FFFF}]/u
+
 export const validProject = (value: string) =>
-  typeof value === 'string' && value.trim().length <= MAX_PROJECT && ![...value].some((character) => character < ' ' || character === '|')
+  typeof value === 'string' && value.trim().length <= MAX_PROJECT && !BELOW_SPACE.test(value) && !value.includes('|')
 
 const VALID: Record<FieldKey, (value: string) => boolean> = {
   project: (value) => value !== '' && value === value.trim() && validProject(value),
@@ -58,20 +60,23 @@ export const fieldLabels = (fields: TaskFields): Record<string, string> => {
   return labels
 }
 
-export const fieldCondition = (labels: Record<string, string>): Record<FieldKey, string | null> =>
-  Object.fromEntries(FIELD_KEYS.map((key) => [key, labels[key] ?? null])) as Record<FieldKey, string | null>
+export const fieldCondition = (labels: Record<string, string>): Record<FieldKey, string | null> => ({
+  project: labels.project ?? null,
+  priority: labels.priority ?? null,
+  due: labels.due ?? null,
+})
 
-export const fieldFilter = (fields: { project?: string; priority?: Priority }, extra: string[] = []) => {
+export const fieldFilter = ({ project = '', priority }: { project?: string; priority?: Priority }, extra: string[] = []) => {
   const label = [...extra]
-  if (fields.project) {
-    label.push(`project=${fields.project}`)
+  if (project) {
+    label.push(`project=${project}`)
   }
-  if (fields.priority && fields.priority !== 'normal') {
-    label.push(`priority=${fields.priority}`)
+  if (priority && priority !== 'normal') {
+    label.push(`priority=${priority}`)
   }
   return {
     label: label.length ? label : undefined,
-    matches: (labels: Record<string, string>) => !fields.priority || taskFields(labels).priority === fields.priority,
+    matches: (labels: Record<string, string>) => !priority || taskFields(labels).priority === priority,
   }
 }
 

@@ -28,7 +28,7 @@ export default defineTool({
     const { thread } = admittedTurn(ctx.session.auth.current)
     const [facts, dev] = await Promise.all([adminFacts(), devClient()])
     const view = await dev.thread(thread, { after: after ?? thread, limit })
-    const messages = [...(after ? [] : [view.message]), ...view.replies].filter((message) => !message.deleted)
+    const messages = [...(after === undefined ? [view.message] : []), ...view.replies].filter((message) => !message.deleted)
     return {
       channel: view.message.channel,
       thread: view.message.id,

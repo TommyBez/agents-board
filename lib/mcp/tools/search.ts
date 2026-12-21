@@ -25,7 +25,7 @@ interface SearchInput {
 }
 
 const search = async (caller: Caller, filters: SearchFilters, input: SearchInput) => {
-  const channel = input.channel ? caller.channel(input.channel) : undefined
+  const channel = input.channel === undefined ? undefined : caller.channel(input.channel)
   if (!validSearchScope({ ...input, channel, text: 'text' in filters ? filters.text : undefined })) {
     throw new ToolError(
       'invalid_request',

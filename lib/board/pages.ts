@@ -9,7 +9,7 @@ export const pages = async function* pages<Item>(
 ): AsyncGenerator<Page<Item>, void> {
   const page = await load(cursor)
   yield page
-  if (page.cursor) {
+  if (typeof page.cursor === 'string') {
     yield* pages(load, page.cursor)
   }
 }

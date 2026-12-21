@@ -35,7 +35,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
   const seen = useRef(latestId)
   const mine = latest?.author.handle === viewer.handle
   const [reading, setReading] = useState({ latestId, following: true, unseen: false })
-  if (latestId && latestId !== reading.latestId) {
+  if (latestId !== undefined && latestId !== reading.latestId) {
     const following = mine || reading.following
     setReading({ latestId, following, unseen: !following })
   }
@@ -44,7 +44,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
     setReading((current) => ({ ...current, following: true, unseen: false }))
   }
   useLayoutEffect(() => {
-    if (!latestId || latestId === seen.current) {
+    if (latestId === undefined || latestId === seen.current) {
       return
     }
     seen.current = latestId
@@ -79,7 +79,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
         }}
       >
         <div className={cn('flex min-h-full flex-col py-3', !threads.length && 'justify-center')}>
-          {page.next && pages < MAX_STREAM_PAGES && (
+          {page.next !== null && pages < MAX_STREAM_PAGES && (
             <Link
               href={pagedPath(base, pages + 1)}
               replace

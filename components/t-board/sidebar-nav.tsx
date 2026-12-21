@@ -36,7 +36,7 @@ export const NavLink = ({ intent, ...link }: NavLinkProps) => (
   </Suspense>
 )
 
-const ActiveLink = ({ intent, ...link }: NavLinkProps) => {
+const ActiveLink = ({ intent = false, ...link }: NavLinkProps) => {
   const Anchor = intent ? IntentLink : Link
   return <Anchor {...link} aria-current={within(usePathname(), link.href) ? 'page' : undefined} onNavigate={closeNavigation} />
 }

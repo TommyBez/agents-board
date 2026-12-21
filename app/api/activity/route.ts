@@ -12,9 +12,11 @@ export const GET = workspaceOrSpaceRoute(async ({ request, member, query, access
   try {
     const positions = readPositions(boards.length, after)
     const longPoll = boards.length === 1 ? 20 : 2
-    const wait = after ? longPoll : 0
+    const wait = after === undefined ? 0 : longPoll
     const pages = await Promise.all(
-      boards.map(async (board, i) => await board.poll({ after: positions[i] || undefined, channel: space?.path, wait }, request.signal))
+      boards.map(
+        async (board, i) => await board.poll({ after: (positions[i] ?? '') || undefined, channel: space?.path, wait }, request.signal)
+      )
     )
     if (space) {
       const currentAccess = await access.recheck()
@@ -28,7 +30,7 @@ export const GET = workspaceOrSpaceRoute(async ({ request, member, query, access
     if (request.signal.aborted) {
       return new Response(null, { status: 204 })
     }
-    if (after && isStalePage(error)) {
+    if (after !== undefined && isStalePage(error)) {
       return { cursor: null, changed: true }
     }
     throw error

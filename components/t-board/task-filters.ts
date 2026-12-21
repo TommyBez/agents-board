@@ -71,8 +71,8 @@ const matchesPerson = (task: ChatTask, person: string) =>
   person === UNASSIGNED ? !task.assignee && !task.workingBy : concerns(task, person)
 
 const matchesQuery = (task: ChatTask, query: string) =>
-  [task.text, task.project, task.assignee?.handle, task.workingBy?.handle, task.result, task.blocked?.reason, task.channel].some((value) =>
-    value?.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it'))
+  [task.text, task.project, task.assignee?.handle, task.workingBy?.handle, task.result, task.blocked?.reason, task.channel].some(
+    (value) => value?.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it')) === true
   )
 
 export const matchesFilters = (task: ChatTask, { person, project, status, query }: TaskFilters, perspective: Perspective) =>

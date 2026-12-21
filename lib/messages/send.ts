@@ -28,7 +28,7 @@ interface MessageContent {
 
 export const checkContent = (text: string, files: File[]) => {
   const problem = fileProblem(files)
-  if (problem) {
+  if (problem !== null) {
     throw new MessageRefusalError(problem)
   }
   if (!text || text.length > MAX_TEXT) {
@@ -40,7 +40,7 @@ const placeFor = async (member: TaskPerson, target: MessageTarget) => {
   const access = await channelAccess(pool, member.userId, INTERNAL_SCOPE)
   const root = 'thread' in target ? await rootContaining(target.thread, access) : null
   const channel = 'thread' in target ? root?.channel : target.channel
-  if (!channel || !access.canRead(channel)) {
+  if (channel === undefined || !access.canRead(channel)) {
     throw new MessageRefusalError('Canale non trovato.')
   }
   return { channel, root: root?.id ?? null, board: scopedBoard(access, member.handle, true, channel) }
@@ -84,7 +84,7 @@ export const scheduleMessage = async (
   checkContent(content.text, content.files)
   const { channel, root, board } = await placeFor(member, target)
   const late = scheduleProblem(when.at)
-  if (late) {
+  if (late !== null) {
     throw new MessageRefusalError(late)
   }
   if (content.files.length && !boardDeployment().scheduledFiles) {

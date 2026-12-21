@@ -1,4 +1,5 @@
 import { getToken } from '@vercel/connect'
+import { z } from 'zod'
 
 import type { PublicationFile } from '../../lib/dev-agent/git-files'
 import type { Publication } from '../../lib/dev-agent/publications'
@@ -30,7 +31,7 @@ const token = async (): Promise<string> =>
     ],
   })
 
-const call = async <T>(auth: string, method: string, path: string, body?: unknown): Promise<T> => {
+const request = async (auth: string, method: string, path: string, body?: unknown): Promise<unknown> => {
   const response = await fetch(`${API}/repos/${REPOSITORY_SLUG}${path}`, {
     method,
     headers: {
@@ -47,8 +48,13 @@ const call = async <T>(auth: string, method: string, path: string, body?: unknow
     const detail = await response.text().catch(() => '')
     throw new GitHubError(response.status, `GitHub ${method} ${path.split('?')[0]} answered ${response.status}: ${detail.slice(0, 200)}`)
   }
-  return (await response.json()) as T
+  return await response.json()
 }
+
+const objectSchema = z.object({ sha: z.string() })
+const comparisonSchema = z.object({ status: z.string() })
+const commitSchema = z.object({ tree: objectSchema })
+const pullSchema = z.object({ html_url: z.string(), number: z.number() })
 
 type PublishInput = Pick<Publication, 'id' | 'base' | 'title' | 'body'> & { readonly files: readonly PublicationFile[] }
 
@@ -69,10 +75,9 @@ const treeEntry = async (auth: string, file: PublicationFile): Promise<TreeEntry
   if (file.status === 'D') {
     return { path: file.path, mode: '100644', type: 'blob', sha: null }
   }
-  const blob = await call<{ sha: string }>(auth, 'POST', '/git/blobs', {
-    content: Buffer.from(file.content).toString('base64'),
-    encoding: 'base64',
-  })
+  const blob = objectSchema.parse(
+    await request(auth, 'POST', '/git/blobs', { content: Buffer.from(file.content).toString('base64'), encoding: 'base64' })
+  )
   if (blob.sha !== file.sha) {
     throw new Error(`GitHub stored ${file.path} as ${blob.sha}, expected ${file.sha}`)
   }
@@ -83,35 +88,39 @@ export const publishDraftPullRequest = async (input: PublishInput): Promise<Publ
   const branch = publicationBranch(input.id)
   const auth = await token()
 
-  const comparison = await call<{ status: string }>(auth, 'GET', `/compare/${input.base}...${BASE_BRANCH}`)
+  const comparison = comparisonSchema.parse(await request(auth, 'GET', `/compare/${input.base}...${BASE_BRANCH}`))
   if (comparison.status !== 'ahead' && comparison.status !== 'identical') {
     throw new Error(`base ${input.base} is not on ${BASE_BRANCH}`)
   }
-  const baseCommit = await call<{ tree: { sha: string } }>(auth, 'GET', `/git/commits/${input.base}`)
+  const baseCommit = commitSchema.parse(await request(auth, 'GET', `/git/commits/${input.base}`))
 
   const tree = await Array.fromAsync(input.files, async (file) => await treeEntry(auth, file))
-  const newTree = await call<{ sha: string }>(auth, 'POST', '/git/trees', { base_tree: baseCommit.tree.sha, tree })
-  const commit = await call<{ sha: string }>(auth, 'POST', '/git/commits', {
-    message: input.title,
-    tree: newTree.sha,
-    parents: [input.base],
-    author: { name: 'Dev (T-Board)', email: 'dev-agent@users.noreply.github.com' },
-  })
+  const newTree = objectSchema.parse(await request(auth, 'POST', '/git/trees', { base_tree: baseCommit.tree.sha, tree }))
+  const commit = objectSchema.parse(
+    await request(auth, 'POST', '/git/commits', {
+      message: input.title,
+      tree: newTree.sha,
+      parents: [input.base],
+      author: { name: 'Dev (T-Board)', email: 'dev-agent@users.noreply.github.com' },
+    })
+  )
   try {
-    await call(auth, 'POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha })
+    await request(auth, 'POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha })
   } catch (error) {
     if (error instanceof GitHubError && error.status === 422) {
       throw new Error(`il branch ${branch} esiste già: prepara una nuova pubblicazione`, { cause: error })
     }
     throw error
   }
-  const pull = await call<{ html_url: string; number: number }>(auth, 'POST', '/pulls', {
-    title: input.title,
-    body: input.body,
-    head: branch,
-    base: BASE_BRANCH,
-    draft: true,
-    maintainer_can_modify: false,
-  })
+  const pull = pullSchema.parse(
+    await request(auth, 'POST', '/pulls', {
+      title: input.title,
+      body: input.body,
+      head: branch,
+      base: BASE_BRANCH,
+      draft: true,
+      maintainer_can_modify: false,
+    })
+  )
   return { url: pull.html_url, number: pull.number, branch }
 }

@@ -21,7 +21,7 @@ type Params = Promise<{ space: string }>
 const managedSpace = cache(async (path: string) => {
   const me = await requireOnboardedUser()
   const space = await spaceOf(me.userId, path)
-  if (!space?.manager) {
+  if (space?.manager !== true) {
     notFound()
   }
   return { me, space }

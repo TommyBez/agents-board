@@ -121,7 +121,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
           projects={projects.map(({ name }) => name)}
         />
         {more && <p className="subtle">Risultati parziali · {page.items.length} task caricati</p>}
-        {page.channelRequired && (
+        {page.channelRequired === true && (
           <div className="flex flex-wrap items-center gap-3">
             <p className="subtle">Canale richiesto</p>
             <DirectoryChannelSelect
@@ -136,10 +136,10 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
             />
           </div>
         )}
-        {!page.channelRequired && visible.length > 0 && (
+        {page.channelRequired !== true && visible.length > 0 && (
           <TaskResults layout={layout} tasks={visible} base={base} showChannel={!inChannel} showProject={mode.kind !== 'project'} />
         )}
-        {!page.channelRequired && !visible.length && (
+        {page.channelRequired !== true && !visible.length && (
           <NoTasks
             title={personal ? 'Sei in pari' : 'Nessun task'}
             filteredOut={tasks.length > 0 || more}

@@ -22,24 +22,24 @@ export const useStickToBottom = (initial: boolean) => {
     return {
       ref,
       isFollowing: () => following.current,
-      follow() {
+      follow: () => {
         following.current = true
         settle()
       },
       settle,
-      holdPosition(pages: number) {
+      holdPosition: (pages: number) => {
         if (ref.current) {
           held.current = { pages, top: ref.current.scrollTop, height: ref.current.scrollHeight }
         }
       },
-      restorePosition(pages: number) {
+      restorePosition: (pages: number) => {
         if (!ref.current || !held.current || held.current.pages === pages) {
           return
         }
         ref.current.scrollTop = held.current.top + (ref.current.scrollHeight - held.current.height)
         held.current = null
       },
-      handleScroll(event: UIEvent<HTMLElement>) {
+      handleScroll: (event: UIEvent<HTMLElement>) => {
         const el = event.currentTarget
         following.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
       },

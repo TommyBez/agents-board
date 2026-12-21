@@ -57,7 +57,7 @@ const LABEL_KEY = z
   )
   .superRefine((key, ctx) => {
     const issue = reservedLabelIssue(key)
-    if (issue) {
+    if (issue !== null) {
       ctx.addIssue({ code: 'custom', message: issue })
     }
   })

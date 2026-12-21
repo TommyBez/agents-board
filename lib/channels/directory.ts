@@ -98,7 +98,7 @@ export const openChannel = async (board: Board, path: string, ownerUserId: strin
       .returning({ path: spaceChannel.path })
     return { mapped: mapped.length > 0 }
   })
-  if (!reserved) {
+  if (reserved === false) {
     return 'taken'
   }
   let created = false

@@ -3,9 +3,12 @@
 import { RefreshCw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { startTransition, useEffect, useState, useTransition } from 'react'
+import { z } from 'zod/mini'
 
 import type { ActivityPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
+const activityPage: z.ZodMiniType<ActivityPage> = z.object({ cursor: z.nullable(z.string()), changed: z.boolean() })
 
 type Status = 'connecting' | 'live' | 'offline'
 
@@ -29,16 +32,19 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
     let controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     let sweep: ReturnType<typeof setInterval> | undefined
+    const pollAfter = (delay: number, signal: AbortSignal) => {
+      timer = setTimeout(() => {
+        void poll(signal)
+      }, delay)
+    }
     const backOff = (signal: AbortSignal) => {
       setStatus('offline')
       const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** failures)
       failures += 1
-      timer = setTimeout(async () => {
-        await poll(signal)
-      }, delay)
+      pollAfter(delay, signal)
     }
     const poll = async (signal: AbortSignal) => {
-      const query = new URLSearchParams(space ? { space } : {})
+      const query = new URLSearchParams(space === undefined ? {} : { space })
       if (cursor) {
         query.set('after', cursor)
       }
@@ -48,9 +54,7 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
           return
         }
         if (response.status === 204) {
-          timer = setTimeout(async () => {
-            await poll(signal)
-          }, CHANGE_PAUSE_MS)
+          pollAfter(CHANGE_PAUSE_MS, signal)
           return
         }
         if (!response.ok) {
@@ -60,7 +64,7 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
           backOff(signal)
           return
         }
-        const page: ActivityPage = await response.json()
+        const page = activityPage.parse(await response.json())
         if (signal.aborted) {
           return
         }
@@ -70,12 +74,7 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
         if (page.changed) {
           refresh()
         }
-        timer = setTimeout(
-          async () => {
-            await poll(signal)
-          },
-          page.changed ? CHANGE_PAUSE_MS : 0
-        )
+        pollAfter(page.changed ? CHANGE_PAUSE_MS : 0, signal)
       } catch {
         if (!signal.aborted) {
           backOff(signal)
@@ -113,7 +112,7 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
       window.removeEventListener('offline', start)
     }
   }, [router, space])
-  if (space) {
+  if (space !== undefined) {
     return <SpaceStatus paused={status === 'offline'} />
   }
   return (

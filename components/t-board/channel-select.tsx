@@ -17,7 +17,7 @@ export const ChannelSelect = ({ channels, all, ...choice }: ChannelSelectProps) 
     label: `#${path}`,
     icon: isPrivate ? <LockKeyhole className="size-4 shrink-0" /> : undefined,
   }))
-  return <Choice {...choice} items={all ? [{ value: '', label: all }, ...items] : items} />
+  return <Choice {...choice} items={all === undefined ? items : [{ value: '', label: all }, ...items]} />
 }
 
 type DirectoryChannelSelectProps = Omit<ChannelSelectProps, 'channels'> & { directory: Promise<Directory> }

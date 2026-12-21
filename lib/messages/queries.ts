@@ -65,7 +65,7 @@ const chatMessage = (message: MessageView, viewer: Reader, { names, author: name
     thinking,
     viewerMayEdit: mayEditMessage(viewer, message, principal),
     viewerMayHandToDev: mayInstructDev(viewer, message, principal),
-    task: task && { state: task.state, assignee: task.assignee ? named(task.assignee) : null, project: task.project },
+    task: task && { state: task.state, assignee: task.assignee === null ? null : named(task.assignee), project: task.project },
   }
 }
 

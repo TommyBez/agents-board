@@ -30,4 +30,4 @@ export const resolveHandle = (caller: Caller, input: string): string => {
 }
 
 export const assigneeInput = (caller: Caller, input: string | null | undefined): string | null =>
-  input ? resolveHandle(caller, input) : null
+  input === undefined || input === null || input === '' ? null : resolveHandle(caller, input)

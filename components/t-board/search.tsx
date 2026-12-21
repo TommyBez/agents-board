@@ -6,6 +6,7 @@ import { Hash, LockKeyhole, MessageSquare, Plus, Search as SearchIcon, X } from 
 import { useRouter } from 'next/navigation'
 import { Suspense, use, useEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
+import { z } from 'zod/mini'
 
 import { Avatar } from '@/components/ui/avatar'
 import { useDialog } from '@/components/ui/dialog'
@@ -34,11 +35,20 @@ const searchUrl = (text: string, channel: string, after?: string) => {
   if (channel) {
     query.set('channel', channel)
   }
-  if (after) {
+  if (after !== undefined) {
     query.set('after', after)
   }
   return `/api/search?${query}`
 }
+
+const searchPage: z.ZodMiniType<SearchPage> = z.object({
+  items: z.array(
+    z.object({ id: z.string(), channel: z.string(), text: z.string(), author: z.string(), replies: z.number(), at: z.string() })
+  ),
+  next: z.nullable(z.string()),
+  channelRequired: z.optional(z.boolean()),
+  partial: z.optional(z.boolean()),
+})
 
 interface Searched {
   key: string
@@ -49,7 +59,7 @@ interface Searched {
 const searching = (text: string, scope: string): Searched => ({
   key: `${scope}/${text}`,
   text,
-  list: paged<SearchPage>((after) => searchUrl(text, scope, after)),
+  list: paged((after) => searchUrl(text, scope, after), searchPage),
 })
 
 interface SearchDialogProps {
@@ -249,13 +259,13 @@ const Matches = ({ text, list, onChange }: MatchesProps) => {
         if (denied) {
           return <p className="subtle p-3">Questo canale non è più disponibile.</p>
         }
-        if (pages[0]?.channelRequired) {
+        if (pages[0]?.channelRequired === true) {
           return <p className="subtle p-3">Canale richiesto</p>
         }
         const rows = pages.flatMap((page) => page.items)
         return (
           <>
-            {pages.some((page) => page.partial) && <p className="subtle px-3 py-1">Risultati parziali</p>}
+            {pages.some((page) => page.partial === true) && <p className="subtle px-3 py-1">Risultati parziali</p>}
             {rows.length > 0 && (
               <CommandGroup>
                 <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Conversazioni</CommandGroupLabel>
@@ -278,7 +288,7 @@ const Matches = ({ text, list, onChange }: MatchesProps) => {
               </CommandGroup>
             )}
             {pages.length > 0 && !rows.length && (
-              <p className="subtle p-3">Nessun messaggio trovato{pages.at(-1)?.next ? ' in questa pagina' : ''}.</p>
+              <p className="subtle p-3">Nessun messaggio trovato{(pages.at(-1)?.next ?? null) === null ? '' : ' in questa pagina'}.</p>
             )}
           </>
         )

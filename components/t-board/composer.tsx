@@ -52,8 +52,10 @@ interface Draft {
   destination?: string
 }
 
+const COMPOSITION_CONFIRM_MS = 50
+
 const EMPTY: Draft = { text: '', files: [], at: null, every: '', noSync: false }
-const drafts = draftsFor<Draft>('message', (draft) => !draft.text && !draft.files.length && !draft.at && !draft.noSync)
+const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length && (draft.at ?? '') === '' && !draft.noSync)
 
 type Field = RefObject<HTMLTextAreaElement | null>
 
@@ -107,7 +109,7 @@ export const ReplyComposer = ({ channel, thread, field, viewer, onPosted, ...wri
       className="sm:px-4"
       echo={{ place: 'thread', author: viewer }}
       onType={(text) => {
-        if (!noSync && !at && text.trim()) {
+        if (!noSync && (at ?? '') === '' && text.trim()) {
           signalTyping(channel, thread)
         }
       }}
@@ -156,7 +158,7 @@ export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...wr
             onSent={(id, scheduled) => {
               onClose()
               closeNavigation()
-              if (id && !scheduled) {
+              if (id !== undefined && !scheduled) {
                 router.push(threadIn(base ?? channelPath(composer.channel), id), { scroll: false })
               }
             }}
@@ -239,7 +241,7 @@ const MessageField = ({
   field,
   placeholder,
   className,
-  autoFocus,
+  autoFocus = false,
   available = true,
   echo,
   onType,
@@ -262,6 +264,8 @@ const MessageField = ({
   const [sending, addSending] = useOptimistic<Sending[], Sending>([], (list, message) => [...list, message])
   const { text, files, noSync, at, every } = draft
   const menu = useMemo(() => createTriggerMenuController(), [])
+  const compositionEnd = useRef(Number.NEGATIVE_INFINITY)
+  const confirmsComposition = ({ timeStamp }: { timeStamp: number }) => timeStamp - compositionEnd.current < COMPOSITION_CONFIRM_MS
   const filesDisabled = !scheduledFiles && at !== null
   const canSend = !pending && available && Boolean(text.trim() || files.length)
 
@@ -287,12 +291,12 @@ const MessageField = ({
       return
     }
     const problem = fileProblem(files)
-    if (problem) {
+    if (problem !== null) {
       setError(problem)
       return
     }
     const late = at === null ? null : scheduleProblem(at)
-    if (late) {
+    if (late !== null) {
       setError(late)
       return
     }
@@ -313,7 +317,7 @@ const MessageField = ({
           clientId,
           files,
           noSync,
-          ...(at ? { at: new Date(at).toISOString(), every: every || undefined } : {}),
+          ...(at === null ? {} : { at: new Date(at).toISOString(), every: every || undefined }),
         })
         if (!outcome.ok) {
           setError(outcome.error)
@@ -324,9 +328,14 @@ const MessageField = ({
         }
         startTransition(() => {
           composer.clear()
-          onSent?.(outcome.id, Boolean(at))
+          onSent?.(outcome.id, at !== null)
         })
-        if (at) {
+        if (at === null) {
+          const notice = unresolvedMentionsNotice(outcome.unresolvedMentions)
+          if (notice !== null) {
+            toast(notice)
+          }
+        } else {
           toast('Messaggio programmato', {
             action: {
               label: 'Vedi',
@@ -335,18 +344,13 @@ const MessageField = ({
               },
             },
           })
-        } else {
-          const notice = unresolvedMentionsNotice(outcome.unresolvedMentions)
-          if (notice) {
-            toast(notice)
-          }
         }
         requestAnimationFrame(() => field.current?.focus())
       } catch {
         setError(
-          at
-            ? 'Connessione interrotta. Controlla gli invii programmati prima di riprovare.'
-            : 'Connessione interrotta. Puoi riprovare l’invio.'
+          at === null
+            ? 'Connessione interrotta. Puoi riprovare l’invio.'
+            : 'Connessione interrotta. Controlla gli invii programmati prima di riprovare.'
         )
       }
     })
@@ -378,11 +382,11 @@ const MessageField = ({
           }}
           onValueChange={(next, details) => {
             const problem = fileProblem(next)
-            if (problem) {
+            if (problem === null) {
+              change({ files: next })
+            } else {
               details.cancel()
               setError(problem)
-            } else {
-              change({ files: next })
             }
           }}
         >
@@ -422,8 +426,11 @@ const MessageField = ({
                   change({ text: event.target.value })
                   onType?.(event.target.value)
                 }}
+                onCompositionEnd={(event) => {
+                  compositionEnd.current = event.timeStamp
+                }}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing || event.keyCode === 229 || menu.isOpen() || event.defaultPrevented) {
+                  if (event.nativeEvent.isComposing || confirmsComposition(event) || menu.isOpen() || event.defaultPrevented) {
                     return
                   }
                   if ((event.metaKey || event.ctrlKey) && (event.key === 'b' || event.key === 'i')) {
@@ -471,7 +478,7 @@ const MessageField = ({
             </div>
           </FileInputDropzone>
         </FileInput>
-        {error && (
+        {error !== null && (
           <div className="mt-2">
             <ErrorNote error={error} />
           </div>
@@ -510,7 +517,7 @@ const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
       value={every}
       items={[{ value: '', label: 'Una volta' }, ...REPEATS.map((repeat) => ({ value: repeat.every, label: repeat.name }))]}
       onChange={(value) => {
-        onChange({ every: value as Draft['every'] })
+        onChange({ every: value })
       }}
     />
     <button

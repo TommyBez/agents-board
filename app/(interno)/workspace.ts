@@ -22,7 +22,7 @@ export const decodedParam = (value: string) => {
   try {
     return decodeURIComponent(value)
   } catch {
-    notFound()
+    return notFound()
   }
 }
 

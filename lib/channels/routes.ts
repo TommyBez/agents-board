@@ -46,15 +46,15 @@ const withQuery = (path: string, query: URLSearchParams): string => {
   return search ? `${path}?${search}` : path
 }
 
-export const threadIn = (view: string, id: string, { find, unread, all, pages = 1 }: ThreadJump = {}): string => {
+export const threadIn = (view: string, id: string, { find = '', unread, all, pages = 1 }: ThreadJump = {}): string => {
   const query = new URLSearchParams()
   if (find) {
     query.set(THREAD_QUERY.find, find)
   }
-  if (unread) {
+  if (unread !== undefined) {
     query.set(THREAD_QUERY.unread, unread)
   }
-  if (all) {
+  if (all === true) {
     query.set(THREAD_QUERY.all, '1')
   }
   if (pages > 1) {
@@ -77,7 +77,8 @@ type Query = Record<string, string | string[] | undefined>
 
 const first = (query: Query, key: string): string | undefined => {
   const value = query[key]
-  return (Array.isArray(value) ? value[0] : value) || undefined
+  const text = (Array.isArray(value) ? value[0] : value) ?? ''
+  return text === '' ? undefined : text
 }
 
 export const hasSchedulesNotice = (query: Query): boolean => first(query, NOTICE.param) === NOTICE.schedules

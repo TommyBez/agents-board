@@ -19,7 +19,7 @@ export const decisionPhase = (record: DecisionRecord, now = new Date()): Decisio
   if (record.expiresAt <= now) {
     return 'expired'
   }
-  return record.handle ? 'waiting' : 'unassigned'
+  return record.handle === null ? 'unassigned' : 'waiting'
 }
 
 export const CHOICES: Record<Choice, { option: string; posted: string; outcome: string; detail: string }> = {

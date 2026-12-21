@@ -33,8 +33,8 @@ const bearerOf = (request: Request): string => request.headers.get('authorizatio
 const authorized = requireMcpAuth(
   auth,
   async (request, claims) => {
-    const userId = typeof claims.sub === 'string' ? claims.sub : null
-    const clientId = typeof claims.azp === 'string' ? claims.azp : null
+    const userId = typeof claims.sub === 'string' ? claims.sub : ''
+    const clientId = typeof claims.azp === 'string' ? claims.azp : ''
     if (!userId || !clientId) {
       return invalidToken(request, 'The access token names no user or client.')
     }

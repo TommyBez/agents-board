@@ -39,7 +39,7 @@ export default function ConsentPage({ searchParams }: ConsentPageProps) {
 
 const Consent = async ({ searchParams }: ConsentPageProps) => {
   const { query: signed } = await readAuthorization(await searchParams)
-  if (!signed) {
+  if (signed === null) {
     return (
       <ConsentShell title="Richiesta non valida">
         <p className="text-muted-foreground text-sm leading-relaxed">
@@ -51,7 +51,7 @@ const Consent = async ({ searchParams }: ConsentPageProps) => {
 
   const query = new URLSearchParams(signed)
   const user = await getSessionUser()
-  if (!user?.onboarded) {
+  if (user?.onboarded !== true) {
     const { href } = await nextStep(user, { authorization: signed })
     redirect(href)
   }
@@ -62,8 +62,8 @@ const Consent = async ({ searchParams }: ConsentPageProps) => {
     connectionChoice(user.userId, clientId),
   ])
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
-  const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host
-  const clientIdHost = clientId.startsWith('https://') ? URL.parse(clientId)?.host : null
+  const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host ?? ''
+  const clientIdHost = clientId.startsWith('https://') ? (URL.parse(clientId)?.host ?? '') : ''
   const personName = fullName(user.firstName, user.lastName)
 
   return (
@@ -104,7 +104,7 @@ const Consent = async ({ searchParams }: ConsentPageProps) => {
       <ConsentForm
         choices={spaces.map(({ id, name, path, side }) => ({ id, name, path, side }))}
         purpose={existing?.purpose}
-        pinned={!!existing}
+        pinned={existing !== undefined}
         scopes={scopes}
         writeScope={scopes.includes(MCP_WRITE_SCOPE) ? MCP_WRITE_SCOPE : null}
       />

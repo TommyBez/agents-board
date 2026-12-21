@@ -64,7 +64,9 @@ try {
     },
   })
   const exited = once(cli, 'exit')
-  const stop = () => completed.resolve(false)
+  const stop = () => {
+    completed.resolve(false)
+  }
   const timer = setTimeout(stop, 90_000)
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)

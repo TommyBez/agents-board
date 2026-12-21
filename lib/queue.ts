@@ -10,16 +10,20 @@ import { boardDeployment } from '@/lib/board/connection'
 export const BOARD_EVENT_TOPIC = 't-board-event'
 export const SPACE_REMINDER_TOPIC = 't-board-space-reminder'
 
-export const queue = new Queue({ routing: 'follow', ...(!process.env.VERCEL_REGION && { region: 'iad1' }) })
+const { VERCEL_REGION = '' } = process.env
 
-const localQueueBroker = () =>
-  Boolean(
+export const queue = new Queue({ routing: 'follow', ...(!VERCEL_REGION && { region: 'iad1' }) })
+
+const localQueueBroker = (): boolean => {
+  const { VERCEL_DEPLOYMENT_ID = '', VERCEL_CLI_VERSION = '', VERCEL_QUEUE_BASE_URL = '', VERCEL_QUEUE_TOKEN = '' } = process.env
+  return (
     process.env.NODE_ENV === 'development' &&
-    !process.env.VERCEL_DEPLOYMENT_ID &&
-    process.env.VERCEL_CLI_VERSION &&
-    process.env.VERCEL_QUEUE_BASE_URL &&
-    process.env.VERCEL_QUEUE_TOKEN
+    VERCEL_DEPLOYMENT_ID === '' &&
+    VERCEL_CLI_VERSION !== '' &&
+    VERCEL_QUEUE_BASE_URL !== '' &&
+    VERCEL_QUEUE_TOKEN !== ''
   )
+}
 
 export const queuesAvailable = () => boardDeployment().hosted || localQueueBroker()
 
@@ -47,8 +51,9 @@ export const queueRoute = (handle: (payload: string, attempt: number) => Promise
   )
 
 export const workspaceId = () => {
-  const environment = process.env.VERCEL_TARGET_ENV || process.env.VERCEL_ENV
-  const branch = environment === 'preview' ? process.env.VERCEL_GIT_COMMIT_REF || process.env.VERCEL_URL : undefined
+  const { VERCEL_TARGET_ENV = '', VERCEL_GIT_COMMIT_REF = '' } = process.env
+  const environment = VERCEL_TARGET_ENV || process.env.VERCEL_ENV
+  const branch = environment === 'preview' ? VERCEL_GIT_COMMIT_REF || process.env.VERCEL_URL : undefined
   return createHash('sha256')
     .update(
       JSON.stringify([
@@ -65,7 +70,7 @@ export const workspaceId = () => {
 }
 
 const keyFor = (purpose: string) => {
-  const secret = process.env.BETTER_AUTH_SECRET
+  const secret = process.env.BETTER_AUTH_SECRET ?? ''
   if (!secret) {
     throw new Error('Missing encryption key')
   }

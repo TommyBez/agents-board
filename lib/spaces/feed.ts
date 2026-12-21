@@ -76,7 +76,30 @@ const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | n
   return task?.result ?? task?.reason ?? reply
 }
 
-export const activity = async (actor: HumanActor, { before, search, project }: Partial<FeedView> = {}, viewer: Reader = actor) => {
+const reviewedThreads = async (actor: HumanActor, reviews: Decision[]): Promise<ThreadSummaryView[]> => {
+  const threads = await mapInBatches(
+    reviews,
+    8,
+    async (review) =>
+      await actor.board.thread(review.taskId, { limit: 1 }).catch((error: unknown) => {
+        if (asBoardError(error)?.status === 404) {
+          return null
+        }
+        throw error
+      })
+  )
+  return threads.flatMap((thread) =>
+    thread && !thread.message.deleted && thread.message.channel === actor.shared.space.path
+      ? [{ message: thread.message, last: thread.replies.at(-1) ?? null, replies: thread.replies.length }]
+      : []
+  )
+}
+
+export const activity = async (
+  actor: HumanActor,
+  { before = '', search = '', project = '' }: Partial<FeedView> = {},
+  viewer: Reader = actor
+) => {
   const { person } = actor
   const { space } = actor.shared
   const { label } = fieldFilter({ project })
@@ -84,8 +107,8 @@ export const activity = async (actor: HumanActor, { before, search, project }: P
     actor.board.threads({
       channel: space.path,
       limit: 50,
-      before: before || undefined,
-      text: search || undefined,
+      before: before === '' ? undefined : before,
+      text: search === '' ? undefined : search,
       label,
     }),
     db
@@ -102,7 +125,7 @@ export const activity = async (actor: HumanActor, { before, search, project }: P
   const history = new Map(read.map((r) => [r.threadId, r.revision]))
   const rows = threads.filter((r) => !r.message.deleted && r.message.channel === space.path)
   const included = new Set(rows.map((r) => r.message.id))
-  if (older && !search && !before) {
+  if (typeof older === 'string' && search === '' && before === '') {
     for (const summary of await outstanding(actor, label)) {
       const { id, deleted, channel } = summary.message
       if (included.has(id) || deleted || channel !== space.path) {
@@ -112,24 +135,9 @@ export const activity = async (actor: HumanActor, { before, search, project }: P
       included.add(id)
     }
   }
-  if (!search && !before && !project) {
+  if (search === '' && before === '' && project === '') {
     const unlisted = [...reviews.values()].filter((row) => !included.has(row.taskId) && isOpenDecision(row.status))
-    const extras = await mapInBatches(
-      unlisted,
-      8,
-      async (row) =>
-        await actor.board.thread(row.taskId, { limit: 1 }).catch((error) => {
-          if (asBoardError(error)?.status === 404) {
-            return null
-          }
-          throw error
-        })
-    )
-    for (const extra of extras) {
-      if (extra && !extra.message.deleted && extra.message.channel === space.path) {
-        rows.push({ message: extra.message, last: extra.replies.at(-1) ?? null, replies: extra.replies.length })
-      }
-    }
+    rows.push(...(await reviewedThreads(actor, unlisted)))
   }
   const belongsToViewer = (handle: string | null) =>
     handle !== null && (handle === actor.profile || identities.get(handle)?.userId === person.userId)
@@ -147,7 +155,7 @@ export const activity = async (actor: HumanActor, { before, search, project }: P
       space,
       id: message.id,
       author: named(creator),
-      assignee: assignee ? named(assignee) : null,
+      assignee: assignee === null ? null : named(assignee),
       title: mentionsAsHandles(message.text, mentions).split('\n')[0].slice(0, 200),
       last: latestText(task, last, mentions),
       activity: latestActivity(newest.createdAt, review),
@@ -166,28 +174,16 @@ export const openAssignments = async (actor: HumanActor) => {
   return items.filter(({ state }) => state === 'failed' || (state !== 'message' && !isFinished(state)))
 }
 
-export const visibleIn = (row: FeedItem, filter: Filter) => {
-  switch (filter) {
-    case 'decision': {
-      return row.decides
-    }
-    case 'ready': {
-      return row.state === 'ready'
-    }
-    case 'results': {
-      return row.state === 'completed'
-    }
-    case 'mine': {
-      return row.mine
-    }
-    case 'projects': {
-      return !!row.project
-    }
-    default: {
-      return true
-    }
-  }
+const SHOWN_IN: Record<Filter, (row: FeedItem) => boolean> = {
+  all: () => true,
+  decision: (row) => row.decides,
+  ready: (row) => row.state === 'ready',
+  results: (row) => row.state === 'completed',
+  mine: (row) => row.mine,
+  projects: (row) => row.project !== '',
 }
+
+export const visibleIn = (row: FeedItem, filter: Filter) => SHOWN_IN[filter](row)
 
 const priority = (row: FeedItem) => {
   if (row.decides) {
@@ -207,7 +203,7 @@ export const teamOverview = async (user: { userId: string; handle: string }, spa
   await mapInBatches(active, 4, async (space) => {
     try {
       const feed = await activity(await actorIn(user, space))
-      if (feed.older) {
+      if (typeof feed.older === 'string') {
         partial.push(space.name)
       }
       rows.push(

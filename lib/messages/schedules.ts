@@ -28,7 +28,7 @@ export const listSchedules = async (access: ChannelAccess, handle: string): Prom
   const own = await ownSchedules(access, handle)
   return own
     .flatMap((schedule) => {
-      if (!schedule.next) {
+      if (schedule.next === null) {
         return []
       }
       return [

@@ -6,7 +6,7 @@ import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/tri
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useActionState, useMemo, useRef, useState } from 'react'
-import type { ComponentProps, FormEvent } from 'react'
+import type { ComponentProps, SubmitEvent } from 'react'
 
 import { submitted } from '@/components/ui/action-form'
 import { Modal, useDialog } from '@/components/ui/dialog'
@@ -39,7 +39,7 @@ interface PlanDraft {
   clientId?: string
 }
 
-const drafts = draftsFor<PlanDraft>('task', () => false)
+const drafts = draftsFor<PlanDraft>(() => false)
 
 export interface TaskSeed {
   channel: string
@@ -96,14 +96,17 @@ interface NewTaskButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'on
 
 export const NewTaskButton = ({ seed, directory, base, tasks, ...button }: NewTaskButtonProps) => {
   const composer = useTaskComposer(directory, base)
+  const open = async () => {
+    composer.create(await seed, tasks)
+  }
   return (
     <>
       <button
         type="button"
         aria-haspopup="dialog"
         {...button}
-        onClick={async () => {
-          composer.create(await seed, tasks)
+        onClick={() => {
+          void open()
         }}
       />
       {composer.element}
@@ -120,7 +123,7 @@ interface TaskComposerDialogProps extends Composing {
 }
 
 const stepOwner = ({ assignee, needs }: PlanStep) => {
-  if (assignee) {
+  if (assignee !== null) {
     return `@${assignee}`
   }
   return needs.length ? 'Dopo le dipendenze' : 'Indipendente'
@@ -169,7 +172,7 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
       (result) => {
         onClose()
         closeNavigation()
-        if (result.id) {
+        if (result.id !== undefined) {
           router.push(threadIn(base ?? channelTasksPath(channel), result.id), { scroll: false })
         }
       }
@@ -217,7 +220,7 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
       })
     }
   }
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
     const empty = steps.findIndex((item) => !item.text.trim())
     if (empty === -1 && tooMany === -1) {
       return

@@ -1,14 +1,13 @@
 const MAX_DRAFTS = 24
-const kept = new Map<string, unknown>()
 
-export const draftsFor = <T>(kind: string, isEmpty: (draft: T) => boolean) => {
-  const at = (key: string) => `${kind}:${key}`
+export const draftsFor = <T>(isEmpty: (draft: T) => boolean) => {
+  const kept = new Map<string, T>()
   return {
-    read: (key: string) => kept.get(at(key)) as T | undefined,
+    read: (key: string) => kept.get(key),
     save(key: string, draft: T) {
-      kept.delete(at(key))
+      kept.delete(key)
       if (!isEmpty(draft)) {
-        kept.set(at(key), draft)
+        kept.set(key, draft)
       }
       if (kept.size > MAX_DRAFTS) {
         const [oldest] = kept.keys()
@@ -16,7 +15,7 @@ export const draftsFor = <T>(kind: string, isEmpty: (draft: T) => boolean) => {
       }
     },
     remove(key: string) {
-      kept.delete(at(key))
+      kept.delete(key)
     },
   }
 }
