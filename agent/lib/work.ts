@@ -17,7 +17,11 @@ type Work = {
   trigger: MessageView
 } & ({ task: 'claim' | null } | { task: 'held'; epoch: number })
 
-type Decision = Work | { status: 'refused' | 'expired' | 'deferred'; note: string } | { status: 'failed'; error: unknown }
+type Decision =
+  | Work
+  | { status: 'refused' | 'expired'; note: string }
+  | { status: 'deferred'; note: string; boardWillWakeIt: boolean }
+  | { status: 'failed'; error: unknown }
 
 const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, facts: ActiveAdmin): Decision => {
   const task = devTaskOf(currentTask(root), facts)
@@ -28,7 +32,7 @@ const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null,
     return { status: 'refused', note: 'task changed since authorization' }
   }
   if (task.state === 'waiting') {
-    return { status: 'deferred', note: 'waiting' }
+    return { status: 'deferred', note: 'waiting', boardWillWakeIt: true }
   }
   if (task.state !== 'ready') {
     return { status: 'refused', note: `task is ${task.state}` }
@@ -52,7 +56,7 @@ const replyWork = async (
   }
   const current = devTaskOf(currentTask(root), facts)
   if (current?.state === 'claimed') {
-    return { status: 'deferred', note: 'another delivery is claiming the task' }
+    return { status: 'deferred', note: 'another delivery is claiming the task', boardWillWakeIt: false }
   }
   if (resumesTask && (!current || isOpen(current.state)) && current?.state !== 'blocked') {
     return taskWork(root, trigger, current?.epoch ?? null, facts)
