@@ -1,5 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
+
 import { team } from '@/lib/board'
 import { boardPrincipal, profileActor } from '@/lib/board/connection'
 import { assignTask, cancelTask, reopenTask, setNeeds, unblockTask } from '@/lib/tasks/commands'
@@ -7,12 +8,24 @@ import { fieldFilter, PRIORITIES } from '@/lib/tasks/labels'
 import { progressOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { TASK_STATES } from '@/lib/tasks/state'
+
 import { ToolError } from '../errors'
 import { assigneeInput, callerActor, readTaskRoot, resolveHandle } from '../tasks/access'
 import { compactTask, freshTask, taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
-import { channelField, cursorField, handleField, idempotencyField, idempotentId, idString, limitField, messageIdField, projectField, labelFilterField } from './shared'
+import {
+  channelField,
+  cursorField,
+  handleField,
+  idempotencyField,
+  idempotentId,
+  idString,
+  limitField,
+  messageIdField,
+  projectField,
+  labelFilterField,
+} from './shared'
 import { taskClaimTools } from './task-claims'
 import { taskCreationTools } from './task-creation'
 import { assignField, epochField, needsField, reasonField, taskIdField } from './task-fields'
@@ -34,9 +47,7 @@ export const taskTools = [
           .default('open')
           .describe('"open", "all", or one state.'),
         assignedTo: handleField.optional().describe('Only tasks assigned to this handle ("me" for you).'),
-        createdBy: handleField
-          .optional()
-          .describe('Only tasks created by this handle ("me" for you): a person, or an agent identity.'),
+        createdBy: handleField.optional().describe('Only tasks created by this handle ("me" for you): a person, or an agent identity.'),
         needs: idString.optional().describe('Only tasks that wait for this task id.'),
         label: labelFilterField.optional().describe('Only tasks with this label, as "key=value".'),
         after: cursorField.describe('The `cursor` of a previous page.'),
@@ -47,7 +58,9 @@ export const taskTools = [
     },
     async ({ channel, state, project, priority, compact, assignedTo, createdBy, needs, label, after, limit }, caller) => {
       const filter = fieldFilter({ project, priority }, label ? [label] : [])
-      if (needs) await readTaskRoot(caller, needs)
+      if (needs) {
+        await readTaskRoot(caller, needs)
+      }
       const by = createdBy ? profileActor(await boardPrincipal(team), resolveHandle(caller, createdBy)) : undefined
       const page = await taskQueuePage(
         caller.board,
@@ -60,7 +73,7 @@ export const taskTools = [
           after,
           limit,
         },
-        assignedTo ? resolveHandle(caller, assignedTo) : undefined,
+        assignedTo ? resolveHandle(caller, assignedTo) : undefined
       )
       const live = await caller.access.recheck()
       const roots = page.tasks.filter(({ message }) => live.canRead(message.channel) && filter.matches(message.labels))
@@ -71,13 +84,13 @@ export const taskTools = [
       }
       const context = await viewContext(
         caller,
-        roots.map(({ message }) => message),
+        roots.map(({ message }) => message)
       )
       return {
         tasks: roots.map(({ message, replies }) => taskResult(caller, message, context, replies)),
         cursor: page.next,
       }
-    },
+    }
   ),
 
   ...taskCreationTools,
@@ -108,7 +121,7 @@ export const taskTools = [
       const expected = expectedAssignee === undefined ? undefined : assigneeInput(caller, expectedAssignee)
       await assignTask(callerActor(caller), root, assigneeInput(caller, assignTo), expected)
       return { task: await freshTask(caller, id) }
-    },
+    }
   ),
 
   defineTool(
@@ -126,7 +139,7 @@ export const taskTools = [
     async ({ id, needs }, caller) => {
       await setNeeds(callerActor(caller), await readTaskRoot(caller, id), needs)
       return { task: await freshTask(caller, id) }
-    },
+    }
   ),
 
   defineTool(
@@ -144,7 +157,7 @@ export const taskTools = [
     async ({ id, reason }, caller) => {
       await cancelTask(callerActor(caller), await readTaskRoot(caller, id), reason)
       return { task: await freshTask(caller, id) }
-    },
+    }
   ),
 
   defineTool(
@@ -166,16 +179,20 @@ export const taskTools = [
       capabilities: ['unblock'],
     },
     async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
-      if (answer !== undefined && (epoch === undefined || !after || !idempotencyKey))
+      if (answer !== undefined && (epoch === undefined || !after || !idempotencyKey)) {
         throw new ToolError('invalid_request', 'An answer requires epoch, after and idempotencyKey.')
-      if (answer === undefined && (after || idempotencyKey))
+      }
+      if (answer === undefined && (after || idempotencyKey)) {
         throw new ToolError('invalid_request', 'Only use after and idempotencyKey with an answer.')
+      }
       const root = await readTaskRoot(caller, id)
-      const reply = answer !== undefined ? { id: idempotentId(caller, idempotencyKey)!, text: answer, after } : undefined
+      const reply = answer === undefined ? undefined : { id: idempotentId(caller, idempotencyKey)!, text: answer, after }
       const { outcome, ...result } = await unblockTask(callerActor(caller), root, { epoch, answer: reply })
-      if (!reply) return { task: await freshTask(caller, id) }
+      if (!reply) {
+        return { task: await freshTask(caller, id) }
+      }
       return { task: await freshTask(caller, root.id), ...result, outcome }
-    },
+    }
   ),
 
   defineTool(
@@ -193,6 +210,6 @@ export const taskTools = [
       const root = await readTaskRoot(caller, id)
       await reopenTask(callerActor(caller), root)
       return { task: await freshTask(caller, id) }
-    },
+    }
   ),
 ]

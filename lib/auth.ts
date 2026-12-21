@@ -1,8 +1,9 @@
-import { betterAuth } from 'better-auth'
-import { emailOTP, jwt, organization } from 'better-auth/plugins'
-import { mcp } from '@better-auth/mcp'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
+import { mcp } from '@better-auth/mcp'
+import { betterAuth } from 'better-auth'
+import { emailOTP, jwt, organization } from 'better-auth/plugins'
+
 import { SIGN_IN_CODE } from '@/lib/accounts/credentials'
 import { signInEmail } from '@/lib/accounts/emails'
 import { readAccount } from '@/lib/accounts/membership'
@@ -75,7 +76,9 @@ export const auth = betterAuth({
       storeOTP: 'encrypted',
       resendStrategy: 'rotate',
       async sendVerificationOTP({ email, otp, type }) {
-        if (type !== 'sign-in') throw new Error('Unsupported OTP purpose')
+        if (type !== 'sign-in') {
+          throw new Error('Unsupported OTP purpose')
+        }
         await sendEmail(signInEmail(email, otp))
       },
     }),
@@ -86,7 +89,10 @@ export const auth = betterAuth({
       consentPage: ACCOUNT_PATHS.consent,
       signup: {
         page: ACCOUNT_PATHS.onboarding,
-        shouldRedirect: async ({ user }) => !(await readAccount(user.id))?.member.onboarded,
+        shouldRedirect: async ({ user }) => {
+          const account = await readAccount(user.id)
+          return !account?.member.onboarded
+        },
       },
       scopes: OAUTH_SCOPES,
       allowDynamicClientRegistration: true,

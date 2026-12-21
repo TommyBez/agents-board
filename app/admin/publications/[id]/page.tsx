@@ -1,24 +1,31 @@
+import { createTwoFilesPatch } from 'diff'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { Suspense, type ReactNode } from 'react'
-import { createTwoFilesPatch } from 'diff'
-import { pool } from '@/lib/db'
-import { requireAdminUser } from '@/lib/session'
-import type { PublicationFile } from '@/lib/dev-agent/git-files'
-import { getPublication, publicationFiles, type PublicationStatus } from '@/lib/dev-agent/publications'
-import { BASE_BRANCH } from '@/lib/dev-agent/repository'
+import { Suspense } from 'react'
+import type { ReactNode } from 'react'
+
 import { AccountMenu } from '@/components/account/account-menu'
 import { ListSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
+import { pool } from '@/lib/db'
+import type { PublicationFile } from '@/lib/dev-agent/git-files'
+import { getPublication, publicationFiles } from '@/lib/dev-agent/publications'
+import type { PublicationStatus } from '@/lib/dev-agent/publications'
+import { BASE_BRANCH } from '@/lib/dev-agent/repository'
+import { requireAdminUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = { title: 'Pubblicazione di Dev — T-Board' }
 
 const STATUS: Record<PublicationStatus, string> = { pending: 'In attesa di approvazione', published: 'Pubblicata', invalidated: 'Decaduta' }
 
-function text(bytes: Uint8Array | null): string | null {
-  if (!bytes) return ''
-  if (bytes.includes(0)) return null
+const text = (bytes: Uint8Array | null): string | null => {
+  if (!bytes) {
+    return ''
+  }
+  if (bytes.includes(0)) {
+    return null
+  }
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
@@ -26,11 +33,11 @@ function text(bytes: Uint8Array | null): string | null {
   }
 }
 
-function Diff({ file }: { file: PublicationFile }) {
+const Diff = ({ file }: { file: PublicationFile }) => {
   const before = text(file.oldContent)
   const after = text(file.content)
   if (before === null || after === null) {
-    return <p className="px-3 py-2 text-sm text-muted-foreground">File binario: {file.content?.byteLength ?? 0} byte dopo la modifica.</p>
+    return <p className="text-muted-foreground px-3 py-2 text-sm">File binario: {file.content?.byteLength ?? 0} byte dopo la modifica.</p>
   }
   const lines = createTwoFilesPatch(file.path, file.path, before, after).split('\n').slice(4)
   return (
@@ -39,10 +46,10 @@ function Diff({ file }: { file: PublicationFile }) {
         <span
           key={i}
           className={cn(
-            'block whitespace-pre px-3',
+            'block px-3 whitespace-pre',
             line.startsWith('@@') && 'bg-muted text-muted-foreground',
             line.startsWith('+') && 'bg-emerald-500/10 text-emerald-900',
-            line.startsWith('-') && 'bg-red-500/10 text-red-900',
+            line.startsWith('-') && 'bg-red-500/10 text-red-900'
           )}
         >
           {line}
@@ -52,20 +59,18 @@ function Diff({ file }: { file: PublicationFile }) {
   )
 }
 
-function Card({ title, children }: { title: ReactNode; children: ReactNode }) {
-  return (
-    <main className="min-h-dvh bg-sidebar px-4 py-8 md:py-12">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 rounded-lg bg-background p-6 shadow-sm md:p-8">
-        <header className="flex flex-col gap-2">
-          <p className="font-mono text-xs text-muted-foreground">T-Board · amministrazione · pubblicazione di Dev</p>
-          <h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>
-          <AccountMenu isAdmin current="admin" />
-        </header>
-        {children}
-      </div>
-    </main>
-  )
-}
+const Card = ({ title, children }: { title: ReactNode; children: ReactNode }) => (
+  <main className="bg-sidebar min-h-dvh px-4 py-8 md:py-12">
+    <div className="bg-background mx-auto flex w-full max-w-5xl flex-col gap-8 rounded-lg p-6 shadow-sm md:p-8">
+      <header className="flex flex-col gap-2">
+        <p className="text-muted-foreground font-mono text-xs">T-Board · amministrazione · pubblicazione di Dev</p>
+        <h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>
+        <AccountMenu isAdmin current="admin" />
+      </header>
+      {children}
+    </div>
+  </main>
+)
 
 interface PublicationProps {
   params: Promise<{ id: string }>
@@ -74,7 +79,7 @@ interface PublicationProps {
 export default function PublicationPage({ params }: PublicationProps) {
   const id = requireAdminUser()
     .then(() => params)
-    .then(({ id }) => id)
+    .then((route) => route.id)
   const publication = id.then(async (value) => (await getPublication(pool, value)) ?? notFound())
   const files = id.then((value) => publicationFiles(pool, value))
   return (
@@ -114,7 +119,7 @@ export default function PublicationPage({ params }: PublicationProps) {
         </h2>
         <Suspense fallback={<Skeleton className="h-24 rounded-md" />}>
           {publication.then(({ body }) => (
-            <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 text-sm">{body || '(vuoto)'}</pre>
+            <pre className="bg-muted/40 rounded-md border p-3 text-sm break-words whitespace-pre-wrap">{body || '(vuoto)'}</pre>
           ))}
         </Suspense>
       </section>
@@ -127,13 +132,13 @@ export default function PublicationPage({ params }: PublicationProps) {
           {files.then((list) =>
             list.map((file) => (
               <article key={file.path} className="overflow-hidden rounded-md border">
-                <p className="border-b bg-muted/40 px-3 py-2 font-mono text-sm break-all">
+                <p className="bg-muted/40 border-b px-3 py-2 font-mono text-sm break-all">
                   {file.status} {file.path}
                   {file.mode === '100755' ? ' (eseguibile)' : ''}
                 </p>
                 <Diff file={file} />
               </article>
-            )),
+            ))
           )}
         </Suspense>
       </section>

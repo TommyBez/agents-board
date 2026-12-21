@@ -1,10 +1,12 @@
 'use client'
 
-import { useActionState, useEffect, useId, useState, useTransition, type ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
 import { Check, Copy, RefreshCw } from 'lucide-react'
-import { copyText } from '@/components/ui/copy'
+import { useRouter } from 'next/navigation'
+import { useActionState, useEffect, useId, useState, useTransition } from 'react'
+import type { ReactNode } from 'react'
+
 import { submitted } from '@/components/ui/action-form'
+import { copyText } from '@/components/ui/copy'
 import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
 import type { ActionResult } from '@/lib/action-result'
 
@@ -15,22 +17,16 @@ interface ConnectionStatusProps {
   lastContact: string | null
 }
 
-export function ConnectionStatus({ hasClients, lastContact }: ConnectionStatusProps) {
+export const ConnectionStatus = ({ hasClients, lastContact }: ConnectionStatusProps) => {
   const router = useRouter()
   const [refreshing, refresh] = useTransition()
   const [checked, setChecked] = useState(false)
+  const unauthorized = checked && !refreshing ? 'Nessun accesso rilevato' : 'In attesa di autorizzazione'
+  const awaiting = hasClients ? 'Applicazione autorizzata' : unauthorized
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sidebar p-3">
+    <div className="bg-sidebar flex flex-wrap items-center justify-between gap-2 rounded-xl p-3">
       <div role="status" className="min-w-0 flex-1 basis-36 text-sm leading-relaxed wrap-anywhere">
-        <p className="font-medium">
-          {lastContact
-            ? 'Ultimo contatto'
-            : hasClients
-              ? 'Applicazione autorizzata'
-              : checked && !refreshing
-                ? 'Nessun accesso rilevato'
-                : 'In attesa di autorizzazione'}
-        </p>
+        <p className="font-medium">{lastContact ? 'Ultimo contatto' : awaiting}</p>
         {lastContact && <p className="text-muted-foreground">{lastContact}</p>}
       </div>
       <button
@@ -48,28 +44,33 @@ export function ConnectionStatus({ hasClients, lastContact }: ConnectionStatusPr
   )
 }
 
-export function CopyField({ label, value, forChat = false }: { label: string; value: string; forChat?: boolean }) {
+export const CopyField = ({ label, value, forChat = false }: { label: string; value: string; forChat?: boolean }) => {
   const id = useId()
   const [expanded, setExpanded] = useState(false)
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
   const copied = status === 'copied'
+  const copyLabel = forChat ? 'Copia per la chat' : 'Copia'
   useEffect(() => {
-    if (!copied) return
+    if (!copied) {
+      return
+    }
     const reset = setTimeout(() => setStatus('idle'), 2000)
     return () => clearTimeout(reset)
   }, [copied])
 
-  async function copy() {
+  const copy = async () => {
     const done = await copyText(value)
     setStatus(done ? 'copied' : 'failed')
-    if (!done) setExpanded(true)
+    if (!done) {
+      setExpanded(true)
+    }
   }
 
   const content = (
     <figure
       id={id}
       aria-label={label}
-      className="block min-w-0 flex-1 rounded-lg border bg-sidebar px-3 py-2.5 font-mono text-[13px] leading-relaxed wrap-anywhere select-all"
+      className="bg-sidebar block min-w-0 flex-1 rounded-lg border px-3 py-2.5 font-mono text-[13px] leading-relaxed wrap-anywhere select-all"
     >
       <code>{value}</code>
     </figure>
@@ -85,12 +86,12 @@ export function CopyField({ label, value, forChat = false }: { label: string; va
           aria-label={forChat ? undefined : `${copied ? 'Copiato' : 'Copia'} · ${label}`}
         >
           {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-          <span className={forChat ? '' : 'hidden sm:inline'}>{copied ? 'Copiato' : forChat ? 'Copia per la chat' : 'Copia'}</span>
+          <span className={forChat ? '' : 'hidden sm:inline'}>{copied ? 'Copiato' : copyLabel}</span>
         </button>
         {forChat && (
           <button
             type="button"
-            className="min-h-9 rounded px-1 text-[13px] font-medium text-primary hover:underline"
+            className="text-primary min-h-9 rounded px-1 text-[13px] font-medium hover:underline"
             aria-expanded={expanded}
             aria-controls={id}
             onClick={() => setExpanded(!expanded)}
@@ -100,11 +101,9 @@ export function CopyField({ label, value, forChat = false }: { label: string; va
         )}
       </div>
       {forChat && <div hidden={!expanded}>{content}</div>}
-      <span role="status" className="sr-only">
-        {copied ? 'Copiato negli appunti' : ''}
-      </span>
+      <output className="sr-only">{copied ? 'Copiato negli appunti' : ''}</output>
       {status === 'failed' && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="text-destructive text-xs">
           Copia non riuscita.
         </p>
       )}
@@ -120,28 +119,15 @@ interface ConfirmActionProps {
   action: () => Promise<ActionResult>
 }
 
-export function ConfirmAction({ label, name, title, consequence, action }: ConfirmActionProps) {
+export const ConfirmAction = ({ label, name, title, consequence, action }: ConfirmActionProps) => {
   const dialog = useDialog()
   return (
     <>
-      <button
-        type="button"
-        className={SMALL_BUTTON}
-        aria-label={`${label} ${name}`}
-        aria-haspopup="dialog"
-        onClick={dialog.show}
-      >
+      <button type="button" className={SMALL_BUTTON} aria-label={`${label} ${name}`} aria-haspopup="dialog" onClick={dialog.show}>
         {label}
       </button>
       {dialog.key > 0 && (
-        <ConfirmDialog
-          key={dialog.key}
-          open={dialog.open}
-          title={title}
-          confirm={label}
-          action={action}
-          onClose={dialog.close}
-        >
+        <ConfirmDialog key={dialog.key} open={dialog.open} title={title} confirm={label} action={action} onClose={dialog.close}>
           <strong>{name}</strong> {consequence}
         </ConfirmDialog>
       )}
@@ -149,7 +135,7 @@ export function ConfirmAction({ label, name, title, consequence, action }: Confi
   )
 }
 
-export function RefreshButton({ children }: { children: ReactNode }) {
+export const RefreshButton = ({ children }: { children: ReactNode }) => {
   const router = useRouter()
   return (
     <button type="button" className={SMALL_BUTTON} onClick={() => router.refresh()}>
@@ -159,17 +145,17 @@ export function RefreshButton({ children }: { children: ReactNode }) {
   )
 }
 
-export function ReceiptForm({ label, request }: { label: string; request: () => Promise<ActionResult> }) {
+export const ReceiptForm = ({ label, request }: { label: string; request: () => Promise<ActionResult> }) => {
   const [result, formAction, busy] = useActionState(submitted(request), null)
   return (
     <>
       <form action={formAction}>
-        <button disabled={busy} className={SMALL_BUTTON}>
+        <button type="submit" disabled={busy} className={SMALL_BUTTON}>
           {busy ? 'Avvio…' : label}
         </button>
       </form>
       {result?.ok === false && (
-        <p role="alert" className="basis-full text-destructive">
+        <p role="alert" className="text-destructive basis-full">
           {result.error}
         </p>
       )}
@@ -177,11 +163,13 @@ export function ReceiptForm({ label, request }: { label: string; request: () => 
   )
 }
 
-export function AwaitingConnection() {
+export const AwaitingConnection = () => {
   const router = useRouter()
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === 'visible') router.refresh()
+      if (document.visibilityState === 'visible') {
+        router.refresh()
+      }
     }
     const timer = setInterval(refresh, 8000)
     window.addEventListener('focus', refresh)

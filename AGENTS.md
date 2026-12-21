@@ -5,7 +5,8 @@ T-Board is a Next.js workspace, an MCP server and an eve agent (`agent/`) on top
 ## Checks
 
 ```bash
-pnpm lint
+pnpm lint                                    # Ultracite: lint rules and formatting
+pnpm fix                                     # formats and applies the automatic fixes
 pnpm exec tsc --noEmit
 pnpm test                                    # unit tests in lib/ and agent/
 pnpm test:file lib/tasks/policy.test.mjs      # one test file
@@ -18,7 +19,7 @@ pnpm test:file lib/tasks/policy.test.mjs      # one test file
 ## Conventions
 
 - No comments in code: lint rejects them. Say it with a name, a type or a test.
-- TypeScript without semicolons, single quotes, 2 spaces, at most 140 columns.
+- TypeScript without semicolons, single quotes, 2 spaces, at most 140 columns: `oxfmt.config.mts` sets it and `pnpm fix` applies it.
 - The product is in pre-production. When something changes its name, shape or place, update every caller: no aliases, no re-exports for old importers, no support for old data.
 - Do not handle states that cannot happen, and do not add an abstraction for one caller.
 - Turbopack only: never pass `--webpack`.
@@ -67,3 +68,39 @@ Never edit a migration that is already on the main branch. Tests apply every mig
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+<!-- BEGIN:ultracite-agent-rules -->
+
+# Ultracite
+
+This project lints and formats its code with Ultracite, which runs Oxlint + Oxfmt. The linter enforces the rules, so they aren't listed here. Run it and fix what it reports.
+
+## Commands
+
+- `pnpm exec ultracite fix` formats the code and applies the fixes the linter can make itself.
+- `pnpm exec ultracite check` reports what's left and changes nothing.
+- `pnpm exec ultracite doctor` checks the setup when a command won't run.
+
+`fix` and `check` take file paths, such as `pnpm exec ultracite fix src/app.ts`. Use these commands instead of calling the linter or formatter directly, so the project's config applies.
+
+## After you edit code
+
+1. Run `fix` on the files you changed. Don't format by hand or with another tool.
+2. Change the code to resolve whatever it still reports.
+3. Run `check` on those files before you call the work done.
+
+Leave problems in code you didn't touch, and say that you saw them.
+
+## Fixing what it reports
+
+- Fix the code, not the report. Write it the way the rule asks. Rewording a comment, renaming something or splitting a string until the rule stops matching isn't a fix.
+- Don't add a disable comment, change the lint config, or use `any` or a type assertion to get past a rule, unless you're asked to.
+- When a rule reports a bug, such as a promise nobody awaits, fix the behavior instead of hiding it.
+- If a fix would change what the code does and that may not be wanted, stop and ask. Adding a hook dependency changes when an effect runs, making a lazy `import()` static changes when a module loads, and hoisting a regex with the `g` flag shares its position between calls.
+- If the usual fix doesn't fit, leave the code and say why: a TODO that's still true, a long function that reads clearly from top to bottom, an order the code depends on.
+- Make a clickable `<div>` a `<button>` or a link. Don't give the `<div>` a `role` and a key handler.
+- Break an import cycle by moving the shared code into a module both sides import.
+
+Configuration, presets and upgrades are covered by the `ultracite` skill, if you have it, and by https://www.ultracite.ai/llms.txt.
+
+<!-- END:ultracite-agent-rules -->

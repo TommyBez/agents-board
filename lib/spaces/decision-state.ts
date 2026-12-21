@@ -4,9 +4,7 @@ export type Choice = 'accept' | 'limit' | 'revise'
 
 export const OPEN_DECISIONS = ['preparing', 'waiting', 'answered'] as const satisfies readonly DecisionStatus[]
 
-export function isOpenDecision(status: DecisionStatus): boolean {
-  return OPEN_DECISIONS.some((open) => open === status)
-}
+export const isOpenDecision = (status: DecisionStatus): boolean => OPEN_DECISIONS.some((open) => open === status)
 
 export interface DecisionRecord {
   status: DecisionStatus
@@ -14,9 +12,13 @@ export interface DecisionRecord {
   handle: string | null
 }
 
-export function decisionPhase(record: DecisionRecord, now = new Date()): DecisionPhase {
-  if (record.status !== 'waiting') return record.status
-  if (record.expiresAt <= now) return 'expired'
+export const decisionPhase = (record: DecisionRecord, now = new Date()): DecisionPhase => {
+  if (record.status !== 'waiting') {
+    return record.status
+  }
+  if (record.expiresAt <= now) {
+    return 'expired'
+  }
   return record.handle ? 'waiting' : 'unassigned'
 }
 
@@ -26,11 +28,11 @@ export const CHOICES: Record<Choice, { option: string; posted: string; outcome: 
   revise: { option: 'Chiedi modifiche', posted: 'Chiedo modifiche', outcome: 'Modifiche richieste', detail: 'Cosa va cambiato?' },
 }
 
-export function isChoice(value: string): value is Choice {
-  return Object.hasOwn(CHOICES, value)
-}
+export const isChoice = (value: string): value is Choice => Object.hasOwn(CHOICES, value)
 
-export function decisionOutcome({ choice, status }: { choice: Choice | null; status: DecisionStatus }): string {
-  if (choice) return CHOICES[choice].outcome
+export const decisionOutcome = ({ choice, status }: { choice: Choice | null; status: DecisionStatus }): string => {
+  if (choice) {
+    return CHOICES[choice].outcome
+  }
   return status === 'superseded' ? 'Superata' : 'In attesa'
 }

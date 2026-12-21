@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+
 import { testDatabase } from '../../lib/testing/database.mjs'
 import { openWorkspace } from '../../lib/testing/web/workspace.mjs'
 
@@ -8,7 +9,7 @@ export const production = TEST_WEB_DEV !== '1'
 const { db, url } = await testDatabase()
 export { db }
 
-export async function workspace(t, members = ['giulia', 'elisa']) {
+export const workspace = async (t, members = ['giulia', 'elisa']) => {
   const app = await openWorkspace({
     db,
     databaseUrl: url,
@@ -22,15 +23,15 @@ export async function workspace(t, members = ['giulia', 'elisa']) {
   return app
 }
 
-export function visible(locator) {
-  return locator.filter({ visible: true })
-}
+export const visible = (locator) => locator.filter({ visible: true })
 
-export async function checkLayout(page, name) {
+export const checkLayout = async (page, name) => {
   await page.evaluate(() => document.fonts.ready)
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: width < 400 ? 844 : 940 })
-    if (TEST_WEB_SCREENSHOTS) await page.screenshot({ path: `${TEST_WEB_SCREENSHOTS}/${name}-${width}.png`, fullPage: true })
+    if (TEST_WEB_SCREENSHOTS) {
+      await page.screenshot({ path: `${TEST_WEB_SCREENSHOTS}/${name}-${width}.png`, fullPage: true })
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${name} at ${width}`)
   }
 }

@@ -33,9 +33,7 @@ export interface UnreadSummary {
   ids: string[]
 }
 
-export function isUnread(item: Pick<InboxRow, 'unread' | 'unreadTask'>) {
-  return item.unread > 0 || item.unreadTask !== null
-}
+export const isUnread = (item: Pick<InboxRow, 'unread' | 'unreadTask'>) => item.unread > 0 || item.unreadTask !== null
 
 interface InboxRowState {
   unread: boolean
@@ -43,18 +41,23 @@ interface InboxRowState {
   gone: boolean
 }
 
-export function changedRow(row: InboxRowState, change: InboxChange, view: InboxView): InboxRowState {
+export const changedRow = (row: InboxRowState, change: InboxChange, view: InboxView): InboxRowState => {
   switch (change.action) {
     case 'read':
-    case 'unread':
+    case 'unread': {
       return { ...row, unread: change.action === 'unread' }
-    case 'remove':
+    }
+    case 'remove': {
       return { ...row, gone: true }
-    case 'snooze':
+    }
+    case 'snooze': {
       return { ...row, snoozed: change.until, gone: view !== 'snoozed' }
-    case 'unsnooze':
+    }
+    case 'unsnooze': {
       return { ...row, snoozed: null, gone: view === 'snoozed' }
-    default:
+    }
+    default: {
       return row
+    }
   }
 }

@@ -1,10 +1,13 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { Suspense, type ReactNode } from 'react'
+import { Suspense } from 'react'
+import type { ReactNode } from 'react'
+
 import { PersonHeader } from '@/components/t-board/routes/task-headers'
 import { TasksSection } from '@/components/t-board/routes/tasks-section'
 import { TaskBoardSkeleton } from '@/components/t-board/skeletons'
 import { ViewGrid, ViewMain } from '@/components/t-board/view-frame'
+
 import { actors, decodedParam, workspaceTasks } from '../../workspace'
 
 interface PersonLayoutProps {
@@ -12,14 +15,18 @@ interface PersonLayoutProps {
   children: ReactNode
 }
 
-export async function generateMetadata({ params }: Pick<PersonLayoutProps, 'params'>): Promise<Metadata> {
-  return { title: `Task di @${(await params).handle} — T-Board` }
+export const generateMetadata = async ({ params }: Pick<PersonLayoutProps, 'params'>): Promise<Metadata> => {
+  const { handle } = await params
+  return { title: `Task di @${handle} — T-Board` }
 }
 
-async function PersonBoard({ handle }: { handle: string }) {
+const PersonBoard = async ({ handle }: { handle: string }) => {
   void workspaceTasks('')
-  const actor = (await actors()).find((item) => item.handle === handle)
-  if (!actor) notFound()
+  const people = await actors()
+  const actor = people.find((item) => item.handle === handle)
+  if (!actor) {
+    notFound()
+  }
   return <TasksSection mode={{ kind: 'person', actor }} />
 }
 

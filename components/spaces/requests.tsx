@@ -1,24 +1,18 @@
+import { ArrowRight, ChevronRight, ClipboardList, PenLine, Search, X } from 'lucide-react'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { ArrowRight, ChevronRight, ClipboardList, PenLine, Search, X } from 'lucide-react'
+
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
-import { listAuthorizedClients } from '@/lib/connections/clients'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
-import { visibleIn, type activity } from '@/lib/spaces/feed'
+import { listAuthorizedClients } from '@/lib/connections/clients'
+import { visibleIn } from '@/lib/spaces/feed'
+import type { activity } from '@/lib/spaces/feed'
 import type { Participant, SpaceIntro } from '@/lib/spaces/model'
-import {
-  accessPath,
-  feedFields,
-  FILTERS,
-  SEARCH_PARAM,
-  spacePath,
-  type Filter,
-  type RequestsQuery,
-  type SpaceLink,
-  type WriteMode,
-} from '@/lib/spaces/routes'
+import { accessPath, feedFields, FILTERS, SEARCH_PARAM, spacePath } from '@/lib/spaces/routes'
+import type { Filter, RequestsQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
 import type { SpaceViewer } from '@/lib/spaces/viewer'
 import { cn } from '@/lib/utils'
+
 import { AssignmentComposer } from './composer/assignment'
 import { MessageComposer } from './composer/message'
 import { FeedLayout, TOOLBAR } from './layouts'
@@ -26,7 +20,8 @@ import { heading, link, Panel, subheading } from './panel'
 import { Lookup } from './people'
 import { Empty, Rows } from './rows'
 import { RequestRowsSkeleton } from './skeletons'
-import { introduction, Welcome, type AgentConnection } from './welcome'
+import { introduction, Welcome } from './welcome'
+import type { AgentConnection } from './welcome'
 
 interface RequestsProps {
   space: SpaceIntro
@@ -47,52 +42,61 @@ const FILTER_NAMES: Record<Filter, string> = {
   projects: 'Progetti',
 }
 
-const PERSONAL: Filter[] = ['decision', 'mine']
+const PERSONAL = new Set<Filter>(['decision', 'mine'])
 
 const recipientsFor = (people: Participant[], { person }: SpaceViewer) =>
   person ? people.filter(({ canWrite, handle }) => canWrite && handle !== person.handle) : []
 
-async function welcome({ space, viewer, query, ...data }: RequestsProps) {
+const connectionOf = (agents: Participant[], clients: { enabled: boolean }[]): AgentConnection => {
+  if (agents.length) {
+    return 'seen'
+  }
+  if (clients.some((client) => client.enabled)) {
+    return 'consent'
+  }
+  return clients.length ? 'waiting' : 'new'
+}
+
+const welcome = async ({ space, viewer, query, ...data }: RequestsProps) => {
   const { person, side, welcomed } = viewer
   const { search, before, project, filter } = query.filters
   const unfiltered = !search && !before && !project && filter === 'all' && !query.expired
-  if (welcomed || (person && !unfiltered)) return null
+  if (welcomed || (person && !unfiltered)) {
+    return null
+  }
   const [people, feed, clients] = await Promise.all([data.people, data.feed, person ? listAuthorizedClients(person.userId) : []])
   const { first } = introduction(side, people)
   const agents = people.filter(({ via }) => person && via === person.handle)
   if (person) {
     const writing = query.write && recipientsFor(people, viewer).length > 0
     const own = new Set([person.handle, ...agents.map(({ handle }) => handle)])
-    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (side === 'team' && first)) return null
+    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (side === 'team' && first)) {
+      return null
+    }
   }
   const bound = clients.filter((client) => client.spaceId === space.id)
-  const connection: AgentConnection =
-    agents.length ? 'seen' : bound.some((client) => client.enabled) ? 'consent' : bound.length ? 'waiting' : 'new'
-  return { people, connection, first, standalone: unfiltered && !feed.items.length && !feed.older }
+  return { people, connection: connectionOf(agents, bound), first, standalone: unfiltered && !feed.items.length && !feed.older }
 }
 
-export async function Requests(props: RequestsProps) {
+export const Requests = async (props: RequestsProps) => {
   const { space, viewer, query } = props
   const greeting = await welcome(props)
-  if (greeting?.standalone)
+  if (greeting?.standalone) {
     return (
       <div className="mx-auto max-w-4xl">
         <Welcome space={space} viewer={viewer} people={greeting.people} connection={greeting.connection}>
           {greeting.first && greeting.connection !== 'seen' && (
-            <Link className={link + ' min-h-10 px-1'} href={spacePath(space.path, { write: 'assign' })}>
+            <Link className={`${link} min-h-10 px-1`} href={spacePath(space.path, { write: 'assign' })}>
               <ClipboardList className="size-4" aria-hidden /> Affida un incarico
             </Link>
           )}
         </Welcome>
       </div>
     )
+  }
   return (
     <div className="space-y-6">
-      {query.expired && (
-        <p role="status" className="rounded-xl border bg-white p-4 text-sm">
-          La pagina richiesta è scaduta.
-        </p>
-      )}
+      {query.expired && <output className="block rounded-xl border bg-white p-4 text-sm">La pagina richiesta è scaduta.</output>}
       {greeting && <Welcome space={space} viewer={viewer} people={greeting.people} connection={greeting.connection} />}
       <FeedLayout
         aside={
@@ -138,10 +142,20 @@ export async function Requests(props: RequestsProps) {
   )
 }
 
-async function NewRequest({ space, viewer, query, destination, writer, mode, ...data }: RequestsProps & { writer: string; mode: WriteMode }) {
+const NewRequest = async ({
+  space,
+  viewer,
+  query,
+  destination,
+  writer,
+  mode,
+  ...data
+}: RequestsProps & { writer: string; mode: WriteMode }) => {
   const people = await data.people
   const recipients = recipientsFor(people, viewer)
-  if (!recipients.length) return null
+  if (!recipients.length) {
+    return null
+  }
   const recipient = query.to ? recipients.find((person) => person.handle === query.to) : introduction(viewer.side, people).first
   const suggest = viewer.side === 'client' && (query.example || (mode === 'assign' && !viewer.welcomed))
   const Composer = mode === 'assign' ? AssignmentComposer : MessageComposer
@@ -158,8 +172,10 @@ async function NewRequest({ space, viewer, query, destination, writer, mode, ...
   )
 }
 
-async function WriteLinks({ viewer, destination, people }: RequestsProps) {
-  if (!recipientsFor(await people, viewer).length) return null
+const WriteLinks = async ({ viewer, destination, people }: RequestsProps) => {
+  if (!recipientsFor(await people, viewer).length) {
+    return null
+  }
   return (
     <div className="flex flex-wrap gap-2">
       <Link className="button" href={destination({ write: 'post' })}>
@@ -174,52 +190,55 @@ async function WriteLinks({ viewer, destination, people }: RequestsProps) {
   )
 }
 
-function Toolbar({ space, viewer, query, feed, destination }: RequestsProps) {
+const Toolbar = ({ space, viewer, query, feed, destination }: RequestsProps) => {
   const { search, filter, project } = query.filters
   return (
     <div className={cn('space-y-3', TOOLBAR)}>
-      <form action={spacePath(space.path)} className="flex items-center gap-2" role="search">
-        <label className="flex min-w-0 flex-1 items-center gap-2 text-muted-foreground">
-          <Search aria-hidden size={17} className="shrink-0" />
-          <input
-            aria-label="Cerca in Richieste"
-            type="search"
-            name={SEARCH_PARAM}
-            key={search}
-            defaultValue={search}
-            className="min-h-9 min-w-0 flex-1 rounded px-1 text-[15px] text-foreground placeholder:text-muted-foreground"
-            placeholder="Cerca in Richieste"
-            maxLength={MAX_SEARCH_TEXT}
-            minLength={MIN_CHANNEL_SEARCH_TEXT}
-          />
-        </label>
-        {feedFields({ preview: viewer.preview, filter, project }).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
-        {search && (
-          <Link className="icon-btn" href={destination({ search: '', before: '' })} aria-label="Azzera ricerca">
-            <X />
-          </Link>
-        )}
-        <button className="button small">Cerca</button>
-      </form>
-      <nav className="flex flex-wrap gap-1" aria-label="Filtri richieste">
-        {FILTERS.filter((f) => viewer.person || !PERSONAL.includes(f))
-          .map((f) => (
-            <Link
-              key={f}
-              aria-current={f === filter ? 'page' : undefined}
-              href={destination({ filter: f, before: '', project: '' })}
-              className="flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[13px] font-medium text-secondary-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-primary"
-            >
-              {FILTER_NAMES[f]}
-              {f === 'decision' && (
-                <Suspense fallback={null}>
-                  <DecisionCount feed={feed} />
-                </Suspense>
-              )}
-            </Link>
+      <search>
+        <form action={spacePath(space.path)} className="flex items-center gap-2">
+          <label className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2">
+            <Search aria-hidden size={17} className="shrink-0" />
+            <input
+              aria-label="Cerca in Richieste"
+              type="search"
+              name={SEARCH_PARAM}
+              key={search}
+              defaultValue={search}
+              className="text-foreground placeholder:text-muted-foreground min-h-9 min-w-0 flex-1 rounded px-1 text-[15px]"
+              placeholder="Cerca in Richieste"
+              maxLength={MAX_SEARCH_TEXT}
+              minLength={MIN_CHANNEL_SEARCH_TEXT}
+            />
+          </label>
+          {feedFields({ preview: viewer.preview, filter, project }).map(([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
           ))}
+          {search && (
+            <Link className="icon-btn" href={destination({ search: '', before: '' })} aria-label="Azzera ricerca">
+              <X />
+            </Link>
+          )}
+          <button type="submit" className="button small">
+            Cerca
+          </button>
+        </form>
+      </search>
+      <nav className="flex flex-wrap gap-1" aria-label="Filtri richieste">
+        {FILTERS.filter((f) => viewer.person || !PERSONAL.has(f)).map((f) => (
+          <Link
+            key={f}
+            aria-current={f === filter ? 'page' : undefined}
+            href={destination({ filter: f, before: '', project: '' })}
+            className="text-secondary-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-primary flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[13px] font-medium"
+          >
+            {FILTER_NAMES[f]}
+            {f === 'decision' && (
+              <Suspense fallback={null}>
+                <DecisionCount feed={feed} />
+              </Suspense>
+            )}
+          </Link>
+        ))}
       </nav>
       {filter === 'projects' && (
         <Suspense fallback={<Skeleton className="h-8 w-40 rounded-md" />}>
@@ -235,13 +254,15 @@ function Toolbar({ space, viewer, query, feed, destination }: RequestsProps) {
   )
 }
 
-async function DecisionCount({ feed }: Pick<RequestsProps, 'feed'>) {
-  const count = (await feed).items.filter((row) => row.decides).length
-  return count > 0 && <span className="rounded-md bg-primary px-1.5 text-xs text-white">{count}</span>
+const DecisionCount = async ({ feed }: Pick<RequestsProps, 'feed'>) => {
+  const { items } = await feed
+  const count = items.filter((row) => row.decides).length
+  return count > 0 && <span className="bg-primary rounded-md px-1.5 text-xs text-white">{count}</span>
 }
 
-async function Projects({ feed, destination }: Pick<RequestsProps, 'feed' | 'destination'>) {
-  const names = new Set((await feed).items.map((row) => row.project).filter(Boolean))
+const Projects = async ({ feed, destination }: Pick<RequestsProps, 'feed' | 'destination'>) => {
+  const { items } = await feed
+  const names = new Set(items.map((row) => row.project).filter(Boolean))
   return (
     <nav aria-label="Progetti" className="flex flex-wrap items-center gap-2">
       {Array.from(names, (name) => (
@@ -253,28 +274,40 @@ async function Projects({ feed, destination }: Pick<RequestsProps, 'feed' | 'des
   )
 }
 
-async function List({ space, viewer, query, destination, threadPath, ...data }: RequestsProps) {
+const emptyText = ({
+  search,
+  filter,
+  preview,
+  unreachable,
+}: {
+  search: string
+  filter: Filter
+  preview: boolean
+  unreachable: boolean
+}) => {
+  if (search) {
+    return 'Nessun risultato in questa pagina.'
+  }
+  if (filter === 'all' && preview) {
+    return 'La cronologia è vuota.'
+  }
+  return filter === 'all' && unreachable ? 'Nessun destinatario disponibile.' : 'Nessuna richiesta.'
+}
+
+const List = async ({ space, viewer, query, destination, threadPath, ...data }: RequestsProps) => {
   const [people, feed] = await Promise.all([data.people, data.feed])
   const { search, before, filter } = query.filters
   const items = feed.items.filter((item) => visibleIn(item, filter))
-  const unreachable = viewer.person && !recipientsFor(people, viewer).length
+  const unreachable = viewer.person !== null && !recipientsFor(people, viewer).length
   return (
     <>
       {items.length > 0 ? (
         <Rows items={items} href={(item) => threadPath(item.id)} />
       ) : (
         <Empty>
-          {search
-            ? 'Nessun risultato in questa pagina.'
-            : filter !== 'all'
-              ? 'Nessuna richiesta.'
-              : viewer.preview
-                ? 'La cronologia è vuota.'
-                : unreachable
-                  ? 'Nessun destinatario disponibile.'
-                  : 'Nessuna richiesta.'}
+          {emptyText({ search, filter, preview: viewer.preview, unreachable })}
           {unreachable && viewer.canManage && (
-            <Link className={'ml-1 ' + link} href={accessPath(space.path)}>
+            <Link className={`ml-1 ${link}`} href={accessPath(space.path)}>
               Invita una persona <ArrowRight size={14} />
             </Link>
           )}
@@ -288,7 +321,7 @@ async function List({ space, viewer, query, destination, threadPath, ...data }: 
             </Link>
           )}
           {feed.older && (
-            <Link className={'ml-auto ' + link} href={destination({ before: feed.older })}>
+            <Link className={`ml-auto ${link}`} href={destination({ before: feed.older })}>
               Precedenti <ChevronRight size={14} />
             </Link>
           )}
@@ -298,6 +331,4 @@ async function List({ space, viewer, query, destination, threadPath, ...data }: 
   )
 }
 
-async function Contacts({ space, viewer, people }: RequestsProps) {
-  return <Lookup space={space} viewer={viewer} people={await people} />
-}
+const Contacts = async ({ space, viewer, people }: RequestsProps) => <Lookup space={space} viewer={viewer} people={await people} />

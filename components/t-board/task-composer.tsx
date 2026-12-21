@@ -1,11 +1,13 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import { useActionState, useRef, useState, type ComponentProps, type FormEvent } from 'react'
-import { toast } from '@ui-sdk/react/toast'
 import { Textarea } from '@ui-sdk/react/textarea'
+import { toast } from '@ui-sdk/react/toast'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { useActionState, useRef, useState } from 'react'
+import type { ComponentProps, FormEvent } from 'react'
+
 import { submitted } from '@/components/ui/action-form'
 import { Modal, useDialog } from '@/components/ui/dialog'
 import { draftsFor } from '@/components/ui/drafts'
@@ -14,18 +16,21 @@ import type { ActionResult } from '@/lib/action-result'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { channelTasksPath, threadIn } from '@/lib/channels/routes'
 import { snippet } from '@/lib/messages/snippet'
+import { planTasks } from '@/lib/tasks/actions'
 import { DEFAULT_FIELDS } from '@/lib/tasks/labels'
 import { MAX_ATOMIC_PLAN as MAX_PLAN, MAX_NEEDS } from '@/lib/tasks/limits'
-import { withoutStep, type PlanStep } from '@/lib/tasks/plan-step'
+import { withoutStep } from '@/lib/tasks/plan-step'
+import type { PlanStep } from '@/lib/tasks/plan-step'
 import type { TasksPage } from '@/lib/tasks/queries'
 import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { planTasks } from '@/lib/tasks/actions'
+
 import { AssigneeSelect } from './assignee-select'
 import { DirectoryChannelSelect } from './channel-select'
 import { MentionButton, MentionMenu } from './mention-menu'
-import { ChannelTasks, FieldInputs, NeedsInput, taskList, type TaskList } from './task-fields'
 import { closeNavigation } from './sidebar-nav'
+import { ChannelTasks, FieldInputs, NeedsInput, taskList } from './task-fields'
+import type { TaskList } from './task-fields'
 
 interface PlanDraft {
   channel: string
@@ -50,7 +55,7 @@ interface Composing {
 
 const draftKey = (seed: TaskSeed) => JSON.stringify([seed.channel, seed.project, seed.assignee])
 
-function composing(seed: TaskSeed, known?: TasksPage | Promise<TasksPage>): Composing {
+const composing = (seed: TaskSeed, known?: TasksPage | Promise<TasksPage>): Composing => {
   const draft = drafts.read(draftKey(seed)) ?? {
     channel: seed.channel,
     active: 0,
@@ -59,10 +64,10 @@ function composing(seed: TaskSeed, known?: TasksPage | Promise<TasksPage>): Comp
   return { seed, draft, tasks: draft.channel === seed.channel ? taskList(seed.channel, known) : taskList(draft.channel) }
 }
 
-export function useTaskComposer(directory: Promise<Directory>, base?: string) {
+export const useTaskComposer = (directory: Promise<Directory>, base?: string) => {
   const dialog = useDialog()
   const [composer, setComposer] = useState<Composing | null>(null)
-  function create(seed: TaskSeed, known?: TasksPage | Promise<TasksPage>) {
+  const create = (seed: TaskSeed, known?: TasksPage | Promise<TasksPage>) => {
     setComposer(composing(seed, known))
     dialog.show()
   }
@@ -87,7 +92,7 @@ interface NewTaskButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'on
   tasks?: TasksPage | Promise<TasksPage>
 }
 
-export function NewTaskButton({ seed, directory, base, tasks, ...button }: NewTaskButtonProps) {
+export const NewTaskButton = ({ seed, directory, base, tasks, ...button }: NewTaskButtonProps) => {
   const composer = useTaskComposer(directory, base)
   return (
     <>
@@ -105,7 +110,14 @@ interface TaskComposerDialogProps extends Composing {
   onReopen: () => void
 }
 
-function TaskComposerDialog({ open, seed, draft: initial, tasks, directory, base, onClose, onReopen }: TaskComposerDialogProps) {
+const stepOwner = ({ assignee, needs }: PlanStep) => {
+  if (assignee) {
+    return `@${assignee}`
+  }
+  return needs.length ? 'Dopo le dipendenze' : 'Indipendente'
+}
+
+const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base, onClose, onReopen }: TaskComposerDialogProps) => {
   const router = useRouter()
   const initialChannel = seed.channel
   const key = draftKey(seed)
@@ -124,69 +136,82 @@ function TaskComposerDialog({ open, seed, draft: initial, tasks, directory, base
     step.assignee !== (seed.assignee ?? null) ||
     step.project !== (seed.project ?? '')
   const tooMany = steps.findIndex((item) => item.needs.length > MAX_NEEDS)
+
+  const keep = (next: PlanDraft) => {
+    drafts.save(key, next)
+    setDraft(next)
+  }
   const [state, formAction, pending] = useActionState(
     submitted(
       async () => {
         const clientId = draft.clientId ?? crypto.randomUUID()
         keep({ ...draft, clientId })
         const result = await planTasks({ channel, clientId, steps })
-        if (result.ok && drafts.read(key)?.clientId === clientId) drafts.remove(key)
+        if (result.ok && drafts.read(key)?.clientId === clientId) {
+          drafts.remove(key)
+        }
         return result
       },
       (result) => {
         onClose()
         closeNavigation()
-        if (result.id) router.push(threadIn(base ?? channelTasksPath(channel), result.id), { scroll: false })
-      },
+        if (result.id) {
+          router.push(threadIn(base ?? channelTasksPath(channel), result.id), { scroll: false })
+        }
+      }
     ),
-    null,
+    null
   )
-  const [dismissed, dismiss] = useState<ActionResult | null>(null)
+  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
   const error = state !== dismissed && state?.ok === false ? state.error : null
-
-  function keep(next: PlanDraft) {
-    drafts.save(key, next)
-    setDraft(next)
-  }
-  function update(patch: Partial<PlanDraft>) {
-    dismiss(state)
+  const update = (patch: Partial<PlanDraft>) => {
+    setDismissed(state)
     keep({ ...draft, ...(patch.steps ? { clientId: undefined } : {}), ...patch })
   }
-  function change(patch: Partial<PlanStep>) {
+  const change = (patch: Partial<PlanStep>) => {
     update({ steps: steps.map((item, index) => (index === active ? { ...item, ...patch } : item)) })
   }
-  function add() {
-    const last = steps[steps.length - 1]
-    const key = 's' + (Number(last.key.slice(1)) + 1)
+  const add = () => {
+    const last = steps.at(-1)
+    if (!last) {
+      return
+    }
+    const nextKey = `s${Number(last.key.slice(1)) + 1}`
     update({
-      steps: [...steps, { ...DEFAULT_FIELDS, key, text: '', assignee: null, project: last.project, needs: [last.key] }],
+      steps: [...steps, { ...DEFAULT_FIELDS, key: nextKey, text: '', assignee: null, project: last.project, needs: [last.key] }],
       active: steps.length,
     })
   }
-  function remove() {
+  const remove = () => {
     update({ steps: withoutStep(steps, step), active: Math.max(0, active - 1) })
   }
-  function discard() {
+  const discard = () => {
     drafts.remove(key)
     onClose()
-    if (hasDraft)
+    if (hasDraft) {
       toast('Bozza eliminata', {
         action: {
           label: 'Annulla',
           onAction: () => {
-            if (drafts.read(key)) return
+            if (drafts.read(key)) {
+              return
+            }
             drafts.save(key, draft)
             onReopen()
           },
         },
       })
+    }
   }
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     const empty = steps.findIndex((item) => !item.text.trim())
-    if (empty < 0 && tooMany < 0) return
+    if (empty === -1 && tooMany === -1) {
+      return
+    }
     event.preventDefault()
-    update({ active: empty >= 0 ? empty : tooMany })
+    update({ active: empty === -1 ? tooMany : empty })
   }
+  const submitLabel = multi ? `Crea ${steps.length} task` : 'Crea task'
   const earlier = steps
     .slice(0, active)
     .map((item, index) => ({ id: item.key, text: `Passaggio ${index + 1} · ${item.text || 'Senza titolo'}` }))
@@ -241,7 +266,7 @@ function TaskComposerDialog({ open, seed, draft: initial, tasks, directory, base
                       type="button"
                       className={cn(
                         'flex min-h-11 w-40 shrink-0 items-center gap-2 rounded-lg border p-2 text-left text-[13px] md:w-full',
-                        active === index ? 'border-primary/25 bg-accent text-primary' : 'border-transparent hover:bg-muted',
+                        active === index ? 'border-primary/25 bg-accent text-primary' : 'hover:bg-muted border-transparent'
                       )}
                       onClick={() => update({ active: index })}
                       aria-pressed={active === index}
@@ -251,11 +276,9 @@ function TaskComposerDialog({ open, seed, draft: initial, tasks, directory, base
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{snippet(item.text) || 'Senza titolo'}</span>
-                        <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                        <span className="text-muted-foreground flex items-center gap-1 truncate text-xs">
                           {item.needs.length ? <ArrowDown className="size-3 shrink-0" /> : <GitBranch className="size-3 shrink-0" />}
-                          <span className="truncate">
-                            {item.assignee ? '@' + item.assignee : item.needs.length ? 'Dopo le dipendenze' : 'Indipendente'}
-                          </span>
+                          <span className="truncate">{stepOwner(item)}</span>
                         </span>
                       </span>
                     </button>
@@ -303,7 +326,7 @@ function TaskComposerDialog({ open, seed, draft: initial, tasks, directory, base
           </fieldset>
         </div>
         <div className="shrink-0 space-y-3 border-t bg-white px-5 py-4">
-          <ErrorNote error={tooMany >= 0 ? `Passaggio ${tooMany + 1} · massimo ${MAX_NEEDS} dipendenze.` : error} />
+          <ErrorNote error={tooMany === -1 ? error : `Passaggio ${tooMany + 1} · massimo ${MAX_NEEDS} dipendenze.`} />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" className="button" disabled={pending} onClick={discard}>
               {hasDraft ? 'Elimina bozza' : 'Annulla'}
@@ -311,9 +334,9 @@ function TaskComposerDialog({ open, seed, draft: initial, tasks, directory, base
             <button
               type="submit"
               className="button primary"
-              disabled={pending || tooMany >= 0 || steps.some((item) => !item.text.trim())}
+              disabled={pending || tooMany !== -1 || steps.some((item) => !item.text.trim())}
             >
-              {pending ? 'Creazione…' : multi ? `Crea ${steps.length} task` : 'Crea task'}
+              {pending ? 'Creazione…' : submitLabel}
             </button>
           </div>
         </div>
@@ -322,7 +345,7 @@ function TaskComposerDialog({ open, seed, draft: initial, tasks, directory, base
   )
 }
 
-function StepText({
+const StepText = ({
   directory,
   channel,
   value,
@@ -334,7 +357,7 @@ function StepText({
   value: string
   onChange: (value: string) => void
   index: number
-}) {
+}) => {
   const [menu] = useState(createTriggerMenuController)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   return (

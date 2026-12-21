@@ -1,20 +1,21 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { draft } from '../../lib/testing/web/space-fixtures.mjs'
 import { visible, workspace } from './helpers.mjs'
 
 const article = (page, text) => visible(page.getByRole('article').filter({ hasText: text })).first()
 const button = (page, name) => visible(page.getByRole('button', { name, exact: true })).first()
 
-async function send(page, text) {
+const send = async (page, text) => {
   await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(text)
   await button(page, 'Invia').click()
   await article(page, text).waitFor()
 }
 
-async function setVisibility(page, state) {
-  await page.evaluate((state) => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+const setVisibility = async (page, state) => {
+  await page.evaluate((visibility) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
     document.dispatchEvent(new Event('visibilitychange'))
   }, state)
 }
@@ -33,7 +34,7 @@ test('messages, typing, reconnection and space updates reach the viewer without 
 
   await elisa.goto(`/c/generale/conversazione/${await root.getAttribute('data-message-id')}`)
   await visible(elisa.getByRole('textbox', { name: 'Rispondi nella conversazione…' })).fill('Sto per rispondere')
-  await visible(giulia.getByRole('status').filter({ hasText: /elisa.* sta scrivendo…/ })).waitFor()
+  await visible(giulia.getByRole('status').filter({ hasText: /elisa.* sta scrivendo…/u })).waitFor()
 
   await giulia.context().setOffline(true)
   await status('Riconnessione…').waitFor()
@@ -44,7 +45,9 @@ test('messages, typing, reconnection and space updates reach the viewer without 
 
   let polls = 0
   giulia.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/api/activity') polls++
+    if (new URL(request.url()).pathname === '/api/activity') {
+      polls += 1
+    }
   })
   await setVisibility(giulia, 'hidden')
   polls = 0

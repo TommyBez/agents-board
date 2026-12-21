@@ -1,18 +1,24 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
-import { and, desc, eq, gt, isNotNull, or, sql, type SQL } from 'drizzle-orm'
+
+import { and, desc, eq, gt, isNotNull, or, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
+
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { newInvitationToken, tokenDigest } from '@/lib/accounts/invitation-token'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
 import { accountByEmail, activeAccount } from '@/lib/accounts/membership'
 import { fullName } from '@/lib/accounts/profile'
-import { db, pool, type Tx } from '@/lib/db'
+import { db, pool } from '@/lib/db'
+import type { Tx } from '@/lib/db'
 import { invitation, member, organization, profile, user } from '@/lib/db/schema'
 import { deliverInvitation } from '@/lib/email'
 import type { Outcome } from '@/lib/outcome'
+
 import { managedSpace } from './access'
 import { spaceInviteEmail } from './emails'
-import { INTERNAL, type Side } from './identity'
+import { INTERNAL } from './identity'
+import type { Side } from './identity'
 import { SpaceError } from './model'
 
 const unavailable = 'L’invito non è più disponibile. Chiedi al referente un nuovo invito.'
@@ -21,7 +27,7 @@ const ofActiveSpace = and(eq(organization.id, invitation.organizationId), eq(org
 const ownAddress = eq(sql`lower(${user.email})`, invitation.email)
 const usable = and(eq(invitation.status, 'pending'), gt(invitation.expiresAt, sql`now()`))
 
-export async function findSpaceInvitation(token: string) {
+export const findSpaceInvitation = async (token: string) => {
   const [record] = await db
     .select({ email: invitation.email, firstName: profile.firstName, lastName: profile.lastName })
     .from(invitation)
@@ -31,22 +37,26 @@ export async function findSpaceInvitation(token: string) {
   return record ? { email: record.email, inviter: fullName(record.firstName, record.lastName) } : null
 }
 
-async function spacesOf(tx: Tx, userId: string) {
+const spacesOf = async (tx: Tx, userId: string) => {
   const rows = await tx.select({ id: member.organizationId }).from(member).where(eq(member.userId, userId))
   return new Set(rows.map((row) => row.id))
 }
 
-export async function inviteToSpace(
+export const inviteToSpace = async (
   userId: string,
   path: string,
   address: string,
   side: Side,
-  canConnect: boolean,
-): Promise<Outcome<'not_sent'>> {
+  canConnect: boolean
+): Promise<Outcome<'not_sent'>> => {
   const email = normalizeEmail(address)
-  if (!isValidEmail(email)) throw new SpaceError('Controlla l’indirizzo email.')
+  if (!isValidEmail(email)) {
+    throw new SpaceError('Controlla l’indirizzo email.')
+  }
   const space = await managedSpace(pool, userId, path)
-  if (!space || space.status !== 'active') throw new SpaceError('Per invitare qualcuno, attiva prima lo spazio.')
+  if (!space || space.status !== 'active') {
+    throw new SpaceError('Per invitare qualcuno, attiva prima lo spazio.')
+  }
   const { url, digest: id } = newInvitationToken('space')
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
   const inviter = await db.transaction(async (tx) => {
@@ -55,16 +65,24 @@ export async function inviteToSpace(
       .from(organization)
       .where(and(eq(organization.id, space.id), eq(organization.status, 'active')))
       .for('update')
-    if (!active) throw new SpaceError(unavailable)
+    if (!active) {
+      throw new SpaceError(unavailable)
+    }
     const invited = await accountByEmail(tx, email)
     const spaces = invited && (await spacesOf(tx, invited.id))
-    if (spaces?.has(space.id)) throw new SpaceError('Questa persona fa già parte dello spazio.')
-    if (side === 'team' && !spaces?.has(INTERNAL)) throw new SpaceError('Prima aggiungi questa persona a Interno.')
+    if (spaces?.has(space.id)) {
+      throw new SpaceError('Questa persona fa già parte dello spazio.')
+    }
+    if (side === 'team' && !spaces?.has(INTERNAL)) {
+      throw new SpaceError('Prima aggiungi questa persona a Interno.')
+    }
     await tx
       .update(invitation)
       .set({ status: 'canceled' })
       .where(and(eq(invitation.organizationId, space.id), eq(invitation.email, email), eq(invitation.status, 'pending')))
-    if (active.contact === email) await tx.update(organization).set({ firstContactEmail: null }).where(eq(organization.id, space.id))
+    if (active.contact === email) {
+      await tx.update(organization).set({ firstContactEmail: null }).where(eq(organization.id, space.id))
+    }
     await tx.insert(invitation).values({ id, organizationId: space.id, email, side, canConnect, inviterId: userId, expiresAt })
     const [sender] = await tx
       .select({ firstName: profile.firstName, lastName: profile.lastName })
@@ -74,7 +92,7 @@ export async function inviteToSpace(
   })
   return deliverInvitation(
     spaceInviteEmail(email, { inviter, canConnect, space: space.name, purpose: space.purpose, url, expiresAt }),
-    () => db.update(invitation).set({ sentAt: new Date() }).where(eq(invitation.id, id)),
+    () => db.update(invitation).set({ sentAt: new Date() }).where(eq(invitation.id, id))
   )
 }
 
@@ -90,7 +108,7 @@ export interface SpaceInvitation {
   expiresAt: Date
 }
 
-async function invitationsTo(userId: string, condition: SQL | undefined): Promise<SpaceInvitation[]> {
+const invitationsTo = async (userId: string, condition: SQL | undefined): Promise<SpaceInvitation[]> => {
   const rows = await db
     .select({
       id: invitation.id,
@@ -114,18 +132,17 @@ async function invitationsTo(userId: string, condition: SQL | undefined): Promis
   return rows.map(({ firstName, lastName, ...row }) => ({ ...row, inviter: fullName(firstName, lastName) }))
 }
 
-export function pendingInvitations(userId: string): Promise<SpaceInvitation[]> {
-  return invitationsTo(userId, and(usable, isNotNull(invitation.sentAt)))
-}
+export const pendingInvitations = (userId: string): Promise<SpaceInvitation[]> =>
+  invitationsTo(userId, and(usable, isNotNull(invitation.sentAt)))
 
-export async function invitationFor(token: string, userId: string): Promise<SpaceInvitation | null> {
+export const invitationFor = async (token: string, userId: string): Promise<SpaceInvitation | null> => {
   const alreadyAccepted = and(eq(invitation.status, 'accepted'), eq(invitation.acceptedBy, userId), isNotNull(member.id))
   const [found] = await invitationsTo(userId, and(eq(invitation.id, tokenDigest(token)), or(usable, alreadyAccepted)))
   return found ?? null
 }
 
-export async function acceptInvitation(userId: string, id: string): Promise<string> {
-  return db.transaction(async (tx) => {
+export const acceptInvitation = (userId: string, id: string): Promise<string> =>
+  db.transaction(async (tx) => {
     const [match] = await tx
       .select({
         usable: sql<boolean>`${usable}`,
@@ -140,19 +157,28 @@ export async function acceptInvitation(userId: string, id: string): Promise<stri
       .innerJoin(user, ownAddress)
       .where(and(eq(invitation.id, id), eq(user.id, userId), activeAccount))
       .for('update')
-    if (!match) throw new SpaceError(unavailable)
+    if (!match) {
+      throw new SpaceError(unavailable)
+    }
     const { space, side, canConnect } = match
     const spaces = await spacesOf(tx, userId)
-    if (match.status === 'accepted' && match.acceptedBy === userId && spaces.has(space.id)) return space.path
-    if (!match.usable || (side === 'team' && !spaces.has(INTERNAL))) throw new SpaceError(unavailable)
+    if (match.status === 'accepted' && match.acceptedBy === userId && spaces.has(space.id)) {
+      return space.path
+    }
+    if (!match.usable || (side === 'team' && !spaces.has(INTERNAL))) {
+      throw new SpaceError(unavailable)
+    }
     const [joined] = await tx
       .insert(member)
       .values({ id: randomUUID(), organizationId: space.id, userId, side, canConnect })
       .onConflictDoNothing()
       .returning({ id: member.id })
-    if (!joined) throw new SpaceError(unavailable)
+    if (!joined) {
+      throw new SpaceError(unavailable)
+    }
     await tx.update(invitation).set({ status: 'accepted', acceptedBy: userId }).where(eq(invitation.id, id))
-    if (side === 'client' && !space.lead) await tx.update(organization).set({ clientLeadId: userId }).where(eq(organization.id, space.id))
+    if (side === 'client' && !space.lead) {
+      await tx.update(organization).set({ clientLeadId: userId }).where(eq(organization.id, space.id))
+    }
     return space.path
   })
-}

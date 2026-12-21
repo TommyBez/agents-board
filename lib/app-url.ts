@@ -3,13 +3,13 @@ const { BETTER_AUTH_URL, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_URL } = process.e
 
 const productionOrigins = [VERCEL_PROJECT_PRODUCTION_URL, VERCEL_URL].filter(Boolean).map((host) => `https://${host}`)
 
-export const APP_URL = (BETTER_AUTH_URL ?? productionOrigins[0] ?? LOCAL_ORIGIN).replace(/\/+$/, '')
+export const APP_URL = (BETTER_AUTH_URL ?? productionOrigins[0] ?? LOCAL_ORIGIN).replace(/\/+$/u, '')
 
-export function isProduction(): boolean {
-  return process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production'
-}
+export const isProduction = (): boolean => process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production'
 
-export function trustedOrigins(): string[] {
-  if (isProduction()) return productionOrigins
+export const trustedOrigins = (): string[] => {
+  if (isProduction()) {
+    return productionOrigins
+  }
   return process.env.NODE_ENV === 'development' ? [LOCAL_ORIGIN] : []
 }

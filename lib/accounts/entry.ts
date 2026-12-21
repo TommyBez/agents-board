@@ -4,7 +4,9 @@ import { pool } from '@/lib/db'
 import { openSpace, openSpaces } from '@/lib/spaces/access'
 import { pendingInvitations } from '@/lib/spaces/invitations'
 import type { Space } from '@/lib/spaces/model'
-import { acceptPath, onboardingPath, spacePath, SPACES, type ReturnTarget } from '@/lib/spaces/routes'
+import { acceptPath, onboardingPath, spacePath, SPACES } from '@/lib/spaces/routes'
+import type { ReturnTarget } from '@/lib/spaces/routes'
+
 import { invitationKind } from './invitation-token'
 import type { Member } from './membership'
 import { ACCOUNT_PATHS, withQuery } from './routes'
@@ -19,12 +21,17 @@ type NextStep =
   | { kind: 'authorize'; href: string }
   | { kind: 'enter'; href: string }
 
-function onboardingStep(query?: string | null): NextStep {
-  return { kind: 'onboarding', href: withQuery(ACCOUNT_PATHS.onboarding, query), space: null, next: '/' }
-}
+const onboardingStep = (query?: string | null): NextStep => ({
+  kind: 'onboarding',
+  href: withQuery(ACCOUNT_PATHS.onboarding, query),
+  space: null,
+  next: '/',
+})
 
-export async function nextStep(me: Member | null, { authorization, target }: Arrival = {}): Promise<NextStep> {
-  if (!me) return { kind: 'enter', href: withQuery(ACCOUNT_PATHS.signIn, authorization ?? target?.query) }
+export const nextStep = async (me: Member | null, { authorization, target }: Arrival = {}): Promise<NextStep> => {
+  if (!me) {
+    return { kind: 'enter', href: withQuery(ACCOUNT_PATHS.signIn, authorization ?? target?.query) }
+  }
   if (authorization) {
     return me.onboarded ? { kind: 'authorize', href: withQuery(ACCOUNT_PATHS.onboarding, authorization) } : onboardingStep(authorization)
   }
@@ -32,17 +39,24 @@ export async function nextStep(me: Member | null, { authorization, target }: Arr
   if (me.onboarded) {
     return { kind: 'enter', href: target && requested ? target.href : entryPath(await openSpaces(pool, me.userId)) }
   }
-  if (target && requested) return { kind: 'onboarding', href: withQuery(ACCOUNT_PATHS.onboarding, target.query), space: requested, next: target.href }
-  if (me.internal) return onboardingStep()
+  if (target && requested) {
+    return { kind: 'onboarding', href: withQuery(ACCOUNT_PATHS.onboarding, target.query), space: requested, next: target.href }
+  }
+  if (me.internal) {
+    return onboardingStep()
+  }
   const spaces = await openSpaces(pool, me.userId)
   if (spaces.length === 1) {
     const [space] = spaces
     return { kind: 'onboarding', href: onboardingPath(space.path), space, next: spacePath(space.path) }
   }
-  if (!spaces.length && (await pendingInvitations(me.userId)).length) return { kind: 'enter', href: SPACES }
+  if (!spaces.length) {
+    const invitations = await pendingInvitations(me.userId)
+    if (invitations.length) {
+      return { kind: 'enter', href: SPACES }
+    }
+  }
   return onboardingStep()
 }
 
-export function pathAfterInvitation(token: string): string {
-  return invitationKind(token) === 'space' ? acceptPath(token) : '/'
-}
+export const pathAfterInvitation = (token: string): string => (invitationKind(token) === 'space' ? acceptPath(token) : '/')

@@ -1,4 +1,6 @@
-import { Suspense, type ReactNode } from 'react'
+import { Suspense } from 'react'
+import type { ReactNode } from 'react'
+
 import { fullName } from '@/lib/accounts/profile'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { entryPath } from '@/lib/channels/routes'
@@ -7,6 +9,7 @@ import type { SessionMember } from '@/lib/session'
 import { openSpaces } from '@/lib/spaces/access'
 import type { Space } from '@/lib/spaces/model'
 import { agentSettingsPath } from '@/lib/spaces/routes'
+
 import { TabsSkeleton, TopBar, TopBarSkeleton } from './frame'
 import { ProfileMenu, SpaceMenu } from './menus'
 import { Readers, SpaceTabs } from './tabs'
@@ -17,8 +20,9 @@ interface FrameHeaderProps {
   live?: ReactNode
 }
 
-async function SpaceBar({ me, space, live }: FrameHeaderProps) {
-  const items = (await openSpaces(pool, me.userId)).map(({ id, name, path, side }) => ({ id, name, path, side }))
+const SpaceBar = async ({ me, space, live }: FrameHeaderProps) => {
+  const spaces = await openSpaces(pool, me.userId)
+  const items = spaces.map(({ id, name, path, side }) => ({ id, name, path, side }))
   return (
     <TopBar home={entryPath(items)}>
       <SpaceMenu key={space?.id ?? 'all'} items={items} current={space} />
@@ -40,17 +44,15 @@ async function SpaceBar({ me, space, live }: FrameHeaderProps) {
   )
 }
 
-export function FrameHeader(props: FrameHeaderProps) {
-  return (
-    <>
-      <Suspense fallback={<TopBarSkeleton />}>
-        <SpaceBar {...props} />
+export const FrameHeader = (props: FrameHeaderProps) => (
+  <>
+    <Suspense fallback={<TopBarSkeleton />}>
+      <SpaceBar {...props} />
+    </Suspense>
+    {props.space && (
+      <Suspense fallback={<TabsSkeleton />}>
+        <SpaceTabs space={props.space} />
       </Suspense>
-      {props.space && (
-        <Suspense fallback={<TabsSkeleton />}>
-          <SpaceTabs space={props.space} />
-        </Suspense>
-      )}
-    </>
-  )
-}
+    )}
+  </>
+)

@@ -1,4 +1,6 @@
-import { Suspense, type ReactNode } from 'react'
+import { Suspense } from 'react'
+import type { ReactNode } from 'react'
+
 import { TasksSection } from '@/components/t-board/routes/tasks-section'
 import { TaskBoardSkeleton } from '@/components/t-board/skeletons'
 import { ViewMain } from '@/components/t-board/view-frame'

@@ -16,4 +16,4 @@ export const STALE_THINKING_MS = 20 * MINUTE_MS
 
 export const NUDGE_TIMEOUT_MS = 30_000
 
-export const ADMIN_FACTS_TTL_MS = 5_000
+export const ADMIN_FACTS_TTL_MS = 5000

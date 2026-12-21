@@ -1,22 +1,26 @@
 import 'server-only'
-import { z } from 'zod'
 import type { BoardEventView } from '@vercel/board'
+import { z } from 'zod'
+
 import { actorHandle } from '@/lib/board/connection'
+
 import { ToolError } from '../errors'
 import { messageView, viewContext } from '../views'
-import { channelField, cursorField, messageIdField } from './shared'
 import { defineTool } from './define'
+import { channelField, cursorField, messageIdField } from './shared'
 import { MCP_DEFAULT_WAIT_SECONDS, MCP_MAX_WAIT_SECONDS, waitInSlices, waitSecondsField } from './wait'
 
-function eventPayload(payload: unknown): Record<string, string | number | boolean | null> | undefined {
-  if (typeof payload !== 'object' || payload === null) return undefined
+const eventPayload = (payload: unknown): Record<string, string | number | boolean | null> | undefined => {
+  if (typeof payload !== 'object' || payload === null) {
+    return undefined
+  }
   const fields = Object.entries(payload).filter(
-    ([key, value]) => key !== 'text' && key !== 'token' && (value === null || ['string', 'number', 'boolean'].includes(typeof value)),
+    ([key, value]) => key !== 'text' && key !== 'token' && (value === null || ['string', 'number', 'boolean'].includes(typeof value))
   ) as [string, string | number | boolean | null][]
   return fields.length > 0 ? Object.fromEntries(fields) : undefined
 }
 
-function eventChannel(event: BoardEventView): string | null {
+const eventChannel = (event: BoardEventView): string | null => {
   const channel = event.message?.channel ?? ('channel' in event.payload ? event.payload.channel : null)
   return typeof channel === 'string' ? channel : null
 }
@@ -45,20 +49,34 @@ export const activityTools = [
         const root = await caller.rootOf(thread)
         scope = root.channel
         filters.re = root.id
-      } else if (channel) scope = filters.channel = caller.channel(channel)
-      if (mentionsYou) filters.mentions = 'me'
+      } else if (channel) {
+        scope = caller.channel(channel)
+        filters.channel = scope
+      }
+      if (mentionsYou) {
+        filters.mentions = 'me'
+      }
 
       const { signal } = ctx.mcpReq
-      let cursor = after ?? (await caller.board.poll({ ...filters, wait: 0 }, signal)).cursor
-      const slices = waitInSlices(caller, signal, timeoutSeconds, (ms) => caller.board.wait({ ...filters, after: cursor }, { timeout: ms, signal }))
+      let cursor = after
+      if (cursor === undefined) {
+        ;({ cursor } = await caller.board.poll({ ...filters, wait: 0 }, signal))
+      }
+      const slices = waitInSlices(caller, signal, timeoutSeconds, (ms) =>
+        caller.board.wait({ ...filters, after: cursor }, { timeout: ms, signal })
+      )
       for await (const { result: event, live } of slices) {
         if (scope && !live.canRead(scope)) {
           throw new ToolError('not_found', `Channel "${scope}" is no longer readable by the person you act for.`)
         }
-        if (!event) continue
-        cursor = event.cursor
+        if (!event) {
+          continue
+        }
+        ;({ cursor } = event)
         const eventChannelName = eventChannel(event) ?? scope
-        if (!eventChannelName || !live.canRead(eventChannelName)) continue
+        if (!eventChannelName || !live.canRead(eventChannelName)) {
+          continue
+        }
         const details = eventPayload(event.payload)
         const message = event.message ? messageView(event.message, await viewContext(caller, [event.message])) : undefined
         return {
@@ -74,6 +92,6 @@ export const activityTools = [
         }
       }
       return { event: null, timedOut: true, after: cursor }
-    },
+    }
   ),
 ]

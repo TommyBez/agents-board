@@ -1,14 +1,16 @@
 'use client'
 
-import { Suspense, use, useActionState, useState } from 'react'
 import { UserPlus, Users } from 'lucide-react'
+import { Suspense, use, useActionState, useState } from 'react'
+
+import { submitted } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
 import { ConfirmDialog, Modal, useDialog } from '@/components/ui/dialog'
-import { submitted } from '@/components/ui/action-form'
 import { ErrorNote } from '@/components/ui/error-note'
 import type { ActionResult } from '@/lib/action-result'
-import type { ChannelMembersView, NamedActor, WorkspaceActor } from '@/lib/types'
 import { addChannelMember, removeChannelMember } from '@/lib/channels/actions'
+import type { ChannelMembersView, NamedActor, WorkspaceActor } from '@/lib/types'
+
 import { Choice } from './choice'
 
 interface ChannelMembersProps {
@@ -18,14 +20,14 @@ interface ChannelMembersProps {
   actors: Promise<WorkspaceActor[]>
 }
 
-export function ChannelMembers(props: ChannelMembersProps) {
+export const ChannelMembers = (props: ChannelMembersProps) => {
   const dialog = useDialog()
   const count = props.data.members.length
   return (
     <>
       <button
         type="button"
-        className="button small mr-1 text-muted-foreground"
+        className="button small text-muted-foreground mr-1"
         aria-haspopup="dialog"
         aria-label={`Membri di #${props.channel} (${count})`}
         title="Membri del canale"
@@ -44,16 +46,16 @@ interface MemberDialogProps extends ChannelMembersProps {
   close: () => void
 }
 
-function MemberDialog({ open, channel, data, viewer, actors, close }: MemberDialogProps) {
-  const [handle, select] = useState('')
+const MemberDialog = ({ open, channel, data, viewer, actors, close }: MemberDialogProps) => {
+  const [handle, setHandle] = useState('')
   const [state, add, pending] = useActionState(
     submitted(
       () => addChannelMember({ channel, handle }),
-      () => select(''),
+      () => setHandle('')
     ),
-    null,
+    null
   )
-  const [dismissed, dismiss] = useState<ActionResult | null>(null)
+  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
   const confirm = useDialog()
   const leaving = removing === viewer
@@ -68,8 +70,8 @@ function MemberDialog({ open, channel, data, viewer, actors, close }: MemberDial
             pending={pending}
             action={add}
             onSelect={(value) => {
-              select(value)
-              dismiss(state)
+              setHandle(value)
+              setDismissed(state)
             }}
           />
         </Suspense>
@@ -79,7 +81,7 @@ function MemberDialog({ open, channel, data, viewer, actors, close }: MemberDial
               <Avatar {...member} />
               <div className="min-w-0 flex-1 text-sm">
                 <div className="truncate font-medium">{member.name}</div>
-                <div className="truncate text-xs text-muted-foreground">
+                <div className="text-muted-foreground truncate text-xs">
                   @{member.handle}
                   {member.handle === viewer && ' · Tu'}
                 </div>
@@ -95,7 +97,7 @@ function MemberDialog({ open, channel, data, viewer, actors, close }: MemberDial
                     onClick={() => {
                       setRemoving(member.handle)
                       confirm.show()
-                      dismiss(state)
+                      setDismissed(state)
                     }}
                     aria-label={member.handle === viewer ? 'Esci' : `Rimuovi @${member.handle}`}
                   >
@@ -134,10 +136,12 @@ interface AddMemberProps {
   onSelect: (handle: string) => void
 }
 
-function AddMember({ actors, members, handle, pending, action, onSelect }: AddMemberProps) {
+const AddMember = ({ actors, members, handle, pending, action, onSelect }: AddMemberProps) => {
   const inside = new Set(members.map((member) => member.handle))
   const candidates = use(actors).filter((actor) => actor.kind === 'human' && !inside.has(actor.handle))
-  if (!candidates.length) return null
+  if (!candidates.length) {
+    return null
+  }
   return (
     <form className="flex items-center gap-2" action={action}>
       <Choice

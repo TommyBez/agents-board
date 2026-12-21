@@ -1,19 +1,29 @@
 import 'server-only'
 import { z } from 'zod'
-import { assignmentText, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
+
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
+import { assignmentText, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
 import { createPlan, createTask, planBatch, promoteThread } from '@/lib/tasks/creation'
 import { MAX_ATOMIC_PLAN, MAX_RESUMABLE_PLAN, PLAN_KEY_PATTERN } from '@/lib/tasks/limits'
+
 import { attachmentsField, uploadAttachments } from '../attachments'
-import { SAME_KEY_ON_RETRY } from '../instructions'
 import { ToolError } from '../errors'
+import { SAME_KEY_ON_RETRY } from '../instructions'
 import { assigneeInput, callerActor, readTaskRoot } from '../tasks/access'
 import { claimInfo } from '../tasks/claims'
 import { writeResumablePlan } from '../tasks/plans'
 import { taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
-import { channelField, idempotencyField, idempotentId, messageIdField, noSyncField, requiredIdempotencyField, taskLabelsField } from './shared'
+import {
+  channelField,
+  idempotencyField,
+  idempotentId,
+  messageIdField,
+  noSyncField,
+  requiredIdempotencyField,
+  taskLabelsField,
+} from './shared'
 import { assignField, leaseField, needsField } from './task-fields'
 
 const taskTextField = z
@@ -63,7 +73,7 @@ export const createTaskTool = defineTool(
     if (thread ? channel || text || attachments || noSync || idempotencyKey : !channel || !text) {
       throw new ToolError(
         'invalid_request',
-        'Pass either `thread` (an existing thread), or `channel` and `text` (a new one), with no files, noSync or idempotencyKey for `thread`.',
+        'Pass either `thread` (an existing thread), or `channel` and `text` (a new one), with no files, noSync or idempotencyKey for `thread`.'
       )
     }
     const actor = callerActor(caller)
@@ -92,7 +102,7 @@ export const createTaskTool = defineTool(
       ...(warning && { warning }),
       ...(created.claim ? { claim: claimInfo(created.claim.until, created.claim.epoch) } : {}),
     }
-  },
+  }
 )
 
 export const taskCreationTools = [
@@ -102,24 +112,19 @@ export const taskCreationTools = [
     'plan_tasks',
     {
       title: 'Plan several tasks',
-      description:
-        `Plan dependent tasks in one channel. In needs use plan keys or existing same-channel task IDs. Atomic mode creates all or none (up to ${MAX_ATOMIC_PLAN}, fewer with labels or dependencies). Resumable mode writes up to ${MAX_RESUMABLE_PLAN} in batches. Early steps can start immediately. It requires idempotencyKey and returns a compact receipt in input order. If complete is false, null IDs are unconfirmed. Keep the same mode, payload and key when retrying.`,
+      description: `Plan dependent tasks in one channel. In needs use plan keys or existing same-channel task IDs. Atomic mode creates all or none (up to ${MAX_ATOMIC_PLAN}, fewer with labels or dependencies). Resumable mode writes up to ${MAX_RESUMABLE_PLAN} in batches. Early steps can start immediately. It requires idempotencyKey and returns a compact receipt in input order. If complete is false, null IDs are unconfirmed. Keep the same mode, payload and key when retrying.`,
       input: {
         channel: channelField,
         mode: z.enum(['atomic', 'resumable']).default('atomic'),
         tasks: z
           .array(
             z.object({
-              key: z
-                .string()
-                .regex(PLAN_KEY_PATTERN)
-                .optional()
-                .describe('A name for this task within the plan.'),
+              key: z.string().regex(PLAN_KEY_PATTERN).optional().describe('A name for this task within the plan.'),
               text: taskTextField,
               needs: needsField.optional().describe('Keys of tasks in this plan, or ids of existing tasks, that must complete first.'),
               assignTo: assignField.optional(),
               labels: taskLabelsField,
-            }),
+            })
           )
           .min(1)
           .max(MAX_RESUMABLE_PLAN),
@@ -135,20 +140,25 @@ export const taskCreationTools = [
     },
     async ({ channel, tasks, mode, noSync, idempotencyKey }, caller) => {
       const target = caller.channel(channel)
-      if (mode === 'atomic' && tasks.length > MAX_ATOMIC_PLAN)
+      if (mode === 'atomic' && tasks.length > MAX_ATOMIC_PLAN) {
         throw new ToolError('batch_too_large', `Use mode="resumable" and an idempotencyKey for more than ${MAX_ATOMIC_PLAN} tasks.`)
+      }
       const id = idempotentId(caller, idempotencyKey)
-      if (mode === 'resumable' && !id) throw new ToolError('invalid_request', 'A resumable plan needs a stable idempotencyKey.')
+      if (mode === 'resumable' && !id) {
+        throw new ToolError('invalid_request', 'A resumable plan needs a stable idempotencyKey.')
+      }
       const actor = callerActor(caller)
       const batch = await planBatch(
         actor,
         target,
-        tasks.map((task) => ({ ...task, needs: task.needs ?? [], assignee: assigneeInput(caller, task.assignTo), noSync })),
+        tasks.map((task) => ({ ...task, needs: task.needs ?? [], assignee: assigneeInput(caller, task.assignTo), noSync }))
       )
-      if (mode === 'resumable' && id) return writeResumablePlan(caller, target, batch, id)
+      if (mode === 'resumable' && id) {
+        return writeResumablePlan(caller, target, batch, id)
+      }
       const { tasks: created } = await createPlan(actor, target, batch, id)
       const context = await viewContext(caller, created)
       return { complete: true, tasks: created.map((root, index) => ({ ...taskResult(caller, root, context), key: tasks[index].key })) }
-    },
+    }
   ),
 ]

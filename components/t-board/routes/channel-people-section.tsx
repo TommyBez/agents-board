@@ -2,9 +2,10 @@ import 'server-only'
 import { directory } from '@/app/(interno)/workspace'
 import { boardDeployment } from '@/lib/board/connection'
 import { peopleIn } from '@/lib/mentions'
+
 import { ChannelPeople } from '../channel-summary'
 
-export async function ChannelPeopleSection({ channel }: { channel: string }) {
+export const ChannelPeopleSection = async ({ channel }: { channel: string }) => {
   const known = directory()
   return (
     <ChannelPeople

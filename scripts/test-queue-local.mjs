@@ -4,46 +4,51 @@ import { watch } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+
 import { localDatabase } from '../lib/testing/local-database.mjs'
 import { openPort } from '../lib/testing/local-port.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const require = createRequire(import.meta.url)
-const scratch = await mkdtemp(join(tmpdir(), 'tboard-queues-'))
-const directory = join(scratch, 'project')
+const scratch = await mkdtemp(path.join(tmpdir(), 'tboard-queues-'))
+const directory = path.join(scratch, 'project')
 const route = 'app/api/queues/space-reminder/route.ts'
 let stopDatabase
 try {
   const database = await localDatabase((stop) => {
     stopDatabase = stop
   })
-  const { functions } = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'))
-  await mkdir(dirname(join(directory, route)), { recursive: true })
-  await copyFile(join(root, route), join(directory, route))
-  await mkdir(join(directory, 'node_modules'))
-  for (const pkg of ['next', 'react', 'react-dom']) {
-    await symlink(dirname(require.resolve(pkg + '/package.json')), join(directory, 'node_modules', pkg), 'dir')
-  }
-  await writeFile(
-    join(directory, 'package.json'),
-    JSON.stringify({ private: true, dependencies: { next: require('next/package.json').version } }),
+  const { functions } = JSON.parse(await readFile(path.join(root, 'vercel.json'), 'utf-8'))
+  await mkdir(path.dirname(path.join(directory, route)), { recursive: true })
+  await copyFile(path.join(root, route), path.join(directory, route))
+  await mkdir(path.join(directory, 'node_modules'))
+  await Promise.all(
+    ['next', 'react', 'react-dom'].map((pkg) =>
+      symlink(path.dirname(require.resolve(`${pkg}/package.json`)), path.join(directory, 'node_modules', pkg), 'dir')
+    )
   )
   await writeFile(
-    join(directory, 'vercel.json'),
+    path.join(directory, 'package.json'),
+    JSON.stringify({ private: true, dependencies: { next: require('next/package.json').version } })
+  )
+  await writeFile(
+    path.join(directory, 'vercel.json'),
     JSON.stringify({
       framework: 'nextjs',
       functions: { [route]: functions[route] },
       devCommand:
         'cd "$TBOARD_SOURCE" && node --import tsx --import ./lib/testing/server-only.mjs --test tests/queues/reminder.mjs && touch "$TBOARD_QUEUE_TEST/passed" || touch "$TBOARD_QUEUE_TEST/failed"',
-    }),
+    })
   )
   const completed = Promise.withResolvers()
   const watcher = watch(scratch, (event, name) => {
-    if (name === 'passed' || name === 'failed') completed.resolve(name === 'passed')
+    if (name === 'passed' || name === 'failed') {
+      completed.resolve(name === 'passed')
+    }
   })
-  const cli = spawn('vercel', ['dev', '--local', '--listen', '127.0.0.1:' + (await openPort())], {
+  const cli = spawn('vercel', ['dev', '--local', '--listen', `127.0.0.1:${await openPort()}`], {
     cwd: directory,
     detached: true,
     stdio: ['ignore', 'inherit', 'inherit'],
@@ -60,12 +65,14 @@ try {
   })
   const exited = once(cli, 'exit')
   const stop = () => completed.resolve(false)
-  const timer = setTimeout(stop, 90000)
+  const timer = setTimeout(stop, 90_000)
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
     const success = await Promise.race([completed.promise, exited.then(() => false)])
-    if (!success) throw Error('Il collaudo locale delle code non è riuscito.')
+    if (!success) {
+      throw new Error('Il collaudo locale delle code non è riuscito.')
+    }
   } finally {
     clearTimeout(timer)
     watcher.close()

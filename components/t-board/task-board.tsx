@@ -1,35 +1,28 @@
 'use client'
 
+import { CalendarDays, CircleCheckBig, Columns3, Folder, List, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Suspense, use, useState } from 'react'
-import {
-  CalendarDays,
-  CircleCheckBig,
-  Columns3,
-  Folder,
-  List,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  X,
-} from 'lucide-react'
+
 import { Avatar } from '@/components/ui/avatar'
-import { nameVia } from '@/lib/mentions'
-import { compareTasks, concerns, mine, needsDecision, overdue, projectsOf, progressOf } from '@/lib/tasks/overview'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { channelTasksPath, projectPath } from '@/lib/channels/routes'
+import { nameVia } from '@/lib/mentions'
+import { compareTasks, concerns, mine, needsDecision, overdue, projectsOf, progressOf } from '@/lib/tasks/overview'
 import type { TasksPage } from '@/lib/tasks/queries'
-import { isFinished, LANES, laneFor, TASK_STATE, type TaskState } from '@/lib/tasks/state'
+import { isFinished, LANES, laneFor, TASK_STATE } from '@/lib/tasks/state'
+import type { TaskState } from '@/lib/tasks/state'
 import type { ChatTask, Directory, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
 import { DirectoryChannelSelect } from './channel-select'
 import { Choice } from './choice'
 import { useDates } from './dates'
-import { IntentLink } from './sidebar-nav'
+import { Empty } from './empty'
 import { KANBAN, KANBAN_LANE, KANBAN_WIDTH, ROW_LIST } from './row-layout'
+import { IntentLink } from './sidebar-nav'
 import { TaskCard } from './task-card'
 import { NewTaskButton } from './task-composer'
-import { Empty } from './empty'
 import { useWideEnough } from './use-wide-enough'
 
 const STATE_FILTERS = ['ready', 'claimed', 'waiting', 'blocked', 'failed'] as const satisfies readonly TaskState[]
@@ -53,29 +46,37 @@ const filters = [
 ] as const
 type Filter = (typeof filters)[number][0]
 
-function isStateFilter(filter: Filter): filter is StateFilter {
-  return (STATE_FILTERS as readonly string[]).includes(filter)
-}
+const isStateFilter = (filter: Filter): filter is StateFilter => (STATE_FILTERS as readonly string[]).includes(filter)
 
-function matches(task: ChatTask, filter: Filter, viewer: string, today: string) {
-  if (isStateFilter(filter)) return task.state === filter
+const matches = (task: ChatTask, filter: Filter, viewer: string, today: string) => {
+  if (isStateFilter(filter)) {
+    return task.state === filter
+  }
   switch (filter) {
-    case 'open':
+    case 'open': {
       return !isFinished(task.state) || needsDecision(task)
-    case 'mine':
+    }
+    case 'mine': {
       return concerns(task, viewer) && !isFinished(task.state)
-    case 'agents':
+    }
+    case 'agents': {
       return !isFinished(task.state) && (task.assignee?.via === viewer || task.workingBy?.via === viewer)
-    case 'decision':
+    }
+    case 'decision': {
       return needsDecision(task)
-    case 'overdue':
+    }
+    case 'overdue': {
       return overdue(task, today)
-    case 'urgent':
+    }
+    case 'urgent': {
       return task.priority === 'urgent' && !isFinished(task.state)
-    case 'done':
+    }
+    case 'done': {
       return laneFor(task.state).id === 'closed'
-    case 'all':
+    }
+    case 'all': {
       return true
+    }
   }
 }
 
@@ -95,7 +96,7 @@ interface TaskBoardProps {
   directory: Promise<Directory>
 }
 
-export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }: TaskBoardProps) {
+export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }: TaskBoardProps) => {
   const { today: localDay, dueDay } = useDates()
   const today = localDay ?? ''
   const inChannel = mode.kind === 'channel'
@@ -106,7 +107,7 @@ export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }
   const router = useRouter()
   const [scope, setScope] = useState('')
   const [pane, wide] = useWideEnough(KANBAN_WIDTH)
-  const [preferred, setLayout] = useState<'list' | 'kanban' | null>(null)
+  const [preferred, setPreferred] = useState<'list' | 'kanban' | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>(personal ? 'open' : 'all')
   const [person, setPerson] = useState('')
@@ -114,30 +115,40 @@ export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }
   const [extra, setExtra] = useState(false)
   const more = Boolean(page.next)
   const tasks = page.items.filter(
-    (task) => (!personal || mine(task, viewer)) && (!persona || concerns(task, persona)) && (!scope || task.channel === scope),
+    (task) => (!personal || mine(task, viewer)) && (!persona || concerns(task, persona)) && (!scope || task.channel === scope)
   )
   const projects = projectsOf(tasks)
-  const related = new Set(tasks.flatMap((task) => [task.assignee, task.workingBy]).flatMap((actor) => (actor ? [actor.handle] : [])))
+  const related = new Set(
+    tasks.flatMap((task) => [task.assignee, task.workingBy]).flatMap((involved) => (involved ? [involved.handle] : []))
+  )
   const visible = tasks
     .filter((task) => {
-      if (person && !(person === '*' ? !task.assignee && !task.workingBy : concerns(task, person))) return false
-      if (project && task.project !== project) return false
-      if (!matches(task, filter, viewer, today)) return false
+      if (person && !(person === '*' ? !task.assignee && !task.workingBy : concerns(task, person))) {
+        return false
+      }
+      if (project && task.project !== project) {
+        return false
+      }
+      if (!matches(task, filter, viewer, today)) {
+        return false
+      }
       return [task.text, task.project, task.assignee?.handle, task.workingBy?.handle, task.result, task.blocked?.reason, task.channel].some(
-        (value) => value?.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it')),
+        (value) => value?.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it'))
       )
     })
-    .sort(compareTasks)
+    .toSorted(compareTasks)
   const multipleLanes = new Set(visible.map((task) => laneFor(task.state).id)).size > 1
   const layout = preferred ?? (!personal && wide && multipleLanes ? 'kanban' : 'list')
   const activeFilters = query || person || project || scope || filter !== 'all'
   const overview = !personal && !inChannel && !persona && !progetto
   const channel = inChannel ? mode.channel : scope || tasks[0]?.channel || HOME_CHANNEL
+  const writer = actor?.canWrite === false ? undefined : actor?.handle
+  const idleTitle = personal ? 'Sei in pari' : 'Nessun task'
   const newTask = {
     seed: {
       channel,
       project: progetto || project || undefined,
-      assignee: personal ? viewer : actor?.canWrite !== false && persona ? persona : undefined,
+      assignee: personal ? viewer : writer,
     },
     directory,
     base,
@@ -168,13 +179,13 @@ export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }
                 type="button"
                 key={key}
                 className={cn(
-                  'flex flex-col gap-1 rounded-xl border p-3.5 text-left hover:bg-muted',
-                  filter === key && 'border-primary/40 bg-accent/70',
+                  'hover:bg-muted flex flex-col gap-1 rounded-xl border p-3.5 text-left',
+                  filter === key && 'border-primary/40 bg-accent/70'
                 )}
                 aria-pressed={filter === key}
                 onClick={() => setFilter(filter === key ? 'open' : key)}
               >
-                <span className="text-[13px] text-muted-foreground">{title}</span>
+                <span className="text-muted-foreground text-[13px]">{title}</span>
                 <span className="text-[23px] leading-7 font-semibold tracking-tight tabular-nums">
                   {tasks.filter((task) => matches(task, key, viewer, today)).length}
                   {more && '+'}
@@ -188,32 +199,32 @@ export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }
             {projects.map(({ name, total, done, progress, blocked, nextDue }) => (
               <IntentLink
                 className={cn(
-                  'block min-w-0 space-y-3 rounded-xl border bg-card p-4 text-left shadow-[0_1px_3px_#16214308]',
-                  'hover:border-primary/35 hover:bg-accent/20',
+                  'bg-card block min-w-0 space-y-3 rounded-xl border p-4 text-left shadow-[0_1px_3px_#16214308]',
+                  'hover:border-primary/35 hover:bg-accent/20'
                 )}
                 key={name}
                 href={projectPath(name)}
               >
                 <span className="flex items-center gap-2 text-[15px] font-semibold">
-                  <Folder size={17} className="shrink-0 text-primary" />
+                  <Folder size={17} className="text-primary shrink-0" />
                   <span className="truncate">{name}</span>
-                  <span className="ml-auto text-[13px] font-medium tabular-nums text-muted-foreground">{progress}%</span>
+                  <span className="text-muted-foreground ml-auto text-[13px] font-medium tabular-nums">{progress}%</span>
                 </span>
-                <span className="block h-1.5 overflow-hidden rounded-full bg-muted">
-                  <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: progress + '%' }} />
+                <span className="bg-muted block h-1.5 overflow-hidden rounded-full">
+                  <span className="bg-primary block h-full rounded-full transition-[width]" style={{ width: `${progress}%` }} />
                 </span>
-                <span className="flex items-center gap-2 text-[12px] text-muted-foreground">
+                <span className="text-muted-foreground flex items-center gap-2 text-[12px]">
                   <span>
                     {done} di {total} completati
                   </span>
                   {blocked > 0 ? (
-                    <span className="ml-auto font-medium text-destructive">{blocked} da verificare</span>
+                    <span className="text-destructive ml-auto font-medium">{blocked} da verificare</span>
                   ) : (
                     nextDue && (
                       <time
                         dateTime={nextDue}
                         title="Prossima scadenza"
-                        className={cn('ml-auto inline-flex items-center gap-1', nextDue < today && 'font-medium text-destructive')}
+                        className={cn('ml-auto inline-flex items-center gap-1', nextDue < today && 'text-destructive font-medium')}
                       >
                         <CalendarDays size={13} />
                         {dueDay(nextDue)}
@@ -230,11 +241,11 @@ export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }
           <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @xl:flex">
             <label
               className={cn(
-                'col-span-3 flex h-10 min-w-0 flex-1 @xl:h-9 items-center gap-2 rounded-lg border px-2.5',
-                'focus-within:border-primary @2xl:max-w-[290px]',
+                'col-span-3 flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border px-2.5 @xl:h-9',
+                'focus-within:border-primary @2xl:max-w-[290px]'
               )}
             >
-              <Search size={15} className="shrink-0 text-muted-foreground" />
+              <Search size={15} className="text-muted-foreground shrink-0" />
               <input
                 className="min-w-0 flex-1 text-[13px] outline-none focus-visible:outline-none"
                 type="search"
@@ -262,14 +273,14 @@ export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }
             >
               <SlidersHorizontal />
             </button>
-            <div className="ml-auto flex h-full rounded-lg bg-muted p-0.5">
+            <div className="bg-muted ml-auto flex h-full rounded-lg p-0.5">
               <button
                 type="button"
                 className="filter-btn"
                 title="Elenco"
                 aria-label="Elenco"
                 aria-pressed={layout === 'list'}
-                onClick={() => setLayout('list')}
+                onClick={() => setPreferred('list')}
               >
                 <List />
               </button>
@@ -279,7 +290,7 @@ export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }
                 title="Kanban"
                 aria-label="Kanban"
                 aria-pressed={layout === 'kanban'}
-                onClick={() => setLayout('kanban')}
+                onClick={() => setPreferred('kanban')}
               >
                 <Columns3 />
               </button>
@@ -327,7 +338,7 @@ export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }
           )}
         </div>
         {more && <p className="subtle">Risultati parziali · {page.items.length} task caricati</p>}
-        {page.channelRequired ? (
+        {page.channelRequired && (
           <div className="flex flex-wrap items-center gap-3">
             <p className="subtle">Canale richiesto</p>
             <DirectoryChannelSelect
@@ -339,21 +350,15 @@ export function TaskBoard({ mode, base, tasks: page, viewer, actors, directory }
               onChange={(value) => router.push(channelTasksPath(value))}
             />
           </div>
-        ) : visible.length ? (
-          layout === 'list' ? (
-            <div className={ROW_LIST}>
-              {visible.map((task) => (
-                <TaskCard task={task} key={task.id} base={base} row showChannel={!inChannel} showProject={!progetto} />
-              ))}
-            </div>
-          ) : (
-            <Kanban tasks={visible} base={base} showChannel={!inChannel} showProject={!progetto} />
-          )
-        ) : (
+        )}
+        {!page.channelRequired && visible.length > 0 && (
+          <TaskResults layout={layout} tasks={visible} base={base} showChannel={!inChannel} showProject={!progetto} />
+        )}
+        {!page.channelRequired && !visible.length && (
           <div className="pt-[5vh]">
             <Empty
               icon={CircleCheckBig}
-              title={tasks.length || more ? 'Nessun task corrispondente' : personal ? 'Sei in pari' : 'Nessun task'}
+              title={tasks.length || more ? 'Nessun task corrispondente' : idleTitle}
               action={
                 activeFilters && tasks.length ? (
                   <button type="button" className="button" onClick={reset}>
@@ -379,38 +384,36 @@ interface PersonFilterProps {
   onChange: (value: string) => void
 }
 
-function RelatedPeople({ actors, related, ...filter }: PersonFilterProps & { actors: Promise<WorkspaceActor[]>; related: Set<string> }) {
-  return <PersonFilter {...filter} people={use(actors).filter((actor) => related.has(actor.handle))} />
-}
+const RelatedPeople = ({ actors, related, ...filter }: PersonFilterProps & { actors: Promise<WorkspaceActor[]>; related: Set<string> }) => (
+  <PersonFilter {...filter} people={use(actors).filter((actor) => related.has(actor.handle))} />
+)
 
-function PersonFilter({ people, value, onChange, disabled }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) {
-  return (
-    <Choice
-      compact
-      className="min-w-44 flex-1"
-      label="Filtra per responsabile"
-      value={value}
-      onChange={onChange}
-      disabled={disabled}
-      items={[
-        { value: '', label: 'Tutti i responsabili' },
-        { value: '*', label: 'Da assegnare' },
-        ...people.map((actor) => ({ value: actor.handle, label: nameVia(actor), icon: <Avatar {...actor} size="xs" /> })),
-      ]}
-    />
-  )
-}
+const PersonFilter = ({ people, value, onChange, disabled }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) => (
+  <Choice
+    compact
+    className="min-w-44 flex-1"
+    label="Filtra per responsabile"
+    value={value}
+    onChange={onChange}
+    disabled={disabled}
+    items={[
+      { value: '', label: 'Tutti i responsabili' },
+      { value: '*', label: 'Da assegnare' },
+      ...people.map((actor) => ({ value: actor.handle, label: nameVia(actor), icon: <Avatar {...actor} size="xs" /> })),
+    ]}
+  />
+)
 
-function ProjectStatus({ items, partial }: { items: ChatTask[]; partial: boolean }) {
+const ProjectStatus = ({ items, partial }: { items: ChatTask[]; partial: boolean }) => {
   const { done, total, blocked, progress } = progressOf(items)
-  const people = Array.from(
-    new Map(
+  const people = [
+    ...new Map(
       items.flatMap(({ workingBy, assignee }) => {
         const person = workingBy ?? assignee
         return person ? [[person.handle, person] as const] : []
-      }),
+      })
     ).values(),
-  )
+  ]
   return (
     <div className="flex items-center gap-5">
       <div className="min-w-0 flex-1 space-y-2">
@@ -418,13 +421,13 @@ function ProjectStatus({ items, partial }: { items: ChatTask[]; partial: boolean
           <span className="font-medium tabular-nums">
             {done} di {total} completati{partial && ' · parziale'}
           </span>
-          {blocked > 0 && <span className="font-medium text-destructive">{blocked} da verificare</span>}
-          <span className="ml-auto font-medium tabular-nums text-muted-foreground">{progress}%</span>
+          {blocked > 0 && <span className="text-destructive font-medium">{blocked} da verificare</span>}
+          <span className="text-muted-foreground ml-auto font-medium tabular-nums">{progress}%</span>
         </div>
-        <div className="h-1.5 rounded-full bg-muted" role="progressbar" aria-label="Avanzamento" aria-valuenow={progress}>
+        <div className="bg-muted h-1.5 rounded-full" role="progressbar" aria-label="Avanzamento" aria-valuenow={progress}>
           <div
             className={cn('h-full rounded-full transition-[width]', progress === 100 ? 'bg-emerald-500' : 'bg-primary')}
-            style={{ width: progress + '%' }}
+            style={{ width: `${progress}%` }}
           />
         </div>
       </div>
@@ -436,7 +439,7 @@ function ProjectStatus({ items, partial }: { items: ChatTask[]; partial: boolean
             </span>
           ))}
           {people.length > 5 && (
-            <span className="grid size-6 place-items-center rounded-full bg-muted text-xs ring-2 ring-white">+{people.length - 5}</span>
+            <span className="bg-muted grid size-6 place-items-center rounded-full text-xs ring-2 ring-white">+{people.length - 5}</span>
           )}
         </div>
       )}
@@ -444,33 +447,42 @@ function ProjectStatus({ items, partial }: { items: ChatTask[]; partial: boolean
   )
 }
 
-interface KanbanProps {
+interface TaskResultsProps {
   tasks: ChatTask[]
   base: string
   showChannel: boolean
   showProject: boolean
 }
 
-function Kanban({ tasks, base, showChannel, showProject }: KanbanProps) {
-  return (
-    <div className={KANBAN}>
-      {LANES.map(({ id, name, tone }) => {
-        const items = tasks.filter((task) => laneFor(task.state).id === id)
-        return (
-          <section key={id} className={KANBAN_LANE}>
-            <h2 className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
-              <span className={cn('size-2 rounded-full', tone)} />
-              {name}
-              <span className="ml-auto text-[12px] font-medium text-muted-foreground tabular-nums">{items.length}</span>
-            </h2>
-            {items.length ? (
-              items.map((task) => <TaskCard key={task.id} task={task} base={base} showChannel={showChannel} showProject={showProject} />)
-            ) : (
-              <p className="rounded-xl border border-dashed py-5 text-center text-xs text-muted-foreground">Nessun task</p>
-            )}
-          </section>
-        )
-      })}
-    </div>
-  )
-}
+const TaskResults = ({ layout, ...results }: TaskResultsProps & { layout: 'list' | 'kanban' }) =>
+  layout === 'list' ? <TaskRows {...results} /> : <Kanban {...results} />
+
+const TaskRows = ({ tasks, base, showChannel, showProject }: TaskResultsProps) => (
+  <div className={ROW_LIST}>
+    {tasks.map((task) => (
+      <TaskCard task={task} key={task.id} base={base} row showChannel={showChannel} showProject={showProject} />
+    ))}
+  </div>
+)
+
+const Kanban = ({ tasks, base, showChannel, showProject }: TaskResultsProps) => (
+  <div className={KANBAN}>
+    {LANES.map(({ id, name, tone }) => {
+      const items = tasks.filter((task) => laneFor(task.state).id === id)
+      return (
+        <section key={id} className={KANBAN_LANE}>
+          <h2 className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
+            <span className={cn('size-2 rounded-full', tone)} />
+            {name}
+            <span className="text-muted-foreground ml-auto text-[12px] font-medium tabular-nums">{items.length}</span>
+          </h2>
+          {items.length ? (
+            items.map((task) => <TaskCard key={task.id} task={task} base={base} showChannel={showChannel} showProject={showProject} />)
+          ) : (
+            <p className="text-muted-foreground rounded-xl border border-dashed py-5 text-center text-xs">Nessun task</p>
+          )}
+        </section>
+      )
+    })}
+  </div>
+)

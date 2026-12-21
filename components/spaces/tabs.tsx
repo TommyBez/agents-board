@@ -1,15 +1,18 @@
 'use client'
 
+import { UsersRound } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams, useSelectedLayoutSegment } from 'next/navigation'
-import { UsersRound } from 'lucide-react'
-import { spaceState, type Space } from '@/lib/spaces/model'
+
+import { spaceState } from '@/lib/spaces/model'
+import type { Space } from '@/lib/spaces/model'
 import { accessPath, isPreview, peoplePath, spacePath } from '@/lib/spaces/routes'
+
 import { TABS_BAR } from './layouts'
 
 const TAB = { persone: 'people', accessi: 'access' } as const
 
-function useSpaceTab(space: Space) {
+const useSpaceTab = (space: Space) => {
   const segment = useSelectedLayoutSegment()
   const query = Object.fromEntries(useSearchParams())
   const tab = segment === 'persone' || segment === 'accessi' ? TAB[segment] : 'requests'
@@ -17,22 +20,21 @@ function useSpaceTab(space: Space) {
   return { preview, tab }
 }
 
-export function Readers({ space }: { space: Space }) {
-  return (
-    <Link
-      aria-label="Chi può leggere"
-      className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-muted"
-      href={peoplePath(space.path, useSpaceTab(space).preview)}
-    >
-      <UsersRound size={17} aria-hidden className="text-primary" />
-      <span className="hidden sm:block">Chi può leggere</span>
-    </Link>
-  )
-}
+export const Readers = ({ space }: { space: Space }) => (
+  <Link
+    aria-label="Chi può leggere"
+    className="hover:bg-muted flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium"
+    href={peoplePath(space.path, useSpaceTab(space).preview)}
+  >
+    <UsersRound size={17} aria-hidden className="text-primary" />
+    <span className="hidden sm:block">Chi può leggere</span>
+  </Link>
+)
 
-export function SpaceTabs({ space }: { space: Space }) {
+export const SpaceTabs = ({ space }: { space: Space }) => {
   const { preview, tab } = useSpaceTab(space)
   const active = space.status === 'active'
+  const audience = space.side === 'client' || preview ? 'Spazio condiviso' : `Condiviso con ${space.name}`
   return (
     <nav aria-label="Spazio" className={TABS_BAR}>
       {active && (
@@ -50,12 +52,8 @@ export function SpaceTabs({ space }: { space: Space }) {
           Accessi
         </Link>
       )}
-      <span className="ml-auto hidden max-w-[42%] truncate pb-1 text-[13px] text-muted-foreground md:block">
-        {!active
-          ? spaceState[space.status]
-          : space.side === 'client' || preview
-            ? 'Spazio condiviso'
-            : 'Condiviso con ' + space.name}
+      <span className="text-muted-foreground ml-auto hidden max-w-[42%] truncate pb-1 text-[13px] md:block">
+        {active ? audience : spaceState[space.status]}
       </span>
     </nav>
   )

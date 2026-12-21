@@ -7,7 +7,14 @@ export const TASK_STATE = {
   blocked: { phase: 'open', lane: 'hold', review: true, name: 'Bloccato', plural: 'Bloccati', tone: 'bg-[#ffebe9] text-[#ae3732]' },
   completed: { phase: 'finished', lane: 'closed', review: false, name: 'Fatto', plural: 'Fatti', tone: 'bg-[#dbf5e9] text-[#126948]' },
   failed: { phase: 'finished', lane: 'hold', review: true, name: 'Fallito', plural: 'Falliti', tone: 'bg-[#ffebe9] text-destructive' },
-  canceled: { phase: 'finished', lane: 'closed', review: false, name: 'Annullato', plural: 'Annullati', tone: 'bg-muted text-muted-foreground line-through' },
+  canceled: {
+    phase: 'finished',
+    lane: 'closed',
+    review: false,
+    name: 'Annullato',
+    plural: 'Annullati',
+    tone: 'bg-muted text-muted-foreground line-through',
+  },
 } as const satisfies Record<TaskView['state'], { phase: string; lane: LaneId; review: boolean; name: string; plural: string; tone: string }>
 
 export type TaskState = keyof typeof TASK_STATE
@@ -25,27 +32,22 @@ export const LANES = [
   { id: 'closed', name: 'Chiusi', tone: 'bg-emerald-500' },
 ] as const satisfies readonly { id: LaneId; name: string; tone: string }[]
 
-export function isFinished(state: TaskState): boolean {
-  return TASK_STATE[state].phase === 'finished'
-}
+export const isFinished = (state: TaskState): boolean => TASK_STATE[state].phase === 'finished'
 
-export function isOpen(state: TaskState): boolean {
-  return TASK_STATE[state].phase === 'open'
-}
+export const isOpen = (state: TaskState): boolean => TASK_STATE[state].phase === 'open'
 
-export function needsReview(state: TaskState): boolean {
-  return TASK_STATE[state].review
-}
+export const needsReview = (state: TaskState): boolean => TASK_STATE[state].review
 
-export function laneFor(state: TaskState) {
-  return LANES.find((lane) => lane.id === TASK_STATE[state].lane)!
-}
+export const laneFor = (state: TaskState) => LANES.find((lane) => lane.id === TASK_STATE[state].lane)!
 
-export function currentTask<T extends Pick<MessageView, 'task' | 'labels'>>(root: T, now = Date.now()): T {
+export const currentTask = <T extends Pick<MessageView, 'task' | 'labels'>>(root: T, now = Date.now()): T => {
   const { task } = root
-  if (task?.state !== 'claimed' || !task.claim || Date.parse(task.claim.until) > now) return root
+  if (task?.state !== 'claimed' || !task.claim || Date.parse(task.claim.until) > now) {
+    return root
+  }
   return {
-    ...root, labels: { ...root.labels, 'board.task': 'ready' },
+    ...root,
+    labels: { ...root.labels, 'board.task': 'ready' },
     task: { ...task, state: 'ready', claim: null },
   }
 }

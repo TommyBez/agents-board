@@ -1,11 +1,15 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
+
 import { and, eq, gt, isNull, sql } from 'drizzle-orm'
-import { db, type Tx } from '@/lib/db'
+
+import { db } from '@/lib/db'
+import type { Tx } from '@/lib/db'
 import { invite, member, profile } from '@/lib/db/schema'
 import { deliverInvitation } from '@/lib/email'
 import type { Outcome } from '@/lib/outcome'
 import { INTERNAL } from '@/lib/spaces/identity'
+
 import { isValidEmail, normalizeEmail } from './credentials'
 import { adminAccessEmail, inviteEmail } from './emails'
 import { newInvitationToken, tokenDigest } from './invitation-token'
@@ -20,33 +24,40 @@ const addressedTo = (email: string) => eq(sql`lower(${invite.email})`, email)
 const open = and(isNull(invite.usedAt), isNull(invite.revokedAt))
 const usable = and(open, gt(invite.expiresAt, sql`now()`))
 
-export async function findWorkspaceInvitation(token: string) {
+export const findWorkspaceInvitation = async (token: string) => {
   const [row] = await db
     .select({ email: invite.email, firstName: profile.firstName, lastName: profile.lastName })
     .from(invite)
     .leftJoin(profile, eq(profile.userId, invite.invitedBy))
     .where(and(eq(invite.tokenHash, tokenDigest(token)), usable))
     .limit(1)
-  if (!row) return null
+  if (!row) {
+    return null
+  }
   return { email: row.email, inviter: row.firstName && row.lastName ? fullName(row.firstName, row.lastName) : null }
 }
 
-export async function acceptWorkspaceInvitation(token: string, account: { userId: string; email: string }): Promise<boolean> {
-  return db.transaction(async (tx) => {
+export const acceptWorkspaceInvitation = (token: string, account: { userId: string; email: string }): Promise<boolean> =>
+  db.transaction(async (tx) => {
     const accepted = await tx
       .update(invite)
       .set({ usedAt: new Date(), usedByUserId: account.userId })
       .where(and(eq(invite.tokenHash, tokenDigest(token)), usable, addressedTo(normalizeEmail(account.email))))
       .returning({ id: invite.id })
-    if (!accepted.length) return false
+    if (!accepted.length) {
+      return false
+    }
     await tx.insert(member).values({ id: randomUUID(), userId: account.userId, organizationId: INTERNAL }).onConflictDoNothing()
     return true
   })
-}
 
-class InviteRefused extends Error {
-  constructor(readonly reason: InviteFailure) {
+class InviteRefusedError extends Error {
+  readonly reason: InviteFailure
+
+  constructor(reason: InviteFailure) {
     super(reason)
+    this.name = 'InviteRefusedError'
+    this.reason = reason
   }
 }
 
@@ -56,53 +67,74 @@ interface Issue {
   requestId?: string | null
 }
 
-async function issue(tx: Tx, { email, invitedBy, requestId }: Issue) {
+const issue = async (tx: Tx, { email, invitedBy, requestId }: Issue) => {
   const { url, digest } = newInvitationToken('workspace')
   const id = randomUUID()
   const now = new Date()
   const expiresAt = new Date(now.getTime() + (invitedBy === null ? ADMIN_ACCESS_TTL_MS : INVITE_TTL_MS))
-  await tx.update(invite).set({ revokedAt: now }).where(and(addressedTo(email), open))
+  await tx
+    .update(invite)
+    .set({ revokedAt: now })
+    .where(and(addressedTo(email), open))
   const [created] = await tx
     .insert(invite)
     .values({ id, email, tokenHash: digest, invitedBy, requestId, expiresAt, createdAt: now })
     .onConflictDoNothing()
     .returning({ id: invite.id })
-  if (!created) throw new InviteRefused('concurrent_invite')
+  if (!created) {
+    throw new InviteRefusedError('concurrent_invite')
+  }
   const [sender] = invitedBy
-    ? await tx.select({ firstName: profile.firstName, lastName: profile.lastName }).from(profile).where(eq(profile.userId, invitedBy)).limit(1)
+    ? await tx
+        .select({ firstName: profile.firstName, lastName: profile.lastName })
+        .from(profile)
+        .where(eq(profile.userId, invitedBy))
+        .limit(1)
     : []
   return { id, email, url, expiresAt, inviter: sender && fullName(sender.firstName, sender.lastName) }
 }
 
-function deliver({ id, email, url, expiresAt, inviter }: Awaited<ReturnType<typeof issue>>, template: typeof inviteEmail) {
-  return deliverInvitation(template(email, url, expiresAt, inviter), () => db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, id)))
+const deliver = ({ id, email, url, expiresAt, inviter }: Awaited<ReturnType<typeof issue>>, template: typeof inviteEmail) =>
+  deliverInvitation(template(email, url, expiresAt, inviter), () => db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, id)))
+
+interface Recipient {
+  email: string
+  requestId?: string | null
 }
 
-type Recipient = { email: string; requestId?: string | null }
-
-export async function inviteRecipient(recipient: (tx: Tx) => Promise<Recipient | undefined>, invitedBy: string): Promise<Outcome<InviteFailure>> {
+export const inviteRecipient = async (
+  recipient: (tx: Tx) => Promise<Recipient | undefined>,
+  invitedBy: string
+): Promise<Outcome<InviteFailure>> => {
   try {
     const issued = await db.transaction(async (tx) => {
       const found = await recipient(tx)
-      if (!found) throw new InviteRefused('unavailable')
+      if (!found) {
+        throw new InviteRefusedError('unavailable')
+      }
       const email = normalizeEmail(found.email)
-      if (!isValidEmail(email)) throw new InviteRefused('invalid_email')
-      if (await accountByEmail(tx, email)) throw new InviteRefused('account_exists')
+      if (!isValidEmail(email)) {
+        throw new InviteRefusedError('invalid_email')
+      }
+      if (await accountByEmail(tx, email)) {
+        throw new InviteRefusedError('account_exists')
+      }
       return issue(tx, { ...found, email, invitedBy })
     })
     return await deliver(issued, inviteEmail)
   } catch (error) {
-    if (error instanceof InviteRefused) return { ok: false, reason: error.reason }
+    if (error instanceof InviteRefusedError) {
+      return { ok: false, reason: error.reason }
+    }
     throw error
   }
 }
 
-export function inviteByEmail(email: string, adminUserId: string): Promise<Outcome<InviteFailure>> {
-  return inviteRecipient(async () => ({ email }), adminUserId)
-}
+export const inviteByEmail = (email: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
+  inviteRecipient(() => Promise.resolve({ email }), adminUserId)
 
-export function resendInvite(inviteId: string, adminUserId: string): Promise<Outcome<InviteFailure>> {
-  return inviteRecipient(async (tx) => {
+export const resendInvite = (inviteId: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
+  inviteRecipient(async (tx) => {
     const [previous] = await tx
       .select({ email: invite.email, requestId: invite.requestId })
       .from(invite)
@@ -110,9 +142,8 @@ export function resendInvite(inviteId: string, adminUserId: string): Promise<Out
       .limit(1)
     return previous
   }, adminUserId)
-}
 
-export async function revokeInvite(inviteId: string): Promise<boolean> {
+export const revokeInvite = async (inviteId: string): Promise<boolean> => {
   const [revoked] = await db
     .update(invite)
     .set({ revokedAt: new Date() })
@@ -121,18 +152,24 @@ export async function revokeInvite(inviteId: string): Promise<boolean> {
   return revoked !== undefined
 }
 
-export async function requestAdminAccess(): Promise<void> {
+export const requestAdminAccess = async (): Promise<void> => {
   const email = adminEmail()
   const issued = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('t-board:admin-access'))`)
-    if (await accountByEmail(tx, email)) return null
+    if (await accountByEmail(tx, email)) {
+      return null
+    }
     const [recent] = await tx
       .select({ id: invite.id })
       .from(invite)
       .where(and(addressedTo(email), isNull(invite.invitedBy), gt(invite.createdAt, new Date(Date.now() - ADMIN_ACCESS_COOLDOWN_MS))))
       .limit(1)
-    if (recent) return null
+    if (recent) {
+      return null
+    }
     return issue(tx, { email, invitedBy: null })
   })
-  if (issued) await deliver(issued, adminAccessEmail)
+  if (issued) {
+    await deliver(issued, adminAccessEmail)
+  }
 }

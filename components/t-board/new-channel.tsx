@@ -1,12 +1,14 @@
 'use client'
 
-import { useState, type ComponentProps } from 'react'
 import { LockKeyhole } from 'lucide-react'
-import { FormDialog, useDialog } from '@/components/ui/dialog'
-import { MAX_CHANNEL } from '@/lib/channels/policy'
-import { createChannel } from '@/lib/channels/actions'
+import { useState } from 'react'
+import type { ComponentProps } from 'react'
 
-export function NewChannelButton(button: Omit<ComponentProps<'button'>, 'type' | 'onClick'>) {
+import { FormDialog, useDialog } from '@/components/ui/dialog'
+import { createChannel } from '@/lib/channels/actions'
+import { MAX_CHANNEL } from '@/lib/channels/policy'
+
+export const NewChannelButton = (button: Omit<ComponentProps<'button'>, 'type' | 'onClick'>) => {
   const dialog = useDialog()
   return (
     <>
@@ -16,17 +18,11 @@ export function NewChannelButton(button: Omit<ComponentProps<'button'>, 'type' |
   )
 }
 
-function NewChannel({ open, onClose }: { open: boolean; onClose: () => void }) {
+const NewChannel = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
   const [name, setName] = useState('')
-  const [isPrivate, setPrivate] = useState(false)
+  const [isPrivate, setIsPrivate] = useState(false)
   return (
-    <FormDialog
-      open={open}
-      title="Nuovo canale"
-      submit="Crea canale"
-      action={() => createChannel({ name, isPrivate })}
-      onClose={onClose}
-    >
+    <FormDialog open={open} title="Nuovo canale" submit="Crea canale" action={() => createChannel({ name, isPrivate })} onClose={onClose}>
       <label className="label">
         Nome del canale
         <input
@@ -45,12 +41,7 @@ function NewChannel({ open, onClose }: { open: boolean; onClose: () => void }) {
           <strong className="font-semibold">Canale privato</strong>
           <span className="subtle mt-1 block">{isPrivate ? 'Solo invitati e relativi agenti' : 'Visibile a tutti'}</span>
         </span>
-        <input
-          type="checkbox"
-          className="mt-0.5 size-4"
-          checked={isPrivate}
-          onChange={(event) => setPrivate(event.target.checked)}
-        />
+        <input type="checkbox" className="mt-0.5 size-4" checked={isPrivate} onChange={(event) => setIsPrivate(event.target.checked)} />
       </label>
     </FormDialog>
   )

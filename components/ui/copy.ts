@@ -1,4 +1,4 @@
-export async function copyText(text: string) {
+export const copyText = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text)
     return true

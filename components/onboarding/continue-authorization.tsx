@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { authClient } from '@/lib/auth-client'
-import { LINK_CLASS } from '@/components/account/form-ui'
+import { useEffect, useRef, useState } from 'react'
 
-async function continueAuthorization(): Promise<boolean> {
+import { LINK_CLASS } from '@/components/account/form-ui'
+import { authClient } from '@/lib/auth-client'
+
+const continueAuthorization = async (): Promise<boolean> => {
   try {
     const { data, error } = await authClient.oauth2.continue({ created: true })
     return !error && Boolean(data?.url)
@@ -14,14 +15,20 @@ async function continueAuthorization(): Promise<boolean> {
   }
 }
 
-export function ContinueAuthorization() {
+export const ContinueAuthorization = () => {
   const [failed, setFailed] = useState(false)
   const started = useRef(false)
 
   useEffect(() => {
-    if (started.current) return
+    if (started.current) {
+      return
+    }
     started.current = true
-    continueAuthorization().then((ok) => setFailed(!ok))
+    const resume = async () => {
+      const resumed = await continueAuthorization()
+      setFailed(!resumed)
+    }
+    void resume()
   }, [])
 
   return (

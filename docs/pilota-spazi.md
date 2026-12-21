@@ -15,7 +15,7 @@ Su macOS e Linux, se `initdb` e `pg_ctl` sono nel PATH, il comando crea un clust
 Attendi **Pilota locale pronto**. L’output contiene gli indirizzi aggiornati dell’app, dei thread e della casella Emulate. Le porte cambiano a ogni avvio. Apri i link in profili del browser separati, richiedi il codice dell’account scelto e copialo dalla casella locale. Chiunque abbia accesso alla casella può leggere i codici. Usa solo dati inventati e mantieni i servizi in locale.
 
 | Ruolo | Account | Cosa provare |
-|---|---|---|
+| --- | --- | --- |
 | Giulia, referente del team | `giulia@example.test` | Apri **Da seguire**, controlla entrambi i clienti e la sezione **Accessi** di ciascuno. |
 | Anna, referente di Aurora | `anna@example.test` | Apri la domanda sulle funzioni beta. Scegli un limite o chiedi modifiche. |
 | Carla, referente di Boreale | `carla@example.test` | Verifica il risultato consegnato per la guida. Cerca la richiesta di Aurora, che deve rimanere invisibile. |
@@ -29,7 +29,7 @@ Atlante e Revisione hanno lo stesso nome nei due spazi. Il comando usa quattro r
 ## Cosa verificare
 
 | Fase | Percorso e risultato atteso | Prova ripetibile |
-|---|---|---|
+| --- | --- | --- |
 | Accesso | L’OTP ha sei cifre, dura cinque minuti e ammette tre tentativi. Il reinvio cambia il codice. Il profilo si completa una volta. | [OTP](../lib/accounts/otp.test.mjs), [onboarding](../tests/web/onboarding.test.mjs) e [consenso in sola lettura](../tests/web/authorization.test.mjs) |
 | Confini | Una persona può lavorare in più spazi. Una connessione resta nel suo spazio. Un collegamento a un file dell’altro cliente non restituisce i byte. Un canale sconosciuto è inaccessibile. | [Canali](../lib/channels/visibility.test.mjs), [collaborazione](../lib/spaces/collaboration.test.mjs) ed [eventi](../lib/mcp/events.test.mjs) |
 | Primo ingresso | Da **Nuovo spazio cliente** salva una bozza. Attiva Richieste, controlla **Vedi come il cliente**, scegli la parte e se può collegare agenti. L’invito parte solo alla conferma. Un invito dura sette giorni. L’email verificata permette di riprendere un invito in sospeso. L’accesso richiede l’accettazione. | [Inviti](../lib/spaces/invitations.test.mjs) e [percorso web](../tests/web/spaces.test.mjs) e [percorso senza agenti](../tests/web/people.test.mjs) |

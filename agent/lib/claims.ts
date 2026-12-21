@@ -1,20 +1,15 @@
 import type { Board, MessageView } from '@vercel/board'
-import type { Queryable } from '../../lib/db/queryable'
+
 import { isDevActorId } from '../../lib/agents'
 import { sameActor } from '../../lib/board/connection'
 import { asBoardError } from '../../lib/board/errors'
-import {
-  claimForTask,
-  dropClaim,
-  renewedClaim,
-  replaceExpiredClaim,
-  saveClaim,
-  type AttemptRef,
-  type ClaimRecord,
-} from '../../lib/dev-agent/records'
+import type { Queryable } from '../../lib/db/queryable'
+import { claimForTask, dropClaim, renewedClaim, replaceExpiredClaim, saveClaim } from '../../lib/dev-agent/records'
+import type { AttemptRef, ClaimRecord } from '../../lib/dev-agent/records'
 import { LEASE_CHECK_MS } from '../../lib/dev-agent/timing'
 import { MAX_LEASE_SECONDS } from '../../lib/tasks/limits'
-import { type AWAITING_APPROVAL, currentTask } from '../../lib/tasks/state'
+import { currentTask } from '../../lib/tasks/state'
+import type { AWAITING_APPROVAL } from '../../lib/tasks/state'
 import { devClient } from './board'
 import { database } from './db'
 import type { Turn } from './session'
@@ -24,19 +19,23 @@ export type Settlement =
   | { action: 'block'; text: string; kind: 'needs_input' | typeof AWAITING_APPROVAL }
   | { action: 'fail'; text: string }
 
-export function claimDue(claim: Pick<ClaimRecord, 'until'>, now = Date.now()): boolean {
-  return claim.until.getTime() - now <= LEASE_CHECK_MS
-}
+export const claimDue = (claim: Pick<ClaimRecord, 'until'>, now = Date.now()): boolean => claim.until.getTime() - now <= LEASE_CHECK_MS
 
 export class ReleasedClaimError extends Error {
-  constructor(readonly epoch: number, cause: unknown) {
+  readonly epoch: number
+
+  constructor(epoch: number, cause: unknown) {
     super('Could not persist the task claim', { cause })
+    this.name = 'ReleasedClaimError'
+    this.epoch = epoch
   }
 }
 
-async function takeClaim(board: Board, root: MessageView, save: (record: ClaimRecord) => Promise<boolean>): Promise<ClaimRecord> {
-  const task = root.task
-  if (!task || !isDevActorId(task.for)) throw new Error('task no longer reserved for Dev')
+const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRecord) => Promise<boolean>): Promise<ClaimRecord> => {
+  const { task } = root
+  if (!task || !isDevActorId(task.for)) {
+    throw new Error('task no longer reserved for Dev')
+  }
   const claim = await board.tasks.claim(root.id, { lease: MAX_LEASE_SECONDS })
   if (claim.epoch !== task.epoch + 1 || !sameActor(claim.task.task?.for, task.for)) {
     await claim.release()
@@ -62,20 +61,23 @@ async function takeClaim(board: Board, root: MessageView, save: (record: ClaimRe
   return record
 }
 
-export function claimTask(db: Queryable, board: Board, root: MessageView, attempt: AttemptRef): Promise<ClaimRecord> {
-  return takeClaim(board, root, (record) => saveClaim(db, record, attempt))
-}
+export const claimTask = (db: Queryable, board: Board, root: MessageView, attempt: AttemptRef): Promise<ClaimRecord> =>
+  takeClaim(board, root, (record) => saveClaim(db, record, attempt))
 
-async function claimForTurn(turn: Turn): Promise<ClaimRecord | null> {
-  if (turn.claimEpoch === null) return null
+const claimForTurn = async (turn: Turn): Promise<ClaimRecord | null> => {
+  if (turn.claimEpoch === null) {
+    return null
+  }
   const claim = await claimForTask(await database(), turn.thread)
   return claim?.epoch === turn.claimEpoch ? claim : null
 }
 
-export async function renewClaim(turn: Turn): Promise<void> {
+export const renewClaim = async (turn: Turn): Promise<void> => {
   try {
     const claim = await claimForTurn(turn)
-    if (!claim || !claimDue(claim)) return
+    if (!claim || !claimDue(claim)) {
+      return
+    }
     const board = await devClient()
     const renewed = await board.tasks.held(claim.taskId, claim).renew(MAX_LEASE_SECONDS)
     await renewedClaim(await database(), claim, new Date(renewed.until))
@@ -84,26 +86,36 @@ export async function renewClaim(turn: Turn): Promise<void> {
   }
 }
 
-async function apply(board: Board, claim: ClaimRecord, settlement: Settlement): Promise<void> {
+const apply = async (board: Board, claim: ClaimRecord, settlement: Settlement): Promise<void> => {
   const held = board.tasks.held(claim.taskId, claim)
-  if (settlement.action === 'complete') await held.complete(settlement.text)
-  else if (settlement.action === 'block') await held.block(settlement.text, { kind: settlement.kind })
-  else await held.fail(settlement.text)
+  if (settlement.action === 'complete') {
+    await held.complete(settlement.text)
+  } else if (settlement.action === 'block') {
+    await held.block(settlement.text, { kind: settlement.kind })
+  } else {
+    await held.fail(settlement.text)
+  }
 }
 
-export async function settleClaim(db: Queryable, board: Board, claim: ClaimRecord, settlement: Settlement): Promise<boolean> {
+export const settleClaim = async (db: Queryable, board: Board, claim: ClaimRecord, settlement: Settlement): Promise<boolean> => {
   let current = claim
   try {
     await apply(board, claim, settlement)
   } catch (error) {
-    if (asBoardError(error)?.code !== 'claim_lost') throw error
-    const root = currentTask((await board.thread(claim.taskId, { limit: 1 })).message)
-    const task = root.task
+    if (asBoardError(error)?.code !== 'claim_lost') {
+      throw error
+    }
+    const { message } = await board.thread(claim.taskId, { limit: 1 })
+    const root = currentTask(message)
+    const { task } = root
     if (!task || task.epoch !== claim.epoch || !isDevActorId(task.for) || task.state !== 'ready') {
       await dropClaim(db, claim.taskId, claim.epoch)
       return false
     }
-    if ((await claimForTask(db, claim.taskId))?.token !== claim.token) return false
+    const recorded = await claimForTask(db, claim.taskId)
+    if (recorded?.token !== claim.token) {
+      return false
+    }
     current = await takeClaim(board, root, (record) => replaceExpiredClaim(db, claim, record))
     await apply(board, current, settlement)
   }
@@ -111,15 +123,16 @@ export async function settleClaim(db: Queryable, board: Board, claim: ClaimRecor
   return true
 }
 
-export async function settle(turn: Turn, settlement: Settlement): Promise<boolean> {
+export const settle = async (turn: Turn, settlement: Settlement): Promise<boolean> => {
   const claim = await claimForTurn(turn)
   return claim ? settleClaim(await database(), await devClient(), claim, settlement) : false
 }
 
-export async function releaseClaim(db: Queryable, claim: ClaimRecord): Promise<number | undefined> {
+export const releaseClaim = async (db: Queryable, claim: ClaimRecord): Promise<number | undefined> => {
   let releasedEpoch: number | undefined
   try {
-    await (await devClient()).tasks.held(claim.taskId, claim).release()
+    const board = await devClient()
+    await board.tasks.held(claim.taskId, claim).release()
     releasedEpoch = claim.epoch
   } catch (error) {
     console.warn('[dev-agent] claim release failed:', error instanceof Error ? error.message : error)

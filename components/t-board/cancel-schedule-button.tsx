@@ -2,8 +2,10 @@
 
 import { toast } from '@ui-sdk/react/toast'
 import { Trash2 } from 'lucide-react'
+
 import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
 import { cancelScheduledMessage } from '@/lib/messages/actions'
+
 import { useDates } from './dates'
 
 interface CancelScheduleButtonProps {
@@ -13,7 +15,7 @@ interface CancelScheduleButtonProps {
   repeats: boolean
 }
 
-export function CancelScheduleButton({ id, next, channel, repeats }: CancelScheduleButtonProps) {
+export const CancelScheduleButton = ({ id, next, channel, repeats }: CancelScheduleButtonProps) => {
   const dialog = useDialog()
   const { fullDate } = useDates()
   return (

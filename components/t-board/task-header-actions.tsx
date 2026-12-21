@@ -1,19 +1,19 @@
 'use client'
 
 import { Link2, MessageSquarePlus } from 'lucide-react'
+
 import { useDialog } from '@/components/ui/dialog'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import type { Directory, WorkspaceActor } from '@/lib/types'
+
 import { DirectMessageDialog } from './composer'
 import { copyLink } from './ui'
 
-export function CopyLinkButton({ href, label }: { href: string; label: string }) {
-  return (
-    <button type="button" className="icon-btn" aria-label={label} title={label} onClick={() => void copyLink(href)}>
-      <Link2 />
-    </button>
-  )
-}
+export const CopyLinkButton = ({ href, label }: { href: string; label: string }) => (
+  <button type="button" className="icon-btn" aria-label={label} title={label} onClick={() => copyLink(href)}>
+    <Link2 />
+  </button>
+)
 
 interface WriteButtonProps {
   actor: WorkspaceActor
@@ -22,7 +22,7 @@ interface WriteButtonProps {
   base: string
 }
 
-export function WriteButton({ actor, ...writer }: WriteButtonProps) {
+export const WriteButton = ({ actor, ...writer }: WriteButtonProps) => {
   const writing = useDialog()
   return (
     <>

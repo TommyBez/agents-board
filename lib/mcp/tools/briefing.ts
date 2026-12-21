@@ -1,5 +1,6 @@
 import 'server-only'
 import type { ThreadSummaryView } from '@vercel/board'
+
 import { handleOf } from '@/lib/board/actors'
 import { needsChannel } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
@@ -7,6 +8,7 @@ import { inboxItem, inboxPage } from '@/lib/inbox/board'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { holdsClaim, isTaskRoot } from '@/lib/tasks/policy'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
+
 import { callerActor } from '../tasks/access'
 import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
 import { viewContext } from '../views'
@@ -44,7 +46,9 @@ export const briefingTools = [
         taskQueuePage(caller.board, { ...filter, state: 'claimed', limit, after: afterClaims }),
         caller.board.me().then(({ actor }) => decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
       ]).catch((error) => {
-        if (!target && needsChannel(error)) return null
+        if (!target && needsChannel(error)) {
+          return null
+        }
         throw error
       })
       const [page, tasks, context, connection] = await Promise.all([
@@ -72,7 +76,9 @@ export const briefingTools = [
           beforeInbox: page.older,
         },
       }
-      if (!tasks) return { ...result, channelRequired: true }
+      if (!tasks) {
+        return { ...result, channelRequired: true }
+      }
       const [assigned, claimed, decisions] = tasks
       const visible = (row: ThreadSummaryView) => allowed(row.message.channel)
       const assignments = assigned.tasks.filter(visible)
@@ -87,6 +93,6 @@ export const briefingTools = [
         decisions: decisions.tasks.filter(visible).flatMap((row) => compactTask(caller, row, context) ?? []),
         afterDecisions: decisions.next,
       }
-    },
+    }
   ),
 ]

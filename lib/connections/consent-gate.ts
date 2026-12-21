@@ -1,11 +1,12 @@
 import 'server-only'
+import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
 import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
-import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
+
 import { bindConnection, consentChoiceSchema } from './consent'
 
-export function consentGate() {
-  return {
+export const consentGate = () =>
+  ({
     id: 'consent-gate',
     hooks: {
       before: [
@@ -26,5 +27,4 @@ export function consentGate() {
         },
       ],
     },
-  } satisfies BetterAuthPlugin
-}
+  }) satisfies BetterAuthPlugin

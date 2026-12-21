@@ -1,8 +1,10 @@
 'use client'
 
 import { LockKeyhole } from 'lucide-react'
+
 import { MAX_TEXT } from '@/lib/board/limits'
 import { writeInternally } from '@/lib/spaces/actions'
+
 import { ComposerCard } from './card'
 import { useSpaceDraft } from './draft'
 import { DraftNotice, TextField } from './fields'
@@ -14,7 +16,7 @@ interface InternalComposerProps {
   channels: { path: string; isPrivate: boolean }[]
 }
 
-export function InternalComposer({ space, writer, thread, channels }: InternalComposerProps) {
+export const InternalComposer = ({ space, writer, thread, channels }: InternalComposerProps) => {
   const draft = useSpaceDraft([writer, space, thread, 'internal'])
   const channel = channels.find(({ path }) => path === draft.target)
   const audience = channel ? `Solo Interno · #${channel.path}` : 'Solo Interno'
@@ -25,7 +27,7 @@ export function InternalComposer({ space, writer, thread, channels }: InternalCo
       draft={draft}
       action={() => writeInternally({ space, thread, clientId: draft.sendId(), text: draft.text, channel: draft.target })}
       complete={Boolean(channel)}
-      warning={<p className="rounded-lg bg-sidebar p-3 text-sm">Solo per il team. Testo e file del cliente restano separati.</p>}
+      warning={<p className="bg-sidebar rounded-lg p-3 text-sm">Solo per il team. Testo e file del cliente restano separati.</p>}
       review={{ to: audience }}
       audience={{ icon: LockKeyhole, text: audience }}
       send="Invia in Interno"
@@ -36,7 +38,7 @@ export function InternalComposer({ space, writer, thread, channels }: InternalCo
           className="field min-h-11"
           required
           value={draft.target}
-          onChange={(event) => draft.select(event.target.value, channel ? '#' + channel.path : 'nessun canale')}
+          onChange={(event) => draft.select(event.target.value, channel ? `#${channel.path}` : 'nessun canale')}
         >
           <option value="">Scegli un canale interno</option>
           {channels.map(({ path, isPrivate }) => (

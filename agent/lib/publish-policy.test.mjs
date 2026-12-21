@@ -1,18 +1,30 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { blobSha, describeFiles, parseRawDiff } from './publish-policy.ts'
 
 const sha = (c) => c.repeat(40)
 const zero = '0'.repeat(40)
 const entry = (oldMode, newMode, oldSha, newSha, status, path) => `:${oldMode} ${newMode} ${oldSha} ${newSha} ${status}\0${path}\0`
+const add = (path) => entry('000000', '100644', zero, sha('a'), 'A', path)
 
 test('a single unsafe path rejects the entire publication', () => {
-  const add = (path) => entry('000000', '100644', zero, sha('a'), 'A', path)
   const safe = add('.github/CODEOWNERS') + add('app/my page.tsx')
   assert.equal(parseRawDiff(safe).ok, true)
   for (const path of [
-    '/etc/passwd', '../x', 'a/../b', 'a//b', 'a/./b', 'dir/', 'a\\b', 'a\nb', '',
-    '.git/config', 'sub/.GIT/hooks/pre-commit', '.GitHub/Workflows/x.yml', '.github/actions/a/action.yml',
+    '/etc/passwd',
+    '../x',
+    'a/../b',
+    'a//b',
+    'a/./b',
+    'dir/',
+    'a\\b',
+    'a\nb',
+    '',
+    '.git/config',
+    'sub/.GIT/hooks/pre-commit',
+    '.GitHub/Workflows/x.yml',
+    '.github/actions/a/action.yml',
   ]) {
     assert.equal(parseRawDiff(safe + add(path)).ok, false, JSON.stringify(path))
   }
@@ -57,7 +69,10 @@ test('refuses empty, malformed and ambiguous diffs', () => {
   assert.equal(parseRawDiff(entry('100644', '100644', zero, sha('b'), 'A', 'x')).ok, false)
   assert.equal(parseRawDiff(entry('000000', '100644', zero, zero, 'A', 'x')).ok, false)
   assert.equal(parseRawDiff('').ok, false)
-  assert.equal(parseRawDiff(entry('000000', '100644', zero, sha('a'), 'A', 'x') + entry('000000', '100644', zero, sha('b'), 'A', 'x')).ok, false)
+  assert.equal(
+    parseRawDiff(entry('000000', '100644', zero, sha('a'), 'A', 'x') + entry('000000', '100644', zero, sha('b'), 'A', 'x')).ok,
+    false
+  )
 })
 
 test('blob IDs match git', async () => {

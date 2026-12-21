@@ -1,12 +1,15 @@
+import { ArrowRight, Bot, ChevronRight, ClipboardList, PenLine, UsersRound, X } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { ArrowRight, Bot, ChevronRight, ClipboardList, PenLine, UsersRound, X } from 'lucide-react'
+
 import { ActionForm } from '@/components/ui/action-form'
 import { closeWelcome } from '@/lib/spaces/actions'
-import { participantRole, type Participant, type SpaceIntro } from '@/lib/spaces/model'
+import type { Side } from '@/lib/spaces/identity'
+import { participantRole } from '@/lib/spaces/model'
+import type { Participant, SpaceIntro } from '@/lib/spaces/model'
 import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spaces/routes'
 import type { SpaceViewer } from '@/lib/spaces/viewer'
-import type { Side } from '@/lib/spaces/identity'
+
 import { heading } from './panel'
 import { PersonLine } from './person-line'
 
@@ -19,7 +22,7 @@ const CONNECT: Record<AgentConnection, string> = {
   seen: 'I miei agenti',
 }
 
-export function introduction(side: Side, people: Participant[]) {
+export const introduction = (side: Side, people: Participant[]) => {
   const other = people.filter((person) => person.side !== side && person.canWrite)
   const contact = other.find((person) => person.contact)
   const agent = other.find((person) => person.kind === 'external-agent')
@@ -34,7 +37,7 @@ interface WelcomeProps {
   children?: ReactNode
 }
 
-export function Welcome({ space, viewer, people, connection, children }: WelcomeProps) {
+export const Welcome = ({ space, viewer, people, connection, children }: WelcomeProps) => {
   const { person, canConnect, canManage } = viewer
   const { contact, agent, first } = introduction(viewer.side, people)
   const prepare = connection === 'seen' && Boolean(first)
@@ -43,7 +46,7 @@ export function Welcome({ space, viewer, people, connection, children }: Welcome
     <section className="relative isolate overflow-hidden rounded-[22px] border border-[#d6defd] bg-[#edf1ff] px-5 py-5 sm:px-8 sm:py-7">
       <div
         aria-hidden
-        className="pointer-events-none absolute -right-5 top-1/2 -z-10 hidden h-72 w-[33%] -translate-y-[42%] overflow-hidden text-primary/20 md:block"
+        className="text-primary/20 pointer-events-none absolute top-1/2 -right-5 -z-10 hidden h-72 w-[33%] -translate-y-[42%] overflow-hidden md:block"
       >
         <svg viewBox="0 0 300 260" className="size-full" fill="none" stroke="currentColor" strokeWidth="1.5">
           <circle cx="168" cy="142" r="115" />
@@ -74,7 +77,7 @@ export function Welcome({ space, viewer, people, connection, children }: Welcome
         {person && (
           <div className="flex items-center gap-1">
             <ActionForm action={closeWelcome.bind(null, { space: space.path })}>
-              <button className="icon-btn" aria-label="Chiudi benvenuto">
+              <button type="submit" className="icon-btn" aria-label="Chiudi benvenuto">
                 <X aria-hidden />
               </button>
             </ActionForm>
@@ -83,7 +86,7 @@ export function Welcome({ space, viewer, people, connection, children }: Welcome
       </header>
       <div className="max-w-[660px] space-y-3.5 md:max-w-[72%]">
         <h1 className={heading}>{person ? `Ciao ${person.firstName}` : 'Benvenuto nello spazio'}</h1>
-        <p className="text-[15px] leading-relaxed text-secondary-foreground">{space.purpose}</p>
+        <p className="text-secondary-foreground text-[15px] leading-relaxed">{space.purpose}</p>
         {team.length > 0 && (
           <ul className="grid gap-3 rounded-xl border border-white/60 bg-white/70 p-3.5 md:grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
             {team.map((member) => (

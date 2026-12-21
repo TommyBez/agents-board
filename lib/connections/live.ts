@@ -19,9 +19,8 @@ export const isLive = `(sc.enabled and m."canConnect" and o.status = 'active' an
 
 export const grantsWrite = `g.scopes @> '["${MCP_WRITE_SCOPE}"]'::jsonb`
 
-export function connectionOf(identity: string): string {
-  return `sc."userId" = ${identity}."userId" and sc."clientId" = ${identity}."clientId" and sc."organizationId" = ${identity}."organizationId"`
-}
+export const connectionOf = (identity: string): string =>
+  `sc."userId" = ${identity}."userId" and sc."clientId" = ${identity}."clientId" and sc."organizationId" = ${identity}."organizationId"`
 
 export const contacted = `${connectionOf('i')} and i."deletedAt" is null and i."lastSeenAt" >= g."updatedAt"`
 
@@ -34,13 +33,16 @@ interface Consent {
 
 export type LiveConnection = Consent & { space: Space }
 
-export async function liveConnection(db: Queryable, userId: string, clientId: string): Promise<LiveConnection | null> {
+export const liveConnection = async (db: Queryable, userId: string, clientId: string): Promise<LiveConnection | null> => {
   const { rows } = await db.query<Space & Consent>(
     `select ${spaceColumns}, client.name as "clientName", g.scopes, g.id as "consentId", g."updatedAt" as "authorizedAt"
      ${grantedConnections} where ${isLive} and sc."userId" = $1 and sc."clientId" = $2`,
-    [userId, clientId],
+    [userId, clientId]
   )
-  if (!rows[0]) return null
-  const { clientName, scopes, consentId, authorizedAt, ...space } = rows[0]
+  const [granted] = rows
+  if (!granted) {
+    return null
+  }
+  const { clientName, scopes, consentId, authorizedAt, ...space } = granted
   return { clientName, scopes, consentId, authorizedAt, space }
 }

@@ -10,12 +10,8 @@ export const ACCOUNT_PATHS = {
   admin: '/admin',
 } as const
 
-export function withQuery(path: string, query?: string | null): string {
-  return query ? `${path}?${query}` : path
-}
+export const withQuery = (path: string, query?: string | null): string => (query ? `${path}?${query}` : path)
 
 export const INVITE_PARAM = 'invite'
 
-export function invitePath(token: string): string {
-  return `${ACCOUNT_PATHS.signUp}?${INVITE_PARAM}=${encodeURIComponent(token)}`
-}
+export const invitePath = (token: string): string => `${ACCOUNT_PATHS.signUp}?${INVITE_PARAM}=${encodeURIComponent(token)}`

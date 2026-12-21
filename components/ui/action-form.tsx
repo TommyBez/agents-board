@@ -1,11 +1,15 @@
 'use client'
 
-import { startTransition, useActionState, useState, type FormEvent, type ReactNode } from 'react'
-import { unstable_rethrow } from 'next/navigation'
 import { toast } from '@ui-sdk/react/toast'
 import { Check, LoaderCircle } from 'lucide-react'
-import { formValues, type ActionResult, type FormValues } from '@/lib/action-result'
+import { unstable_rethrow } from 'next/navigation'
+import { startTransition, useActionState, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+
+import { formValues } from '@/lib/action-result'
+import type { ActionResult, FormValues } from '@/lib/action-result'
 import { cn } from '@/lib/utils'
+
 import { ErrorNote } from './error-note'
 
 export type ActionDone = Extract<ActionResult, { ok: true }>
@@ -13,7 +17,7 @@ export type FormAction = (form: FormData) => Promise<ActionResult>
 
 const CONNECTION_LOST = 'Connessione interrotta. Verifica gli aggiornamenti prima di riprovare.'
 
-export async function attempt(call: () => Promise<ActionResult>, form?: FormData): Promise<ActionResult> {
+export const attempt = async (call: () => Promise<ActionResult>, form?: FormData): Promise<ActionResult> => {
   try {
     return await call()
   } catch (error) {
@@ -22,15 +26,21 @@ export async function attempt(call: () => Promise<ActionResult>, form?: FormData
   }
 }
 
-export function submitted(action: FormAction, onSuccess?: (result: ActionDone) => void) {
-  return async (_: ActionResult | null, form: FormData): Promise<ActionResult> => {
+export const submitted =
+  (action: FormAction, onSuccess?: (result: ActionDone) => void) =>
+  async (_: ActionResult | null, form: FormData): Promise<ActionResult> => {
     const result = await attempt(() => action(form), form)
-    if (!result.ok) return result
-    if (result.warning) toast(result.warning)
-    if (onSuccess) startTransition(() => onSuccess(result))
+    if (!result.ok) {
+      return result
+    }
+    if (result.warning) {
+      toast(result.warning)
+    }
+    if (onSuccess) {
+      startTransition(() => onSuccess(result))
+    }
     return result
   }
-}
 
 interface ActionFormProps {
   action: FormAction
@@ -40,30 +50,32 @@ interface ActionFormProps {
   children: ReactNode | ((values: FormValues) => ReactNode)
 }
 
-export function ActionForm({ action, onSuccess, confirm, className, children }: ActionFormProps) {
-  const [asking, ask] = useState(false)
+export const ActionForm = ({ action, onSuccess, confirm, className, children }: ActionFormProps) => {
+  const [asking, setAsking] = useState(false)
   const [state, formAction, pending] = useActionState(
     submitted(action, (result) => {
-      ask(false)
+      setAsking(false)
       onSuccess?.(result)
     }),
-    null,
+    null
   )
-  const [dismissed, dismiss] = useState<ActionResult | null>(null)
+  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
   const shown = state === dismissed ? null : state
-  function submit(event: FormEvent<HTMLFormElement>) {
-    if (!confirm || asking) return
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    if (!confirm || asking) {
+      return
+    }
     event.preventDefault()
-    ask(true)
+    setAsking(true)
   }
   return (
-    <form action={formAction} onSubmit={submit} onChange={() => dismiss(state)} className="min-w-0 space-y-2" aria-busy={pending}>
+    <form action={formAction} onSubmit={submit} onChange={() => setDismissed(state)} className="min-w-0 space-y-2" aria-busy={pending}>
       <fieldset disabled={pending} className={cn('min-w-0 disabled:opacity-70', className)}>
         {typeof children === 'function' ? children(state?.values ?? {}) : children}
-        {asking && confirm && <Confirmation text={confirm} back={() => ask(false)} />}
+        {asking && confirm && <Confirmation text={confirm} back={() => setAsking(false)} />}
       </fieldset>
       {pending && (
-        <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span role="status" className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
           <LoaderCircle aria-hidden size={14} className="animate-spin" />
           Un momento…
         </span>
@@ -79,16 +91,22 @@ export function ActionForm({ action, onSuccess, confirm, className, children }: 
   )
 }
 
-function Confirmation({ text, back }: { text: string; back: () => void }) {
-  const [approved, approve] = useState(false)
+const Confirmation = ({ text, back }: { text: string; back: () => void }) => {
+  const [approved, setApproved] = useState(false)
   return (
     <div className="basis-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
       <label className="flex items-start gap-2">
-        <input className="mt-1 size-4 shrink-0" type="checkbox" required checked={approved} onChange={(e) => approve(e.target.checked)} />
+        <input
+          className="mt-1 size-4 shrink-0"
+          type="checkbox"
+          required
+          checked={approved}
+          onChange={(e) => setApproved(e.target.checked)}
+        />
         {text}
       </label>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button className="button small danger" disabled={!approved}>
+        <button type="submit" className="button small danger" disabled={!approved}>
           Conferma
         </button>
         <button type="button" className="button small" onClick={back}>

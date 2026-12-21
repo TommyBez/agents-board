@@ -1,6 +1,8 @@
 import 'server-only'
-import { BoardError, type Board, type InboxItemView, type MessageView } from '@vercel/board'
-import { pages } from '@/lib/board/pages'
+import { BoardError } from '@vercel/board'
+import type { Board, InboxItemView, MessageView } from '@vercel/board'
+
+import { collectPages, pages } from '@/lib/board/pages'
 import { nextPosition, readPositions } from '@/lib/board/read-pages'
 import { readBoards, scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
@@ -8,7 +10,9 @@ import type { ChannelAccess } from '@/lib/channels/visibility'
 import { isFuture } from '@/lib/dates'
 import { messageRenderer } from '@/lib/messages/queries'
 import type { Outcome } from '@/lib/outcome'
-import { INBOX_LIMIT, type InboxChange, type InboxRow, type InboxView, type UnreadSummary } from './model'
+
+import { INBOX_LIMIT } from './model'
+import type { InboxChange, InboxRow, InboxView, UnreadSummary } from './model'
 
 const INBOX_PAGE = 40
 
@@ -18,47 +22,50 @@ interface Reader {
   isAdmin: boolean
 }
 
-export function inboxItem<T>(item: InboxItemView, render: (message: InboxItemView['first']) => T) {
-  return {
-    id: item.message ?? item.thread,
-    thread: item.thread,
-    first: render(item.first),
-    last: render(item.last),
-    reasons: item.reasons,
-    unread: item.unread,
-    unreadFrom: item.unreadFrom,
-    unreadTask: item.unreadTask,
-    snoozed: item.snoozed,
-    at: item.at,
-  }
-}
+export const inboxItem = <T>(item: InboxItemView, render: (message: InboxItemView['first']) => T) => ({
+  id: item.message ?? item.thread,
+  thread: item.thread,
+  first: render(item.first),
+  last: render(item.last),
+  reasons: item.reasons,
+  unread: item.unread,
+  unreadFrom: item.unreadFrom,
+  unreadTask: item.unreadTask,
+  snoozed: item.snoozed,
+  at: item.at,
+})
 
-function inboxItems(board: Board, view: InboxView, limit: number, before?: string) {
-  return board.inbox.items({ limit, before, unread: view === 'unread', snoozed: view === 'snoozed' })
-}
+const inboxItems = (board: Board, view: InboxView, limit: number, before?: string) =>
+  board.inbox.items({ limit, before, unread: view === 'unread', snoozed: view === 'snoozed' })
 
-export async function inboxPage(board: Board, access: ChannelAccess, view: InboxView, limit: number, before?: string) {
+export const inboxPage = async (board: Board, access: ChannelAccess, view: InboxView, limit: number, before?: string) => {
   const page = await inboxItems(board, view, limit, before)
   const live = await access.recheck()
   const items = page.items.filter(({ first }) => live.canRead(first.channel))
   return { items, cursor: page.cursor, older: page.older }
 }
 
-export async function workspaceInbox(handle: string, access: ChannelAccess, view: InboxView, limit: number, before?: string) {
+export const workspaceInbox = async (handle: string, access: ChannelAccess, view: InboxView, limit: number, before?: string) => {
   const boards = readBoards(access, handle)
   const positions = readPositions(boards.length, before)
   const load = (i: number, size: number) => inboxItems(boards[i], view, size, positions[i] || undefined)
   const batches = await Promise.all(positions.map((position, i) => (position === null ? { items: [], older: null } : load(i, limit))))
   const top = batches
     .flatMap(({ items }, i) => items.map((item) => ({ item, i })))
-    .sort((a, b) => b.item.at.localeCompare(a.item.at))
+    .toSorted((a, b) => b.item.at.localeCompare(a.item.at))
     .slice(0, limit)
   const used = boards.map(() => 0)
-  for (const { i } of top) used[i]++
+  for (const { i } of top) {
+    used[i] += 1
+  }
   const next = await Promise.all(
     batches.map(async (batch, i) => {
-      if (used[i] === batch.items.length) return batch.older
-      if (!used[i]) return positions[i]
+      if (used[i] === batch.items.length) {
+        return batch.older
+      }
+      if (!used[i]) {
+        return positions[i]
+      }
       const prefix = await load(i, used[i])
       const last = batch.items[used[i] - 1]
       const reached = prefix.items.at(-1)
@@ -66,29 +73,29 @@ export async function workspaceInbox(handle: string, access: ChannelAccess, view
         throw new BoardError('invalid_cursor', 'Inbox changed while reading a page', 400)
       }
       return prefix.older
-    }),
+    })
   )
   const live = await access.recheck()
   return { items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)), older: nextPosition(next) }
 }
 
-async function collectInbox(handle: string, access: ChannelAccess, view: InboxView) {
-  const items: InboxItemView[] = []
-  let before: string | null = null
-  do {
-    const page = await workspaceInbox(handle, access, view, Math.min(INBOX_PAGE, INBOX_LIMIT - items.length), before ?? undefined)
-    items.push(...page.items)
-    before = page.older
-  } while (before && items.length < INBOX_LIMIT)
-  return { items, more: Boolean(before) }
+const collectInbox = async (handle: string, access: ChannelAccess, view: InboxView) => {
+  const { items, next } = await collectPages(
+    async (before, collected) => {
+      const page = await workspaceInbox(handle, access, view, Math.min(INBOX_PAGE, INBOX_LIMIT - collected), before)
+      return { items: page.items, cursor: page.older }
+    },
+    { maxItems: INBOX_LIMIT }
+  )
+  return { items, more: Boolean(next) }
 }
 
-export async function inboxRows(member: Reader, access: ChannelAccess, view: InboxView): Promise<{ items: InboxRow[]; more: boolean }> {
+export const inboxRows = async (member: Reader, access: ChannelAccess, view: InboxView): Promise<{ items: InboxRow[]; more: boolean }> => {
   const [{ items, more }, render] = await Promise.all([collectInbox(member.handle, access, view), messageRenderer(member)])
   return { items: items.map((item) => inboxItem(item, render)), more }
 }
 
-export async function unreadSummary(member: Pick<Reader, 'handle'>, access: ChannelAccess): Promise<UnreadSummary> {
+export const unreadSummary = async (member: Pick<Reader, 'handle'>, access: ChannelAccess): Promise<UnreadSummary> => {
   const { items, older } = await workspaceInbox(member.handle, access, 'unread', INBOX_PAGE)
   return {
     count: items.length,
@@ -98,51 +105,65 @@ export async function unreadSummary(member: Pick<Reader, 'handle'>, access: Chan
   }
 }
 
-export async function followedChannels(handle: string, access: ChannelAccess): Promise<string[]> {
-  const pages = await Promise.all(readBoards(access, handle).map((board) => board.inbox.follows()))
+export const followedChannels = async (handle: string, access: ChannelAccess): Promise<string[]> => {
+  const followed = await Promise.all(readBoards(access, handle).map((board) => board.inbox.follows()))
   const live = await access.recheck()
-  return pages.flatMap(({ follows }) => follows.flatMap((item) => (item.channel && live.canRead(item.channel) ? [item.channel] : [])))
+  return followed.flatMap(({ follows }) => follows.flatMap((item) => (item.channel && live.canRead(item.channel) ? [item.channel] : [])))
 }
 
-export async function threadFollowed(member: Pick<Reader, 'handle'>, access: ChannelAccess, id: string): Promise<boolean | null> {
+export const threadFollowed = async (member: Pick<Reader, 'handle'>, access: ChannelAccess, id: string): Promise<boolean | null> => {
   const root = await rootContaining(id, access)
-  if (!root) return null
+  if (!root) {
+    return null
+  }
   return followsThread(scopedBoard(access, member.handle, false, root.channel), root)
 }
 
-export async function changeInbox(board: Board, input: InboxChange): Promise<Outcome<'past_date'>> {
+export const changeInbox = async (board: Board, input: InboxChange): Promise<Outcome<'past_date'>> => {
   switch (input.action) {
     case 'follow':
-    case 'unfollow':
+    case 'unfollow': {
       await board.inbox[input.action]('channel' in input ? { channel: input.channel } : { thread: input.id })
       break
-    case 'add':
+    }
+    case 'add': {
       await board.inbox.add(input.id)
       break
-    case 'remove':
+    }
+    case 'remove': {
       await board.inbox.remove(input.id)
       break
+    }
     case 'read':
-    case 'unread':
+    case 'unread': {
       await board.inbox.mark(input.id, { unread: input.action === 'unread' })
       break
-    case 'snooze':
-      if (!isFuture(input.until)) return { ok: false, reason: 'past_date' }
+    }
+    case 'snooze': {
+      if (!isFuture(input.until)) {
+        return { ok: false, reason: 'past_date' }
+      }
       await board.inbox.snooze(input.id, input.until)
       break
-    case 'unsnooze':
+    }
+    case 'unsnooze': {
       await board.inbox.snooze(input.id, null)
       break
+    }
   }
   return { ok: true }
 }
 
-async function followsThread(board: Board, root: Pick<MessageView, 'id' | 'createdAt'>) {
+const followsThread = async (board: Board, root: Pick<MessageView, 'id' | 'createdAt'>) => {
   const all = pages(async (before) => {
     const { follows, older } = await board.inbox.follows({ limit: 100, before })
     const done = !older || older === before || follows.some((row) => row.thread && row.at < root.createdAt)
     return { items: follows, cursor: done ? null : older }
   })
-  for await (const follows of all) if (follows.some((row) => row.thread === root.id)) return true
+  for await (const { items: follows } of all) {
+    if (follows.some((row) => row.thread === root.id)) {
+      return true
+    }
+  }
   return false
 }

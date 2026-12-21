@@ -1,10 +1,12 @@
 import 'server-only'
-import { cache } from 'react'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import { connection } from 'next/server'
+import { cache } from 'react'
+
 import { nextStep } from '@/lib/accounts/entry'
-import { readAccount, type Member } from '@/lib/accounts/membership'
+import { readAccount } from '@/lib/accounts/membership'
+import type { Member } from '@/lib/accounts/membership'
 import { auth } from '@/lib/auth'
 import type { ReturnTarget } from '@/lib/spaces/routes'
 
@@ -18,25 +20,32 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   return account && !account.suspended ? { ...account.member, email: account.email } : null
 })
 
-export async function getSessionMember(): Promise<SessionMember | null> {
+export const getSessionMember = async (): Promise<SessionMember | null> => {
   const user = await getSessionUser()
   return user?.onboarded ? user : null
 }
 
-export async function requireOnboardedUser(target?: ReturnTarget | null): Promise<SessionMember> {
+export const requireOnboardedUser = async (target?: ReturnTarget | null): Promise<SessionMember> => {
   const user = await getSessionUser()
-  if (!user?.onboarded) redirect((await nextStep(user, { target })).href)
+  if (!user?.onboarded) {
+    const { href } = await nextStep(user, { target })
+    redirect(href)
+  }
   return user
 }
 
-export async function requireInternalUser(): Promise<SessionMember> {
+export const requireInternalUser = async (): Promise<SessionMember> => {
   const user = await requireOnboardedUser()
-  if (!user.internal) redirect('/')
+  if (!user.internal) {
+    redirect('/')
+  }
   return user
 }
 
-export async function requireAdminUser(): Promise<SessionMember> {
+export const requireAdminUser = async (): Promise<SessionMember> => {
   const user = await requireOnboardedUser()
-  if (!user.isAdmin) notFound()
+  if (!user.isAdmin) {
+    notFound()
+  }
   return user
 }

@@ -1,22 +1,30 @@
 import 'server-only'
 import { and, eq, sql } from 'drizzle-orm'
-import { ExperimentalMcpEventDeliveryError, experimental_validateMcpEventDelivery, type ExperimentalMcpWebhookFailure } from 'mcp-handler'
+import { ExperimentalMcpEventDeliveryError, experimental_validateMcpEventDelivery } from 'mcp-handler'
+import type { ExperimentalMcpWebhookFailure } from 'mcp-handler'
+
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
 import { workspaceId } from '@/lib/queue'
+
 import { FINAL_STATUSES, MAX_DELIVERY_ATTEMPTS } from './limits'
 import { eventDefinition, mayDeliver } from './policy'
 import { decodeJob } from './queue'
 import { eventsEnabled } from './source'
 import { liveSubscription, liveSubscriptions, openEndpoint } from './store'
-import { failureOf, postPublic, signedPost, type WebhookTransport } from './webhook'
+import { failureOf, postPublic, signedPost } from './webhook'
+import type { WebhookTransport } from './webhook'
 
-export async function dispatch(payload: string, attempt: number, transport: WebhookTransport = postPublic) {
+export const dispatch = async (payload: string, attempt: number, transport: WebhookTransport = postPublic) => {
   const job = await decodeJob(payload)
-  if (!eventsEnabled() || job.sourceId !== workspaceId()) return
+  if (!eventsEnabled() || job.sourceId !== workspaceId()) {
+    return
+  }
   const { id, generation, subscriptionId, notice } = job
   const stored = await liveSubscription(subscriptionId, generation)
-  if (stored?.name !== notice.name) return
+  if (stored?.name !== notice.name) {
+    return
+  }
   try {
     await experimental_validateMcpEventDelivery({
       event: { ...eventDefinition(notice.name), authorize: (args, { principal }) => mayDeliver(principal, args, notice) },
@@ -29,18 +37,22 @@ export async function dispatch(payload: string, attempt: number, transport: Webh
       },
     })
   } catch (error) {
-    if (error instanceof ExperimentalMcpEventDeliveryError) return
+    if (error instanceof ExperimentalMcpEventDeliveryError) {
+      return
+    }
     throw error
   }
 
   const current = await liveSubscription(subscriptionId, generation)
-  if (!current) return
+  if (!current) {
+    return
+  }
   const target = await openEndpoint(current)
   const sameTarget = and(
     liveSubscriptions(),
     eq(subscriptions.id, subscriptionId),
     eq(subscriptions.generation, generation),
-    eq(subscriptions.endpoint, current.endpoint),
+    eq(subscriptions.endpoint, current.endpoint)
   )
   let failure: ExperimentalMcpWebhookFailure | null = null
   let final = false
@@ -54,10 +66,7 @@ export async function dispatch(payload: string, attempt: number, transport: Webh
     failure = failureOf(error)
   }
   if (!failure) {
-    await db
-      .update(subscriptions)
-      .set({ lastDeliveryAt: new Date(), lastError: null, failedSince: null })
-      .where(sameTarget)
+    await db.update(subscriptions).set({ lastDeliveryAt: new Date(), lastError: null, failedSince: null }).where(sameTarget)
     return
   }
   const exhausted = attempt >= MAX_DELIVERY_ATTEMPTS
@@ -69,5 +78,7 @@ export async function dispatch(payload: string, attempt: number, transport: Webh
       ...(exhausted ? { suspended: true } : {}),
     })
     .where(sameTarget)
-  if (!final && !exhausted) throw new Error('Event receiver unavailable')
+  if (!final && !exhausted) {
+    throw new Error('Event receiver unavailable')
+  }
 }

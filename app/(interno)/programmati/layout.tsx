@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
-import { Suspense, type ReactNode } from 'react'
+import { Suspense } from 'react'
+import type { ReactNode } from 'react'
+
 import { PageHeader } from '@/components/t-board/panel-header'
 import { ScheduledSection } from '@/components/t-board/routes/scheduled-section'
 import { ScheduledSkeleton } from '@/components/t-board/skeletons'

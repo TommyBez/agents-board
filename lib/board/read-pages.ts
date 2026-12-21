@@ -1,12 +1,15 @@
 import 'server-only'
 import { BoardError } from '@vercel/board'
 import { z } from 'zod'
+
 import { MAX_CURSOR } from '@/lib/inputs'
 
 const cursors = z.array(z.string().nullable())
 
-export function readPositions(count: number, cursor?: string): (string | null)[] {
-  if (!cursor) return Array(count).fill('')
+export const readPositions = (count: number, cursor?: string): (string | null)[] => {
+  if (!cursor) {
+    return Array.from({ length: count }, () => '')
+  }
   try {
     return cursors.length(count).parse(JSON.parse(cursor))
   } catch {
@@ -14,9 +17,13 @@ export function readPositions(count: number, cursor?: string): (string | null)[]
   }
 }
 
-export function nextPosition(positions: (string | null)[]) {
-  if (positions.every((p) => p === null)) return null
+export const nextPosition = (positions: (string | null)[]) => {
+  if (positions.every((p) => p === null)) {
+    return null
+  }
   const cursor = JSON.stringify(positions)
-  if (cursor.length > MAX_CURSOR) throw new BoardError('invalid_cursor', 'Workspace page too large', 400)
+  if (cursor.length > MAX_CURSOR) {
+    throw new BoardError('invalid_cursor', 'Workspace page too large', 400)
+  }
   return cursor
 }

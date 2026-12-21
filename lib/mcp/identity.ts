@@ -1,13 +1,16 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
+
 import { and, eq, sql } from 'drizzle-orm'
-import { ensureBoardActor } from '@/lib/bootstrap'
+
 import { cancelSchedules } from '@/lib/board/schedules'
+import { ensureBoardActor } from '@/lib/bootstrap'
 import { connectionOf, contacted, grantedConnections, isLive } from '@/lib/connections/live'
 import { CLEARED_CHECK } from '@/lib/connections/receipt'
 import { db, pool } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
 import { isShared } from '@/lib/spaces/identity'
+
 import { agentIdentityName, IdentityError } from './identity-name'
 
 const fields = {
@@ -20,21 +23,23 @@ const hasLiveConnection = sql.raw(`exists (select 1 ${grantedConnections} where 
 
 export type AgentIdentity = Pick<typeof mcpAgentIdentity.$inferSelect, keyof typeof fields>
 
-export async function upsertAgentIdentity(input: {
+export const upsertAgentIdentity = async (input: {
   userId: string
   userHandle: string
   agentName: string
   clientId: string
   organizationId: string
   avatar?: string
-}): Promise<AgentIdentity> {
+}): Promise<AgentIdentity> => {
   const { organizationId } = input
   const shared = isShared(organizationId)
-  const suffix = shared ? '-' + createHash('sha256').update(organizationId).digest('hex').slice(0, 8) : ''
+  const suffix = shared ? `-${createHash('sha256').update(organizationId).digest('hex').slice(0, 8)}` : ''
   const { agentName, profile } = agentIdentityName(input.agentName, input.userHandle + suffix)
   const outcome = await db.transaction(async (tx) => {
-    async function bindIdentity() {
-      if (!shared) return
+    const bindIdentity = async () => {
+      if (!shared) {
+        return
+      }
       const bound = await tx
         .update(spaceConnection)
         .set({ profile })
@@ -44,11 +49,13 @@ export async function upsertAgentIdentity(input: {
             eq(spaceConnection.clientId, input.clientId),
             eq(spaceConnection.organizationId, organizationId),
             eq(spaceConnection.enabled, true),
-            sql`(${spaceConnection.profile} is null or ${spaceConnection.profile} = ${profile})`,
-          ),
+            sql`(${spaceConnection.profile} is null or ${spaceConnection.profile} = ${profile})`
+          )
         )
         .returning({ profile: spaceConnection.profile })
-      if (!bound.length) throw new IdentityError('Use the same agent name on this space connection.')
+      if (!bound.length) {
+        throw new IdentityError('Use the same agent name on this space connection.')
+      }
     }
     const [inserted] = await tx
       .insert(mcpAgentIdentity)
@@ -77,7 +84,7 @@ export async function upsertAgentIdentity(input: {
     }
     if (owner.clientId !== input.clientId && (shared || !owner.deletedAt) && owner.authorized) {
       throw new IdentityError(
-        `The name "${agentName}" belongs to another connection (OAuth client) of @${input.userHandle}. Each connection has its own identities: pick another "as" for this one.`,
+        `The name "${agentName}" belongs to another connection (OAuth client) of @${input.userHandle}. Each connection has its own identities: pick another "as" for this one.`
       )
     }
 
@@ -90,8 +97,8 @@ export async function upsertAgentIdentity(input: {
             eq(spaceConnection.userId, input.userId),
             eq(spaceConnection.clientId, owner.clientId),
             eq(spaceConnection.organizationId, organizationId),
-            eq(spaceConnection.profile, profile),
-          ),
+            eq(spaceConnection.profile, profile)
+          )
         )
     }
     await bindIdentity()
@@ -125,23 +132,25 @@ interface OwnedIdentity {
   contacted: boolean
 }
 
-export async function listIdentitiesOf(userId: string): Promise<OwnedIdentity[]> {
+export const listIdentitiesOf = async (userId: string): Promise<OwnedIdentity[]> => {
   const { rows } = await pool.query<OwnedIdentity>(
     `select i.profile, i."organizationId", i."agentName", i."clientId", i."lastSeenAt",
        exists (select 1 ${grantedConnections} where ${contacted}) as contacted
      from mcp_agent_identity i where i."userId" = $1 and i."deletedAt" is null order by i."lastSeenAt" desc`,
-    [userId],
+    [userId]
   )
   return rows
 }
 
-export async function deleteIdentity(userId: string, profileName: string): Promise<boolean> {
+export const deleteIdentity = async (userId: string, profileName: string): Promise<boolean> => {
   const [identity] = await db
     .update(mcpAgentIdentity)
     .set({ deletedAt: sql`coalesce(${mcpAgentIdentity.deletedAt}, now())` })
     .where(and(eq(mcpAgentIdentity.userId, userId), eq(mcpAgentIdentity.profile, profileName)))
     .returning({ profile: mcpAgentIdentity.profile })
-  if (!identity) return false
+  if (!identity) {
+    return false
+  }
   await cancelSchedules({ profiles: new Set([identity.profile]) })
   return true
 }

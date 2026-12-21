@@ -1,7 +1,10 @@
 import 'server-only'
 import type { AuthInfo } from '@modelcontextprotocol/server'
-import { readAccount, type Member } from '@/lib/accounts/membership'
-import { liveConnection, type LiveConnection } from '@/lib/connections/live'
+
+import { readAccount } from '@/lib/accounts/membership'
+import type { Member } from '@/lib/accounts/membership'
+import { liveConnection } from '@/lib/connections/live'
+import type { LiveConnection } from '@/lib/connections/live'
 import { MCP_READ_SCOPE } from '@/lib/connections/scopes'
 import { pool } from '@/lib/db'
 
@@ -14,21 +17,27 @@ export interface TokenFacts {
 
 type GrantCheck = ({ ok: true; member: Member } & LiveConnection) | { ok: false; reason: string }
 
-export function tokenOf(authInfo: AuthInfo | undefined): TokenFacts {
-  return authInfo!.extra!.token as TokenFacts
-}
+export const tokenOf = (authInfo: AuthInfo | undefined): TokenFacts => authInfo!.extra!.token as TokenFacts
 
-export async function currentGrant(userId: string, clientId: string): Promise<GrantCheck> {
+export const currentGrant = async (userId: string, clientId: string): Promise<GrantCheck> => {
   const [account, connection] = await Promise.all([readAccount(userId), liveConnection(pool, userId, clientId)])
-  if (!account) return { ok: false, reason: 'The account that authorized this client no longer exists.' }
-  if (account.suspended) return { ok: false, reason: 'The account that authorized this client is suspended.' }
-  if (!connection) return { ok: false, reason: 'This client is no longer authorized to use the board: connect it again.' }
+  if (!account) {
+    return { ok: false, reason: 'The account that authorized this client no longer exists.' }
+  }
+  if (account.suspended) {
+    return { ok: false, reason: 'The account that authorized this client is suspended.' }
+  }
+  if (!connection) {
+    return { ok: false, reason: 'This client is no longer authorized to use the board: connect it again.' }
+  }
   return { ok: true, member: account.member, ...connection }
 }
 
-export async function checkGrant(token: TokenFacts): Promise<GrantCheck> {
+export const checkGrant = async (token: TokenFacts): Promise<GrantCheck> => {
   const grant = await currentGrant(token.userId, token.clientId)
-  if (!grant.ok) return grant
+  if (!grant.ok) {
+    return grant
+  }
 
   const grantedAt = Math.floor(grant.authorizedAt.getTime() / 1000)
   if (!Number.isFinite(token.issuedAt) || token.issuedAt < grantedAt) {
@@ -36,6 +45,8 @@ export async function checkGrant(token: TokenFacts): Promise<GrantCheck> {
   }
 
   const scopes = token.scopes.filter((scope) => grant.scopes.includes(scope))
-  if (!scopes.includes(MCP_READ_SCOPE)) return { ok: false, reason: 'This client is no longer authorized to read the board: connect it again.' }
+  if (!scopes.includes(MCP_READ_SCOPE)) {
+    return { ok: false, reason: 'This client is no longer authorized to read the board: connect it again.' }
+  }
   return { ...grant, scopes }
 }

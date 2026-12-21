@@ -1,8 +1,11 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { checkLayout, visible, workspace } from './helpers.mjs'
 
-function coversItsBox(panel) {
+const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
+
+const coversItsBox = (panel) => {
   const { left, top, width, height } = panel.getBoundingClientRect()
   const steps = Array.from({ length: 19 }, (_, index) => (index + 1) / 20)
   return steps.every((x) => steps.every((y) => panel.contains(document.elementFromPoint(left + width * x, top + height * y))))
@@ -12,7 +15,6 @@ test('on a phone the sidebar is a drawer and a thread covers the list', { timeou
   const app = await workspace(t, ['giulia'])
   const page = await app.signIn('giulia', { viewport: { width: 390, height: 844 }, hasTouch: true })
   const navigation = page.getByRole('navigation', { name: 'Navigazione' })
-  const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
   const heading = (name) => visible(page.getByRole('heading', { name, exact: true, level: 1 })).first()
   const feed = page.getByLabel('Messaggi in #generale')
 
@@ -79,11 +81,13 @@ test('on a phone the sidebar is a drawer and a thread covers the list', { timeou
     ['/lavoro', 'Il mio lavoro'],
     ['/progetti', 'Progetti'],
     ['/programmati', 'Programmati'],
-    ['/persone/giulia', /^Task di /],
+    ['/persone/giulia', /^Task di /u],
   ]) {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(path)
-    await visible(page.getByRole('heading', { name: title, level: 1 })).first().waitFor()
+    await visible(page.getByRole('heading', { name: title, level: 1 }))
+      .first()
+      .waitFor()
     await checkLayout(page, `mobile${path.replace(id, 'aperta').replaceAll('/', '-')}`)
   }
   assert.deepEqual(app.errors, [])

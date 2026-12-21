@@ -1,13 +1,15 @@
 'use client'
 
-import { useActionState } from 'react'
 import { Input } from '@ui-sdk/react/input'
+import { useActionState } from 'react'
+
 import { FIELD_CLASS, FormError, PRIMARY_BUTTON } from '@/components/account/form-ui'
-import { submitted, type FormAction } from '@/components/ui/action-form'
+import { submitted } from '@/components/ui/action-form'
+import type { FormAction } from '@/components/ui/action-form'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { cn } from '@/lib/utils'
 
-export function DirectInviteForm({ send }: { send: FormAction }) {
+export const DirectInviteForm = ({ send }: { send: FormAction }) => {
   const [state, formAction, isPending] = useActionState(submitted(send), null)
   return (
     <form action={formAction} className="flex flex-col gap-2">
@@ -31,7 +33,7 @@ export function DirectInviteForm({ send }: { send: FormAction }) {
       </div>
       <FormError message={state?.ok === false ? state.error : undefined} />
       {state?.ok && (
-        <p role="status" className="text-sm text-primary">
+        <p role="status" className="text-primary text-sm">
           Invito inviato.
         </p>
       )}

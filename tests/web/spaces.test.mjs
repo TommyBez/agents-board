@@ -1,9 +1,10 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { accept, button, draft, link, send } from '../../lib/testing/web/space-fixtures.mjs'
 import { checkLayout, db, visible, workspace } from './helpers.mjs'
 
-const THREAD = /\/spazi\/s-[a-f0-9]{24}\/conversazione\/[^/?]+$/
+const THREAD = /\/spazi\/s-[a-f0-9]{24}\/conversazione\/[^/?]+$/u
 const BANNER = 'Anteprima cliente · sola lettura'
 
 const heading = (page, name) => visible(page.getByRole('heading', { name, exact: true })).first()
@@ -13,8 +14,10 @@ const filters = (page) => visible(page.getByRole('navigation', { name: 'Filtri r
 const row = (page, name) => visible(page.getByRole('link', { name })).first()
 const banner = (page) => visible(page.getByText(BANNER, { exact: true }))
 
-async function search(page, text) {
-  await visible(page.getByRole('searchbox', { name: 'Cerca in Richieste' })).first().fill(text)
+const search = async (page, text) => {
+  await visible(page.getByRole('searchbox', { name: 'Cerca in Richieste' }))
+    .first()
+    .fill(text)
   await visible(button(page, 'Cerca')).first().click()
   await page.waitForURL((url) => url.searchParams.get('q') === text)
 }
@@ -25,18 +28,18 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   const path = await draft(studio, 'Aurora', 'anna')
 
   await link(studio, 'Vedi come il cliente').click()
-  await studio.waitForURL(app.origin + path + '?anteprima=1')
+  await studio.waitForURL(`${app.origin + path}?anteprima=1`)
   await banner(studio).first().waitFor()
   assert.equal(await tab(studio, 'Accessi').count(), 0)
   await tab(studio, 'Persone e agenti').click()
-  await studio.waitForURL(app.origin + path + '/persone?anteprima=1')
+  await studio.waitForURL(`${app.origin + path}/persone?anteprima=1`)
   await banner(studio).first().waitFor()
   assert.equal(await tab(studio, 'Persone e agenti').getAttribute('aria-current'), 'page')
   await tab(studio, 'Richieste').click()
-  await studio.waitForURL(app.origin + path + '?anteprima=1')
+  await studio.waitForURL(`${app.origin + path}?anteprima=1`)
   await banner(studio).first().waitFor()
   await link(studio, 'Torna agli accessi').click()
-  await studio.waitForURL(app.origin + path + '/accessi')
+  await studio.waitForURL(`${app.origin + path}/accessi`)
   assert.equal(await banner(studio).count(), 0)
 
   const invitation = await send(app, studio, 'anna@example.test')
@@ -51,7 +54,10 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   assert.equal(await recipient.inputValue(), 'giulia')
   await message.fill('Controlli il titolo della guida?')
   await recipient.selectOption('')
-  await client.getByRole('status').filter({ hasText: /^Bozza salvata per / }).waitFor()
+  await client
+    .getByRole('status')
+    .filter({ hasText: /^Bozza salvata per /u })
+    .waitFor()
   assert.equal(await message.inputValue(), example)
   await recipient.selectOption('giulia')
   await client.getByText('Bozza ripristinata.', { exact: true }).waitFor()
@@ -63,7 +69,9 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await button(client, 'Invia in Aurora').click()
   await client.getByRole('alert').filter({ hasText: 'Connessione interrotta' }).waitFor()
   await client.context().setOffline(false)
-  await visible(client.getByRole('link', { name: 'Chiudi compositore', exact: true })).first().click()
+  await visible(client.getByRole('link', { name: 'Chiudi compositore', exact: true }))
+    .first()
+    .click()
   await client.waitForURL((url) => !url.searchParams.has('scrivi'))
   await message.waitFor({ state: 'detached' })
   await visible(link(client, 'Scrivi tu')).first().click()
@@ -84,7 +92,7 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await reopen.context().close()
 
   await studio.goto(path)
-  const request = row(studio, /Controlli il titolo/)
+  const request = row(studio, /Controlli il titolo/u)
   await request.getByText('Nuova', { exact: true }).waitFor()
   const seen = studio.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('/conversazione/'))
   await request.click()
@@ -119,7 +127,7 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await checkLayout(client, 'space-delivery')
   await client.setViewportSize({ width: 1440, height: 940 })
 
-  await studio.goto(path + '?scrivi=incarico')
+  await studio.goto(`${path}?scrivi=incarico`)
   await studio.getByRole('combobox', { name: 'Destinatario' }).selectOption('anna')
   await textbox(studio, 'Obiettivo').fill('Approva la copertina')
   await textbox(studio, 'Risultato atteso').fill('Un sì o un no')
@@ -130,8 +138,8 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await studio.waitForURL(THREAD)
 
   await studio.goto(path)
-  const delivered = row(studio, /Controlli il titolo/)
-  const cover = row(studio, /Approva la copertina/)
+  const delivered = row(studio, /Controlli il titolo/u)
+  const cover = row(studio, /Approva la copertina/u)
   await cover.waitFor()
   await filters(studio).getByRole('link', { name: 'Risultati', exact: true }).click()
   await studio.waitForURL((url) => url.searchParams.get('filtro') === 'results')
@@ -153,13 +161,13 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await checkLayout(studio, 'space-requests')
   await studio.setViewportSize({ width: 1440, height: 940 })
 
-  await client.goto(path + '?prima=' + 'x'.repeat(2049))
+  await client.goto(`${path}?prima=${'x'.repeat(2049)}`)
   await client.getByText('La pagina richiesta è scaduta.', { exact: false }).waitFor()
   assert.equal(new URL(client.url()).searchParams.has('prima'), false)
   assert.equal(new URL(client.url()).searchParams.get('pagina'), 'scaduta')
 
   await tab(client, 'Persone e agenti').click()
-  await client.waitForURL(app.origin + path + '/persone')
+  await client.waitForURL(`${app.origin + path}/persone`)
   await heading(client, 'Chi può leggere').waitFor()
   await checkLayout(client, 'space-people')
   await client.setViewportSize({ width: 1440, height: 940 })
@@ -167,7 +175,7 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await client.waitForURL((url) => url.pathname === '/settings/agents' && url.searchParams.get('spazio') === path.split('/').at(-1))
   await client.getByText('3. Prova il collegamento', { exact: true }).waitFor()
 
-  await studio.goto(path + '/accessi')
+  await studio.goto(`${path}/accessi`)
   const address = studio.getByLabel('Indirizzo email').first()
   await address.fill('anna@example.test')
   await button(studio, 'Controlla invito').first().click()
@@ -194,34 +202,44 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   assert.notEqual(await app.receiveInvite('bruno@example.test', 'giulia Test'), first)
   await button(bruno, 'Revoca invito').click()
   await bruno.waitFor({ state: 'detached' })
-  await studio.locator('li').filter({ hasText: 'bruno@example.test' }).getByText(/^Revocato/).first().waitFor()
+  await studio
+    .locator('li')
+    .filter({ hasText: 'bruno@example.test' })
+    .getByText(/^Revocato/u)
+    .first()
+    .waitFor()
 
   const carla = await accept(app, db, carlaInvite, 'carla', 'Carla', path)
   await carla.context().close()
   await studio.reload()
-  const participant = studio.locator('li').filter({ has: studio.getByText('Gestisci accesso') }).filter({ hasText: 'Carla' })
+  const participant = studio
+    .locator('li')
+    .filter({ has: studio.getByText('Gestisci accesso') })
+    .filter({ hasText: 'Carla' })
   const manage = async (name, confirm) => {
-    if (!(await participant.locator('details').evaluate((details) => details.open))) await participant.getByText('Gestisci accesso').click()
+    if (!(await participant.locator('details').evaluate((details) => details.open))) {
+      await participant.getByText('Gestisci accesso').click()
+    }
     await button(participant, name).click()
     if (confirm) {
       await participant.getByRole('checkbox', { name: confirm }).check()
       await button(participant, 'Conferma').click()
     }
   }
-  await manage('Nomina referente', /Le decisioni in sospeso/)
-  await participant.getByText(/Referente cliente/).waitFor()
-  await manage('Disabilita collegamenti', /Revoca tutti i suoi agenti/)
+  await manage('Nomina referente', /Le decisioni in sospeso/u)
+  await participant.getByText(/Referente cliente/u).waitFor()
+  await manage('Disabilita collegamenti', /Revoca tutti i suoi agenti/u)
   await button(participant, 'Consenti collegamenti').waitFor()
   await manage('Consenti collegamenti')
   await button(participant, 'Disabilita collegamenti').waitFor()
-  await manage('Rimuovi dallo spazio', /La persona e i suoi agenti/)
+  await manage('Rimuovi dallo spazio', /La persona e i suoi agenti/u)
   await participant.waitFor({ state: 'detached' })
   await checkLayout(studio, 'space-access')
   await studio.setViewportSize({ width: 1440, height: 940 })
 
-  await client.goto('/spazi/s-' + '0'.repeat(24))
+  await client.goto(`/spazi/s-${'0'.repeat(24)}`)
   await heading(client, 'Pagina non disponibile').waitFor()
-  await client.goto(path + '/conversazione/m-missing')
+  await client.goto(`${path}/conversazione/m-missing`)
   await heading(client, 'Pagina non disponibile').waitFor()
   assert.deepEqual(app.errors, [])
 })

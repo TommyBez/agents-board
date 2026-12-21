@@ -1,28 +1,38 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
+
 import { and, eq, gt } from 'drizzle-orm'
+
 import { APP_URL } from '@/lib/app-url'
 import { HOUR } from '@/lib/dates'
 import { db } from '@/lib/db'
 import { inviteRequest } from '@/lib/db/schema'
 import { sendEmail } from '@/lib/email'
 import type { Outcome } from '@/lib/outcome'
+
 import { isValidEmail, normalizeEmail } from './credentials'
 import { inviteRequestNotice } from './emails'
 import { INVITE_REQUEST_LIMITS } from './invite-limits'
 import { accountByEmail } from './membership'
 import { ACCOUNT_PATHS } from './routes'
 import { adminEmail } from './status'
-import { inviteRecipient, type InviteFailure } from './workspace-invitations'
+import { inviteRecipient } from './workspace-invitations'
+import type { InviteFailure } from './workspace-invitations'
 
 const REQUESTS_PER_HOUR = 50
 
-export async function requestInvite(input: { email: string; name: string; note: string }): Promise<Outcome<'busy' | 'invalid_email'>> {
+export const requestInvite = async (input: { email: string; name: string; note: string }): Promise<Outcome<'busy' | 'invalid_email'>> => {
   const recent = await db.$count(inviteRequest, gt(inviteRequest.createdAt, new Date(Date.now() - HOUR)))
-  if (recent >= REQUESTS_PER_HOUR) return { ok: false, reason: 'busy' }
+  if (recent >= REQUESTS_PER_HOUR) {
+    return { ok: false, reason: 'busy' }
+  }
   const email = normalizeEmail(input.email)
-  if (!isValidEmail(email)) return { ok: false, reason: 'invalid_email' }
-  if (await accountByEmail(db, email)) return { ok: true }
+  if (!isValidEmail(email)) {
+    return { ok: false, reason: 'invalid_email' }
+  }
+  if (await accountByEmail(db, email)) {
+    return { ok: true }
+  }
   const name = input.name.trim().slice(0, INVITE_REQUEST_LIMITS.name) || null
   const note = input.note.trim().slice(0, INVITE_REQUEST_LIMITS.note) || null
   const [created] = await db
@@ -32,13 +42,13 @@ export async function requestInvite(input: { email: string; name: string; note: 
     .returning({ id: inviteRequest.id })
   if (created) {
     await sendEmail(inviteRequestNotice(adminEmail(), { email, name, note }, `${APP_URL}${ACCOUNT_PATHS.admin}`)).catch((error) =>
-      console.error('[t-board] invite request notice failed:', error instanceof Error ? error.message : error),
+      console.error('[t-board] invite request notice failed:', error instanceof Error ? error.message : error)
     )
   }
   return { ok: true }
 }
 
-async function decide(tx: Pick<typeof db, 'update'>, requestId: string, status: 'approved' | 'rejected') {
+const decide = async (tx: Pick<typeof db, 'update'>, requestId: string, status: 'approved' | 'rejected') => {
   const [request] = await tx
     .update(inviteRequest)
     .set({ status })
@@ -47,10 +57,7 @@ async function decide(tx: Pick<typeof db, 'update'>, requestId: string, status: 
   return request
 }
 
-export function approveRequest(requestId: string, adminUserId: string): Promise<Outcome<InviteFailure>> {
-  return inviteRecipient((tx) => decide(tx, requestId, 'approved'), adminUserId)
-}
+export const approveRequest = (requestId: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
+  inviteRecipient((tx) => decide(tx, requestId, 'approved'), adminUserId)
 
-export async function rejectRequest(requestId: string): Promise<boolean> {
-  return (await decide(db, requestId, 'rejected')) !== undefined
-}
+export const rejectRequest = async (requestId: string): Promise<boolean> => (await decide(db, requestId, 'rejected')) !== undefined

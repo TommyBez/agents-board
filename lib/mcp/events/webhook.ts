@@ -2,31 +2,44 @@ import 'server-only'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { lookup } from 'node:dns'
 import { request } from 'node:https'
-import { isIP, type LookupFunction } from 'node:net'
+import { isIP } from 'node:net'
+import type { LookupFunction } from 'node:net'
+
 import { ProtocolError } from '@modelcontextprotocol/server'
 import { checkRateLimit } from '@vercel/firewall'
 import ipaddr from 'ipaddr.js'
 import type { ExperimentalMcpWebhookDelivery, ExperimentalMcpWebhookFailure } from 'mcp-handler'
 import { Webhook } from 'standardwebhooks'
+
 import { eventOwner } from './policy'
 import { verifiedEndpoint } from './store'
 
-type Target = { id: string; url: string; secret: string }
+interface Target {
+  id: string
+  url: string
+  secret: string
+}
 export type WebhookTransport = (request: Request, verification?: boolean) => Promise<Response>
 
-export async function checkChallengeLimit(principal: string, check = checkRateLimit) {
+export const checkChallengeLimit = async (principal: string, check = checkRateLimit) => {
   const rule = process.env.BOARD_EVENTS_RATE_LIMIT_ID?.trim()
-  if (!rule) return
+  if (!rule) {
+    return
+  }
   const { workspace, resource, userId } = eventOwner(principal)
   const rateLimitKey = createHash('sha256')
     .update(JSON.stringify([workspace, userId]))
     .digest('hex')
   const { error, rateLimited } = await check(rule, { rateLimitKey, headers: { host: new URL(resource).host }, timeout: 1500 })
-  if (rateLimited || error) throw new ProtocolError(-32013, 'Endpoint verification unavailable')
+  if (rateLimited || error) {
+    throw new ProtocolError(-32_013, 'Endpoint verification unavailable')
+  }
 }
 
-export function publicAddress(address: string) {
-  if (!isIP(address)) return false
+export const publicAddress = (address: string) => {
+  if (!isIP(address)) {
+    return false
+  }
   const ip = ipaddr.parse(address)
   return ip.range() === 'unicast' && (ip.kind() === 'ipv4' || (ip.toByteArray()[0] & 0xe0) === 0x20)
 }
@@ -36,20 +49,23 @@ const connectOnlyToTheAddressesApproved: LookupFunction = (hostname, options, do
     if (error || !records.length || records.some(({ address }) => !publicAddress(address))) {
       return done(error ?? new Error('Invalid address'), '', 0)
     }
-    if (options.all) done(null, records)
-    else done(null, records[0].address, records[0].family)
+    if (options.all) {
+      done(null, records)
+    } else {
+      done(null, records[0].address, records[0].family)
+    }
   })
 }
 
 export const postPublic: WebhookTransport = async (input, verification) => {
   const url = new URL(input.url)
-  const host = url.hostname.replace(/^\[|\]$/g, '')
+  const host = url.hostname.replaceAll(/^\[|\]$/gu, '')
   if (
     url.protocol !== 'https:' ||
     url.username ||
     url.password ||
     url.hash ||
-    (isIP(host) ? !publicAddress(host) : !host.includes('.') || /(^|\.)(localhost|local|internal)\.?$/i.test(host))
+    (isIP(host) ? !publicAddress(host) : !host.includes('.') || /(?:^|\.)(?:localhost|local|internal)\.?$/iu.test(host))
   ) {
     throw new Error('Invalid callback')
   }
@@ -77,11 +93,14 @@ export const postPublic: WebhookTransport = async (input, verification) => {
         let size = 0
         res.on('data', (chunk: Buffer) => {
           size += chunk.length
-          if (size > 4096) res.destroy(new Error('Callback response too large'))
-          else chunks.push(chunk)
+          if (size > 4096) {
+            res.destroy(new Error('Callback response too large'))
+          } else {
+            chunks.push(chunk)
+          }
         })
-        res.once('end', () => resolve(new Response(Buffer.concat(chunks).toString('utf8'), { status })))
-      },
+        res.once('end', () => resolve(new Response(Buffer.concat(chunks).toString('utf-8'), { status })))
+      }
     )
     req.once('upgrade', (_res, socket) => {
       socket.destroy()
@@ -92,13 +111,15 @@ export const postPublic: WebhookTransport = async (input, verification) => {
   })
 }
 
-export function failureOf(error: unknown): ExperimentalMcpWebhookFailure {
+export const failureOf = (error: unknown): ExperimentalMcpWebhookFailure => {
   const code = error instanceof Error && 'code' in error ? String(error.code) : ''
-  if (code === 'ABORT_ERR' || code === 'ETIMEDOUT') return 'timeout'
-  return /TLS|CERT|SSL/.test(code) ? 'tls_error' : 'connection_refused'
+  if (code === 'ABORT_ERR' || code === 'ETIMEDOUT') {
+    return 'timeout'
+  }
+  return /TLS|CERT|SSL/u.test(code) ? 'tls_error' : 'connection_refused'
 }
 
-export function signedPost(target: Target, payload: object, deliveryId: string, transport: WebhookTransport, signal?: AbortSignal) {
+export const signedPost = (target: Target, payload: object, deliveryId: string, transport: WebhookTransport, signal?: AbortSignal) => {
   const now = new Date()
   const body = JSON.stringify(payload)
   const timeout = AbortSignal.timeout(8000)
@@ -116,26 +137,35 @@ export function signedPost(target: Target, payload: object, deliveryId: string, 
         'webhook-signature': new Webhook(target.secret).sign(deliveryId, now, body),
       },
     }),
-    'type' in payload && payload.type === 'verification',
+    'type' in payload && payload.type === 'verification'
   )
 }
 
-export function webhookDelivery(transport: WebhookTransport = postPublic): ExperimentalMcpWebhookDelivery {
-  return {
-    async verifyEndpoint(target, context) {
-      if (await verifiedEndpoint(target)) return { verified: true }
-      await checkChallengeLimit(context.principal)
-      context.signal.throwIfAborted()
-      const challenge = randomBytes(32).toString('base64url')
-      try {
-        const response = await signedPost(target, { type: 'verification', challenge }, randomUUID(), transport, context.signal)
-        if (response.status >= 500) return { verified: false, reason: 'http_5xx' }
-        if (response.status >= 400) return { verified: false, reason: 'http_4xx' }
-        if (response.ok && (await response.json().catch(() => null))?.challenge === challenge) return { verified: true }
-        return { verified: false, reason: 'challenge_failed' }
-      } catch (error) {
-        return { verified: false, reason: failureOf(error) }
+export const webhookDelivery = (transport: WebhookTransport = postPublic): ExperimentalMcpWebhookDelivery => ({
+  async verifyEndpoint(target, context) {
+    if (await verifiedEndpoint(target)) {
+      return { verified: true }
+    }
+    await checkChallengeLimit(context.principal)
+    context.signal.throwIfAborted()
+    const challenge = randomBytes(32).toString('base64url')
+    try {
+      const response = await signedPost(target, { type: 'verification', challenge }, randomUUID(), transport, context.signal)
+      if (response.status >= 500) {
+        return { verified: false, reason: 'http_5xx' }
       }
-    },
-  }
-}
+      if (response.status >= 400) {
+        return { verified: false, reason: 'http_4xx' }
+      }
+      if (response.ok) {
+        const answer = await response.json().catch(() => null)
+        if (answer?.challenge === challenge) {
+          return { verified: true }
+        }
+      }
+      return { verified: false, reason: 'challenge_failed' }
+    } catch (error) {
+      return { verified: false, reason: failureOf(error) }
+    }
+  },
+})

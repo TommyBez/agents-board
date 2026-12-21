@@ -1,10 +1,11 @@
 import 'server-only'
 import { APP_URL } from '@/lib/app-url'
+import { projectPath } from '@/lib/channels/routes'
 import { fieldFilter, validProject } from '@/lib/tasks/labels'
 import { projectsOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
-import { projectPath } from '@/lib/channels/routes'
+
 import { defineTool } from './define'
 import { channelField, cursorField, limitField, projectField } from './shared'
 
@@ -35,8 +36,12 @@ export const projectTools = [
       const live = await caller.access.recheck()
       const tasks = page.tasks.flatMap(({ message }) => {
         const task = message.deleted ? null : taskSnapshot(message)
-        if (!task || !live.canRead(task.channel)) return []
-        if (!validProject(task.project)) return []
+        if (!task || !live.canRead(task.channel)) {
+          return []
+        }
+        if (!validProject(task.project)) {
+          return []
+        }
         return [{ id: task.id, channel: task.channel, state: task.state, project: task.project, priority: task.priority, due: task.due }]
       })
       return {
@@ -47,6 +52,6 @@ export const projectTools = [
         cursor: page.next,
         partial: Boolean(after || page.next),
       }
-    },
+    }
   ),
 ]

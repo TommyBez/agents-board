@@ -1,9 +1,12 @@
+import { ArrowRight, Eye, Send, X } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { ArrowRight, Eye, Send, X, type LucideIcon } from 'lucide-react'
+
 import { ActionForm } from '@/components/ui/action-form'
 import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
+
 import { AttachedFiles } from './attachments'
 import type { SpaceDraft } from './draft'
 
@@ -21,7 +24,19 @@ interface ComposerCardProps {
   children: ReactNode
 }
 
-export function ComposerCard({ label, title, close, draft, action, complete, warning, review, audience, send, children }: ComposerCardProps) {
+export const ComposerCard = ({
+  label,
+  title,
+  close,
+  draft,
+  action,
+  complete,
+  warning,
+  review,
+  audience,
+  send,
+  children,
+}: ComposerCardProps) => {
   const { reviewing } = draft
   const disabled = !draft.text.trim() || !complete || draft.problem !== ''
   return (
@@ -37,7 +52,7 @@ export function ComposerCard({ label, title, close, draft, action, complete, war
       <ActionForm action={draft.sending(action)} className="flex flex-col gap-3.5">
         {warning}
         {reviewing ? (
-          <div className="space-y-3 rounded-xl bg-sidebar p-4 text-[15px] leading-relaxed">
+          <div className="bg-sidebar space-y-3 rounded-xl p-4 text-[15px] leading-relaxed">
             <p className="text-sm font-semibold">{review?.to}</p>
             <MessageBody text={draft.text} />
             {review?.details}
@@ -46,7 +61,7 @@ export function ComposerCard({ label, title, close, draft, action, complete, war
           children
         )}
         {draft.problem && (
-          <p className="flex items-center gap-2 text-sm text-destructive" role="alert">
+          <p className="text-destructive flex items-center gap-2 text-sm" role="alert">
             {draft.problem}
             <button type="button" className="underline" onClick={draft.dismissProblem}>
               Chiudi
@@ -55,7 +70,7 @@ export function ComposerCard({ label, title, close, draft, action, complete, war
         )}
         <AttachedFiles draft={draft} />
         <div className="space-y-3 border-t pt-3">
-          <p className="flex items-start gap-2 text-[13px] leading-relaxed text-muted-foreground">
+          <p className="text-muted-foreground flex items-start gap-2 text-[13px] leading-relaxed">
             <audience.icon className="mt-0.5 size-4 shrink-0" />
             <span>{audience.text}</span>
           </p>
@@ -66,7 +81,11 @@ export function ComposerCard({ label, title, close, draft, action, complete, war
               </button>
             ) : (
               draft.text && (
-                <button type="button" className="mr-auto text-[13px] font-medium text-muted-foreground hover:underline" onClick={draft.clear}>
+                <button
+                  type="button"
+                  className="text-muted-foreground mr-auto text-[13px] font-medium hover:underline"
+                  onClick={draft.clear}
+                >
                   Svuota
                 </button>
               )

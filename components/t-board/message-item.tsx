@@ -1,10 +1,12 @@
-import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
-import { startTransition, useId, useOptimistic, useState, useTransition, type ReactNode } from 'react'
 import { MenuGroup, MenuItem } from '@ui-sdk/react/menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { toast } from '@ui-sdk/react/toast'
 import { BookmarkPlus, Copy, Ellipsis, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { startTransition, useId, useOptimistic, useState, useTransition } from 'react'
+import type { ReactNode } from 'react'
+
 import { attempt } from '@/components/ui/action-form'
 import { Avatar, KindBadge } from '@/components/ui/avatar'
 import { FormDialog, useDialog } from '@/components/ui/dialog'
@@ -12,20 +14,22 @@ import { MessageBody } from '@/components/ui/message-body'
 import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { INBOX_PATHS, personPath, threadIn, threadPath } from '@/lib/channels/routes'
+import { updateInbox } from '@/lib/inbox/actions'
 import { viaPerson } from '@/lib/mentions'
+import { editMessage, toggleReaction } from '@/lib/messages/actions'
 import { reactionDisplay, REACTIONS, toggledReaction } from '@/lib/messages/reactions'
 import { snippet } from '@/lib/messages/snippet'
 import type { TypingActor } from '@/lib/messages/typing'
 import type { ChatMessage, ChatThread, Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { updateInbox } from '@/lib/inbox/actions'
-import { editMessage, toggleReaction } from '@/lib/messages/actions'
+
 import { useDates } from './dates'
 import { plural } from './format'
-import { MESSAGE_ROW, type MessagePlace } from './row-layout'
+import { MESSAGE_ROW } from './row-layout'
+import type { MessagePlace } from './row-layout'
 import { TaskChip } from './task-card'
-import { ThreadLink } from './thread-link'
 import { ConvertToTaskDialog } from './task-dialogs'
+import { ThreadLink } from './thread-link'
 import { TypingStatus } from './typing'
 import { copyLink, Options } from './ui'
 
@@ -40,7 +44,7 @@ interface FeedMessageProps extends Reader {
   pages: number
 }
 
-export function FeedMessage({ summary, typing, pages, ...reader }: FeedMessageProps) {
+export const FeedMessage = ({ summary, typing, pages, ...reader }: FeedMessageProps) => {
   const router = useRouter()
   const { root, replies } = summary
   const href = threadIn(reader.base, root.id, { pages })
@@ -64,11 +68,9 @@ interface ThreadMessageProps extends Reader {
   match?: string
 }
 
-export function ThreadMessage(props: ThreadMessageProps) {
-  return <MessageRow {...props} place="thread" />
-}
+export const ThreadMessage = (props: ThreadMessageProps) => <MessageRow {...props} place="thread" />
 
-export function revealMessage(list: HTMLElement, id: string) {
+export const revealMessage = (list: HTMLElement, id: string) => {
   list.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })
 }
 
@@ -89,7 +91,7 @@ interface MessageRowProps extends Reader {
   children?: ReactNode
 }
 
-function MessageRow({ message, place, highlight, match, base, onReply, children, directory }: MessageRowProps) {
+const MessageRow = ({ message, place, highlight, match, base, onReply, children, directory }: MessageRowProps) => {
   const { time, fullDate } = useDates()
   const { pending, save: saveToInbox } = useSaveToInbox()
   const [editing, setEditing] = useState<'edit' | 'convert' | null>(null)
@@ -120,13 +122,13 @@ function MessageRow({ message, place, highlight, match, base, onReply, children,
       className={cn(
         'group relative transition-colors hover:bg-[#f7f8fb]',
         MESSAGE_ROW[place],
-        highlight && 'bg-accent/65 hover:bg-accent/75',
+        highlight && 'bg-accent/65 hover:bg-accent/75'
       )}
       aria-labelledby={label}
     >
       <AuthorAvatar author={author} />
       <div className="min-w-0 flex-1">
-        <header className="mb-1 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 pr-9 desktop:pr-1">
+        <header className="desktop:pr-1 mb-1 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 pr-9">
           <span
             id={label}
             className="max-w-full truncate text-[15px] leading-5 font-semibold tracking-[-.01em]"
@@ -138,16 +140,16 @@ function MessageRow({ message, place, highlight, match, base, onReply, children,
             kind={author.kind}
             className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] leading-[14px] font-semibold tracking-[.04em] uppercase"
           />
-          {author.via && <span className="max-w-full truncate text-[12px] text-muted-foreground">{viaPerson(author.via)}</span>}
+          {author.via && <span className="text-muted-foreground max-w-full truncate text-[12px]">{viaPerson(author.via)}</span>}
           <time
             dateTime={message.createdAt}
             title={fullDate(message.createdAt)}
-            className="text-[12px] font-normal text-muted-foreground tabular-nums"
+            className="text-muted-foreground text-[12px] font-normal tabular-nums"
           >
             {time(message.createdAt)}
           </time>
           {message.editedAt && (
-            <span className="text-[11px] text-muted-foreground" title={fullDate(message.editedAt)}>
+            <span className="text-muted-foreground text-[11px]" title={fullDate(message.editedAt)}>
               modificato
             </span>
           )}
@@ -159,10 +161,10 @@ function MessageRow({ message, place, highlight, match, base, onReply, children,
             <MessageBody text={text} match={match} />
             <MessageAttachments message={id} files={message.attachments} />
             {message.thinking.length > 0 && (
-              <p className="subtle mt-2 flex items-center gap-2" role="status">
+              <output className="subtle mt-2 flex items-center gap-2">
                 <span className="size-2 animate-pulse rounded-full bg-amber-400" />
                 {message.thinking.map((actor) => actor.name).join(', ')} sta scrivendo…
-              </p>
+              </output>
             )}
             {reactions.shown.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -178,10 +180,8 @@ function MessageRow({ message, place, highlight, match, base, onReply, children,
                       aria-pressed={mine.has(emoji)}
                       onClick={() => react(emoji)}
                       className={cn(
-                        'inline-flex min-h-7 items-center gap-1.5 rounded-lg border px-2 text-sm enabled:hover:border-primary/40',
-                        mine.has(emoji)
-                          ? 'border-primary/30 bg-accent text-primary'
-                          : 'border-border bg-muted/75 text-secondary-foreground',
+                        'enabled:hover:border-primary/40 inline-flex min-h-7 items-center gap-1.5 rounded-lg border px-2 text-sm',
+                        mine.has(emoji) ? 'border-primary/30 bg-accent text-primary' : 'border-border bg-muted/75 text-secondary-foreground'
                       )}
                     >
                       <ReactionLabel emoji={emoji} count={count} />
@@ -191,7 +191,7 @@ function MessageRow({ message, place, highlight, match, base, onReply, children,
               </div>
             )}
             <div className={cn('absolute top-1.5 right-2 z-10 flex items-center', HOVER_TOOLBAR)}>
-              <div className="hidden desktop:contents">
+              <div className="desktop:contents hidden">
                 <Popover open={showReactions} onOpenChange={setShowReactions}>
                   <PopoverTrigger title="Aggiungi reazione" aria-label="Aggiungi reazione" className="icon-btn" disabled={pending}>
                     <SmilePlus />
@@ -222,15 +222,15 @@ function MessageRow({ message, place, highlight, match, base, onReply, children,
                 title="Altre azioni"
                 disabled={pending}
                 header={
-                  <MenuGroup className="mb-1.5 flex border-b pb-1.5 desktop:hidden" aria-label="Reazioni">
+                  <MenuGroup className="desktop:hidden mb-1.5 flex border-b pb-1.5" aria-label="Reazioni">
                     {choices.map(({ emoji, glyph, name }) => (
                       <MenuItem
                         key={emoji}
                         value={emoji}
                         onSelect={() => react(emoji)}
                         className={cn(
-                          'grid size-10 place-items-center rounded-lg text-xl outline-none data-highlighted:bg-muted',
-                          mine.has(emoji) && 'bg-accent ring-1 ring-primary/30',
+                          'data-highlighted:bg-muted grid size-10 place-items-center rounded-lg text-xl outline-none',
+                          mine.has(emoji) && 'bg-accent ring-primary/30 ring-1'
                         )}
                         aria-label={name}
                       >
@@ -241,7 +241,7 @@ function MessageRow({ message, place, highlight, match, base, onReply, children,
                 }
                 items={[
                   ...quick.map((item) => ({ ...item, className: 'desktop:hidden' })),
-                  { title: 'Copia link', icon: Copy, run: () => void copyLink(threadPath(channel, id)) },
+                  { title: 'Copia link', icon: Copy, run: () => copyLink(threadPath(channel, id)) },
                   message.viewerMayEdit && { title: 'Modifica messaggio', icon: Pencil, run: () => open('edit') },
                 ]}
               >
@@ -267,40 +267,42 @@ function MessageRow({ message, place, highlight, match, base, onReply, children,
   )
 }
 
-function useReactions(id: string, reactions: ChatMessage['reactions']) {
+const useReactions = (id: string, reactions: ChatMessage['reactions']) => {
   const [shown, toggleShown] = useOptimistic(reactions, toggledReaction)
-  function toggle(emoji: string, remove: boolean) {
+  const toggle = (emoji: string, remove: boolean) => {
     startTransition(async () => {
       toggleShown(emoji)
       const result = await attempt(() => toggleReaction({ id, emoji, remove }))
-      if (!result.ok) toast(result.error)
+      if (!result.ok) {
+        toast(result.error)
+      }
     })
   }
   return { shown, toggle }
 }
 
-function RepliesLink({ summary, href }: { summary: ChatThread; href: string }) {
+const RepliesLink = ({ summary, href }: { summary: ChatThread; href: string }) => {
   const { shortDate } = useDates()
   const { root, last, replies } = summary
   return (
     <ThreadLink
       id={root.id}
       href={href}
-      className="inline-flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-2 text-[13px] text-primary hover:underline"
+      className="text-primary inline-flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-2 text-[13px] hover:underline"
     >
       {last ? <Avatar {...last.author} size="xs" /> : <MessageSquare size={14} />}
       <span className="shrink-0 font-semibold">{plural(replies, 'risposta', 'risposte')}</span>
       {last && (
-        <span className="min-w-0 truncate text-muted-foreground">
+        <span className="text-muted-foreground min-w-0 truncate">
           {last.author.name} · {snippet(last.text)}
         </span>
       )}
-      {last && <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline">{shortDate(last.createdAt)}</span>}
+      {last && <span className="text-muted-foreground hidden shrink-0 text-[11px] sm:inline">{shortDate(last.createdAt)}</span>}
     </ThreadLink>
   )
 }
 
-function EditMessageDialog({ open, message, onClose }: { open: boolean; message: ChatMessage; onClose: () => void }) {
+const EditMessageDialog = ({ open, message, onClose }: { open: boolean; message: ChatMessage; onClose: () => void }) => {
   const [text, setText] = useState(message.text)
   return (
     <FormDialog
@@ -323,19 +325,22 @@ function EditMessageDialog({ open, message, onClose }: { open: boolean; message:
   )
 }
 
-export function useSaveToInbox() {
+export const useSaveToInbox = () => {
   const router = useRouter()
   const [pending, start] = useTransition()
   const save = (id: string) =>
     start(async () => {
       const result = await attempt(() => updateInbox({ id, action: 'add' }))
-      if (!result.ok) toast(result.error)
-      else toast('Salvato in posta', { action: { label: 'Apri', onAction: () => router.push(INBOX_PATHS.all) } })
+      if (result.ok) {
+        toast('Salvato in posta', { action: { label: 'Apri', onAction: () => router.push(INBOX_PATHS.all) } })
+      } else {
+        toast(result.error)
+      }
     })
   return { pending, save }
 }
 
-function AuthorAvatar({ author }: { author: ChatMessage['author'] }) {
+const AuthorAvatar = ({ author }: { author: ChatMessage['author'] }) => {
   if (!author.listed) {
     return (
       <span className="mt-0.5 inline-flex shrink-0 self-start">

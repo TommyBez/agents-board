@@ -1,25 +1,28 @@
 import 'server-only'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { createMcpHandler, experimental_registerMcpEvents } from 'mcp-handler'
+
+import { MCP_SERVER_NAME } from '@/lib/connections/resource'
+
 import { activeConnection } from './context'
 import { MESSAGE_POSTED, TASK_CHANGED } from './events/contract'
 import { eventDefinition, getPrincipal } from './events/policy'
 import { eventsAvailable, eventsEnabled } from './events/source'
 import { subscriptionsStore } from './events/store'
-import { webhookDelivery, type WebhookTransport } from './events/webhook'
+import { webhookDelivery } from './events/webhook'
+import type { WebhookTransport } from './events/webhook'
 import { instructionsFor } from './instructions'
 import { registerPrompts } from './prompts'
-import { MCP_SERVER_NAME } from '@/lib/connections/resource'
-import { callable } from './tools/define'
-import { briefingTools } from './tools/briefing'
-import { inboxTools } from './tools/inbox'
 import { activityTools } from './tools/activity'
-import { projectTools } from './tools/projects'
-import { searchTools } from './tools/search'
+import { briefingTools } from './tools/briefing'
+import { callable } from './tools/define'
 import { directoryTools } from './tools/directory'
+import { inboxTools } from './tools/inbox'
+import { projectTools } from './tools/projects'
 import { readingTools } from './tools/reading'
-import { scheduleTools } from './tools/schedules'
 import { registerTools } from './tools/register'
+import { scheduleTools } from './tools/schedules'
+import { searchTools } from './tools/search'
 import { createTaskTool } from './tools/task-creation'
 import { taskTools } from './tools/tasks'
 import { writingTools } from './tools/writing'
@@ -39,7 +42,7 @@ const TOOLS = [
   ...projectTools,
 ]
 
-function registerInstructions(server: McpServer, events: boolean) {
+const registerInstructions = (server: McpServer, events: boolean) => {
   for (const method of ['initialize', 'server/discover']) {
     server.server.use(method, async (request, ctx, next) => {
       const result = await next(request, ctx)
@@ -49,7 +52,7 @@ function registerInstructions(server: McpServer, events: boolean) {
   }
 }
 
-export function createTBoardHandler(transport?: WebhookTransport) {
+export const createTBoardHandler = (transport?: WebhookTransport) => {
   const enabled = eventsEnabled()
   return createMcpHandler(
     (server) => {
@@ -69,7 +72,7 @@ export function createTBoardHandler(transport?: WebhookTransport) {
     {
       serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
       maxSubscriptions: 0,
-    },
+    }
   )
 }
 

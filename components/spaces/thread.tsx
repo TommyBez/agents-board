@@ -1,8 +1,9 @@
+import type { MessageView } from '@vercel/board'
+import { ArrowLeft, ArrowRight, LockKeyhole, MessageSquare } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import type { MessageView } from '@vercel/board'
-import { ArrowLeft, ArrowRight, LockKeyhole, MessageSquare } from 'lucide-react'
+
 import { Skeleton } from '@/components/skeleton'
 import { handleOf } from '@/lib/board/actors'
 import { actorLabel } from '@/lib/mentions'
@@ -10,9 +11,11 @@ import type { HumanActor } from '@/lib/spaces/actor'
 import { agentMentions, nameDirectory } from '@/lib/spaces/directory'
 import { discussionChannels } from '@/lib/spaces/discussions'
 import type { Space } from '@/lib/spaces/model'
-import { sharedThreadPath, spacePath, type ThreadQuery } from '@/lib/spaces/routes'
+import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
+import type { ThreadQuery } from '@/lib/spaces/routes'
 import { sharedThread } from '@/lib/spaces/thread'
 import type { SpaceViewer } from '@/lib/spaces/viewer'
+
 import { Bubble } from './bubble'
 import { InternalComposer } from './composer/internal'
 import { ReplyComposer } from './composer/reply'
@@ -33,22 +36,22 @@ interface ThreadPanelProps {
   session: Session
 }
 
-async function InternalDiscussion({ actor, thread }: { actor: HumanActor; thread: string }) {
+const InternalDiscussion = async ({ actor, thread }: { actor: HumanActor; thread: string }) => {
   const channels = await discussionChannels(actor)
   return <InternalComposer channels={channels} thread={thread} space={actor.shared.space.path} writer={actor.profile} />
 }
 
-async function ShareLink({ path, id, session }: Omit<ThreadPanelProps, 'query'>) {
+const ShareLink = async ({ path, id, session }: Omit<ThreadPanelProps, 'query'>) => {
   const { viewer } = await session()
   return viewer.person && <CopyLink path={sharedThreadPath(path, id)} />
 }
 
-async function Title({ session }: Pick<ThreadPanelProps, 'session'>) {
+const Title = async ({ session }: Pick<ThreadPanelProps, 'session'>) => {
   const { space } = await session()
   return <h1 className="sr-only">Richiesta in {space.name}</h1>
 }
 
-export function ThreadPanel(props: ThreadPanelProps) {
+export const ThreadPanel = (props: ThreadPanelProps) => {
   const { path, query } = props
   return (
     <ThreadColumn>
@@ -71,10 +74,12 @@ export function ThreadPanel(props: ThreadPanelProps) {
   )
 }
 
-async function Conversation({ id, query, session }: ThreadPanelProps) {
+const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
   const { space, actor, viewer } = await session()
   const [thread, people, identities] = await Promise.all([sharedThread(actor, viewer, id, query.after), actor.people(), actor.identities()])
-  if (!thread) notFound()
+  if (!thread) {
+    notFound()
+  }
   const { root, task, replies, history, progress, more } = thread
   const here = { preview: viewer.preview, ...query.filters }
   const present = new Map(people.map((person) => [person.handle, person]))
@@ -98,7 +103,7 @@ async function Conversation({ id, query, session }: ThreadPanelProps) {
   return (
     <>
       <Panel className={CONVERSATION}>
-        <p className="mb-4 text-[13px] font-medium text-muted-foreground">Condiviso · {space.name}</p>
+        <p className="text-muted-foreground mb-4 text-[13px] font-medium">Condiviso · {space.name}</p>
         {bubble(root)}
         <RequestPanel space={space} thread={thread} people={people} />
       </Panel>
@@ -114,7 +119,7 @@ async function Conversation({ id, query, session }: ThreadPanelProps) {
             </div>
           ))}
           {more && (
-            <Link className={'m-5 ' + link} href={sharedThreadPath(space.path, root.id, { ...here, after: more })}>
+            <Link className={`m-5 ${link}`} href={sharedThreadPath(space.path, root.id, { ...here, after: more })}>
               Altre risposte <ArrowRight size={14} />
             </Link>
           )}

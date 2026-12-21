@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+
 import { signOut } from '@/lib/auth-client'
 
 interface SignOutButtonProps {
@@ -10,11 +12,11 @@ interface SignOutButtonProps {
   destination?: string
 }
 
-export function SignOutButton({ className, label = 'Esci', icon, destination }: SignOutButtonProps) {
+export const SignOutButton = ({ className, label = 'Esci', icon, destination }: SignOutButtonProps) => {
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [failed, setFailed] = useState(false)
 
-  async function handleSignOut() {
+  const handleSignOut = async () => {
     setFailed(false)
     setIsSigningOut(true)
     const result = await signOut().catch(() => null)
@@ -23,8 +25,11 @@ export function SignOutButton({ className, label = 'Esci', icon, destination }: 
       setIsSigningOut(false)
       return
     }
-    if (destination) window.location.assign(destination)
-    else window.location.reload()
+    if (destination) {
+      window.location.assign(destination)
+    } else {
+      window.location.reload()
+    }
   }
 
   return (
@@ -34,7 +39,7 @@ export function SignOutButton({ className, label = 'Esci', icon, destination }: 
         {isSigningOut ? 'Uscita…' : label}
       </button>
       {failed && (
-        <span role="alert" className="text-sm text-destructive">
+        <span role="alert" className="text-destructive text-sm">
           Uscita non riuscita. Riprova.
         </span>
       )}

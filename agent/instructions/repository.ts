@@ -1,4 +1,5 @@
 import { defineInstructions } from 'eve/instructions'
+
 import { BASE_BRANCH, GITHUB_CONNECTOR, publicationBranch, REPOSITORY_SLUG, WORKDIR } from '../../lib/dev-agent/repository'
 
 const [provider, connectorName] = GITHUB_CONNECTOR.split('/')

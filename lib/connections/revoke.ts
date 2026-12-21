@@ -1,5 +1,6 @@
 import 'server-only'
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
+
 import type { Tx } from '@/lib/db'
 import { oauthAccessToken, oauthConsent, oauthRefreshToken } from '@/lib/db/schema'
 
@@ -8,11 +9,21 @@ export interface GrantHolder {
   clientId?: string
 }
 
-export async function revokeGrants(tx: Tx, { userId, clientId }: GrantHolder): Promise<void> {
+export const revokeGrants = async (tx: Tx, holders: GrantHolder[]): Promise<void> => {
+  if (!holders.length) {
+    return
+  }
   const matches = (table: typeof oauthConsent | typeof oauthRefreshToken | typeof oauthAccessToken) =>
-    and(eq(table.userId, userId), clientId !== undefined ? eq(table.clientId, clientId) : undefined)
+    or(
+      ...holders.map(({ userId, clientId }) =>
+        and(eq(table.userId, userId), clientId === undefined ? undefined : eq(table.clientId, clientId))
+      )
+    )
   await tx.delete(oauthConsent).where(matches(oauthConsent))
   for (const table of [oauthRefreshToken, oauthAccessToken]) {
-    await tx.update(table).set({ revoked: sql`now()` }).where(and(matches(table), isNull(table.revoked)))
+    await tx
+      .update(table)
+      .set({ revoked: sql`now()` })
+      .where(and(matches(table), isNull(table.revoked)))
   }
 }

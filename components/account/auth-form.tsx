@@ -1,15 +1,25 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { Input } from '@ui-sdk/react/input'
 import { createOTPInputController, OTPInput, OTPInputGroup, OTPInputSlot } from '@ui-sdk/react/otp-input'
 import { ArrowRight, MailCheck } from 'lucide-react'
-import { ACCOUNT_SUSPENDED, EMAIL_MAX_LENGTH, EMAIL_UNAVAILABLE, INVITE_REQUIRED, normalizeEmail, SIGN_IN_CODE } from '@/lib/accounts/credentials'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+
+import {
+  ACCOUNT_SUSPENDED,
+  EMAIL_MAX_LENGTH,
+  EMAIL_UNAVAILABLE,
+  INVITE_REQUIRED,
+  normalizeEmail,
+  SIGN_IN_CODE,
+} from '@/lib/accounts/credentials'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { authClient } from '@/lib/auth-client'
 import { durationInItalian } from '@/lib/dates'
+
 import { AuthCard, FIELD_CLASS, FieldLabel, FormError, InvalidInvite, LINK_CLASS, PRIMARY_BUTTON } from './form-ui'
 
 const duration = durationInItalian(SIGN_IN_CODE.expiresInSeconds * 1000)
@@ -32,7 +42,7 @@ interface AuthFormProps {
   invite?: { token: string; email: string; inviter: string | null }
 }
 
-export function AuthForm({ next, authorizingAgent, invite }: AuthFormProps) {
+export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
   const router = useRouter()
   const [email, setEmail] = useState(invite?.email ?? '')
   const [codeSent, setCodeSent] = useState(false)
@@ -48,30 +58,38 @@ export function AuthForm({ next, authorizingAgent, invite }: AuthFormProps) {
   const [limited, setLimited] = useState<'send' | 'verify' | null>(null)
   const sendingLimited = limited === 'send' && seconds > 0
   const verifyingLimited = limited === 'verify' && seconds > 0
-  function requestOptions(step: 'send' | 'verify') {
-    return {
-      ...(invite ? { body: { inviteToken: invite.token } } : {}),
-      onError: ({ response }: { response: Response }) => {
-        if (response.status !== 429) return
-        const delay = Number(response.headers.get('Retry-After'))
-        if (!Number.isFinite(delay) || delay <= 0) return
-        const wait = Math.ceil(delay) + 1
-        setLimited(step)
-        setSeconds(wait)
-        setRetryAt(Date.now() + wait * 1000)
-      },
-    }
-  }
+  const requestOptions = (step: 'send' | 'verify') => ({
+    ...(invite ? { body: { inviteToken: invite.token } } : {}),
+    onError: ({ response }: { response: Response }) => {
+      if (response.status !== 429) {
+        return
+      }
+      const delay = Number(response.headers.get('Retry-After'))
+      if (!Number.isFinite(delay) || delay <= 0) {
+        return
+      }
+      const wait = Math.ceil(delay) + 1
+      setLimited(step)
+      setSeconds(wait)
+      setRetryAt(Date.now() + wait * 1000)
+    },
+  })
 
-  function showFailure(failure: { code?: string; status: number; error?: unknown }) {
+  const showFailure = (failure: { code?: string; status: number; error?: unknown }) => {
     const code = failure.code ?? (typeof failure.error === 'string' ? failure.error : '')
-    if (invite && code === INVITE_REQUIRED.code) return setInvalidInvite(true)
-    if (failure.status === 429) return setError(tooMany)
+    if (invite && code === INVITE_REQUIRED.code) {
+      return setInvalidInvite(true)
+    }
+    if (failure.status === 429) {
+      return setError(tooMany)
+    }
     setError(errors[code] ?? 'Non è stato possibile continuare. Riprova tra poco.')
   }
 
   useEffect(() => {
-    if (!retryAt) return
+    if (!retryAt) {
+      return
+    }
     const interval = setInterval(() => {
       const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))
       setSeconds(remaining)
@@ -84,19 +102,29 @@ export function AuthForm({ next, authorizingAgent, invite }: AuthFormProps) {
     return () => clearInterval(interval)
   }, [retryAt])
 
-  async function sendCode() {
-    if (busy || sendingLimited || verifyingLimited) return
+  const sendCode = async () => {
+    if (busy || sendingLimited || verifyingLimited) {
+      return
+    }
     setError(null)
     setNotice('')
     setPending('send')
     const address = normalizeEmail(email)
     try {
-      const { error } = await authClient.emailOtp.sendVerificationOtp({ email: address, type: 'sign-in', fetchOptions: requestOptions('send') })
-      if (error) return showFailure(error)
+      const { error: failure } = await authClient.emailOtp.sendVerificationOtp({
+        email: address,
+        type: 'sign-in',
+        fetchOptions: requestOptions('send'),
+      })
+      if (failure) {
+        return showFailure(failure)
+      }
       setEmail(address)
       setOtp('')
       setCodeSent(true)
-      if (codeSent) controller.focus()
+      if (codeSent) {
+        controller.focus()
+      }
       setNotice(codeSent ? 'Nuovo codice richiesto. Usa solo il più recente.' : '')
       setRetryAt(Date.now() + SIGN_IN_CODE.resendInSeconds * 1000)
       setSeconds(SIGN_IN_CODE.resendInSeconds)
@@ -107,24 +135,32 @@ export function AuthForm({ next, authorizingAgent, invite }: AuthFormProps) {
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (busy || verifyingLimited) return
-    if (!codeSent) return sendCode()
-    if (otp.length !== SIGN_IN_CODE.length) return
+    if (busy || verifyingLimited) {
+      return
+    }
+    if (!codeSent) {
+      return sendCode()
+    }
+    if (otp.length !== SIGN_IN_CODE.length) {
+      return
+    }
     setError(null)
     setNotice('')
     setPending('verify')
     try {
-      const { data, error } = await authClient.signIn.emailOtp({ email, otp, fetchOptions: requestOptions('verify') })
-      if (error) {
-        showFailure(error)
+      const { data, error: failure } = await authClient.signIn.emailOtp({ email, otp, fetchOptions: requestOptions('verify') })
+      if (failure) {
+        showFailure(failure)
         setOtp('')
         setPending(null)
         controller.focus()
         return
       }
-      if (data && 'redirect' in data && data.redirect && 'url' in data && data.url) return
+      if (data && 'redirect' in data && data.redirect && 'url' in data && data.url) {
+        return
+      }
       router.replace(next)
       router.refresh()
     } catch {
@@ -133,24 +169,28 @@ export function AuthForm({ next, authorizingAgent, invite }: AuthFormProps) {
     }
   }
 
-  function changeEmail() {
+  const changeEmail = () => {
     setCodeSent(false)
     setError(null)
     setNotice('')
     setOtp('')
   }
 
-  if (invalidInvite) return <InvalidInvite />
+  if (invalidInvite) {
+    return <InvalidInvite />
+  }
 
   if (!codeSent) {
+    const signInTitle = authorizingAgent ? 'Accedi per collegare l’agente' : 'Accedi a T-Board'
+    const sendLabel = sendingLimited || verifyingLimited ? `Riprova tra ${seconds} s` : 'Invia il codice'
     return (
       <AuthCard
         step={invite ? 1 : undefined}
-        title={invite ? 'Hai un invito a T-Board' : authorizingAgent ? 'Accedi per collegare l’agente' : 'Accedi a T-Board'}
+        title={invite ? 'Hai un invito a T-Board' : signInTitle}
         subtitle={
           invite?.inviter && (
             <>
-              <strong className="font-semibold wrap-anywhere text-foreground">{invite.inviter}</strong> ti ha invitato a collaborare.
+              <strong className="text-foreground font-semibold wrap-anywhere">{invite.inviter}</strong> ti ha invitato a collaborare.
             </>
           )
         }
@@ -179,13 +219,17 @@ export function AuthForm({ next, authorizingAgent, invite }: AuthFormProps) {
           </div>
           <FormError message={error} />
           <button type="submit" disabled={busy || sendingLimited || verifyingLimited} className={PRIMARY_BUTTON}>
-            {busy ? 'Invio…' : sendingLimited || verifyingLimited ? `Riprova tra ${seconds} s` : 'Invia il codice'} <ArrowRight aria-hidden />
+            {busy ? 'Invio…' : sendLabel} <ArrowRight aria-hidden />
           </button>
         </form>
         {!invite && <FirstAccess />}
       </AuthCard>
     )
   }
+
+  const confirmLabel = invite || authorizingAgent ? 'Verifica e continua' : 'Accedi'
+  const verifyLabel = verifyingLimited ? `Riprova tra ${seconds} s` : confirmLabel
+  const resendLabel = seconds ? `Invia di nuovo tra ${seconds} s` : 'Invia un nuovo codice'
 
   return (
     <AuthCard
@@ -194,7 +238,7 @@ export function AuthForm({ next, authorizingAgent, invite }: AuthFormProps) {
       subtitle={
         <>
           {invite ? 'Codice inviato a ' : 'Se hai un account, riceverai un codice a '}
-          <strong className="font-semibold wrap-anywhere text-foreground">{email}</strong>.
+          <strong className="text-foreground font-semibold wrap-anywhere">{email}</strong>.
         </>
       }
     >
@@ -233,52 +277,43 @@ export function AuthForm({ next, authorizingAgent, invite }: AuthFormProps) {
                 <OTPInputSlot
                   key={index}
                   index={index}
-                  className="grid h-14 place-items-center rounded-lg border border-input bg-card font-mono text-2xl font-medium shadow-xs data-active:border-primary data-active:ring-2 data-active:ring-primary/20"
+                  className="border-input bg-card data-active:border-primary data-active:ring-primary/20 grid h-14 place-items-center rounded-lg border font-mono text-2xl font-medium shadow-xs data-active:ring-2"
                 />
               ))}
             </OTPInputGroup>
           </OTPInput>
           <FormError message={error} />
           {notice && (
-            <p role="status" className="flex items-center gap-2 text-sm text-primary">
+            <output className="text-primary flex items-center gap-2 text-sm">
               <MailCheck size={16} aria-hidden />
               {notice}
-            </p>
+            </output>
           )}
         </div>
         <button type="submit" disabled={busy || verifyingLimited || otp.length !== SIGN_IN_CODE.length} className={PRIMARY_BUTTON}>
-          {pending === 'verify'
-            ? 'Verifica…'
-            : verifyingLimited
-              ? `Riprova tra ${seconds} s`
-              : invite || authorizingAgent
-                ? 'Verifica e continua'
-                : 'Accedi'}{' '}
-          <ArrowRight aria-hidden />
+          {pending === 'verify' ? 'Verifica…' : verifyLabel} <ArrowRight aria-hidden />
         </button>
       </form>
-      <div className="text-sm leading-relaxed text-muted-foreground">
+      <div className="text-muted-foreground text-sm leading-relaxed">
         <p id="otp-help">Il codice vale {duration}.</p>
         <button
           type="button"
-          className={`${LINK_CLASS} min-h-9 disabled:text-muted-foreground`}
+          className={`${LINK_CLASS} disabled:text-muted-foreground min-h-9`}
           disabled={busy || seconds > 0}
           onClick={sendCode}
         >
-          {pending === 'send' ? 'Invio…' : seconds ? `Invia di nuovo tra ${seconds} s` : 'Invia un nuovo codice'}
+          {pending === 'send' ? 'Invio…' : resendLabel}
         </button>
       </div>
     </AuthCard>
   )
 }
 
-function FirstAccess() {
-  return (
-    <p className="text-sm text-muted-foreground">
-      Non hai un invito?{' '}
-      <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
-        Richiedilo
-      </Link>
-    </p>
-  )
-}
+const FirstAccess = () => (
+  <p className="text-muted-foreground text-sm">
+    Non hai un invito?{' '}
+    <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
+      Richiedilo
+    </Link>
+  </p>
+)

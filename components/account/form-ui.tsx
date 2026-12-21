@@ -1,11 +1,13 @@
-import type { ReactNode } from 'react'
-import Link from 'next/link'
 import { Input } from '@ui-sdk/react/input'
 import { Check } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import Link from 'next/link'
+import type { ReactNode } from 'react'
+
+import { Brand } from '@/components/brand'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
-import { Brand } from '@/components/brand'
+import { cn } from '@/lib/utils'
+
 import { WorkspacePreview } from './workspace-preview'
 
 export const FIELD_CLASS = 'field h-11 px-3 text-[15px] read-only:bg-muted read-only:text-muted-foreground'
@@ -20,7 +22,7 @@ export const SECONDARY_BUTTON =
 
 export const LINK_CLASS = 'font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring'
 
-export function AuthCard({
+export const AuthCard = ({
   title,
   subtitle,
   children,
@@ -32,7 +34,7 @@ export function AuthCard({
   children: ReactNode
   wide?: boolean
   step?: 1 | 2 | 3
-}) {
+}) => {
   const heading = (
     <div className="space-y-2">
       {step && (
@@ -41,9 +43,9 @@ export function AuthCard({
             <li
               key={label}
               aria-current={index + 1 === step ? 'step' : undefined}
-              className={cn('flex items-center gap-1.5', index + 1 === step ? 'font-semibold text-primary' : 'text-muted-foreground')}
+              className={cn('flex items-center gap-1.5', index + 1 === step ? 'text-primary font-semibold' : 'text-muted-foreground')}
             >
-              {index > 0 && <span aria-hidden className="mr-0.5 h-px w-3 bg-input sm:w-5" />}
+              {index > 0 && <span aria-hidden className="bg-input mr-0.5 h-px w-3 sm:w-5" />}
               {index + 1 < step && <Check size={14} className="text-emerald-700" aria-label="Completato" />}
               {label}
             </li>
@@ -51,12 +53,12 @@ export function AuthCard({
         </ol>
       )}
       <h1 className="text-[30px] leading-tight font-semibold tracking-[-.04em] text-balance">{title}</h1>
-      {subtitle && <div className="text-[15px] leading-relaxed text-pretty text-muted-foreground">{subtitle}</div>}
+      {subtitle && <div className="text-muted-foreground text-[15px] leading-relaxed text-pretty">{subtitle}</div>}
     </div>
   )
-  if (wide)
+  if (wide) {
     return (
-      <main className="min-h-dvh bg-sidebar px-4 py-8 md:py-12">
+      <main className="bg-sidebar min-h-dvh px-4 py-8 md:py-12">
         <div className="mx-auto flex max-w-[680px] flex-col gap-6 rounded-[20px] border bg-white p-5 shadow-sm sm:p-9">
           <Brand />
           {heading}
@@ -64,6 +66,7 @@ export function AuthCard({
         </div>
       </main>
     )
+  }
   return (
     <main className="flex min-h-dvh bg-white p-3 lg:p-5">
       <div className="relative flex min-w-0 flex-1 flex-col items-center justify-center px-4 py-10 sm:px-10">
@@ -78,64 +81,60 @@ export function AuthCard({
   )
 }
 
-export function FieldLabel({ htmlFor, children, optional }: { htmlFor: string; children: ReactNode; optional?: boolean }) {
-  return (
-    <label htmlFor={htmlFor} className="text-sm font-medium">
-      {children}
-      {optional && <span className="font-normal text-muted-foreground"> (facoltativo)</span>}
-    </label>
-  )
-}
+export const FieldLabel = ({ htmlFor, children, optional }: { htmlFor: string; children: ReactNode; optional?: boolean }) => (
+  <label htmlFor={htmlFor} className="text-sm font-medium">
+    {children}
+    {optional && <span className="text-muted-foreground font-normal"> (facoltativo)</span>}
+  </label>
+)
 
-export function NameFields({ firstName, lastName }: { firstName?: string; lastName?: string }) {
-  return (
-    <>
-      <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="firstName">Nome</FieldLabel>
-        <Input
-          id="firstName"
-          name="firstName"
-          required
-          maxLength={PROFILE_LIMITS.name}
-          autoComplete="given-name"
-          defaultValue={firstName}
-          className={FIELD_CLASS}
-        />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="lastName">Cognome</FieldLabel>
-        <Input
-          id="lastName"
-          name="lastName"
-          required
-          maxLength={PROFILE_LIMITS.name}
-          autoComplete="family-name"
-          defaultValue={lastName}
-          className={FIELD_CLASS}
-        />
-      </div>
-    </>
-  )
-}
+export const NameFields = ({ firstName, lastName }: { firstName?: string; lastName?: string }) => (
+  <>
+    <div className="flex flex-col gap-1.5">
+      <FieldLabel htmlFor="firstName">Nome</FieldLabel>
+      <Input
+        id="firstName"
+        name="firstName"
+        required
+        maxLength={PROFILE_LIMITS.name}
+        autoComplete="given-name"
+        defaultValue={firstName}
+        className={FIELD_CLASS}
+      />
+    </div>
+    <div className="flex flex-col gap-1.5">
+      <FieldLabel htmlFor="lastName">Cognome</FieldLabel>
+      <Input
+        id="lastName"
+        name="lastName"
+        required
+        maxLength={PROFILE_LIMITS.name}
+        autoComplete="family-name"
+        defaultValue={lastName}
+        className={FIELD_CLASS}
+      />
+    </div>
+  </>
+)
 
-export function FormError({ message }: { message?: string | null }) {
-  if (!message) return null
+export const FormError = ({ message }: { message?: string | null }) => {
+  if (!message) {
+    return null
+  }
   return (
-    <p role="alert" className="text-sm text-destructive">
+    <p role="alert" className="text-destructive text-sm">
       {message}
     </p>
   )
 }
 
-export function InvalidInvite() {
-  return (
-    <AuthCard title="Invito non valido" subtitle="L’invito è scaduto, revocato o già usato.">
-      <Link href={ACCOUNT_PATHS.requestInvite} className={PRIMARY_BUTTON}>
-        Richiedi un nuovo invito
-      </Link>
-      <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-        Ho già un account
-      </Link>
-    </AuthCard>
-  )
-}
+export const InvalidInvite = () => (
+  <AuthCard title="Invito non valido" subtitle="L’invito è scaduto, revocato o già usato.">
+    <Link href={ACCOUNT_PATHS.requestInvite} className={PRIMARY_BUTTON}>
+      Richiedi un nuovo invito
+    </Link>
+    <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
+      Ho già un account
+    </Link>
+  </AuthCard>
+)

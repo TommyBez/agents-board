@@ -1,4 +1,5 @@
 import { Text } from 'react-email'
+
 import { ActionLink, Layout } from './_components/layout'
 
 interface InviteProps {
@@ -14,7 +15,7 @@ export default function InviteEmail({ inviter, url, expires }: InviteProps) {
       title="Ti aspettiamo su T-Board"
       footer="Invito personale e monouso. Se non lo aspettavi, ignora questa email."
     >
-      <Text className="wrap-anywhere text-base [word-break:break-word]">
+      <Text className="text-base wrap-anywhere [word-break:break-word]">
         {inviter ? (
           <>
             <strong>{inviter}</strong> ti ha invitato a collaborare.

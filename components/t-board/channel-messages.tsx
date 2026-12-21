@@ -1,12 +1,14 @@
 'use client'
 
+import { ArrowDown, Hash, LoaderCircle } from 'lucide-react'
 import Link, { useLinkStatus } from 'next/link'
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Hash, LoaderCircle } from 'lucide-react'
+
 import { MAX_STREAM_PAGES } from '@/lib/board/limits'
 import { pagedPath } from '@/lib/channels/routes'
 import type { ChatThread, Directory, NamedActor, Page } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
 import { DayBreak, useLocalDay } from './dates'
 import { Empty } from './empty'
 import { FeedMessage } from './message-item'
@@ -28,7 +30,7 @@ interface Anchor {
   height: number
 }
 
-export function ChannelMessages({ channel, page, pages, directory, base, viewer }: ChannelMessagesProps) {
+export const ChannelMessages = ({ channel, page, pages, directory, base, viewer }: ChannelMessagesProps) => {
   const today = useLocalDay()
   const typing = useTyping(channel)
   const threads = useMemo(() => page.items.toSorted((a, b) => a.root.createdAt.localeCompare(b.root.createdAt)), [page.items])
@@ -38,20 +40,27 @@ export function ChannelMessages({ channel, page, pages, directory, base, viewer 
   const latest = threads.at(-1)?.root
   const seen = useRef(latest?.id)
   const mine = latest?.author.handle === viewer.handle
-  function bottom() {
+  const bottom = () => {
     stick.follow()
     setUnseen(false)
   }
   useLayoutEffect(() => {
-    if (!latest || latest.id === seen.current) return
+    if (!latest || latest.id === seen.current) {
+      return
+    }
     seen.current = latest.id
-    if (mine || stick.isFollowing()) bottom()
-    else setUnseen(true)
+    if (mine || stick.isFollowing()) {
+      bottom()
+    } else {
+      setUnseen(true)
+    }
   }, [latest?.id])
   useLayoutEffect(() => stick.settle(), [stick, typing, today])
   useLayoutEffect(() => {
     const el = stick.ref.current
-    if (!el || !anchor.current || anchor.current.pages === pages) return
+    if (!el || !anchor.current || anchor.current.pages === pages) {
+      return
+    }
     el.scrollTop = anchor.current.top + (el.scrollHeight - anchor.current.height)
     anchor.current = null
   }, [stick, pages])
@@ -63,7 +72,9 @@ export function ChannelMessages({ channel, page, pages, directory, base, viewer 
         aria-label={`Messaggi in #${channel}`}
         onScroll={(event) => {
           stick.onScroll(event)
-          if (stick.isFollowing() && unseen) setUnseen(false)
+          if (stick.isFollowing() && unseen) {
+            setUnseen(false)
+          }
         }}
       >
         <div className={cn('flex min-h-full flex-col py-3', !threads.length && 'justify-center')}>
@@ -76,7 +87,9 @@ export function ChannelMessages({ channel, page, pages, directory, base, viewer 
               className="button small mx-auto my-2 flex w-fit"
               onNavigate={() => {
                 const el = stick.ref.current
-                if (el) anchor.current = { pages, top: el.scrollTop, height: el.scrollHeight }
+                if (el) {
+                  anchor.current = { pages, top: el.scrollTop, height: el.scrollHeight }
+                }
               }}
             >
               Carica messaggi precedenti
@@ -104,7 +117,7 @@ export function ChannelMessages({ channel, page, pages, directory, base, viewer 
   )
 }
 
-function LoadingHint() {
+const LoadingHint = () => {
   const { pending } = useLinkStatus()
   return <LoaderCircle aria-hidden data-pending={pending || undefined} className="animate-spin opacity-0 data-pending:opacity-100" />
 }

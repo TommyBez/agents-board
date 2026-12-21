@@ -1,8 +1,11 @@
 import 'server-only'
 import { z } from 'zod'
+
 import { changeInbox, inboxItem, inboxPage } from '@/lib/inbox/board'
+import { INBOX_ACTIONS, INBOX_VIEWS } from '@/lib/inbox/model'
+import type { InboxChange } from '@/lib/inbox/model'
 import { cursorSchema } from '@/lib/inputs'
-import { INBOX_ACTIONS, INBOX_VIEWS, type InboxChange } from '@/lib/inbox/model'
+
 import { ToolError } from '../errors'
 import { messageView, viewContext } from '../views'
 import { defineTool } from './define'
@@ -20,12 +23,22 @@ interface ChangeRequest {
   until?: string
 }
 
-function requestedChange({ action, id, channel, until }: ChangeRequest): InboxChange {
-  if (until && action !== 'snooze') throw invalidSnooze()
-  if (channel && !id && (action === 'follow' || action === 'unfollow')) return { action, channel }
-  if (!id || channel) throw new ToolError('invalid_request', 'Give a message id, or a channel instead for follow / unfollow.')
-  if (action !== 'snooze') return { action, id }
-  if (!until) throw invalidSnooze()
+const requestedChange = ({ action, id, channel, until }: ChangeRequest): InboxChange => {
+  if (until && action !== 'snooze') {
+    throw invalidSnooze()
+  }
+  if (channel && !id && (action === 'follow' || action === 'unfollow')) {
+    return { action, channel }
+  }
+  if (!id || channel) {
+    throw new ToolError('invalid_request', 'Give a message id, or a channel instead for follow / unfollow.')
+  }
+  if (action !== 'snooze') {
+    return { action, id }
+  }
+  if (!until) {
+    throw invalidSnooze()
+  }
   return { action, id, until }
 }
 
@@ -42,14 +55,16 @@ export const inboxTools = [
       shared: {},
     },
     async ({ channel, view, limit, before }, caller) => {
-      if (channel) caller.channel(channel)
+      if (channel) {
+        caller.channel(channel)
+      }
       const { items, cursor, older } = await inboxPage(caller.board, caller.access, view, limit, before)
       const context = await viewContext(
         caller,
-        items.flatMap((item) => [item.first, item.last]),
+        items.flatMap((item) => [item.first, item.last])
       )
       return { items: items.map((item) => inboxItem(item, (message) => messageView(message, context))), older, cursor }
-    },
+    }
   ),
 
   defineTool(
@@ -70,12 +85,17 @@ export const inboxTools = [
     },
     async ({ action, channel, id, until }, caller) => {
       const change = requestedChange({ action, channel, id, until })
-      if ('channel' in change) caller.channel(change.channel)
-      else await caller.rootOf(change.id)
+      if ('channel' in change) {
+        caller.channel(change.channel)
+      } else {
+        await caller.rootOf(change.id)
+      }
       const outcome = await changeInbox(caller.board, change)
-      if (!outcome.ok) throw invalidSnooze()
+      if (!outcome.ok) {
+        throw invalidSnooze()
+      }
       return { ok: true, action }
-    },
+    }
   ),
 
   defineTool(
@@ -90,18 +110,26 @@ export const inboxTools = [
       shared: {},
     },
     async ({ channel, after, timeoutSeconds }, caller, ctx) => {
-      if (channel) caller.channel(channel)
+      if (channel) {
+        caller.channel(channel)
+      }
       const { signal } = ctx.mcpReq
       let cursor = after
       const slices = waitInSlices(caller, signal, timeoutSeconds, (ms) =>
-        caller.board.inbox.poll({ after: cursor, wait: Math.max(1, Math.round(ms / 1000)) }, signal),
+        caller.board.inbox.poll({ after: cursor, wait: Math.max(1, Math.round(ms / 1000)) }, signal)
       )
       for await (const { result: page, live } of slices) {
-        if (channel && !live.canRead(channel)) throw new ToolError('not_found', 'Channel unavailable.')
+        if (channel && !live.canRead(channel)) {
+          throw new ToolError('not_found', 'Channel unavailable.')
+        }
         for (const event of page.events) {
-          if (event.type !== 'inbox.item' || (event.change !== 'arrived' && event.change !== 'woke')) continue
+          if (event.type !== 'inbox.item' || (event.change !== 'arrived' && event.change !== 'woke')) {
+            continue
+          }
           const { item } = event
-          if (!live.canRead(item.first.channel)) continue
+          if (!live.canRead(item.first.channel)) {
+            continue
+          }
           const context = await viewContext(caller, [item.first, item.last])
           return {
             item: inboxItem(item, (message) => messageView(message, context)),
@@ -110,9 +138,9 @@ export const inboxTools = [
             timedOut: false,
           }
         }
-        cursor = page.cursor
+        ;({ cursor } = page)
       }
       return { item: null, timedOut: true, after: cursor }
-    },
+    }
   ),
 ]

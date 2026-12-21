@@ -1,17 +1,20 @@
 import 'server-only'
-import { z } from 'zod'
 import type { Mentioned, MessageView, Written } from '@vercel/board'
 import { mentionedActors } from '@vercel/board/schemas'
+import { z } from 'zod'
+
 import { actorHandle } from '@/lib/board/connection'
 import { REACTIONS } from '@/lib/messages/reactions'
 import { labelTask } from '@/lib/tasks/commands'
 import { isTaskRoot } from '@/lib/tasks/policy'
+
 import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
 import { ToolError } from '../errors'
 import { SAME_KEY_ON_RETRY } from '../instructions'
 import { callerActor } from '../tasks/access'
 import { messageView, viewContext } from '../views'
+import { defineTool } from './define'
 import {
   channelField,
   idempotencyField,
@@ -27,7 +30,6 @@ import {
   labelKeyField,
   labelValueField,
 } from './shared'
-import { defineTool } from './define'
 
 const messageInput = z.object({
   text: textField,
@@ -42,10 +44,15 @@ const messageInput = z.object({
   idempotencyKey: idempotencyField,
 })
 
-async function messagePayload(caller: Caller, channel: string, input: z.infer<typeof messageInput>) {
+const messagePayload = async (caller: Caller, channel: string, input: z.infer<typeof messageInput>) => {
   const text = await caller.writeText(channel, input.text, input.to)
   const files = await uploadAttachments(caller, input.attachments)
-  if ((files || caller.space) && !(await caller.live()).canRead(channel)) throw new ToolError('not_found', 'Channel unavailable.')
+  if (files || caller.space) {
+    const access = await caller.live()
+    if (!access.canRead(channel)) {
+      throw new ToolError('not_found', 'Channel unavailable.')
+    }
+  }
   return {
     text,
     labels: input.labels,
@@ -55,12 +62,12 @@ async function messagePayload(caller: Caller, channel: string, input: z.infer<ty
   }
 }
 
-function mentionDetails(text: string, mentions: Mentioned[] = []) {
+const mentionDetails = (text: string, mentions: Mentioned[] = []) => {
   const resolved = new Set(mentions.map((mention) => mention.actor?.id))
   const exact = mentionedActors(text)
     .filter((actor) => !resolved.has(actor))
     .map((actor) => ({
-      written: '@' + actorHandle(actor),
+      written: `@${actorHandle(actor)}`,
       resolvedTo: actorHandle(actor),
     }))
   const rows = mentions.map((mention) => ({
@@ -71,12 +78,10 @@ function mentionDetails(text: string, mentions: Mentioned[] = []) {
   return exact.length || rows.length ? { mentions: [...exact, ...rows] } : {}
 }
 
-async function postedMessage(caller: Caller, written: Written<MessageView>) {
-  return {
-    message: messageView(written, await viewContext(caller, [written])),
-    ...mentionDetails(written.text, caller.space ? [] : written.mentions),
-  }
-}
+const postedMessage = async (caller: Caller, written: Written<MessageView>) => ({
+  message: messageView(written, await viewContext(caller, [written])),
+  ...mentionDetails(written.text, caller.space ? [] : written.mentions),
+})
 
 const revisionField = z
   .number()
@@ -104,7 +109,7 @@ export const writingTools = [
       const root = await caller.rootOf(id)
       await caller.board.typing(root.id, status, { lease })
       return { thread: root.id, lease }
-    },
+    }
   ),
 
   defineTool(
@@ -126,7 +131,7 @@ export const writingTools = [
       const target = caller.channel(channel)
       const payload = await messagePayload(caller, target, input)
       return postedMessage(caller, await caller.board.post(target, payload))
-    },
+    }
   ),
 
   defineTool(
@@ -153,7 +158,7 @@ export const writingTools = [
       const root = await caller.rootOf(id)
       const payload = await messagePayload(caller, root.channel, input)
       return postedMessage(caller, await caller.board.reply(id, { ...payload, after }))
-    },
+    }
   ),
 
   defineTool(
@@ -173,7 +178,7 @@ export const writingTools = [
       const stored = await caller.writeText(root.channel, text)
       const result = await caller.board.edit(id, stored, { revision })
       return { ok: true, id, ...mentionDetails(stored, result.mentions) }
-    },
+    }
   ),
 
   defineTool(
@@ -193,7 +198,7 @@ export const writingTools = [
       await caller.rootOf(id)
       await caller.board.delete(id, { revision })
       return { ok: true, id }
-    },
+    }
   ),
 
   defineTool(
@@ -205,7 +210,7 @@ export const writingTools = [
         id: messageIdField,
         emoji: z
           .string()
-          .regex(/^:?[a-z0-9_+-]{1,64}:?$/)
+          .regex(/^:?[a-z0-9_+-]{1,64}:?$/u)
           .describe('Emoji short name, e.g. "thumbs_up".'),
         remove: z.boolean().default(false).describe('Take your reaction back.'),
       },
@@ -218,7 +223,7 @@ export const writingTools = [
       await caller.rootOf(id)
       await caller.board.react(id, emoji, { remove })
       return { ok: true, id, emoji, removed: remove }
-    },
+    }
   ),
 
   defineTool(
@@ -243,12 +248,13 @@ export const writingTools = [
     },
     async ({ id, set, unset, if: condition }, caller) => {
       const reserved = unset?.map(reservedLabelIssue).find(Boolean)
-      if (reserved) throw new ToolError('reserved_label', reserved)
+      if (reserved) {
+        throw new ToolError('reserved_label', reserved)
+      }
       const root = await caller.rootOf(id)
       const change = { set, unset, if: condition }
-      if (root.id === id && isTaskRoot(root)) await labelTask(callerActor(caller), root, change)
-      else await caller.board.label(id, change)
+      await (root.id === id && isTaskRoot(root) ? labelTask(callerActor(caller), root, change) : caller.board.label(id, change))
       return { ok: true, id }
-    },
+    }
   ),
 ]

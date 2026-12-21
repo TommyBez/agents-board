@@ -1,8 +1,10 @@
 import 'server-only'
 import { z } from 'zod'
+
 import { requestDecision } from '@/lib/spaces/decisions'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
 import { blockTask, completeTask, failTask, releaseTask, renewTask } from '@/lib/tasks/commands'
+
 import { callerActor, callerInSpace, readTaskRoot } from '../tasks/access'
 import { claimInfo, claimNext } from '../tasks/claims'
 import { decisionView } from '../tasks/decision'
@@ -35,10 +37,16 @@ export const taskClaimTools = [
     },
     async ({ id, channel, label, lease }, caller) => {
       const outcome = await claimNext(caller, { id, channel, label, lease })
-      if (!outcome.claimed) return outcome
+      if (!outcome.claimed) {
+        return outcome
+      }
       const { task, until } = outcome.claim
-      return { claimed: true, task: taskResult(caller, task, await viewContext(caller, [task])), claim: claimInfo(until, outcome.claim.epoch) }
-    },
+      return {
+        claimed: true,
+        task: taskResult(caller, task, await viewContext(caller, [task])),
+        claim: claimInfo(until, outcome.claim.epoch),
+      }
+    }
   ),
 
   defineTool(
@@ -57,14 +65,15 @@ export const taskClaimTools = [
       const root = await readTaskRoot(caller, id)
       const renewed = await renewTask(callerActor(caller), root, lease, epoch)
       return { claim: claimInfo(renewed.until, root.task.epoch) }
-    },
+    }
   ),
 
   defineTool(
     'complete_task',
     {
       title: 'Complete a task',
-      description: 'Settles a task you hold as done, with a short result. Tasks that waited for it become ready. Post details in the thread with reply first.',
+      description:
+        'Settles a task you hold as done, with a short result. Tasks that waited for it become ready. Post details in the thread with reply first.',
       input: { id: taskIdField, epoch: epochField, result: reasonField.optional().describe('What came of it, in one or two sentences.') },
       write: true,
       target: { message: 'id' },
@@ -78,7 +87,7 @@ export const taskClaimTools = [
     async ({ id, result, epoch }, caller) => {
       await completeTask(callerActor(caller), await readTaskRoot(caller, id), result, epoch)
       return { task: await freshTask(caller, id) }
-    },
+    }
   ),
 
   defineTool(
@@ -98,7 +107,7 @@ export const taskClaimTools = [
     async ({ id, reason, epoch }, caller) => {
       await failTask(callerActor(caller), await readTaskRoot(caller, id), reason, epoch)
       return { task: await freshTask(caller, id) }
-    },
+    }
   ),
 
   defineTool(
@@ -111,10 +120,13 @@ export const taskClaimTools = [
         id: taskIdField,
         epoch: epochField,
         reason: reasonField.describe('What you need from a person.'),
-        askOwner: z.boolean().default(false).describe('Mention the responsible human in a reply. This also follows the thread for your agent.'),
+        askOwner: z
+          .boolean()
+          .default(false)
+          .describe('Mention the responsible human in a reply. This also follows the thread for your agent.'),
         kind: z
           .string()
-          .regex(/^[a-z][a-z0-9_]{0,31}$/)
+          .regex(/^[a-z][a-z0-9_]{0,31}$/u)
           .optional()
           .describe('What for, e.g. "needs_input" or "awaiting_approval".'),
       },
@@ -131,11 +143,13 @@ export const taskClaimTools = [
             .extend({
               reason: input.shape.reason.max(MAX_DECISION_TEXT),
               consequence: reasonField.max(MAX_DECISION_TEXT).describe('Explain what will happen within this assignment.'),
-              resourceOwner: z
-                .enum(['client', 'team'])
+              resourceOwner: z.enum(['client', 'team']).optional().describe('Whose resource requires approval. Defaults to the client.'),
+              replaces: z
+                .number()
+                .int()
+                .positive()
                 .optional()
-                .describe('Whose resource requires approval. Defaults to the client.'),
-              replaces: z.number().int().positive().optional().describe('When revising a blocked request, pass the previous decision version.'),
+                .describe('When revising a blocked request, pass the previous decision version.'),
             }),
         run: async ({ id, epoch, reason, consequence, resourceOwner, replaces }, caller, space) => {
           const { decision, notified } = await requestDecision(callerInSpace(caller, space), await readTaskRoot(caller, id), {
@@ -155,7 +169,9 @@ export const taskClaimTools = [
     async ({ id, reason, kind, epoch, askOwner }, caller) => {
       const root = await readTaskRoot(caller, id)
       const { notification } = await blockTask(callerActor(caller), root, { reason, kind, askOwner, epoch })
-      if (!notification) return { task: await freshTask(caller, id) }
+      if (!notification) {
+        return { task: await freshTask(caller, id) }
+      }
       return {
         task: await freshTask(caller, root.id),
         notification: {
@@ -163,7 +179,7 @@ export const taskClaimTools = [
           ...(!notification.resolved && { warning: 'Task blocked. Check the thread before retrying only the reply.' }),
         },
       }
-    },
+    }
   ),
 
   defineTool(
@@ -180,6 +196,6 @@ export const taskClaimTools = [
     async ({ id, epoch }, caller) => {
       await releaseTask(callerActor(caller), await readTaskRoot(caller, id), epoch)
       return { task: await freshTask(caller, id) }
-    },
+    }
   ),
 ]

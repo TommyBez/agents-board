@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, MailCheck, Send } from 'lucide-react'
+import { useState } from 'react'
+
 import { FIELD_CLASS } from '@/components/account/form-ui'
 import { ActionForm } from '@/components/ui/action-form'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
@@ -21,19 +22,20 @@ interface Props {
   resend?: boolean
 }
 
-export function InviteForm({ space, name, email = '', side = 'client', agents = true, resend }: Props) {
+export const InviteForm = ({ space, name, email = '', side = 'client', agents = true, resend }: Props) => {
   const [address, setAddress] = useState(email)
   const [part, setPart] = useState<Side>(side)
-  const [allowed, allow] = useState(agents)
+  const [allowed, setAllowed] = useState(agents)
   const [review, setReview] = useState(false)
   const [sent, setSent] = useState<string>()
-  if (sent)
+  if (sent) {
     return (
-      <p role="status" className="flex items-start gap-2 text-sm text-emerald-800">
+      <output className="flex items-start gap-2 text-sm text-emerald-800">
         <MailCheck size={18} className="shrink-0" />
         {sent}
         {!resend && (
           <button
+            type="button"
             className="font-semibold underline"
             onClick={() => {
               setAddress('')
@@ -44,9 +46,10 @@ export function InviteForm({ space, name, email = '', side = 'client', agents = 
             Invita ancora
           </button>
         )}
-      </p>
+      </output>
     )
-  if (!review)
+  }
+  if (!review) {
     return (
       <form
         className="flex min-w-0 flex-col gap-3"
@@ -76,21 +79,22 @@ export function InviteForm({ space, name, email = '', side = 'client', agents = 
           </select>
         </label>
         <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1 size-4 shrink-0" checked={allowed} onChange={(e) => allow(e.target.checked)} />
+          <input type="checkbox" className="mt-1 size-4 shrink-0" checked={allowed} onChange={(e) => setAllowed(e.target.checked)} />
           Può collegare il proprio agente
         </label>
-        <button className="button primary min-h-10">
+        <button type="submit" className="button primary min-h-10">
           Controlla invito <ArrowRight />
         </button>
       </form>
     )
+  }
   return (
     <ActionForm
       action={() => inviteParticipant({ space, email: address, side: part, canConnect: allowed })}
       className="flex flex-col gap-3"
       onSuccess={({ notice }) => setSent(notice)}
     >
-      <div className="rounded-xl bg-sidebar p-4 text-sm leading-relaxed">
+      <div className="bg-sidebar rounded-xl p-4 text-sm leading-relaxed">
         <h3 className="font-semibold">{address}</h3>
         <p className="mt-1">
           {name} · {part === 'team' ? sideTitle(part, name) : 'Cliente'}

@@ -6,6 +6,4 @@ export const GITHUB_CONNECTOR = process.env.DEV_AGENT_GITHUB_CONNECTOR?.trim() |
 
 export const FORBIDDEN_DIRECTORIES = ['.github/workflows/', '.github/actions/'] as const
 
-export function publicationBranch(publicationId: string): string {
-  return `dev-agent/${publicationId}`
-}
+export const publicationBranch = (publicationId: string): string => `dev-agent/${publicationId}`

@@ -1,11 +1,15 @@
-import { useActionState, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { X } from 'lucide-react'
+import { useActionState, useLayoutEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+
 import { cn } from '@/lib/utils'
-import { submitted, type ActionDone, type FormAction } from './action-form'
+
+import { submitted } from './action-form'
+import type { ActionDone, FormAction } from './action-form'
 import { ErrorNote } from './error-note'
 
-export function useDialog() {
+export const useDialog = () => {
   const [dialog, setDialog] = useState({ key: 0, open: false })
   useLayoutEffect(() => () => setDialog((current) => ({ ...current, open: false })), [])
   return {
@@ -25,28 +29,29 @@ export interface ModalProps {
   busy?: boolean
 }
 
-export function Modal({ open, title, children, onClose, className, busy }: ModalProps) {
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next, details) => {
-        if (busy) details.cancel()
-        else if (!next) onClose()
-      }}
-    >
-      <DialogBackdrop className="overlay" />
-      <DialogContent className={cn('modal surface', className)}>
-        <div className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
-          <DialogTitle className="text-[17px] font-semibold tracking-tight">{title}</DialogTitle>
-          <DialogClose aria-label="Chiudi" className="icon-btn" disabled={busy}>
-            <X />
-          </DialogClose>
-        </div>
-        {children}
-      </DialogContent>
-    </Dialog>
-  )
-}
+export const Modal = ({ open, title, children, onClose, className, busy }: ModalProps) => (
+  <Dialog
+    open={open}
+    onOpenChange={(next, details) => {
+      if (busy) {
+        details.cancel()
+      } else if (!next) {
+        onClose()
+      }
+    }}
+  >
+    <DialogBackdrop className="overlay" />
+    <DialogContent className={cn('modal surface', className)}>
+      <div className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
+        <DialogTitle className="text-[17px] font-semibold tracking-tight">{title}</DialogTitle>
+        <DialogClose aria-label="Chiudi" className="icon-btn" disabled={busy}>
+          <X />
+        </DialogClose>
+      </div>
+      {children}
+    </DialogContent>
+  </Dialog>
+)
 
 export interface FormDialogProps {
   open: boolean
@@ -61,14 +66,14 @@ export interface FormDialogProps {
   onClose: () => void
 }
 
-export function FormDialog({ children, submit, cancel = 'Annulla', danger, disabled, action, onSuccess, ...modal }: FormDialogProps) {
+export const FormDialog = ({ children, submit, cancel = 'Annulla', danger, disabled, action, onSuccess, ...modal }: FormDialogProps) => {
   const { onClose } = modal
   const [state, formAction, pending] = useActionState(
     submitted(action, (result) => {
       onClose()
       onSuccess?.(result)
     }),
-    null,
+    null
   )
   return (
     <Modal {...modal} busy={pending}>
@@ -92,10 +97,8 @@ export function FormDialog({ children, submit, cancel = 'Annulla', danger, disab
 
 type ConfirmDialogProps = Omit<FormDialogProps, 'submit' | 'danger' | 'disabled'> & { confirm: string }
 
-export function ConfirmDialog({ confirm, children, ...dialog }: ConfirmDialogProps) {
-  return (
-    <FormDialog {...dialog} submit={confirm} danger>
-      <p className="text-sm text-secondary-foreground">{children}</p>
-    </FormDialog>
-  )
-}
+export const ConfirmDialog = ({ confirm, children, ...dialog }: ConfirmDialogProps) => (
+  <FormDialog {...dialog} submit={confirm} danger>
+    <p className="text-secondary-foreground text-sm">{children}</p>
+  </FormDialog>
+)

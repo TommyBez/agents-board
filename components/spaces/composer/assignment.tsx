@@ -1,11 +1,13 @@
 'use client'
 
 import { UsersRound } from 'lucide-react'
+
 import { writeAssignment } from '@/lib/spaces/actions'
 import { assignmentRoom, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
 import { spaceTitle } from '@/lib/spaces/model'
 import { MAX_PROJECT } from '@/lib/tasks/labels'
 import { cn } from '@/lib/utils'
+
 import { recipientLabel } from '../recipient-select'
 import { AttachmentPicker } from './attachments'
 import { ComposerCard } from './card'
@@ -13,7 +15,7 @@ import { useSpaceDraft } from './draft'
 import { RecipientField, TextField } from './fields'
 import type { NewRequestProps } from './message'
 
-export function AssignmentComposer({ space, writer, to, recipients, suggestion, close }: NewRequestProps) {
+export const AssignmentComposer = ({ space, writer, to, recipients, suggestion, close }: NewRequestProps) => {
   const draft = useSpaceDraft([writer, space.path, 'assign'], { to, suggestion })
   const { text, files, expected, project, due, change } = draft
   const recipient = recipients.find((person) => person.handle === draft.target)
@@ -24,12 +26,10 @@ export function AssignmentComposer({ space, writer, to, recipients, suggestion, 
       title="Affida un incarico"
       close={close}
       draft={draft}
-      action={() =>
-        writeAssignment({ space: space.path, clientId: draft.sendId(), text, files, expected, project, due, to: draft.target })
-      }
+      action={() => writeAssignment({ space: space.path, clientId: draft.sendId(), text, files, expected, project, due, to: draft.target })}
       complete={Boolean(recipient && expected.trim()) && remaining >= 0}
       review={{
-        to: recipient ? 'A ' + recipientLabel(recipient, space.name) : '',
+        to: recipient ? `A ${recipientLabel(recipient, space.name)}` : '',
         details: (
           <>
             <p>
@@ -41,7 +41,7 @@ export function AssignmentComposer({ space, writer, to, recipients, suggestion, 
         ),
       }}
       audience={{ icon: UsersRound, text: `Chi legge · ${space.name} e il team` }}
-      send={'Affida in ' + spaceTitle(space)}
+      send={`Affida in ${spaceTitle(space)}`}
     >
       <RecipientField
         draft={draft}
@@ -70,11 +70,16 @@ export function AssignmentComposer({ space, writer, to, recipients, suggestion, 
         </p>
       )}
       <details className="text-sm">
-        <summary className="font-medium text-primary">Progetto e scadenza</summary>
+        <summary className="text-primary font-medium">Progetto e scadenza</summary>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="label">
             Progetto
-            <input className="field" maxLength={MAX_PROJECT} value={project} onChange={(event) => change({ project: event.target.value })} />
+            <input
+              className="field"
+              maxLength={MAX_PROJECT}
+              value={project}
+              onChange={(event) => change({ project: event.target.value })}
+            />
           </label>
           <label className="label">
             Scadenza

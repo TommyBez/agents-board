@@ -1,13 +1,16 @@
-import { useMemo, useRef, type UIEvent } from 'react'
+import { useMemo, useRef } from 'react'
+import type { UIEvent } from 'react'
 
 const NEAR_BOTTOM = 72
 
-export function useStickToBottom(initial: boolean) {
+export const useStickToBottom = (initial: boolean) => {
   const ref = useRef<HTMLDivElement>(null)
   const following = useRef(initial)
   return useMemo(() => {
-    function settle() {
-      if (following.current && ref.current) ref.current.scrollTop = ref.current.scrollHeight
+    const settle = () => {
+      if (following.current && ref.current) {
+        ref.current.scrollTop = ref.current.scrollHeight
+      }
     }
     return {
       ref,

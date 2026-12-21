@@ -1,26 +1,27 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { visible, workspace } from './helpers.mjs'
 
 const CHANNEL = 'riservato'
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
-const sidebarLink = (page) => visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /riservato$/ }))
+const sidebarLink = (page) => visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /riservato$/u }))
 const heading = (page, name) => visible(page.getByRole('heading', { name, exact: typeof name === 'string', level: 1 })).first()
-const TITLE = /riservato$/
+const TITLE = /riservato$/u
 const home = (url) => url.pathname === '/c/generale' && url.search === ''
 
-async function members(page, count) {
+const members = async (page, count) => {
   await button(page, `Membri di #${CHANNEL} (${count})`).click()
   return page.getByRole('dialog', { name: `Membri di #${CHANNEL}` })
 }
 
-async function confirm(page, title, action) {
+const confirm = async (page, title, action) => {
   const dialog = page.getByRole('dialog', { name: title })
   await button(dialog, action).click()
   await dialog.waitFor({ state: 'detached' })
 }
 
-async function refused(page) {
+const refused = async (page) => {
   await page.goto(`/c/${CHANNEL}`)
   await visible(page.getByText('Il canale non è più disponibile.', { exact: true })).waitFor()
   assert.equal(await sidebarLink(page).count(), 0)
@@ -52,7 +53,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   let dialog = await members(giulia, 1)
   await dialog.getByText('Creatore', { exact: true }).waitFor()
   await dialog.getByRole('combobox', { name: 'Aggiungi persona' }).click()
-  await giulia.getByRole('option', { name: /@elisa/ }).click()
+  await giulia.getByRole('option', { name: /@elisa/u }).click()
   await button(dialog, 'Aggiungi').click()
   await button(dialog, 'Rimuovi @elisa').waitFor()
   await button(giulia, `Membri di #${CHANNEL} (2)`).waitFor()
@@ -64,7 +65,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   await confirm(giulia, 'Rimuovere @elisa?', 'Rimuovi dal canale')
   await button(dialog, 'Rimuovi @elisa').waitFor({ state: 'detached' })
   await dialog.getByRole('combobox', { name: 'Aggiungi persona' }).click()
-  await giulia.getByRole('option', { name: /@elisa/ }).click()
+  await giulia.getByRole('option', { name: /@elisa/u }).click()
   await button(dialog, 'Aggiungi').click()
   await button(dialog, 'Rimuovi @elisa').waitFor()
   await dialog.press('Escape')
@@ -87,7 +88,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   assert.equal(await sidebarLink(giulia).count(), 0)
 
   await giulia.goto('/admin')
-  const archived = giulia.getByRole('region', { name: /^Canali archiviati/ })
+  const archived = giulia.getByRole('region', { name: /^Canali archiviati/u })
   const row = archived.getByRole('listitem').filter({ hasText: `#${CHANNEL}` })
   await row.getByText('da @giulia').waitFor()
   await row.getByRole('button', { name: 'Ripristina', exact: true }).click()

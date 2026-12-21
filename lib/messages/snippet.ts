@@ -1,8 +1,7 @@
-export function snippet(text: string) {
-  return text
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/(^|\s)(?:#+\s+|[-*>]\s+)/g, ' ')
-    .replace(/[*`]/g, '')
-    .replace(/\s+/g, ' ')
+export const snippet = (text: string) =>
+  text
+    .replaceAll(/\[([^\]]+)\]\([^)]+\)/gu, '$1')
+    .replaceAll(/(?:^|\s)(?:#+\s+|[-*>]\s+)/gu, ' ')
+    .replaceAll(/[*`]/gu, '')
+    .replaceAll(/\s+/gu, ' ')
     .trim()
-}

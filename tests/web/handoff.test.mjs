@@ -1,5 +1,6 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { connect } from '../../lib/testing/web/agent.mjs'
 import { createMember } from '../../lib/testing/workspace.mjs'
 import { db, workspace } from './helpers.mjs'
@@ -23,7 +24,10 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   await page.getByText('Ultimo contatto', { exact: true }).waitFor()
   const clients = page.getByRole('region', { name: 'Applicazioni autorizzate' })
   await clients.getByText('Lettura e scrittura', { exact: true }).waitFor()
-  await page.getByText(/@atlante via @giulia ·/).first().waitFor()
+  await page
+    .getByText(/@atlante via @giulia ·/u)
+    .first()
+    .waitFor()
 
   await clients.getByRole('button', { name: 'Revoca atlante', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Revocare l’accesso?' })
@@ -37,14 +41,14 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   const livia = await app.openPage()
   const reader = await connect(app, livia, 'lettore', {
     write: false,
-    async login(page) {
-      await page.getByRole('heading', { name: 'Accedi per collegare l’agente' }).waitFor()
-      await app.enterCode(page, 'livia')
-      await page.waitForURL((url) => url.pathname === '/onboarding' && url.searchParams.has('sig'))
-      await page.getByLabel('Nome', { exact: true }).fill('Livia')
-      await page.getByLabel('Cognome', { exact: true }).fill('Belli')
-      assert.equal(await page.getByLabel('Identificativo').inputValue(), 'livia-belli')
-      await page.getByRole('button', { name: 'Continua all’autorizzazione', exact: true }).click()
+    async login(signIn) {
+      await signIn.getByRole('heading', { name: 'Accedi per collegare l’agente' }).waitFor()
+      await app.enterCode(signIn, 'livia')
+      await signIn.waitForURL((url) => url.pathname === '/onboarding' && url.searchParams.has('sig'))
+      await signIn.getByLabel('Nome', { exact: true }).fill('Livia')
+      await signIn.getByLabel('Cognome', { exact: true }).fill('Belli')
+      assert.equal(await signIn.getByLabel('Identificativo').inputValue(), 'livia-belli')
+      await signIn.getByRole('button', { name: 'Continua all’autorizzazione', exact: true }).click()
     },
   })
   const reading = await reader('whoami')

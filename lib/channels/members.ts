@@ -1,12 +1,14 @@
 import 'server-only'
 import { asc, eq } from 'drizzle-orm'
+
 import { fullName } from '@/lib/accounts/profile'
 import { db } from '@/lib/db'
 import { channelMember, privateChannel, profile } from '@/lib/db/schema'
 import type { ChannelMembersView } from '@/lib/types'
+
 import { mayArchiveChannel, memberRemovalRefusal } from './policy'
 
-export async function getChannelMembers(path: string, viewer: { userId: string; isAdmin: boolean }): Promise<ChannelMembersView> {
+export const getChannelMembers = async (path: string, viewer: { userId: string; isAdmin: boolean }): Promise<ChannelMembersView> => {
   const viewerMayArchive = mayArchiveChannel(viewer, path)
   const [channel] = await db
     .select({ ownerUserId: privateChannel.ownerUserId, ownerHandle: profile.handle })
@@ -14,7 +16,9 @@ export async function getChannelMembers(path: string, viewer: { userId: string; 
     .leftJoin(profile, eq(profile.userId, privateChannel.ownerUserId))
     .where(eq(privateChannel.path, path))
     .limit(1)
-  if (!channel) return { isPrivate: false, owner: null, members: [], removable: [], viewerMayArchive }
+  if (!channel) {
+    return { isPrivate: false, owner: null, members: [], removable: [], viewerMayArchive }
+  }
 
   const rows = await db
     .select({ userId: channelMember.userId, handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName })

@@ -1,16 +1,14 @@
 import 'server-only'
-import { Suspense } from 'react'
 import { connection } from 'next/server'
+import { Suspense } from 'react'
 
-async function Connection() {
+const Connection = async () => {
   await connection()
   return null
 }
 
-export function DynamicMarker() {
-  return (
-    <Suspense fallback={null}>
-      <Connection />
-    </Suspense>
-  )
-}
+export const DynamicMarker = () => (
+  <Suspense fallback={null}>
+    <Connection />
+  </Suspense>
+)

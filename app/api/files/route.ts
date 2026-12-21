@@ -6,17 +6,21 @@ export const GET = workspaceOrSpaceRoute(async ({ member, query, access }) => {
   const id = query.get('message') ?? ''
   const attachmentId = query.get('file')
   const root = await rootContaining(id, access)
-  if (!root || !attachmentId) throw sameAsMissing()
+  if (!root || !attachmentId) {
+    throw sameAsMissing()
+  }
   const board = scopedBoard(access, member.handle, false, root.channel)
   const message = await findMessage(board, root, id)
   const file = message?.attachments.find((entry) => entry.id === attachmentId)
-  if (!message || message.deleted || !file) throw sameAsMissing()
+  if (!message || message.deleted || !file) {
+    throw sameAsMissing()
+  }
   const response = await board.download(file.id)
   if (!response.ok || !(await access.recheck()).canRead(root.channel)) {
     await response.body?.cancel()
     throw sameAsMissing()
   }
-  const name = encodeURIComponent(file.name.replace(/[\\/\u0000-\u001f]/g, '_')).replace(/'/g, '%27')
+  const name = encodeURIComponent(file.name.replaceAll(/[\\/\u0000-\u001F]/gu, '_')).replaceAll("'", '%27')
   return new Response(response.body, {
     headers: {
       'Content-Type': 'application/octet-stream',

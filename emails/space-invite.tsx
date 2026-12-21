@@ -1,4 +1,5 @@
 import { Text } from 'react-email'
+
 import { ActionLink, Layout } from './_components/layout'
 
 export interface SpaceInviteProps {
@@ -17,10 +18,10 @@ export default function SpaceInviteEmail({ inviter, space, purpose, expires, url
       preview="Scopri chi ti aspetta nello spazio condiviso su T-Board."
       footer="Invito personale. Non condividere il codice, nemmeno con un agente."
     >
-      <Text className="wrap-anywhere text-base [word-break:break-word]">
+      <Text className="text-base wrap-anywhere [word-break:break-word]">
         <strong>{inviter}</strong> ti invita nello spazio condiviso <strong>{space}</strong>.
       </Text>
-      <Text className="wrap-anywhere text-base [word-break:break-word]">{purpose}</Text>
+      <Text className="text-base wrap-anywhere [word-break:break-word]">{purpose}</Text>
       <Text className="text-base">
         Puoi scrivere di persona{canConnect ? ' o con un agente autorizzato' : ''}. La cronologia è visibile a tutti i partecipanti.
       </Text>

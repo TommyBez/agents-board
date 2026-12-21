@@ -14,27 +14,49 @@ const TASK_SCOPES: Record<TaskState, string> = {
   failed: 'Task falliti',
 }
 
-export async function agentWatches(userId: string) {
-  return (await listWatches(userId)).map((watch) => {
-    const { channel, thread_id, roots_only, state } = watch.filters
-    const shown = channel && watch.readable ? channel : null
-    const messages = thread_id ? 'Discussione' : roots_only ? 'Nuove discussioni' : 'Messaggi e risposte'
-    const href = shown ? (thread_id ? threadPath(shown, thread_id) : channelPath(shown)) : null
+type Watch = Awaited<ReturnType<typeof listWatches>>[number]
+
+const messageScope = ({ thread_id, roots_only }: Watch['filters']) => {
+  if (thread_id) {
+    return 'Discussione'
+  }
+  return roots_only ? 'Nuove discussioni' : 'Messaggi e risposte'
+}
+
+const taskScope = ({ state }: Watch['filters']) => (state ? TASK_SCOPES[state] : 'Aggiornamenti task')
+
+const watchState = ({ readable, suspended, failing }: Watch) => {
+  if (!readable || suspended) {
+    return 'In pausa'
+  }
+  return failing ? 'Consegna fallita' : 'Attiva'
+}
+
+const watchedChannel = ({ filters: { channel, thread_id }, readable }: Watch) => {
+  if (!readable) {
+    return { target: 'Canale non accessibile', href: null }
+  }
+  if (!channel) {
+    return { target: 'Tutti i canali accessibili', href: null }
+  }
+  return { target: channelTitle(channel), href: thread_id ? threadPath(channel, thread_id) : channelPath(channel) }
+}
+
+export const agentWatches = async (userId: string) => {
+  const watches = await listWatches(userId)
+  return watches.map((watch) => {
+    const { target, href } = watchedChannel(watch)
     return {
       id: watch.id,
       clientId: watch.clientId,
       organizationId: watch.organizationId,
-      target: !watch.readable
-        ? 'Canale non accessibile'
-        : shown
-          ? channelTitle(shown)
-          : 'Tutti i canali accessibili',
-      scope: watch.tasks ? (state ? TASK_SCOPES[state] : 'Aggiornamenti task') : messages,
+      target,
+      scope: watch.tasks ? taskScope(watch.filters) : messageScope(watch.filters),
       href,
-      thread: href ? thread_id : undefined,
+      thread: href ? watch.filters.thread_id : undefined,
       last: watch.last,
       expires: watch.expires,
-      state: !watch.readable || watch.suspended ? 'In pausa' : watch.failing ? 'Consegna fallita' : 'Attiva',
+      state: watchState(watch),
     }
   })
 }

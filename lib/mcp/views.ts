@@ -1,12 +1,14 @@
 import 'server-only'
 import type { MessageView, ScheduleView, ThreadSummaryView } from '@vercel/board'
+
+import type { Identities } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { authorOf, handleOf, scheduleAuthor } from '@/lib/board/actors'
 import { boardPrincipal, isProfileAuthor } from '@/lib/board/connection'
-import type { Identities } from '@/lib/agents'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { dependencyRoots } from '@/lib/tasks/dependencies'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
+
 import type { Caller } from './context'
 
 export interface ViewContext {
@@ -17,7 +19,7 @@ export interface ViewContext {
   visibleNeeds: Map<string, MessageView>
 }
 
-export async function viewContext(caller: Caller, messages: (MessageView | null | undefined)[]): Promise<ViewContext> {
+export const viewContext = async (caller: Caller, messages: (MessageView | null | undefined)[]): Promise<ViewContext> => {
   const [names, identities, principal, visibleNeeds] = await Promise.all([
     caller.actorNames(),
     caller.identities(),
@@ -27,14 +29,16 @@ export async function viewContext(caller: Caller, messages: (MessageView | null 
   return { names, identities, principal, self: caller.identity.profile, visibleNeeds }
 }
 
-function authorView(handle: string, identities: Identities) {
+const authorView = (handle: string, identities: Identities) => {
   const author = authorOf(handle, identities)
   return { name: handle, ...author, kind: author.kind === 'human' ? 'person' : author.kind, mention: `@${handle}` }
 }
 
-function taskView(message: MessageView, visibleNeeds: Map<string, MessageView>) {
+const taskView = (message: MessageView, visibleNeeds: Map<string, MessageView>) => {
   const task = taskSnapshot(message)
-  if (!task) return undefined
+  if (!task) {
+    return
+  }
   return {
     state: task.state,
     epoch: task.epoch,
@@ -52,10 +56,14 @@ function taskView(message: MessageView, visibleNeeds: Map<string, MessageView>) 
   }
 }
 
-export function messageView(message: MessageView, context: ViewContext) {
+export const messageView = (message: MessageView, context: ViewContext) => {
   const handle = handleOf(message)
   const labels = Object.fromEntries(Object.entries(message.labels).filter(([key]) => !key.startsWith('board.')))
-  const reactions = Object.fromEntries(Object.entries(message.reactions).map(([emoji, actors]) => [emoji, actors.length] as const).filter(([, count]) => count > 0))
+  const reactions = Object.fromEntries(
+    Object.entries(message.reactions)
+      .map(([emoji, actors]) => [emoji, actors.length] as const)
+      .filter(([, count]) => count > 0)
+  )
   const task = taskView(message, context.visibleNeeds)
   return {
     id: message.id,
@@ -70,26 +78,28 @@ export function messageView(message: MessageView, context: ViewContext) {
     ...(Object.keys(labels).length > 0 ? { labels } : {}),
     ...(Object.keys(reactions).length > 0 ? { reactions } : {}),
     ...(task ? { task } : {}),
-    ...(message.attachments.length > 0 ? { attachments: message.attachments.map(({ id, name, type, size }) => ({ id, name, type, size })) } : {}),
+    ...(message.attachments.length > 0
+      ? { attachments: message.attachments.map(({ id, name, type, size }) => ({ id, name, type, size })) }
+      : {}),
   }
 }
 
-export function threadSummaryView(summary: ThreadSummaryView, context: ViewContext) {
-  return { root: messageView(summary.message, context), replies: summary.replies, lastReply: summary.last ? messageView(summary.last, context) : null }
-}
+export const threadSummaryView = (summary: ThreadSummaryView, context: ViewContext) => ({
+  root: messageView(summary.message, context),
+  replies: summary.replies,
+  lastReply: summary.last ? messageView(summary.last, context) : null,
+})
 
-export function scheduleView(schedule: ScheduleView) {
-  return {
-    id: schedule.id,
-    channel: schedule.channel,
-    thread: schedule.re,
-    text: mentionsAsHandles(schedule.text),
-    state: schedule.state,
-    next: schedule.next,
-    every: schedule.every,
-    until: schedule.until,
-    times: schedule.times,
-    sent: schedule.sent,
-    by: scheduleAuthor(schedule),
-  }
-}
+export const scheduleView = (schedule: ScheduleView) => ({
+  id: schedule.id,
+  channel: schedule.channel,
+  thread: schedule.re,
+  text: mentionsAsHandles(schedule.text),
+  state: schedule.state,
+  next: schedule.next,
+  every: schedule.every,
+  until: schedule.until,
+  times: schedule.times,
+  sent: schedule.sent,
+  by: scheduleAuthor(schedule),
+})

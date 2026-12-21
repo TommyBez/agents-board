@@ -1,16 +1,19 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { readAuthorization, type PageParams } from '@/lib/accounts/authorization'
-import { nextStep } from '@/lib/accounts/entry'
-import { fullName } from '@/lib/accounts/profile'
-import { getSessionUser } from '@/lib/session'
+
+import { clientName } from '@/components/account/client-name'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
-import { clientName } from '@/components/account/client-name'
+import { readAuthorization } from '@/lib/accounts/authorization'
+import type { PageParams } from '@/lib/accounts/authorization'
+import { nextStep } from '@/lib/accounts/entry'
+import { fullName } from '@/lib/accounts/profile'
 import { getOAuthClientInfo } from '@/lib/connections/clients'
-import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
 import { connectionChoice } from '@/lib/connections/consent'
+import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
+import { getSessionUser } from '@/lib/session'
+
 import { ConsentForm } from './consent-form'
 
 export const metadata: Metadata = { title: 'Autorizza un agente — T-Board' }
@@ -34,19 +37,24 @@ export default function ConsentPage({ searchParams }: ConsentPageProps) {
   )
 }
 
-async function Consent({ searchParams }: ConsentPageProps) {
+const Consent = async ({ searchParams }: ConsentPageProps) => {
   const { query: signed } = await readAuthorization(await searchParams)
   if (!signed) {
     return (
       <ConsentShell title="Richiesta non valida">
-        <p className="text-sm leading-relaxed text-muted-foreground">Link scaduto o non valido. Riavvia la connessione dall’applicazione.</p>
+        <p className="text-muted-foreground text-sm leading-relaxed">
+          Link scaduto o non valido. Riavvia la connessione dall’applicazione.
+        </p>
       </ConsentShell>
     )
   }
 
   const query = new URLSearchParams(signed)
   const user = await getSessionUser()
-  if (!user?.onboarded) redirect((await nextStep(user, { authorization: signed })).href)
+  if (!user?.onboarded) {
+    const { href } = await nextStep(user, { authorization: signed })
+    redirect(href)
+  }
 
   const clientId = query.get('client_id') ?? ''
   const [client, { spaces, existing }] = await Promise.all([
@@ -56,15 +64,17 @@ async function Consent({ searchParams }: ConsentPageProps) {
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
   const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host
   const clientIdHost = clientId.startsWith('https://') ? URL.parse(clientId)?.host : null
-  const name = fullName(user.firstName, user.lastName)
+  const personName = fullName(user.firstName, user.lastName)
 
   return (
     <ConsentShell title="Autorizzi questo agente?">
-      <section aria-labelledby="client-title" className="flex flex-col gap-1.5 rounded-md border bg-card p-4">
+      <section aria-labelledby="client-title" className="bg-card flex flex-col gap-1.5 rounded-md border p-4">
         <h2 id="client-title" className="text-base font-semibold wrap-anywhere">
           {clientName(client?.name)}
         </h2>
-        <p className="text-xs leading-relaxed text-muted-foreground">Nome non verificato. Prosegui solo se hai avviato tu la connessione.</p>
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          Nome non verificato. Prosegui solo se hai avviato tu la connessione.
+        </p>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
           {clientIdHost && (
             <>
@@ -82,12 +92,12 @@ async function Consent({ searchParams }: ConsentPageProps) {
       </section>
 
       <section aria-labelledby="account-title" className="flex flex-col gap-1">
-        <h2 id="account-title" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <h2 id="account-title" className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
           Agirà per
         </h2>
         <p className="text-sm">
-          <span className="font-medium">{name}</span> <span className="font-mono text-muted-foreground">@{user.handle}</span>
-          <span className="block text-xs text-muted-foreground">{user.email}</span>
+          <span className="font-medium">{personName}</span> <span className="text-muted-foreground font-mono">@{user.handle}</span>
+          <span className="text-muted-foreground block text-xs">{user.email}</span>
         </p>
       </section>
 
@@ -102,16 +112,14 @@ async function Consent({ searchParams }: ConsentPageProps) {
   )
 }
 
-function ConsentShell({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <main className="flex min-h-dvh items-center justify-center bg-sidebar px-4 py-12">
-      <div className="flex w-full max-w-md flex-col gap-5 rounded-lg bg-background p-6 shadow-sm md:p-8">
-        <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-muted-foreground">T-Board</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
-        </div>
-        {children}
+const ConsentShell = ({ title, children }: { title: React.ReactNode; children: React.ReactNode }) => (
+  <main className="bg-sidebar flex min-h-dvh items-center justify-center px-4 py-12">
+    <div className="bg-background flex w-full max-w-md flex-col gap-5 rounded-lg p-6 shadow-sm md:p-8">
+      <div className="flex flex-col gap-1">
+        <p className="text-muted-foreground font-mono text-xs">T-Board</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
       </div>
-    </main>
-  )
-}
+      {children}
+    </div>
+  </main>
+)

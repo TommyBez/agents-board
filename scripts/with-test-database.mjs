@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+
 import { localDatabase } from '../lib/testing/local-database.mjs'
 
 const waitForTheTests = () => {}

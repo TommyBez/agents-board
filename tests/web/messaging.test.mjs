@@ -1,29 +1,35 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+
 import { board } from '@vercel/board'
+
 import { visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 const article = (scope, text) => visible(scope.getByRole('article').filter({ hasText: text })).first()
-async function until(check, message) {
+const until = async (check, message) => {
   const deadline = Date.now() + 10_000
   while (!(await check())) {
     assert.ok(Date.now() < deadline, message)
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await delay(100)
   }
 }
 
-const threadUrl = (view) => (url) => new RegExp(`^${view}/conversazione/[^/]+$`).test(url.pathname)
+const threadUrl = (view) => (url) => new RegExp(`^${view}/conversazione/[^/]+$`, 'u').test(url.pathname)
 
-async function watchFor(page, selector) {
-  await page.evaluate((selector) => {
-    const seen = (window.seen ??= {})
-    seen[selector] = Boolean(document.querySelector(selector))
+const watchFor = async (page, selector) => {
+  await page.evaluate((watched) => {
+    window.seen ??= {}
+    const { seen } = window
+    seen[watched] = Boolean(document.querySelector(watched))
     new MutationObserver(() => {
-      if (document.querySelector(selector)) seen[selector] = true
+      if (document.querySelector(watched)) {
+        seen[watched] = true
+      }
     }).observe(document.body, { subtree: true, childList: true, attributes: true })
   }, selector)
-  return () => page.evaluate((selector) => window.seen[selector], selector)
+  return () => page.evaluate((watched) => window.seen[watched], selector)
 }
 
 test('a member writes, edits, reacts, replies, pages back and sends direct messages', { timeout: 300_000 }, async (t) => {
@@ -45,14 +51,17 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await until(async () => (await composer().inputValue()) === '', 'the composer empties after sending')
 
   await composer().fill('Ecco il listino')
-  await page.getByRole('main').locator('input[type="file"]').setInputFiles({
-    name: 'listino.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Listino aggiornato'),
-  })
+  await page
+    .getByRole('main')
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: 'listino.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Listino aggiornato'),
+    })
   await visible(page.getByRole('list', { name: 'Allegati' }).getByText('listino.txt')).waitFor()
   await button(page.getByRole('main'), 'Invia').click()
-  const download = article(feed, 'Ecco il listino').getByRole('link', { name: /listino\.txt/ })
+  const download = article(feed, 'Ecco il listino').getByRole('link', { name: /listino\.txt/u })
   await download.waitFor()
   const file = await page.request.get(await download.getAttribute('href'))
   assert.equal(file.status(), 200)
@@ -61,8 +70,8 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await composer().fill('Ci sei ')
   await button(page.getByRole('main'), 'Menziona qualcuno').click()
   await page.keyboard.type('eli')
-  await page.getByRole('option', { name: /elisa/ }).click()
-  assert.match(await composer().inputValue(), /^Ci sei @elisa\s?$/)
+  await page.getByRole('option', { name: /elisa/u }).click()
+  assert.match(await composer().inputValue(), /^Ci sei @elisa\s?$/u)
   await button(page.getByRole('main'), 'Invia').click()
   await article(feed, 'Ci sei @elisa').waitFor()
   await composer().fill('Chiedo a @nessuno')
@@ -111,13 +120,14 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await visible(panel).waitFor()
   const beside = await panel.boundingBox()
   assert.equal(beside.x + beside.width, 1440)
-  assert.equal((await main.boundingBox()).width, closed.width - beside.width)
+  const narrowed = await main.boundingBox()
+  assert.equal(narrowed.width, closed.width - beside.width)
   await summary.waitFor({ state: 'hidden' })
   const root = new URL(page.url()).pathname.split('/').at(-1)
   await panel.getByRole('textbox', { name: 'Rispondi nella conversazione…' }).fill('Confermo per venerdì')
   await button(panel, 'Invia').click()
   await panel.getByRole('article').filter({ hasText: 'Confermo per venerdì' }).waitFor()
-  const replies = visible(edited.getByRole('link', { name: /1 risposta/ }))
+  const replies = visible(edited.getByRole('link', { name: /1 risposta/u }))
   await replies.waitFor()
   await visible(page.getByRole('link', { name: 'Chiudi conversazione' })).click()
   await page.waitForURL((url) => url.pathname === '/c/generale')
@@ -131,7 +141,7 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await visible(panel.getByRole('heading', { level: 2 })).focus()
   await page.keyboard.press('Escape')
   await page.waitForURL((url) => url.pathname === '/c/generale')
-  await page.waitForFunction((id) => document.activeElement?.getAttribute('data-thread-link') === id, root)
+  await page.waitForFunction((id) => document.activeElement?.dataset.threadLink === id, root)
 
   await page.goto(`/c/generale/conversazione/${root}?cerca=venerd`)
   assert.equal(await panel.getByRole('searchbox', { name: 'Cerca nella conversazione' }).inputValue(), 'venerd')
@@ -140,7 +150,9 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
 
   process.env.BOARD_URL = app.boardUrl
   const elisa = board({}).as('elisa')
-  for (let i = 0; i < 55; i++) await elisa.post('generale', { text: `Storico ${i}`, noSync: true })
+  for (let i = 0; i < 55; i += 1) {
+    await elisa.post('generale', { text: `Storico ${i}`, noSync: true })
+  }
   await page.reload()
   await article(feed, 'Storico 54').waitFor()
   const loaded = await feed.getByRole('article').count()

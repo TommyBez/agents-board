@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
+
 import { isLocalDatabase, isLoopback, localEnvironment } from '../lib/testing/environment.mjs'
 import { localResend } from '../lib/testing/resend.mjs'
 
@@ -22,7 +23,9 @@ try {
     stdio: 'inherit',
     env: { ...process.env, ...localEnvironment({ origin, mail: mail.env }), BOARD_URL },
   })
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.kill(signal))
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => server.kill(signal))
+  }
   const [code] = await once(server, 'exit')
   process.exitCode = code ?? 0
 } finally {

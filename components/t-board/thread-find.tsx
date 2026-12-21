@@ -1,14 +1,17 @@
-import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+
 import { MAX_SEARCH_TEXT } from '@/lib/board/limits'
 import type { ThreadData } from '@/lib/types'
 
-export function useThreadFind(data: ThreadData, initial?: string) {
+export const useThreadFind = (data: ThreadData, initial?: string) => {
   const [query, setQuery] = useState(initial ?? null)
   const [position, setPosition] = useState(0)
   const term = query?.trim() || ''
   const matches = useMemo(() => {
-    if (!term) return []
+    if (!term) {
+      return []
+    }
     const needle = term.toLocaleLowerCase('it')
     return [data.root, ...data.replies].filter((message) => message.text.toLocaleLowerCase('it').includes(needle))
   }, [term, data])
@@ -18,16 +21,22 @@ export function useThreadFind(data: ThreadData, initial?: string) {
     setQuery(value)
   }
   const move = (offset: number) => {
-    if (matches.length) setPosition((index + offset + matches.length) % matches.length)
+    if (matches.length) {
+      setPosition((index + offset + matches.length) % matches.length)
+    }
   }
   return { query, term, index, length: matches.length, target: matches[index]?.id, update, move }
 }
 
-export function ThreadFind({ find, more }: { find: ReturnType<typeof useThreadFind>; more: boolean }) {
-  if (find.query === null) return null
+const matchPosition = ({ index, length }: { index: number; length: number }) => (length ? `${index + 1}/${length}` : '0')
+
+export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFind>; more: boolean }) => {
+  if (find.query === null) {
+    return null
+  }
   return (
-    <div className="flex shrink-0 items-center gap-1 border-b bg-muted/50 px-3 py-1.5">
-      <Search size={16} className="mx-1.5 shrink-0 text-muted-foreground" />
+    <div className="bg-muted/50 flex shrink-0 items-center gap-1 border-b px-3 py-1.5">
+      <Search size={16} className="text-muted-foreground mx-1.5 shrink-0" />
       <input
         type="search"
         autoFocus={!find.query}
@@ -38,7 +47,9 @@ export function ThreadFind({ find, more }: { find: ReturnType<typeof useThreadFi
         value={find.query}
         onChange={(event) => find.update(event.target.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
+          if (event.nativeEvent.isComposing) {
+            return
+          }
           if (event.key === 'Enter') {
             event.preventDefault()
             find.move(event.shiftKey ? -1 : 1)
@@ -50,9 +61,7 @@ export function ThreadFind({ find, more }: { find: ReturnType<typeof useThreadFi
           }
         }}
       />
-      <span className="subtle shrink-0 tabular-nums" role="status">
-        {find.term && (more ? '…' : find.length ? `${find.index + 1}/${find.length}` : '0')}
-      </span>
+      <output className="subtle shrink-0 tabular-nums">{find.term && (more ? '…' : matchPosition(find))}</output>
       <button
         type="button"
         className="icon-btn"

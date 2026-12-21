@@ -1,10 +1,11 @@
 'use client'
 
 import { Archive } from 'lucide-react'
+
 import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
 import { archiveChannel } from '@/lib/channels/actions'
 
-export function ArchiveChannelButton({ channel }: { channel: string }) {
+export const ArchiveChannelButton = ({ channel }: { channel: string }) => {
   const dialog = useDialog()
   return (
     <>

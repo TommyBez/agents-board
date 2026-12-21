@@ -1,6 +1,3 @@
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useEffect, useState, useTransition } from 'react'
 import { toast } from '@ui-sdk/react/toast'
 import {
   Ban,
@@ -17,6 +14,10 @@ import {
   RotateCw,
   UserRound,
 } from 'lucide-react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useState, useTransition } from 'react'
+
 import { attempt } from '@/components/ui/action-form'
 import { useDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
@@ -24,14 +25,17 @@ import type { ActionResult } from '@/lib/action-result'
 import { projectPath, threadIn } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
-import { AWAITING_APPROVAL, RETRY_WITH_DEV } from '@/lib/tasks/state'
-import type { ChatTask, Directory, ThreadData } from '@/lib/types'
 import { retryTask, taskWork } from '@/lib/tasks/actions'
 import type { TasksPage } from '@/lib/tasks/queries'
+import { AWAITING_APPROVAL, RETRY_WITH_DEV } from '@/lib/tasks/state'
+import type { ChatTask, Directory, ThreadData } from '@/lib/types'
+
 import { useDates } from './dates'
 import { TaskMeta, TaskPerson } from './task-card'
-import { TASK_EDITS, type TaskEdit } from './task-dialogs'
-import { taskList, type TaskList } from './task-fields'
+import { TASK_EDITS } from './task-dialogs'
+import type { TaskEdit } from './task-dialogs'
+import { taskList } from './task-fields'
+import type { TaskList } from './task-fields'
 import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
 import { Options } from './ui'
@@ -46,13 +50,16 @@ interface TaskDetailsProps {
   onAnswer: () => void
 }
 
-export function TaskDetails({ task, base, dependencies, directory, tasks, viewer, onAnswer }: TaskDetailsProps) {
+export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer, onAnswer }: TaskDetailsProps) => {
   const [pending, start] = useTransition()
   const run = (call: () => Promise<ActionResult>, done?: string) =>
     start(async () => {
       const result = await attempt(call)
-      if (!result.ok) toast(result.error)
-      else if (done) toast(done)
+      if (!result.ok) {
+        toast(result.error)
+      } else if (done) {
+        toast(done)
+      }
     })
   const [editing, setEditing] = useState<{ edit: TaskEdit; task: ChatTask; tasks: TaskList } | null>(null)
   const dialog = useDialog()
@@ -77,7 +84,7 @@ export function TaskDetails({ task, base, dependencies, directory, tasks, viewer
       <div className="flex items-center gap-2">
         <TaskStateBadge state={task.state} />
         {task.project && (
-          <Link className="truncate text-[13px] font-medium text-primary hover:underline" href={projectPath(task.project)}>
+          <Link className="text-primary truncate text-[13px] font-medium hover:underline" href={projectPath(task.project)}>
             {task.project}
           </Link>
         )}
@@ -93,12 +100,12 @@ export function TaskDetails({ task, base, dependencies, directory, tasks, viewer
         {can.assign ? (
           <button
             type="button"
-            className="flex min-w-0 items-center gap-1.5 hover:text-primary"
+            className="hover:text-primary flex min-w-0 items-center gap-1.5"
             onClick={() => open('assign')}
             title="Cambia responsabile"
           >
             <TaskPerson task={task} />
-            <Pencil size={12} className="shrink-0 text-muted-foreground" />
+            <Pencil size={12} className="text-muted-foreground shrink-0" />
           </button>
         ) : (
           <TaskPerson task={task} />
@@ -118,7 +125,7 @@ export function TaskDetails({ task, base, dependencies, directory, tasks, viewer
               key={item.id}
               id={item.id}
               href={threadIn(base, item.id)}
-              className="block w-full min-w-0 rounded-lg border bg-white p-2 text-left hover:border-primary/35"
+              className="hover:border-primary/35 block w-full min-w-0 rounded-lg border bg-white p-2 text-left"
             >
               <span className="flex items-center gap-2">
                 <TaskStateBadge state={item.state} />
@@ -149,7 +156,7 @@ export function TaskDetails({ task, base, dependencies, directory, tasks, viewer
           <MessageBody text={task.result} />
         </div>
       )}
-      {task.reason && <p className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">{task.reason}</p>}
+      {task.reason && <p className="text-muted-foreground wrap-anywhere whitespace-pre-wrap">{task.reason}</p>}
       {can.manage && (
         <div className="flex flex-wrap gap-2 empty:hidden">
           {can.claim && (
@@ -214,7 +221,7 @@ export function TaskDetails({ task, base, dependencies, directory, tasks, viewer
   )
 }
 
-function Lease({ until }: { until: string }) {
+const Lease = ({ until }: { until: string }) => {
   const [now, setNow] = useState(Date.now)
   const router = useRouter()
   const { fullDate } = useDates()

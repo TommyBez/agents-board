@@ -15,7 +15,7 @@ export interface Schedule {
   files: number
 }
 
-export async function ownSchedules(access: ChannelAccess, handle: string) {
+export const ownSchedules = async (access: ChannelAccess, handle: string) => {
   const [pending, principal] = await Promise.all([
     Promise.all(readBoards(access, handle).map((board) => board.schedules())),
     boardPrincipal(team),
@@ -24,11 +24,13 @@ export async function ownSchedules(access: ChannelAccess, handle: string) {
   return pending.flat().filter((schedule) => live.canRead(schedule.channel) && isProfileAuthor(schedule.by, principal, handle))
 }
 
-export async function listSchedules(access: ChannelAccess, handle: string): Promise<Schedule[]> {
+export const listSchedules = async (access: ChannelAccess, handle: string): Promise<Schedule[]> => {
   const own = await ownSchedules(access, handle)
   return own
     .flatMap((schedule) => {
-      if (!schedule.next) return []
+      if (!schedule.next) {
+        return []
+      }
       return [
         {
           id: schedule.id,
@@ -41,5 +43,5 @@ export async function listSchedules(access: ChannelAccess, handle: string): Prom
         },
       ]
     })
-    .sort((a, b) => a.next.localeCompare(b.next))
+    .toSorted((a, b) => a.next.localeCompare(b.next))
 }

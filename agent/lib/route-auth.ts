@@ -1,4 +1,5 @@
-import { localDev, vercelOidc, type AuthFn } from 'eve/channels/auth'
+import { localDev, vercelOidc } from 'eve/channels/auth'
+import type { AuthFn } from 'eve/channels/auth'
 
 const anyVercelOidc = vercelOidc()
 
