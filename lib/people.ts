@@ -12,7 +12,7 @@ import { boardPrincipal } from './board/connection'
 import { resolveMentions } from './board/mention-text'
 import { INTERNAL_SCOPE, readableChannel } from './channels/visibility'
 import type { ReadableChannel } from './channels/visibility'
-import { db, pool } from './db'
+import { db } from './db'
 import { channelMember, profile, user, member } from './db/schema'
 import { listExternalAgentIdentities } from './external-agents'
 import { MentionError } from './mentions'
@@ -78,7 +78,7 @@ export const withExactMentions = async (
   if (to === undefined && !text.includes('@')) {
     return text
   }
-  const channel = await readableChannel(pool, path, viewer.userId, INTERNAL_SCOPE)
+  const channel = await readableChannel(db, path, viewer.userId, INTERNAL_SCOPE)
   if (!channel) {
     throw new MentionError('channel')
   }

@@ -2,13 +2,13 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 
 import type { BoardEventView } from '@vercel/board'
-import { and, eq, gt, lte, sql } from 'drizzle-orm'
+import { and, eq, exists, gt, inArray, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { pages } from '@/lib/board/pages'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { channelMemberships } from '@/lib/channels/visibility'
-import { grantedConnections, isLive } from '@/lib/connections/live'
+import { channelMembership } from '@/lib/channels/visibility'
+import { grantedConnection } from '@/lib/connections/live'
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
 import { BOARD_EVENT_TOPIC, seal, sendAll, unseal, workspaceId } from '@/lib/queue'
@@ -77,12 +77,23 @@ export const publishBoardEvent = async (event: BoardEventView) => {
 const distribute = async (notice: Notice) => {
   const sourceId = workspaceId()
   const pointer = notice.data
-  const recipientsForPath = sql`exists (
-    select 1 ${sql.raw(grantedConnections)}
-    join (${sql.raw(channelMemberships)}) v on v."userId" = sc."userId" and v."organizationId" = sc."organizationId"
-    where ${sql.raw(isLive)} and g.id = ${subscriptions.consentId}
-      and v.path = ${pointer.channel_name} and v.visibility in ('public', 'private')
-  )`
+  const readsChannel = exists(
+    db
+      .select({ consentId: grantedConnection.consentId })
+      .from(grantedConnection)
+      .innerJoin(
+        channelMembership,
+        and(eq(channelMembership.userId, grantedConnection.userId), eq(channelMembership.organizationId, grantedConnection.organizationId))
+      )
+      .where(
+        and(
+          grantedConnection.live,
+          eq(grantedConnection.consentId, subscriptions.consentId),
+          eq(channelMembership.path, pointer.channel_name),
+          inArray(channelMembership.visibility, ['public', 'private'])
+        )
+      )
+  )
   const recipientPages = pages(async (after = '') => {
     const items = await db
       .select({ id: subscriptions.id, generation: sql<string>`${subscriptions.generation}` })
@@ -90,7 +101,7 @@ const distribute = async (notice: Notice) => {
       .where(
         and(
           liveSubscriptions(),
-          recipientsForPath,
+          readsChannel,
           gt(subscriptions.id, after),
           eq(subscriptions.name, notice.name),
           lte(subscriptions.activatedAt, new Date(pointer.created_at)),

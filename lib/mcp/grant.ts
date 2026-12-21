@@ -7,7 +7,7 @@ import type { Member } from '@/lib/accounts/membership'
 import { liveConnection } from '@/lib/connections/live'
 import type { LiveConnection } from '@/lib/connections/live'
 import { MCP_READ_SCOPE } from '@/lib/connections/scopes'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 
 const tokenFacts = z.object({ userId: z.string(), clientId: z.string(), scopes: z.array(z.string()), issuedAt: z.number() })
 export type TokenFacts = z.infer<typeof tokenFacts>
@@ -17,7 +17,7 @@ type GrantCheck = ({ ok: true; member: Member } & LiveConnection) | { ok: false;
 export const tokenOf = (authInfo: AuthInfo | undefined): TokenFacts => tokenFacts.parse(authInfo?.extra?.token)
 
 export const currentGrant = async (userId: string, clientId: string): Promise<GrantCheck> => {
-  const [account, connection] = await Promise.all([readAccount(userId), liveConnection(pool, userId, clientId)])
+  const [account, connection] = await Promise.all([readAccount(userId), liveConnection(db, userId, clientId)])
   if (!account) {
     return { ok: false, reason: 'The account that authorized this client no longer exists.' }
   }

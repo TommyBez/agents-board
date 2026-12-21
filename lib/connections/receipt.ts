@@ -1,9 +1,13 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 
-import { pool } from '@/lib/db'
+import { and, eq, exists, gt, gte, isNull, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 
-import { contacted, grantedConnections, isLive } from './live'
+import { db } from '@/lib/db'
+import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
+
+import { contacted, grantedConnection } from './live'
 
 export const CHECK_MINUTES = 10
 export const CLEARED_CHECK = { checkId: null, checkRequestedAt: null, confirmedAt: null }
@@ -28,36 +32,45 @@ export interface ConnectedAgent {
   profile: string
 }
 
-const answering = `${grantedConnections}
-  join mcp_agent_identity i on ${contacted} and i.profile = sc.profile
-  where ${isLive}`
+const answering = (...conditions: (SQL | undefined)[]) =>
+  db
+    .select({ checkId: grantedConnection.checkId })
+    .from(grantedConnection)
+    .innerJoin(mcpAgentIdentity, and(contacted(grantedConnection), eq(mcpAgentIdentity.profile, grantedConnection.profile)))
+    .where(and(grantedConnection.live, ...conditions))
 
-const requested = `${answering} and sc."userId" = $1 and sc."organizationId" = $2 and sc.profile = $3
-  and sc."checkRequestedAt" >= g."updatedAt" and sc."checkRequestedAt" > now() - interval '${CHECK_MINUTES} minutes'`
+const requestedOf = ({ userId, spaceId, profile }: ConnectedAgent) =>
+  and(
+    eq(grantedConnection.userId, userId),
+    eq(grantedConnection.organizationId, spaceId),
+    eq(grantedConnection.profile, profile),
+    gte(grantedConnection.checkRequestedAt, grantedConnection.authorizedAt),
+    gt(grantedConnection.checkRequestedAt, sql`now() - make_interval(mins => ${CHECK_MINUTES})`)
+  )
 
 export const beginCheck = async (userId: string, clientId: string): Promise<boolean> => {
-  const { rowCount } = await pool.query(
-    `update space_connection set "checkId" = $3, "checkRequestedAt" = now(), "confirmedAt" = null
-     where "userId" = $1 and "clientId" = $2 and exists (select 1 ${answering} and sc."userId" = $1 and sc."clientId" = $2)`,
-    [userId, clientId, randomUUID()]
-  )
+  const { rowCount } = await db
+    .update(spaceConnection)
+    .set({ checkId: randomUUID(), checkRequestedAt: sql`now()`, confirmedAt: null })
+    .where(
+      and(
+        eq(spaceConnection.userId, userId),
+        eq(spaceConnection.clientId, clientId),
+        exists(answering(eq(grantedConnection.userId, userId), eq(grantedConnection.clientId, clientId)))
+      )
+    )
   return rowCount === 1
 }
 
-export const pendingCheck = async ({ userId, spaceId, profile }: ConnectedAgent): Promise<string | null> => {
-  const { rows } = await pool.query<{ checkId: string }>(`select sc."checkId" ${requested} and sc."confirmedAt" is null`, [
-    userId,
-    spaceId,
-    profile,
-  ])
-  return rows[0]?.checkId ?? null
+export const pendingCheck = async (agent: ConnectedAgent): Promise<string | null> => {
+  const [pending] = await answering(requestedOf(agent), isNull(grantedConnection.confirmedAt))
+  return pending?.checkId ?? null
 }
 
-export const confirmCheck = async ({ userId, spaceId, profile }: ConnectedAgent, checkId: string): Promise<boolean> => {
-  const { rowCount } = await pool.query(
-    `update space_connection set "confirmedAt" = coalesce("confirmedAt", now())
-     where profile = $3 and "checkId" = $4 and exists (select 1 ${requested})`,
-    [userId, spaceId, profile, checkId]
-  )
+export const confirmCheck = async (agent: ConnectedAgent, checkId: string): Promise<boolean> => {
+  const { rowCount } = await db
+    .update(spaceConnection)
+    .set({ confirmedAt: sql`coalesce(${spaceConnection.confirmedAt}, now())` })
+    .where(and(eq(spaceConnection.profile, agent.profile), eq(spaceConnection.checkId, checkId), exists(answering(requestedOf(agent)))))
   return rowCount === 1
 }

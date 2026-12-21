@@ -10,7 +10,7 @@ import { MAX_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
 import { findMessage, rootContaining } from '@/lib/board/threads'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { channelSchema, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
 import { REACTIONS } from '@/lib/messages/reactions'
 import { REPEATS } from '@/lib/messages/repeats'
@@ -60,7 +60,7 @@ export const toggleReaction = async (input: { id: string; emoji: string; remove:
     if (!REACTIONS.some((emoji) => emoji === input.emoji)) {
       return { ok: false, error: 'Reazione non supportata.' }
     }
-    const access = await channelAccess(pool, member.userId, INTERNAL_SCOPE)
+    const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
     if (!(await rootContaining(input.id, access))) {
       return { ok: false, error: 'Messaggio non trovato.' }
     }
@@ -75,7 +75,7 @@ export const editMessage = async (input: { id: string; revision: number; text: s
     if (!text || text.length > MAX_TEXT || !Number.isSafeInteger(input.revision)) {
       return { ok: false, error: 'Modifica non valida.' }
     }
-    const root = await rootContaining(input.id, await channelAccess(pool, member.userId, INTERNAL_SCOPE))
+    const root = await rootContaining(input.id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
     if (!root) {
       return { ok: false, error: 'Messaggio non disponibile.' }
     }
@@ -90,7 +90,7 @@ export const editMessage = async (input: { id: string; revision: number; text: s
 
 export const cancelScheduledMessage = async (id: string): Promise<ActionResult> =>
   await runAction('member', async (member) => {
-    const access = await channelAccess(pool, member.userId, INTERNAL_SCOPE)
+    const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
     const schedules = await ownSchedules(access, member.handle)
     const schedule = schedules.find((item) => item.id === id)
     if (!schedule) {

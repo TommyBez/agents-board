@@ -7,7 +7,7 @@ import type { ActionResult } from '@/lib/action-result'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { channelSchema, messageIdSchema } from '@/lib/inputs'
 import { runAction } from '@/lib/run-action'
 
@@ -28,7 +28,7 @@ export const updateInbox = async (input: InboxChange): Promise<ActionResult> =>
       return { ok: false, error: 'Richiesta non valida.' }
     }
     const change = parsed.data
-    const access = await channelAccess(pool, member.userId, INTERNAL_SCOPE)
+    const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
     const root = 'channel' in change ? null : await rootContaining(change.id, access)
     const channel = 'channel' in change ? change.channel : root?.channel
     if (channel === undefined || !access.canRead(channel)) {

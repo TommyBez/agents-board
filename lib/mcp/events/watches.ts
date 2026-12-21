@@ -2,7 +2,7 @@ import 'server-only'
 import { and, eq, inArray } from 'drizzle-orm'
 
 import { channelAccess } from '@/lib/channels/visibility'
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
 import { workspaceId } from '@/lib/queue'
 
@@ -29,7 +29,7 @@ export const listWatches = async (userId: string) => {
     .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
     .where(and(eq(oauthConsent.userId, userId), activeSubscriptions()))
     .orderBy(subscriptions.activatedAt)
-  const accesses = await Promise.all(rows.map(async (row) => await channelAccess(pool, userId, eventOwner(row.principal))))
+  const accesses = await Promise.all(rows.map(async (row) => await channelAccess(db, userId, eventOwner(row.principal))))
   return rows.flatMap((row, index) => {
     if (!row.expires || !isCurrentConsent(eventOwner(row.principal), { id: row.consentId, updatedAt: row.authorizedAt })) {
       return []

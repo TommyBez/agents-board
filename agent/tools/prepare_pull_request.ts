@@ -2,12 +2,21 @@ import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
 import { APP_URL } from '../../lib/app-url'
+import { databaseFailure } from '../../lib/db/failure'
 import { createPublication, publicationReviewPath } from '../../lib/dev-agent/publications'
 import { BASE_BRANCH, WORKDIR } from '../../lib/dev-agent/repository'
 import { readChange } from '../lib/changes'
 import { database } from '../lib/db'
 import { LIMITS, describeFiles } from '../lib/publish-policy'
 import { admittedTurn } from '../lib/session'
+
+const savePublication = async (input: Parameters<typeof createPublication>[1]) => {
+  try {
+    return await createPublication(await database(), input)
+  } catch (error) {
+    throw databaseFailure(error)
+  }
+}
 
 export default defineTool({
   description: [
@@ -22,7 +31,7 @@ export default defineTool({
   async execute({ title, body }, ctx) {
     const { thread } = admittedTurn(ctx.session.auth.current)
     const change = await readChange(await ctx.getSandbox())
-    const publication = await createPublication(await database(), { threadId: thread, title, body, ...change })
+    const publication = await savePublication({ threadId: thread, title, body, ...change })
     return {
       publication: publication.id,
       base: change.base,

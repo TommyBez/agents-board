@@ -2,7 +2,7 @@ import 'server-only'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { spaceConnection } from '@/lib/db/schema'
 import { isShared } from '@/lib/spaces/identity'
 import { spacesOf } from '@/lib/spaces/membership'
@@ -17,7 +17,7 @@ export type ConsentChoice = z.infer<typeof consentChoiceSchema>
 
 export const connectionChoice = async (userId: string, clientId: string) => {
   const [spaces, connections] = await Promise.all([
-    spacesOf(pool, userId),
+    spacesOf(db, userId),
     db
       .select({ id: spaceConnection.organizationId, enabled: spaceConnection.enabled, purpose: spaceConnection.purpose })
       .from(spaceConnection)

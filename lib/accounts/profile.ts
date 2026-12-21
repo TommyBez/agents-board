@@ -12,8 +12,6 @@ type Parsed<Value> = { ok: true; value: Value } | { ok: false; error: string }
 
 export const fullName = (firstName: string, lastName: string): string => `${firstName} ${lastName}`
 
-export const personNameSql = (alias: string): string => `concat(${alias}."firstName", ' ', ${alias}."lastName")`
-
 export const splitFullName = (name: string): PersonName => {
   const [firstName = '', ...rest] = name.trim().split(/\s+/u)
   return { firstName, lastName: rest.join(' ') }

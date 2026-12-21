@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 
 import { BoardError } from '@vercel/board'
+import { drizzle } from 'drizzle-orm/node-postgres'
 
 import { claimForTask, replaceExpiredClaim, withdrawTaskDispatches } from '../../lib/dev-agent/records.ts'
 import { MAX_LEASE_SECONDS } from '../../lib/tasks/limits.ts'
@@ -51,9 +52,7 @@ test('a change of epoch or reservation while claiming releases the unintended le
 
 test('a failed claim write allows retry at the new epoch only after Board confirms release', async () => {
   const failure = new Error('write failed')
-  const failingDb = {
-    query: async () => await Promise.reject(failure),
-  }
+  const failingDb = drizzle({ query: async () => await Promise.reject(failure) })
   const root = { id: 'm1', task: ready }
   const attempt = { id: 'dispatch', attempt: 'write' }
   const claim = async (release) =>
@@ -70,7 +69,7 @@ test('a failed claim write allows retry at the new epoch only after Board confir
     claim(() => {
       released = true
     }),
-    (error) => released && error instanceof ReleasedClaimError && error.epoch === 3 && error.cause === failure
+    (error) => released && error instanceof ReleasedClaimError && error.epoch === 3 && error.cause.cause === failure
   )
   const releaseFailure = new Error('release failed')
   await assert.rejects(
@@ -88,7 +87,7 @@ test('a Board outage is not treated as an expired lease', async () => {
       }),
     },
   }
-  await assert.rejects(settleClaim({}, board, proof('outage'), complete), unavailable)
+  await assert.rejects(settleClaim(db, board, proof('outage'), complete), unavailable)
 })
 
 test('settlement can reclaim the same expired reservation with or without a Board scheduler', async () => {

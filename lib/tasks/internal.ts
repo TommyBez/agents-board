@@ -1,7 +1,7 @@
 import 'server-only'
 import { DEV_PROFILE } from '@/lib/agents'
 import { INTERNAL_SCOPE, readableChannel } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { devTaskChanged } from '@/lib/dev-agent/app'
 import { listMentionable } from '@/lib/people'
 
@@ -14,7 +14,7 @@ export const internalActor = (writer: Writer): TaskActor => ({
   ...writer,
   organizationId: INTERNAL_SCOPE.organizationId,
   async assignable(channel) {
-    const scope = await readableChannel(pool, channel, writer.person.userId, INTERNAL_SCOPE)
+    const scope = await readableChannel(db, channel, writer.person.userId, INTERNAL_SCOPE)
     if (!scope) {
       return null
     }

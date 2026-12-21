@@ -12,7 +12,7 @@ import { actorHandle, boardPrincipal, namesProfile, sameActor } from '@/lib/boar
 import { rootContaining } from '@/lib/board/threads'
 import { channelAccess, readableChannel } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { devActor } from '@/lib/dev-agent/identity'
 import { listMentionable, withExactMentions } from '@/lib/people'
 
@@ -119,7 +119,7 @@ export const checkNeeds = async (actor: TaskViewer, channel: string, needs: stri
   if (!unique.length) {
     return unique
   }
-  const access = await channelAccess(pool, actor.person.userId, { organizationId: actor.organizationId })
+  const access = await channelAccess(db, actor.person.userId, { organizationId: actor.organizationId })
   const dependencies = await mapInBatches(unique, 8, async (id) => ({ id, dependency: await rootContaining(id, access) }))
   for (const { id, dependency } of dependencies) {
     if (id === self) {
@@ -357,7 +357,7 @@ export const blockTask = async (
 }
 
 const ownerQuestion = async (actor: TaskActor, root: TaskRoot, reason: string) => {
-  const scope = await readableChannel(pool, root.channel, actor.person.userId, { organizationId: actor.organizationId })
+  const scope = await readableChannel(db, root.channel, actor.person.userId, { organizationId: actor.organizationId })
   if (!scope) {
     return null
   }

@@ -6,7 +6,7 @@ import { MAX_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
 import { channelAccess, channelVisibility, INTERNAL_SCOPE, isReadable } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { devMessagePosted, startsDev } from '@/lib/dev-agent/app'
 import { MentionError } from '@/lib/mentions'
 import { withExactMentions } from '@/lib/people'
@@ -37,7 +37,7 @@ export const checkContent = (text: string, files: File[]) => {
 }
 
 const placeFor = async (member: TaskPerson, target: MessageTarget) => {
-  const access = await channelAccess(pool, member.userId, INTERNAL_SCOPE)
+  const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
   const root = 'thread' in target ? await rootContaining(target.thread, access) : null
   const channel = 'thread' in target ? root?.channel : target.channel
   if (channel === undefined || !access.canRead(channel)) {
@@ -59,7 +59,7 @@ const upload = async (member: TaskPerson, board: Board, channel: string, files: 
     return {}
   }
   const attachments = await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file })))
-  if (!isReadable(await channelVisibility(pool, channel, member.userId, INTERNAL_SCOPE))) {
+  if (!isReadable(await channelVisibility(db, channel, member.userId, INTERNAL_SCOPE))) {
     throw new MessageRefusalError('Canale non disponibile.')
   }
   return { attachments }

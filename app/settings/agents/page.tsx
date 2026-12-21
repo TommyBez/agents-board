@@ -20,7 +20,7 @@ import { checkState } from '@/lib/connections/receipt'
 import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/connections/resource'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
 import { formatDate } from '@/lib/dates'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { listIdentitiesOf } from '@/lib/mcp/identity'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
@@ -40,7 +40,7 @@ export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
 
 const watchedThread = cache(
   async (id: string, userId: string, organizationId: string) =>
-    await rootContaining(id, await channelAccess(pool, userId, { organizationId }))
+    await rootContaining(id, await channelAccess(db, userId, { organizationId }))
 )
 
 const ThreadTitle = async ({
@@ -165,7 +165,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const destination = returnTo(path, { agents: true })
   const me = await requireOnboardedUser(destination)
   const [spaces, allClients, allIdentities] = await Promise.all([
-    reachableSpaces(pool, me.userId),
+    reachableSpaces(db, me.userId),
     listAuthorizedClients(me.userId),
     listIdentitiesOf(me.userId),
   ])

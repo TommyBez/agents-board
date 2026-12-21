@@ -7,9 +7,10 @@ import type { SQL } from 'drizzle-orm'
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { newInvitationToken, tokenDigest } from '@/lib/accounts/invitation-token'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
-import { accountByEmail, activeAccount } from '@/lib/accounts/membership'
+import { accountByEmail } from '@/lib/accounts/membership'
 import { fullName } from '@/lib/accounts/profile'
-import { db, pool } from '@/lib/db'
+import { activeAccount } from '@/lib/accounts/status'
+import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { invitation, member, organization, profile, user } from '@/lib/db/schema'
 import { deliverInvitation } from '@/lib/email'
@@ -54,7 +55,7 @@ export const inviteToSpace = async (
   if (!isValidEmail(email)) {
     throw new SpaceError('Controlla l’indirizzo email.')
   }
-  const space = await managedSpace(pool, userId, path)
+  const space = await managedSpace(db, userId, path)
   if (!space || space.status !== 'active') {
     throw new SpaceError('Per invitare qualcuno, attiva prima lo spazio.')
   }

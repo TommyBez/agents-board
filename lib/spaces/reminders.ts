@@ -1,13 +1,13 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 
 import { runAfterResponse } from '@/lib/after-response'
 import { APP_URL } from '@/lib/app-url'
 import { readableRoot } from '@/lib/board/threads'
-import { db, pool } from '@/lib/db'
-import { member, organization, spaceReminder } from '@/lib/db/schema'
+import { db } from '@/lib/db'
+import { member, organization, profile, spaceReminder } from '@/lib/db/schema'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { queue, queuesAvailable, seal, SPACE_REMINDER_TOPIC, unseal, workspaceId } from '@/lib/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
@@ -52,7 +52,7 @@ const waitingFor = async (space: Space, taskId: string): Promise<Target | null> 
     if (!request || request.deciderId === null) {
       return null
     }
-    const contact = await openSpace(pool, request.deciderId, space.path)
+    const contact = await openSpace(db, request.deciderId, space.path)
     if (contact?.contact !== true || contact.side !== request.side) {
       return null
     }
@@ -66,8 +66,10 @@ const waitingFor = async (space: Space, taskId: string): Promise<Target | null> 
   if (!receiver) {
     return null
   }
-  const { rows } = await pool.query<{ id: string }>(`select "userId" as id from profile where handle=$1`, [receiver.via ?? receiver.handle])
-  const person = rows.at(0)
+  const [person] = await db
+    .select({ id: profile.userId })
+    .from(profile)
+    .where(eq(profile.handle, receiver.via ?? receiver.handle))
   return person === undefined ? null : { userId: person.id, kind: 'assignment', stamp: `${task.assignee}-${task.epoch}` }
 }
 
@@ -84,7 +86,7 @@ export const queueReminder = async (space: Space, taskId: string) => {
   if (!target) {
     return
   }
-  const recipientSpace = await openSpace(pool, target.userId, space.path)
+  const recipientSpace = await openSpace(db, target.userId, space.path)
   if (recipientSpace?.reminders !== true) {
     return
   }
@@ -122,7 +124,7 @@ export const deliverReminder = async (payload: string): Promise<void> => {
   if (!record || record.created.getTime() + delay * 1000 > Date.now()) {
     return
   }
-  const space = await openSpace(pool, record.uid, record.path)
+  const space = await openSpace(db, record.uid, record.path)
   if (space?.reminders !== true) {
     return
   }
@@ -131,10 +133,16 @@ export const deliverReminder = async (payload: string): Promise<void> => {
     return
   }
   await db.transaction(async (tx) => {
-    const { rows } = await tx.execute<{ email: string }>(sql`select u.email ${sql.raw(activeMembership)}
-      join space_reminder r on r."organizationId"=o.id and r."userId"=u.id
-      where r.id=${id} and r."sentAt" is null and o.status='active' and m.reminders for update of r`)
-    const recipient = rows.at(0)
+    const recipients = await tx
+      .select({ email: activeMembership.email })
+      .from(activeMembership)
+      .innerJoin(
+        spaceReminder,
+        and(eq(spaceReminder.organizationId, activeMembership.id), eq(spaceReminder.userId, activeMembership.userId))
+      )
+      .where(and(eq(spaceReminder.id, id), isNull(spaceReminder.sentAt), eq(activeMembership.status, 'active'), activeMembership.reminders))
+      .for('update', { of: spaceReminder })
+    const recipient = recipients.at(0)
     if (!recipient) {
       return
     }

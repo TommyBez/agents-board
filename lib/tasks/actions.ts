@@ -5,7 +5,7 @@ import { refresh } from 'next/cache'
 import type { ActionResult } from '@/lib/action-result'
 import { readableRoot } from '@/lib/board/threads'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { runAction } from '@/lib/run-action'
 import type { SessionMember } from '@/lib/session'
 
@@ -16,7 +16,7 @@ import * as web from './web'
 
 const changeTask = async (id: string, change: (root: TaskRoot, member: SessionMember) => Promise<ActionResult>): Promise<ActionResult> =>
   await runAction('member', async (member) => {
-    const root = await readableRoot(id, await channelAccess(pool, member.userId, INTERNAL_SCOPE))
+    const root = await readableRoot(id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
     if (!root || !isTaskRoot(root)) {
       return { ok: false, error: 'Task non trovato.' }
     }

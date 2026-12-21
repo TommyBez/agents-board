@@ -1,12 +1,12 @@
 import 'server-only'
 import { createHash, randomUUID } from 'node:crypto'
 
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, exists, gt, inArray, sql } from 'drizzle-orm'
 
 import { asBoardError } from '@/lib/board/errors'
 import { readableRoot } from '@/lib/board/threads'
-import { db, pool } from '@/lib/db'
-import type { Tx } from '@/lib/db'
+import { db } from '@/lib/db'
+import type { Database } from '@/lib/db/database'
 import { profile, spaceDecision as decision } from '@/lib/db/schema'
 import { assertTaskAccess, blockTask, resumeTask, taskRootOf } from '@/lib/tasks/commands'
 import { TaskRefusalError } from '@/lib/tasks/outcomes'
@@ -19,7 +19,7 @@ import { CHOICES, isChoice, isOpenDecision, OPEN_DECISIONS } from './decision-st
 import { expectedResult } from './expected-result'
 import type { Side } from './identity'
 import { DECISION_TTL_MS, MAX_DECISION_TEXT } from './limits'
-import { activeMembership, contactOf, isContact } from './membership'
+import { activeMembership, contactOf } from './membership'
 import { SpaceError } from './model'
 import { SpaceRefusalError } from './refusals'
 import type { SpaceRefusalCode } from './refusals'
@@ -93,9 +93,20 @@ export const currentDecision = async (spaceId: string, taskId: string): Promise<
   return row
 }
 
-const validContact = sql`exists(select 1 ${sql.raw(activeMembership)}
-  where o.status='active' and o.id=${decision.organizationId} and m."userId"=${decision.deciderId}
-    and m.side=${decision.side} and ${sql.raw(isContact)})`
+const validContact = exists(
+  db
+    .select({ userId: activeMembership.userId })
+    .from(activeMembership)
+    .where(
+      and(
+        eq(activeMembership.status, 'active'),
+        eq(activeMembership.id, decision.organizationId),
+        eq(activeMembership.userId, decision.deciderId),
+        eq(activeMembership.side, decision.side),
+        activeMembership.contact
+      )
+    )
+)
 
 const current = async (actor: SpaceActor, id: string) => {
   const root = await readableRoot(id, await actor.shared.live())
@@ -241,7 +252,7 @@ export const requestDecision = async (
   const request = validRequest(input)
   await assertTaskAccess(actor, root.channel)
   await actor.writeText(root.channel, request.question)
-  const deciderId = await contactOf(pool, space.id, request.side)
+  const deciderId = await contactOf(db, space.id, request.side)
   const prepared = await prepareDecision(actor, root, { ...request, deciderId })
   const latest = prepared.status === 'preparing' ? await openDecision(actor, prepared) : root
   const asked = await currentDecision(space.id, root.id)
@@ -377,7 +388,7 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
 }
 
 export const withdrawDecisions = async (
-  writer: typeof db | Tx,
+  writer: Database,
   spaceId: string,
   { taskId, side, deciderId }: { taskId?: string; side?: Side; deciderId?: string }
 ) => {

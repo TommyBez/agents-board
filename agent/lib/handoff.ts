@@ -3,7 +3,8 @@ import type { Board } from '@vercel/board'
 import type { ScheduleToFn } from 'eve/schedules'
 import type { Delivery } from 'eve/sessions'
 
-import type { Queryable } from '../../lib/db/queryable'
+import type { Database } from '../../lib/db/database'
+import { failureMessage } from '../../lib/db/failure'
 import { beginDelivery, deliveryKey, finishDelivery, MAX_ATTEMPTS, openDispatches } from '../../lib/dev-agent/records'
 import type { ClaimRecord, DeliveryAttempt } from '../../lib/dev-agent/records'
 import { STALE_THINKING_MS } from '../../lib/dev-agent/timing'
@@ -25,7 +26,7 @@ type WaitUntil = (task: Promise<unknown>) => void
 type HandoffResult = { status: 'started' } | { status: 'skipped' | 'unavailable'; reason: string }
 
 const failedAttempt = async (
-  db: Queryable,
+  db: Database,
   record: DeliveryAttempt,
   threadVerified: boolean,
   error: unknown,
@@ -33,9 +34,9 @@ const failedAttempt = async (
 ): Promise<HandoffResult> => {
   const stage = threadVerified ? 'delivery failed' : 'board error'
   const diagnostic = diagnosticId(record.id)
-  console.error(`[dev-agent] ${diagnostic} ${stage}:`, error instanceof Error ? error.message : error)
+  console.error(`[dev-agent] ${diagnostic} ${stage}:`, failureMessage(error))
   const final = record.attempts >= MAX_ATTEMPTS
-  const note = threadVerified && error instanceof Error ? error.message.slice(0, 300) : stage
+  const note = threadVerified && error instanceof Error ? String(failureMessage(error)).slice(0, 300) : stage
   const saved = await finishDelivery(db, record, { status: final ? 'failed' : 'pending', note, releasedEpoch })
   if (saved && final && threadVerified) {
     try {
@@ -52,7 +53,7 @@ const failedAttempt = async (
 }
 
 const start = async (
-  db: Queryable,
+  db: Database,
   team: Board,
   record: DeliveryAttempt,
   to: ScheduleToFn,
@@ -140,13 +141,13 @@ export const deliver = async (to: ScheduleToFn, waitUntil: WaitUntil, id: string
     }
     return await start(db, team, record, to, waitUntil)
   } catch (error) {
-    console.error(`[dev-agent] could not process dispatch ${id}:`, error instanceof Error ? error.message : error)
+    console.error(`[dev-agent] could not process dispatch ${id}:`, failureMessage(error))
     return { status: 'unavailable', reason: 'dispatch unavailable' }
   }
 }
 
 const recoverPages = async (
-  db: Queryable,
+  db: Database,
   to: ScheduleToFn,
   waitUntil: WaitUntil,
   pagesLeft: number,

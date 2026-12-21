@@ -20,7 +20,10 @@ import type { Choice, DecisionStatus } from '../spaces/decision-state'
 import { INTERNAL, SHARED_PATH, SIDES } from '../spaces/identity'
 import type { Side } from '../spaces/identity'
 
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' })
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => 'bytea',
+  fromDriver: (stored) => new Uint8Array(stored),
+})
 
 const internal = sql.raw(`'${INTERNAL}'`)
 const sharedPath = sql.raw(`'${SHARED_PATH.source}'`)
@@ -207,7 +210,7 @@ export const oauthConsent = pgTable(
     referenceId: text('referenceId'),
     resources: jsonb('resources'),
     requestedUserInfoClaims: jsonb('requestedUserInfoClaims'),
-    scopes: jsonb('scopes').notNull(),
+    scopes: jsonb('scopes').$type<string[]>().notNull(),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull(),
     updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull(),
   },
@@ -417,18 +420,21 @@ export const mcpAgentIdentity = pgTable(
   ]
 )
 
+export type DispatchKind = 'message' | 'task'
+export type DispatchStatus = 'pending' | 'delivering' | 'delivered' | 'refused' | 'failed' | 'expired'
+
 export const devAgentDispatch = pgTable(
   'dev_agent_dispatch',
   {
     id: text('id').primaryKey(),
     key: text('key').notNull(),
-    kind: text('kind').notNull(),
+    kind: text('kind').$type<DispatchKind>().notNull(),
     adminUserId: text('adminUserId').notNull(),
     messageId: text('messageId').notNull(),
     threadId: text('threadId').notNull(),
     channel: text('channel').notNull(),
     taskEpoch: integer('taskEpoch'),
-    status: text('status').notNull().default('pending'),
+    status: text('status').$type<DispatchStatus>().notNull().default('pending'),
     attempts: integer('attempts').notNull().default(0),
     lastAttemptAt: timestamp('lastAttemptAt', { withTimezone: true }),
     thinkingMessageId: text('thinkingMessageId'),
@@ -471,6 +477,8 @@ export const devAgentClaim = pgTable('dev_agent_claim', {
   until: timestamp('until', { withTimezone: true }).notNull(),
 })
 
+export type PublicationStatus = 'pending' | 'published' | 'invalidated'
+
 export const devAgentPublication = pgTable(
   'dev_agent_publication',
   {
@@ -479,7 +487,7 @@ export const devAgentPublication = pgTable(
     base: text('base').notNull(),
     title: text('title').notNull(),
     body: text('body').notNull(),
-    status: text('status').notNull().default('pending'),
+    status: text('status').$type<PublicationStatus>().notNull().default('pending'),
     pullUrl: text('pullUrl'),
   },
   (table) => [

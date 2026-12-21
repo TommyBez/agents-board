@@ -1,18 +1,19 @@
 import 'server-only'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, not, sql } from 'drizzle-orm'
 
 import { db } from '@/lib/db'
+import type { Database } from '@/lib/db/database'
 import { member, profile, user } from '@/lib/db/schema'
 import { INTERNAL } from '@/lib/spaces/identity'
 
 import { personHandleIssue } from './handles'
 import type { HandleIssue } from './handles'
-import { activeAccountSql, isAdministrator } from './status'
+import { activeAccount, isAdministrator } from './status'
 
-export const activeAccount = sql<boolean>`${sql.raw(activeAccountSql('"user"'))}`
-export const suspended = sql<boolean>`not (${activeAccount})`
+export const suspended = sql<boolean>`${not(activeAccount)}`
 export const activeMember = sql<boolean>`(${activeAccount} and ${profile.userId} is not null)`
 
+export const personName = sql<string>`concat(${profile.firstName}, ' ', ${profile.lastName})`
 export const profileColumns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName }
 
 interface MemberProfile {
@@ -51,10 +52,7 @@ export const readAccount = async (userId: string): Promise<Account | null> => {
   }
 }
 
-export const accountByEmail = async (
-  reader: Pick<typeof db, 'select'>,
-  email: string
-): Promise<{ id: string; suspended: boolean } | null> => {
+export const accountByEmail = async (reader: Database, email: string): Promise<{ id: string; suspended: boolean } | null> => {
   const [account] = await reader
     .select({ id: user.id, suspended })
     .from(user)

@@ -1,4 +1,7 @@
-import type { Queryable } from '../db/queryable'
+import { and, eq, isNull, sql } from 'drizzle-orm'
+
+import type { Database } from '../db/database'
+import { profile, user } from '../db/schema'
 import { normalizeEmail } from './credentials'
 
 export const adminEmail = (): string => {
@@ -9,16 +12,16 @@ export const adminEmail = (): string => {
   return normalizeEmail(ADMIN_EMAIL)
 }
 
-export const activeAccountSql = (alias: string): string => `${alias}."suspendedAt" is null`
+export const activeAccount = isNull(user.suspendedAt)
 
 export const isAdministrator = (email: string): boolean => normalizeEmail(email) === adminEmail()
 
-export const findAdministrator = async (db: Queryable): Promise<{ id: string; handle: string } | null> => {
-  const { rows } = await db.query<{ id: string; handle: string }>(
-    `select u.id, profile.handle from "user" u join profile on profile."userId" = u.id
-      where lower(u.email) = $1 and ${activeAccountSql('u')}
-      limit 1`,
-    [adminEmail()]
-  )
-  return rows[0] ?? null
+export const findAdministrator = async (db: Database): Promise<{ id: string; handle: string } | null> => {
+  const [administrator] = await db
+    .select({ id: user.id, handle: profile.handle })
+    .from(user)
+    .innerJoin(profile, eq(profile.userId, user.id))
+    .where(and(eq(sql`lower(${user.email})`, adminEmail()), activeAccount))
+    .limit(1)
+  return administrator ?? null
 }

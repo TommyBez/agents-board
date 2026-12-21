@@ -1,6 +1,7 @@
 import { findAdministrator } from '../../lib/accounts/status'
 import { DEV_PROFILE } from '../../lib/agents'
 import { boardPrincipal, isProfileAuthor } from '../../lib/board/connection'
+import { failureMessage } from '../../lib/db/failure'
 import { ADMIN_FACTS_TTL_MS } from '../../lib/dev-agent/timing'
 import { boardClient } from './board'
 import { database } from './db'
@@ -23,7 +24,7 @@ const load = async (): Promise<AdminFacts> => {
     database()
       .then(findAdministrator)
       .catch((error: unknown) => {
-        console.error('[dev-agent] admin lookup failed:', error instanceof Error ? error.message : error)
+        console.error('[dev-agent] admin lookup failed:', failureMessage(error))
         return null
       }),
     boardClient()

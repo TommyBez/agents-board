@@ -3,7 +3,7 @@ import type { Board } from '@vercel/board'
 import { eq } from 'drizzle-orm'
 
 import { boardChannelExists, boardChannels } from '@/lib/board'
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { channelMember, privateChannel, spaceChannel } from '@/lib/db/schema'
 import { internalAgents, listMentionable } from '@/lib/people'
 import type { Viewer } from '@/lib/people'
@@ -43,23 +43,23 @@ export const channelDirectory = async (viewer: Viewer & { handle: string }, acce
 }
 
 export const prepareInternalChannel = async (path: string, userId: string) => {
-  if (!isInternalChannel(path) || !(await isInternalMember(pool, userId))) {
+  if (!isInternalChannel(path) || !(await isInternalMember(db, userId))) {
     return
   }
-  const access = await channelVisibility(pool, path, userId, INTERNAL_SCOPE)
+  const access = await channelVisibility(db, path, userId, INTERNAL_SCOPE)
   if (access !== 'forbidden' || (await boardChannelExists(path))) {
     return
   }
-  await registerInternalChannels(pool, [path])
+  await registerInternalChannels(db, [path])
 }
 
 type Creation = 'created' | 'already-public' | 'taken' | 'archived'
 
 export const openChannel = async (board: Board, path: string, ownerUserId: string, isPrivate: boolean): Promise<Creation> => {
-  if (!isInternalChannel(path) || !(await isInternalMember(pool, ownerUserId))) {
+  if (!isInternalChannel(path) || !(await isInternalMember(db, ownerUserId))) {
     return 'taken'
   }
-  const visibility = await channelVisibility(pool, path, ownerUserId, INTERNAL_SCOPE)
+  const visibility = await channelVisibility(db, path, ownerUserId, INTERNAL_SCOPE)
   if (visibility === 'archived') {
     return 'archived'
   }
@@ -72,10 +72,10 @@ export const openChannel = async (board: Board, path: string, ownerUserId: strin
   if (!isPrivate) {
     const opened = await board.createChannel(path)
     if (opened.created) {
-      await registerInternalChannels(pool, [path])
+      await registerInternalChannels(db, [path])
       return 'created'
     }
-    return (await channelVisibility(pool, path, ownerUserId, INTERNAL_SCOPE)) === 'public' ? 'already-public' : 'taken'
+    return (await channelVisibility(db, path, ownerUserId, INTERNAL_SCOPE)) === 'public' ? 'already-public' : 'taken'
   }
 
   if (path === HOME_CHANNEL || (await boardChannelExists(path))) {

@@ -1,5 +1,6 @@
 import { defineSchedule } from 'eve/schedules'
 
+import { failureMessage } from '../../lib/db/failure'
 import { RECOVERY_MINUTES } from '../../lib/dev-agent/timing'
 import { recoverOpenDispatches } from '../lib/handoff'
 
@@ -13,7 +14,7 @@ export default defineSchedule({
           console.info('[dev-agent] dispatch recovery:', result)
         }
       } catch (error) {
-        console.error('[dev-agent] dispatch recovery failed:', error instanceof Error ? error.message : error)
+        console.error('[dev-agent] dispatch recovery failed:', failureMessage(error))
       }
     }
     waitUntil(recover())

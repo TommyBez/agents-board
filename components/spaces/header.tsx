@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { fullName } from '@/lib/accounts/profile'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { entryPath } from '@/lib/channels/routes'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import type { SessionMember } from '@/lib/session'
 import { openSpaces } from '@/lib/spaces/access'
 import type { Space } from '@/lib/spaces/model'
@@ -21,7 +21,7 @@ interface FrameHeaderProps {
 }
 
 const SpaceBar = async ({ me, space, live }: FrameHeaderProps) => {
-  const spaces = await openSpaces(pool, me.userId)
+  const spaces = await openSpaces(db, me.userId)
   const items = spaces.map(({ id, name, path, side }) => ({ id, name, path, side }))
   return (
     <TopBar home={entryPath(items)}>
