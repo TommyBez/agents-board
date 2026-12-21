@@ -31,7 +31,7 @@ export const listWatches = async (userId: string) => {
     .orderBy(subscriptions.activatedAt)
   const accesses = await Promise.all(rows.map((row) => channelAccess(pool, userId, eventOwner(row.principal))))
   return rows.flatMap((row, index) => {
-    if (!isCurrentConsent(eventOwner(row.principal), { id: row.consentId, updatedAt: row.authorizedAt })) {
+    if (!row.expires || !isCurrentConsent(eventOwner(row.principal), { id: row.consentId, updatedAt: row.authorizedAt })) {
       return []
     }
     const filters = parseFilters(row.name, row.args)
@@ -46,7 +46,7 @@ export const listWatches = async (userId: string) => {
         suspended: row.suspended,
         failing: row.lastError !== null,
         last: row.last,
-        expires: row.expires!,
+        expires: row.expires,
       },
     ]
   })

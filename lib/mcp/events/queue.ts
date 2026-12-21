@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import type { BoardEventView } from '@vercel/board'
 import { and, eq, gt, lte, sql } from 'drizzle-orm'
 
+import { pages } from '@/lib/board/pages'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
 import { channelMemberships } from '@/lib/channels/visibility'
 import { grantedConnections, isLive } from '@/lib/connections/live'
@@ -17,6 +18,7 @@ import { eventsEnabled } from './source'
 import { liveSubscriptions } from './store'
 
 const PURPOSE = 'mcp-event'
+const RECIPIENT_PAGE = 100
 
 type Notice = PointerNotice & { eventId: string; timestamp: string; cursor: null }
 
@@ -75,9 +77,8 @@ const distribute = async (notice: Notice) => {
     where ${sql.raw(isLive)} and g.id = ${subscriptions.consentId}
       and v.path = ${pointer.channel_name} and v.visibility in ('public', 'private')
   )`
-  let after = ''
-  for (;;) {
-    const recipients = await db
+  const recipientPages = pages(async (after = '') => {
+    const items = await db
       .select({ id: subscriptions.id, generation: sql<string>`${subscriptions.generation}` })
       .from(subscriptions)
       .where(
@@ -91,9 +92,11 @@ const distribute = async (notice: Notice) => {
         )
       )
       .orderBy(subscriptions.id)
-      .limit(100)
-    const last = recipients.at(-1)
-    if (!last) {
+      .limit(RECIPIENT_PAGE)
+    return { items, cursor: items.length < RECIPIENT_PAGE ? null : items.at(-1)?.id }
+  })
+  for await (const { items: recipients } of recipientPages) {
+    if (!recipients.length) {
       return
     }
     const batch = await Promise.all(
@@ -106,9 +109,5 @@ const distribute = async (notice: Notice) => {
       })
     )
     await sendAll(BOARD_EVENT_TOPIC, batch)
-    if (recipients.length < 100) {
-      return
-    }
-    after = last.id
   }
 }

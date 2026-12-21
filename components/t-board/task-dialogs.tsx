@@ -173,16 +173,18 @@ const CancelDialog = ({ open, task, onClose }: TaskDialogProps) => {
   )
 }
 
-const AnswerDialog = ({ open, task, onClose }: TaskDialogProps) => {
+export const ANSWER_TITLE = 'Rispondi e sblocca'
+
+type AnswerDialogProps = Omit<TaskDialogProps, 'tasks'> & { question: string }
+
+const AnswerDialog = ({ open, task, question, onClose }: AnswerDialogProps) => {
   const [text, setText] = useState('')
   const client = useRef<string | null>(null)
-  const { title } = TASK_EDITS.answer
-  const question = task.blocked!.reason
   return (
     <TaskDialog
       task={task}
-      title={title}
-      submit={title}
+      title={ANSWER_TITLE}
+      submit={ANSWER_TITLE}
       disabled={!text.trim()}
       action={() => {
         client.current ??= crypto.randomUUID()
@@ -206,7 +208,7 @@ const AnswerDialog = ({ open, task, onClose }: TaskDialogProps) => {
   )
 }
 
-export type TaskEdit = 'assign' | 'fields' | 'needs' | 'block' | 'complete' | 'cancel' | 'answer'
+export type TaskEdit = 'assign' | 'fields' | 'needs' | 'block' | 'complete' | 'cancel'
 
 export const TASK_EDITS: Record<TaskEdit, { title: string; Dialog: ComponentType<TaskDialogProps> }> = {
   assign: { title: 'Assegna task', Dialog: AssignDialog },
@@ -215,7 +217,18 @@ export const TASK_EDITS: Record<TaskEdit, { title: string; Dialog: ComponentType
   block: { title: 'Blocca task', Dialog: BlockDialog },
   complete: { title: 'Completa task', Dialog: CompleteDialog },
   cancel: { title: 'Annulla task', Dialog: CancelDialog },
-  answer: { title: 'Rispondi e sblocca', Dialog: AnswerDialog },
+}
+
+export type OpenEdit = { task: ChatTask } & ({ edit: TaskEdit; tasks: TaskList } | { edit: 'answer'; question: string })
+
+type TaskEditDialogProps = Omit<TaskDialogProps, 'task' | 'tasks'> & { editing: OpenEdit }
+
+export const TaskEditDialog = ({ editing, ...dialog }: TaskEditDialogProps) => {
+  if (editing.edit === 'answer') {
+    return <AnswerDialog {...dialog} task={editing.task} question={editing.question} />
+  }
+  const { Dialog } = TASK_EDITS[editing.edit]
+  return <Dialog {...dialog} task={editing.task} tasks={editing.tasks} />
 }
 
 interface ConvertToTaskDialogProps {

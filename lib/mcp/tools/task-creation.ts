@@ -36,6 +36,35 @@ const recipientField = assignField
   .refine((handle) => handle.trim() !== '', 'Choose a recipient from list_people.')
   .describe('Exact handle of a recipient with acceptsAssignments from list_people.')
 
+interface SourceFields {
+  channel?: string
+  text?: string
+  thread?: string
+  attachments?: unknown
+  noSync?: boolean
+  idempotencyKey?: string
+}
+
+const taskSource = ({
+  channel,
+  text,
+  thread,
+  attachments,
+  noSync,
+  idempotencyKey,
+}: SourceFields): { thread: string } | { channel: string; text: string } => {
+  if (thread && !(channel || text || attachments || noSync || idempotencyKey)) {
+    return { thread }
+  }
+  if (!thread && channel && text) {
+    return { channel, text }
+  }
+  throw new ToolError(
+    'invalid_request',
+    'Pass either `thread` (an existing thread), or `channel` and `text` (a new one), with no files, noSync or idempotencyKey for `thread`.'
+  )
+}
+
 export const createTaskTool = defineTool(
   'create_task',
   {
@@ -70,27 +99,22 @@ export const createTaskTool = defineTool(
     },
   },
   async ({ channel, text, expectedResult, thread, needs, assignTo, labels, attachments, noSync, claim, lease, idempotencyKey }, caller) => {
-    if (thread ? channel || text || attachments || noSync || idempotencyKey : !channel || !text) {
-      throw new ToolError(
-        'invalid_request',
-        'Pass either `thread` (an existing thread), or `channel` and `text` (a new one), with no files, noSync or idempotencyKey for `thread`.'
-      )
-    }
+    const source = taskSource({ channel, text, thread, attachments, noSync, idempotencyKey })
     const actor = callerActor(caller)
     const task = { needs: needs ?? [], assignee: assigneeInput(caller, assignTo), labels, ...(claim && { claim: lease }) }
     let created
     let warning: string | undefined
-    if (thread) {
-      created = await promoteThread(actor, await caller.rootOf(thread), thread, task)
+    if ('thread' in source) {
+      created = await promoteThread(actor, await caller.rootOf(source.thread), source.thread, task)
       if (!created.labeled) {
         warning =
           'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.'
       }
     } else {
-      created = await createTask(actor, caller.channel(channel!), {
+      created = await createTask(actor, caller.channel(source.channel), {
         ...task,
-        text: expectedResult ? assignmentText(text!, expectedResult) : text!,
-        id: idempotentId(caller, idempotencyKey),
+        text: expectedResult ? assignmentText(source.text, expectedResult) : source.text,
+        id: idempotencyKey && idempotentId(caller, idempotencyKey),
         noSync,
         attachments: () => uploadAttachments(caller, attachments),
       })
@@ -143,7 +167,7 @@ export const taskCreationTools = [
       if (mode === 'atomic' && tasks.length > MAX_ATOMIC_PLAN) {
         throw new ToolError('batch_too_large', `Use mode="resumable" and an idempotencyKey for more than ${MAX_ATOMIC_PLAN} tasks.`)
       }
-      const id = idempotentId(caller, idempotencyKey)
+      const id = idempotencyKey && idempotentId(caller, idempotencyKey)
       if (mode === 'resumable' && !id) {
         throw new ToolError('invalid_request', 'A resumable plan needs a stable idempotencyKey.')
       }

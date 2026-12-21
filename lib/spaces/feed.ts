@@ -1,5 +1,5 @@
 import 'server-only'
-import type { ThreadSummaryView } from '@vercel/board'
+import type { MessageView, ThreadSummaryView } from '@vercel/board'
 import { and, eq } from 'drizzle-orm'
 
 import { mapInBatches } from '@/lib/batches'
@@ -19,6 +19,7 @@ import { actorIn } from './actor'
 import type { HumanActor } from './actor'
 import { isOpenDecision } from './decision-state'
 import { latestDecisions } from './decisions'
+import type { Decision } from './decisions'
 import { agentMentions, nameDirectory } from './directory'
 import { isShared } from './identity'
 import type { Space } from './model'
@@ -55,6 +56,24 @@ const outstanding = async (actor: HumanActor, label?: string[]) => {
     (['completed', 'failed'] as const).map((state) => board.tasks.list({ ...filter, state, latest: true, limit: 50 }))
   )
   return [...open, ...recent.flatMap((page) => page.tasks)]
+}
+
+const responsibleHandle = (task: ReturnType<typeof taskSnapshot>, review: Decision | undefined, { state, phase }: RequestProgress) => {
+  const settled = !review || review.status === 'superseded' || review.status === 'revision'
+  if (!settled && (state === 'blocked' || phase === 'answered')) {
+    return review.handle
+  }
+  return task?.claimedBy ?? task?.assignee ?? null
+}
+
+const latestActivity = (written: string, review: Decision | undefined) => {
+  const decided = (review?.decidedAt ?? review?.createdAt)?.toISOString() ?? ''
+  return decided > written ? decided : written
+}
+
+const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | null, mentions: Map<string, string>) => {
+  const reply = last && !last.deleted ? mentionsAsHandles(last.text, mentions).slice(0, 120) : ''
+  return task?.result ?? task?.reason ?? reply
 }
 
 export const activity = async (actor: HumanActor, { before, search, project }: Partial<FeedView> = {}, viewer: Reader = actor) => {
@@ -109,19 +128,17 @@ export const activity = async (actor: HumanActor, { before, search, project }: P
       }
     }
   }
+  const belongsToViewer = (handle: string | null) =>
+    handle !== null && (handle === actor.profile || identities.get(handle)?.userId === person.userId)
+  const isUnread = (id: string, revision: string, needsReading: boolean) =>
+    viewer.person !== null && history.get(id) !== revision && needsReading
   const describe = ({ message, last, replies }: ThreadSummaryView): FeedItem => {
     const task = taskSnapshot(message)
     const review = reviews.get(message.id)
-    const current = threadRevision(message, last, review)
     const progress = requestProgress(task?.state ?? 'message', review, viewer.person?.userId ?? null)
-    const holder = task?.claimedBy ?? task?.assignee ?? null
-    const settled = !review || review.status === 'superseded' || review.status === 'revision'
-    const assignee = !settled && (progress.state === 'blocked' || progress.phase === 'answered') ? review.handle : holder
+    const assignee = responsibleHandle(task, review, progress)
     const creator = handleOf(message)
-    const stamp = review?.decidedAt ?? review?.createdAt
-    const written = (last ?? message).createdAt
-    const decided = stamp?.toISOString() ?? ''
-    const updated = decided > written ? decided : written
+    const newest = last ?? message
     return {
       ...progress,
       space,
@@ -129,16 +146,13 @@ export const activity = async (actor: HumanActor, { before, search, project }: P
       author: named(creator),
       assignee: assignee ? named(assignee) : null,
       title: mentionsAsHandles(message.text, mentions).split('\n')[0].slice(0, 200),
-      last: task?.result ?? task?.reason ?? (last && !last.deleted ? mentionsAsHandles(last.text, mentions).slice(0, 120) : ''),
-      activity: updated,
+      last: latestText(task, last, mentions),
+      activity: latestActivity(newest.createdAt, review),
       replies,
-      mine:
-        progress.decides ||
-        [assignee, creator].some((handle) => handle && (handle === actor.profile || identities.get(handle)?.userId === person.userId)),
+      mine: progress.decides || belongsToViewer(assignee) || belongsToViewer(creator),
       project: task?.project ?? '',
       due: task?.due ?? '',
-      unread:
-        viewer.person !== null && history.get(message.id) !== current && (Boolean(task) || handleOf(last ?? message) !== actor.profile),
+      unread: isUnread(message.id, threadRevision(message, last, review), Boolean(task) || handleOf(newest) !== actor.profile),
     }
   }
   return { items: rows.map(describe).toSorted((a, b) => b.activity.localeCompare(a.activity)), older }

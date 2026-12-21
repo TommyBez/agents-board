@@ -25,10 +25,10 @@ export const ConnectionStatus = ({ hasClients, lastContact }: ConnectionStatusPr
   const awaiting = hasClients ? 'Applicazione autorizzata' : unauthorized
   return (
     <div className="bg-sidebar flex flex-wrap items-center justify-between gap-2 rounded-xl p-3">
-      <div role="status" className="min-w-0 flex-1 basis-36 text-sm leading-relaxed wrap-anywhere">
-        <p className="font-medium">{lastContact ? 'Ultimo contatto' : awaiting}</p>
-        {lastContact && <p className="text-muted-foreground">{lastContact}</p>}
-      </div>
+      <output className="min-w-0 flex-1 basis-36 text-sm leading-relaxed wrap-anywhere">
+        <span className="block font-medium">{lastContact ? 'Ultimo contatto' : awaiting}</span>
+        {lastContact && <span className="text-muted-foreground block">{lastContact}</span>}
+      </output>
       <button
         type="button"
         className={SMALL_BUTTON}
@@ -123,11 +123,11 @@ export const ConfirmAction = ({ label, name, title, consequence, action }: Confi
   const dialog = useDialog()
   return (
     <>
-      <button type="button" className={SMALL_BUTTON} aria-label={`${label} ${name}`} aria-haspopup="dialog" onClick={dialog.show}>
+      <button type="button" className={SMALL_BUTTON} aria-label={`${label} ${name}`} aria-haspopup="dialog" onClick={dialog.handleShow}>
         {label}
       </button>
       {dialog.key > 0 && (
-        <ConfirmDialog key={dialog.key} open={dialog.open} title={title} confirm={label} action={action} onClose={dialog.close}>
+        <ConfirmDialog key={dialog.key} open={dialog.open} title={title} confirm={label} action={action} onClose={dialog.handleClose}>
           <strong>{name}</strong> {consequence}
         </ConfirmDialog>
       )}

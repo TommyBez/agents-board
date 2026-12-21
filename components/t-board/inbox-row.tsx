@@ -143,9 +143,9 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
             disabled={pending}
             title="Posticipa"
             items={[
-              { title: 'Tra un’ora', icon: Clock, run: () => snooze(new Date(Date.now() + 3_600_000)) },
-              { title: 'Domani alle 9', icon: CalendarDays, run: () => snooze(tomorrow()) },
-              { title: 'Tra una settimana', icon: CalendarClock, run: () => snooze(new Date(Date.now() + 7 * 86_400_000)) },
+              { title: 'Tra un’ora', icon: Clock, handleSelect: () => snooze(new Date(Date.now() + 3_600_000)) },
+              { title: 'Domani alle 9', icon: CalendarDays, handleSelect: () => snooze(tomorrow()) },
+              { title: 'Tra una settimana', icon: CalendarClock, handleSelect: () => snooze(new Date(Date.now() + 7 * 86_400_000)) },
             ]}
           >
             <AlarmClock />

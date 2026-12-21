@@ -7,7 +7,7 @@ import type { SpaceDraft } from './draft'
 
 export const DraftNotice = ({ draft }: { draft: SpaceDraft }) =>
   draft.notice && (
-    <p role="status" className="text-muted-foreground text-xs leading-relaxed">
+    <p aria-live="polite" aria-atomic="true" className="text-muted-foreground text-xs leading-relaxed">
       {draft.notice}
     </p>
   )

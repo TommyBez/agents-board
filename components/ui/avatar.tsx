@@ -48,7 +48,7 @@ export interface AvatarProps {
 }
 
 export const Avatar = ({ handle, kind, name, size = 'md', className }: AvatarProps) => {
-  const seed = [...handle].reduce((s, char) => (Math.imul(s, 31) + char.charCodeAt(0)) >>> 0, 0)
+  const seed = [...handle].reduce((s, char) => (s * 31 + (char.codePointAt(0) ?? 0)) % 2 ** 32, 0)
   const [backgroundColor, color] = kind === 'agent' ? ['#ffdb8d', '#6d4800'] : swatches[seed % swatches.length]
   const [firstWord, ...otherWords] = name.replace(/^@/u, '').trim().split(/\s+/u)
   const lastWord = otherWords.at(-1)

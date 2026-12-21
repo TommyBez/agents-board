@@ -105,63 +105,77 @@ const current = async (actor: SpaceActor, id: string) => {
   return taskRootOf(root)
 }
 
-export const requestDecision = async (
-  actor: SpaceActor,
-  root: TaskRoot,
-  input: {
-    epoch: number
-    question: string
-    consequence: string
-    side: Side
-    replaces?: number
-  }
-): Promise<{ decision: Decision; notified: boolean }> => {
-  const { space } = actor.shared
+interface DecisionRequest {
+  epoch: number
+  question: string
+  consequence: string
+  side: Side
+  replaces?: number
+}
+
+type Proposal = DecisionRequest & { deciderId: string | null }
+
+const validRequest = (input: DecisionRequest): DecisionRequest => {
   const question = input.question.trim()
   const consequence = input.consequence.trim()
   if (!question || !consequence || question.length > MAX_DECISION_TEXT || consequence.length > MAX_DECISION_TEXT) {
     refuse('question_invalid')
   }
-  await assertTaskAccess(actor, root.channel)
-  await actor.writeText(root.channel, question)
-  const deciderId = await contactOf(pool, space.id, input.side)
-  const prepared = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${space.id}:${root.id}`},0))`)
-    const [last] = await tx.select().from(decision).where(topic(space.id, root.id)).orderBy(desc(decision.version)).limit(1).for('update')
-    const same =
-      last &&
-      last.requestedBy === actor.profile &&
-      last.question === question &&
-      last.consequence === consequence &&
-      last.side === input.side
-    if (
-      last &&
-      isOpenDecision(last.status) &&
-      same &&
-      last.deciderId === deciderId &&
-      last.expiresAt > new Date() &&
-      ((last.status === 'preparing' && last.fingerprint === fingerprint(root) && (last.epoch === root.task.epoch || awaits(root))) ||
-        matches(last, root))
-    ) {
-      return last
-    }
-    if (root.task.epoch !== input.epoch || taskAssignee(root) !== actor.profile) {
+  return { ...input, question, consequence }
+}
+
+const asksTheSame = (actor: SpaceActor, last: DecisionRow, proposal: Proposal) =>
+  last.requestedBy === actor.profile &&
+  last.question === proposal.question &&
+  last.consequence === proposal.consequence &&
+  last.side === proposal.side &&
+  last.deciderId === proposal.deciderId
+
+const stillApplies = (last: DecisionRow, root: TaskRoot) => {
+  if (!isOpenDecision(last.status) || last.expiresAt <= new Date()) {
+    return false
+  }
+  const beingPrepared =
+    last.status === 'preparing' && last.fingerprint === fingerprint(root) && (last.epoch === root.task.epoch || awaits(root))
+  return beingPrepared || matches(last, root)
+}
+
+const mayReplace = (actor: SpaceActor, root: TaskRoot, last: DecisionRow | undefined, replaces: number | undefined) =>
+  last !== undefined &&
+  last.requestedBy === actor.profile &&
+  last.status !== 'answered' &&
+  last.status !== 'resumed' &&
+  replaces === last.version &&
+  mayRevise(actor, root)
+
+const assertMayPropose = (actor: SpaceActor, root: TaskRoot, last: DecisionRow | undefined, { epoch, replaces }: Proposal) => {
+  if (root.task.epoch !== epoch || taskAssignee(root) !== actor.profile) {
+    refuse('decision_stale')
+  }
+  if (root.task.state === 'blocked') {
+    if (!mayReplace(actor, root, last, replaces)) {
       refuse('decision_stale')
     }
-    if (root.task.state === 'blocked') {
-      if (
-        !last ||
-        last.requestedBy !== actor.profile ||
-        last.status === 'answered' ||
-        last.status === 'resumed' ||
-        input.replaces !== last.version ||
-        !mayRevise(actor, root)
-      ) {
-        refuse('decision_stale')
-      }
-    } else if (!holdsClaim(actor, root)) {
-      refuse('claim_not_held')
+  } else if (!holdsClaim(actor, root)) {
+    refuse('claim_not_held')
+  }
+}
+
+const prepareDecision = (actor: SpaceActor, root: TaskRoot, proposal: Proposal): Promise<DecisionRow> => {
+  const { space } = actor.shared
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${space.id}:${root.id}`},0))`)
+    const [last]: (DecisionRow | undefined)[] = await tx
+      .select()
+      .from(decision)
+      .where(topic(space.id, root.id))
+      .orderBy(desc(decision.version))
+      .limit(1)
+      .for('update')
+    if (last && asksTheSame(actor, last, proposal) && stillApplies(last, root)) {
+      return last
     }
+    assertMayPropose(actor, root, last, proposal)
     if (last && isOpenDecision(last.status)) {
       await tx.update(decision).set({ status: 'superseded' }).where(eq(decision.id, last.id))
     }
@@ -174,39 +188,66 @@ export const requestDecision = async (
         version: (last?.version ?? 0) + 1,
         epoch: root.task.epoch,
         fingerprint: fingerprint(root),
-        side: input.side,
+        side: proposal.side,
         requestedBy: actor.profile,
-        deciderId,
-        question,
-        consequence,
+        deciderId: proposal.deciderId,
+        question: proposal.question,
+        consequence: proposal.consequence,
         status: 'preparing',
         expiresAt: new Date(Date.now() + DECISION_TTL_MS),
       })
       .returning()
     return created
   })
-  let latest = root
-  if (prepared.status === 'preparing') {
-    latest = await current(actor, root.id)
-    if (latest.task.state !== 'blocked') {
-      if (latest.task.epoch !== prepared.epoch || !holdsClaim(actor, latest) || fingerprint(latest) !== prepared.fingerprint) {
-        refuse('decision_stale')
-      }
-      const blocked = await blockTask(actor, latest, {
-        reason: 'In attesa del referente.',
-        epoch: prepared.epoch,
-        kind: AWAITING_APPROVAL,
-      })
-      latest = taskRootOf(blocked.task)
-    }
-    if (!awaits(latest) || taskAssignee(latest) !== actor.profile || prepared.fingerprint !== fingerprint(latest)) {
-      refuse('decision_stale')
-    }
-    await db
-      .update(decision)
-      .set({ status: 'waiting', epoch: latest.task.epoch, fingerprint: fingerprint(latest) })
-      .where(and(eq(decision.id, prepared.id), eq(decision.status, 'preparing')))
+}
+
+const blockForDecision = async (actor: SpaceActor, root: TaskRoot, prepared: DecisionRow): Promise<TaskRoot> => {
+  if (root.task.epoch !== prepared.epoch || !holdsClaim(actor, root) || fingerprint(root) !== prepared.fingerprint) {
+    refuse('decision_stale')
   }
+  const blocked = await blockTask(actor, root, { reason: 'In attesa del referente.', epoch: prepared.epoch, kind: AWAITING_APPROVAL })
+  return taskRootOf(blocked.task)
+}
+
+const openDecision = async (actor: SpaceActor, prepared: DecisionRow): Promise<TaskRoot> => {
+  const found = await current(actor, prepared.taskId)
+  const root = found.task.state === 'blocked' ? found : await blockForDecision(actor, found, prepared)
+  if (!awaits(root) || taskAssignee(root) !== actor.profile || prepared.fingerprint !== fingerprint(root)) {
+    refuse('decision_stale')
+  }
+  await db
+    .update(decision)
+    .set({ status: 'waiting', epoch: root.task.epoch, fingerprint: fingerprint(root) })
+    .where(and(eq(decision.id, prepared.id), eq(decision.status, 'preparing')))
+  return root
+}
+
+const postProposal = async (actor: SpaceActor, root: TaskRoot, asked: Decision): Promise<boolean> => {
+  const note = asked.handle
+    ? `@${asked.handle} nuova proposta da valutare · v${asked.version}.`
+    : `Decisione v${asked.version} sospesa. Manca il referente.`
+  await assertTaskAccess(actor, root.channel)
+  try {
+    await actor.board.reply(root.id, { id: `proposal-${asked.id}`, text: await actor.writeText(root.channel, note), noSync: true })
+    return true
+  } catch (error) {
+    console.error('[t-board] decision notice not confirmed:', error)
+    return false
+  }
+}
+
+export const requestDecision = async (
+  actor: SpaceActor,
+  root: TaskRoot,
+  input: DecisionRequest
+): Promise<{ decision: Decision; notified: boolean }> => {
+  const { space } = actor.shared
+  const request = validRequest(input)
+  await assertTaskAccess(actor, root.channel)
+  await actor.writeText(root.channel, request.question)
+  const deciderId = await contactOf(pool, space.id, request.side)
+  const prepared = await prepareDecision(actor, root, { ...request, deciderId })
+  const latest = prepared.status === 'preparing' ? await openDecision(actor, prepared) : root
   const asked = await currentDecision(space.id, root.id)
   if (!asked || asked.version !== prepared.version) {
     refuse('decision_stale')
@@ -215,17 +256,7 @@ export const requestDecision = async (
   if (asked.status !== 'waiting' || (asked.version === 1 && asked.handle)) {
     return { decision: asked, notified: true }
   }
-  const note = asked.handle
-    ? `@${asked.handle} nuova proposta da valutare · v${asked.version}.`
-    : `Decisione v${asked.version} sospesa. Manca il referente.`
-  await assertTaskAccess(actor, root.channel)
-  try {
-    await actor.board.reply(root.id, { id: `proposal-${prepared.id}`, text: await actor.writeText(root.channel, note), noSync: true })
-    return { decision: asked, notified: true }
-  } catch (error) {
-    console.error('[t-board] decision notice not confirmed:', error)
-    return { decision: asked, notified: false }
-  }
+  return { decision: asked, notified: await postProposal(actor, root, asked) }
 }
 
 export const answerDecision = async (actor: HumanActor, id: string, version: number, choice: string, detail: string) => {

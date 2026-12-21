@@ -29,13 +29,16 @@ const fetchPage = async <T,>(url: string): Promise<Fetched<T>> => {
   }
 }
 
+const receivePage = async <T,>(page: T | Promise<T>): Promise<Fetched<T>> => {
+  try {
+    return { ok: true, page: await page }
+  } catch {
+    return { ok: false, denied: false }
+  }
+}
+
 export const paged = <T,>(url: (after?: string) => string, first?: T | Promise<T>): Paged<T> => {
-  const result = first
-    ? Promise.resolve(first).then(
-        (page): Fetched<T> => ({ ok: true, page }),
-        (): Fetched<T> => ({ ok: false, denied: false })
-      )
-    : fetchPage<T>(url())
+  const result = first ? receivePage(first) : fetchPage<T>(url())
   return { url, pages: [{ result }] }
 }
 

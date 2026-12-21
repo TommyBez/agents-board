@@ -1,20 +1,19 @@
 'use client'
 
-import { startTransition, useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useRef } from 'react'
 
 import { updateInbox } from '@/lib/inbox/actions'
 
 export const MarkRead = ({ id, unread }: { id: string; unread: boolean }) => {
-  const [openedUnread] = useState(unread)
-  const marked = useRef(false)
+  const toMark = useRef(unread)
   useEffect(() => {
-    if (!openedUnread || marked.current) {
+    if (!toMark.current) {
       return
     }
-    marked.current = true
+    toMark.current = false
     startTransition(() => {
-      updateInbox({ action: 'read', id }).catch(() => {})
+      updateInbox({ action: 'read', id }).catch(() => null)
     })
-  }, [id, openedUnread])
+  }, [id])
   return null
 }

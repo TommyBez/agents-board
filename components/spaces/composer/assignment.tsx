@@ -65,7 +65,7 @@ export const AssignmentComposer = ({ space, writer, to, recipients, suggestion, 
         />
       </label>
       {remaining < 100 && (
-        <p role="status" className={cn('text-xs', remaining < 0 ? 'text-destructive' : 'text-muted-foreground')}>
+        <p aria-live="polite" aria-atomic="true" className={cn('text-xs', remaining < 0 ? 'text-destructive' : 'text-muted-foreground')}>
           {remaining < 0 ? `Accorcia il testo di ${-remaining} caratteri.` : `${remaining} caratteri rimasti.`}
         </p>
       )}

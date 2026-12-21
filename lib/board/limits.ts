@@ -14,6 +14,10 @@ export const MAX_THREAD_REPLIES = 2000
 export const MAX_STREAM_PAGES = 10
 
 export const MESSAGE_ID_PATTERN = new RegExp(`^[\\w-]{1,${MAX_MESSAGE_ID}}$`, 'u')
-export const FILE_NAME_PATTERN = /^[^/\\\u0000-\u001F]+$/u
+export const FILE_NAME_PATTERN = /^[^/\\]+$/u
+const CONTROL_CHARACTER = /\p{Cc}/u
 
-export const validFileName = (name: string): boolean => name.length <= MAX_FILE_NAME && FILE_NAME_PATTERN.test(name)
+export const hasControlCharacter = (text: string): boolean => CONTROL_CHARACTER.test(text)
+
+export const validFileName = (name: string): boolean =>
+  name.length <= MAX_FILE_NAME && FILE_NAME_PATTERN.test(name) && !hasControlCharacter(name)

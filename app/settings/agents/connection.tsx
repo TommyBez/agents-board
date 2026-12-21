@@ -124,13 +124,13 @@ export const ReceiptCheck = ({ agent, state, confirmed, until, request }: CheckP
     ) : (
       <div className="flex flex-wrap items-center justify-between gap-2">
         {state === 'verified' && (
-          <div role="status">
-            <p className="flex items-center gap-1 font-medium">
+          <output>
+            <span className="flex items-center gap-1 font-medium">
               <Check aria-hidden className="size-4 text-emerald-700" />
               Ricezione verificata
-            </p>
-            <p className="text-muted-foreground">{confirmed}</p>
-          </div>
+            </span>
+            <span className="text-muted-foreground block">{confirmed}</span>
+          </output>
         )}
         {state === 'expired' && <output>Prova scaduta</output>}
         <ReceiptForm label={state === 'new' ? 'Verifica ricezione' : 'Ripeti la prova'} request={request} />

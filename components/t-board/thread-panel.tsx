@@ -71,9 +71,9 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
   }, [id])
   const stick = useStickToBottom(false)
   const composer = useRef<HTMLTextAreaElement>(null)
-  const positioned = useRef(false)
+  const shown = useRef<ThreadData | null>(null)
   const find = useThreadFind(data, jump.find)
-  const target = find.query === null ? (jump.unread ?? id) : find.target
+  const target = find.query === null ? (jump.unread ?? id) : find.found?.id
   const typing = useTyping(root.channel)
   const search = (query: string | null) => {
     find.update(query)
@@ -87,8 +87,9 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
     if (!el) {
       return
     }
-    if (!positioned.current) {
-      positioned.current = true
+    const opening = shown.current === null
+    shown.current = data
+    if (opening) {
       if (target && target !== root.id) {
         revealMessage(el, target)
       }
@@ -97,10 +98,10 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
     }
   }, [stick, data, target, root.id, find.query])
   useLayoutEffect(() => {
-    if (find.target && stick.ref.current) {
-      revealMessage(stick.ref.current, find.target)
+    if (find.found && stick.ref.current) {
+      revealMessage(stick.ref.current, find.found.id)
     }
-  }, [stick, find.target, find.term])
+  }, [stick, find.found])
   return (
     <div ref={panel} className="contents">
       <div className="panel-header gap-2 sm:px-4">
@@ -129,8 +130,8 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
         <CloseLink href={closeHref} />
       </div>
       <ThreadFind find={find} more={data.earlier} />
-      <div className="scroll-pane py-2" ref={stick.ref} onScroll={stick.onScroll}>
-        <ThreadMessage message={root} highlight={find.target === root.id} match={find.term} directory={directory} />
+      <div className="scroll-pane py-2" ref={stick.ref} onScroll={stick.handleScroll}>
+        <ThreadMessage message={root} highlight={find.found?.id === root.id} match={find.term} directory={directory} />
         {data.source && (
           <div className="bg-sidebar mx-5 my-2 rounded-lg p-3 text-sm">
             <p className="text-muted-foreground mb-1">Discussione interna. Nessun contenuto viene copiato.</p>
@@ -283,14 +284,14 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
         disabled={pending}
         title="Opzioni conversazione"
         items={[
-          { title: 'Cerca nella conversazione', icon: Search, run: onFind },
-          !!task && { title: 'Copia contesto per agente', icon: Bot, run: copyBrief },
-          { title: 'Salva in posta', icon: BookmarkPlus, run: () => saving.save(root.id) },
+          { title: 'Cerca nella conversazione', icon: Search, handleSelect: onFind },
+          !!task && { title: 'Copia contesto per agente', icon: Bot, handleSelect: copyBrief },
+          { title: 'Salva in posta', icon: BookmarkPlus, handleSelect: () => saving.save(root.id) },
           following === false &&
             muted && {
               title: 'Silenzia conversazione',
               icon: BellOff,
-              run: () => change('unfollow', 'Conversazione silenziata'),
+              handleSelect: () => change('unfollow', 'Conversazione silenziata'),
             },
         ]}
       >

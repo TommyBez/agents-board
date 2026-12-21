@@ -8,8 +8,18 @@ import { scheduleView } from '../views'
 import { defineTool } from './define'
 import { channelField, idString, labelsField, messageIdField, noSyncField, textField } from './shared'
 
-const durationField = z.string().regex(/^\d{1,5}(s|m|h|d)$/u, 'A duration like "30s", "10m", "2h" or "1d".')
+const durationField = z.string().regex(/^\d{1,5}(?:s|m|h|d)$/u, 'A duration like "30s", "10m", "2h" or "1d".')
 const timeField = z.iso.datetime({ offset: true })
+
+const destinationOf = (channel?: string, thread?: string): { channel: string } | { thread: string } => {
+  if (thread && !channel) {
+    return { thread }
+  }
+  if (channel && !thread) {
+    return { channel }
+  }
+  throw new ToolError('invalid_request', 'Pass either channel or thread.')
+}
 
 export const scheduleTools = [
   defineTool(
@@ -34,20 +44,18 @@ export const scheduleTools = [
       target: { channel: 'channel', message: 'thread', createsChannel: true },
     },
     async ({ channel, thread, text, labels, in: delay, at, every, until, times, noSync }, caller) => {
-      if (Boolean(channel) === Boolean(thread)) {
-        throw new ToolError('invalid_request', 'Pass either channel or thread.')
-      }
+      const destination = destinationOf(channel, thread)
       if (!delay && !at && !every) {
         throw new ToolError('invalid_request', 'Say when: in, at or every.')
       }
       let target: string | { re: string }
       let where: string
-      if (thread) {
-        const root = await caller.rootOf(thread)
+      if ('thread' in destination) {
+        const root = await caller.rootOf(destination.thread)
         where = root.channel
-        target = { re: thread }
+        target = { re: destination.thread }
       } else {
-        where = caller.channel(channel!)
+        where = caller.channel(destination.channel)
         target = where
       }
       const schedule = await caller.board.schedule(target, {

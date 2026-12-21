@@ -149,11 +149,11 @@ test('blocking preserves the approval reason and both blocking and failing relin
   }
   const block = { action: 'block', text: 'Publish?', kind: 'awaiting_approval' }
   const fail = { action: 'fail', text: 'No permission' }
-  for (const outcome of [block, fail]) {
+  await Array.fromAsync([block, fail], async (outcome) => {
     const claim = await storeClaim(db, proof(outcome.action))
     assert.equal(await settleClaim(db, board, claim, outcome), true)
     assert.equal(await claimForTask(db, claim.taskId), null)
-  }
+  })
   assert.deepEqual(events, [
     { id: 'block', text: 'Publish?', kind: 'awaiting_approval' },
     { id: 'fail', text: 'No permission' },

@@ -16,7 +16,7 @@ export const copyLink = (path: string) =>
 interface Option {
   title: string
   icon?: LucideIcon
-  run: () => void
+  handleSelect: () => void
   danger?: boolean
   className?: string
 }
@@ -46,7 +46,7 @@ export const Options = ({
             <MenuItem
               key={item.title}
               value={item.title}
-              onSelect={item.run}
+              onSelect={item.handleSelect}
               className={cn('menu-item', item.danger && 'text-destructive', item.className)}
             >
               {item.icon && <item.icon />}

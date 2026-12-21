@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:local": "node --env-file-if-exists=.env.local scripts/dev-local.mjs",
-    "build": "pnpm lint:comments && drizzle-kit migrate && next build",
+    "build": "pnpm lint && drizzle-kit migrate && next build",
     "start": "next start",
     "test": "pnpm test:file 'lib/**/*.test.mjs' 'agent/**/*.test.mjs'",
     "test:file": "node scripts/with-test-database.mjs --import tsx --import ./lib/testing/server-only.mjs --test",
@@ -17,7 +17,6 @@
     "db:migrate": "drizzle-kit migrate",
     "db:reset": "node --env-file-if-exists=.env.local scripts/reset-database.cjs",
     "lint": "ultracite check",
-    "lint:comments": "oxlint --allow all --deny t-board/no-comments",
     "fix": "ultracite fix"
   },
   "dependencies": {

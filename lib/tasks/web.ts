@@ -201,71 +201,88 @@ const WORK_WORDING: Wording = Object.fromEntries(
   ])
 )
 
+type StepAction = Exclude<WorkInput['action'], 'complete' | 'block' | 'answer'>
+type InputFor<Action extends WorkInput['action']> = Extract<WorkInput, { action: Action }>
+
+const WORK_STEPS: Record<StepAction, (actor: TaskActor, root: TaskRoot, epoch: number) => Promise<ActionResult>> = {
+  claim: async (actor, root) => {
+    if (root.task.state !== 'ready') {
+      return { ok: false, error: STALE_TASK }
+    }
+    await claimTask(actor, root, MAX_LEASE_SECONDS)
+    return { ok: true }
+  },
+  renew: async (actor, root, epoch) => {
+    await renewTask(actor, root, MAX_LEASE_SECONDS, epoch)
+    return { ok: true }
+  },
+  release: async (actor, root, epoch) => {
+    await releaseTask(actor, root, epoch)
+    return { ok: true }
+  },
+  unblock: async (actor, root, epoch) => {
+    await unblockTask(actor, root, { epoch })
+    return { ok: true }
+  },
+}
+
+const blockWithReason = async (actor: TaskActor, root: TaskRoot, input: InputFor<'block'>): Promise<ActionResult> => {
+  const reason = input.text.trim()
+  if (!reason || reason.length > MAX_TASK_RESULT) {
+    return { ok: false, error: 'Indica cosa serve per procedere.' }
+  }
+  const { notification } = await blockTask(actor, root, { reason, kind: 'needs_input', askOwner: input.askOwner, epoch: input.epoch })
+  if (notification && !notification.resolved) {
+    return { ok: true, warning: 'Task bloccato. Avviso non confermato, controlla la conversazione.' }
+  }
+  return { ok: true }
+}
+
+const ANSWERED: Record<Awaited<ReturnType<typeof unblockTask>>['outcome'], ActionResult> = {
+  unblocked: { ok: true },
+  changed: { ok: true, warning: 'Risposta inviata. Il task è cambiato, verifica lo stato prima di sbloccarlo.' },
+  unconfirmed: { ok: true, warning: 'Risposta inviata. Verifica lo stato del task e, se necessario, sbloccalo.' },
+}
+
+const answerQuestion = async (actor: TaskActor, root: TaskRoot, input: InputFor<'answer'>): Promise<ActionResult> => {
+  if (root.task.blocked?.reason !== input.question) {
+    return { ok: false, error: STALE_TASK }
+  }
+  const text = input.text.trim()
+  if (!text || text.length > MAX_TASK_RESULT || !CLIENT_ID_PATTERN.test(input.clientId)) {
+    return { ok: false, error: 'Controlla la risposta.' }
+  }
+  const answer = { id: idempotentMessageId(actor.person.userId, input.clientId), text }
+  const { outcome } = await unblockTask(actor, root, { epoch: input.epoch, answer })
+  return ANSWERED[outcome]
+}
+
+const completeWithResult = async (actor: TaskActor, root: TaskRoot, input: InputFor<'complete'>): Promise<ActionResult> => {
+  const result = input.text.trim() || `Fatto da @${actor.person.handle}.`
+  if (result.length > MAX_TASK_RESULT) {
+    return { ok: false, error: 'Accorcia il risultato.' }
+  }
+  await completeNow(actor, root, result, input.epoch)
+  return { ok: true }
+}
+
+const performWork = (actor: TaskActor, root: TaskRoot, input: WorkInput): Promise<ActionResult> => {
+  if (input.action === 'block') {
+    return blockWithReason(actor, root, input)
+  }
+  if (input.action === 'answer') {
+    return answerQuestion(actor, root, input)
+  }
+  if (input.action === 'complete') {
+    return completeWithResult(actor, root, input)
+  }
+  return WORK_STEPS[input.action](actor, root, input.epoch)
+}
+
 export const workOnTask = async (root: TaskRoot, member: TaskPerson, input: WorkInput): Promise<ActionResult> => {
   if (input.epoch !== root.task.epoch) {
     return { ok: false, error: STALE_TASK }
   }
   const actor = memberActor(member)
-  const { epoch } = input
-  return await worded(WORK_WORDING, async () => {
-    switch (input.action) {
-      case 'claim': {
-        if (root.task.state !== 'ready') {
-          return { ok: false, error: STALE_TASK }
-        }
-        await claimTask(actor, root, MAX_LEASE_SECONDS)
-        break
-      }
-      case 'renew': {
-        await renewTask(actor, root, MAX_LEASE_SECONDS, epoch)
-        break
-      }
-      case 'release': {
-        await releaseTask(actor, root, epoch)
-        break
-      }
-      case 'block': {
-        const reason = input.text.trim()
-        if (!reason || reason.length > MAX_TASK_RESULT) {
-          return { ok: false, error: 'Indica cosa serve per procedere.' }
-        }
-        const { notification } = await blockTask(actor, root, { reason, kind: 'needs_input', askOwner: input.askOwner, epoch })
-        if (notification && !notification.resolved) {
-          return { ok: true, warning: 'Task bloccato. Avviso non confermato, controlla la conversazione.' }
-        }
-        break
-      }
-      case 'answer': {
-        if (root.task.blocked?.reason !== input.question) {
-          return { ok: false, error: STALE_TASK }
-        }
-        const text = input.text.trim()
-        if (!text || text.length > MAX_TASK_RESULT || !CLIENT_ID_PATTERN.test(input.clientId)) {
-          return { ok: false, error: 'Controlla la risposta.' }
-        }
-        const answer = { id: idempotentMessageId(member.userId, input.clientId), text }
-        const { outcome } = await unblockTask(actor, root, { epoch, answer })
-        if (outcome === 'changed') {
-          return { ok: true, warning: 'Risposta inviata. Il task è cambiato, verifica lo stato prima di sbloccarlo.' }
-        }
-        if (outcome === 'unconfirmed') {
-          return { ok: true, warning: 'Risposta inviata. Verifica lo stato del task e, se necessario, sbloccalo.' }
-        }
-        break
-      }
-      case 'unblock': {
-        await unblockTask(actor, root, { epoch })
-        break
-      }
-      case 'complete': {
-        const result = input.text.trim() || `Fatto da @${member.handle}.`
-        if (result.length > MAX_TASK_RESULT) {
-          return { ok: false, error: 'Accorcia il risultato.' }
-        }
-        await completeNow(actor, root, result, epoch)
-        break
-      }
-    }
-    return { ok: true }
-  })
+  return await worded(WORK_WORDING, () => performWork(actor, root, input))
 }

@@ -36,7 +36,9 @@ import {
   startConversation,
 } from './work'
 
-type Done = { notice?: string } | void
+interface Done {
+  notice?: string
+}
 type Gate = 'account' | 'onboarded'
 
 const checked = <Allowed extends Gate, Schema extends z.ZodType>(
@@ -102,6 +104,7 @@ export const markThreadSeen = async (input: z.infer<typeof seenSchema>): Promise
     if (await markSeen(await humanActor(me, space), thread, revision)) {
       revalidatePath(SPACES, 'layout')
     }
+    return {}
   })
 
 const acceptSchema = z.object({ invitation: z.string() })
@@ -183,7 +186,11 @@ export const removeParticipant = async (input: PersonTarget): Promise<ActionResu
     return { notice: 'Accessi ritirati. Controlla gli incarichi ancora aperti.' }
   })
 
-export const closeWelcome = async (input: SpaceTarget): Promise<ActionResult> => await participantAction(spaceSchema, input, dismissWelcome)
+export const closeWelcome = async (input: SpaceTarget): Promise<ActionResult> =>
+  await participantAction(spaceSchema, input, async (actor) => {
+    await dismissWelcome(actor)
+    return {}
+  })
 
 const remindersSchema = spaceSchema.extend({ enabled: z.boolean() })
 

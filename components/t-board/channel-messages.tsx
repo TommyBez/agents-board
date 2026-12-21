@@ -24,46 +24,42 @@ interface ChannelMessagesProps {
   viewer: NamedActor
 }
 
-interface Anchor {
-  pages: number
-  top: number
-  height: number
-}
-
 export const ChannelMessages = ({ channel, page, pages, directory, base, viewer }: ChannelMessagesProps) => {
   const today = useLocalDay()
   const typing = useTyping(channel)
   const threads = useMemo(() => page.items.toSorted((a, b) => a.root.createdAt.localeCompare(b.root.createdAt)), [page.items])
   const stick = useStickToBottom(true)
-  const anchor = useRef<Anchor | null>(null)
-  const [unseen, setUnseen] = useState(false)
+  const settled = useRef({ typing, today })
   const latest = threads.at(-1)?.root
-  const seen = useRef(latest?.id)
+  const latestId = latest?.id
+  const seen = useRef(latestId)
   const mine = latest?.author.handle === viewer.handle
+  const [reading, setReading] = useState({ latestId, following: true, unseen: false })
+  if (latestId && latestId !== reading.latestId) {
+    const following = mine || reading.following
+    setReading({ latestId, following, unseen: !following })
+  }
   const bottom = () => {
     stick.follow()
-    setUnseen(false)
+    setReading((current) => ({ ...current, following: true, unseen: false }))
   }
   useLayoutEffect(() => {
-    if (!latest || latest.id === seen.current) {
+    if (!latestId || latestId === seen.current) {
       return
     }
-    seen.current = latest.id
+    seen.current = latestId
     if (mine || stick.isFollowing()) {
-      bottom()
-    } else {
-      setUnseen(true)
+      stick.follow()
     }
-  }, [latest?.id])
-  useLayoutEffect(() => stick.settle(), [stick, typing, today])
+  }, [stick, latestId, mine])
+  useLayoutEffect(() => stick.settle(), [stick])
   useLayoutEffect(() => {
-    const el = stick.ref.current
-    if (!el || !anchor.current || anchor.current.pages === pages) {
-      return
+    if (settled.current.typing !== typing || settled.current.today !== today) {
+      settled.current = { typing, today }
+      stick.settle()
     }
-    el.scrollTop = anchor.current.top + (el.scrollHeight - anchor.current.height)
-    anchor.current = null
-  }, [stick, pages])
+  }, [stick, typing, today])
+  useLayoutEffect(() => stick.restorePosition(pages), [stick, pages])
   return (
     <>
       <div
@@ -71,10 +67,11 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
         ref={stick.ref}
         aria-label={`Messaggi in #${channel}`}
         onScroll={(event) => {
-          stick.onScroll(event)
-          if (stick.isFollowing() && unseen) {
-            setUnseen(false)
-          }
+          stick.handleScroll(event)
+          const following = stick.isFollowing()
+          setReading((current) =>
+            current.following === following ? current : { ...current, following, unseen: current.unseen && !following }
+          )
         }}
       >
         <div className={cn('flex min-h-full flex-col py-3', !threads.length && 'justify-center')}>
@@ -85,12 +82,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
               scroll={false}
               prefetch={false}
               className="button small mx-auto my-2 flex w-fit"
-              onNavigate={() => {
-                const el = stick.ref.current
-                if (el) {
-                  anchor.current = { pages, top: el.scrollTop, height: el.scrollHeight }
-                }
-              }}
+              onNavigate={() => stick.holdPosition(pages)}
             >
               Carica messaggi precedenti
               <LoadingHint />
@@ -105,7 +97,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
           ))}
         </div>
       </div>
-      {unseen && (
+      {reading.unseen && (
         <div className="relative flex justify-center">
           <button type="button" className="button primary small absolute bottom-2 z-10 rounded-full shadow-md" onClick={bottom}>
             <ArrowDown />

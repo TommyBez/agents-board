@@ -25,7 +25,7 @@ const spaceTabs = async (page) => {
   await page.goto(path)
   await status('Caricamento delle richieste…').waitFor({ state: 'detached' })
 
-  for (const { name, segment, heading, skeleton } of SPACE_TABS) {
+  await Array.fromAsync(SPACE_TABS, async ({ name, segment, heading, skeleton }) => {
     await instant(page, async () => {
       await tab(name).click()
       await page.waitForURL((url) => url.pathname === path + segment)
@@ -37,7 +37,7 @@ const spaceTabs = async (page) => {
       await status(skeleton).waitFor()
     })
     await status(skeleton).waitFor({ state: 'detached' })
-  }
+  })
 }
 
 test('every link keeps the shared frame and shows the target skeletons at once', { timeout: 240_000 }, async (t) => {
@@ -60,7 +60,7 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   await page.waitForURL((url) => url.pathname === `/c/${CHANNEL}`)
   await heading(CHANNEL).waitFor()
 
-  for (const { name, path, heading: title, skeleton } of LINKS) {
+  await Array.fromAsync(LINKS, async ({ name, path, heading: title, skeleton }) => {
     await home()
     await instant(page, async () => {
       await link(name).click()
@@ -74,7 +74,7 @@ test('every link keeps the shared frame and shows the target skeletons at once',
     })
     await heading(title ?? CHANNEL).waitFor()
     await status(skeleton).waitFor({ state: 'detached' })
-  }
+  })
 
   if (production) {
     await home()

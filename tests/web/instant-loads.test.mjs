@@ -52,10 +52,11 @@ const spaceLoads = async (app, page) => {
   const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
   const request = visible(page.getByText('Controlli il titolo della guida?')).first()
 
-  for (const [url, skeleton] of [
+  const loads = [
     [path, 'Caricamento delle richieste…'],
     [thread, 'Caricamento della conversazione…'],
-  ]) {
+  ]
+  await Array.fromAsync(loads, async ([url, skeleton]) => {
     await instant(page, async () => {
       await page.goto(url)
       await page.getByRole('banner').waitFor()
@@ -66,7 +67,7 @@ const spaceLoads = async (app, page) => {
     assert.equal(await status(skeleton).count(), 0, url)
     await checkLayout(page, `instant-load${url.replaceAll('/', '-')}`)
     await page.setViewportSize({ width: 1440, height: 940 })
-  }
+  })
 }
 
 test('a hard load shows the sidebar frame and the region skeletons at once', { timeout: 240_000 }, async (t) => {
@@ -84,35 +85,29 @@ test('a hard load shows the sidebar frame and the region skeletons at once', { t
   const thread = await message.getAttribute('data-message-id')
   assert.ok(thread)
 
-  for (const { path, link: current, shellHeading, skeletons, heading: title } of VIEWS(thread)) {
+  await Array.fromAsync(VIEWS(thread), async ({ path, link: current, shellHeading, skeletons, heading: title }) => {
     await instant(page, async () => {
       await page.goto(path)
       await sidebar.waitFor()
-      for (const name of [/^In arrivo/u, 'Il mio lavoro', 'Progetti', 'Programmati']) {
-        await link(name).waitFor()
-      }
+      await Promise.all([/^In arrivo/u, 'Il mio lavoro', 'Progetti', 'Programmati'].map((name) => link(name).waitFor()))
       await visible(sidebar.getByRole('button', { name: 'Nuovo canale', exact: true })).waitFor()
       await status('Caricamento dei canali…').waitFor()
       await status('Caricamento dell’account…').waitFor()
       await (shellHeading ? heading(shellHeading) : visible(page.getByRole('heading', { level: 1 })).first()).waitFor()
-      for (const skeleton of skeletons) {
-        await status(skeleton).waitFor()
-      }
+      await Promise.all(skeletons.map((skeleton) => status(skeleton).waitFor()))
     })
     await heading(title).waitFor()
     await link('generale').waitFor()
     assert.equal(await link(current).getAttribute('aria-current'), 'page', path)
     await visible(sidebar.getByRole('button', { name: 'Menu account' })).waitFor()
     assert.equal(await status('Caricamento dei canali…').count(), 0, path)
-    for (const skeleton of skeletons) {
-      await status(skeleton).waitFor({ state: 'detached' })
-    }
+    await Promise.all(skeletons.map((skeleton) => status(skeleton).waitFor({ state: 'detached' })))
     if (path.includes('/conversazione/')) {
       await visible(conversation.getByText('Un filo da aprire')).waitFor()
     }
     await checkLayout(page, `instant-load${path.replaceAll('/', '-')}`)
     await page.setViewportSize({ width: 1440, height: 940 })
-  }
+  })
   await spaceLoads(app, page)
   assert.deepEqual(app.errors, [])
 })

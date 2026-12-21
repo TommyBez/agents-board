@@ -10,10 +10,15 @@ const button = (scope, name) => visible(scope.getByRole('button', { name, exact:
 const article = (scope, text) => visible(scope.getByRole('article').filter({ hasText: text })).first()
 const until = async (check, message) => {
   const deadline = Date.now() + 10_000
-  while (!(await check())) {
+  const checkAgain = async () => {
+    if (await check()) {
+      return
+    }
     assert.ok(Date.now() < deadline, message)
     await delay(100)
+    await checkAgain()
   }
+  await checkAgain()
 }
 
 const threadUrl = (view) => (url) => new RegExp(`^${view}/conversazione/[^/]+$`, 'u').test(url.pathname)
@@ -150,9 +155,7 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
 
   process.env.BOARD_URL = app.boardUrl
   const elisa = board({}).as('elisa')
-  for (let i = 0; i < 55; i += 1) {
-    await elisa.post('generale', { text: `Storico ${i}`, noSync: true })
-  }
+  await Array.fromAsync({ length: 55 }, (_, index) => elisa.post('generale', { text: `Storico ${index}`, noSync: true }))
   await page.reload()
   await article(feed, 'Storico 54').waitFor()
   const loaded = await feed.getByRole('article').count()

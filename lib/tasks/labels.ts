@@ -24,7 +24,7 @@ const validDate = (value: string) => {
 }
 
 export const validProject = (value: string) =>
-  typeof value === 'string' && value.trim().length <= MAX_PROJECT && !/[|\u0000-\u001F]/u.test(value)
+  typeof value === 'string' && value.trim().length <= MAX_PROJECT && ![...value].some((character) => character < ' ' || character === '|')
 
 const VALID: Record<FieldKey, (value: string) => boolean> = {
   project: (value) => value !== '' && value === value.trim() && validProject(value),

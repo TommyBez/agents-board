@@ -43,18 +43,22 @@ const RequestsSection = async ({ path, query }: { path: string; query: RequestsQ
   if (filters.before.length > MAX_CURSOR) {
     recover()
   }
-  const feed = activity(actor, filters, viewer).catch((error) => {
-    if (filters.before && (isStalePage(error) || asBoardError(error)?.status === 400)) {
-      return recover()
+  const readFeed = async () => {
+    try {
+      return await activity(actor, filters, viewer)
+    } catch (error) {
+      if (filters.before && (isStalePage(error) || asBoardError(error)?.status === 400)) {
+        return recover()
+      }
+      throw error
     }
-    throw error
-  })
+  }
   return (
     <Requests
       space={space}
       viewer={viewer}
       people={actor.people()}
-      feed={feed}
+      feed={readFeed()}
       destination={destination}
       threadPath={(id) => sharedThreadPath(path, id, { preview: viewer.preview, ...filters })}
       query={query}

@@ -27,11 +27,11 @@ export const visible = (locator) => locator.filter({ visible: true })
 
 export const checkLayout = async (page, name) => {
   await page.evaluate(() => document.fonts.ready)
-  for (const width of [320, 390, 1440]) {
+  await Array.fromAsync([320, 390, 1440], async (width) => {
     await page.setViewportSize({ width, height: width < 400 ? 844 : 940 })
     if (TEST_WEB_SCREENSHOTS) {
       await page.screenshot({ path: `${TEST_WEB_SCREENSHOTS}/${name}-${width}.png`, fullPage: true })
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${name} at ${width}`)
-  }
+  })
 }

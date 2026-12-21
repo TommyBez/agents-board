@@ -24,8 +24,7 @@ test(
     await visible(page.getByRole('button', { name: 'Invia', exact: true })).click()
     await visible(page.getByRole('article').filter({ hasText: 'Prima prova del giorno' })).waitFor()
 
-    for (const start of ['link', 'load']) {
-      await (start === 'load' ? page.goto('/spazi') : sidebar.getByRole('link', { name: 'Interno Spazi', exact: true }).click())
+    const returnFromSpaces = async () => {
       await page.waitForURL((url) => url.pathname === '/spazi')
       await visible(page.getByRole('main').getByRole('link', { name: /Interno.*Solo il team/u })).click()
       await page.waitForURL((url) => url.pathname === '/c/generale')
@@ -33,6 +32,10 @@ test(
       await visible(page.getByRole('article').filter({ hasText: 'Prima prova del giorno' })).waitFor()
       assert.deepEqual(app.errors, [])
     }
+    await sidebar.getByRole('link', { name: 'Interno Spazi', exact: true }).click()
+    await returnFromSpaces()
+    await page.goto('/spazi')
+    await returnFromSpaces()
 
     await page.getByRole('button', { name: 'Nuovo canale', exact: true }).click()
     await page.getByRole('dialog').getByLabel('Nome del canale').fill('lancio-app')

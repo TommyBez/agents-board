@@ -32,7 +32,7 @@ export const WriteButton = ({ actor, ...writer }: WriteButtonProps) => {
         aria-label={`Scrivi a @${actor.handle}`}
         title="Scrivi"
         aria-haspopup="dialog"
-        onClick={writing.show}
+        onClick={writing.handleShow}
       >
         <MessageSquarePlus />
         <span className="hidden sm:inline">Scrivi</span>
@@ -44,7 +44,7 @@ export const WriteButton = ({ actor, ...writer }: WriteButtonProps) => {
           open={writing.open}
           actor={actor}
           channel={HOME_CHANNEL}
-          onClose={writing.close}
+          onClose={writing.handleClose}
         />
       )}
     </>

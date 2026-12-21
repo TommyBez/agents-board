@@ -15,8 +15,8 @@ export const useDialog = () => {
   return {
     key: dialog.key,
     open: dialog.open,
-    show: () => setDialog((current) => ({ key: current.key + 1, open: true })),
-    close: () => setDialog((current) => ({ ...current, open: false })),
+    handleShow: () => setDialog((current) => ({ key: current.key + 1, open: true })),
+    handleClose: () => setDialog((current) => ({ ...current, open: false })),
   }
 }
 

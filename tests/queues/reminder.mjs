@@ -88,9 +88,9 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
   assert.ok(options.retentionSeconds > options.delaySeconds)
   assert.equal(await mail.count(), 0)
   await db.query(`update space_reminder set "createdAt"=now()-interval '25 hours'`)
-  for (let i = 0; i < 2; i += 1) {
-    await publish(topic, payload, { retentionSeconds: 180, delaySeconds: 1, idempotencyKey: randomUUID() })
-  }
+  await Array.fromAsync({ length: 2 }, () =>
+    publish(topic, payload, { retentionSeconds: 180, delaySeconds: 1, idempotencyKey: randomUUID() })
+  )
   await completed.promise
   assert.deepEqual(callbacks, [200, 200])
   const email = await mail.receive(`${studio.handle}@example.test`)

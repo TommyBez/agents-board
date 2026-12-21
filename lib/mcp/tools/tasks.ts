@@ -9,6 +9,7 @@ import { progressOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { TASK_STATES } from '@/lib/tasks/state'
 
+import type { Caller } from '../context'
 import { ToolError } from '../errors'
 import { assigneeInput, callerActor, readTaskRoot, resolveHandle } from '../tasks/access'
 import { compactTask, freshTask, taskResult } from '../tasks/view'
@@ -29,6 +30,22 @@ import {
 import { taskClaimTools } from './task-claims'
 import { taskCreationTools } from './task-creation'
 import { assignField, epochField, needsField, reasonField, taskIdField } from './task-fields'
+
+const answerReply = (
+  caller: Caller,
+  { epoch, answer, after, idempotencyKey }: { epoch?: number; answer?: string; after?: string; idempotencyKey?: string }
+) => {
+  if (answer === undefined) {
+    if (after || idempotencyKey) {
+      throw new ToolError('invalid_request', 'Only use after and idempotencyKey with an answer.')
+    }
+    return
+  }
+  if (epoch === undefined || !after || !idempotencyKey) {
+    throw new ToolError('invalid_request', 'An answer requires epoch, after and idempotencyKey.')
+  }
+  return { id: idempotentId(caller, idempotencyKey), text: answer, after }
+}
 
 export const taskTools = [
   defineTool(
@@ -179,14 +196,8 @@ export const taskTools = [
       capabilities: ['unblock'],
     },
     async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
-      if (answer !== undefined && (epoch === undefined || !after || !idempotencyKey)) {
-        throw new ToolError('invalid_request', 'An answer requires epoch, after and idempotencyKey.')
-      }
-      if (answer === undefined && (after || idempotencyKey)) {
-        throw new ToolError('invalid_request', 'Only use after and idempotencyKey with an answer.')
-      }
+      const reply = answerReply(caller, { epoch, answer, after, idempotencyKey })
       const root = await readTaskRoot(caller, id)
-      const reply = answer === undefined ? undefined : { id: idempotentId(caller, idempotencyKey)!, text: answer, after }
       const { outcome, ...result } = await unblockTask(callerActor(caller), root, { epoch, answer: reply })
       if (!reply) {
         return { task: await freshTask(caller, id) }

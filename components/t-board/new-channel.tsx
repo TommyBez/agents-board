@@ -12,8 +12,8 @@ export const NewChannelButton = (button: Omit<ComponentProps<'button'>, 'type' |
   const dialog = useDialog()
   return (
     <>
-      <button type="button" aria-haspopup="dialog" {...button} onClick={dialog.show} />
-      {dialog.key > 0 && <NewChannel key={dialog.key} open={dialog.open} onClose={dialog.close} />}
+      <button type="button" aria-haspopup="dialog" {...button} onClick={dialog.handleShow} />
+      {dialog.key > 0 && <NewChannel key={dialog.key} open={dialog.open} onClose={dialog.handleClose} />}
     </>
   )
 }

@@ -1,6 +1,7 @@
 import 'server-only'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { lookup } from 'node:dns'
+import type { LookupAddress } from 'node:dns'
+import { lookup } from 'node:dns/promises'
 import { request } from 'node:https'
 import { isIP } from 'node:net'
 import type { LookupFunction } from 'node:net'
@@ -36,25 +37,34 @@ export const checkChallengeLimit = async (principal: string, check = checkRateLi
   }
 }
 
+const GLOBAL_UNICAST = ipaddr.parseCIDR('2000::/3')
+
 export const publicAddress = (address: string) => {
   if (!isIP(address)) {
     return false
   }
   const ip = ipaddr.parse(address)
-  return ip.range() === 'unicast' && (ip.kind() === 'ipv4' || (ip.toByteArray()[0] & 0xe0) === 0x20)
+  return ip.range() === 'unicast' && (ip.kind() === 'ipv4' || ip.match(GLOBAL_UNICAST))
 }
 
-const connectOnlyToTheAddressesApproved: LookupFunction = (hostname, options, done) => {
-  lookup(hostname, { all: true }, (error, records) => {
-    if (error || !records.length || records.some(({ address }) => !publicAddress(address))) {
-      return done(error ?? new Error('Invalid address'), '', 0)
-    }
-    if (options.all) {
-      done(null, records)
-    } else {
-      done(null, records[0].address, records[0].family)
-    }
-  })
+const approvedAddresses = async (hostname: string): Promise<LookupAddress[] | Error> => {
+  try {
+    const records = await lookup(hostname, { all: true })
+    return records.length && records.every(({ address }) => publicAddress(address)) ? records : new Error('Invalid address')
+  } catch (error) {
+    return error instanceof Error ? error : new Error('Invalid address')
+  }
+}
+
+const connectOnlyToTheAddressesApproved: LookupFunction = async (hostname, options, done) => {
+  const records = await approvedAddresses(hostname)
+  if (records instanceof Error) {
+    done(records, '', 0)
+  } else if (options.all) {
+    done(null, records)
+  } else {
+    done(null, records[0].address, records[0].family)
+  }
 }
 
 export const postPublic: WebhookTransport = async (input, verification) => {
@@ -70,45 +80,45 @@ export const postPublic: WebhookTransport = async (input, verification) => {
     throw new Error('Invalid callback')
   }
   const body = await input.text()
-  return new Promise((resolve, reject) => {
-    const req = request(
-      url,
-      {
-        method: 'POST',
-        agent: false,
-        signal: input.signal,
-        rejectUnauthorized: true,
-        headers: { ...Object.fromEntries(input.headers), 'content-length': Buffer.byteLength(body) },
-        lookup: connectOnlyToTheAddressesApproved,
-      },
-      (res) => {
-        const status = res.statusCode ?? 500
-        res.once('error', reject)
-        if (!verification || status < 200 || status >= 300 || status === 204 || status === 205) {
-          res.destroy()
-          resolve(new Response(null, { status: status >= 200 && status <= 599 ? status : 502 }))
-          return
-        }
-        const chunks: Buffer[] = []
-        let size = 0
-        res.on('data', (chunk: Buffer) => {
-          size += chunk.length
-          if (size > 4096) {
-            res.destroy(new Error('Callback response too large'))
-          } else {
-            chunks.push(chunk)
-          }
-        })
-        res.once('end', () => resolve(new Response(Buffer.concat(chunks).toString('utf-8'), { status })))
+  const { promise, resolve, reject } = Promise.withResolvers<Response>()
+  const req = request(
+    url,
+    {
+      method: 'POST',
+      agent: false,
+      signal: input.signal,
+      rejectUnauthorized: true,
+      headers: { ...Object.fromEntries(input.headers), 'content-length': Buffer.byteLength(body) },
+      lookup: connectOnlyToTheAddressesApproved,
+    },
+    (res) => {
+      const status = res.statusCode ?? 500
+      res.once('error', reject)
+      if (!verification || status < 200 || status >= 300 || status === 204 || status === 205) {
+        res.destroy()
+        resolve(new Response(null, { status: status >= 200 && status <= 599 ? status : 502 }))
+        return
       }
-    )
-    req.once('upgrade', (_res, socket) => {
-      socket.destroy()
-      reject(new Error('Invalid callback response'))
-    })
-    req.once('error', reject)
-    req.end(body)
+      const chunks: Buffer[] = []
+      let size = 0
+      res.on('data', (chunk: Buffer) => {
+        size += chunk.length
+        if (size > 4096) {
+          res.destroy(new Error('Callback response too large'))
+        } else {
+          chunks.push(chunk)
+        }
+      })
+      res.once('end', () => resolve(new Response(Buffer.concat(chunks).toString('utf-8'), { status })))
+    }
+  )
+  req.once('upgrade', (_res, socket) => {
+    socket.destroy()
+    reject(new Error('Invalid callback response'))
   })
+  req.once('error', reject)
+  req.end(body)
+  return promise
 }
 
 export const failureOf = (error: unknown): ExperimentalMcpWebhookFailure => {

@@ -45,9 +45,9 @@ const TOOLS = [
 const registerInstructions = (server: McpServer, events: boolean) => {
   for (const method of ['initialize', 'server/discover']) {
     server.server.use(method, async (request, ctx, next) => {
-      const result = await next(request, ctx)
       const connection = await activeConnection(ctx.http?.authInfo)
-      return { ...result, instructions: instructionsFor({ ...connection, mayAssign: callable(createTaskTool, connection), events }) }
+      const instructions = instructionsFor({ ...connection, mayAssign: callable(createTaskTool, connection), events })
+      return { ...(await next(request, ctx)), instructions }
     })
   }
 }

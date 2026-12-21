@@ -19,7 +19,7 @@ export const signalTyping = (channel: string, thread: string) => {
     method: 'POST',
     headers: { [TYPING_THREAD_HEADER]: thread },
     signal: AbortSignal.timeout(TYPING_TIMEOUT_MS),
-  }).catch(() => {})
+  }).catch(() => null)
 }
 
 export const useTyping = (channel: string) => {

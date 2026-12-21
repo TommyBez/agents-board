@@ -5,9 +5,9 @@ import { MentionError } from '../mentions'
 import type { WorkspaceActor } from '../types'
 import { actorHandle, namesProfile, profileActor } from './connection'
 
-const NAME = '[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?'
-const BARE = new RegExp(`(?<![\\w@.-])@(${NAME}(?:/${NAME})?)(?!:\\S|[a-z0-9_/-]|\\.(?=[a-z0-9]))`, 'gi')
-const EXACT = /(?<![\w@.-])@\[([^\]\s]+)\]/gu
+const NAME = '[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?'
+const BARE = new RegExp(`(?<![\\w@.-])@(?<handle>${NAME}(?:/${NAME})?)(?!:\\S|[A-Za-z0-9_/-]|\\.(?=[A-Za-z0-9]))`, 'gu')
+const EXACT = /(?<![\w@.-])@\[(?<actor>[^\]\s]+)\]/gu
 const blank = (match: string) => ' '.repeat(match.length)
 
 const proseOnly = (text: string): string => {

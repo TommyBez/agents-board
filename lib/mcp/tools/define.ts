@@ -74,9 +74,14 @@ export const defineTool = <Shape extends z.ZodRawShape, Shared extends z.ZodRawS
   } as unknown as Tool
 }
 
-export const callable = ({ write, shared }: Tool, { space, canWrite }: Pick<Connection, 'space' | 'canWrite'>): boolean => {
-  if (write && !canWrite) {
-    return false
-  }
-  return !space || Boolean(shared && (!shared.side || shared.side === space.side))
+type Permissions = Pick<Connection, 'canWrite'>
+
+const permitted = ({ write }: Tool, { canWrite }: Permissions): boolean => !write || canWrite
+
+export const variantIn = (space: Space, tool: Tool, permissions: Permissions): Tool['shared'] => {
+  const { shared } = tool
+  return shared && permitted(tool, permissions) && (!shared.side || shared.side === space.side) ? shared : undefined
 }
+
+export const callable = (tool: Tool, connection: Pick<Connection, 'space' | 'canWrite'>): boolean =>
+  connection.space ? variantIn(connection.space, tool, connection) !== undefined : permitted(tool, connection)

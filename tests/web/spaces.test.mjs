@@ -55,7 +55,7 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await message.fill('Controlli il titolo della guida?')
   await recipient.selectOption('')
   await client
-    .getByRole('status')
+    .locator('[aria-live="polite"]')
     .filter({ hasText: /^Bozza salvata per /u })
     .waitFor()
   assert.equal(await message.inputValue(), example)

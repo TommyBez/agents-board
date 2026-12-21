@@ -31,22 +31,22 @@ export const ChannelMembers = (props: ChannelMembersProps) => {
         aria-haspopup="dialog"
         aria-label={`Membri di #${props.channel} (${count})`}
         title="Membri del canale"
-        onClick={dialog.show}
+        onClick={dialog.handleShow}
       >
         <Users />
         {count}
       </button>
-      {dialog.key > 0 && <MemberDialog key={dialog.key} {...props} open={dialog.open} close={dialog.close} />}
+      {dialog.key > 0 && <MemberDialog key={dialog.key} {...props} open={dialog.open} onClose={dialog.handleClose} />}
     </>
   )
 }
 
 interface MemberDialogProps extends ChannelMembersProps {
   open: boolean
-  close: () => void
+  onClose: () => void
 }
 
-const MemberDialog = ({ open, channel, data, viewer, actors, close }: MemberDialogProps) => {
+const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDialogProps) => {
   const [handle, setHandle] = useState('')
   const [state, add, pending] = useActionState(
     submitted(
@@ -60,7 +60,7 @@ const MemberDialog = ({ open, channel, data, viewer, actors, close }: MemberDial
   const confirm = useDialog()
   const leaving = removing === viewer
   return (
-    <Modal open={open} title={`Membri di #${channel}`} onClose={close} busy={pending}>
+    <Modal open={open} title={`Membri di #${channel}`} onClose={onClose} busy={pending}>
       <div className="scroll-pane space-y-4 p-5">
         <Suspense fallback={null}>
           <AddMember
@@ -96,7 +96,7 @@ const MemberDialog = ({ open, channel, data, viewer, actors, close }: MemberDial
                     disabled={pending}
                     onClick={() => {
                       setRemoving(member.handle)
-                      confirm.show()
+                      confirm.handleShow()
                       setDismissed(state)
                     }}
                     aria-label={member.handle === viewer ? 'Esci' : `Rimuovi @${member.handle}`}
@@ -117,7 +117,7 @@ const MemberDialog = ({ open, channel, data, viewer, actors, close }: MemberDial
           title={leaving ? `Uscire da #${channel}?` : `Rimuovere @${removing}?`}
           confirm={leaving ? 'Esci dal canale' : 'Rimuovi dal canale'}
           action={() => removeChannelMember({ channel, handle: removing })}
-          onClose={confirm.close}
+          onClose={confirm.handleClose}
         >
           {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii
           programmati nel canale verranno annullati per questo account.

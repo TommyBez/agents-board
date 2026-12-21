@@ -100,8 +100,13 @@ const changed = async (actor: TaskActor, before: MessageView, after: MessageView
 const ownerBoard = (actor: TaskActor, root: TaskRoot): Board =>
   !actsInPerson(actor) && actorHandle(root.task.by) === actor.profile ? actor.board : team
 
-export const claimToken = (actor: TaskViewer): string =>
-  createHmac('sha256', process.env.BETTER_AUTH_SECRET!).update(`t-board-claim\n${actor.profile}`).digest('base64url')
+export const claimToken = (actor: TaskViewer): string => {
+  const secret = process.env.BETTER_AUTH_SECRET
+  if (!secret) {
+    throw new Error('Missing BETTER_AUTH_SECRET')
+  }
+  return createHmac('sha256', secret).update(`t-board-claim\n${actor.profile}`).digest('base64url')
+}
 
 export const checkAssignee = (directory: ReadonlySet<string> | null, assignee: string) => {
   if (!directory?.has(assignee)) {

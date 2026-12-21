@@ -26,15 +26,15 @@ export const RequestInviteForm = ({ submit }: { submit: FormAction }) => {
 
   if (state?.ok) {
     return (
-      <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed">
-        <p>Richiesta ricevuta.</p>
-        <p className="text-muted-foreground">
+      <output className="flex flex-col gap-3 text-sm leading-relaxed">
+        <span>Richiesta ricevuta.</span>
+        <span className="text-muted-foreground">
           In caso di approvazione riceverai l’invito via email.{' '}
           <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
             Accedi
           </Link>
-        </p>
-      </div>
+        </span>
+      </output>
     )
   }
 
@@ -92,12 +92,12 @@ export const AdminAccessRequestForm = ({ request }: { request: FormAction }) => 
   const [state, formAction, isPending] = useActionState(submitted(request), null)
   if (state?.ok) {
     return (
-      <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
-        <p>Richiesta ricevuta.</p>
-        <p className="text-muted-foreground">
+      <output className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
+        <span>Richiesta ricevuta.</span>
+        <span className="text-muted-foreground">
           Se manca l’account amministratore, il link per crearlo arriverà via email. Scade dopo {durationInItalian(ADMIN_ACCESS_TTL_MS)}.
-        </p>
-      </div>
+        </span>
+      </output>
     )
   }
   return (

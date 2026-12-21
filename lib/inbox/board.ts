@@ -119,37 +119,28 @@ export const threadFollowed = async (member: Pick<Reader, 'handle'>, access: Cha
   return followsThread(scopedBoard(access, member.handle, false, root.channel), root)
 }
 
+type ItemAction = Exclude<InboxChange['action'], 'snooze'>
+
+const ITEM_CHANGES: Record<ItemAction, (inbox: Board['inbox'], id: string) => Promise<unknown>> = {
+  follow: (inbox, id) => inbox.follow({ thread: id }),
+  unfollow: (inbox, id) => inbox.unfollow({ thread: id }),
+  add: (inbox, id) => inbox.add(id),
+  remove: (inbox, id) => inbox.remove(id),
+  read: (inbox, id) => inbox.mark(id, { unread: false }),
+  unread: (inbox, id) => inbox.mark(id, { unread: true }),
+  unsnooze: (inbox, id) => inbox.snooze(id, null),
+}
+
 export const changeInbox = async (board: Board, input: InboxChange): Promise<Outcome<'past_date'>> => {
-  switch (input.action) {
-    case 'follow':
-    case 'unfollow': {
-      await board.inbox[input.action]('channel' in input ? { channel: input.channel } : { thread: input.id })
-      break
+  if (input.action === 'snooze') {
+    if (!isFuture(input.until)) {
+      return { ok: false, reason: 'past_date' }
     }
-    case 'add': {
-      await board.inbox.add(input.id)
-      break
-    }
-    case 'remove': {
-      await board.inbox.remove(input.id)
-      break
-    }
-    case 'read':
-    case 'unread': {
-      await board.inbox.mark(input.id, { unread: input.action === 'unread' })
-      break
-    }
-    case 'snooze': {
-      if (!isFuture(input.until)) {
-        return { ok: false, reason: 'past_date' }
-      }
-      await board.inbox.snooze(input.id, input.until)
-      break
-    }
-    case 'unsnooze': {
-      await board.inbox.snooze(input.id, null)
-      break
-    }
+    await board.inbox.snooze(input.id, input.until)
+  } else if ('channel' in input) {
+    await board.inbox[input.action]({ channel: input.channel })
+  } else {
+    await ITEM_CHANGES[input.action](board.inbox, input.id)
   }
   return { ok: true }
 }

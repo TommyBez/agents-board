@@ -54,26 +54,30 @@ export const decisionPage = (board: Board, query: Omit<Filters, 'state'> & { by:
   orderedPage(board, query, TASK_STATES.filter(needsReview))
 
 const orderedPage = async (board: Board, query: Omit<Filters, 'state'>, states: readonly Filters['state'][]) => {
-  const { after, limit, ...filters } = query
-  const ordered: ThreadSummaryView[] = []
-  let start = 0
-  let cursor: string | undefined
-  if (after) {
-    const separator = after.indexOf(':')
-    start = states.findIndex((state) => state === after.slice(0, separator))
-    if (separator <= 0 || start < 0 || separator === after.length - 1) {
-      throw new BoardError('invalid_cursor', 'Invalid task page', 400)
-    }
-    cursor = after.slice(separator + 1)
+  const { after } = query
+  if (!after) {
+    return await statesPage(board, query, states)
   }
+  const start = states.findIndex((state) => after.startsWith(`${state}:`))
+  const cursor = after.slice(after.indexOf(':') + 1)
+  if (start === -1 || !cursor) {
+    throw new BoardError('invalid_cursor', 'Invalid task page', 400)
+  }
+  return await statesPage(board, { ...query, after: cursor }, states.slice(start))
+}
 
-  for (const state of states.slice(start)) {
-    const page = await taskQueuePage(board, { ...filters, state, after: cursor, limit: limit - ordered.length })
-    ordered.push(...page.tasks)
-    if (page.next) {
-      return { tasks: ordered, next: `${state}:${page.next}` }
-    }
-    cursor = undefined
+const statesPage = async (
+  board: Board,
+  query: Omit<Filters, 'state'>,
+  [state, ...later]: readonly Filters['state'][]
+): Promise<{ tasks: ThreadSummaryView[]; next: string | null }> => {
+  const { tasks, next } = await taskQueuePage(board, { ...query, state })
+  if (next) {
+    return { tasks, next: `${state}:${next}` }
   }
-  return { tasks: ordered, next: null }
+  if (!later.length) {
+    return { tasks, next: null }
+  }
+  const following = await statesPage(board, { ...query, after: undefined, limit: query.limit - tasks.length }, later)
+  return { tasks: [...tasks, ...following.tasks], next: following.next }
 }

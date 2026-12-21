@@ -5,7 +5,7 @@ import { toast } from '@ui-sdk/react/toast'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useActionState, useRef, useState } from 'react'
+import { useActionState, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, FormEvent } from 'react'
 
 import { submitted } from '@/components/ui/action-form'
@@ -69,7 +69,7 @@ export const useTaskComposer = (directory: Promise<Directory>, base?: string) =>
   const [composer, setComposer] = useState<Composing | null>(null)
   const create = (seed: TaskSeed, known?: TasksPage | Promise<TasksPage>) => {
     setComposer(composing(seed, known))
-    dialog.show()
+    dialog.handleShow()
   }
   const element = composer && (
     <TaskComposerDialog
@@ -78,7 +78,7 @@ export const useTaskComposer = (directory: Promise<Directory>, base?: string) =>
       {...composer}
       directory={directory}
       base={base}
-      onClose={dialog.close}
+      onClose={dialog.handleClose}
       onReopen={() => create(composer.seed)}
     />
   )
@@ -117,24 +117,29 @@ const stepOwner = ({ assignee, needs }: PlanStep) => {
   return needs.length ? 'Dopo le dipendenze' : 'Indipendente'
 }
 
+const differsFromSeed = ({ channel, steps, active }: PlanDraft, seed: TaskSeed) => {
+  const step = steps[active]
+  return (
+    steps.length > 1 ||
+    !!step.text.trim() ||
+    !!step.needs.length ||
+    !!step.due ||
+    step.priority !== 'normal' ||
+    channel !== seed.channel ||
+    step.assignee !== (seed.assignee ?? null) ||
+    step.project !== (seed.project ?? '')
+  )
+}
+
 const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base, onClose, onReopen }: TaskComposerDialogProps) => {
   const router = useRouter()
-  const initialChannel = seed.channel
   const key = draftKey(seed)
   const [draft, setDraft] = useState(initial)
   const [list, setList] = useState(tasks)
   const { channel, steps, active } = draft
   const step = steps[active]
   const multi = steps.length > 1
-  const hasDraft =
-    multi ||
-    !!step.text.trim() ||
-    !!step.needs.length ||
-    !!step.due ||
-    step.priority !== 'normal' ||
-    channel !== initialChannel ||
-    step.assignee !== (seed.assignee ?? null) ||
-    step.project !== (seed.project ?? '')
+  const hasDraft = differsFromSeed(draft, seed)
   const tooMany = steps.findIndex((item) => item.needs.length > MAX_NEEDS)
 
   const keep = (next: PlanDraft) => {
@@ -258,33 +263,7 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
               </button>
             </div>
             <div className={cn(multi && 'grid items-start gap-5 md:grid-cols-[200px_1fr]')}>
-              {multi && (
-                <div className="flex max-w-full gap-1 overflow-x-auto md:flex-col">
-                  {steps.map((item, index) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      className={cn(
-                        'flex min-h-11 w-40 shrink-0 items-center gap-2 rounded-lg border p-2 text-left text-[13px] md:w-full',
-                        active === index ? 'border-primary/25 bg-accent text-primary' : 'hover:bg-muted border-transparent'
-                      )}
-                      onClick={() => update({ active: index })}
-                      aria-pressed={active === index}
-                    >
-                      <span className="grid size-5 shrink-0 place-items-center rounded-md border bg-white font-mono text-[11px]">
-                        {index + 1}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{snippet(item.text) || 'Senza titolo'}</span>
-                        <span className="text-muted-foreground flex items-center gap-1 truncate text-xs">
-                          {item.needs.length ? <ArrowDown className="size-3 shrink-0" /> : <GitBranch className="size-3 shrink-0" />}
-                          <span className="truncate">{stepOwner(item)}</span>
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {multi && <PlanSteps steps={steps} active={active} onSelect={(index) => update({ active: index })} />}
               <div className="min-w-0 space-y-4" key={step.key}>
                 <StepText
                   directory={directory}
@@ -345,6 +324,38 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
   )
 }
 
+interface PlanStepsProps {
+  steps: PlanStep[]
+  active: number
+  onSelect: (index: number) => void
+}
+
+const PlanSteps = ({ steps, active, onSelect }: PlanStepsProps) => (
+  <div className="flex max-w-full gap-1 overflow-x-auto md:flex-col">
+    {steps.map((item, index) => (
+      <button
+        key={item.key}
+        type="button"
+        className={cn(
+          'flex min-h-11 w-40 shrink-0 items-center gap-2 rounded-lg border p-2 text-left text-[13px] md:w-full',
+          active === index ? 'border-primary/25 bg-accent text-primary' : 'hover:bg-muted border-transparent'
+        )}
+        onClick={() => onSelect(index)}
+        aria-pressed={active === index}
+      >
+        <span className="grid size-5 shrink-0 place-items-center rounded-md border bg-white font-mono text-[11px]">{index + 1}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{snippet(item.text) || 'Senza titolo'}</span>
+          <span className="text-muted-foreground flex items-center gap-1 truncate text-xs">
+            {item.needs.length ? <ArrowDown className="size-3 shrink-0" /> : <GitBranch className="size-3 shrink-0" />}
+            <span className="truncate">{stepOwner(item)}</span>
+          </span>
+        </span>
+      </button>
+    ))}
+  </div>
+)
+
 const StepText = ({
   directory,
   channel,
@@ -358,7 +369,7 @@ const StepText = ({
   onChange: (value: string) => void
   index: number
 }) => {
-  const [menu] = useState(createTriggerMenuController)
+  const menu = useMemo(() => createTriggerMenuController(), [])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   return (
     <div className="label">

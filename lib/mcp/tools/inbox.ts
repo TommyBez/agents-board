@@ -1,4 +1,5 @@
 import 'server-only'
+import type { Board } from '@vercel/board'
 import { z } from 'zod'
 
 import { changeInbox, inboxItem, inboxPage } from '@/lib/inbox/board'
@@ -41,6 +42,11 @@ const requestedChange = ({ action, id, channel, until }: ChangeRequest): InboxCh
   }
   return { action, id, until }
 }
+
+type InboxEvent = Awaited<ReturnType<Board['inbox']['poll']>>['events'][number]
+
+const isHandoff = (event: InboxEvent): event is Extract<InboxEvent, { type: 'inbox.item' }> =>
+  event.type === 'inbox.item' && (event.change === 'arrived' || event.change === 'woke')
 
 export const inboxTools = [
   defineTool(
@@ -122,19 +128,14 @@ export const inboxTools = [
         if (channel && !live.canRead(channel)) {
           throw new ToolError('not_found', 'Channel unavailable.')
         }
-        for (const event of page.events) {
-          if (event.type !== 'inbox.item' || (event.change !== 'arrived' && event.change !== 'woke')) {
-            continue
-          }
-          const { item } = event
-          if (!live.canRead(item.first.channel)) {
-            continue
-          }
+        const handoff = page.events.filter(isHandoff).find(({ item }) => live.canRead(item.first.channel))
+        if (handoff) {
+          const { item, change } = handoff
           const context = await viewContext(caller, [item.first, item.last])
           return {
             item: inboxItem(item, (message) => messageView(message, context)),
-            change: event.change,
-            after: event.cursor,
+            change,
+            after: handoff.cursor,
             timedOut: false,
           }
         }

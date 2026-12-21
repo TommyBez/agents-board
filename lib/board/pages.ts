@@ -3,13 +3,15 @@ interface Page<Item> {
   cursor: string | null | undefined
 }
 
-export const pages = async function* pages<Item>(load: (cursor: string | undefined) => Promise<Page<Item>>) {
-  let cursor: string | undefined
-  do {
-    const page = await load(cursor)
-    yield page
-    cursor = page.cursor ?? undefined
-  } while (cursor)
+export const pages = async function* pages<Item>(
+  load: (cursor: string | undefined) => Promise<Page<Item>>,
+  cursor?: string
+): AsyncGenerator<Page<Item>, void> {
+  const page = await load(cursor)
+  yield page
+  if (page.cursor) {
+    yield* pages(load, page.cursor)
+  }
 }
 
 export const collectPages = async <Item>(

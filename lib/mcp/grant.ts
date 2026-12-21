@@ -1,5 +1,6 @@
 import 'server-only'
 import type { AuthInfo } from '@modelcontextprotocol/server'
+import { z } from 'zod'
 
 import { readAccount } from '@/lib/accounts/membership'
 import type { Member } from '@/lib/accounts/membership'
@@ -8,16 +9,12 @@ import type { LiveConnection } from '@/lib/connections/live'
 import { MCP_READ_SCOPE } from '@/lib/connections/scopes'
 import { pool } from '@/lib/db'
 
-export interface TokenFacts {
-  userId: string
-  clientId: string
-  scopes: string[]
-  issuedAt: number
-}
+const tokenFacts = z.object({ userId: z.string(), clientId: z.string(), scopes: z.array(z.string()), issuedAt: z.number() })
+export type TokenFacts = z.infer<typeof tokenFacts>
 
 type GrantCheck = ({ ok: true; member: Member } & LiveConnection) | { ok: false; reason: string }
 
-export const tokenOf = (authInfo: AuthInfo | undefined): TokenFacts => authInfo!.extra!.token as TokenFacts
+export const tokenOf = (authInfo: AuthInfo | undefined): TokenFacts => tokenFacts.parse(authInfo?.extra?.token)
 
 export const currentGrant = async (userId: string, clientId: string): Promise<GrantCheck> => {
   const [account, connection] = await Promise.all([readAccount(userId), liveConnection(pool, userId, clientId)])

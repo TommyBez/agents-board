@@ -15,7 +15,8 @@ export const SkeletonStatus = ({
   children: ReactNode
   label?: string
 }) => (
-  <div role="status" aria-label={label} className={className}>
+  <div className={cn('relative', className)}>
+    <output aria-label={label} className="sr-only" />
     {children}
   </div>
 )

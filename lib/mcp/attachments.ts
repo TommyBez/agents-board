@@ -2,7 +2,7 @@ import 'server-only'
 import type { Attachment } from '@vercel/board'
 import { z } from 'zod'
 
-import { FILE_NAME_PATTERN, MAX_FILE_BYTES, MAX_FILE_NAME, MAX_FILES } from '@/lib/board/limits'
+import { FILE_NAME_PATTERN, MAX_FILE_BYTES, MAX_FILE_NAME, MAX_FILES, hasControlCharacter } from '@/lib/board/limits'
 import { findMessage } from '@/lib/board/threads'
 
 import type { Caller } from './context'
@@ -25,6 +25,7 @@ export const attachmentsField = z
           .min(1)
           .max(MAX_FILE_NAME)
           .regex(FILE_NAME_PATTERN, 'A file name, without slashes.')
+          .refine((name) => !hasControlCharacter(name), 'A file name, without control characters.')
           .describe('File name with its extension, e.g. "report.md" or "screenshot.png".'),
         type: z
           .string()

@@ -25,12 +25,14 @@ export const RETRY_WITH_DEV = 'Riprova con Dev'
 
 type LaneId = 'todo' | 'doing' | 'hold' | 'closed'
 
-export const LANES = [
-  { id: 'todo', name: 'Da fare', tone: 'bg-slate-400' },
-  { id: 'doing', name: 'In corso', tone: 'bg-primary' },
-  { id: 'hold', name: 'In attesa', tone: 'bg-amber-500' },
-  { id: 'closed', name: 'Chiusi', tone: 'bg-emerald-500' },
-] as const satisfies readonly { id: LaneId; name: string; tone: string }[]
+const LANE = {
+  todo: { id: 'todo', name: 'Da fare', tone: 'bg-slate-400' },
+  doing: { id: 'doing', name: 'In corso', tone: 'bg-primary' },
+  hold: { id: 'hold', name: 'In attesa', tone: 'bg-amber-500' },
+  closed: { id: 'closed', name: 'Chiusi', tone: 'bg-emerald-500' },
+} as const satisfies { [Id in LaneId]: { id: Id; name: string; tone: string } }
+
+export const LANES = [LANE.todo, LANE.doing, LANE.hold, LANE.closed] as const
 
 export const isFinished = (state: TaskState): boolean => TASK_STATE[state].phase === 'finished'
 
@@ -38,7 +40,7 @@ export const isOpen = (state: TaskState): boolean => TASK_STATE[state].phase ===
 
 export const needsReview = (state: TaskState): boolean => TASK_STATE[state].review
 
-export const laneFor = (state: TaskState) => LANES.find((lane) => lane.id === TASK_STATE[state].lane)!
+export const laneFor = (state: TaskState) => LANE[TASK_STATE[state].lane]
 
 export const currentTask = <T extends Pick<MessageView, 'task' | 'labels'>>(root: T, now = Date.now()): T => {
   const { task } = root

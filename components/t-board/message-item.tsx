@@ -98,7 +98,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
   const dialog = useDialog()
   const open = (kind: 'edit' | 'convert') => {
     setEditing(kind)
-    dialog.show()
+    dialog.handleShow()
   }
   const [showReactions, setShowReactions] = useState(false)
   const { author, id, text, channel } = message
@@ -107,9 +107,9 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
   const mine = new Set(reactions.shown.filter((row) => row.mine).map((row) => row.emoji))
   const choices = REACTIONS.map((emoji) => ({ emoji, ...reactionDisplay(emoji) }))
   const quick = [
-    onReply && { title: 'Rispondi', icon: MessageSquare, run: onReply },
-    !message.re && !message.task && { title: 'Trasforma in task', icon: ListPlus, run: () => open('convert') },
-    { title: 'Salva in posta', icon: BookmarkPlus, run: () => saveToInbox(id) },
+    onReply && { title: 'Rispondi', icon: MessageSquare, handleSelect: onReply },
+    !message.re && !message.task && { title: 'Trasforma in task', icon: ListPlus, handleSelect: () => open('convert') },
+    { title: 'Salva in posta', icon: BookmarkPlus, handleSelect: () => saveToInbox(id) },
   ].filter((item) => !!item)
   const react = (emoji: string) => {
     setShowReactions(false)
@@ -212,8 +212,16 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                     ))}
                   </PopoverContent>
                 </Popover>
-                {quick.map(({ title, icon: Icon, run }) => (
-                  <button key={title} type="button" className="icon-btn" title={title} aria-label={title} disabled={pending} onClick={run}>
+                {quick.map(({ title, icon: Icon, handleSelect }) => (
+                  <button
+                    key={title}
+                    type="button"
+                    className="icon-btn"
+                    title={title}
+                    aria-label={title}
+                    disabled={pending}
+                    onClick={handleSelect}
+                  >
                     <Icon />
                   </button>
                 ))}
@@ -241,8 +249,8 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                 }
                 items={[
                   ...quick.map((item) => ({ ...item, className: 'desktop:hidden' })),
-                  { title: 'Copia link', icon: Copy, run: () => copyLink(threadPath(channel, id)) },
-                  message.viewerMayEdit && { title: 'Modifica messaggio', icon: Pencil, run: () => open('edit') },
+                  { title: 'Copia link', icon: Copy, handleSelect: () => copyLink(threadPath(channel, id)) },
+                  message.viewerMayEdit && { title: 'Modifica messaggio', icon: Pencil, handleSelect: () => open('edit') },
                 ]}
               >
                 <Ellipsis />
@@ -252,7 +260,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
         )}
         {children}
       </div>
-      {editing === 'edit' && <EditMessageDialog key={dialog.key} open={dialog.open} message={message} onClose={dialog.close} />}
+      {editing === 'edit' && <EditMessageDialog key={dialog.key} open={dialog.open} message={message} onClose={dialog.handleClose} />}
       {editing === 'convert' && (
         <ConvertToTaskDialog
           key={dialog.key}
@@ -260,7 +268,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
           message={message}
           directory={directory}
           base={base}
-          onClose={dialog.close}
+          onClose={dialog.handleClose}
         />
       )}
     </article>

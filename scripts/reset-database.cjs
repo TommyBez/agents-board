@@ -38,7 +38,7 @@ const main = async () => {
     )
     await client.query('COMMIT')
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => {})
+    await client.query('ROLLBACK').catch(() => null)
     throw error
   } finally {
     await client.end()
@@ -51,7 +51,13 @@ const main = async () => {
   }
 }
 
-main().catch((error) => {
-  console.error(error.message)
-  process.exit(1)
-})
+const run = async () => {
+  try {
+    await main()
+  } catch (error) {
+    console.error(error.message)
+    process.exit(1)
+  }
+}
+
+run()

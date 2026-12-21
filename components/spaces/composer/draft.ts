@@ -68,7 +68,7 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     save({ ...draft, clientId })
     return clientId
   }
-  const clear = () => {
+  const handleClear = () => {
     drafts.remove(key(target))
     setDraft(EMPTY)
     setNotice('')
@@ -108,8 +108,8 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     detach,
     review: setReviewing,
     sendId,
-    clear,
+    handleClear,
     sending,
-    dismissProblem: () => setProblem(''),
+    handleDismissProblem: () => setProblem(''),
   }
 }

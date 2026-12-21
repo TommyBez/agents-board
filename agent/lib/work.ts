@@ -36,6 +36,57 @@ const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null,
   return { status: 'ready', root, trigger, task: 'claim' }
 }
 
+const authorizedWork = async (
+  db: Queryable,
+  team: Board,
+  root: MessageView,
+  trigger: MessageView,
+  record: DeliveryAttempt,
+  facts: ActiveAdmin
+): Promise<Decision> => {
+  const task = devTaskOf(root, facts)
+  if (task?.state === 'blocked' && (record.taskEpoch === null || record.taskEpoch === task.epoch)) {
+    try {
+      if (!(await bindTaskResume(db, record, task.epoch))) {
+        return { status: 'refused', note: 'dispatch withdrawn' }
+      }
+      return taskWork(await team.tasks.unblock(root.id), trigger, task.epoch, facts)
+    } catch (error) {
+      return { status: 'failed', error }
+    }
+  }
+  if (record.taskEpoch !== null) {
+    return taskWork(root, trigger, record.taskEpoch, facts)
+  }
+  if (task?.state === 'claimed') {
+    const claim = await claimForTask(db, root.id)
+    if (claim?.epoch === task.epoch) {
+      return { status: 'ready', root, trigger, task: 'held', epoch: task.epoch }
+    }
+  }
+  return { status: 'ready', root, trigger, task: null }
+}
+
+const messageWork = async (
+  db: Queryable,
+  team: Board,
+  { root, replies }: { root: MessageView; replies: MessageView[] },
+  record: DeliveryAttempt,
+  facts: ActiveAdmin
+): Promise<Decision> => {
+  const trigger = root.id === record.messageId ? root : replies.find((message) => message.id === record.messageId)
+  if (!trigger || trigger.deleted) {
+    return { status: 'refused', note: 'message not found' }
+  }
+  if (!isAdminAuthor(trigger.by, facts)) {
+    return { status: 'refused', note: 'not written by the administrator' }
+  }
+  if (!mentionsDev(trigger.text) && !(await isThreadAuthorized(db, record))) {
+    return { status: 'refused', note: 'thread not opened to Dev' }
+  }
+  return authorizedWork(db, team, root, trigger, record, facts)
+}
+
 export const prepareDispatch = async (db: Queryable, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision> => {
   if (isExpired(record)) {
     return { status: 'expired', note: 'expired' }
@@ -60,38 +111,7 @@ export const prepareDispatch = async (db: Queryable, team: Board, record: Delive
     return taskWork(root, root, record.taskEpoch, facts)
   }
 
-  const trigger = root.id === record.messageId ? root : replies.find((message) => message.id === record.messageId)
-  if (!trigger || trigger.deleted) {
-    return { status: 'refused', note: 'message not found' }
-  }
-  if (!isAdminAuthor(trigger.by, facts)) {
-    return { status: 'refused', note: 'not written by the administrator' }
-  }
-  if (!mentionsDev(trigger.text) && !(await isThreadAuthorized(db, record))) {
-    return { status: 'refused', note: 'thread not opened to Dev' }
-  }
-
-  const task = devTaskOf(root, facts)
-  if (task?.state === 'blocked' && (record.taskEpoch === null || record.taskEpoch === task.epoch)) {
-    try {
-      if (!(await bindTaskResume(db, record, task.epoch))) {
-        return { status: 'refused', note: 'dispatch withdrawn' }
-      }
-      return taskWork(await team.tasks.unblock(root.id), trigger, task.epoch, facts)
-    } catch (error) {
-      return { status: 'failed', error }
-    }
-  }
-  if (record.taskEpoch !== null) {
-    return taskWork(root, trigger, record.taskEpoch, facts)
-  }
-  if (task?.state === 'claimed') {
-    const claim = await claimForTask(db, root.id)
-    if (claim?.epoch === task.epoch) {
-      return { status: 'ready', root, trigger, task: 'held', epoch: task.epoch }
-    }
-  }
-  return { status: 'ready', root, trigger, task: null }
+  return messageWork(db, team, { root, replies }, record, facts)
 }
 
 export const workContext = (work: Work, facts: ActiveAdmin): string[] => {

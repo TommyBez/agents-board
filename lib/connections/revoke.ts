@@ -20,10 +20,10 @@ export const revokeGrants = async (tx: Tx, holders: GrantHolder[]): Promise<void
       )
     )
   await tx.delete(oauthConsent).where(matches(oauthConsent))
-  for (const table of [oauthRefreshToken, oauthAccessToken]) {
+  await Array.fromAsync([oauthRefreshToken, oauthAccessToken], async (table) => {
     await tx
       .update(table)
       .set({ revoked: sql`now()` })
       .where(and(matches(table), isNull(table.revoked)))
-  }
+  })
 }

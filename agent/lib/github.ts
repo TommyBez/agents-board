@@ -58,6 +58,27 @@ interface Published {
   readonly branch: string
 }
 
+interface TreeEntry {
+  path: string
+  mode: string
+  type: 'blob'
+  sha: string | null
+}
+
+const treeEntry = async (auth: string, file: PublicationFile): Promise<TreeEntry> => {
+  if (file.status === 'D') {
+    return { path: file.path, mode: '100644', type: 'blob', sha: null }
+  }
+  const blob = await call<{ sha: string }>(auth, 'POST', '/git/blobs', {
+    content: Buffer.from(file.content).toString('base64'),
+    encoding: 'base64',
+  })
+  if (blob.sha !== file.sha) {
+    throw new Error(`GitHub stored ${file.path} as ${blob.sha}, expected ${file.sha}`)
+  }
+  return { path: file.path, mode: file.mode, type: 'blob', sha: blob.sha }
+}
+
 export const publishDraftPullRequest = async (input: PublishInput): Promise<Published> => {
   const branch = publicationBranch(input.id)
   const auth = await token()
@@ -68,21 +89,7 @@ export const publishDraftPullRequest = async (input: PublishInput): Promise<Publ
   }
   const baseCommit = await call<{ tree: { sha: string } }>(auth, 'GET', `/git/commits/${input.base}`)
 
-  const tree: { path: string; mode: string; type: 'blob'; sha: string | null }[] = []
-  for (const file of input.files) {
-    if (file.status === 'D') {
-      tree.push({ path: file.path, mode: '100644', type: 'blob', sha: null })
-      continue
-    }
-    const blob = await call<{ sha: string }>(auth, 'POST', '/git/blobs', {
-      content: Buffer.from(file.content).toString('base64'),
-      encoding: 'base64',
-    })
-    if (blob.sha !== file.sha) {
-      throw new Error(`GitHub stored ${file.path} as ${blob.sha}, expected ${file.sha}`)
-    }
-    tree.push({ path: file.path, mode: file.mode, type: 'blob', sha: blob.sha })
-  }
+  const tree = await Array.fromAsync(input.files, (file) => treeEntry(auth, file))
   const newTree = await call<{ sha: string }>(auth, 'POST', '/git/trees', { base_tree: baseCommit.tree.sha, tree })
   const commit = await call<{ sha: string }>(auth, 'POST', '/git/commits', {
     message: input.title,

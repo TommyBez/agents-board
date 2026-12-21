@@ -32,7 +32,7 @@ export const PeopleButton = ({ people, channel, directory, scheduledFiles, ...bu
   const composer = useTaskComposer(directory)
   return (
     <>
-      <button type="button" aria-haspopup="dialog" {...button} onClick={dialog.show} />
+      <button type="button" aria-haspopup="dialog" {...button} onClick={dialog.handleShow} />
       {dialog.key > 0 && (
         <PeopleDialog
           key={dialog.key}
@@ -40,14 +40,14 @@ export const PeopleButton = ({ people, channel, directory, scheduledFiles, ...bu
           people={people}
           channel={channel}
           directory={directory}
-          onClose={dialog.close}
+          onClose={dialog.handleClose}
           onWrite={(actor) => {
-            dialog.close()
+            dialog.handleClose()
             setRecipient(actor)
-            writing.show()
+            writing.handleShow()
           }}
           onAssign={(assignee) => {
-            dialog.close()
+            dialog.handleClose()
             composer.create({ channel, assignee })
           }}
         />
@@ -60,7 +60,7 @@ export const PeopleButton = ({ people, channel, directory, scheduledFiles, ...bu
           channel={channel}
           directory={directory}
           scheduledFiles={scheduledFiles}
-          onClose={writing.close}
+          onClose={writing.handleClose}
         />
       )}
       {composer.element}

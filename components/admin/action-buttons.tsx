@@ -15,9 +15,18 @@ export interface AdminAction {
   action: () => Promise<ActionResult>
 }
 
+const chosenAction = (actions: AdminAction[], form: FormData) => {
+  const label = form.get('action')
+  const chosen = actions.find((action) => action.label === label)
+  if (!chosen) {
+    throw new Error(`Unknown admin action: ${label}`)
+  }
+  return chosen
+}
+
 export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
   const [state, formAction] = useActionState(
-    submitted((form) => actions.find(({ label }) => label === form.get('action'))!.action()),
+    submitted((form) => chosenAction(actions, form).action()),
     null
   )
   return (

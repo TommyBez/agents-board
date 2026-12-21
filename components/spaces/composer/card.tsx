@@ -63,7 +63,7 @@ export const ComposerCard = ({
         {draft.problem && (
           <p className="text-destructive flex items-center gap-2 text-sm" role="alert">
             {draft.problem}
-            <button type="button" className="underline" onClick={draft.dismissProblem}>
+            <button type="button" className="underline" onClick={draft.handleDismissProblem}>
               Chiudi
             </button>
           </p>
@@ -84,7 +84,7 @@ export const ComposerCard = ({
                 <button
                   type="button"
                   className="text-muted-foreground mr-auto text-[13px] font-medium hover:underline"
-                  onClick={draft.clear}
+                  onClick={draft.handleClear}
                 >
                   Svuota
                 </button>

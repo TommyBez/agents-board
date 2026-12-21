@@ -293,14 +293,14 @@ export const useSearch = ({ scope, channel, actors, directory }: SearchOwner) =>
           scope={scope}
           actors={actors}
           directory={directory}
-          onClose={dialog.close}
+          onClose={dialog.handleClose}
           onNewTask={create}
         />
       )}
       {composer.element}
     </>
   )
-  return { search: dialog.show, create, dialogs }
+  return { search: dialog.handleShow, create, dialogs }
 }
 
 type SearchButtonProps = SearchOwner & Omit<ComponentProps<'button'>, 'type' | 'onClick'>

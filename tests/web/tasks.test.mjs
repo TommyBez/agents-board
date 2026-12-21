@@ -51,12 +51,14 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await fields.waitFor({ state: 'hidden' })
   await details.getByRole('link', { name: 'Apollo 100%', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/progetti/Apollo%20100%25')
-  for (const open of [() => {}, () => page.reload()]) {
-    await open()
+  const projectShown = async () => {
     await visible(page.getByRole('heading', { name: 'Apollo 100%', exact: true })).waitFor()
     await visible(page.getByText('Registrare il video')).first().waitFor()
     await page.waitForFunction(() => document.title === 'Apollo 100% — T-Board')
   }
+  await projectShown()
+  await page.reload()
+  await projectShown()
   await page.goBack()
   await page.waitForURL(threadUrl('/c/generale/task'))
 

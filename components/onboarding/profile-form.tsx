@@ -33,7 +33,7 @@ export const ProfileForm = ({ handle, save, fields }: { handle: string; save: Fo
       <EditableFields fields={fields} values={state?.values ?? {}} />
       <FormError message={shown?.ok === false ? shown.error : undefined} />
       {shown?.ok && (
-        <p role="status" className="text-primary text-sm">
+        <p aria-live="polite" aria-atomic="true" className="text-primary text-sm">
           Profilo salvato.
         </p>
       )}

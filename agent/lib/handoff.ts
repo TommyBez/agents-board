@@ -145,25 +145,26 @@ export const deliver = async (to: ScheduleToFn, waitUntil: WaitUntil, id: string
   }
 }
 
+const recoverPages = async (
+  db: Queryable,
+  to: ScheduleToFn,
+  waitUntil: WaitUntil,
+  pagesLeft: number,
+  after?: { createdAt: string; id: string }
+): Promise<{ tried: number; started: number }> => {
+  const records = await openDispatches(db, { limit: RECOVERY_PAGE_SIZE, after })
+  const results = await Array.fromAsync(records, ({ id }) => deliver(to, waitUntil, id))
+  const tried = results.length
+  const started = results.filter(({ status }) => status === 'started').length
+  if (records.length < RECOVERY_PAGE_SIZE || pagesLeft === 1) {
+    return { tried, started }
+  }
+  const later = await recoverPages(db, to, waitUntil, pagesLeft - 1, records.at(-1))
+  return { tried: tried + later.tried, started: started + later.started }
+}
+
 export const recoverOpenDispatches = async (to: ScheduleToFn, waitUntil: WaitUntil) => {
   const db = await database()
   await stopThinking({ olderThanMs: STALE_THINKING_MS })
-  let tried = 0
-  let started = 0
-  let after: { createdAt: string; id: string } | undefined
-  for (let page = 0; page < RECOVERY_PAGES; page += 1) {
-    const records = await openDispatches(db, { limit: RECOVERY_PAGE_SIZE, after })
-    for (const record of records) {
-      tried += 1
-      const { status } = await deliver(to, waitUntil, record.id)
-      if (status === 'started') {
-        started += 1
-      }
-    }
-    if (records.length < RECOVERY_PAGE_SIZE) {
-      break
-    }
-    after = records.at(-1)
-  }
-  return { tried, started }
+  return recoverPages(db, to, waitUntil, RECOVERY_PAGES)
 }

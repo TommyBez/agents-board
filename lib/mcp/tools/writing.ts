@@ -56,7 +56,7 @@ const messagePayload = async (caller: Caller, channel: string, input: z.infer<ty
   return {
     text,
     labels: input.labels,
-    id: idempotentId(caller, input.idempotencyKey),
+    id: input.idempotencyKey && idempotentId(caller, input.idempotencyKey),
     ...(files ? { attachments: files } : {}),
     ...(caller.space || input.noSync ? { noSync: true } : {}),
   }

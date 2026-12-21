@@ -3,7 +3,7 @@ import { once } from 'node:events'
 
 import { localDatabase } from '../lib/testing/local-database.mjs'
 
-const waitForTheTests = () => {}
+const waitForTheTests = () => null
 process.on('SIGINT', waitForTheTests)
 let stopDatabase
 try {

@@ -12,7 +12,7 @@ const isPublishablePath = (path: string): boolean => {
   if (!path || path.length > 400 || path.startsWith('/') || path.endsWith('/')) {
     return false
   }
-  if (/[\u0000-\u001F\u007F\\]/u.test(path)) {
+  if ([...path].some((character) => character < ' ' || character === '\u007F' || character === '\\')) {
     return false
   }
   const segments = path.split('/')
@@ -23,9 +23,9 @@ const isPublishablePath = (path: string): boolean => {
   return !FORBIDDEN_DIRECTORIES.some((directory) => lower.startsWith(directory))
 }
 
-const RAW_CHANGE = /^:(\d{6}) (\d{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) ([AMD])$/u
+const RAW_CHANGE = /^:(?<oldMode>\d{6}) (?<mode>\d{6}) (?<oldSha>[0-9a-f]{40}) (?<sha>[0-9a-f]{40}) (?<status>[AMD])$/u
 
-const regularFileChange = (path: string, [, oldMode, mode, oldSha, sha, status]: RegExpExecArray): ChangedFile | null => {
+const regularFileChange = (path: string, { oldMode, mode, oldSha, sha, status }: Record<string, string>): ChangedFile | null => {
   const before = isRegularMode(oldMode) && isGitObjectId(oldSha)
   const after = isRegularMode(mode) && isGitObjectId(sha)
   if (status === 'A' && oldMode === '000000' && oldSha === ZERO && after) {
@@ -57,7 +57,7 @@ export const parseRawDiff = (raw: string): Verdict<ChangedFile[]> => {
   }
   const files: ChangedFile[] = []
   for (let i = 0; i < parts.length; i += 2) {
-    const change = RAW_CHANGE.exec(parts[i])
+    const change = RAW_CHANGE.exec(parts[i])?.groups
     const path = parts[i + 1]
     if (!change) {
       return { ok: false, reason: `unsupported change ${JSON.stringify(parts[i].slice(0, 80))}` }
@@ -67,8 +67,7 @@ export const parseRawDiff = (raw: string): Verdict<ChangedFile[]> => {
     }
     const file = regularFileChange(path, change)
     if (!file) {
-      const [, oldMode, mode] = change
-      return { ok: false, reason: `expected a regular file change for ${path} (${oldMode} → ${mode})` }
+      return { ok: false, reason: `expected a regular file change for ${path} (${change.oldMode} → ${change.mode})` }
     }
     files.push(file)
   }

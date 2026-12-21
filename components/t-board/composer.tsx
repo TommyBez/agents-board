@@ -14,7 +14,7 @@ import { toast } from '@ui-sdk/react/toast'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowUp, Bold, CalendarClock, Clock3, Code2, FileText, Italic, LoaderCircle, Paperclip, ShieldCheck, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { startTransition, Suspense, use, useOptimistic, useRef, useState, useTransition } from 'react'
+import { startTransition, Suspense, use, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
 import type { RefObject } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
@@ -259,12 +259,9 @@ const MessageField = ({
   const { key, draft, channel, re, to, change, error, setError, pending, start } = composer
   const [sending, addSending] = useOptimistic<Sending[], Sending>([], (list, message) => [...list, message])
   const { text, files, noSync, at, every } = draft
-  const [menu] = useState(createTriggerMenuController)
+  const menu = useMemo(() => createTriggerMenuController(), [])
   const filesDisabled = !scheduledFiles && at !== null
-  const scheduleDisabled = !scheduledFiles && files.length > 0
   const canSend = !pending && available && Boolean(text.trim() || files.length)
-
-  const sendIcon = at === null ? <ArrowUp size={20} strokeWidth={2.6} /> : <CalendarClock size={18} />
 
   const wrap = (marker: string) => {
     const textarea = field.current
@@ -380,38 +377,7 @@ const MessageField = ({
             pasteTarget={() => field.current}
             className="focus-within:border-ring/75 focus-within:ring-ring/10 data-dragging:border-primary data-dragging:bg-accent relative flex max-h-[50dvh] flex-col overflow-y-auto rounded-2xl border border-[#ccd1dc] bg-white shadow-[0_2px_6px_#0f1f4610] transition-[border-color,box-shadow] focus-within:ring-[3px]"
           >
-            {at !== null && (
-              <div className="bg-accent/70 text-primary flex flex-wrap items-center gap-1.5 border-b px-3 py-2 text-sm">
-                <CalendarClock className="size-4 shrink-0" />
-                <input
-                  aria-label="Data e ora dell’invio"
-                  type="datetime-local"
-                  value={at}
-                  required
-                  disabled={pending}
-                  className="text-foreground min-w-0 flex-1 rounded border bg-white px-2 py-1 text-[13px]"
-                  onChange={(e) => change({ at: e.target.value })}
-                />
-                <Choice
-                  label="Ripetizione"
-                  compact
-                  className="w-[165px]"
-                  disabled={pending}
-                  value={every}
-                  items={[{ value: '', label: 'Una volta' }, ...REPEATS.map((repeat) => ({ value: repeat.every, label: repeat.name }))]}
-                  onChange={(value) => change({ every: value as Draft['every'] })}
-                />
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="Rimuovi programmazione"
-                  disabled={pending}
-                  onClick={() => change({ at: null, every: '' })}
-                >
-                  <X />
-                </button>
-              </div>
-            )}
+            {at !== null && <ScheduleBar at={at} every={every} disabled={pending} onChange={change} />}
             {files.length > 0 && (
               <FileInputList className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Allegati">
                 <FileInputItem className="bg-muted flex min-w-0 items-center gap-1.5 rounded-lg border py-1 pr-1 pl-2 text-xs">
@@ -474,26 +440,7 @@ const MessageField = ({
               </FileInputTrigger>
               <MentionButton controller={menu} field={field} />
               <span className="bg-border mx-1 hidden h-4 w-px sm:block" />
-              {(
-                [
-                  ['**', Bold, 'Grassetto'],
-                  ['_', Italic, 'Corsivo'],
-                  ['`', Code2, 'Codice'],
-                ] as const
-              ).map(([marker, Icon, title]) => (
-                <button
-                  key={marker}
-                  className="icon-btn hidden sm:inline-flex"
-                  type="button"
-                  title={title}
-                  aria-label={title}
-                  disabled={pending}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => wrap(marker)}
-                >
-                  <Icon />
-                </button>
-              ))}
+              <FormatButtons disabled={pending} onFormat={wrap} />
               <button
                 type="button"
                 className="icon-btn"
@@ -505,29 +452,7 @@ const MessageField = ({
               >
                 <ShieldCheck />
               </button>
-              <div className="ml-auto flex items-center gap-1">
-                {text.length >= MAX_TEXT - 150 && <span className="text-muted-foreground font-mono text-xs">{MAX_TEXT - text.length}</span>}
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title={scheduleDisabled ? 'Programmazione solo senza allegati' : 'Programma invio'}
-                  aria-label="Programma invio"
-                  aria-pressed={at !== null}
-                  disabled={pending || scheduleDisabled}
-                  onClick={() => change({ at: at === null ? localInput(tomorrow()) : null, every: '' })}
-                >
-                  <Clock3 />
-                </button>
-                <button
-                  type="submit"
-                  className="bg-primary grid size-9 place-items-center rounded-[10px] text-white enabled:hover:bg-[#2946c5] disabled:bg-[#dfe4f8] disabled:text-[#6a7fc6]"
-                  disabled={!canSend}
-                  aria-label={at === null ? 'Invia' : 'Conferma invio programmato'}
-                  title={at === null ? 'Invia' : 'Conferma invio programmato'}
-                >
-                  {pending ? <LoaderCircle size={17} className="animate-spin" /> : sendIcon}
-                </button>
-              </div>
+              <SendControls draft={draft} pending={pending} canSend={canSend} scheduledFiles={scheduledFiles} onChange={change} />
             </div>
           </FileInputDropzone>
         </FileInput>
@@ -538,6 +463,107 @@ const MessageField = ({
         )}
       </form>
     </>
+  )
+}
+
+interface ScheduleBarProps {
+  at: string
+  every: Draft['every']
+  disabled: boolean
+  onChange: (patch: Partial<Draft>) => void
+}
+
+const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
+  <div className="bg-accent/70 text-primary flex flex-wrap items-center gap-1.5 border-b px-3 py-2 text-sm">
+    <CalendarClock className="size-4 shrink-0" />
+    <input
+      aria-label="Data e ora dell’invio"
+      type="datetime-local"
+      value={at}
+      required
+      disabled={disabled}
+      className="text-foreground min-w-0 flex-1 rounded border bg-white px-2 py-1 text-[13px]"
+      onChange={(e) => onChange({ at: e.target.value })}
+    />
+    <Choice
+      label="Ripetizione"
+      compact
+      className="w-[165px]"
+      disabled={disabled}
+      value={every}
+      items={[{ value: '', label: 'Una volta' }, ...REPEATS.map((repeat) => ({ value: repeat.every, label: repeat.name }))]}
+      onChange={(value) => onChange({ every: value as Draft['every'] })}
+    />
+    <button
+      type="button"
+      className="icon-btn"
+      aria-label="Rimuovi programmazione"
+      disabled={disabled}
+      onClick={() => onChange({ at: null, every: '' })}
+    >
+      <X />
+    </button>
+  </div>
+)
+
+const FORMATS = [
+  ['**', Bold, 'Grassetto'],
+  ['_', Italic, 'Corsivo'],
+  ['`', Code2, 'Codice'],
+] as const
+
+const FormatButtons = ({ disabled, onFormat }: { disabled: boolean; onFormat: (marker: string) => void }) =>
+  FORMATS.map(([marker, Icon, title]) => (
+    <button
+      key={marker}
+      className="icon-btn hidden sm:inline-flex"
+      type="button"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => onFormat(marker)}
+    >
+      <Icon />
+    </button>
+  ))
+
+interface SendControlsProps {
+  draft: Draft
+  pending: boolean
+  canSend: boolean
+  scheduledFiles: boolean
+  onChange: (patch: Partial<Draft>) => void
+}
+
+const SendControls = ({ draft, pending, canSend, scheduledFiles, onChange }: SendControlsProps) => {
+  const { text, files, at } = draft
+  const scheduleDisabled = !scheduledFiles && files.length > 0
+  const sendIcon = at === null ? <ArrowUp size={20} strokeWidth={2.6} /> : <CalendarClock size={18} />
+  return (
+    <div className="ml-auto flex items-center gap-1">
+      {text.length >= MAX_TEXT - 150 && <span className="text-muted-foreground font-mono text-xs">{MAX_TEXT - text.length}</span>}
+      <button
+        type="button"
+        className="icon-btn"
+        title={scheduleDisabled ? 'Programmazione solo senza allegati' : 'Programma invio'}
+        aria-label="Programma invio"
+        aria-pressed={at !== null}
+        disabled={pending || scheduleDisabled}
+        onClick={() => onChange({ at: at === null ? localInput(tomorrow()) : null, every: '' })}
+      >
+        <Clock3 />
+      </button>
+      <button
+        type="submit"
+        className="bg-primary grid size-9 place-items-center rounded-[10px] text-white enabled:hover:bg-[#2946c5] disabled:bg-[#dfe4f8] disabled:text-[#6a7fc6]"
+        disabled={!canSend}
+        aria-label={at === null ? 'Invia' : 'Conferma invio programmato'}
+        title={at === null ? 'Invia' : 'Conferma invio programmato'}
+      >
+        {pending ? <LoaderCircle size={17} className="animate-spin" /> : sendIcon}
+      </button>
+    </div>
   )
 }
 

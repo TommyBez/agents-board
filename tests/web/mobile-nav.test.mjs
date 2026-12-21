@@ -73,7 +73,7 @@ test('on a phone the sidebar is a drawer and a thread covers the list', { timeou
   await visible(feed).waitFor()
   await heading('generale').waitFor()
 
-  for (const [path, title] of [
+  const screens = [
     ['/c/generale', 'generale'],
     [`/c/generale/conversazione/${id}`, 'generale'],
     ['/c/generale/task', 'generale'],
@@ -82,13 +82,14 @@ test('on a phone the sidebar is a drawer and a thread covers the list', { timeou
     ['/progetti', 'Progetti'],
     ['/programmati', 'Programmati'],
     ['/persone/giulia', /^Task di /u],
-  ]) {
+  ]
+  await Array.fromAsync(screens, async ([path, title]) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(path)
     await visible(page.getByRole('heading', { name: title, level: 1 }))
       .first()
       .waitFor()
     await checkLayout(page, `mobile${path.replace(id, 'aperta').replaceAll('/', '-')}`)
-  }
+  })
   assert.deepEqual(app.errors, [])
 })

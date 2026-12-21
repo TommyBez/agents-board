@@ -41,16 +41,21 @@ export const briefingTools = [
       const target = channel ? caller.channel(channel) : caller.space?.path
       const handle = caller.identity.profile
       const filter = { channel: target, label: fieldFilter({ project }).label }
-      const queues = Promise.all([
-        taskQueuePage(caller.board, { ...filter, state: 'open', limit, after: afterAssigned }, handle),
-        taskQueuePage(caller.board, { ...filter, state: 'claimed', limit, after: afterClaims }),
-        caller.board.me().then(({ actor }) => decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
-      ]).catch((error) => {
-        if (!target && needsChannel(error)) {
-          return null
+      const readQueues = async () => {
+        try {
+          return await Promise.all([
+            taskQueuePage(caller.board, { ...filter, state: 'open', limit, after: afterAssigned }, handle),
+            taskQueuePage(caller.board, { ...filter, state: 'claimed', limit, after: afterClaims }),
+            caller.board.me().then(({ actor }) => decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
+          ])
+        } catch (error) {
+          if (!target && needsChannel(error)) {
+            return null
+          }
+          throw error
         }
-        throw error
-      })
+      }
+      const queues = readQueues()
       const [page, tasks, context, connection] = await Promise.all([
         inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
         queues,

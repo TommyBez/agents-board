@@ -16,6 +16,8 @@ export const useThreadFind = (data: ThreadData, initial?: string) => {
     return [data.root, ...data.replies].filter((message) => message.text.toLocaleLowerCase('it').includes(needle))
   }, [term, data])
   const index = Math.min(position, Math.max(0, matches.length - 1))
+  const target = matches[index]?.id
+  const found = useMemo(() => (target ? { id: target, term } : null), [target, term])
   const update = (value: string | null) => {
     setPosition(0)
     setQuery(value)
@@ -25,7 +27,7 @@ export const useThreadFind = (data: ThreadData, initial?: string) => {
       setPosition((index + offset + matches.length) % matches.length)
     }
   }
-  return { query, term, index, length: matches.length, target: matches[index]?.id, update, move }
+  return { query, term, index, length: matches.length, found, update, move }
 }
 
 const matchPosition = ({ index, length }: { index: number; length: number }) => (length ? `${index + 1}/${length}` : '0')

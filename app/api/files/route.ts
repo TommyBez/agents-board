@@ -16,11 +16,15 @@ export const GET = workspaceOrSpaceRoute(async ({ member, query, access }) => {
     throw sameAsMissing()
   }
   const response = await board.download(file.id)
-  if (!response.ok || !(await access.recheck()).canRead(root.channel)) {
+  const live = response.ok ? await access.recheck() : null
+  if (!live?.canRead(root.channel)) {
     await response.body?.cancel()
     throw sameAsMissing()
   }
-  const name = encodeURIComponent(file.name.replaceAll(/[\\/\u0000-\u001F]/gu, '_')).replaceAll("'", '%27')
+  const safeName = Array.from(file.name, (character) =>
+    character < ' ' || character === '/' || character === '\\' ? '_' : character
+  ).join('')
+  const name = encodeURIComponent(safeName).replaceAll("'", '%27')
   return new Response(response.body, {
     headers: {
       'Content-Type': 'application/octet-stream',

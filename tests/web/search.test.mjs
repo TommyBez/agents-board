@@ -30,9 +30,7 @@ const palette = (page) => {
 test('search pages through messages, follows its scope and opens a result', { timeout: 420_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
   const page = await app.signIn('giulia')
-  for (let index = 1; index <= PAGE_SIZE + 1; index += 1) {
-    await send(page, 'generale', `Nota cometa ${index}`)
-  }
+  await Array.fromAsync({ length: PAGE_SIZE + 1 }, (_, index) => send(page, 'generale', `Nota cometa ${index + 1}`))
 
   await page.keyboard.press('ControlOrMeta+k')
   const search = palette(page)

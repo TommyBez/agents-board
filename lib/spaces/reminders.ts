@@ -95,11 +95,17 @@ export const queueReminder = async (space: Space, taskId: string) => {
   await queue.send(SPACE_REMINDER_TOPIC, envelope, { idempotencyKey: id, delaySeconds: delay, retentionSeconds: delay * 3 })
 }
 
+const attemptReminder = async (space: Space, taskId: string) => {
+  try {
+    await queueReminder(space, taskId)
+  } catch (error) {
+    console.error('[t-board] reminder delivery could not be scheduled:', error)
+  }
+}
+
 export const planReminder = (space: Space, taskId: string) => {
   if (remindersAvailable()) {
-    runAfterResponse(
-      queueReminder(space, taskId).catch((error) => console.error('[t-board] reminder delivery could not be scheduled:', error))
-    )
+    runAfterResponse(attemptReminder(space, taskId))
   }
 }
 

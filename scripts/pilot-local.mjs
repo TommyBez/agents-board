@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createInterface } from 'node:readline'
 
+import { closeAll } from '../lib/testing/cleanup.mjs'
 import { testDatabase } from '../lib/testing/database.mjs'
 import { localDatabase } from '../lib/testing/local-database.mjs'
 import { connect } from '../lib/testing/web/agent.mjs'
@@ -48,52 +49,74 @@ const outcome = {
   done: 'Il lavoro è concluso. Nessuna nuova consegna.',
 }
 
-const advance = async ({ reviewer, writer, id, assignee }) => {
-  const { root, decision } = await reviewer('read_thread', { id })
-  if (!root?.task || root.id !== id || root.task.assignee !== assignee || decision?.decider !== 'anna') {
-    return 'unavailable'
-  }
-  if (root.task.state === 'completed') {
-    return 'done'
-  }
-  if (decision.status === 'waiting' && !decision.expired) {
-    return 'waiting'
-  }
-  if (decision.status === 'revision' && decision.version === 1 && root.task.state === 'blocked') {
-    const changed = await reviewer('block_task', {
-      id,
-      epoch: root.task.epoch,
-      replaces: 1,
-      reason: revisedQuestion,
-      resourceOwner: 'client',
-      consequence: 'Le funzioni beta resteranno fuori dalla bozza.',
-    })
-    return changed.decision?.version === 2 ? 'revised' : 'unavailable'
-  }
-  if (decision.status !== 'resumed' || !['accept', 'limit'].includes(decision.choice)) {
-    return 'stopped'
-  }
-  let { epoch } = root.task
-  if (root.task.state === 'ready') {
+const askAgain = async ({ reviewer, id }, { epoch }) => {
+  const changed = await reviewer('block_task', {
+    id,
+    epoch,
+    replaces: 1,
+    reason: revisedQuestion,
+    resourceOwner: 'client',
+    consequence: 'Le funzioni beta resteranno fuori dalla bozza.',
+  })
+  return changed.decision?.version === 2 ? 'revised' : 'unavailable'
+}
+
+const activeClaim = async ({ reviewer, id, assignee }, task) => {
+  if (task.state === 'ready') {
     const { claim } = await reviewer('claim_task', { id })
-    if (!claim) {
-      return 'unavailable'
-    }
-    ;({ epoch } = claim)
-  } else if (root.task.state !== 'claimed' || root.task.claimedBy !== assignee) {
-    return 'unavailable'
+    return claim
   }
+  return task.state === 'claimed' && task.claimedBy === assignee ? { epoch: task.epoch } : null
+}
+
+const proposal = ({ version, choice }) => {
   const third =
-    decision.version === 1 && decision.choice === 'accept'
+    version === 1 && choice === 'accept'
       ? '3. Distingui le funzioni beta con un titolo dedicato.'
       : '3. Tieni separate le sole funzioni già disponibili.'
-  const result = `Proposta di esempio per la versione 2.4\n1. Apri con il beneficio per chi legge.\n2. Sostituisci “implementazione” con “novità”.\n${third}`
-  const delivered = await reviewer('complete_task', { id, epoch, result })
+  return `Proposta di esempio per la versione 2.4\n1. Apri con il beneficio per chi legge.\n2. Sostituisci “implementazione” con “novità”.\n${third}`
+}
+
+const deliver = async (request, task, decision) => {
+  const claim = await activeClaim(request, task)
+  if (!claim) {
+    return 'unavailable'
+  }
+  const { reviewer, writer, id } = request
+  const result = proposal(decision)
+  const delivered = await reviewer('complete_task', { id, epoch: claim.epoch, result })
   if (delivered.task?.task?.state !== 'completed') {
     return 'unavailable'
   }
   const read = await writer('read_thread', { id })
   return read.root?.task?.result === result ? 'delivered' : 'unavailable'
+}
+
+const readDecision = async ({ reviewer, id, assignee }) => {
+  const { root, decision } = await reviewer('read_thread', { id })
+  const readable = root?.task && root.id === id && root.task.assignee === assignee && decision?.decider === 'anna'
+  return readable ? { task: root.task, decision } : null
+}
+
+const advance = async (request) => {
+  const current = await readDecision(request)
+  if (!current) {
+    return 'unavailable'
+  }
+  const { task, decision } = current
+  if (task.state === 'completed') {
+    return 'done'
+  }
+  if (decision.status === 'waiting' && !decision.expired) {
+    return 'waiting'
+  }
+  if (decision.status === 'revision' && decision.version === 1 && task.state === 'blocked') {
+    return askAgain(request, task)
+  }
+  if (decision.status !== 'resumed' || !['accept', 'limit'].includes(decision.choice)) {
+    return 'stopped'
+  }
+  return deliver(request, task, decision)
 }
 
 const exerciseDecision = async (app, a) => {
@@ -142,7 +165,7 @@ const explore = async (a) => {
   await step
 }
 
-try {
+const runPilot = async () => {
   process.env.TEST_DATABASE_URL = await localDatabase(onClose)
   const { db, url } = await testDatabase({ onClose })
   const app = await openWorkspace({
@@ -152,7 +175,7 @@ try {
     production: false,
     debug: false,
     onClose,
-    report: () => {},
+    report: () => null,
   })
   await db.query(`update profile set "firstName"='Giulia', "lastName"='Bianchi' where handle='giulia'`)
   console.log('Preparo due spazi di prova con Next.js, Vercel Board, Emulate e Chromium locali…')
@@ -212,16 +235,18 @@ try {
     ].join('\n')
   )
   await (process.argv.includes('--check') ? exerciseDecision(app, a) : explore(a))
-} finally {
-  const failures = []
-  for (const close of resources.toReversed()) {
-    try {
-      await close()
-    } catch (error) {
-      failures.push(error)
-    }
-  }
-  if (failures.length) {
-    throw new AggregateError(failures, 'Chiusura del pilota incompleta')
-  }
+}
+
+const errors = []
+try {
+  await runPilot()
+} catch (error) {
+  errors.push(error)
+}
+const failures = await closeAll(resources)
+if (failures.length) {
+  throw new AggregateError([...errors, ...failures], 'Chiusura del pilota incompleta')
+}
+if (errors.length) {
+  throw errors[0]
 }

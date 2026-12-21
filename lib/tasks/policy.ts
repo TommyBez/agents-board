@@ -6,6 +6,7 @@ import { actorHandle, isProfileAuthor, namesProfile, profileOf } from '../board/
 import { ownsTaskInstructions } from '../dev-agent/tasks'
 import { ASSIGNEE_LABEL } from './labels'
 import { AWAITING_APPROVAL, currentTask, isFinished, isOpen } from './state'
+import type { TaskState } from './state'
 
 export type TaskRoot = MessageView & { task: TaskView }
 
@@ -84,35 +85,71 @@ export const mayInstructDev = (
 const mayHandToDev = (viewer: TaskViewer, root: TaskRoot, principal: string): boolean =>
   viewer.person.isAdmin && ownsTaskInstructions(root, principal, viewer.person.handle)
 
+interface Standing {
+  state: TaskState
+  dev: boolean
+  shared: boolean
+  inPerson: boolean
+  manage: boolean
+  owner: boolean
+  held: boolean
+  claimant: boolean
+  handToDev: boolean
+}
+
+const standingOn = (root: TaskRoot, viewer: TaskViewer, identities: Identities, principal: string): Standing => {
+  const manage = mayManageTask(viewer.person, root)
+  const inPerson = actsInPerson(viewer)
+  return {
+    state: root.task.state,
+    dev: isDevTask(root),
+    shared: Boolean(viewer.shared),
+    inPerson,
+    manage,
+    owner: manage && (ownsTask(viewer, root, identities) || Boolean(viewer.shared?.space.manager && inPerson)),
+    held: manage && holdsClaim(viewer, root),
+    claimant: manage && mayClaim(viewer, root),
+    handToDev: mayHandToDev(viewer, root, principal),
+  }
+}
+
+const workCapabilities = ({ state, dev, shared, manage, owner, held, claimant }: Standing) => {
+  const ready = state === 'ready'
+  const blocked = state === 'blocked'
+  return {
+    claim: ready && claimant,
+    complete: held || (ready && manage && (claimant || dev)),
+    block: held || (!shared && owner && !dev && (ready || state === 'waiting')),
+    answerInThread: manage && dev && blocked,
+    unblock: !shared && owner && !dev && blocked,
+  }
+}
+
+const planningCapabilities = ({ state, shared, inPerson, manage, owner }: Standing) => ({
+  needs: !shared && owner && isOpen(state),
+  assign: manage && isOpen(state) && (!shared || (owner && inPerson && state === 'ready')),
+  edit: !shared && manage && !isFinished(state),
+  cancel: owner && !isFinished(state) && (!shared || inPerson),
+})
+
+const retryCapabilities = ({ state, dev, shared, inPerson, manage, owner, handToDev }: Standing) => {
+  const reopen = manage && (!shared || (owner && inPerson)) && state === 'failed' && (!dev || handToDev)
+  return { reopen, redispatch: dev && handToDev && (state === 'ready' || reopen) }
+}
+
 export type TaskCapabilities = ReturnType<typeof taskCapabilities>
 
 export const taskCapabilities = (root: TaskRoot, viewer: TaskViewer, identities: Identities, principal: string) => {
-  const { state } = root.task
-  const manage = mayManageTask(viewer.person, root)
-  const dev = isDevTask(root)
-  const handToDev = mayHandToDev(viewer, root, principal)
-  const owner = manage && (ownsTask(viewer, root, identities) || Boolean(viewer.shared?.space.manager && actsInPerson(viewer)))
-  const shared = Boolean(viewer.shared)
-  const held = manage && holdsClaim(viewer, root)
-  const claimant = manage && mayClaim(viewer, root)
-  const ready = state === 'ready'
-  const reopen = manage && (!shared || (owner && actsInPerson(viewer))) && state === 'failed' && (!dev || handToDev)
+  const standing = standingOn(root, viewer, identities, principal)
+  const { manage, owner, held, handToDev } = standing
   return {
     manage,
     owner,
     held,
     handToDev,
-    claim: ready && claimant,
-    complete: held || (ready && manage && (claimant || dev)),
-    block: held || (!shared && owner && !dev && (ready || state === 'waiting')),
     revise: mayRevise(viewer, root),
-    answerInThread: manage && dev && state === 'blocked',
-    unblock: !shared && owner && !dev && state === 'blocked',
-    needs: !shared && owner && isOpen(state),
-    assign: manage && isOpen(state) && (!shared || (owner && actsInPerson(viewer) && ready)),
-    edit: !shared && manage && !isFinished(state),
-    cancel: owner && !isFinished(state) && (!shared || actsInPerson(viewer)),
-    reopen,
-    redispatch: dev && handToDev && (ready || reopen),
+    ...workCapabilities(standing),
+    ...planningCapabilities(standing),
+    ...retryCapabilities(standing),
   }
 }

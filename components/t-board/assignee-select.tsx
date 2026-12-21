@@ -20,7 +20,7 @@ interface AssigneeSelectProps {
 const ANYONE: ChoiceItem = { value: '', label: 'Chiunque', icon: <UserRound size={15} className="text-muted-foreground shrink-0" /> }
 
 export const AssigneeSelect = (props: AssigneeSelectProps) => (
-  <Suspense fallback={<Choice showLabel label="Assegna a" items={[ANYONE]} value="" disabled onChange={() => {}} />}>
+  <Suspense fallback={<Choice showLabel label="Assegna a" items={[ANYONE]} value="" disabled onChange={props.onChange} />}>
     <Assignees {...props} />
   </Suspense>
 )

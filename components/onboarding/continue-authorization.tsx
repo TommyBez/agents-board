@@ -32,19 +32,19 @@ export const ContinueAuthorization = () => {
   }, [])
 
   return (
-    <div role="status" aria-live="polite" className="flex flex-col gap-3 text-sm leading-relaxed">
+    <output aria-live="polite" className="flex flex-col gap-3 text-sm leading-relaxed">
       {failed ? (
         <>
-          <p className="text-destructive">
+          <span className="text-destructive">
             Non è stato possibile riprendere l’autorizzazione: potrebbe essere scaduta. Avvia di nuovo la connessione dall’applicazione.
-          </p>
+          </span>
           <Link href="/" className={LINK_CLASS}>
             Vai a T-Board
           </Link>
         </>
       ) : (
-        <p>Ti riportiamo all’autorizzazione dell’agente…</p>
+        <span>Ti riportiamo all’autorizzazione dell’agente…</span>
       )}
-    </div>
+    </output>
   )
 }

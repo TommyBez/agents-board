@@ -29,12 +29,12 @@ export const SpaceMenu = ({ items, current }: { items: SpaceOption[]; current?: 
         sideOffset={6}
         aria-label="I tuoi spazi"
       >
-        <Link href={SPACES} className="menu-item" onClick={menu.close}>
+        <Link href={SPACES} className="menu-item" onClick={menu.handleClose}>
           <LayoutGrid />
           Tutti gli spazi
         </Link>
         {items.map((item) => (
-          <Link className="menu-item" key={item.id} href={spaceEntry(item)} onClick={menu.close}>
+          <Link className="menu-item" key={item.id} href={spaceEntry(item)} onClick={menu.handleClose}>
             {isShared(item) ? <span className="bg-primary/70 size-2.5 shrink-0 rounded-full" /> : <LockKeyhole />}
             <span className="min-w-0 flex-1 truncate">{spaceTitle(item)}</span>
             {current?.id === item.id && <Check />}
