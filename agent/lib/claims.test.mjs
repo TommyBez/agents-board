@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { before, test } from 'node:test'
 
 import { BoardError } from '@vercel/board'
-import { drizzle } from 'drizzle-orm/node-postgres'
 
 import { claimForTask, replaceExpiredClaim, withdrawTaskDispatches } from '../../lib/dev-agent/records.ts'
 import { MAX_LEASE_SECONDS } from '../../lib/tasks/limits.ts'
@@ -12,6 +12,7 @@ import { createMember } from '../../lib/testing/workspace.mjs'
 import { claimDue, claimTask, ReleasedClaimError, settleClaim } from './claims.ts'
 
 const { db } = await testDatabase()
+const { drizzle } = createRequire(import.meta.url)('drizzle-orm/node-postgres')
 before(async () => await createMember(db, 'admin'))
 const proof = (id) => ({ taskId: id, epoch: 2, token: 'old', until: new Date(0) })
 const ready = { state: 'ready', epoch: 2, for: 'team+dev' }
@@ -69,7 +70,7 @@ test('a failed claim write allows retry at the new epoch only after Board confir
     claim(() => {
       released = true
     }),
-    (error) => released && error instanceof ReleasedClaimError && error.epoch === 3 && error.cause.cause === failure
+    (error) => released && error instanceof ReleasedClaimError && error.epoch === 3 && error.cause === failure
   )
   const releaseFailure = new Error('release failed')
   await assert.rejects(

@@ -1,11 +1,13 @@
 import 'server-only'
 import { after } from 'next/server'
 
+import { databaseFailure } from '@/lib/db/failure'
+
 const logFailure = async (task: Promise<unknown>): Promise<void> => {
   try {
     await task
   } catch (error) {
-    console.error('[t-board] background task failed:', error)
+    console.error('[t-board] background task failed:', databaseFailure(error))
   }
 }
 

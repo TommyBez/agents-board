@@ -4,7 +4,7 @@ import { isDevActorId } from '../../lib/agents'
 import { sameActor } from '../../lib/board/connection'
 import { asBoardError } from '../../lib/board/errors'
 import type { Database } from '../../lib/db/database'
-import { failureMessage } from '../../lib/db/failure'
+import { databaseFailure, failureMessage } from '../../lib/db/failure'
 import { claimForTask, dropClaim, renewedClaim, replaceExpiredClaim, saveClaim } from '../../lib/dev-agent/records'
 import type { AttemptRef, ClaimRecord } from '../../lib/dev-agent/records'
 import { LEASE_CHECK_MS } from '../../lib/dev-agent/timing'
@@ -53,7 +53,7 @@ const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRe
     saved = await save(record)
   } catch (error) {
     await claim.release()
-    throw new ReleasedClaimError(claim.epoch, error)
+    throw new ReleasedClaimError(claim.epoch, databaseFailure(error))
   }
   if (!saved) {
     await claim.release()

@@ -57,7 +57,7 @@ export const devMessagePosted = async (author: DevAuthor, message: MessageView):
       runAfterResponse(nudgeDevAgent(record.id))
     }
   } catch (error) {
-    console.error('[t-board] dev agent authorization failed:', error)
+    console.error('[t-board] dev agent authorization failed:', failureMessage(error))
   }
 }
 
@@ -109,7 +109,7 @@ const nudgePendingTasks = async (channel: string): Promise<void> => {
     const records = await pendingTaskDispatches(db, channel)
     await Promise.all(records.map(async (record) => await nudgeDevAgent(record.id)))
   } catch (error) {
-    console.error('[t-board] dev agent nudge failed:', error)
+    console.error('[t-board] dev agent nudge failed:', failureMessage(error))
   }
 }
 

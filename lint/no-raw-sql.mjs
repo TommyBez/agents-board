@@ -1,4 +1,4 @@
-const HANDLES = new Set(['$client', 'client', 'database', 'db', 'pool', 'tx'])
+const HANDLES = new Set(['$client', 'client', 'connection', 'database', 'db', 'pool', 'reader', 'tx', 'writer'])
 
 const memberName = (node) => {
   if (node.type !== 'MemberExpression') {
@@ -12,7 +12,7 @@ const unwrapped = (node) => {
     return unwrapped(node.argument)
   }
   if (node.type === 'CallExpression') {
-    return unwrapped(node.callee)
+    return unwrapped(memberName(node.callee) === 'connect' ? node.callee.object : node.callee)
   }
   return ['ChainExpression', 'TSAsExpression', 'TSNonNullExpression'].includes(node.type) ? unwrapped(node.expression) : node
 }
@@ -24,7 +24,7 @@ const isHandle = (node) => {
 
 const isSqlTag = (node, sqlNames) => sqlNames.has(node.name ?? memberName(node))
 
-const isText = (node) => node !== undefined && (node.type === 'TemplateLiteral' ? true : typeof node.value === 'string')
+const isTypedQuery = (node, sqlNames) => node?.type === 'TaggedTemplateExpression' && isSqlTag(node.tag, sqlNames)
 
 const noRawSql = {
   meta: {
@@ -50,7 +50,7 @@ const noRawSql = {
       },
       CallExpression: (node) => {
         const method = memberName(node.callee)
-        const runsText = method === 'query' || (method === 'execute' && isText(node.arguments[0]))
+        const runsText = method === 'query' || (method === 'execute' && !isTypedQuery(node.arguments[0], sqlNames))
         if (runsText && isHandle(node.callee.object)) {
           context.report({ node, messageId: 'query' })
         }

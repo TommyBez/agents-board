@@ -1,5 +1,6 @@
 import 'server-only'
 import { asBoardError } from '@/lib/board/errors'
+import { databaseFailure } from '@/lib/db/failure'
 import { MentionError } from '@/lib/mentions'
 import { SpaceRefusalError } from '@/lib/spaces/refusals'
 import { TaskRefusalError } from '@/lib/tasks/outcomes'
@@ -105,6 +106,6 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
       ...(board.retryAfter !== undefined && board.retryAfter > 0 ? { retryAfterSeconds: board.retryAfter } : {}),
     }
   }
-  console.error('[t-board] MCP tool failed:', error)
+  console.error('[t-board] MCP tool failed:', databaseFailure(error))
   return { code: 'internal', message: 'Something went wrong on the server. Try again later.' }
 }

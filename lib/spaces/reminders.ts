@@ -7,6 +7,7 @@ import { runAfterResponse } from '@/lib/after-response'
 import { APP_URL } from '@/lib/app-url'
 import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
+import { databaseFailure } from '@/lib/db/failure'
 import { member, organization, profile, spaceReminder } from '@/lib/db/schema'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { queue, queuesAvailable, seal, SPACE_REMINDER_TOPIC, unseal, workspaceId } from '@/lib/queue'
@@ -100,7 +101,7 @@ const attemptReminder = async (space: Space, taskId: string) => {
   try {
     await queueReminder(space, taskId)
   } catch (error) {
-    console.error('[t-board] reminder delivery could not be scheduled:', error)
+    console.error('[t-board] reminder delivery could not be scheduled:', databaseFailure(error))
   }
 }
 

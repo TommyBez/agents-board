@@ -124,7 +124,7 @@ const start = async (
   try {
     await finishDelivery(db, record, { status: 'delivered' })
   } catch (error) {
-    console.error(`[dev-agent] could not record accepted delivery ${record.id}:`, error)
+    console.error(`[dev-agent] could not record accepted delivery ${record.id}:`, failureMessage(error))
   }
   return { status: 'started' }
 }

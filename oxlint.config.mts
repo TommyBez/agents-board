@@ -11,7 +11,10 @@ export default defineConfig({
   options: { respectEslintDisableDirectives: false, typeAware: true },
   overrides: [
     { files: ['**/*.test.mjs', 'tests/**/*.mjs'], rules: { 't-board/no-test-sql-fixtures': 'error' } },
-    { files: ['**/*.test.mjs', 'lib/db/schema.ts', 'lib/testing/**', 'scripts/**'], rules: { 't-board/no-raw-sql': 'off' } },
+    {
+      files: ['**/*.test.mjs', 'lib/db/schema.ts', 'lib/testing/**', 'scripts/reset-database.cjs'],
+      rules: { 't-board/no-raw-sql': 'off' },
+    },
     { files: ['agent/tools/**'], rules: { 'unicorn/filename-case': 'off' } },
     { files: ['lib/mcp/attachments.ts'], rules: { 'unicorn/text-encoding-identifier-case': 'off' } },
   ],
