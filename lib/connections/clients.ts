@@ -1,10 +1,10 @@
 import 'server-only'
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { oauthClient } from '@/lib/db/schema'
 
-import { grantedConnections, isLive } from './live'
+import { grantedConnection } from './live'
 
 export const getOAuthClientInfo = async (clientId: string) => {
   const [client] = await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId))
@@ -25,12 +25,21 @@ interface AuthorizedClient {
   confirmedAt: Date | null
 }
 
-export const listAuthorizedClients = async (userId: string): Promise<AuthorizedClient[]> => {
-  const { rows } = await pool.query<AuthorizedClient>(
-    `select sc."clientId", client.name, g.scopes, g."updatedAt" as "authorizedAt", o.id as "spaceId", o.name as "spaceName",
-       sc.purpose, sc.enabled, ${isLive} as live, sc."checkRequestedAt", sc."confirmedAt"
-     ${grantedConnections} where sc."userId" = $1 order by g."updatedAt" desc`,
-    [userId]
-  )
-  return rows
-}
+export const listAuthorizedClients = async (userId: string): Promise<AuthorizedClient[]> =>
+  await db
+    .select({
+      clientId: grantedConnection.clientId,
+      name: grantedConnection.clientName,
+      scopes: grantedConnection.scopes,
+      authorizedAt: grantedConnection.authorizedAt,
+      spaceId: grantedConnection.space.id,
+      spaceName: grantedConnection.space.name,
+      purpose: grantedConnection.connectionPurpose,
+      enabled: grantedConnection.enabled,
+      live: grantedConnection.live,
+      checkRequestedAt: grantedConnection.checkRequestedAt,
+      confirmedAt: grantedConnection.confirmedAt,
+    })
+    .from(grantedConnection)
+    .where(eq(grantedConnection.userId, userId))
+    .orderBy(desc(grantedConnection.authorizedAt))

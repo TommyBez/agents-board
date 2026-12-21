@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { rootContaining } from '@/lib/board/threads'
 import { channelAccess } from '@/lib/channels/visibility'
 import { MCP_RESOURCE_URL } from '@/lib/connections/resource'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { workspaceId } from '@/lib/queue'
 
 import { checkGrant, currentGrant, tokenOf } from '../grant'
@@ -64,7 +64,7 @@ const currentOwner = async (principal: string) => {
 
 const ownerAccess = async (principal: string) => {
   const owner = await currentOwner(principal)
-  return owner ? await channelAccess(pool, owner.userId, owner) : null
+  return owner ? await channelAccess(db, owner.userId, owner) : null
 }
 
 export const resolveFilters = async (principal: string, name: string, args: unknown): Promise<Filters | null> => {

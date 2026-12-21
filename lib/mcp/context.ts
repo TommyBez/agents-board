@@ -14,7 +14,7 @@ import { prepareInternalChannel } from '@/lib/channels/directory'
 import { channelAccess } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { withExactMentions } from '@/lib/people'
 import { sharedText } from '@/lib/spaces/directory'
@@ -136,7 +136,7 @@ export const buildCaller = async (connection: Connection, options: CallerOptions
   if (!space && target !== 'directory' && target.createsChannel === true && target.channel !== undefined) {
     await prepareInternalChannel(target.channel, member.userId)
   }
-  const access = await channelAccess(pool, member.userId, { organizationId, clientId: token.clientId })
+  const access = await channelAccess(db, member.userId, { organizationId, clientId: token.clientId })
   const channel = await channelInScope(target, access, options.write)
   let directory: Promise<Identities> | undefined
   let names: ReturnType<typeof actorNameMap> | undefined

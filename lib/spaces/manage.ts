@@ -1,25 +1,34 @@
 import 'server-only'
-import { and, desc, eq, ne } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, ne, sql } from 'drizzle-orm'
 
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
-import { personNameSql } from '@/lib/accounts/profile'
-import { activeAccountSql } from '@/lib/accounts/status'
+import { personName, suspended } from '@/lib/accounts/membership'
 import { auth } from '@/lib/auth'
 import { team } from '@/lib/board'
 import { scopedBoard } from '@/lib/board/scope'
 import { channelAccess } from '@/lib/channels/visibility'
-import { contacted, grantsWrite, usableConsent } from '@/lib/connections/live'
+import { connectionClient, connectionConsent, contacted, grantsWrite, usableConsent } from '@/lib/connections/live'
 import { revokeGrants } from '@/lib/connections/revoke'
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
-import { invitation, member, organization, spaceChannel, spaceConnection } from '@/lib/db/schema'
+import {
+  invitation,
+  mcpAgentIdentity,
+  member,
+  oauthClient,
+  oauthConsent,
+  organization,
+  profile,
+  spaceChannel,
+  spaceConnection,
+  user,
+} from '@/lib/db/schema'
 import type { SessionMember } from '@/lib/session'
 
 import { managedSpace } from './access'
 import { withdrawDecisions } from './decisions'
 import { webName } from './directory'
 import { INTERNAL, newSharedPath } from './identity'
-import type { Side } from './identity'
 import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
 import { DEFAULT_EXAMPLE, SpaceError } from './model'
@@ -90,12 +99,12 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
 }
 
 export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>) => {
-  const space = await managedSpace(pool, userId, path)
+  const space = await managedSpace(db, userId, path)
   if (!space) {
     throw new SpaceError(missing)
   }
   if (next === 'archived' && space.status === 'active') {
-    const board = scopedBoard(await channelAccess(pool, userId, { organizationId: space.id }), 't-board')
+    const board = scopedBoard(await channelAccess(db, userId, { organizationId: space.id }), 't-board')
     const open = await board.tasks.list({ channel: path, state: 'open', limit: 1 })
     if (open.tasks.length) {
       throw new SpaceError('Prima concludi o annulla gli incarichi aperti.')
@@ -224,46 +233,46 @@ export const removeMember = async (userId: string, path: string, target: string)
 
 export const roster = async (space: Space) => {
   const [people, connections] = await Promise.all([
-    pool.query<{
-      id: string
-      handle: string | null
-      name: string
-      email: string
-      side: Side
-      canConnect: boolean
-      contact: boolean
-      owner: boolean
-      suspended: boolean
-    }>(
-      `select u.id,p.handle,${personNameSql('p')} as name,u.email,m.side,m."canConnect",
-        ${isContact} as contact,m.role='owner' as owner,not (${activeAccountSql('u')}) as suspended
-       from member m join "user" u on u.id=m."userId" join organization o on o.id=m."organizationId"
-       left join profile p on p."userId"=m."userId" where m."organizationId"=$1 order by m."createdAt"`,
-      [space.id]
-    ),
-    pool.query<{
-      clientId: string
-      client: string
-      userId: string
-      purpose: string
-      enabled: boolean
-      name: string | null
-      seen: Date | null
-      authorized: boolean
-      write: boolean
-    }>(
-      `select sc."clientId", coalesce(client.name, 'Applicazione') as client, sc."userId", sc.purpose, sc.enabled,
-        i."agentName" as name, i."lastSeenAt" as seen, coalesce(${usableConsent}, false) as authorized, coalesce(${grantsWrite}, false) as write
-       from space_connection sc join "oauthClient" client on client."clientId" = sc."clientId"
-       left join "oauthConsent" g on g."userId" = sc."userId" and g."clientId" = sc."clientId"
-       left join mcp_agent_identity i on ${contacted}
-       where sc."organizationId" = $1 order by sc."createdAt"`,
-      [space.id]
-    ),
+    db
+      .select({
+        id: user.id,
+        handle: profile.handle,
+        name: personName,
+        email: user.email,
+        side: member.side,
+        canConnect: member.canConnect,
+        contact: isContact,
+        owner: sql<boolean>`${member.role} = 'owner'`,
+        suspended,
+      })
+      .from(member)
+      .innerJoin(user, eq(user.id, member.userId))
+      .innerJoin(organization, eq(organization.id, member.organizationId))
+      .leftJoin(profile, eq(profile.userId, member.userId))
+      .where(eq(member.organizationId, space.id))
+      .orderBy(member.createdAt),
+    db
+      .select({
+        clientId: spaceConnection.clientId,
+        client: sql<string>`coalesce(${oauthClient.name}, 'Applicazione')`,
+        userId: spaceConnection.userId,
+        purpose: spaceConnection.purpose,
+        enabled: spaceConnection.enabled,
+        name: mcpAgentIdentity.agentName,
+        seen: mcpAgentIdentity.lastSeenAt,
+        authorized: sql<boolean>`coalesce(${usableConsent}, false)`,
+        write: sql<boolean>`coalesce(${grantsWrite}, false)`,
+      })
+      .from(spaceConnection)
+      .innerJoin(oauthClient, connectionClient)
+      .leftJoin(oauthConsent, connectionConsent)
+      .leftJoin(mcpAgentIdentity, contacted({ ...getTableColumns(spaceConnection), authorizedAt: oauthConsent.updatedAt }))
+      .where(eq(spaceConnection.organizationId, space.id))
+      .orderBy(spaceConnection.createdAt),
   ])
   return {
-    people: people.rows,
-    connections: connections.rows.map((row) => ({ ...row, name: row.name === null ? null : webName(row.name) })),
+    people,
+    connections: connections.map((row) => ({ ...row, name: row.name === null ? null : webName(row.name) })),
   }
 }
 

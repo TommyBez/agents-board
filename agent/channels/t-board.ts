@@ -15,8 +15,11 @@ export default defineChannel({
         return caller
       }
 
-      const { id } = nudgeSchema.parse(await request.json())
-      const result = await deliver(to, waitUntil, id)
+      const nudge = nudgeSchema.safeParse(await request.json().catch(() => null))
+      if (!nudge.success) {
+        return Response.json({ ok: false, status: 'invalid', reason: 'malformed dispatch' }, { status: 400 })
+      }
+      const result = await deliver(to, waitUntil, nudge.data.id)
       return Response.json({ ok: result.status !== 'unavailable', ...result }, { status: HTTP_STATUS[result.status] })
     }),
   ],

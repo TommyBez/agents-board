@@ -2,7 +2,7 @@ import 'server-only'
 import { isStalePage } from '@/lib/board/errors'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { MAX_CURSOR } from '@/lib/inputs'
 import { getSessionUser } from '@/lib/session'
 import type { SessionMember } from '@/lib/session'
@@ -80,7 +80,7 @@ const openWorkspace = async (member: SessionMember): Promise<Workspace> => {
   if (!member.internal) {
     throw sameAsMissing()
   }
-  return { access: await channelAccess(pool, member.userId, INTERNAL_SCOPE) }
+  return { access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
 }
 
 const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParams): Promise<WorkspaceOrSpace> => {
@@ -88,8 +88,8 @@ const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParam
   if (path === null) {
     return { ...(await openWorkspace(member)), space: null }
   }
-  const space = await openSpace(pool, member.userId, path)
-  const access = space && (await channelAccess(pool, member.userId, { organizationId: space.id }))
+  const space = await openSpace(db, member.userId, path)
+  const access = space && (await channelAccess(db, member.userId, { organizationId: space.id }))
   if (access?.canRead(path) !== true) {
     throw sameAsMissing()
   }

@@ -1,77 +1,63 @@
+import { and, asc, eq } from 'drizzle-orm'
+
 import { ACCOUNT_PATHS } from '../accounts/routes'
-import type { Queryable } from '../db/queryable'
+import type { Database } from '../db/database'
+import { devAgentPublication, devAgentPublicationFile } from '../db/schema'
 import { publicationFile } from './git-files'
-import type { LooseFile, PublicationFile } from './git-files'
+import type { PublicationFile } from './git-files'
 
-export type PublicationStatus = 'pending' | 'published' | 'invalidated'
-
-export interface Publication {
-  id: string
-  threadId: string
-  base: string
-  title: string
-  body: string
-  status: PublicationStatus
-  pullUrl: string | null
-}
+export type Publication = typeof devAgentPublication.$inferSelect
 
 export const publicationReviewPath = (id: string): string => `${ACCOUNT_PATHS.admin}/publications/${id}`
 
-const COLUMNS = `"id", "threadId", "base", "title", "body", "status", "pullUrl"`
-
 export const createPublication = async (
-  db: Queryable,
+  db: Database,
   input: { threadId: string; base: string; title: string; body: string; files: readonly PublicationFile[] }
 ): Promise<Publication> => {
-  const { files } = input
-  const { rows } = await db.query<Publication>(
-    `WITH inserted AS (
-       INSERT INTO "dev_agent_publication" ("id", "threadId", "base", "title", "body") VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}
-     ),
-     files AS (
-       INSERT INTO "dev_agent_publication_file" ("publicationId", "position", "path", "status", "oldSha", "mode", "sha", "oldContent", "content")
-       SELECT inserted."id", f.* FROM inserted,
-         unnest($6::int[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[], $12::bytea[], $13::bytea[]) AS f
-     )
-     SELECT * FROM inserted`,
-    [
-      crypto.randomUUID(),
-      input.threadId,
-      input.base,
-      input.title,
-      input.body,
-      files.map((_, i) => i),
-      files.map((file) => file.path),
-      files.map((file) => file.status),
-      files.map((file) => file.oldSha),
-      files.map((file) => file.mode),
-      files.map((file) => file.sha),
-      files.map((file) => file.oldContent),
-      files.map((file) => file.content),
-    ]
+  const id = crypto.randomUUID()
+  const { threadId, base, title, body, files } = input
+  const inserted = db.$with('inserted').as(db.insert(devAgentPublication).values({ id, threadId, base, title, body }).returning())
+  const contents = db.$with('contents').as(
+    db.insert(devAgentPublicationFile).values(
+      files.map(({ path, status, oldSha, mode, sha, oldContent, content }, position) => ({
+        publicationId: id,
+        position,
+        path,
+        status,
+        oldSha,
+        mode,
+        sha,
+        oldContent,
+        content,
+      }))
+    )
   )
-  return rows[0]
+  const [publication] = await db.with(inserted, contents).select().from(inserted)
+  return publication
 }
 
-export const getPublication = async (db: Queryable, id: string): Promise<Publication | null> => {
-  const { rows } = await db.query<Publication>(`SELECT ${COLUMNS} FROM "dev_agent_publication" WHERE "id" = $1`, [id])
-  return rows[0] ?? null
+export const getPublication = async (db: Database, id: string): Promise<Publication | null> => {
+  const [publication] = await db.select().from(devAgentPublication).where(eq(devAgentPublication.id, id))
+  return publication ?? null
 }
 
-const bytes = (value: Uint8Array | null) => (value instanceof Uint8Array ? new Uint8Array(value) : value)
-
-export const publicationFiles = async (db: Queryable, id: string): Promise<PublicationFile[]> => {
-  const { rows } = await db.query<LooseFile>(
-    `SELECT "path", "status", "oldSha", "mode", "sha", "oldContent", "content" FROM "dev_agent_publication_file" WHERE "publicationId" = $1 ORDER BY "position"`,
-    [id]
-  )
-  return rows.map((file) => publicationFile({ ...file, oldContent: bytes(file.oldContent), content: bytes(file.content) }))
+export const publicationFiles = async (db: Database, id: string): Promise<PublicationFile[]> => {
+  const { publicationId, position, path, status, oldSha, mode, sha, oldContent, content } = devAgentPublicationFile
+  const files = await db
+    .select({ path, status, oldSha, mode, sha, oldContent, content })
+    .from(devAgentPublicationFile)
+    .where(eq(publicationId, id))
+    .orderBy(asc(position))
+  return files.map(publicationFile)
 }
 
-export const markPublished = async (db: Queryable, id: string, pullUrl: string): Promise<void> => {
-  await db.query(`UPDATE "dev_agent_publication" SET "status" = 'published', "pullUrl" = $2 WHERE "id" = $1`, [id, pullUrl])
+export const markPublished = async (db: Database, id: string, pullUrl: string): Promise<void> => {
+  await db.update(devAgentPublication).set({ status: 'published', pullUrl }).where(eq(devAgentPublication.id, id))
 }
 
-export const invalidatePublications = async (db: Queryable, threadId: string): Promise<void> => {
-  await db.query(`UPDATE "dev_agent_publication" SET "status" = 'invalidated' WHERE "threadId" = $1 AND "status" = 'pending'`, [threadId])
+export const invalidatePublications = async (db: Database, threadId: string): Promise<void> => {
+  await db
+    .update(devAgentPublication)
+    .set({ status: 'invalidated' })
+    .where(and(eq(devAgentPublication.threadId, threadId), eq(devAgentPublication.status, 'pending')))
 }

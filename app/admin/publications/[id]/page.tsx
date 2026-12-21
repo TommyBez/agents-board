@@ -7,10 +7,10 @@ import type { ReactNode } from 'react'
 import { AccountMenu } from '@/components/account/account-menu'
 import { ListSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
+import type { PublicationStatus } from '@/lib/db/schema'
 import type { PublicationFile } from '@/lib/dev-agent/git-files'
 import { getPublication, publicationFiles } from '@/lib/dev-agent/publications'
-import type { PublicationStatus } from '@/lib/dev-agent/publications'
 import { BASE_BRANCH } from '@/lib/dev-agent/repository'
 import { requireAdminUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -80,8 +80,8 @@ export default function PublicationPage({ params }: PublicationProps) {
   const id = requireAdminUser()
     .then(async () => await params)
     .then((route) => route.id)
-  const publication = id.then(async (value) => (await getPublication(pool, value)) ?? notFound())
-  const files = id.then(async (value) => await publicationFiles(pool, value))
+  const publication = id.then(async (value) => (await getPublication(db, value)) ?? notFound())
+  const files = id.then(async (value) => await publicationFiles(db, value))
   return (
     <Card title={<Suspense fallback={<Skeleton className="h-7 w-80 max-w-full" />}>{publication.then(({ title }) => title)}</Suspense>}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">

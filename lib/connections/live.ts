@@ -1,48 +1,82 @@
-import type { Queryable } from '../db/queryable'
+import { and, eq, sql } from 'drizzle-orm'
+import { QueryBuilder } from 'drizzle-orm/pg-core'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+
+import type { Database } from '../db/database'
+import { mcpAgentIdentity, oauthClient, oauthConsent, spaceConnection } from '../db/schema'
 import { activeMembership, spaceColumns } from '../spaces/membership'
 import type { Space } from '../spaces/model'
 import { MCP_RESOURCE_URL } from './resource'
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from './scopes'
 
-export const grantedConnections = `${activeMembership}
-  join space_connection sc on sc."userId" = m."userId" and sc."organizationId" = o.id
-  join "oauthClient" client on client."clientId" = sc."clientId"
-  join "oauthConsent" g on g."userId" = sc."userId" and g."clientId" = sc."clientId"`
+const grants = (scope: string) => sql<boolean>`${oauthConsent.scopes} @> ${JSON.stringify([scope])}::jsonb`
 
-export const usableConsent = `(not coalesce(client.disabled, false) and g.scopes @> '["${MCP_READ_SCOPE}"]'::jsonb and (
-  jsonb_typeof(g.resources) is distinct from 'array'
-  or jsonb_array_length(g.resources) = 0
-  or exists (select 1 from jsonb_array_elements_text(g.resources) r where rtrim(r, '/') = '${MCP_RESOURCE_URL}')
+export const usableConsent = sql<boolean>`(not coalesce(${oauthClient.disabled}, false) and ${grants(MCP_READ_SCOPE)} and (
+  jsonb_typeof(${oauthConsent.resources}) is distinct from 'array'
+  or jsonb_array_length(${oauthConsent.resources}) = 0
+  or exists (select 1 from jsonb_array_elements_text(${oauthConsent.resources}) resource where rtrim(resource, '/') = ${MCP_RESOURCE_URL})
 ))`
 
-export const isLive = `(sc.enabled and m."canConnect" and o.status = 'active' and ${usableConsent})`
+export const grantsWrite = grants(MCP_WRITE_SCOPE)
 
-export const grantsWrite = `g.scopes @> '["${MCP_WRITE_SCOPE}"]'::jsonb`
+export const connectionClient = eq(oauthClient.clientId, spaceConnection.clientId)
+export const connectionConsent = and(eq(oauthConsent.userId, spaceConnection.userId), eq(oauthConsent.clientId, spaceConnection.clientId))
 
-export const connectionOf = (identity: string): string =>
-  `sc."userId" = ${identity}."userId" and sc."clientId" = ${identity}."clientId" and sc."organizationId" = ${identity}."organizationId"`
+export const grantedConnection = new QueryBuilder()
+  .select({
+    space: spaceColumns,
+    userId: spaceConnection.userId,
+    clientId: spaceConnection.clientId,
+    organizationId: spaceConnection.organizationId,
+    enabled: spaceConnection.enabled,
+    connectionPurpose: sql<string>`${spaceConnection.purpose}`.as('connectionPurpose'),
+    profile: spaceConnection.profile,
+    checkId: spaceConnection.checkId,
+    checkRequestedAt: spaceConnection.checkRequestedAt,
+    confirmedAt: spaceConnection.confirmedAt,
+    clientName: sql<string | null>`${oauthClient.name}`.as('clientName'),
+    consentId: sql<string>`${oauthConsent.id}`.as('consentId'),
+    scopes: oauthConsent.scopes,
+    authorizedAt: oauthConsent.updatedAt,
+    canWrite: grantsWrite.as('canWrite'),
+    live: sql<boolean>`(${spaceConnection.enabled} and ${activeMembership.canConnect} and ${activeMembership.status} = 'active' and ${usableConsent})`.as(
+      'live'
+    ),
+  })
+  .from(activeMembership)
+  .innerJoin(
+    spaceConnection,
+    and(eq(spaceConnection.userId, activeMembership.userId), eq(spaceConnection.organizationId, activeMembership.id))
+  )
+  .innerJoin(oauthClient, connectionClient)
+  .innerJoin(oauthConsent, connectionConsent)
+  .as('granted_connection')
 
-export const contacted = `${connectionOf('i')} and i."deletedAt" is null and i."lastSeenAt" >= g."updatedAt"`
+interface ConnectionColumns {
+  userId: AnyPgColumn
+  clientId: AnyPgColumn
+  organizationId: AnyPgColumn
+}
 
-interface Consent {
+export const identityUses = ({ userId, clientId, organizationId }: ConnectionColumns) =>
+  and(eq(userId, mcpAgentIdentity.userId), eq(clientId, mcpAgentIdentity.clientId), eq(organizationId, mcpAgentIdentity.organizationId))
+
+export const contacted = (connection: ConnectionColumns & { authorizedAt: AnyPgColumn }) =>
+  sql<boolean>`(${identityUses(connection)} and ${mcpAgentIdentity.deletedAt} is null and ${mcpAgentIdentity.lastSeenAt} >= ${connection.authorizedAt})`
+
+export interface LiveConnection {
   clientName: string | null
   scopes: string[]
   consentId: string
   authorizedAt: Date
+  space: Space
 }
 
-export type LiveConnection = Consent & { space: Space }
-
-export const liveConnection = async (db: Queryable, userId: string, clientId: string): Promise<LiveConnection | null> => {
-  const { rows } = await db.query<Space & Consent>(
-    `select ${spaceColumns}, client.name as "clientName", g.scopes, g.id as "consentId", g."updatedAt" as "authorizedAt"
-     ${grantedConnections} where ${isLive} and sc."userId" = $1 and sc."clientId" = $2`,
-    [userId, clientId]
-  )
-  const granted = rows.at(0)
-  if (granted === undefined) {
-    return null
-  }
-  const { clientName, scopes, consentId, authorizedAt, ...space } = granted
-  return { clientName, scopes, consentId, authorizedAt, space }
+export const liveConnection = async (db: Database, userId: string, clientId: string): Promise<LiveConnection | null> => {
+  const { clientName, scopes, consentId, authorizedAt, space } = grantedConnection
+  const [granted] = await db
+    .select({ clientName, scopes, consentId, authorizedAt, space })
+    .from(grantedConnection)
+    .where(and(grantedConnection.live, eq(grantedConnection.userId, userId), eq(grantedConnection.clientId, clientId)))
+  return granted ?? null
 }

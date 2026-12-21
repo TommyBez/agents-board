@@ -17,10 +17,10 @@ import { eventsEnabled } from './source'
 const endpointOf = (id: string) => `mcp-webhook:${id}`
 
 type Subscription = typeof subscriptions.$inferSelect
-type ActiveSubscription = Subscription & { endpoint: string; expiresAt: Date }
+type ActiveSubscription = Subscription & { endpoint: string; generation: string; activatedAt: Date; expiresAt: Date }
 
 const isActive = (row: Subscription | undefined): row is ActiveSubscription =>
-  row !== undefined && row.endpoint !== null && row.expiresAt !== null
+  row !== undefined && row.endpoint !== null && row.generation !== null && row.activatedAt !== null && row.expiresAt !== null
 
 const endpointSchema = z.object({ url: z.string(), secret: z.string() })
 const failureSchema = z.enum(['connection_refused', 'timeout', 'tls_error', 'http_4xx', 'http_5xx', 'challenge_failed']).nullable()

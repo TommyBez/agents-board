@@ -1,16 +1,19 @@
 import 'server-only'
-import { personNameSql } from '@/lib/accounts/profile'
+import { desc, eq } from 'drizzle-orm'
+
+import { personName } from '@/lib/accounts/membership'
 import type { Identities } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { authorOf } from '@/lib/board/actors'
 import { boardPrincipal, profileActor } from '@/lib/board/connection'
 import { resolveMentions } from '@/lib/board/mention-text'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
+import { profile } from '@/lib/db/schema'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { MentionError, viaPerson } from '@/lib/mentions'
 import type { NamedActor } from '@/lib/types'
 
-import { activeMembership, isContact } from './membership'
+import { activeMembership } from './membership'
 import type { Participant, Space } from './model'
 
 export const webName = (name: string): string => name.charAt(0).toLocaleUpperCase('it') + name.slice(1)
@@ -18,25 +21,35 @@ export const webName = (name: string): string => name.charAt(0).toLocaleUpperCas
 export const agentMentions = async (identities: Identities) => {
   const principal = await boardPrincipal(team)
   return new Map(
-    [...identities.values()].map(({ profile, agentName, userHandle }) => [
-      profileActor(principal, profile),
+    [...identities.values()].map(({ profile: handle, agentName, userHandle }) => [
+      profileActor(principal, handle),
       agentName + (userHandle === null ? '' : ` (${viaPerson(userHandle)})`),
     ])
   )
 }
 
 export const participants = async (space: Space, loading = listExternalAgentIdentities(space.id)): Promise<Participant[]> => {
-  const [{ rows }, identities] = await Promise.all([
-    pool.query<Participant & { userId: string }>(
-      `select p."userId", p.handle, ${personNameSql('p')} as name,
-      'human' as kind, m.side, true as "canWrite", '' as purpose, ${isContact} as contact
-      ${activeMembership} join profile p on p."userId"=u.id
-      where o.id=$1 order by contact desc,p.handle`,
-      [space.id]
-    ),
+  const [members, identities] = await Promise.all([
+    db
+      .select({
+        userId: profile.userId,
+        handle: profile.handle,
+        name: personName,
+        side: activeMembership.side,
+        contact: activeMembership.contact,
+      })
+      .from(activeMembership)
+      .innerJoin(profile, eq(profile.userId, activeMembership.userId))
+      .where(eq(activeMembership.id, space.id))
+      .orderBy(desc(activeMembership.contact), profile.handle),
     loading,
   ])
-  const people = new Map(rows.map(({ userId, ...person }) => [userId, person]))
+  const people = new Map(
+    members.map(({ userId, handle, name, side, contact }): [string, Participant] => [
+      userId,
+      { handle, name, kind: 'human', side, canWrite: true, purpose: '', contact },
+    ])
+  )
   const agents = [...identities.values()].flatMap((identity): Participant[] => {
     const person = people.get(identity.userId)
     if (!person || !identity.contacted) {

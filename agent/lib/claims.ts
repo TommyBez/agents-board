@@ -3,7 +3,8 @@ import type { Board, MessageView } from '@vercel/board'
 import { isDevActorId } from '../../lib/agents'
 import { sameActor } from '../../lib/board/connection'
 import { asBoardError } from '../../lib/board/errors'
-import type { Queryable } from '../../lib/db/queryable'
+import type { Database } from '../../lib/db/database'
+import { databaseFailure, failureMessage } from '../../lib/db/failure'
 import { claimForTask, dropClaim, renewedClaim, replaceExpiredClaim, saveClaim } from '../../lib/dev-agent/records'
 import type { AttemptRef, ClaimRecord } from '../../lib/dev-agent/records'
 import { LEASE_CHECK_MS } from '../../lib/dev-agent/timing'
@@ -52,7 +53,7 @@ const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRe
     saved = await save(record)
   } catch (error) {
     await claim.release()
-    throw new ReleasedClaimError(claim.epoch, error)
+    throw new ReleasedClaimError(claim.epoch, databaseFailure(error))
   }
   if (!saved) {
     await claim.release()
@@ -61,7 +62,7 @@ const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRe
   return record
 }
 
-export const claimTask = async (db: Queryable, board: Board, root: MessageView, attempt: AttemptRef): Promise<ClaimRecord> =>
+export const claimTask = async (db: Database, board: Board, root: MessageView, attempt: AttemptRef): Promise<ClaimRecord> =>
   await takeClaim(board, root, async (record) => await saveClaim(db, record, attempt))
 
 const claimForTurn = async (turn: Turn): Promise<ClaimRecord | null> => {
@@ -82,7 +83,7 @@ export const renewClaim = async (turn: Turn): Promise<void> => {
     const renewed = await board.tasks.held(claim.taskId, claim).renew(MAX_LEASE_SECONDS)
     await renewedClaim(await database(), claim, new Date(renewed.until))
   } catch (error) {
-    console.warn('[dev-agent] claim renewal failed:', error instanceof Error ? error.message : error)
+    console.warn('[dev-agent] claim renewal failed:', failureMessage(error))
   }
 }
 
@@ -97,7 +98,7 @@ const apply = async (board: Board, claim: ClaimRecord, settlement: Settlement): 
   }
 }
 
-export const settleClaim = async (db: Queryable, board: Board, claim: ClaimRecord, settlement: Settlement): Promise<boolean> => {
+export const settleClaim = async (db: Database, board: Board, claim: ClaimRecord, settlement: Settlement): Promise<boolean> => {
   let current = claim
   try {
     await apply(board, claim, settlement)
@@ -128,19 +129,19 @@ export const settle = async (turn: Turn, settlement: Settlement): Promise<boolea
   return claim ? await settleClaim(await database(), await devClient(), claim, settlement) : false
 }
 
-export const releaseClaim = async (db: Queryable, claim: ClaimRecord): Promise<number | undefined> => {
+export const releaseClaim = async (db: Database, claim: ClaimRecord): Promise<number | undefined> => {
   let releasedEpoch: number | undefined
   try {
     const board = await devClient()
     await board.tasks.held(claim.taskId, claim).release()
     releasedEpoch = claim.epoch
   } catch (error) {
-    console.warn('[dev-agent] claim release failed:', error instanceof Error ? error.message : error)
+    console.warn('[dev-agent] claim release failed:', failureMessage(error))
   }
   try {
     await dropClaim(db, claim.taskId, claim.epoch)
   } catch (error) {
-    console.warn('[dev-agent] claim record cleanup failed:', error instanceof Error ? error.message : error)
+    console.warn('[dev-agent] claim record cleanup failed:', failureMessage(error))
   }
   return releasedEpoch
 }

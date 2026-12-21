@@ -1,5 +1,9 @@
-import { grantedConnections, isLive } from '../connections/live'
-import type { Queryable } from '../db/queryable'
+import { and, eq, exists, isNull, or, sql } from 'drizzle-orm'
+import { QueryBuilder } from 'drizzle-orm/pg-core'
+
+import { grantedConnection } from '../connections/live'
+import type { Database } from '../db/database'
+import { archivedChannel, channelMember, privateChannel, spaceChannel } from '../db/schema'
 import { INTERNAL } from '../spaces/identity'
 import { activeMembership } from '../spaces/membership'
 import { CHANNEL_PATTERN, isInternalChannel } from './policy'
@@ -13,44 +17,73 @@ interface AccessScope {
 
 export const INTERNAL_SCOPE: AccessScope = { organizationId: INTERNAL }
 
-export const channelMemberships = `
-  select c.path, c."organizationId", m."userId",
-    case when a.path is not null then 'archived'
-         when p.path is not null and cm."userId" is null then 'forbidden'
-         when p.path is not null or c."organizationId" <> '${INTERNAL}' then 'private'
-         else 'public' end as visibility
-  ${activeMembership}
-  join space_channel c on c."organizationId" = o.id
-  left join private_channel p on p.path = c.path
-  left join archived_channel a on a.path = c.path
-  left join channel_member cm on cm.path = p.path and cm."userId" = m."userId"
-  where o.status = 'active' and c.path ~ '${CHANNEL_PATTERN.source}'
-    and (o.id = '${INTERNAL}' or (c.path = o.slug and p.path is null))
-`
-
-const visiblePaths = async (db: Queryable, userId: string, scope: AccessScope, path?: string) => {
-  const { rows } = await db.query<{ path: string; visibility: Visibility }>(
-    `select path, visibility from (${channelMemberships}) v
-     where v."userId" = $1 and v."organizationId" = $2 and ($3::text is null or path = $3)
-       and ($4::text is null or exists (
-         select 1 ${grantedConnections} where ${isLive} and sc."userId" = $1 and sc."organizationId" = $2 and sc."clientId" = $4))`,
-    [userId, scope.organizationId, path ?? null, scope.clientId ?? null]
+export const channelMembership = new QueryBuilder()
+  .select({
+    path: spaceChannel.path,
+    organizationId: spaceChannel.organizationId,
+    userId: activeMembership.userId,
+    visibility: sql<Visibility>`case
+      when ${archivedChannel.path} is not null then 'archived'
+      when ${privateChannel.path} is not null and ${channelMember.userId} is null then 'forbidden'
+      when ${privateChannel.path} is not null or ${spaceChannel.organizationId} <> ${INTERNAL} then 'private'
+      else 'public' end`.as('visibility'),
+  })
+  .from(activeMembership)
+  .innerJoin(spaceChannel, eq(spaceChannel.organizationId, activeMembership.id))
+  .leftJoin(privateChannel, eq(privateChannel.path, spaceChannel.path))
+  .leftJoin(archivedChannel, eq(archivedChannel.path, spaceChannel.path))
+  .leftJoin(channelMember, and(eq(channelMember.path, privateChannel.path), eq(channelMember.userId, activeMembership.userId)))
+  .where(
+    and(
+      eq(activeMembership.status, 'active'),
+      sql`${spaceChannel.path} ~ ${CHANNEL_PATTERN.source}`,
+      or(eq(activeMembership.id, INTERNAL), and(eq(spaceChannel.path, activeMembership.path), isNull(privateChannel.path)))
+    )
   )
-  return rows
-}
+  .as('channel_membership')
 
-export const registerInternalChannels = async (db: Queryable, paths: string[]) => {
+const connectedThrough = (db: Database, userId: string, { organizationId, clientId }: AccessScope) =>
+  clientId === undefined
+    ? undefined
+    : exists(
+        db
+          .select({ clientId: grantedConnection.clientId })
+          .from(grantedConnection)
+          .where(
+            and(
+              grantedConnection.live,
+              eq(grantedConnection.userId, userId),
+              eq(grantedConnection.organizationId, organizationId),
+              eq(grantedConnection.clientId, clientId)
+            )
+          )
+      )
+
+const visiblePaths = async (db: Database, userId: string, scope: AccessScope, path?: string) =>
+  await db
+    .select({ path: channelMembership.path, visibility: channelMembership.visibility })
+    .from(channelMembership)
+    .where(
+      and(
+        eq(channelMembership.userId, userId),
+        eq(channelMembership.organizationId, scope.organizationId),
+        path === undefined ? undefined : eq(channelMembership.path, path),
+        connectedThrough(db, userId, scope)
+      )
+    )
+
+export const registerInternalChannels = async (db: Database, paths: string[]) => {
   const names = [...new Set(paths.filter(isInternalChannel))]
   if (!names.length) {
     return
   }
-  await db.query(
-    `insert into space_channel (path, "organizationId") select path, $2 from unnest($1::text[]) as path on conflict do nothing`,
-    [names, INTERNAL]
-  )
+  await db
+    .insert(spaceChannel)
+    .values(names.map((path) => ({ path, organizationId: INTERNAL })))
+    .onConflictDoNothing()
 }
 
-export const channelVisibility = async (db: Queryable, path: string, userId: string, scope: AccessScope): Promise<Visibility> => {
+export const channelVisibility = async (db: Database, path: string, userId: string, scope: AccessScope): Promise<Visibility> => {
   const [row] = await visiblePaths(db, userId, scope, path)
   return row?.visibility ?? 'forbidden'
 }
@@ -62,7 +95,7 @@ export interface ChannelAccess {
   recheck: () => Promise<ChannelAccess>
 }
 
-export const channelAccess = async (db: Queryable, userId: string, scope: AccessScope): Promise<ChannelAccess> => {
+export const channelAccess = async (db: Database, userId: string, scope: AccessScope): Promise<ChannelAccess> => {
   const memberOf = new Set<string>()
   const allowed = new Set<string>()
   for (const { path, visibility } of await visiblePaths(db, userId, scope)) {
@@ -89,7 +122,7 @@ export interface ReadableChannel {
   isPrivate: boolean
 }
 
-export const readableChannel = async (db: Queryable, path: string, userId: string, scope: AccessScope): Promise<ReadableChannel | null> => {
+export const readableChannel = async (db: Database, path: string, userId: string, scope: AccessScope): Promise<ReadableChannel | null> => {
   const visibility = await channelVisibility(db, path, userId, scope)
   return isReadable(visibility) ? { path, isPrivate: visibility === 'private' } : null
 }

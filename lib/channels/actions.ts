@@ -9,7 +9,7 @@ import { personId } from '@/lib/accounts/membership'
 import type { ActionResult } from '@/lib/action-result'
 import { team } from '@/lib/board'
 import { cancelSchedules } from '@/lib/board/schedules'
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { archivedChannel, channelMember, privateChannel } from '@/lib/db/schema'
 import { scheduleOwners } from '@/lib/external-agents'
 import { runAction } from '@/lib/run-action'
@@ -56,10 +56,7 @@ const changeMembership = async (
   change: (member: SessionMember, targetId: string, handle: string) => Promise<ActionResult>
 ): Promise<ActionResult> =>
   await runAction('member', async (member) => {
-    if (
-      !CHANNEL_PATTERN.test(input.channel) ||
-      (await channelVisibility(pool, input.channel, member.userId, INTERNAL_SCOPE)) !== 'private'
-    ) {
+    if (!CHANNEL_PATTERN.test(input.channel) || (await channelVisibility(db, input.channel, member.userId, INTERNAL_SCOPE)) !== 'private') {
       return NOT_FOUND
     }
     const handle = normalizeHandle(input.handle)
@@ -67,7 +64,7 @@ const changeMembership = async (
       return { ok: false, error: 'Handle non valido.' }
     }
     const targetId = await personId(handle)
-    if (targetId === null || !(await isInternalMember(pool, targetId))) {
+    if (targetId === null || !(await isInternalMember(db, targetId))) {
       return { ok: false, error: `Nessuna persona con handle ${handle}.` }
     }
     return await change(member, targetId, handle)

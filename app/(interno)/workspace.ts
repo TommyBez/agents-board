@@ -8,7 +8,7 @@ import { channelDirectory } from '@/lib/channels/directory'
 import { getChannelMembers } from '@/lib/channels/members'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { followedChannels, inboxRows, threadFollowed, unreadSummary } from '@/lib/inbox/board'
 import type { InboxView } from '@/lib/inbox/model'
 import { readThread, threadPage } from '@/lib/messages/queries'
@@ -28,7 +28,7 @@ export const decodedParam = (value: string) => {
 
 export const workspaceSession = cache(async () => {
   const member = await requireInternalUser()
-  return { member, access: await channelAccess(pool, member.userId, INTERNAL_SCOPE) }
+  return { member, access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
 })
 
 export const viewerActor = cache(async (): Promise<NamedActor> => {

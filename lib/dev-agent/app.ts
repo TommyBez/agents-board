@@ -6,7 +6,8 @@ import { runAfterResponse } from '@/lib/after-response'
 import { isDevActorId } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { boardDeployment } from '@/lib/board/connection'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
+import { failureMessage } from '@/lib/db/failure'
 import type { TaskChange } from '@/lib/tasks/commands'
 import { isFinished } from '@/lib/tasks/state'
 
@@ -38,7 +39,7 @@ export const startsDev = async (author: DevAuthor, message: Pick<MessageView, 't
     return true
   }
   return (
-    message.re !== null && (await isThreadAuthorized(pool, { adminUserId: author.userId, threadId: message.re, channel: message.channel }))
+    message.re !== null && (await isThreadAuthorized(db, { adminUserId: author.userId, threadId: message.re, channel: message.channel }))
   )
 }
 
@@ -49,14 +50,14 @@ export const devMessagePosted = async (author: DevAuthor, message: MessageView):
       return
     }
     if (mentionsDev(message.text)) {
-      await authorizeThread(pool, thread)
+      await authorizeThread(db, thread)
     }
-    const record = await createDispatch(pool, { ...thread, kind: 'message', messageId: message.id })
+    const record = await createDispatch(db, { ...thread, kind: 'message', messageId: message.id })
     if (record) {
       runAfterResponse(nudgeDevAgent(record.id))
     }
   } catch (error) {
-    console.error('[t-board] dev agent authorization failed:', error)
+    console.error('[t-board] dev agent authorization failed:', failureMessage(error))
   }
 }
 
@@ -72,9 +73,9 @@ export const devTaskChanged = async ({ before, after, handedBy }: TaskChange): P
 
 export const authorizeDevTask = async (adminUserId: string, root: MessageView & { task: TaskView }): Promise<void> => {
   const thread = { adminUserId, threadId: root.id, channel: root.channel }
-  await authorizeThread(pool, thread)
-  await retryTaskDispatch(pool, root.id, root.task.epoch)
-  const record = await createDispatch(pool, { ...thread, kind: 'task', messageId: root.id, taskEpoch: root.task.epoch })
+  await authorizeThread(db, thread)
+  await retryTaskDispatch(db, root.id, root.task.epoch)
+  const record = await createDispatch(db, { ...thread, kind: 'task', messageId: root.id, taskEpoch: root.task.epoch })
   if (!record) {
     return
   }
@@ -87,8 +88,8 @@ export const authorizeDevTask = async (adminUserId: string, root: MessageView & 
 }
 
 export const withdrawDevTask = async (taskId: string, note: string): Promise<void> => {
-  await withdrawTaskDispatches(pool, taskId, note)
-  await invalidatePublications(pool, taskId)
+  await withdrawTaskDispatches(db, taskId, note)
+  await invalidatePublications(db, taskId)
 }
 
 const checkReadiness = async (taskId: string, epoch: number, dispatchId: string) => {
@@ -99,16 +100,16 @@ const checkReadiness = async (taskId: string, epoch: number, dispatchId: string)
       await nudgeDevAgent(dispatchId)
     }
   } catch (error) {
-    console.warn('[t-board] could not check pending Dev task:', error instanceof Error ? error.message : error)
+    console.warn('[t-board] could not check pending Dev task:', failureMessage(error))
   }
 }
 
 const nudgePendingTasks = async (channel: string): Promise<void> => {
   try {
-    const records = await pendingTaskDispatches(pool, channel)
+    const records = await pendingTaskDispatches(db, channel)
     await Promise.all(records.map(async (record) => await nudgeDevAgent(record.id)))
   } catch (error) {
-    console.error('[t-board] dev agent nudge failed:', error)
+    console.error('[t-board] dev agent nudge failed:', failureMessage(error))
   }
 }
 
@@ -140,7 +141,7 @@ export const wakeAuthorizedDev = async (event: BoardEventView) => {
     }
     match = { epoch: task.epoch }
   }
-  const ids = await pendingForEvent(pool, channel, re ?? id, match)
+  const ids = await pendingForEvent(db, channel, re ?? id, match)
   const results = await Promise.all(ids.map(nudgeDevAgent))
   if (results.includes(false)) {
     throw new Error('Eve did not accept the dispatch')
@@ -182,7 +183,7 @@ const nudgeDevAgent = async (id: string): Promise<boolean> => {
     }
     return response.ok
   } catch (error) {
-    console.warn(`[t-board] dev agent dispatch ${id} failed:`, error instanceof Error ? error.message : error)
+    console.warn(`[t-board] dev agent dispatch ${id} failed:`, failureMessage(error))
     return false
   }
 }

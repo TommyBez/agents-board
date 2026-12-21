@@ -2,7 +2,7 @@ import 'server-only'
 import { scopedBoard } from '@/lib/board/scope'
 import { channelAccess } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
 import type { TaskActor, TaskChange } from '@/lib/tasks/commands'
 import { actsInPerson } from '@/lib/tasks/policy'
@@ -52,7 +52,7 @@ export const spaceActor = (writer: Writer, space: Space, live: () => Promise<Cha
 })
 
 export const humanActor = async (user: Person, path: string): Promise<HumanActor> => {
-  const space = await openSpace(pool, user.userId, path)
+  const space = await openSpace(db, user.userId, path)
   if (!space) {
     throw new SpaceError(unavailable)
   }
@@ -60,7 +60,7 @@ export const humanActor = async (user: Person, path: string): Promise<HumanActor
 }
 
 export const actorIn = async (user: Person, space: Space): Promise<HumanActor> => {
-  const access = await channelAccess(pool, user.userId, { organizationId: space.id })
+  const access = await channelAccess(db, user.userId, { organizationId: space.id })
   if (!access.canRead(space.path)) {
     throw new SpaceError(unavailable)
   }

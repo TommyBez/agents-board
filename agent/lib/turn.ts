@@ -1,5 +1,6 @@
 import type { Delivery } from 'eve/sessions'
 
+import { failureMessage } from '../../lib/db/failure'
 import { AWAITING_APPROVAL } from '../../lib/tasks/state'
 import { settle } from './claims'
 import type { Settlement } from './claims'
@@ -35,7 +36,7 @@ export const finishTurn = async (turn: Turn, outcome: Outcome): Promise<void> =>
       console.error(`[dev-agent] ${diagnostic} turn ${outcome} in thread ${turn.thread}: task failed`)
     }
   } catch (error) {
-    console.error(`[dev-agent] ${diagnostic} could not settle the task:`, error instanceof Error ? error.message : error)
+    console.error(`[dev-agent] ${diagnostic} could not settle the task:`, failureMessage(error))
   }
 }
 
@@ -44,10 +45,7 @@ export const observeDelivery = async (delivery: Delivery, turn: Turn): Promise<v
   try {
     result = await delivery.result()
   } catch (error) {
-    console.warn(
-      `[dev-agent] ${diagnosticId(turn.dispatch.id)} delivery result unavailable:`,
-      error instanceof Error ? error.message : error
-    )
+    console.warn(`[dev-agent] ${diagnosticId(turn.dispatch.id)} delivery result unavailable:`, failureMessage(error))
     return
   }
   if (result.status !== 'failed') {

@@ -1,6 +1,6 @@
 import 'server-only'
 import { entryPath } from '@/lib/channels/routes'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { openSpace, openSpaces } from '@/lib/spaces/access'
 import { pendingInvitations } from '@/lib/spaces/invitations'
 import type { Space } from '@/lib/spaces/model'
@@ -35,9 +35,9 @@ export const nextStep = async (me: Member | null, { authorization = null, target
   if (authorization !== null) {
     return me.onboarded ? { kind: 'authorize', href: withQuery(ACCOUNT_PATHS.onboarding, authorization) } : onboardingStep(authorization)
   }
-  const requested = target ? await openSpace(pool, me.userId, target.space) : null
+  const requested = target ? await openSpace(db, me.userId, target.space) : null
   if (me.onboarded) {
-    return { kind: 'enter', href: target && requested ? target.href : entryPath(await openSpaces(pool, me.userId)) }
+    return { kind: 'enter', href: target && requested ? target.href : entryPath(await openSpaces(db, me.userId)) }
   }
   if (target && requested) {
     return { kind: 'onboarding', href: withQuery(ACCOUNT_PATHS.onboarding, target.query), space: requested, next: target.href }
@@ -45,7 +45,7 @@ export const nextStep = async (me: Member | null, { authorization = null, target
   if (me.internal) {
     return onboardingStep()
   }
-  const spaces = await openSpaces(pool, me.userId)
+  const spaces = await openSpaces(db, me.userId)
   if (spaces.length === 1) {
     const [space] = spaces
     return { kind: 'onboarding', href: onboardingPath(space.path), space, next: spacePath(space.path) }

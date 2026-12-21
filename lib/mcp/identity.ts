@@ -1,13 +1,14 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 
-import { and, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, exists, isNull, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 
 import { cancelSchedules } from '@/lib/board/schedules'
 import { ensureBoardActor } from '@/lib/bootstrap'
-import { connectionOf, contacted, grantedConnections, isLive } from '@/lib/connections/live'
+import { contacted, grantedConnection, identityUses } from '@/lib/connections/live'
 import { CLEARED_CHECK } from '@/lib/connections/receipt'
-import { db, pool } from '@/lib/db'
+import { db } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
 import { isShared } from '@/lib/spaces/identity'
 
@@ -19,7 +20,8 @@ const fields = {
   avatar: mcpAgentIdentity.avatar,
 }
 
-const hasLiveConnection = sql.raw(`exists (select 1 ${grantedConnections} where ${isLive} and ${connectionOf('mcp_agent_identity')})`)
+const connectionThat = (condition: SQL | undefined) =>
+  sql<boolean>`${exists(db.select({ clientId: grantedConnection.clientId }).from(grantedConnection).where(condition))}`
 
 export type AgentIdentity = Pick<typeof mcpAgentIdentity.$inferSelect, keyof typeof fields>
 
@@ -75,7 +77,7 @@ export const upsertAgentIdentity = async (input: {
         organizationId: mcpAgentIdentity.organizationId,
         clientId: mcpAgentIdentity.clientId,
         deletedAt: mcpAgentIdentity.deletedAt,
-        authorized: sql<boolean>`${hasLiveConnection}`,
+        authorized: connectionThat(and(grantedConnection.live, identityUses(grantedConnection))),
       })
       .from(mcpAgentIdentity)
       .where(eq(mcpAgentIdentity.profile, profile))
@@ -134,15 +136,19 @@ interface OwnedIdentity {
   contacted: boolean
 }
 
-export const listIdentitiesOf = async (userId: string): Promise<OwnedIdentity[]> => {
-  const { rows } = await pool.query<OwnedIdentity>(
-    `select i.profile, i."organizationId", i."agentName", i."clientId", i."lastSeenAt",
-       exists (select 1 ${grantedConnections} where ${contacted}) as contacted
-     from mcp_agent_identity i where i."userId" = $1 and i."deletedAt" is null order by i."lastSeenAt" desc`,
-    [userId]
-  )
-  return rows
-}
+export const listIdentitiesOf = async (userId: string): Promise<OwnedIdentity[]> =>
+  await db
+    .select({
+      profile: mcpAgentIdentity.profile,
+      organizationId: mcpAgentIdentity.organizationId,
+      agentName: mcpAgentIdentity.agentName,
+      clientId: mcpAgentIdentity.clientId,
+      lastSeenAt: mcpAgentIdentity.lastSeenAt,
+      contacted: connectionThat(contacted(grantedConnection)),
+    })
+    .from(mcpAgentIdentity)
+    .where(and(eq(mcpAgentIdentity.userId, userId), isNull(mcpAgentIdentity.deletedAt)))
+    .orderBy(desc(mcpAgentIdentity.lastSeenAt))
 
 export const deleteIdentity = async (userId: string, profileName: string): Promise<boolean> => {
   const deleted = await db

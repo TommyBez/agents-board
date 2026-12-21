@@ -1,21 +1,25 @@
+import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, lt, ne, notLike, or, sql } from 'drizzle-orm'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+
 import { MESSAGE_ID_PATTERN } from '../board/limits'
-import type { Queryable } from '../db/queryable'
+import type { Database } from '../db/database'
+import { devAgentClaim, devAgentDispatch, devAgentThread } from '../db/schema'
 import { devWorksIn } from './identity'
 import { MESSAGE_TTL_MS, STALE_DELIVERY_MS, TASK_TTL_MS } from './timing'
 
-type DispatchKind = 'message' | 'task'
-
-interface DispatchRecord {
-  id: string
-  kind: DispatchKind
-  adminUserId: string
-  messageId: string
-  threadId: string
-  channel: string
-  taskEpoch: number | null
-  attempts: number
-  createdAt: Date
+const recordColumns = {
+  id: devAgentDispatch.id,
+  kind: devAgentDispatch.kind,
+  adminUserId: devAgentDispatch.adminUserId,
+  messageId: devAgentDispatch.messageId,
+  threadId: devAgentDispatch.threadId,
+  channel: devAgentDispatch.channel,
+  taskEpoch: devAgentDispatch.taskEpoch,
+  attempts: devAgentDispatch.attempts,
+  createdAt: devAgentDispatch.createdAt,
 }
+
+type DispatchRecord = Pick<typeof devAgentDispatch.$inferSelect, keyof typeof recordColumns>
 
 export type DeliveryAttempt = DispatchRecord & { attempt: string }
 export type AttemptRef = Pick<DeliveryAttempt, 'id' | 'attempt'>
@@ -32,65 +36,72 @@ export const isExpired = (record: Pick<DispatchRecord, 'kind' | 'createdAt'>, no
 
 export const deliveryKey = (record: Pick<DispatchRecord, 'id'>): string => `t-board:dispatch:${record.id}`
 
-const COLUMNS = `"id", "kind", "adminUserId", "messageId", "threadId", "channel", "taskEpoch", "attempts", "createdAt"`
-const OPEN = `("status" = 'pending' OR ("status" = 'delivering' AND "lastAttemptAt" < now() - ($1::int * interval '1 millisecond')))`
+const exactly = (moment: AnyPgColumn) => sql<string>`${moment}::text`
+const olderThan = (moment: AnyPgColumn, ms: number) => lt(moment, sql`now() - (${ms}::int * interval '1 millisecond')`)
 
-const currentAttempt = (id: string, attempt: string) =>
-  `"id" = ${id} AND "lastAttemptAt" = ${attempt}::timestamptz AND "status" = 'delivering'`
+const isOpen = or(
+  eq(devAgentDispatch.status, 'pending'),
+  and(eq(devAgentDispatch.status, 'delivering'), olderThan(devAgentDispatch.lastAttemptAt, STALE_DELIVERY_MS))
+)
 
-export const createDispatch = async (db: Queryable, input: NewDispatch): Promise<DispatchRecord | null> => {
+const startedAt = ({ id, attempt }: AttemptRef) =>
+  and(eq(devAgentDispatch.id, id), eq(devAgentDispatch.lastAttemptAt, sql`${attempt}::timestamptz`))
+
+const currentAttempt = (ref: AttemptRef) => and(startedAt(ref), eq(devAgentDispatch.status, 'delivering'))
+
+export const createDispatch = async (db: Database, input: NewDispatch): Promise<DispatchRecord | null> => {
   if (!MESSAGE_ID_PATTERN.test(input.messageId) || !MESSAGE_ID_PATTERN.test(input.threadId) || !devWorksIn(input.channel)) {
     throw new Error('invalid dispatch reference')
   }
-  const epoch = input.kind === 'task' ? input.taskEpoch : null
-  const key = epoch === null ? `message:${input.messageId}` : taskKey(input.messageId, epoch)
-  const inserted = await db.query<DispatchRecord>(
-    `INSERT INTO "dev_agent_dispatch" ("id", "key", "kind", "adminUserId", "messageId", "threadId", "channel", "taskEpoch")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     ON CONFLICT ("key") DO NOTHING
-     RETURNING ${COLUMNS}`,
-    [crypto.randomUUID(), key, input.kind, input.adminUserId, input.messageId, input.threadId, input.channel, epoch]
-  )
-  const created = inserted.rows.at(0)
+  const taskEpoch = input.kind === 'task' ? input.taskEpoch : null
+  const key = taskEpoch === null ? `message:${input.messageId}` : taskKey(input.messageId, taskEpoch)
+  const { kind, adminUserId, messageId, threadId, channel } = input
+  const inserted = await db
+    .insert(devAgentDispatch)
+    .values({ id: crypto.randomUUID(), key, kind, adminUserId, messageId, threadId, channel, taskEpoch })
+    .onConflictDoNothing({ target: devAgentDispatch.key })
+    .returning(recordColumns)
+  const created = inserted.at(0)
   if (created) {
     return created
   }
-  const existing = await db.query<DispatchRecord>(`SELECT ${COLUMNS} FROM "dev_agent_dispatch" WHERE "key" = $1 AND "status" = 'pending'`, [
-    key,
-  ])
-  return existing.rows[0] ?? null
+  const [existing] = await db
+    .select(recordColumns)
+    .from(devAgentDispatch)
+    .where(and(eq(devAgentDispatch.key, key), eq(devAgentDispatch.status, 'pending')))
+  return existing ?? null
 }
 
 type ThreadAuthorization = Pick<DispatchRecord, 'threadId' | 'channel' | 'adminUserId'>
 
-export const authorizeThread = async (db: Queryable, input: ThreadAuthorization): Promise<void> => {
-  if (!MESSAGE_ID_PATTERN.test(input.threadId) || !devWorksIn(input.channel)) {
+export const authorizeThread = async (db: Database, { threadId, channel, adminUserId }: ThreadAuthorization): Promise<void> => {
+  if (!MESSAGE_ID_PATTERN.test(threadId) || !devWorksIn(channel)) {
     throw new Error('invalid thread reference')
   }
-  await db.query(
-    `INSERT INTO "dev_agent_thread" ("threadId", "channel", "adminUserId") VALUES ($1, $2, $3) ON CONFLICT ("threadId") DO NOTHING`,
-    [input.threadId, input.channel, input.adminUserId]
-  )
+  await db.insert(devAgentThread).values({ threadId, channel, adminUserId }).onConflictDoNothing({ target: devAgentThread.threadId })
 }
 
-export const isThreadAuthorized = async (db: Queryable, input: ThreadAuthorization): Promise<boolean> => {
-  const { rows } = await db.query(`SELECT 1 FROM "dev_agent_thread" WHERE "threadId" = $1 AND "channel" = $2 AND "adminUserId" = $3`, [
-    input.threadId,
-    input.channel,
-    input.adminUserId,
-  ])
-  return rows.length === 1
+export const isThreadAuthorized = async (db: Database, input: ThreadAuthorization): Promise<boolean> => {
+  const authorized = await db
+    .select({ threadId: devAgentThread.threadId })
+    .from(devAgentThread)
+    .where(
+      and(
+        eq(devAgentThread.threadId, input.threadId),
+        eq(devAgentThread.channel, input.channel),
+        eq(devAgentThread.adminUserId, input.adminUserId)
+      )
+    )
+  return authorized.length === 1
 }
 
-export const beginDelivery = async (db: Queryable, id: string): Promise<DeliveryAttempt | null> => {
-  const { rows } = await db.query<DeliveryAttempt>(
-    `UPDATE "dev_agent_dispatch"
-        SET "status" = 'delivering', "attempts" = "attempts" + 1, "lastAttemptAt" = clock_timestamp()
-      WHERE "id" = $2 AND ${OPEN}
-      RETURNING ${COLUMNS}, "lastAttemptAt"::text AS "attempt"`,
-    [STALE_DELIVERY_MS, id]
-  )
-  return rows[0] ?? null
+export const beginDelivery = async (db: Database, id: string): Promise<DeliveryAttempt | null> => {
+  const [started] = await db
+    .update(devAgentDispatch)
+    .set({ status: 'delivering', attempts: sql`${devAgentDispatch.attempts} + 1`, lastAttemptAt: sql`clock_timestamp()` })
+    .where(and(eq(devAgentDispatch.id, id), isOpen))
+    .returning({ ...recordColumns, attempt: exactly(devAgentDispatch.lastAttemptAt) })
+  return started ?? null
 }
 
 type Outcome =
@@ -98,19 +109,20 @@ type Outcome =
   | { status: 'pending' | 'failed'; note?: string; releasedEpoch?: number }
   | { status: 'delivered' | 'refused' | 'expired'; note?: string }
 
-export const finishDelivery = async (db: Queryable, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> => {
+export const finishDelivery = async (db: Database, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> => {
   const deferred = outcome.status === 'deferred'
   const released = 'releasedEpoch' in outcome ? outcome.releasedEpoch : undefined
-  const key = released !== undefined && attempt.kind === 'task' ? taskKey(attempt.messageId, released) : null
-  const result = await db.query(
-    `UPDATE "dev_agent_dispatch"
-        SET "status" = $3, "note" = $4,
-            "key" = coalesce($6, "key"), "taskEpoch" = coalesce($7, "taskEpoch"),
-            "attempts" = "attempts" - (CASE WHEN $5 THEN 1 ELSE 0 END)
-      WHERE ${currentAttempt('$1', '$2')}`,
-    [attempt.id, attempt.attempt, deferred ? 'pending' : outcome.status, outcome.note ?? null, deferred, key, released ?? null]
-  )
-  return result.rowCount === 1
+  const { rowCount } = await db
+    .update(devAgentDispatch)
+    .set({
+      status: deferred ? 'pending' : outcome.status,
+      note: outcome.note ?? null,
+      key: released !== undefined && attempt.kind === 'task' ? taskKey(attempt.messageId, released) : undefined,
+      taskEpoch: released,
+      attempts: deferred ? sql`${devAgentDispatch.attempts} - 1` : undefined,
+    })
+    .where(currentAttempt(attempt))
+  return rowCount === 1
 }
 
 interface Cursor {
@@ -118,163 +130,161 @@ interface Cursor {
   createdAt: string
 }
 
-export const openDispatches = async (db: Queryable, options: { limit: number; after?: Cursor | null }): Promise<Cursor[]> => {
-  const params: unknown[] = [STALE_DELIVERY_MS, options.limit]
-  let cursor = ''
-  if (options.after) {
-    params.push(options.after.createdAt, options.after.id)
-    cursor = `AND ("createdAt", "id") > ($3::timestamptz, $4)`
-  }
-  const { rows } = await db.query<Cursor>(
-    `SELECT "id", "createdAt"::text AS "createdAt" FROM "dev_agent_dispatch"
-      WHERE ${OPEN} ${cursor}
-      ORDER BY "dev_agent_dispatch"."createdAt", "id"
-      LIMIT $2`,
-    params
-  )
-  return rows
+export const openDispatches = async (db: Database, options: { limit: number; after?: Cursor | null }): Promise<Cursor[]> => {
+  const { id, createdAt } = devAgentDispatch
+  const { limit, after } = options
+  return await db
+    .select({ id, createdAt: exactly(createdAt) })
+    .from(devAgentDispatch)
+    .where(and(isOpen, after ? sql`(${createdAt}, ${id}) > (${after.createdAt}::timestamptz, ${after.id})` : undefined))
+    .orderBy(asc(createdAt), asc(id))
+    .limit(limit)
 }
 
 export const pendingForEvent = async (
-  db: Queryable,
+  db: Database,
   channel: string,
   threadId: string,
   match: { messageId: string } | { epoch: number }
 ): Promise<string[]> => {
-  const message = 'messageId' in match
-  const { rows } = await db.query<{ id: string }>(
-    `SELECT "id" FROM "dev_agent_dispatch"
-      WHERE "status" = 'pending' AND "channel" = $1 AND "threadId" = $2
-        AND ${message ? `"kind" = 'message' AND "messageId" = $3` : '"taskEpoch" = $3'}`,
-    [channel, threadId, message ? match.messageId : match.epoch]
-  )
-  return rows.map(({ id }) => id)
+  const matching =
+    'messageId' in match
+      ? and(eq(devAgentDispatch.kind, 'message'), eq(devAgentDispatch.messageId, match.messageId))
+      : eq(devAgentDispatch.taskEpoch, match.epoch)
+  const pending = await db
+    .select({ id: devAgentDispatch.id })
+    .from(devAgentDispatch)
+    .where(
+      and(eq(devAgentDispatch.status, 'pending'), eq(devAgentDispatch.channel, channel), eq(devAgentDispatch.threadId, threadId), matching)
+    )
+  return pending.map(({ id }) => id)
 }
 
-export const pendingTaskDispatches = async (db: Queryable, channel: string): Promise<DispatchRecord[]> => {
-  const { rows } = await db.query<DispatchRecord>(
-    `SELECT ${COLUMNS} FROM "dev_agent_dispatch" WHERE "taskEpoch" IS NOT NULL AND "status" = 'pending' AND "channel" = $1 ORDER BY "createdAt" LIMIT 20`,
-    [channel]
-  )
-  return rows
+export const pendingTaskDispatches = async (db: Database, channel: string): Promise<DispatchRecord[]> =>
+  await db
+    .select(recordColumns)
+    .from(devAgentDispatch)
+    .where(and(isNotNull(devAgentDispatch.taskEpoch), eq(devAgentDispatch.status, 'pending'), eq(devAgentDispatch.channel, channel)))
+    .orderBy(asc(devAgentDispatch.createdAt))
+    .limit(20)
+
+export const retryTaskDispatch = async (db: Database, taskId: string, epoch: number): Promise<void> => {
+  await db
+    .update(devAgentDispatch)
+    .set({ status: 'pending', attempts: 0, note: null, createdAt: sql`now()` })
+    .where(
+      and(
+        eq(devAgentDispatch.key, taskKey(taskId, epoch)),
+        or(
+          inArray(devAgentDispatch.status, ['failed', 'expired', 'refused']),
+          and(eq(devAgentDispatch.status, 'pending'), olderThan(devAgentDispatch.createdAt, TASK_TTL_MS))
+        )
+      )
+    )
 }
 
-export const retryTaskDispatch = async (db: Queryable, taskId: string, epoch: number): Promise<void> => {
-  await db.query(
-    `UPDATE "dev_agent_dispatch"
-        SET "status" = 'pending', "attempts" = 0, "note" = NULL, "createdAt" = now()
-      WHERE "key" = $1 AND (
-        "status" IN ('failed', 'expired', 'refused') OR
-        ("status" = 'pending' AND "createdAt" < now() - ($2::int * interval '1 millisecond'))
-      )`,
-    [taskKey(taskId, epoch), TASK_TTL_MS]
-  )
+export const withdrawTaskDispatches = async (db: Database, taskId: string, note: string): Promise<void> => {
+  const { id, key, kind, status, taskEpoch, threadId } = devAgentDispatch
+  await db
+    .update(devAgentDispatch)
+    .set({ status: 'refused', note, key: sql`case when ${kind} = 'task' then 'withdrawn:' || ${id} else ${key} end` })
+    .where(and(eq(threadId, taskId), isNotNull(taskEpoch), ne(status, 'delivered'), notLike(key, 'withdrawn:%')))
+  await db.delete(devAgentClaim).where(eq(devAgentClaim.taskId, taskId))
 }
 
-export const withdrawTaskDispatches = async (db: Queryable, taskId: string, note: string): Promise<void> => {
-  await db.query(
-    `UPDATE "dev_agent_dispatch"
-        SET "status" = 'refused', "note" = $2,
-            "key" = CASE WHEN "kind" = 'task' THEN 'withdrawn:' || "id" ELSE "key" END
-      WHERE "threadId" = $1 AND "taskEpoch" IS NOT NULL AND "status" <> 'delivered'
-        AND "key" NOT LIKE 'withdrawn:%'`,
-    [taskId, note]
-  )
-  await db.query(`DELETE FROM "dev_agent_claim" WHERE "taskId" = $1`, [taskId])
+export const bindTaskResume = async (db: Database, dispatch: AttemptRef, epoch: number): Promise<boolean> => {
+  const { kind, taskEpoch } = devAgentDispatch
+  const { rowCount } = await db
+    .update(devAgentDispatch)
+    .set({ taskEpoch: epoch })
+    .where(and(currentAttempt(dispatch), eq(kind, 'message'), or(isNull(taskEpoch), eq(taskEpoch, epoch))))
+  return rowCount === 1
 }
 
-export const bindTaskResume = async (db: Queryable, dispatch: AttemptRef, epoch: number): Promise<boolean> => {
-  const result = await db.query(
-    `UPDATE "dev_agent_dispatch" SET "taskEpoch" = $3
-      WHERE ${currentAttempt('$1', '$2')} AND "kind" = 'message' AND ("taskEpoch" IS NULL OR "taskEpoch" = $3)`,
-    [dispatch.id, dispatch.attempt, epoch]
+export const setThinking = async (db: Database, attempt: AttemptRef, messageId: string): Promise<boolean> => {
+  const { id, thinkingMessageId } = devAgentDispatch
+  const active = db
+    .$with('active')
+    .as(db.update(devAgentDispatch).set({ thinkingMessageId: messageId }).where(currentAttempt(attempt)).returning({ id }))
+  const retired = db.$with('retired').as(
+    db
+      .update(devAgentDispatch)
+      .set({ thinkingMessageId: null })
+      .where(and(ne(id, attempt.id), eq(thinkingMessageId, messageId), exists(db.select().from(active))))
   )
-  return result.rowCount === 1
-}
-
-export const setThinking = async (db: Queryable, attempt: AttemptRef, messageId: string): Promise<boolean> => {
-  const result = await db.query(
-    `WITH active AS (
-       UPDATE "dev_agent_dispatch" SET "thinkingMessageId" = $3 WHERE ${currentAttempt('$1', '$2')} RETURNING "id"
-     ), retired AS (
-       UPDATE "dev_agent_dispatch" SET "thinkingMessageId" = NULL
-         WHERE "id" <> $1 AND "thinkingMessageId" = $3 AND EXISTS (SELECT 1 FROM active)
-     )
-     SELECT "id" FROM active`,
-    [attempt.id, attempt.attempt, messageId]
-  )
-  return result.rowCount === 1
+  const shown = await db.with(active, retired).select().from(active)
+  return shown.length === 1
 }
 
 type Indicator = AttemptRef & { messageId: string }
 
-export const pendingIndicators = async (db: Queryable, scope: AttemptRef | { olderThanMs: number }): Promise<Indicator[]> => {
-  const [where, params] =
-    'id' in scope
-      ? [`"id" = $1 AND "lastAttemptAt" = $2::timestamptz`, [scope.id, scope.attempt]]
-      : [`"lastAttemptAt" < now() - ($1::int * interval '1 millisecond')`, [scope.olderThanMs]]
-  const { rows } = await db.query<Indicator>(
-    `SELECT "id", "lastAttemptAt"::text AS "attempt", "thinkingMessageId" AS "messageId"
-       FROM "dev_agent_dispatch" WHERE "thinkingMessageId" IS NOT NULL AND ${where}`,
-    params
-  )
-  return rows
+export const pendingIndicators = async (db: Database, scope: AttemptRef | { olderThanMs: number }): Promise<Indicator[]> => {
+  const { id, lastAttemptAt, thinkingMessageId } = devAgentDispatch
+  return await db
+    .select({ id, attempt: exactly(lastAttemptAt), messageId: sql<string>`${thinkingMessageId}` })
+    .from(devAgentDispatch)
+    .where(and(isNotNull(thinkingMessageId), 'id' in scope ? startedAt(scope) : olderThan(lastAttemptAt, scope.olderThanMs)))
 }
 
-export const clearIndicator = async (db: Queryable, indicator: Indicator): Promise<void> => {
-  await db.query(
-    `UPDATE "dev_agent_dispatch" SET "thinkingMessageId" = NULL
-      WHERE "id" = $1 AND "lastAttemptAt" = $2::timestamptz AND "thinkingMessageId" = $3`,
-    [indicator.id, indicator.attempt, indicator.messageId]
-  )
+export const clearIndicator = async (db: Database, indicator: Indicator): Promise<void> => {
+  await db
+    .update(devAgentDispatch)
+    .set({ thinkingMessageId: null })
+    .where(and(startedAt(indicator), eq(devAgentDispatch.thinkingMessageId, indicator.messageId)))
 }
 
-export interface ClaimRecord {
-  taskId: string
-  epoch: number
-  token: string
-  until: Date
+export type ClaimRecord = typeof devAgentClaim.$inferSelect
+
+const proposed = (column: AnyPgColumn) => sql`excluded.${sql.identifier(column.name)}`
+
+export const saveClaim = async (db: Database, claim: ClaimRecord, attempt: AttemptRef): Promise<boolean> => {
+  const { taskId, epoch, token, until } = devAgentClaim
+  const { rowCount } = await db
+    .insert(devAgentClaim)
+    .select(
+      db
+        .select({
+          taskId: sql<string>`${claim.taskId}`.as('taskId'),
+          epoch: sql<number>`${claim.epoch}::int`.as('epoch'),
+          token: sql<string>`${claim.token}`.as('token'),
+          until: sql<Date>`${sql.param(claim.until, until)}::timestamptz`.as('until'),
+        })
+        .from(devAgentDispatch)
+        .where(and(currentAttempt(attempt), eq(devAgentDispatch.threadId, claim.taskId)))
+        .for('update')
+    )
+    .onConflictDoUpdate({
+      target: taskId,
+      set: { epoch: proposed(epoch), token: proposed(token), until: proposed(until) },
+      setWhere: gt(proposed(epoch), epoch),
+    })
+  return rowCount === 1
 }
 
-const CLAIM_COLUMNS = `"taskId", "epoch", "token", "until"`
-
-export const saveClaim = async (db: Queryable, claim: ClaimRecord, attempt: AttemptRef): Promise<boolean> => {
-  const result = await db.query(
-    `INSERT INTO "dev_agent_claim" ("taskId", "epoch", "token", "until")
-     SELECT $1, $2, $3, $4
-       FROM "dev_agent_dispatch"
-      WHERE ${currentAttempt('$5', '$6')} AND "threadId" = $1
-      FOR UPDATE
-     ON CONFLICT ("taskId") DO UPDATE SET "epoch" = excluded."epoch", "token" = excluded."token", "until" = excluded."until"
-     WHERE "dev_agent_claim"."epoch" < excluded."epoch"`,
-    [claim.taskId, claim.epoch, claim.token, claim.until, attempt.id, attempt.attempt]
-  )
-  return result.rowCount === 1
+export const replaceExpiredClaim = async (db: Database, previous: ClaimRecord, next: ClaimRecord): Promise<boolean> => {
+  const { rowCount } = await db
+    .update(devAgentClaim)
+    .set({ epoch: next.epoch, token: next.token, until: next.until })
+    .where(and(eq(devAgentClaim.taskId, previous.taskId), eq(devAgentClaim.epoch, previous.epoch), eq(devAgentClaim.token, previous.token)))
+  return rowCount === 1
 }
 
-export const replaceExpiredClaim = async (db: Queryable, previous: ClaimRecord, next: ClaimRecord): Promise<boolean> => {
-  const result = await db.query(
-    `UPDATE "dev_agent_claim" SET "epoch" = $4, "token" = $5, "until" = $6
-      WHERE "taskId" = $1 AND "epoch" = $2 AND "token" = $3`,
-    [previous.taskId, previous.epoch, previous.token, next.epoch, next.token, next.until]
-  )
-  return result.rowCount === 1
+export const claimForTask = async (db: Database, taskId: string): Promise<ClaimRecord | null> => {
+  const [claim] = await db.select().from(devAgentClaim).where(eq(devAgentClaim.taskId, taskId))
+  return claim ?? null
 }
 
-export const claimForTask = async (db: Queryable, taskId: string): Promise<ClaimRecord | null> => {
-  const { rows } = await db.query<ClaimRecord>(`SELECT ${CLAIM_COLUMNS} FROM "dev_agent_claim" WHERE "taskId" = $1`, [taskId])
-  return rows[0] ?? null
+const claimAt = ({ taskId, epoch }: Pick<ClaimRecord, 'taskId' | 'epoch'>) =>
+  and(eq(devAgentClaim.taskId, taskId), eq(devAgentClaim.epoch, epoch))
+
+export const renewedClaim = async (db: Database, claim: Pick<ClaimRecord, 'taskId' | 'epoch'>, until: Date): Promise<void> => {
+  await db
+    .update(devAgentClaim)
+    .set({ until: sql`greatest(${devAgentClaim.until}, ${sql.param(until, devAgentClaim.until)})` })
+    .where(claimAt(claim))
 }
 
-export const renewedClaim = async (db: Queryable, claim: Pick<ClaimRecord, 'taskId' | 'epoch'>, until: Date): Promise<void> => {
-  await db.query(`UPDATE "dev_agent_claim" SET "until" = greatest("until", $3) WHERE "taskId" = $1 AND "epoch" = $2`, [
-    claim.taskId,
-    claim.epoch,
-    until,
-  ])
-}
-
-export const dropClaim = async (db: Queryable, taskId: string, epoch: number): Promise<boolean> => {
-  const result = await db.query(`DELETE FROM "dev_agent_claim" WHERE "taskId" = $1 AND "epoch" = $2`, [taskId, epoch])
-  return result.rowCount === 1
+export const dropClaim = async (db: Database, taskId: string, epoch: number): Promise<boolean> => {
+  const { rowCount } = await db.delete(devAgentClaim).where(claimAt({ taskId, epoch }))
+  return rowCount === 1
 }

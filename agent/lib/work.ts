@@ -2,7 +2,7 @@ import type { Board, MessageView } from '@vercel/board'
 
 import { sameActor } from '../../lib/board/connection'
 import { channelVisibility, INTERNAL_SCOPE } from '../../lib/channels/visibility'
-import type { Queryable } from '../../lib/db/queryable'
+import type { Database } from '../../lib/db/database'
 import { mentionsDev } from '../../lib/dev-agent/identity'
 import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../../lib/dev-agent/records'
 import type { DeliveryAttempt } from '../../lib/dev-agent/records'
@@ -37,7 +37,7 @@ const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null,
 }
 
 const authorizedWork = async (
-  db: Queryable,
+  db: Database,
   team: Board,
   root: MessageView,
   trigger: MessageView,
@@ -68,7 +68,7 @@ const authorizedWork = async (
 }
 
 const messageWork = async (
-  db: Queryable,
+  db: Database,
   team: Board,
   { root, replies }: { root: MessageView; replies: MessageView[] },
   record: DeliveryAttempt,
@@ -87,7 +87,7 @@ const messageWork = async (
   return await authorizedWork(db, team, root, trigger, record, facts)
 }
 
-export const prepareDispatch = async (db: Queryable, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision> => {
+export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision> => {
   if (isExpired(record)) {
     return { status: 'expired', note: 'expired' }
   }

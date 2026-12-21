@@ -1,4 +1,5 @@
-import type { Queryable } from '../../lib/db/queryable'
+import type { Database } from '../../lib/db/database'
+import { failureMessage } from '../../lib/db/failure'
 import { THINKING_REACTION } from '../../lib/dev-agent/identity'
 import { clearIndicator, pendingIndicators, setThinking } from '../../lib/dev-agent/records'
 import type { AttemptRef } from '../../lib/dev-agent/records'
@@ -6,10 +7,10 @@ import { devClient } from './board'
 import { database } from './db'
 
 const warn = (action: string, error: unknown): void => {
-  console.warn(`[dev-agent] could not ${action} the thinking indicator:`, error instanceof Error ? error.message : error)
+  console.warn(`[dev-agent] could not ${action} the thinking indicator:`, failureMessage(error))
 }
 
-export const startThinking = async (db: Queryable, dispatch: AttemptRef, messageId: string): Promise<boolean> => {
+export const startThinking = async (db: Database, dispatch: AttemptRef, messageId: string): Promise<boolean> => {
   if (!(await setThinking(db, dispatch, messageId))) {
     return false
   }

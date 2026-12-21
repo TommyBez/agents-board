@@ -1,23 +1,29 @@
 import 'server-only'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 
-import type { ExternalAgentIdentity, Identities } from '@/lib/agents'
-import { connectionOf, contacted, grantedConnections, grantsWrite, isLive } from '@/lib/connections/live'
-import { db, pool } from '@/lib/db'
+import type { Identities } from '@/lib/agents'
+import { contacted, grantedConnection, identityUses } from '@/lib/connections/live'
+import { db } from '@/lib/db'
 import { mcpAgentIdentity, profile } from '@/lib/db/schema'
 
 export const listExternalAgentIdentities = async (organizationId: string): Promise<Identities> => {
-  const { rows } = await pool.query<ExternalAgentIdentity>(
-    `select i.profile, i."agentName", i."userId", p.handle as "userHandle",
-       i."deletedAt" is null and live.write is not null as active, coalesce(live.write, false) as "canWrite",
-       i."lastSeenAt", coalesce(live.purpose, '') as purpose, coalesce(live.contacted, false) as contacted
-     from mcp_agent_identity i left join profile p on p."userId" = i."userId"
-     left join lateral (
-       select ${grantsWrite} as write, sc.purpose, ${contacted} as contacted ${grantedConnections} where ${isLive} and ${connectionOf('i')}
-     ) live on true
-     where i."organizationId" = $1 order by i."agentName"`,
-    [organizationId]
-  )
+  const rows = await db
+    .select({
+      profile: mcpAgentIdentity.profile,
+      agentName: mcpAgentIdentity.agentName,
+      userId: mcpAgentIdentity.userId,
+      userHandle: profile.handle,
+      active: sql<boolean>`${mcpAgentIdentity.deletedAt} is null and ${grantedConnection.clientId} is not null`,
+      canWrite: sql<boolean>`coalesce(${grantedConnection.canWrite}, false)`,
+      lastSeenAt: mcpAgentIdentity.lastSeenAt,
+      purpose: sql<string>`coalesce(${grantedConnection.connectionPurpose}, '')`,
+      contacted: sql<boolean>`coalesce(${contacted(grantedConnection)}, false)`,
+    })
+    .from(mcpAgentIdentity)
+    .leftJoin(profile, eq(profile.userId, mcpAgentIdentity.userId))
+    .leftJoin(grantedConnection, and(grantedConnection.live, identityUses(grantedConnection)))
+    .where(eq(mcpAgentIdentity.organizationId, organizationId))
+    .orderBy(mcpAgentIdentity.agentName)
   return new Map(rows.map((row) => [row.profile, row]))
 }
 
