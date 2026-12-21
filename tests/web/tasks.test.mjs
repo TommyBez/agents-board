@@ -22,7 +22,7 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
 
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
   let composer = await compose(page, 'Preparare la demo')
-  assert.match(await composer.getByRole('combobox', { name: 'Canale' }).textContent(), /generale/u)
+  await composer.getByRole('combobox', { name: 'Canale' }).filter({ hasText: 'generale' }).waitFor()
   await button(composer, 'Crea task').click()
   await page.waitForURL(threadUrl('/c/generale/task'))
   const first = new URL(page.url()).pathname.split('/').pop()

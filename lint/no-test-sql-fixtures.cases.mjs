@@ -26,6 +26,7 @@ export const invalid = [
   `db.query(\`UPDATE "\${table}" SET name = $1\`, [name])`,
   `db.query('delete from space_channel where path = $1', [path])`,
   `db.query('Delete From session')`,
+  `db.query('TRUNCATE TABLE member')`,
   `db.query('DELETE FROM session s USING member m WHERE m.id = s.id')`,
   `db.query('BEGIN; DELETE FROM session; COMMIT')`,
   `db.query('WITH gone AS (DELETE FROM session RETURNING id) SELECT * FROM gone')`,

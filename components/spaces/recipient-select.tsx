@@ -16,7 +16,7 @@ interface RecipientSelectProps extends ComponentProps<'select'> {
   hint?: string
 }
 
-export const RecipientSelect = ({ label, empty, people, client, hint, className, ...select }: RecipientSelectProps) => (
+export const RecipientSelect = ({ label, empty, people, client, hint = '', className, ...select }: RecipientSelectProps) => (
   <label className="label">
     {label}
     <select className={cn('field min-h-11', className)} {...select}>
@@ -27,6 +27,6 @@ export const RecipientSelect = ({ label, empty, people, client, hint, className,
         </option>
       ))}
     </select>
-    {hint !== undefined && <span className="text-muted-foreground font-normal">{hint}</span>}
+    {hint !== '' && <span className="text-muted-foreground font-normal">{hint}</span>}
   </label>
 )

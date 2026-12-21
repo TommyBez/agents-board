@@ -10,7 +10,7 @@ export default defineConfig({
   jsPlugins: ['./lint/t-board.mjs'],
   options: { respectEslintDisableDirectives: false, typeAware: true },
   overrides: [
-    { files: ['**/*.test.mjs'], rules: { 't-board/no-test-sql-fixtures': 'error' } },
+    { files: ['**/*.test.mjs', 'tests/**/*.mjs'], rules: { 't-board/no-test-sql-fixtures': 'error' } },
     { files: ['agent/tools/**'], rules: { 'unicorn/filename-case': 'off' } },
     { files: ['lib/mcp/attachments.ts'], rules: { 'unicorn/text-encoding-identifier-case': 'off' } },
   ],

@@ -1,5 +1,5 @@
 const HANDLES = new Set(['database', 'db', 'tx'])
-const SCHEMA_MODULE = /(?:^|\/)(?:db\/)?schema(?:\.ts)?$/u
+const SCHEMA_MODULE = /(?:^|\/)(?:db\/)?schema(?:\.[jt]s)?$/u
 
 const methodName = (node) => {
   if (node?.type !== 'MemberExpression') {

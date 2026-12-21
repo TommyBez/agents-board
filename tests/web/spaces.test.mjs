@@ -200,6 +200,7 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await button(bruno, 'Controlla invito').click()
   await button(bruno, 'Invia invito').click()
   assert.notEqual(await app.receiveInvite('bruno@example.test', 'giulia Test'), first)
+  await button(bruno, 'Invia invito').waitFor({ state: 'detached' })
   await button(bruno, 'Revoca invito').click()
   await bruno.waitFor({ state: 'detached' })
   await studio

@@ -5,6 +5,7 @@ const STATEMENTS = [
   String.raw`insert\s+into\s+${TABLE}${ALIAS}\s*(?:\(|\b(?:default|overriding|select|values|with)\b)`,
   String.raw`update\s+${TABLE}${ALIAS}\s+set\s+(?:\(|${NAME}\s*=)`,
   String.raw`delete\s+from\s+${TABLE}\s*(?:$|[;)])`,
+  String.raw`truncate\s+table\s+${TABLE}`,
   String.raw`delete\s+from\s+${TABLE}${ALIAS}\s+(?:returning|using|where)\b`,
 ]
 const SQL_WRITE = new RegExp(String.raw`(?:^|[;()])\s*(?:${STATEMENTS.join('|')})`, 'iu')

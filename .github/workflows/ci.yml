@@ -28,11 +28,10 @@ jobs:
           persist-credentials: false
 
       - name: Reject changes to migrations already on the base branch
-        if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
-          changed=$(git diff --name-only --no-renames --diff-filter=a "$BASE_SHA...HEAD" -- 'drizzle/*.sql' 'drizzle/meta/*_snapshot.json')
+          changed=$(git diff --name-only --no-renames --diff-filter=a "$BASE" HEAD -- 'drizzle/*.sql' 'drizzle/meta/*_snapshot.json')
           if [[ -n "$changed" ]]; then
             echo "::error::Migrations already on the base branch must not change. Add a new one with pnpm db:generate."
             echo "$changed"
