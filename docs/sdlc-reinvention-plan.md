@@ -226,13 +226,41 @@ Follow every rule in [AGENTS.md](../AGENTS.md) without exception:
    - Keep genuine judgment-call prose: pre-production no-aliases/no-backcompat, no impossible-state handling, Italian UI vs. English code/MCP.
 2. **Clean up skills & stale docs:**
    - [.agents/skills/untangle-codebase/SKILL.md](../.agents/skills/untangle-codebase/SKILL.md): remove the instruction to keep workaround/external-constraint comments (contradicts `t-board/no-comments`); state that `t-board/no-comments` forbids all comments in this repo.
-   - [.agents/skills/ultracite/](../.agents/skills/ultracite/SKILL.md): remove irrelevant Biome/ESLint/Vite+/Bun migration & `references/upgrades/v5..v8.md` files (and update `skills-lock.json` / `.claude/skills/ultracite`, or remove the skill if ablation confirms zero regressions with `pnpm lint` + PostToolUse hook).
-   - [docs/untangle-codebase.md](../docs/untangle-codebase.md): delete this 66 KB stale pre-refactor log (git history preserves it; it currently misleads agents with outdated paths and endorses raw SQL string fragments) and remove its link from [README.md](../README.md).
+   - `.agents/skills/ultracite/`: remove irrelevant Biome/ESLint/Vite+/Bun migration & `references/upgrades/v5..v8.md` files (and update `skills-lock.json` / `.claude/skills/ultracite`, or remove the skill if ablation confirms zero regressions with `pnpm lint` + PostToolUse hook).
+   - `docs/untangle-codebase.md`: delete this 66 KB stale pre-refactor log (git history preserves it; it currently misleads agents with outdated paths and endorses raw SQL string fragments) and remove its link from [README.md](../README.md).
    - Update [agent/skills/t-board-repo.ts](../agent/skills/t-board-repo.ts): note that draft PRs automatically run GitHub Actions CI (`lint`, `tsc`, `test`, `test:web`) and instruct `@dev` to include reproduced-vs-fixed evidence in the `prepare_pull_request` body.
 3. **Run the 3 Ablation Tests (using subagents/worktrees before finalizing deletions):**
    - **Ablation A (Ultracite prose + skill):** Run 2–3 representative coding tasks with vs. without `AGENTS.md:70-106` + `.agents/skills/ultracite/`. Compare first-pass `pnpm lint` errors, iterations to green, and token cost.
    - **Ablation B (`node_modules/next/dist/docs/` rule in [AGENTS.md](../AGENTS.md)):** Run 2 Next.js 16 `cacheComponents` tasks with vs. without the rule, checked via `TEST_WEB_DEV=1` (`app.insights()`) + `pnpm exec next build`. Keep the rule only if it measurably reduces `app.insights()` / build errors.
    - **Ablation C ("Where things live" table in [AGENTS.md](../AGENTS.md)):** Run 2 cross-cutting bugfixes with vs. without the table; prune obvious rows and keep only non-obvious ownership splits (`components/t-board/` vs. `components/spaces/`, `lib/dev-agent/` vs. `agent/`).
+
+### Ablation Results
+
+Run on 2026-12-21 with headless Claude Code (Sonnet 5.5), one run per task and arm, each in its own worktree of slice 3. Every run finished the task. One run per arm shows large effects only, not small ones.
+
+| Rule removed | Task | Turns with → without | Cost with → without | Calls before the first edit |
+| --- | --- | --- | --- | --- |
+| A: Ultracite prose and skill | Decision counts per participant, with a test | 9 → 14 | $0.35 → $0.38 | 5 → 5 |
+| A | «Copia link» button in the channel header | 22 → 31 | $0.34 → $0.42 | 12 → 20 |
+| B: read the bundled Next.js docs | `/persone/statistiche` page | 19 → 16 | $0.30 → $0.27 | 9 → 5 |
+| B | «Aggiornato alle» with the request time | 16 → 21 | $0.21 → $0.25 | 9 → 9 |
+| C: "Where things live" table | White decision card | 14 → 12 | $0.19 → $0.20 | 5 → 5 |
+| C | Plan limit from 15 to 12 | 12 → 15 | $0.14 → $0.17 | 5 → 11 |
+
+- **A, skill removed: no run opened it.** The numbers of the prose are not usable, because the script that removed the block left `AGENTS.md` badly formatted and the agents stopped to fix it. The second round below replaces them.
+- **B, kept as the block `next dev` manages.** With and without it, `next build` passed and `verify:screen` reported no insight on the new pages. The agents read the docs two or three times with the rule and at most once without. The evidence does not justify the rule, but `agentRules: true` writes the block back, so only the duplicate sentence is gone.
+- **C, reduced to the splits a name does not explain.** Both arms found the same files. Without the table one of the two tasks needed twice the calls before the first edit. Which rows to keep is a judgment, not a measure.
+
+The second round compared the whole old `AGENTS.md` and skill with the new `AGENTS.md`, on slice 4, with two runs per task and arm. All eight runs ended with a clean lint and `tsc`.
+
+| Task                                         | `AGENTS.md` | Turns  | Cost         | Failed `pnpm lint` runs | Checked in a browser |
+| -------------------------------------------- | ----------- | ------ | ------------ | ----------------------- | -------------------- |
+| Decision counts per participant, with a test | old         | 15, 11 | $0.25, $0.25 | 0, 2                    | not needed           |
+|                                              | new         | 16, 11 | $0.30, $0.27 | 1, 1                    | not needed           |
+| «Copia link» button in the channel header    | old         | 25, 15 | $0.31, $0.22 | 3, 1                    | no, no               |
+|                                              | new         | 38, 31 | $0.43, $0.33 | 1, 0                    | yes, yes             |
+
+Without the prose the agents did not fail lint more often. On the interface task the new file cost more turns, and both agents used them to run the screen or the browser journey and to extend its test, which the old file never led to.
 
 ---
 

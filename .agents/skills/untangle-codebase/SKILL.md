@@ -18,14 +18,13 @@ Treat this as a goal.
 
 **1. Ask**
 
-Besides untangling the codebase, there are two other things you may do:
+Besides untangling the codebase, there is one other thing you may do:
 
 | Addition | What it does |
 | --- | --- |
-| **Comments** | Remove comments that only restate the code. |
 | **Tests** | Remove tests that wouldn't catch a real bug, and fix the ones that fail without one. |
 
-List these (with their exact descriptions) for the user and ask which ones to do. Then do only those.
+Show it (with its exact description) to the user and ask whether to do it.
 
 **2. List every problem**
 
@@ -73,11 +72,7 @@ Write each fix above the problems it solves, as in the [decision log example](#d
 
 Remove the special cases the redesign makes unnecessary, and keep the ones the system still needs. Don't go looking for bugs separately. A structural fix may fix some along the way, which is fine.
 
-If the user chose Comments:
-
-- Comments that restate the implementation, like `// sort first so the binary search works`, only change when it does, so they have no reason of their own to change. Remove them, even if they're phrased as a why.
-- Comments about something outside the code, like `// the proxy drops websockets, so we poll`, change when that does, and the code can't show it. Keep them.
-- Comments that explain a workaround om the codebase, like `// wait 100ms because the cache isn't ready yet`, only change when the problem behind the workaround does. They go when the redesign removes that problem.
+`t-board/no-comments` forbids every comment in this repository. When a workaround or an external constraint needs a reason, say it with a name, a type or a test.
 
 If the user chose Tests, do this last, because tests are your regression safety net. A test should fail on a regression, and only then:
 

@@ -55,7 +55,7 @@ pnpm db:migrate # applies the pending migrations in drizzle/ (pnpm build does it
 pnpm dev:local  # Next.js with Emulate for Resend and a local database
 pnpm dev        # alternative with the configured Resend transport
 pnpm email      # React Email template previews on port 3001
-pnpm lint       # Ultracite: Oxlint, Oxfmt and the no-comments rule (pnpm build starts with it)
+pnpm lint       # Ultracite with types, plus the rules in lint/ (pnpm build starts with it)
 pnpm fix        # formats the code and applies the automatic lint fixes
 pnpm test       # unit tests on a temporary local PostgreSQL
 ```
@@ -108,7 +108,7 @@ pnpm verify:screen channel-home --route=/lavoro  # another route with the same d
 
 The output holds `desktop-1440.png`, `mobile-390.png` and `summary.json`. The command exits with 1 and adds `trace.zip` when the screen does not show the seeded state, overflows, redirects, or logs a page error, an HTTP error or a Next.js insight. `--trace` always keeps the traces, `--video` records the visit and `--out=<dir>` changes the directory. Scenarios live in `scripts/screens.mjs`.
 
-[AGENTS.md](AGENTS.md) says where things live. The [refactoring decisions](docs/untangle-codebase.md) explain why, and what was kept on purpose; their paths refer to the code before the refactor.
+[AGENTS.md](AGENTS.md) says where things live.
 
 For a local test of the reminder consumer on macOS or Linux, install a Vercel CLI version with a Queues broker and run `pnpm test:queues`. It uses `vercel dev --local`, the same database isolation as the pilot, and an Emulate inbox. See the [queue test details](docs/pilota-spazi.md#prove-automatiche).
 
