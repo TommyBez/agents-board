@@ -20,7 +20,7 @@ type Work = {
 type Decision = Work | { status: 'refused' | 'expired' | 'deferred'; note: string } | { status: 'failed'; error: unknown }
 
 const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, facts: ActiveAdmin): Decision => {
-  const task = devTaskOf(root, facts)
+  const task = devTaskOf(currentTask(root), facts)
   if (root.deleted || !task) {
     return { status: 'refused', note: 'not a task the administrator gave Dev' }
   }
@@ -36,6 +36,27 @@ const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null,
   return { status: 'ready', root, trigger, task: 'claim' }
 }
 
+const replyWork = async (
+  db: Database,
+  root: MessageView,
+  trigger: MessageView,
+  taskEpoch: number | null,
+  facts: ActiveAdmin
+): Promise<Decision> => {
+  const task = devTaskOf(root, facts)
+  const resumedByAnotherReply = task ? task.epoch !== taskEpoch : false
+  if (taskEpoch !== null && !resumedByAnotherReply) {
+    return taskWork(root, trigger, taskEpoch, facts)
+  }
+  if (task?.state === 'claimed') {
+    const claim = await claimForTask(db, root.id)
+    if (claim?.epoch === task.epoch) {
+      return { status: 'ready', root, trigger, task: 'held', epoch: task.epoch }
+    }
+  }
+  return { status: 'ready', root, trigger, task: null }
+}
+
 const authorizedWork = async (
   db: Database,
   team: Board,
@@ -45,26 +66,17 @@ const authorizedWork = async (
   facts: ActiveAdmin
 ): Promise<Decision> => {
   const task = devTaskOf(root, facts)
-  if (task?.state === 'blocked' && (record.taskEpoch === null || record.taskEpoch === task.epoch)) {
-    try {
-      if (!(await bindTaskResume(db, record, task.epoch))) {
-        return { status: 'refused', note: 'dispatch withdrawn' }
-      }
-      return taskWork(await team.tasks.unblock(root.id), trigger, task.epoch, facts)
-    } catch (error) {
-      return { status: 'failed', error }
+  if (task?.state !== 'blocked' || (record.taskEpoch !== null && record.taskEpoch !== task.epoch)) {
+    return await replyWork(db, root, trigger, record.taskEpoch, facts)
+  }
+  try {
+    if (!(await bindTaskResume(db, record, task.epoch))) {
+      return { status: 'refused', note: 'dispatch withdrawn' }
     }
+    return await replyWork(db, await team.tasks.unblock(root.id), trigger, task.epoch, facts)
+  } catch (error) {
+    return { status: 'failed', error }
   }
-  if (record.taskEpoch !== null) {
-    return taskWork(root, trigger, record.taskEpoch, facts)
-  }
-  if (task?.state === 'claimed') {
-    const claim = await claimForTask(db, root.id)
-    if (claim?.epoch === task.epoch) {
-      return { status: 'ready', root, trigger, task: 'held', epoch: task.epoch }
-    }
-  }
-  return { status: 'ready', root, trigger, task: null }
 }
 
 const messageWork = async (

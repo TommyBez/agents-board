@@ -6,6 +6,7 @@ interface Rules {
   readonly answersOnlyToTheContact: boolean
   readonly matchesTheBlockedTask: boolean
   readonly confirmsTheAnswerStands: boolean
+  readonly locksTheAnswer: boolean
   readonly stopsOnRevision: boolean
   readonly identifiesTheReply: boolean
   readonly closesOnlyAnswered: boolean
@@ -19,6 +20,7 @@ const rules: Rules = {
   answersOnlyToTheContact: true,
   matchesTheBlockedTask: true,
   confirmsTheAnswerStands: true,
+  locksTheAnswer: true,
   stopsOnRevision: true,
   identifiesTheReply: true,
   closesOnlyAnswered: true,
@@ -30,7 +32,17 @@ type Status = DecisionStatus | 'absent'
 type Epoch = 1 | 2
 type Text = 'original' | 'edited'
 type Delivery = 'first' | 'second'
-type Step = 'idle' | 'reading' | 'replying' | 'saving' | 'rereading' | 'unblocking' | 'closingRevision' | 'closingResumed'
+type Step =
+  | 'idle'
+  | 'reading'
+  | 'replying'
+  | 'saving'
+  | 'rereading'
+  | 'confirming'
+  | 'unblocking'
+  | 'recording'
+  | 'closingRevision'
+  | 'closingResumed'
 
 let task: 'claimed' | 'blocked' | 'ready' | 'canceled' = 'claimed'
 let taskEpoch: Epoch = 1
@@ -53,7 +65,7 @@ let steps: Record<Delivery, Step> = { first: 'idle', second: 'idle' }
 let unblocked = false
 let answeredWrongly = false
 let reopened = false
-let startedOnAFallenAnswer = false
+let startedOnAChangedTask = false
 let forgotTheUnblock = false
 
 const isOpen = (value: Status): boolean => value === 'preparing' || value === 'waiting' || value === 'answered'
@@ -63,6 +75,9 @@ const matches = (): boolean => task === 'blocked' && taskEpoch === 1 && taskText
 const go = (delivery: Delivery, step: Step): void => {
   steps = { ...steps, [delivery]: step }
 }
+
+const answerIsLocked = (): boolean =>
+  rules.locksTheAnswer && [steps.first, steps.second].some((step) => step === 'unblocking' || step === 'recording')
 
 const movedOn = (): boolean => (task === 'ready' || task === 'claimed') && taskText === decisionText && choice !== 'revise'
 
@@ -96,7 +111,7 @@ export const prepareDecision = (): void => {
 export const prepareNextDecision = (root: 'current' | 'readBeforeBlocking'): void => {
   const claimed = task === 'claimed' || (root === 'readBeforeBlocking' && task === 'blocked' && taskText === 'original')
   const mayReplace = task === 'blocked' && status !== 'answered' && status !== 'resumed'
-  if (status === 'absent' || nextStatus !== 'absent' || !(claimed || mayReplace)) {
+  if (status === 'absent' || nextStatus !== 'absent' || !(claimed || mayReplace) || answerIsLocked()) {
     return
   }
   if (isOpen(status) && rules.supersedesTheOpenDecision) {
@@ -160,6 +175,9 @@ const closeMoved = (delivery: Delivery): void => {
     go(delivery, 'closingResumed')
     return
   }
+  if (answerIsLocked()) {
+    return
+  }
   close('superseded')
   go(delivery, 'idle')
 }
@@ -188,7 +206,7 @@ export const postReply = (delivery: Delivery): void => {
 }
 
 export const saveReceipt = (delivery: Delivery): void => {
-  if (steps[delivery] !== 'saving') {
+  if (steps[delivery] !== 'saving' || answerIsLocked()) {
     return
   }
   if (status !== 'answered' || !contact) {
@@ -207,13 +225,16 @@ export const rereadTask = (delivery: Delivery): void => {
     closeMoved(delivery)
     return
   }
-  const stands = status === 'answered' && contact
-  if (!stands && rules.confirmsTheAnswerStands) {
-    go(delivery, 'idle')
+  startedOnAChangedTask ||= !matches()
+  go(delivery, 'confirming')
+}
+
+export const confirmAnswer = (delivery: Delivery): void => {
+  if (steps[delivery] !== 'confirming' || answerIsLocked()) {
     return
   }
-  startedOnAFallenAnswer ||= !stands || !matches()
-  go(delivery, 'unblocking')
+  const stands = status === 'answered' && contact
+  go(delivery, stands || !rules.confirmsTheAnswerStands ? 'unblocking' : 'idle')
 }
 
 export const resumeTask = (delivery: Delivery): void => {
@@ -228,10 +249,18 @@ export const resumeTask = (delivery: Delivery): void => {
     unblocked = true
     task = 'ready'
   }
-  go(delivery, 'closingResumed')
+  go(delivery, 'recording')
 }
 
 export const finishDelivery = (delivery: Delivery): void => {
+  if (steps[delivery] === 'recording') {
+    close('resumed')
+    go(delivery, 'idle')
+    return
+  }
+  if (answerIsLocked()) {
+    return
+  }
   if (steps[delivery] === 'closingRevision') {
     close('revision')
     go(delivery, 'idle')
@@ -274,20 +303,20 @@ export const cancelTask = (): void => {
 }
 
 export const followCanceledTask = (): void => {
-  if (task === 'canceled') {
+  if (task === 'canceled' && !answerIsLocked()) {
     withdrawDecisions()
   }
 }
 
 export const replaceContact = (): void => {
-  if (contact) {
+  if (contact && !answerIsLocked()) {
     contact = false
     withdrawDecisions()
   }
 }
 
 export const suspendContact = (): void => {
-  contact = false
+  contact &&= answerIsLocked()
 }
 
 const resuming = (): boolean => task === 'blocked' && (steps.first === 'unblocking' || steps.second === 'unblocking')
@@ -298,12 +327,12 @@ export const neverResumesOnRevision = (): boolean => !resuming() || choice !== '
 export const neverReopensADecision = (): boolean => !reopened
 export const postsTheReplyOnce = (): boolean => replies <= 1
 export const recordsAsResumedOnlyAnUnblockedTask = (): boolean => status !== 'resumed' || unblocked
-export const startsResumingOnlyWhileTheAnswerStands = (): boolean => !startedOnAFallenAnswer
+export const startsResumingOnlyTheAnsweredTask = (): boolean => !startedOnAChangedTask
 export const neverForgetsThatItUnblockedTheTask = (): boolean => !forgotTheUnblock
-
-export const unblocksOnlyTheAnsweredTask = (): boolean => !resuming() || matches()
 export const unblocksOnlyWhileTheAnswerStands = (): boolean => !resuming() || status === 'answered'
 export const unblocksOnlyForAnActiveContact = (): boolean => !resuming() || contact
+
+export const unblocksOnlyTheAnsweredTask = (): boolean => !resuming() || matches()
 
 export const isNeverResumed = (): boolean => status !== 'resumed'
 export const neverAsksAgain = (): boolean => nextStatus !== 'waiting'

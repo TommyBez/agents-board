@@ -7,7 +7,7 @@ import { asBoardError } from '@/lib/board/errors'
 import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
 import type { Database } from '@/lib/db/database'
-import { profile, spaceDecision as decision } from '@/lib/db/schema'
+import { organization, profile, spaceDecision as decision, user } from '@/lib/db/schema'
 import { assertTaskAccess, blockTask, resumeTask, taskRootOf } from '@/lib/tasks/commands'
 import { TaskRefusalError } from '@/lib/tasks/outcomes'
 import { actsInPerson, holdsClaim, mayRevise, taskAssignee } from '@/lib/tasks/policy'
@@ -309,6 +309,32 @@ export const answerDecision = async (actor: HumanActor, id: string, version: num
 const isRefusal = (error: unknown) =>
   error instanceof SpaceError || error instanceof SpaceRefusalError || error instanceof TaskRefusalError || Boolean(asBoardError(error))
 
+const outcomeOfAnotherDelivery = async (reader: Database, row: DecisionRow) => {
+  const [{ status }] = await reader.select({ status: decision.status }).from(decision).where(eq(decision.id, row.id))
+  return status === 'resumed' ? status : ('answered' as const)
+}
+
+const resumeWhileTheAnswerStands = async (actor: HumanActor, row: DecisionRow, root: TaskRoot) =>
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: user.id })
+      .from(user)
+      .innerJoin(organization, eq(organization.id, row.organizationId))
+      .where(eq(user.id, actor.person.userId))
+      .for('share')
+    const standing = await tx
+      .select({ id: decision.id })
+      .from(decision)
+      .where(and(eq(decision.id, row.id), eq(decision.status, 'answered'), validContact))
+      .for('update')
+    if (standing.length === 0) {
+      return await outcomeOfAnotherDelivery(tx, row)
+    }
+    await resumeTask(actor, root)
+    await tx.update(decision).set({ status: 'resumed' }).where(eq(decision.id, row.id))
+    return 'resumed' as const
+  })
+
 export const deliverDecision = async (actor: HumanActor, id: string) => {
   if (!actsInPerson(actor)) {
     throw new SpaceError(wrongPerson)
@@ -358,7 +384,7 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
       .where(and(eq(decision.id, row.id), eq(decision.status, 'answered'), validContact))
       .returning({ id: decision.id })
     if (saved.length === 0) {
-      refuse('decision_stale')
+      return await outcomeOfAnotherDelivery(db, row)
     }
     if (row.choice === 'revise') {
       return await finish('revision')
@@ -367,15 +393,7 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
     if (!matches(row, latest)) {
       return await finishMoved(latest)
     }
-    const active = await db
-      .select({ id: decision.id })
-      .from(decision)
-      .where(and(eq(decision.id, id), eq(decision.status, 'answered'), validContact))
-    if (active.length === 0) {
-      refuse('decision_stale')
-    }
-    await resumeTask(actor, latest)
-    return await finish('resumed')
+    return await resumeWhileTheAnswerStands(actor, row, latest)
   } catch (error) {
     if (!isRefusal(error)) {
       console.error('[t-board] decision saved but not delivered:', error)

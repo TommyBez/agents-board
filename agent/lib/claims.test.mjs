@@ -60,7 +60,7 @@ test('a failed claim write allows retry at the new epoch only after Board confir
     await claimTask(
       failingDb,
       {
-        tasks: { claim: () => ({ epoch: 3, token: 'proof', until: new Date(), task: root, release }) },
+        tasks: { claim: () => ({ epoch: 3, token: 'proof', until: new Date(Date.now() + 300_000), task: root, release }) },
       },
       root,
       attempt
@@ -77,6 +77,17 @@ test('a failed claim write allows retry at the new epoch only after Board confir
     claim(async () => await Promise.reject(releaseFailure)),
     (error) => error === releaseFailure
   )
+})
+
+test('a claim answered after its lease is not stored, and allows retry at the epoch it used', async () => {
+  const root = { id: 'slow', task: ready }
+  const attempt = await beginTask(db, root.id, ready.epoch)
+  const claim = () => ({ epoch: 3, token: 'late', until: new Date(Date.now() - 1).toISOString(), task: root, release: lost })
+  await assert.rejects(
+    claimTask(db, { tasks: { claim } }, root, attempt),
+    (error) => error instanceof ReleasedClaimError && error.epoch === 3
+  )
+  assert.equal(await claimForTask(db, root.id), null)
 })
 
 test('a Board outage is not treated as an expired lease', async () => {
