@@ -27,6 +27,8 @@ export const workspace = async (t, members = ['giulia', 'elisa']) => {
 
 export const visible = (locator) => locator.filter({ visible: true })
 
+export const toast = (page, title) => visible(page.getByRole('region', { name: 'Notifications' }).getByText(title, { exact: true }))
+
 export const checkLayout = async (page, name) => {
   await page.evaluate(async () => await document.fonts.ready)
   await Array.fromAsync([320, 390, 1440], async (width) => {

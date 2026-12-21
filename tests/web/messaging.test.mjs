@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 import { board } from '@vercel/board'
 
-import { visible, workspace } from './helpers.mjs'
+import { toast, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 const article = (scope, text) => visible(scope.getByRole('article').filter({ hasText: text })).first()
@@ -97,7 +97,7 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await button(page.getByRole('main'), 'Programma invio').click()
   await visible(page.getByLabel('Data e ora dell’invio')).waitFor()
   await button(page.getByRole('main'), 'Conferma invio programmato').click()
-  await visible(page.getByText('Messaggio programmato', { exact: true })).waitFor()
+  await toast(page, 'Messaggio programmato').waitFor()
   await until(async () => (await composer().inputValue()) === '', 'the composer empties after scheduling')
   await page.goto('/programmati')
   const schedule = article(page, 'Promemoria di domani')

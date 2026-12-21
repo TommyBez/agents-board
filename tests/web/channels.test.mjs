@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { visible, workspace } from './helpers.mjs'
+import { toast, visible, workspace } from './helpers.mjs'
 
 const CHANNEL = 'riservato'
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
@@ -46,7 +46,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   await refused(elisa)
 
   await button(giulia, 'Segui il canale in posta').click()
-  await visible(giulia.getByText(`Ora segui #${CHANNEL}`, { exact: true })).waitFor()
+  await toast(giulia, `Ora segui #${CHANNEL}`).waitFor()
   await giulia.reload()
   assert.equal(await button(giulia, 'Non seguire più il canale').getAttribute('aria-pressed'), 'true')
 
