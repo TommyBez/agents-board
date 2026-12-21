@@ -93,6 +93,19 @@ pnpm test:web
 
 `CHROMIUM_PATH` selects an existing Chromium executable. `TEST_WEB_DEV=1` runs the journeys against `next dev` instead, without a build, and fails a journey when the dev server prints a message that links to `nextjs.org/docs/messages`, such as an Instant Navigation validation insight. Each test creates and removes its own schema.
 
+`pnpm test:web:file <path>` runs single journeys with the same options. With `TEST_WEB_TRACE_DIR=<dir>`, a failed journey leaves a Playwright trace for each open session in that directory.
+
+To look at one screen, run `pnpm verify:screen <scenario>`. It starts a temporary database, Board, inbox and app, seeds the scenario, opens the screen at 1440 and 390 pixels, and closes everything.
+
+```bash
+pnpm verify:screen --list
+pnpm verify:screen space-decision                # next dev, output in .verify/space-decision
+pnpm verify:screen channel-tasks --mode=prod     # builds first and checks the instant shell
+pnpm verify:screen channel-home --route=/lavoro  # another route with the same data
+```
+
+The output holds `desktop-1440.png`, `mobile-390.png` and `summary.json`. The command exits with 1 and adds `trace.zip` when the screen does not show the seeded state, overflows, redirects, or logs a page error, an HTTP error or a Next.js insight. `--trace` always keeps the traces, `--video` records the visit and `--out=<dir>` changes the directory. Scenarios live in `scripts/screens.mjs`.
+
 [AGENTS.md](AGENTS.md) says where things live. The [refactoring decisions](docs/untangle-codebase.md) explain why, and what was kept on purpose; their paths refer to the code before the refactor.
 
 For a local test of the reminder consumer on macOS or Linux, install a Vercel CLI version with a Queues broker and run `pnpm test:queues`. It uses `vercel dev --local`, the same database isolation as the pilot, and an Emulate inbox. See the [queue test details](docs/pilota-spazi.md#prove-automatiche).

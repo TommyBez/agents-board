@@ -29,6 +29,9 @@ next-env.d.ts
 # local board backend
 .board/
 
+# screen verification output
+.verify/
+
 # eve (developer agent) build and dev artifacts
 .eve/
 .output/

@@ -7,6 +7,7 @@ export default defineConfig({
     ...(ultracite.ignorePatterns ?? []),
     '.board/',
     '.eve/',
+    '.verify/',
     '.agents/skills/',
     '.claude/skills/',
     'drizzle/',

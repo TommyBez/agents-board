@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { testDatabase } from '../../lib/testing/database.mjs'
 import { openWorkspace } from '../../lib/testing/web/workspace.mjs'
 
-const { TEST_WEB_DEBUG, TEST_WEB_DEV, TEST_WEB_SCREENSHOTS } = process.env
+const { TEST_WEB_DEBUG, TEST_WEB_DEV, TEST_WEB_SCREENSHOTS, TEST_WEB_TRACE_DIR } = process.env
 export const production = TEST_WEB_DEV !== '1'
 
 const { db, url } = await testDatabase()
@@ -17,7 +17,14 @@ export const workspace = async (t, members = ['giulia', 'elisa']) => {
     production,
     debug: Boolean(TEST_WEB_DEBUG),
     onClose: (close) => t.after(close),
-    report: (message) => t.diagnostic(message),
+    report: ({ url: address, status }) => {
+      t.diagnostic(`${new URL(address).pathname} returned ${status}`)
+    },
+    trace: TEST_WEB_TRACE_DIR && {
+      dir: TEST_WEB_TRACE_DIR,
+      name: `${t.name.replaceAll(/[^a-z0-9]+/giu, '-').slice(0, 60)}-trace`,
+      keep: () => Boolean(t.error),
+    },
   })
   t.after(() => {
     assert.deepEqual(app.insights(), [], 'Next.js dev server messages')

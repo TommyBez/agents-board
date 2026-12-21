@@ -4,8 +4,8 @@ import { createInterface } from 'node:readline'
 import { closeAll } from '../lib/testing/cleanup.mjs'
 import { testDatabase } from '../lib/testing/database.mjs'
 import { localDatabase } from '../lib/testing/local-database.mjs'
-import { connect } from '../lib/testing/web/agent.mjs'
-import { accept, button, draft, send } from '../lib/testing/web/space-fixtures.mjs'
+import { openStudio, prepareRequest, seedAurora } from '../lib/testing/web/pilot.mjs'
+import { button } from '../lib/testing/web/space-fixtures.mjs'
 import { openWorkspace } from '../lib/testing/web/workspace.mjs'
 
 const exit = Promise.withResolvers()
@@ -17,30 +17,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 const resources = []
 const onClose = (close) => {
   resources.push(close)
-}
-
-const prepare = async (app, db, studio, { name, handle, first, surname, agent, objective, expected }) => {
-  const path = await draft(studio, name, handle)
-  const reviewer = await connect(app, await studio.context().newPage(), 'revisione', {
-    space: name,
-    purpose: 'Controlla i testi prima della consegna',
-  })
-  const identity = await reviewer('whoami')
-  assert.equal(identity.space.name, name)
-  const invite = await send(app, studio, `${handle}@example.test`, 'Giulia Bianchi')
-  const customer = await accept(app, db, invite, handle, first, path, { surname })
-  const writer = await connect(app, await customer.context().newPage(), agent, { purpose: `Prepara le richieste di ${first}` })
-  const { task } = await writer('create_task', {
-    channel: identity.space.channel,
-    assignTo: identity.you.handle,
-    text: objective,
-    expectedResult: expected,
-    idempotencyKey: `pilot-${handle}`,
-  })
-  assert.ok(task?.id)
-  const { claim } = await reviewer('claim_task', { id: task.id })
-  assert.ok(claim)
-  return { writer, reviewer, assignee: identity.you.handle, id: task.id, epoch: claim.epoch, path }
 }
 
 const revisedQuestion = 'Posso limitare le tre correzioni alle funzioni già disponibili?'
@@ -186,28 +162,12 @@ const runPilot = async () => {
     production: false,
     debug: false,
     onClose,
+    callerHandlesSignals: true,
   })
-  await db.query(`update profile set "firstName"='Giulia', "lastName"='Bianchi' where handle='giulia'`)
   console.log('Preparo due spazi di prova con Next.js, Vercel Board, Emulate e Chromium locali…')
-  const studio = await app.signIn('giulia')
-  const a = await prepare(app, db, studio, {
-    name: 'Aurora',
-    handle: 'anna',
-    first: 'Anna',
-    surname: 'Rossi',
-    agent: 'atlante',
-    objective: 'Controlla le note della versione 2.4',
-    expected: 'Tre correzioni prima della pubblicazione',
-  })
-  const decision = await a.reviewer('block_task', {
-    id: a.id,
-    epoch: a.epoch,
-    reason: 'Includiamo anche le funzioni beta?',
-    consequence: 'Il team le leggerà nella bozza condivisa.',
-    resourceOwner: 'client',
-  })
-  assert.equal(decision.decision.decider, 'anna')
-  const b = await prepare(app, db, studio, {
+  const studio = await openStudio(app)
+  const a = await seedAurora(app, db, studio)
+  const b = await prepareRequest(app, db, studio, {
     name: 'Boreale',
     handle: 'carla',
     first: 'Carla',

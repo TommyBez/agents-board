@@ -6,7 +6,7 @@ import react from 'ultracite/oxlint/react'
 export default defineConfig({
   env: core.env,
   extends: [core, react, next],
-  ignorePatterns: [...(core.ignorePatterns ?? []), '.board/', '.eve/', '.agents/skills/', '.claude/skills/', 'next-env.d.ts'],
+  ignorePatterns: [...(core.ignorePatterns ?? []), '.board/', '.eve/', '.verify/', '.agents/skills/', '.claude/skills/', 'next-env.d.ts'],
   jsPlugins: ['./lint/t-board.mjs'],
   options: { respectEslintDisableDirectives: false, typeAware: true },
   overrides: [
