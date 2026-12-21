@@ -28,6 +28,15 @@ const unconfirmed = (id: string) => ({
   ].join(' '),
 })
 
+const orUnconfirmed = async <Outcome>(id: string, confirm: () => Promise<Outcome>) => {
+  try {
+    return await confirm()
+  } catch (error) {
+    console.error(`[dev-agent] publication ${id} not confirmed:`, failureMessage(error))
+    return unconfirmed(id)
+  }
+}
+
 const confirmPublication = async (db: Database, id: string) => {
   const found = await findPullRequest(await githubToken(), id)
   if (!found) {
@@ -65,7 +74,7 @@ export default defineTool({
       return { ok: false, error: 'Pubblicazione non trovata in questo thread.' }
     }
     if (publication.status === 'publishing') {
-      return await confirmPublication(db, id)
+      return await orUnconfirmed(id, async () => await confirmPublication(db, id))
     }
     if (publication.status !== 'pending') {
       return { ok: false, error: REFUSED[publication.status] }
@@ -80,13 +89,10 @@ export default defineTool({
     if (!(await claimPublication(db, id))) {
       return { ok: false, error: 'La pubblicazione è appena cambiata: è decaduta, è in corso oppure è già pubblicata.' }
     }
-    try {
+    return await orUnconfirmed(id, async () => {
       const published = await openDraftPullRequest(auth, publication, commit)
       await markPublished(db, id, published.url)
       return { ok: true, ...published }
-    } catch (error) {
-      console.error(`[dev-agent] publication ${id} not confirmed:`, failureMessage(error))
-      return unconfirmed(id)
-    }
+    })
   },
 })
