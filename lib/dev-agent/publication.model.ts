@@ -1,4 +1,4 @@
-import type { PublicationStatus } from './publications'
+import type { PublicationStatus } from '../db/schema'
 
 interface Rules {
   readonly claimsBeforeWriting: boolean
@@ -23,7 +23,7 @@ type Step = 'idle' | 'checking' | 'claiming' | 'branching' | 'opening' | 'record
 type Count = 0 | 1 | 2
 
 let steps: Record<Publisher, Step> = { first: 'idle', second: 'idle' }
-let status: PublicationStatus | 'publishing' = 'pending'
+let status: PublicationStatus = 'pending'
 let withdrawn = false
 let branch = false
 let pullRequests: Count = 0

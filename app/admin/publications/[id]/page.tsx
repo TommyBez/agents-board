@@ -17,7 +17,12 @@ import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = { title: 'Pubblicazione di Dev — T-Board' }
 
-const STATUS: Record<PublicationStatus, string> = { pending: 'In attesa di approvazione', published: 'Pubblicata', invalidated: 'Decaduta' }
+const STATUS: Record<PublicationStatus, string> = {
+  pending: 'In attesa di approvazione',
+  publishing: 'Pubblicazione in corso',
+  published: 'Pubblicata',
+  invalidated: 'Decaduta',
+}
 
 const text = (bytes: Uint8Array | null): string | null => {
   if (!bytes) {

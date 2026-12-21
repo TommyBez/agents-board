@@ -51,8 +51,19 @@ export const publicationFiles = async (db: Database, id: string): Promise<Public
   return files.map(publicationFile)
 }
 
+export const claimPublication = async (db: Database, id: string): Promise<boolean> => {
+  const { rowCount } = await db
+    .update(devAgentPublication)
+    .set({ status: 'publishing' })
+    .where(and(eq(devAgentPublication.id, id), eq(devAgentPublication.status, 'pending')))
+  return rowCount === 1
+}
+
 export const markPublished = async (db: Database, id: string, pullUrl: string): Promise<void> => {
-  await db.update(devAgentPublication).set({ status: 'published', pullUrl }).where(eq(devAgentPublication.id, id))
+  await db
+    .update(devAgentPublication)
+    .set({ status: 'published', pullUrl })
+    .where(and(eq(devAgentPublication.id, id), eq(devAgentPublication.status, 'publishing')))
 }
 
 export const invalidatePublications = async (db: Database, threadId: string): Promise<void> => {

@@ -3,14 +3,30 @@ import { always } from 'eve/tools/approval'
 import { z } from 'zod'
 
 import { APP_URL } from '../../lib/app-url'
-import { getPublication, markPublished, publicationFiles, publicationReviewPath } from '../../lib/dev-agent/publications'
+import type { Database } from '../../lib/db/database'
+import { claimPublication, getPublication, markPublished, publicationFiles, publicationReviewPath } from '../../lib/dev-agent/publications'
 import { BASE_BRANCH, REPOSITORY_SLUG, publicationBranch } from '../../lib/dev-agent/repository'
 import { adminFacts } from '../lib/admin'
 import { devClient } from '../lib/board'
 import { database } from '../lib/db'
-import { publishDraftPullRequest } from '../lib/github'
+import { findPullRequest, openDraftPullRequest, uploadCommit } from '../lib/github'
 import { admittedTurn, isAdminCaller } from '../lib/session'
 import { mayPublishFrom } from '../lib/work'
+
+const REFUSED = {
+  published: 'La pubblicazione è già pubblicata: preparane una nuova.',
+  invalidated: 'La pubblicazione è decaduta: preparane una nuova.',
+}
+
+const confirmPublication = async (db: Database, id: string) => {
+  const found = await findPullRequest(id)
+  if (!found) {
+    const branch = publicationBranch(id)
+    return { ok: false, error: `Una pubblicazione è già partita e il suo esito non è confermato. Controlla su GitHub il branch ${branch}.` }
+  }
+  await markPublished(db, id, found.url)
+  return { ok: true, ...found }
+}
 
 export default defineTool({
   description: [
@@ -39,18 +55,22 @@ export default defineTool({
     if (!publication || publication.threadId !== thread) {
       return { ok: false, error: 'Pubblicazione non trovata in questo thread.' }
     }
-    if (publication.status !== 'pending') {
-      return {
-        ok: false,
-        error: `La pubblicazione è ${publication.status === 'published' ? 'già pubblicata' : 'decaduta'}: preparane una nuova.`,
-      }
+    if (publication.status === 'publishing') {
+      return await confirmPublication(db, id)
     }
+    if (publication.status !== 'pending') {
+      return { ok: false, error: REFUSED[publication.status] }
+    }
+    const commit = await uploadCommit({ ...publication, files: await publicationFiles(db, id) })
     const dev = await devClient()
     const { message: root } = await dev.thread(thread, { limit: 1 })
     if (!mayPublishFrom(root, await adminFacts())) {
       return { ok: false, error: 'Il task non è più di Dev (annullato o riassegnato): non pubblico.' }
     }
-    const published = await publishDraftPullRequest({ ...publication, files: await publicationFiles(db, id) })
+    if (!(await claimPublication(db, id))) {
+      return { ok: false, error: 'La pubblicazione è appena cambiata: è decaduta oppure è già in corso.' }
+    }
+    const published = await openDraftPullRequest(publication, commit)
     await markPublished(db, id, published.url)
     return { ok: true, ...published }
   },

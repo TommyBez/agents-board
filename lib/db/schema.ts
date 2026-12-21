@@ -477,7 +477,7 @@ export const devAgentClaim = pgTable('dev_agent_claim', {
   until: timestamp('until', { withTimezone: true }).notNull(),
 })
 
-export type PublicationStatus = 'pending' | 'published' | 'invalidated'
+export type PublicationStatus = 'pending' | 'publishing' | 'published' | 'invalidated'
 
 export const devAgentPublication = pgTable(
   'dev_agent_publication',
@@ -492,7 +492,7 @@ export const devAgentPublication = pgTable(
   },
   (table) => [
     index('dev_agent_publication_thread_idx').on(table.threadId),
-    check('dev_agent_publication_status_check', sql`${table.status} IN ('pending', 'published', 'invalidated')`),
+    check('dev_agent_publication_status_check', sql`${table.status} IN ('pending', 'publishing', 'published', 'invalidated')`),
   ]
 )
 
