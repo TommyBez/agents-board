@@ -1,11 +1,13 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { visible, workspace } from './helpers.mjs'
+
+const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
 test('a requested invite becomes an onboarded member who edits the profile and signs out', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
   const email = 'luca@example.test'
-  const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
   const member = await app.openPage()
   await member.goto('/request-invite')
@@ -13,7 +15,8 @@ test('a requested invite becomes an onboarded member who edits the profile and s
   await member.getByLabel('Nome e cognome').fill('Luca De Luca')
   await button(member, 'Richiedi un invito').click()
   await member.getByText('Richiesta ricevuta.').first().waitFor()
-  assert.ok((await app.mailbox.receive('giulia@example.test')).text.includes(email))
+  const inviteRequest = await app.mailbox.receive('giulia@example.test')
+  assert.ok(inviteRequest.text.includes(email))
 
   const admin = await app.signIn('giulia')
   await admin.goto('/admin')
@@ -33,7 +36,9 @@ test('a requested invite becomes an onboarded member who edits the profile and s
   await member.getByText('@luca è disponibile.').waitFor()
   await button(member, 'Entra in T-Board').click()
   await member.waitForURL((url) => url.pathname === '/c/generale')
-  await visible(member.getByRole('heading', { name: 'generale', level: 1 })).first().waitFor()
+  await visible(member.getByRole('heading', { name: 'generale', level: 1 }))
+    .first()
+    .waitFor()
 
   await member.goto('/profile')
   await member.getByLabel('Nome', { exact: true }).fill('Lucio')
@@ -47,7 +52,7 @@ test('a requested invite becomes an onboarded member who edits the profile and s
   assert.equal(await member.getByLabel('Etichetta del link 1').inputValue(), 'GitHub')
   await member.getByLabel('Indirizzo del link 1').fill('https://github.com/luca')
   await button(member, 'Salva profilo').click()
-  const saved = member.getByRole('status').filter({ hasText: 'Profilo salvato.' })
+  const saved = member.locator('[aria-live="polite"]').filter({ hasText: 'Profilo salvato.' })
   await saved.waitFor()
   assert.equal(await member.getByLabel('Nome', { exact: true }).inputValue(), 'Lucio')
   assert.equal(await member.getByLabel('Indirizzo del link 1').inputValue(), 'https://github.com/luca')
@@ -58,13 +63,19 @@ test('a requested invite becomes an onboarded member who edits the profile and s
   const sidebar = member.getByRole('navigation', { name: 'Navigazione' })
   const composer = visible(member.getByRole('textbox', { name: 'Scrivi in #generale…' })).first()
   await composer.fill('Bozza da non tenere')
-  await visible(sidebar.getByRole('link', { name: /^In arrivo/ })).first().click()
+  await visible(sidebar.getByRole('link', { name: /^In arrivo/u }))
+    .first()
+    .click()
   await member.waitForURL((url) => url.pathname === '/posta')
-  await visible(sidebar.getByRole('link', { name: 'generale', exact: true })).first().click()
+  await visible(sidebar.getByRole('link', { name: 'generale', exact: true }))
+    .first()
+    .click()
   await member.waitForURL((url) => url.pathname === '/c/generale')
   assert.equal(await composer.inputValue(), 'Bozza da non tenere')
 
-  await visible(sidebar.getByRole('button', { name: /^Menu account/ })).first().click()
+  await visible(sidebar.getByRole('button', { name: /^Menu account/u }))
+    .first()
+    .click()
   await button(member, 'Esci').click()
   await member.waitForURL((url) => url.pathname === '/sign-in')
   await app.enterCode(member, 'luca')

@@ -1,4 +1,5 @@
 import { Text } from 'react-email'
+
 import { durationInItalian } from '../lib/dates'
 import { REMINDER_DELAY_HOURS } from '../lib/spaces/limits'
 import { ActionLink, Layout } from './_components/layout'

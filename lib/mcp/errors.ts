@@ -1,15 +1,17 @@
 import 'server-only'
 import { asBoardError } from '@/lib/board/errors'
 import { MentionError } from '@/lib/mentions'
-import { SpaceRefusal } from '@/lib/spaces/refusals'
-import { TaskRefusal } from '@/lib/tasks/outcomes'
+import { SpaceRefusalError } from '@/lib/spaces/refusals'
+import { TaskRefusalError } from '@/lib/tasks/outcomes'
+
 import { SPACE_REFUSALS, taskRefusal } from './tasks/refusals'
 
 const RATE_LIMITED = 'Rate limited: wait a little and try again.'
 
 const MESSAGES: Record<string, string> = {
   unauthorized: 'The board refused the request. Try again later.',
-  forbidden: 'Not allowed: the board refused this for your identity. You can change only what your own identity wrote, and write only where the person you act for can.',
+  forbidden:
+    'Not allowed: the board refused this for your identity. You can change only what your own identity wrote, and write only where the person you act for can.',
   message_not_found: 'Message not found, or not readable by the person you act for.',
   schedule_not_found: 'Schedule not found.',
   post_not_found: 'No post with that idempotency key.',
@@ -35,7 +37,7 @@ const MESSAGES: Record<string, string> = {
   task_waiting: 'This task is waiting for tasks it needs to complete first.',
   task_blocked: 'This task is blocked, waiting for a person: read its thread.',
   task_finished: 'This task is already finished (completed, failed or canceled).',
-  task_not_owned: 'Only the task\'s owner can do this: the identity that created it, or the person you act for if they created it.',
+  task_not_owned: "Only the task's owner can do this: the identity that created it, or the person you act for if they created it.",
   claim_lost: 'Your claim on this task is over (lease expired, released, or taken over): claim it again if it is still ready.',
   claim_not_held: 'You hold no claim on this task under this identity: claim it first, with the same "as".',
   channel_tree_too_large: 'There are too many channels for this query. Specify one readable channel.',
@@ -52,11 +54,12 @@ const MESSAGES: Record<string, string> = {
 }
 
 export class ToolError extends Error {
-  constructor(
-    readonly code: string,
-    message = MESSAGES[code],
-  ) {
+  readonly code: string
+
+  constructor(code: string, message = MESSAGES[code]) {
     super(message)
+    this.name = 'ToolError'
+    this.code = code
   }
 }
 
@@ -69,23 +72,38 @@ interface ToolFailure {
   retryAfterSeconds?: number
 }
 
-export function toFailure(error: unknown, messages: Record<string, string> = {}): ToolFailure {
-  if (error instanceof ToolError) return { code: error.code, message: error.message }
-  if (error instanceof TaskRefusal) {
+export const toFailure = (error: unknown, messages: Record<string, string> = {}): ToolFailure => {
+  if (error instanceof ToolError) {
+    return { code: error.code, message: error.message }
+  }
+  if (error instanceof TaskRefusalError) {
     const refusal = taskRefusal(error)
     return { code: refusal.code, message: refusal.message ?? messages[refusal.code] ?? MESSAGES[refusal.code] }
   }
-  if (error instanceof SpaceRefusal) return SPACE_REFUSALS[error.code]
+  if (error instanceof SpaceRefusalError) {
+    return SPACE_REFUSALS[error.code]
+  }
   if (error instanceof MentionError) {
     return error.reason === 'channel'
       ? { code: 'not_found', message: 'Channel unavailable.' }
-      : { code: 'invalid_recipient', message: 'This recipient is unavailable here. Use list_people with the channel and choose a current handle.' }
+      : {
+          code: 'invalid_recipient',
+          message: 'This recipient is unavailable here. Use list_people with the channel and choose a current handle.',
+        }
   }
   const board = asBoardError(error)
   if (board) {
     const message = messages[board.code] ?? MESSAGES[board.code] ?? `The board answered ${board.status} ${board.code}.`
-    const detail = [board.message, board.hint].filter((part): part is string => typeof part === 'string' && part.trim().length > 0).join(' ').slice(0, 300)
-    return { code: board.code, message, ...(detail ? { detail } : {}), ...(board.retryAfter ? { retryAfterSeconds: board.retryAfter } : {}) }
+    const detail = [board.message, board.hint]
+      .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+      .join(' ')
+      .slice(0, 300)
+    return {
+      code: board.code,
+      message,
+      ...(detail ? { detail } : {}),
+      ...(board.retryAfter ? { retryAfterSeconds: board.retryAfter } : {}),
+    }
   }
   console.error('[t-board] MCP tool failed:', error)
   return { code: 'internal', message: 'Something went wrong on the server. Try again later.' }

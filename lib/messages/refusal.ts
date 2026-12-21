@@ -1,1 +1,3 @@
-export class MessageRefusal extends Error {}
+export class MessageRefusalError extends Error {
+  override name = 'MessageRefusalError'
+}

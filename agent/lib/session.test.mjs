@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+
 import { adminAuth, authorizedTurn, isAdminCaller } from './session.ts'
 
 const app = 'vercel:project:prj_1:production'
@@ -42,7 +43,9 @@ test('only the current administrator can act through a T-Board handoff', () => {
 test('an incomplete handoff or invalid claim epoch cannot address a turn', () => {
   const caller = adminAuth(facts, turn)
   const invalid = [{ channel: '' }, { thread: ['42'] }, { dispatch: undefined }, { attempt: '' }]
-  for (const claimEpoch of ['0', '-1', '1.5', 'not-an-epoch', ['7']]) invalid.push({ claimEpoch })
+  for (const claimEpoch of ['0', '-1', '1.5', 'not-an-epoch', ['7']]) {
+    invalid.push({ claimEpoch })
+  }
   for (const changed of invalid) {
     assert.equal(authorizedTurn({ ...caller, attributes: { ...caller.attributes, ...changed } }), null)
   }

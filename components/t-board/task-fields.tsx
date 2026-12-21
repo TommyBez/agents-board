@@ -1,4 +1,3 @@
-import { Suspense, useId, type ReactNode } from 'react'
 import {
   Autocomplete,
   AutocompleteContent,
@@ -24,19 +23,25 @@ import {
   DatePickerTrigger,
 } from '@ui-sdk/react/date-picker'
 import { CalendarDays, ChevronLeft, ChevronRight, Flag, X } from 'lucide-react'
+import { Suspense, useId } from 'react'
+import type { ReactNode } from 'react'
+
 import { ErrorNote } from '@/components/ui/error-note'
 import { snippet } from '@/lib/messages/snippet'
-import { MAX_PROJECT, PRIORITIES, type TaskFields } from '@/lib/tasks/labels'
+import { MAX_PROJECT, PRIORITIES } from '@/lib/tasks/labels'
+import type { TaskFields } from '@/lib/tasks/labels'
 import { MAX_NEEDS } from '@/lib/tasks/limits'
 import type { TasksPage } from '@/lib/tasks/queries'
 import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
 import { Choice, CHOICE_POPUP, CHOICE_ROW } from './choice'
 import { localDate, tomorrow } from './format'
-import { paged, Pages, type Paged } from './paged'
+import { paged, Pages } from './paged'
+import type { Paged } from './paged'
 import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
 
-export function FieldInputs({
+export const FieldInputs = ({
   fields,
   onChange,
   tasks,
@@ -44,7 +49,7 @@ export function FieldInputs({
   fields: TaskFields
   onChange: (fields: Partial<TaskFields>) => void
   tasks: ChatTask[]
-}) {
+}) => {
   const projects = [...new Set(tasks.map((task) => task.project).filter(Boolean))]
   return (
     <>
@@ -81,7 +86,7 @@ export function FieldInputs({
   )
 }
 
-export function NeedsInput({
+export const NeedsInput = ({
   choices,
   value,
   onChange,
@@ -89,8 +94,10 @@ export function NeedsInput({
   choices: { id: string; text: string }[]
   value: string[]
   onChange: (value: string[]) => void
-}) {
-  if (!choices.length && !value.length) return null
+}) => {
+  if (!choices.length && !value.length) {
+    return null
+  }
   const rest = choices.filter((item) => !value.includes(item.id))
   return (
     <div className="space-y-2">
@@ -106,8 +113,8 @@ export function NeedsInput({
       {value.map((id) => {
         const name = snippet(choices.find((item) => item.id === id)?.text ?? id)
         return (
-          <div key={id} className="flex items-center gap-2 rounded-md bg-muted pr-1 pl-2.5 text-[13px]">
-            <span className="shrink-0 text-muted-foreground">Dopo</span>
+          <div key={id} className="bg-muted flex items-center gap-2 rounded-md pr-1 pl-2.5 text-[13px]">
+            <span className="text-muted-foreground shrink-0">Dopo</span>
             <span className="min-w-0 flex-1 truncate">{name}</span>
             <button
               type="button"
@@ -124,7 +131,7 @@ export function NeedsInput({
   )
 }
 
-function DueDate({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+const DueDate = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
   const id = useId()
   return (
     <div className="label">
@@ -135,7 +142,7 @@ function DueDate({ value, onChange }: { value: string; onChange: (value: string)
         onValueChange={(next) => onChange(typeof next === 'string' ? next : '')}
         weekStartsOn={1}
       >
-        <div className="field flex h-10 items-center gap-1 py-0 pr-[5px] pl-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 has-aria-invalid:border-destructive">
+        <div className="field focus-within:border-ring focus-within:ring-ring/15 has-aria-invalid:border-destructive flex h-10 items-center gap-1 py-0 pr-[5px] pl-3 focus-within:ring-2">
           <DatePickerInput
             id={id}
             aria-label="Scadenza"
@@ -163,13 +170,13 @@ function DueDate({ value, onChange }: { value: string; onChange: (value: string)
           </div>
           <CalendarGrid className="w-full table-fixed text-center">
             <CalendarWeekdays>
-              {(index) => <CalendarWeekday index={index} className="h-8 text-[12px] font-medium text-muted-foreground" />}
+              {(index) => <CalendarWeekday index={index} className="text-muted-foreground h-8 text-[12px] font-medium" />}
             </CalendarWeekdays>
             <CalendarWeeks>
               {(cell) => (
                 <CalendarDay
                   value={cell.date}
-                  className="h-9 w-full rounded-lg font-normal tabular-nums hover:bg-muted data-today:font-semibold data-today:not-data-selected:text-primary data-outside:text-muted-foreground/60 data-selected:bg-primary data-selected:text-white"
+                  className="hover:bg-muted data-today:not-data-selected:text-primary data-outside:text-muted-foreground/60 data-selected:bg-primary h-9 w-full rounded-lg font-normal tabular-nums data-selected:text-white data-today:font-semibold"
                 />
               )}
             </CalendarWeeks>
@@ -193,9 +200,8 @@ function DueDate({ value, onChange }: { value: string; onChange: (value: string)
 
 export type TaskList = Paged<TasksPage>
 
-export function taskList(channel: string, first?: TasksPage | Promise<TasksPage>): TaskList {
-  return paged((after) => `/api/tasks?${new URLSearchParams(after ? { channel, dopo: after } : { channel })}`, first)
-}
+export const taskList = (channel: string, first?: TasksPage | Promise<TasksPage>): TaskList =>
+  paged((after) => `/api/tasks?${new URLSearchParams(after ? { channel, dopo: after } : { channel })}`, first)
 
 interface ChannelTasksProps {
   list: TaskList
@@ -204,20 +210,18 @@ interface ChannelTasksProps {
   children: (tasks: ChatTask[], loaded: boolean) => ReactNode
 }
 
-export function ChannelTasks({ list, onChange, label = 'Carica altri', children }: ChannelTasksProps) {
-  return (
-    <Suspense fallback={children([], false)}>
-      <Pages list={list} onChange={onChange} label={label}>
-        {(pages, denied) => (
-          <>
-            {children(
-              pages.flatMap((page) => page.items),
-              true,
-            )}
-            {denied && <ErrorNote error="Canale non disponibile." />}
-          </>
-        )}
-      </Pages>
-    </Suspense>
-  )
-}
+export const ChannelTasks = ({ list, onChange, label = 'Carica altri', children }: ChannelTasksProps) => (
+  <Suspense fallback={children([], false)}>
+    <Pages list={list} onChange={onChange} label={label}>
+      {(pages, denied) => (
+        <>
+          {children(
+            pages.flatMap((page) => page.items),
+            true
+          )}
+          {denied && <ErrorNote error="Canale non disponibile." />}
+        </>
+      )}
+    </Pages>
+  </Suspense>
+)

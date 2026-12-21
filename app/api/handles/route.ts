@@ -4,8 +4,10 @@ import { getSessionUser } from '@/lib/session'
 
 const HEADERS = { 'Cache-Control': 'private, no-store' }
 
-export async function GET(request: Request) {
-  if (!(await getSessionUser())) return new Response(null, { status: 401, headers: HEADERS })
+export const GET = async (request: Request) => {
+  if (!(await getSessionUser())) {
+    return new Response(null, { status: 401, headers: HEADERS })
+  }
   const handle = normalizeHandle(new URL(request.url).searchParams.get('handle') ?? '')
   return Response.json({ issue: await handleIssue(handle) }, { headers: HEADERS })
 }

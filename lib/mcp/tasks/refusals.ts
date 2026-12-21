@@ -1,8 +1,9 @@
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
 import type { SpaceRefusalCode } from '@/lib/spaces/refusals'
-import { MAX_PROJECT, type FieldKey } from '@/lib/tasks/labels'
-import type { TaskRefusal, TaskRefusalCode } from '@/lib/tasks/outcomes'
+import { MAX_PROJECT } from '@/lib/tasks/labels'
+import type { FieldKey } from '@/lib/tasks/labels'
+import type { TaskRefusalError, TaskRefusalCode } from '@/lib/tasks/outcomes'
 
 export const FIELD_ISSUES: Record<FieldKey, string> = {
   priority: 'Choose urgent, high, normal or low.',
@@ -19,7 +20,10 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
   not_a_task: { code: 'not_a_task', message: (id) => `Message ${id} is not a task: create_task can make a thread one.` },
   not_a_root: { code: 'invalid_request', message: () => 'Use the ID of an existing thread root.' },
   already_a_task: { code: 'already_a_task' },
-  dev_admin_only: { code: DEV_TASK, message: () => 'This task is assigned to the built-in dev agent: only the administrator can change it.' },
+  dev_admin_only: {
+    code: DEV_TASK,
+    message: () => 'This task is assigned to the built-in dev agent: only the administrator can change it.',
+  },
   dev_needs_admin: { code: DEV_TASK, message: () => 'Dev can only work on tasks created by the administrator.' },
   dev_assigned: { code: 'task_assigned', message: () => 'This task is assigned to the built-in dev agent.' },
   task_assigned: { code: 'task_assigned', message: (assignee) => `This task is assigned to @${assignee}.` },
@@ -42,7 +46,8 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
   stale_epoch: { code: 'claim_lost', message: () => 'This lease is over. Read the thread before doing anything with a newer claim.' },
   claim_not_held: {
     code: 'claim_not_held',
-    message: () => 'You hold no live claim on this task under this identity: claim it first (with the same "as"), or check its state with read_thread.',
+    message: () =>
+      'You hold no live claim on this task under this identity: claim it first (with the same "as"), or check its state with read_thread.',
   },
   answer_stale: { code: 'task_changed', message: () => 'Task changed. Read the thread again before answering.' },
   not_blocked: { code: 'task_changed', message: () => 'The task is no longer blocked. Check the existing replies.' },
@@ -54,13 +59,16 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
   fields_changed: { code: 'task_changed', message: () => 'The planning fields changed. Read the task again before editing them.' },
 }
 
-export function taskRefusal(refusal: TaskRefusal): { code: string; message?: string } {
+export const taskRefusal = (refusal: TaskRefusalError): { code: string; message?: string } => {
   const { code, message } = REFUSALS[refusal.code]
   return { code, message: message?.(refusal.subject) }
 }
 
 export const SPACE_REFUSALS: Record<SpaceRefusalCode, { code: string; message: string }> = {
-  decision_stale: { code: 'task_changed', message: 'The task or its decision changed. Read the thread again and check the current decision version.' },
+  decision_stale: {
+    code: 'task_changed',
+    message: 'The task or its decision changed. Read the thread again and check the current decision version.',
+  },
   claim_not_held: { code: 'claim_not_held', message: 'Claim the task first, then ask for the decision.' },
   question_invalid: {
     code: 'invalid_request',

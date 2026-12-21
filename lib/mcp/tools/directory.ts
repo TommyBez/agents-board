@@ -1,17 +1,20 @@
 import 'server-only'
 import { z } from 'zod'
-import { team } from '@/lib/board'
-import { CHECK_MINUTES, confirmCheck, pendingCheck, type ConnectedAgent } from '@/lib/connections/receipt'
-import { participants } from '@/lib/spaces/directory'
-import { acceptsAssignment } from '@/lib/spaces/model'
-import { MAX_TEXT } from '@/lib/board/limits'
-import { channelTitle, MAX_CHANNEL } from '@/lib/channels/policy'
-import { listChannels, openChannel } from '@/lib/channels/directory'
-import { channelSchema } from '@/lib/inputs'
+
 import { fullName } from '@/lib/accounts/profile'
+import { team } from '@/lib/board'
+import { MAX_TEXT } from '@/lib/board/limits'
+import { listChannels, openChannel } from '@/lib/channels/directory'
+import { channelTitle, MAX_CHANNEL } from '@/lib/channels/policy'
+import { CHECK_MINUTES, confirmCheck, pendingCheck } from '@/lib/connections/receipt'
+import type { ConnectedAgent } from '@/lib/connections/receipt'
+import { channelSchema } from '@/lib/inputs'
 import { viaPerson } from '@/lib/mentions'
 import { listMentionable } from '@/lib/people'
+import { participants } from '@/lib/spaces/directory'
+import { acceptsAssignment } from '@/lib/spaces/model'
 import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
+
 import type { Caller } from '../context'
 import { ToolError } from '../errors'
 import { SHARED_LIMITS } from '../instructions'
@@ -19,13 +22,17 @@ import { defineTool } from './define'
 import { channelField } from './shared'
 import { MCP_MAX_WAIT_SECONDS } from './wait'
 
-function connectedAgent(caller: Caller): ConnectedAgent {
-  return { userId: caller.member.userId, spaceId: caller.organizationId, profile: caller.identity.profile }
-}
+const connectedAgent = (caller: Caller): ConnectedAgent => ({
+  userId: caller.member.userId,
+  spaceId: caller.organizationId,
+  profile: caller.identity.profile,
+})
 
-export async function connectionInfo(caller: Caller) {
+export const connectionInfo = async (caller: Caller) => {
   const { space } = caller
-  if (!space) return { space: { name: 'Interno', side: 'team' } }
+  if (!space) {
+    return { space: { name: 'Interno', side: 'team' } }
+  }
   const checkId = await pendingCheck(connectedAgent(caller))
   const instruction = `The person who connected you requested a receipt. Call confirm_receipt with this checkId within ${CHECK_MINUTES} minutes. No posting or task handling.`
   return {
@@ -72,7 +79,7 @@ export const directoryTools = [
         canWrite: caller.canWrite,
         limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MAX_LEASE_SECONDS, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
       }
-    },
+    }
   ),
 
   defineTool(
@@ -88,9 +95,11 @@ export const directoryTools = [
       shared: {},
     },
     async ({ checkId }, caller) => {
-      if (await confirmCheck(connectedAgent(caller), checkId)) return { confirmed: true }
+      if (await confirmCheck(connectedAgent(caller), checkId)) {
+        return { confirmed: true }
+      }
       throw new ToolError('invalid_request', 'There is no matching, unexpired check for this connection. Use whoami.')
-    },
+    }
   ),
 
   defineTool(
@@ -109,10 +118,11 @@ export const directoryTools = [
     async ({ channel }, caller) => {
       const path = channel && caller.channel(channel)
       if (caller.space) {
-        const space = caller.space
-        const contacts = (await participants(space)).map(({ seen, ...contact }) => ({
+        const { space } = caller
+        const present = await participants(space)
+        const contacts = present.map(({ seen, ...contact }) => ({
           ...contact,
-          mention: '@' + contact.handle,
+          mention: `@${contact.handle}`,
           acceptsAssignments: acceptsAssignment(space, contact, true),
           ...(seen && { lastContact: seen }),
         }))
@@ -124,7 +134,7 @@ export const directoryTools = [
         people: people.map(({ handle, name }) => ({ handle, name, mention: `@${handle}` })),
         agents: agents.map((agent) => ({ ...agent, mention: `@${agent.handle}` })),
       }
-    },
+    }
   ),
 
   defineTool(
@@ -138,8 +148,10 @@ export const directoryTools = [
     },
     async (_, caller) => {
       const channels = await listChannels(caller.access)
-      return { channels: channels.map(({ path, isPrivate, threads }) => ({ name: path, private: isPrivate, ...(threads ? { threads } : {}) })) }
-    },
+      return {
+        channels: channels.map(({ path, isPrivate, threads }) => ({ name: path, private: isPrivate, ...(threads ? { threads } : {}) })),
+      }
+    }
   ),
 
   defineTool(
@@ -159,9 +171,13 @@ export const directoryTools = [
       await caller.live()
       const creator = team.as(caller.identity.profile, { can: { '*': [], [name]: ['read', 'post'] } })
       const outcome = await openChannel(creator, name, caller.member.userId, isPrivate)
-      if (outcome === 'archived') throw new ToolError('channel_exists', 'That name belongs to an archived channel.')
-      if (outcome === 'taken') throw new ToolError('channel_exists')
+      if (outcome === 'archived') {
+        throw new ToolError('channel_exists', 'That name belongs to an archived channel.')
+      }
+      if (outcome === 'taken') {
+        throw new ToolError('channel_exists')
+      }
       return { channel: { name, private: isPrivate }, created: outcome === 'created' }
-    },
+    }
   ),
 ]

@@ -1,21 +1,24 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { visible, workspace } from './helpers.mjs'
 
 const PAGE_SIZE = 25
 
 const button = (page, name) => visible(page.getByRole('button', { name, exact: true })).first()
-async function focusReturnsTo(trigger) {
+const focusReturnsTo = async (trigger) => {
   await trigger.page().waitForFunction((element) => document.activeElement === element, await trigger.elementHandle())
 }
 
-async function send(page, channel, text) {
+const send = async (page, channel, text) => {
   await visible(page.getByRole('textbox', { name: `Scrivi in #${channel}…` })).fill(text)
   await button(page, 'Invia').click()
-  await visible(page.getByText(text, { exact: true })).first().waitFor()
+  await visible(page.getByText(text, { exact: true }))
+    .first()
+    .waitFor()
 }
 
-function palette(page) {
+const palette = (page) => {
   const dialog = page.getByRole('dialog', { name: 'Cerca in T-Board' })
   return {
     dialog,
@@ -27,7 +30,7 @@ function palette(page) {
 test('search pages through messages, follows its scope and opens a result', { timeout: 420_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
   const page = await app.signIn('giulia')
-  for (let index = 1; index <= PAGE_SIZE + 1; index++) await send(page, 'generale', `Nota cometa ${index}`)
+  await Array.fromAsync({ length: PAGE_SIZE + 1 }, (_, index) => send(page, 'generale', `Nota cometa ${index + 1}`))
 
   await page.keyboard.press('ControlOrMeta+k')
   const search = palette(page)
@@ -40,12 +43,14 @@ test('search pages through messages, follows its scope and opens a result', { ti
 
   await search.results.filter({ hasText: `Nota cometa ${PAGE_SIZE + 1}` }).hover()
   await search.input.press('Enter')
-  await page.waitForURL((url) => /^\/c\/generale\/conversazione\/[^/]+$/.test(url.pathname) && url.searchParams.get('cerca') === 'cometa')
+  await page.waitForURL((url) => /^\/c\/generale\/conversazione\/[^/]+$/u.test(url.pathname) && url.searchParams.get('cerca') === 'cometa')
   await search.dialog.waitFor({ state: 'detached' })
   const panel = page.getByRole('region', { name: 'Conversazione' })
   assert.equal(await panel.getByRole('searchbox', { name: 'Cerca nella conversazione' }).inputValue(), 'cometa')
   await panel.locator('mark').filter({ hasText: 'cometa' }).first().waitFor()
-  await visible(panel.getByText(`Nota cometa ${PAGE_SIZE + 1}`)).first().waitFor()
+  await visible(panel.getByText(`Nota cometa ${PAGE_SIZE + 1}`))
+    .first()
+    .waitFor()
 
   await page.getByRole('button', { name: 'Nuovo canale', exact: true }).click()
   await page.getByRole('dialog').getByLabel('Nome del canale').fill('vuoto')
@@ -79,7 +84,7 @@ test('search pages through messages, follows its scope and opens a result', { ti
   await search.input.fill('nuovo')
   await search.dialog.getByRole('option', { name: 'Nuovo task' }).click()
   await composer.waitFor()
-  assert.match(await composer.getByRole('combobox', { name: 'Canale' }).textContent(), /vuoto/)
+  assert.match(await composer.getByRole('combobox', { name: 'Canale' }).textContent(), /vuoto/u)
   await composer.getByRole('button', { name: 'Annulla', exact: true }).click()
 
   await visible(page.getByRole('link', { name: 'In arrivo' })).click()

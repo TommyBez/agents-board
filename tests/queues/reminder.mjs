@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
+
 import { isLoopback } from '../../lib/testing/environment.mjs'
 import { captureMail } from '../../lib/testing/sign-in.mjs'
 import { createPilot } from '../../lib/testing/spaces.mjs'
@@ -12,12 +13,12 @@ const { VERCEL_CLI_VERSION, VERCEL_QUEUE_BASE_URL, VERCEL_QUEUE_TOKEN, PORT, TBO
 const loopback = (url) => url.protocol === 'http:' && isLoopback(url.hostname)
 assert.ok(
   TBOARD_QUEUE_TEST && VERCEL_CLI_VERSION && VERCEL_QUEUE_TOKEN && PORT && loopback(new URL(VERCEL_QUEUE_BASE_URL)),
-  'Use pnpm test:queues with Vercel CLI local queue support.',
+  'Use pnpm test:queues with Vercel CLI local queue support.'
 )
 const { db } = await testWorkspace()
 Object.assign(process.env, { VERCEL_CLI_VERSION, VERCEL_QUEUE_BASE_URL, VERCEL_QUEUE_TOKEN, NODE_ENV: 'development' })
 
-test('local Vercel Queues delivers two callbacks and Emulate receives one private reminder', { timeout: 35000 }, async (t) => {
+test('local Vercel Queues delivers two callbacks and Emulate receives one private reminder', { timeout: 35_000 }, async (t) => {
   const localFetch = globalThis.fetch
   t.mock.method(globalThis, 'fetch', (input, options) => {
     const url = new URL(input instanceof Request ? input.url : input)
@@ -37,7 +38,7 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
   const completed = Promise.withResolvers()
   const server = createServer(async (req, res) => {
     try {
-      const url = new URL(req.url, 'http://127.0.0.1:' + PORT)
+      const url = new URL(req.url, `http://127.0.0.1:${PORT}`)
       if (req.method !== 'POST' || url.pathname !== '/api/queues/space-reminder') {
         res.writeHead(404).end()
         return
@@ -45,7 +46,9 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
       const response = await POST(new Request(url, { method: 'POST', headers: req.headers, body: req, duplex: 'half' }))
       res.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()))
       callbacks.push(response.status)
-      if (callbacks.length === 2) completed.resolve()
+      if (callbacks.length === 2) {
+        completed.resolve()
+      }
     } catch (error) {
       res.writeHead(500).end()
       completed.reject(error)
@@ -77,18 +80,21 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
     due: '',
     files: [],
   })
-  assert.ok((await scheduled.promise).messageId)
+  const { messageId } = await scheduled.promise
+  assert.ok(messageId)
   assert.equal(send.mock.callCount(), 1)
   const [topic, payload, options] = send.mock.calls[0].arguments
   assert.equal(topic, SPACE_REMINDER_TOPIC)
   assert.ok(options.retentionSeconds > options.delaySeconds)
   assert.equal(await mail.count(), 0)
   await db.query(`update space_reminder set "createdAt"=now()-interval '25 hours'`)
-  for (let i = 0; i < 2; i++) await publish(topic, payload, { retentionSeconds: 180, delaySeconds: 1, idempotencyKey: randomUUID() })
+  await Array.fromAsync({ length: 2 }, () =>
+    publish(topic, payload, { retentionSeconds: 180, delaySeconds: 1, idempotencyKey: randomUUID() })
+  )
   await completed.promise
   assert.deepEqual(callbacks, [200, 200])
-  const email = await mail.receive(studio.handle + '@example.test')
+  const email = await mail.receive(`${studio.handle}@example.test`)
   assert.ok(email.text.includes(thread))
-  assert.doesNotMatch(email.text + email.html, /Fittizio|Correzioni private/)
+  assert.doesNotMatch(email.text + email.html, /Fittizio|Correzioni private/u)
   assert.equal(await mail.count(), 1)
 })

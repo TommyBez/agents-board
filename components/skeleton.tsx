@@ -1,27 +1,32 @@
 import type { ReactNode } from 'react'
+
 import { cn } from '@/lib/utils'
 
-export function Skeleton({ className }: { className?: string }) {
-  return <span aria-hidden className={cn('block h-3.5 animate-pulse rounded-md bg-foreground/8', className)} />
-}
+export const Skeleton = ({ className }: { className?: string }) => (
+  <span aria-hidden className={cn('bg-foreground/8 block h-3.5 animate-pulse rounded-md', className)} />
+)
 
-export function SkeletonStatus({ className, children, label = 'Caricamento…' }: { className?: string; children: ReactNode; label?: string }) {
-  return (
-    <div role="status" aria-label={label} className={className}>
-      {children}
-    </div>
-  )
-}
+export const SkeletonStatus = ({
+  className,
+  children,
+  label = 'Caricamento…',
+}: {
+  className?: string
+  children: ReactNode
+  label?: string
+}) => (
+  <div className={cn('relative', className)}>
+    <output aria-label={label} className="sr-only" />
+    {children}
+  </div>
+)
 
-export function SkeletonList({ count, children }: { count: number; children: (index: number) => ReactNode }) {
-  return Array.from({ length: count }, (_, index) => <div key={index}>{children(index)}</div>)
-}
+export const SkeletonList = ({ count, children }: { count: number; children: (index: number) => ReactNode }) =>
+  Array.from({ length: count }, (_, index) => <div key={index}>{children(index)}</div>)
 
-export function SkeletonRow({ className, avatar, children }: { className?: string; avatar?: string; children: ReactNode }) {
-  return (
-    <div className={cn('flex gap-3', className)}>
-      <Skeleton className={cn('size-9 shrink-0 rounded-full', avatar)} />
-      <div className="min-w-0 flex-1 space-y-2.5">{children}</div>
-    </div>
-  )
-}
+export const SkeletonRow = ({ className, avatar, children }: { className?: string; avatar?: string; children: ReactNode }) => (
+  <div className={cn('flex gap-3', className)}>
+    <Skeleton className={cn('size-9 shrink-0 rounded-full', avatar)} />
+    <div className="min-w-0 flex-1 space-y-2.5">{children}</div>
+  </div>
+)

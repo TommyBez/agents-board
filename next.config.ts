@@ -1,5 +1,6 @@
-import type { NextConfig } from 'next'
 import { withEve } from 'eve/next'
+import type { NextConfig } from 'next'
+
 import { MAX_FILE_BYTES } from './lib/board/limits'
 
 const nextConfig: NextConfig = {

@@ -1,12 +1,14 @@
 import { requireMcpAuth } from '@better-auth/mcp'
 import { createResourceServerChallenge } from '@better-auth/oauth-provider'
-import { APIError } from 'better-auth/api'
 import type { AuthInfo } from '@modelcontextprotocol/server'
+import { APIError } from 'better-auth/api'
+
 import { auth } from '@/lib/auth'
-import { cors } from '@/lib/mcp/cors'
 import { MCP_RESOURCE_METADATA_URL, MCP_RESOURCE_URL } from '@/lib/connections/resource'
 import { MCP_READ_SCOPE, MCP_SCOPES } from '@/lib/connections/scopes'
-import { checkGrant, type TokenFacts } from '@/lib/mcp/grant'
+import { cors } from '@/lib/mcp/cors'
+import { checkGrant } from '@/lib/mcp/grant'
+import type { TokenFacts } from '@/lib/mcp/grant'
 import { mcpHandler } from '@/lib/mcp/server'
 
 export const maxDuration = 300
@@ -18,24 +20,24 @@ const { withCors, preflight } = cors({
   'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id, Mcp-Protocol-Version',
 })
 
-function invalidToken(request: Request, description: string): Response {
+const invalidToken = (request: Request, description: string): Response => {
   const error = new APIError('UNAUTHORIZED', { error: 'invalid_token', error_description: description })
   const challenge = createResourceServerChallenge(error, MCP_RESOURCE_URL, { request, challengeScopes: [...MCP_SCOPES] })
   const headers = new Headers(challenge?.headers)
   headers.set('Content-Type', 'application/json')
-  return new Response(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: description }, id: null }), { status: 401, headers })
+  return Response.json({ jsonrpc: '2.0', error: { code: -32_000, message: description }, id: null }, { status: 401, headers })
 }
 
-function bearerOf(request: Request): string {
-  return request.headers.get('authorization')?.replace(/^(Bearer|DPoP)\s+/i, '') ?? ''
-}
+const bearerOf = (request: Request): string => request.headers.get('authorization')?.replace(/^(?:Bearer|DPoP)\s+/iu, '') ?? ''
 
 const authorized = requireMcpAuth(
   auth,
   async (request, claims) => {
     const userId = typeof claims.sub === 'string' ? claims.sub : null
     const clientId = typeof claims.azp === 'string' ? claims.azp : null
-    if (!userId || !clientId) return invalidToken(request, 'The access token names no user or client.')
+    if (!userId || !clientId) {
+      return invalidToken(request, 'The access token names no user or client.')
+    }
 
     const token: TokenFacts = {
       userId,
@@ -44,7 +46,9 @@ const authorized = requireMcpAuth(
       issuedAt: typeof claims.iat === 'number' ? claims.iat : Number.NaN,
     }
     const grant = await checkGrant(token)
-    if (!grant.ok) return invalidToken(request, grant.reason)
+    if (!grant.ok) {
+      return invalidToken(request, grant.reason)
+    }
 
     const authInfo: AuthInfo = {
       token: bearerOf(request),
@@ -58,11 +62,9 @@ const authorized = requireMcpAuth(
     request.auth = authInfo
     return mcpHandler(request)
   },
-  { resource: MCP_RESOURCE_URL, requiredScopes: [MCP_READ_SCOPE], challengeScopes: [...MCP_SCOPES] },
+  { resource: MCP_RESOURCE_URL, requiredScopes: [MCP_READ_SCOPE], challengeScopes: [...MCP_SCOPES] }
 )
 
-async function handle(request: Request): Promise<Response> {
-  return withCors(await authorized(request))
-}
+const handle = async (request: Request): Promise<Response> => withCors(await authorized(request))
 
 export { handle as GET, handle as POST, handle as DELETE, preflight as OPTIONS }

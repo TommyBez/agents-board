@@ -1,4 +1,5 @@
 import { CalendarClock, FolderKanban, Inbox, ListChecks } from 'lucide-react'
+
 import { INBOX_PATHS, PROJECTS_PATH, SCHEDULED_PATH, WORK_PATH } from '@/lib/channels/routes'
 
 export const PAGES = {
@@ -10,6 +11,4 @@ export const PAGES = {
 
 export const DESTINATIONS = Object.entries(PAGES).map(([key, page]) => ({ key, ...page }))
 
-export function within(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(href + '/')
-}
+export const within = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)

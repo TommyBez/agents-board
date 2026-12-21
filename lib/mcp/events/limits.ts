@@ -1,4 +1,3 @@
-
 export const MAX_SUBSCRIPTIONS = 32
 export const RESERVATION_MS = 30_000
 export const PROOF_REUSE_MS = 60 * 60 * 1000

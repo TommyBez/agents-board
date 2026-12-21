@@ -1,14 +1,16 @@
 import 'server-only'
 import { and, eq, inArray } from 'drizzle-orm'
+
 import { channelAccess } from '@/lib/channels/visibility'
 import { db, pool } from '@/lib/db'
 import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
 import { workspaceId } from '@/lib/queue'
+
 import { parseFilters, TASK_CHANGED } from './contract'
 import { eventOwner, isCurrentConsent } from './policy'
 import { activeSubscriptions } from './store'
 
-export async function listWatches(userId: string) {
+export const listWatches = async (userId: string) => {
   const rows = await db
     .select({
       id: subscriptions.id,
@@ -29,7 +31,9 @@ export async function listWatches(userId: string) {
     .orderBy(subscriptions.activatedAt)
   const accesses = await Promise.all(rows.map((row) => channelAccess(pool, userId, eventOwner(row.principal))))
   return rows.flatMap((row, index) => {
-    if (!isCurrentConsent(eventOwner(row.principal), { id: row.consentId, updatedAt: row.authorizedAt })) return []
+    if (!row.expires || !isCurrentConsent(eventOwner(row.principal), { id: row.consentId, updatedAt: row.authorizedAt })) {
+      return []
+    }
     const filters = parseFilters(row.name, row.args)
     return [
       {
@@ -42,13 +46,13 @@ export async function listWatches(userId: string) {
         suspended: row.suspended,
         failing: row.lastError !== null,
         last: row.last,
-        expires: row.expires!,
+        expires: row.expires,
       },
     ]
   })
 }
 
-export async function cancelWatch(userId: string, id: string) {
+export const cancelWatch = async (userId: string, id: string) => {
   const owned = db.select({ id: oauthConsent.id }).from(oauthConsent).where(eq(oauthConsent.userId, userId))
   const removed = await db
     .delete(subscriptions)

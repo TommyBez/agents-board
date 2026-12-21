@@ -2,8 +2,10 @@
 
 import { toast } from '@ui-sdk/react/toast'
 import { Trash2 } from 'lucide-react'
+
 import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
 import { cancelScheduledMessage } from '@/lib/messages/actions'
+
 import { useDates } from './dates'
 
 interface CancelScheduleButtonProps {
@@ -13,7 +15,7 @@ interface CancelScheduleButtonProps {
   repeats: boolean
 }
 
-export function CancelScheduleButton({ id, next, channel, repeats }: CancelScheduleButtonProps) {
+export const CancelScheduleButton = ({ id, next, channel, repeats }: CancelScheduleButtonProps) => {
   const dialog = useDialog()
   const { fullDate } = useDates()
   return (
@@ -24,7 +26,7 @@ export function CancelScheduleButton({ id, next, channel, repeats }: CancelSched
         title="Annulla invio"
         aria-label="Annulla invio"
         aria-haspopup="dialog"
-        onClick={dialog.show}
+        onClick={dialog.handleShow}
       >
         <Trash2 />
       </button>
@@ -37,7 +39,7 @@ export function CancelScheduleButton({ id, next, channel, repeats }: CancelSched
           cancel="Indietro"
           action={() => cancelScheduledMessage(id)}
           onSuccess={() => toast('Invio annullato')}
-          onClose={dialog.close}
+          onClose={dialog.handleClose}
         >
           Il messaggio previsto per il {fullDate(next)} in #{channel} verrà eliminato
           {repeats ? ' insieme a tutte le ripetizioni future' : ''}.

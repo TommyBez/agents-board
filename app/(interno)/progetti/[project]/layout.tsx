@@ -1,11 +1,14 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { Suspense, type ReactNode } from 'react'
+import { Suspense } from 'react'
+import type { ReactNode } from 'react'
+
 import { ProjectHeader } from '@/components/t-board/routes/task-headers'
 import { TasksSection } from '@/components/t-board/routes/tasks-section'
 import { TaskBoardSkeleton } from '@/components/t-board/skeletons'
 import { ViewGrid, ViewMain } from '@/components/t-board/view-frame'
 import { validProject } from '@/lib/tasks/labels'
+
 import { decodedParam } from '../../workspace'
 
 interface ProjectLayoutProps {
@@ -13,14 +16,17 @@ interface ProjectLayoutProps {
   children: ReactNode
 }
 
-export async function generateMetadata({ params }: Pick<ProjectLayoutProps, 'params'>): Promise<Metadata> {
-  return { title: `${(await params).project} — T-Board` }
+export const generateMetadata = async ({ params }: Pick<ProjectLayoutProps, 'params'>): Promise<Metadata> => {
+  const { project } = await params
+  return { title: `${project} — T-Board` }
 }
 
 export default function ProjectLayout({ params, children }: ProjectLayoutProps) {
   const project = params.then((value) => {
     const name = decodedParam(value.project)
-    if (!validProject(name)) notFound()
+    if (!validProject(name)) {
+      notFound()
+    }
     return name
   })
   return (

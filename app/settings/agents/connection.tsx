@@ -1,8 +1,10 @@
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Check, ChevronDown, Monitor } from 'lucide-react'
+
 import type { ActionResult } from '@/lib/action-result'
 import type { CheckState } from '@/lib/connections/receipt'
 import { connectionBrief, receiptBrief } from '@/lib/mcp/briefs'
+
 import { AwaitingConnection, ConnectionStatus, CopyField, ReceiptForm, RefreshButton } from './agent-settings-ui'
 
 interface ConnectionProps {
@@ -14,8 +16,9 @@ interface ConnectionProps {
   lastContact: string | null
 }
 
-export function ConnectAgent({ url, server, hasClients, lastContact, destination, resumeUrl }: ConnectionProps) {
+export const ConnectAgent = ({ url, server, hasClients, lastContact, destination, resumeUrl }: ConnectionProps) => {
   const awaitingFirstCall = hasClients && !lastContact
+  const connectLabel = hasClients ? 'Collega un altro agente' : 'Collega il tuo primo agente'
   const commands = [
     {
       client: 'MCP',
@@ -44,14 +47,14 @@ export function ConnectAgent({ url, server, hasClients, lastContact, destination
   return (
     <section aria-label="Collegamento" className="flex min-w-0 flex-col gap-3">
       <details open={!hasClients} className="group/setup">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded text-base font-semibold focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-          {awaitingFirstCall ? 'Configurazione' : hasClients ? 'Collega un altro agente' : 'Collega il tuo primo agente'}
+        <summary className="focus-visible:outline-ring flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded text-base font-semibold [&::-webkit-details-marker]:hidden">
+          {awaitingFirstCall ? 'Configurazione' : connectLabel}
           <ChevronDown className="size-4 shrink-0 group-open/setup:rotate-180" aria-hidden />
         </summary>
         <div className="mt-3 flex min-w-0 flex-col gap-4 text-sm leading-relaxed">
           {destination && resumeUrl && (
             <details className="group/resume rounded-lg border px-3">
-              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 font-medium text-primary [&::-webkit-details-marker]:hidden">
+              <summary className="text-primary flex min-h-10 cursor-pointer list-none items-center gap-2 font-medium [&::-webkit-details-marker]:hidden">
                 <Monitor aria-hidden className="size-4" /> Continua dal computer
                 <ChevronDown aria-hidden className="ml-auto size-4 group-open/resume:rotate-180" />
               </summary>
@@ -61,12 +64,12 @@ export function ConnectAgent({ url, server, hasClients, lastContact, destination
             </details>
           )}
           <Tabs defaultValue="MCP">
-            <TabsList aria-label="Applicazione" className="flex w-fit max-w-full rounded-lg bg-muted p-1">
+            <TabsList aria-label="Applicazione" className="bg-muted flex w-fit max-w-full rounded-lg p-1">
               {commands.map(({ client }) => (
                 <TabsTab
                   key={client}
                   value={client}
-                  className="min-h-8 rounded-md px-2.5 text-[13px] font-medium text-muted-foreground aria-selected:bg-white aria-selected:text-foreground aria-selected:shadow-sm"
+                  className="text-muted-foreground aria-selected:text-foreground min-h-8 rounded-md px-2.5 text-[13px] font-medium aria-selected:bg-white aria-selected:shadow-sm"
                 >
                   {client}
                 </TabsTab>
@@ -76,7 +79,7 @@ export function ConnectAgent({ url, server, hasClients, lastContact, destination
               <TabsPanel key={client} value={client} className="mt-4 space-y-2.5">
                 <h2 className="font-semibold">1. {add}</h2>
                 <CopyField label={label} value={command} />
-                <h2 className="mt-4 wrap-anywhere font-semibold">2. {authorize}</h2>
+                <h2 className="mt-4 font-semibold wrap-anywhere">2. {authorize}</h2>
                 {login && <CopyField label={`Accesso · ${client}`} value={login} />}
               </TabsPanel>
             ))}
@@ -91,14 +94,12 @@ export function ConnectAgent({ url, server, hasClients, lastContact, destination
   )
 }
 
-function FirstCall({ standalone = false, destination }: { standalone?: boolean; destination?: string }) {
-  return (
-    <div className="flex flex-col gap-3 text-sm leading-relaxed">
-      <h2 className="mt-1 font-semibold">{standalone ? 'Prova il collegamento' : '3. Prova il collegamento'}</h2>
-      <CopyField forChat label="Richiesta di verifica" value={connectionBrief(destination)} />
-    </div>
-  )
-}
+const FirstCall = ({ standalone = false, destination }: { standalone?: boolean; destination?: string }) => (
+  <div className="flex flex-col gap-3 text-sm leading-relaxed">
+    <h2 className="mt-1 font-semibold">{standalone ? 'Prova il collegamento' : '3. Prova il collegamento'}</h2>
+    <CopyField forChat label="Richiesta di verifica" value={connectionBrief(destination)} />
+  </div>
+)
 
 interface CheckProps {
   agent: string
@@ -108,36 +109,32 @@ interface CheckProps {
   request: () => Promise<ActionResult>
 }
 
-export function ReceiptCheck({ agent, state, confirmed, until, request }: CheckProps) {
-  return (
-    <section className="mt-3 min-w-0 space-y-2 border-t pt-3 text-[13px] leading-relaxed">
-      {state === 'waiting' ? (
-        <>
-          <AwaitingConnection />
-          <p role="status" className="font-medium">
-            In attesa di conferma
-          </p>
-          <p className="text-muted-foreground">
-            Per @{agent} · Scade alle {until}
-          </p>
-          <CopyField forChat label="Prova di ricezione" value={receiptBrief(agent)} />
-          <RefreshButton>Controlla risposta</RefreshButton>
-        </>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {state === 'verified' && (
-            <div role="status">
-              <p className="flex items-center gap-1 font-medium">
-                <Check aria-hidden className="size-4 text-emerald-700" />
-                Ricezione verificata
-              </p>
-              <p className="text-muted-foreground">{confirmed}</p>
-            </div>
-          )}
-          {state === 'expired' && <p role="status">Prova scaduta</p>}
-          <ReceiptForm label={state === 'new' ? 'Verifica ricezione' : 'Ripeti la prova'} request={request} />
-        </div>
-      )}
-    </section>
-  )
-}
+export const ReceiptCheck = ({ agent, state, confirmed, until, request }: CheckProps) => (
+  <section className="mt-3 min-w-0 space-y-2 border-t pt-3 text-[13px] leading-relaxed">
+    {state === 'waiting' ? (
+      <>
+        <AwaitingConnection />
+        <output className="block font-medium">In attesa di conferma</output>
+        <p className="text-muted-foreground">
+          Per @{agent} · Scade alle {until}
+        </p>
+        <CopyField forChat label="Prova di ricezione" value={receiptBrief(agent)} />
+        <RefreshButton>Controlla risposta</RefreshButton>
+      </>
+    ) : (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {state === 'verified' && (
+          <output>
+            <span className="flex items-center gap-1 font-medium">
+              <Check aria-hidden className="size-4 text-emerald-700" />
+              Ricezione verificata
+            </span>
+            <span className="text-muted-foreground block">{confirmed}</span>
+          </output>
+        )}
+        {state === 'expired' && <output>Prova scaduta</output>}
+        <ReceiptForm label={state === 'new' ? 'Verifica ricezione' : 'Ripeti la prova'} request={request} />
+      </div>
+    )}
+  </section>
+)

@@ -29,12 +29,14 @@ export type TaskRefusalCode =
   | 'invalid_field'
   | 'fields_changed'
 
-export class TaskRefusal extends Error {
-  constructor(
-    readonly code: TaskRefusalCode,
-    readonly subject?: string,
-  ) {
+export class TaskRefusalError extends Error {
+  readonly code: TaskRefusalCode
+  readonly subject?: string
+
+  constructor(code: TaskRefusalCode, subject?: string) {
     super(subject ? `${code}: ${subject}` : code)
-    this.name = 'TaskRefusal'
+    this.name = 'TaskRefusalError'
+    this.code = code
+    this.subject = subject
   }
 }

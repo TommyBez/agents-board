@@ -1,8 +1,12 @@
 import type { MessageView } from '@vercel/board'
+
 import { actorHandle } from '../board/connection'
-import { taskFields, type TaskFields } from './labels'
-import { isTaskRoot, taskAssignee, type TaskRoot } from './policy'
-import { currentTask, type TaskState } from './state'
+import { taskFields } from './labels'
+import type { TaskFields } from './labels'
+import { isTaskRoot, taskAssignee } from './policy'
+import type { TaskRoot } from './policy'
+import { currentTask } from './state'
+import type { TaskState } from './state'
 
 interface TaskSnapshot extends TaskFields {
   id: string
@@ -19,9 +23,11 @@ interface TaskSnapshot extends TaskFields {
   reason: string | null
 }
 
-export function taskSnapshot(message: MessageView): (TaskSnapshot & { root: TaskRoot }) | null {
+export const taskSnapshot = (message: MessageView): (TaskSnapshot & { root: TaskRoot }) | null => {
   const root = currentTask(message)
-  if (!isTaskRoot(root)) return null
+  if (!isTaskRoot(root)) {
+    return null
+  }
   const { task } = root
   return {
     root,

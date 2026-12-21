@@ -1,7 +1,8 @@
 import { profileActor, sameActor } from '../../lib/board/connection'
 import { channelVisibility, INTERNAL_SCOPE } from '../../lib/channels/visibility'
 import type { AttemptRef } from '../../lib/dev-agent/records'
-import { adminFacts, hasAdmin, type ActiveAdmin, type AdminFacts } from './admin'
+import { adminFacts, hasAdmin } from './admin'
+import type { ActiveAdmin, AdminFacts } from './admin'
 import { database } from './db'
 
 const HANDOFF_AUTHENTICATOR = 't-board'
@@ -21,22 +22,24 @@ export interface Turn {
   claimEpoch: number | null
 }
 
-function adminActorId(facts: ActiveAdmin): string {
-  return profileActor(facts.appPrincipal, facts.adminHandle)
-}
+const adminActorId = (facts: ActiveAdmin): string => profileActor(facts.appPrincipal, facts.adminHandle)
 
-export function isAdminCaller(caller: CallerLike | null | undefined, facts: AdminFacts): facts is ActiveAdmin {
-  if (caller?.authenticator !== HANDOFF_AUTHENTICATOR || !hasAdmin(facts)) return false
+export const isAdminCaller = (caller: CallerLike | null | undefined, facts: AdminFacts): facts is ActiveAdmin => {
+  if (caller?.authenticator !== HANDOFF_AUTHENTICATOR || !hasAdmin(facts)) {
+    return false
+  }
   const { handle, userId } = caller.attributes
   return (
-    typeof handle === 'string' && sameActor(handle, facts.adminHandle) &&
-    typeof userId === 'string' && sameActor(userId, facts.adminUserId) &&
+    typeof handle === 'string' &&
+    sameActor(handle, facts.adminHandle) &&
+    typeof userId === 'string' &&
+    sameActor(userId, facts.adminUserId) &&
     sameActor(caller.principalId, adminActorId(facts))
   )
 }
 
-export function adminAuth(facts: ActiveAdmin, turn: Turn) {
-  return {
+export const adminAuth = (facts: ActiveAdmin, turn: Turn) =>
+  ({
     authenticator: HANDOFF_AUTHENTICATOR,
     issuer: HANDOFF_AUTHENTICATOR,
     principalType: 'user',
@@ -51,31 +54,46 @@ export function adminAuth(facts: ActiveAdmin, turn: Turn) {
       thread: turn.thread,
       ...(turn.claimEpoch === null ? {} : { claimEpoch: String(turn.claimEpoch) }),
     },
-  } as const
-}
+  }) as const
 
-export function authorizedTurn(caller: CallerLike | null | undefined): Turn | null {
-  if (caller?.authenticator !== HANDOFF_AUTHENTICATOR) return null
+export const authorizedTurn = (caller: CallerLike | null | undefined): Turn | null => {
+  if (caller?.authenticator !== HANDOFF_AUTHENTICATOR) {
+    return null
+  }
   const { thread, channel, dispatch, attempt, claimEpoch } = caller.attributes
-  if (typeof thread !== 'string' || !thread || typeof channel !== 'string' || !channel) return null
-  if (typeof dispatch !== 'string' || !dispatch || typeof attempt !== 'string' || !attempt) return null
+  if (typeof thread !== 'string' || !thread || typeof channel !== 'string' || !channel) {
+    return null
+  }
+  if (typeof dispatch !== 'string' || !dispatch || typeof attempt !== 'string' || !attempt) {
+    return null
+  }
   const epoch = typeof claimEpoch === 'string' ? Number(claimEpoch) : null
-  if (claimEpoch !== undefined && (!epoch || epoch < 1 || !Number.isSafeInteger(epoch))) return null
+  if (claimEpoch !== undefined && (!epoch || epoch < 1 || !Number.isSafeInteger(epoch))) {
+    return null
+  }
   return { thread, channel, dispatch: { id: dispatch, attempt }, claimEpoch: epoch }
 }
 
-export async function admit(caller: CallerLike | null | undefined): Promise<{ ok: true } | { ok: false; reason: string }> {
+export const admit = async (caller: CallerLike | null | undefined): Promise<{ ok: true } | { ok: false; reason: string }> => {
   const turn = authorizedTurn(caller)
   const facts = await adminFacts()
-  if (!turn || !isAdminCaller(caller, facts)) return { ok: false, reason: ADMIN_ONLY }
+  if (!turn || !isAdminCaller(caller, facts)) {
+    return { ok: false, reason: ADMIN_ONLY }
+  }
   const visibility = await channelVisibility(await database(), turn.channel, facts.adminUserId, INTERNAL_SCOPE)
-  if (visibility === 'archived') return { ok: false, reason: `#${turn.channel} è stato archiviato.` }
-  if (visibility === 'forbidden') return { ok: false, reason: "L'amministratore non ha più accesso a questo canale." }
+  if (visibility === 'archived') {
+    return { ok: false, reason: `#${turn.channel} è stato archiviato.` }
+  }
+  if (visibility === 'forbidden') {
+    return { ok: false, reason: "L'amministratore non ha più accesso a questo canale." }
+  }
   return { ok: true }
 }
 
-export function admittedTurn(caller: CallerLike | null | undefined): Turn {
+export const admittedTurn = (caller: CallerLike | null | undefined): Turn => {
   const turn = authorizedTurn(caller)
-  if (!turn) throw new Error(ADMIN_ONLY)
+  if (!turn) {
+    throw new Error(ADMIN_ONLY)
+  }
   return turn
 }

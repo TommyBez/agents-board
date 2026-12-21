@@ -1,16 +1,18 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
-import { MemberMenu } from '@/components/account/member-menu'
+
 import { AuthCard } from '@/components/account/form-ui'
+import { MemberMenu } from '@/components/account/member-menu'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { ProfileForm } from '@/components/onboarding/profile-form'
 import { readProfile } from '@/lib/accounts/profiles'
 import { requireOnboardedUser } from '@/lib/session'
+
 import { saveProfile } from './actions'
 
 export const metadata: Metadata = { title: 'Il tuo profilo — T-Board' }
 
-async function Profile() {
+const Profile = async () => {
   const me = await requireOnboardedUser()
   return <ProfileForm handle={me.handle} save={saveProfile} fields={await readProfile(me.userId)} />
 }

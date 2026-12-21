@@ -1,31 +1,30 @@
 import 'server-only'
 import { createHmac } from 'node:crypto'
+
 import type { Board, HeldTask, MessageView } from '@vercel/board'
 import { mentionedActors } from '@vercel/board/schemas'
-import { DEV_PROFILE, type Identities } from '@/lib/agents'
+
+import { DEV_PROFILE } from '@/lib/agents'
+import type { Identities } from '@/lib/agents'
+import { mapInBatches } from '@/lib/batches'
 import { team } from '@/lib/board'
 import { actorHandle, boardPrincipal, namesProfile, sameActor } from '@/lib/board/connection'
 import { rootContaining } from '@/lib/board/threads'
-import { channelAccess, readableChannel, type ChannelAccess } from '@/lib/channels/visibility'
+import { channelAccess, readableChannel } from '@/lib/channels/visibility'
+import type { ChannelAccess } from '@/lib/channels/visibility'
 import { pool } from '@/lib/db'
 import { devActor } from '@/lib/dev-agent/identity'
 import { listMentionable, withExactMentions } from '@/lib/people'
-import { assigneeRecord, type AssigneeRecord } from './assignment'
-import { ASSIGNEE_LABEL, FIELD_KEYS, fieldCondition, fieldLabels, invalidFieldLabels, taskFields, type TaskFields } from './labels'
+
+import { assigneeRecord } from './assignment'
+import type { AssigneeRecord } from './assignment'
+import { ASSIGNEE_LABEL, FIELD_KEYS, fieldCondition, fieldLabels, invalidFieldLabels, taskFields } from './labels'
+import type { TaskFields } from './labels'
 import { DIRECT_COMPLETION_LEASE_SECONDS, MAX_NEEDS } from './limits'
-import { TaskRefusal, type TaskRefusalCode } from './outcomes'
-import {
-  actsInPerson,
-  isDevTask,
-  isTaskRoot,
-  mayClaim,
-  mayManageTask,
-  taskAssignee,
-  taskCapabilities,
-  type TaskCapabilities,
-  type TaskRoot,
-  type TaskViewer,
-} from './policy'
+import { TaskRefusalError } from './outcomes'
+import type { TaskRefusalCode } from './outcomes'
+import { actsInPerson, isDevTask, isTaskRoot, mayClaim, mayManageTask, taskAssignee, taskCapabilities } from './policy'
+import type { TaskCapabilities, TaskRoot, TaskViewer } from './policy'
 import type { TaskState } from './state'
 
 export interface TaskChange {
@@ -35,89 +34,134 @@ export interface TaskChange {
 }
 
 export interface TaskActor extends TaskViewer {
-  shared?: NonNullable<TaskViewer['shared']> & { live(): Promise<ChannelAccess> }
+  shared?: NonNullable<TaskViewer['shared']> & { live: () => Promise<ChannelAccess> }
   board: Board
-  identities(): Promise<Identities>
-  writeText(channel: string, text: string): Promise<string>
-  assignable(channel: string): Promise<ReadonlySet<string> | null>
-  taskChanged(change: TaskChange): Promise<void>
+  identities: () => Promise<Identities>
+  writeText: (channel: string, text: string) => Promise<string>
+  assignable: (channel: string) => Promise<ReadonlySet<string> | null>
+  taskChanged: (change: TaskChange) => Promise<void>
 }
 
-function refuse(code: TaskRefusalCode, subject?: string): never {
-  throw new TaskRefusal(code, subject)
+const refuse: (code: TaskRefusalCode, subject?: string) => never = (code, subject) => {
+  throw new TaskRefusalError(code, subject)
 }
 
-function stateRefusal(state: TaskState): TaskRefusalCode {
-  if (state === 'claimed') return 'task_claimed'
-  if (state === 'waiting') return 'task_waiting'
-  if (state === 'blocked') return 'task_blocked'
+const stateRefusal = (state: TaskState): TaskRefusalCode => {
+  if (state === 'claimed') {
+    return 'task_claimed'
+  }
+  if (state === 'waiting') {
+    return 'task_waiting'
+  }
+  if (state === 'blocked') {
+    return 'task_blocked'
+  }
   return 'task_finished'
 }
 
-export function taskRootOf(message: MessageView): TaskRoot {
-  if (!isTaskRoot(message)) refuse('not_a_task', message.id)
+export const taskRootOf = (message: MessageView): TaskRoot => {
+  if (!isTaskRoot(message)) {
+    refuse('not_a_task', message.id)
+  }
   return message
 }
 
-function assertMayManage(person: { isAdmin: boolean }, root: MessageView) {
-  if (!mayManageTask(person, root)) refuse('dev_admin_only')
+const assertMayManage = (person: { isAdmin: boolean }, root: MessageView) => {
+  if (!mayManageTask(person, root)) {
+    refuse('dev_admin_only')
+  }
 }
 
-export async function assertTaskAccess(actor: TaskActor, channel: string) {
-  if (!actor.shared) return
-  if (actor.shared.space.path !== channel || !(await actor.shared.live()).canRead(channel)) refuse('channel_unavailable')
+export const assertTaskAccess = async (actor: TaskActor, channel: string) => {
+  if (!actor.shared) {
+    return
+  }
+  if (actor.shared.space.path !== channel) {
+    refuse('channel_unavailable')
+  }
+  const access = await actor.shared.live()
+  if (!access.canRead(channel)) {
+    refuse('channel_unavailable')
+  }
 }
 
-async function allowed(actor: TaskActor, root: TaskRoot) {
+const allowed = async (actor: TaskActor, root: TaskRoot) => {
   await assertTaskAccess(actor, root.channel)
   assertMayManage(actor.person, root)
   const [identities, principal] = await Promise.all([actor.identities(), boardPrincipal(team)])
   return taskCapabilities(root, actor, identities, principal)
 }
 
-async function changed(actor: TaskActor, before: MessageView, after: MessageView, handedBy?: string) {
+const changed = async (actor: TaskActor, before: MessageView, after: MessageView, handedBy?: string) => {
   await actor.taskChanged({ before, after, handedBy })
   return after
 }
 
-function ownerBoard(actor: TaskActor, root: TaskRoot): Board {
-  return !actsInPerson(actor) && actorHandle(root.task.by) === actor.profile ? actor.board : team
+const ownerBoard = (actor: TaskActor, root: TaskRoot): Board =>
+  !actsInPerson(actor) && actorHandle(root.task.by) === actor.profile ? actor.board : team
+
+export const claimToken = (actor: TaskViewer): string => {
+  const secret = process.env.BETTER_AUTH_SECRET
+  if (!secret) {
+    throw new Error('Missing BETTER_AUTH_SECRET')
+  }
+  return createHmac('sha256', secret).update(`t-board-claim\n${actor.profile}`).digest('base64url')
 }
 
-export function claimToken(actor: TaskViewer): string {
-  return createHmac('sha256', process.env.BETTER_AUTH_SECRET!).update(`t-board-claim\n${actor.profile}`).digest('base64url')
+export const checkAssignee = (directory: ReadonlySet<string> | null, assignee: string) => {
+  if (!directory?.has(assignee)) {
+    refuse('invalid_assignee', assignee)
+  }
 }
 
-export function checkAssignee(directory: ReadonlySet<string> | null, assignee: string) {
-  if (!directory?.has(assignee)) refuse('invalid_assignee', assignee)
-}
-
-export async function checkNeeds(actor: TaskViewer, channel: string, needs: string[], self?: string): Promise<string[]> {
+export const checkNeeds = async (actor: TaskViewer, channel: string, needs: string[], self?: string): Promise<string[]> => {
   const unique = [...new Set(needs)]
-  let access: ChannelAccess | undefined
-  for (const id of unique) {
-    if (id === self) refuse('invalid_needs')
-    access ??= await channelAccess(pool, actor.person.userId, { organizationId: actor.organizationId })
-    const dependency = await rootContaining(id, access)
-    if (!dependency) refuse('not_found', id)
-    if (!dependency.task) refuse('not_a_task', id)
-    if (dependency.id !== id) refuse('need_is_reply')
-    if (dependency.deleted) refuse('invalid_needs')
-    if (dependency.channel !== channel) refuse('need_in_other_channel', id)
+  if (!unique.length) {
+    return unique
+  }
+  const access = await channelAccess(pool, actor.person.userId, { organizationId: actor.organizationId })
+  const dependencies = await mapInBatches(unique, 8, async (id) => ({ id, dependency: await rootContaining(id, access) }))
+  for (const { id, dependency } of dependencies) {
+    if (id === self) {
+      refuse('invalid_needs')
+    }
+    if (!dependency) {
+      refuse('not_found', id)
+    }
+    if (!dependency.task) {
+      refuse('not_a_task', id)
+    }
+    if (dependency.id !== id) {
+      refuse('need_is_reply')
+    }
+    if (dependency.deleted) {
+      refuse('invalid_needs')
+    }
+    if (dependency.channel !== channel) {
+      refuse('need_in_other_channel', id)
+    }
   }
   return unique
 }
 
-export async function assignTask(actor: TaskActor, root: TaskRoot, assignee: string | null, expected?: string | null) {
+export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: string | null, expected?: string | null) => {
   const can = await allowed(actor, root)
-  if (!can.assign) refuse(stateRefusal(root.task.state))
-  if (expected !== undefined && taskAssignee(root) !== expected) refuse('assignee_changed')
-  if (assignee !== null) checkAssignee(await actor.assignable(root.channel), assignee)
-  if (assignee === DEV_PROFILE) return handToDev(actor, root, can)
+  if (!can.assign) {
+    refuse(stateRefusal(root.task.state))
+  }
+  if (expected !== undefined && taskAssignee(root) !== expected) {
+    refuse('assignee_changed')
+  }
+  if (assignee !== null) {
+    checkAssignee(await actor.assignable(root.channel), assignee)
+  }
+  if (assignee === DEV_PROFILE) {
+    return handToDev(actor, root, can)
+  }
   return changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(actor.board, assignee)))
 }
 
-async function recordAssignee(actor: TaskActor, root: TaskRoot, record: AssigneeRecord): Promise<MessageView> {
+const recordAssignee = async (actor: TaskActor, root: TaskRoot, record: AssigneeRecord): Promise<MessageView> => {
   const label = root.labels[ASSIGNEE_LABEL] ?? null
   if (label !== record.label) {
     await actor.board.label(root.id, {
@@ -129,109 +173,152 @@ async function recordAssignee(actor: TaskActor, root: TaskRoot, record: Assignee
   return reserved ? root : team.tasks.assign(root.id, record.for)
 }
 
-async function handToDev(actor: TaskActor, root: TaskRoot, can: TaskCapabilities) {
-  if (!can.handToDev) refuse('dev_needs_admin')
+const handToDev = async (actor: TaskActor, root: TaskRoot, can: TaskCapabilities) => {
+  if (!can.handToDev) {
+    refuse('dev_needs_admin')
+  }
   const current = root.task.state === 'failed' ? taskRootOf(await team.tasks.reopen(root.id)) : root
   const task = await recordAssignee(actor, current, { for: devActor(root.task.owner), label: null })
   return changed(actor, root, task, actor.person.userId)
 }
 
-export async function labelTask(
+export const labelTask = async (
   actor: TaskActor,
   root: TaskRoot,
-  change: { set?: Record<string, string>; unset?: string[]; if?: Record<string, string | null> },
-) {
+  change: { set?: Record<string, string>; unset?: string[]; if?: Record<string, string | null> }
+) => {
   const can = await allowed(actor, root)
   const [invalid] = invalidFieldLabels(change.set ?? {})
-  if (invalid) refuse('invalid_field', invalid)
-  const keys = [...Object.keys(change.set ?? {}), ...(change.unset ?? [])]
-  if (!can.edit && FIELD_KEYS.some((key) => keys.includes(key))) refuse('task_finished')
+  if (invalid) {
+    refuse('invalid_field', invalid)
+  }
+  const keys = new Set([...Object.keys(change.set ?? {}), ...(change.unset ?? [])])
+  if (!can.edit && FIELD_KEYS.some((key) => keys.has(key))) {
+    refuse('task_finished')
+  }
   await actor.board.label(root.id, change)
 }
 
-export async function setFields(actor: TaskActor, root: TaskRoot, fields: TaskFields, expected: TaskFields) {
+export const setFields = async (actor: TaskActor, root: TaskRoot, fields: TaskFields, expected: TaskFields) => {
   const current = taskFields(root.labels)
-  if (FIELD_KEYS.some((key) => current[key] !== expected[key])) refuse('fields_changed')
+  if (FIELD_KEYS.some((key) => current[key] !== expected[key])) {
+    refuse('fields_changed')
+  }
   const set = fieldLabels(fields)
   const unset = FIELD_KEYS.filter((key) => !(key in set))
   await labelTask(actor, root, { set, unset, if: fieldCondition(root.labels) })
 }
 
-export async function setNeeds(actor: TaskActor, root: TaskRoot, needs: string[]) {
+export const setNeeds = async (actor: TaskActor, root: TaskRoot, needs: string[]) => {
   const can = await allowed(actor, root)
-  if (!can.owner) refuse('task_not_owned')
-  if (!can.needs) refuse(stateRefusal(root.task.state))
-  if (needs.length > MAX_NEEDS) refuse('invalid_needs')
+  if (!can.owner) {
+    refuse('task_not_owned')
+  }
+  if (!can.needs) {
+    refuse(stateRefusal(root.task.state))
+  }
+  if (needs.length > MAX_NEEDS) {
+    refuse('invalid_needs')
+  }
   const ids = await checkNeeds(actor, root.channel, needs, root.id)
   return changed(actor, root, await ownerBoard(actor, root).tasks.needs(root.id, ids))
 }
 
-export async function cancelTask(actor: TaskActor, root: TaskRoot, reason: string) {
+export const cancelTask = async (actor: TaskActor, root: TaskRoot, reason: string) => {
   const can = await allowed(actor, root)
-  if (!can.owner) refuse('task_not_owned')
-  if (!can.cancel) refuse('task_finished')
+  if (!can.owner) {
+    refuse('task_not_owned')
+  }
+  if (!can.cancel) {
+    refuse('task_finished')
+  }
   return changed(actor, root, await ownerBoard(actor, root).tasks.cancel(root.id, reason))
 }
 
-export async function reopenTask(actor: TaskActor, root: TaskRoot) {
+export const reopenTask = async (actor: TaskActor, root: TaskRoot) => {
   const can = await allowed(actor, root)
-  if (!can.reopen) refuse(root.task.state !== 'failed' ? 'task_not_failed' : 'dev_needs_admin')
+  if (!can.reopen) {
+    refuse(root.task.state === 'failed' ? 'dev_needs_admin' : 'task_not_failed')
+  }
   return reopen(actor, root, can)
 }
 
-export async function retryTask(actor: TaskActor, root: TaskRoot) {
+export const retryTask = async (actor: TaskActor, root: TaskRoot) => {
   const can = await allowed(actor, root)
-  if (!can.reopen && !can.redispatch) refuse(isDevTask(root) && !can.handToDev ? 'dev_needs_admin' : 'task_not_failed')
+  if (!can.reopen && !can.redispatch) {
+    refuse(isDevTask(root) && !can.handToDev ? 'dev_needs_admin' : 'task_not_failed')
+  }
   return reopen(actor, root, can)
 }
 
-async function reopen(actor: TaskActor, root: TaskRoot, can: TaskCapabilities) {
-  if (isDevTask(root)) return handToDev(actor, root, can)
+const reopen = async (actor: TaskActor, root: TaskRoot, can: TaskCapabilities) => {
+  if (isDevTask(root)) {
+    return handToDev(actor, root, can)
+  }
   return changed(actor, root, await team.tasks.reopen(root.id))
 }
 
-export async function claimTask(actor: TaskActor, root: MessageView, lease: number) {
+export const claimTask = async (actor: TaskActor, root: MessageView, lease: number) => {
   await assertTaskAccess(actor, root.channel)
-  if (isDevTask(root)) refuse('dev_assigned')
-  if (!mayClaim(actor, root)) refuse('task_assigned', taskAssignee(root)!)
+  if (isDevTask(root)) {
+    refuse('dev_assigned')
+  }
+  if (!mayClaim(actor, root)) {
+    refuse('task_assigned', taskAssignee(root) ?? undefined)
+  }
   const claim = await actor.board.tasks.claim(root.id, { lease, token: claimToken(actor) })
   await changed(actor, root, claim.task)
   return claim
 }
 
-function held(actor: TaskActor, root: TaskRoot): HeldTask {
-  return actor.board.tasks.held(root.id, { epoch: root.task.epoch, token: claimToken(actor) })
-}
+const held = (actor: TaskActor, root: TaskRoot): HeldTask =>
+  actor.board.tasks.held(root.id, { epoch: root.task.epoch, token: claimToken(actor) })
 
-async function heldTask(actor: TaskActor, root: TaskRoot, epoch: number | undefined): Promise<HeldTask> {
+const heldTask = async (actor: TaskActor, root: TaskRoot, epoch: number | undefined): Promise<HeldTask> => {
   const can = await allowed(actor, root)
-  if (epoch !== undefined && root.task.epoch !== epoch) refuse('stale_epoch')
-  if (!can.held) refuse('claim_not_held')
+  if (epoch !== undefined && root.task.epoch !== epoch) {
+    refuse('stale_epoch')
+  }
+  if (!can.held) {
+    refuse('claim_not_held')
+  }
   return held(actor, root)
 }
 
-export async function renewTask(actor: TaskActor, root: TaskRoot, lease: number, epoch?: number) {
-  return (await heldTask(actor, root, epoch)).renew(lease)
+export const renewTask = async (actor: TaskActor, root: TaskRoot, lease: number, epoch?: number) => {
+  const claim = await heldTask(actor, root, epoch)
+  return claim.renew(lease)
 }
 
-export async function releaseTask(actor: TaskActor, root: TaskRoot, epoch?: number) {
-  return changed(actor, root, await (await heldTask(actor, root, epoch)).release())
+export const releaseTask = async (actor: TaskActor, root: TaskRoot, epoch?: number) => {
+  const claim = await heldTask(actor, root, epoch)
+  return changed(actor, root, await claim.release())
 }
 
-export async function completeTask(actor: TaskActor, root: TaskRoot, result: string | undefined, epoch?: number) {
-  return changed(actor, root, await (await heldTask(actor, root, epoch)).complete(result))
+export const completeTask = async (actor: TaskActor, root: TaskRoot, result: string | undefined, epoch?: number) => {
+  const claim = await heldTask(actor, root, epoch)
+  return changed(actor, root, await claim.complete(result))
 }
 
-export async function failTask(actor: TaskActor, root: TaskRoot, reason: string, epoch?: number) {
-  return changed(actor, root, await (await heldTask(actor, root, epoch)).fail(reason))
+export const failTask = async (actor: TaskActor, root: TaskRoot, reason: string, epoch?: number) => {
+  const claim = await heldTask(actor, root, epoch)
+  return changed(actor, root, await claim.fail(reason))
 }
 
-export async function completeNow(actor: TaskActor, root: TaskRoot, result: string, epoch: number) {
+export const completeNow = async (actor: TaskActor, root: TaskRoot, result: string, epoch: number) => {
   const can = await allowed(actor, root)
-  if (root.task.epoch !== epoch) refuse('stale_epoch')
-  if (can.held) return changed(actor, root, await held(actor, root).complete(result))
-  if (!can.complete) refuse(root.task.state === 'ready' ? 'task_assigned' : stateRefusal(root.task.state))
-  if (isDevTask(root) && root.task.for) await changed(actor, root, await recordAssignee(actor, root, { for: null, label: DEV_PROFILE }))
+  if (root.task.epoch !== epoch) {
+    refuse('stale_epoch')
+  }
+  if (can.held) {
+    return changed(actor, root, await held(actor, root).complete(result))
+  }
+  if (!can.complete) {
+    refuse(root.task.state === 'ready' ? 'task_assigned' : stateRefusal(root.task.state))
+  }
+  if (isDevTask(root) && root.task.for) {
+    await changed(actor, root, await recordAssignee(actor, root, { for: null, label: DEV_PROFILE }))
+  }
   const claim = await actor.board.tasks.claim(root.id, { lease: DIRECT_COMPLETION_LEASE_SECONDS, token: claimToken(actor) })
   return changed(actor, root, await claim.complete(result))
 }
@@ -242,41 +329,51 @@ interface OwnerNotification {
   resolved: boolean
 }
 
-export async function blockTask(
+export const blockTask = async (
   actor: TaskActor,
   root: TaskRoot,
-  input: { reason: string; kind?: string; askOwner?: boolean; epoch?: number },
-): Promise<{ task: MessageView; notification?: OwnerNotification }> {
+  input: { reason: string; kind?: string; askOwner?: boolean; epoch?: number }
+): Promise<{ task: MessageView; notification?: OwnerNotification }> => {
   const can = await allowed(actor, root)
-  if (input.epoch !== undefined && root.task.epoch !== input.epoch) refuse('stale_epoch')
+  if (input.epoch !== undefined && root.task.epoch !== input.epoch) {
+    refuse('stale_epoch')
+  }
   const question = input.askOwner ? await ownerQuestion(actor, root, input.reason) : null
-  if (input.askOwner && !question) refuse('owner_unavailable')
+  if (input.askOwner && !question) {
+    refuse('owner_unavailable')
+  }
   let task: MessageView
   if (can.held) {
     task = await held(actor, root).block(input.reason, { kind: input.kind })
   } else if (can.block) {
     task = await ownerBoard(actor, root).tasks.block(root.id, input.reason, { kind: input.kind })
+  } else if (can.owner) {
+    refuse(isDevTask(root) ? 'dev_assigned' : stateRefusal(root.task.state))
   } else {
-    refuse(!can.owner ? 'task_not_owned' : isDevTask(root) ? 'dev_assigned' : stateRefusal(root.task.state))
+    refuse('task_not_owned')
   }
   await changed(actor, root, task)
   return { task, ...(question && { notification: await postQuestion(actor.board, root, question) }) }
 }
 
-async function ownerQuestion(actor: TaskActor, root: TaskRoot, reason: string) {
+const ownerQuestion = async (actor: TaskActor, root: TaskRoot, reason: string) => {
   const scope = await readableChannel(pool, root.channel, actor.person.userId, { organizationId: actor.organizationId })
-  if (!scope) return null
+  if (!scope) {
+    return null
+  }
   const identities = await actor.identities()
   const author = actorHandle(root.task.by)
   const handle = identities.get(author)?.userHandle ?? author
-  const directory = async () => identities
+  const directory = () => Promise.resolve(identities)
   const { people } = await listMentionable(actor.person, scope, directory)
-  if (!people.some((person) => person.handle === handle)) return null
+  if (!people.some((person) => person.handle === handle)) {
+    return null
+  }
   const text = await withExactMentions(`@${handle} ${reason}`, actor.person, root.channel, { identities: directory })
   return { handle, text }
 }
 
-async function postQuestion(board: Board, root: TaskRoot, question: { handle: string; text: string }): Promise<OwnerNotification> {
+const postQuestion = async (board: Board, root: TaskRoot, question: { handle: string; text: string }): Promise<OwnerNotification> => {
   const owner = question.handle
   try {
     const post = await board.reply(root.id, { text: question.text, noSync: true })
@@ -288,29 +385,42 @@ async function postQuestion(board: Board, root: TaskRoot, question: { handle: st
   }
 }
 
-export async function resumeTask(actor: TaskActor, root: TaskRoot) {
-  return changed(actor, root, await ownerBoard(actor, root).tasks.unblock(root.id))
-}
+export const resumeTask = async (actor: TaskActor, root: TaskRoot) =>
+  changed(actor, root, await ownerBoard(actor, root).tasks.unblock(root.id))
 
 type UnblockOutcome = 'unblocked' | 'changed' | 'unconfirmed'
 
-export async function unblockTask(
+export const unblockTask = async (
   actor: TaskActor,
   root: TaskRoot,
-  input: { epoch?: number; answer?: { id: string; text: string; after?: string } } = {},
-): Promise<{ reply?: string; outcome: UnblockOutcome }> {
+  input: { epoch?: number; answer?: { id: string; text: string; after?: string } } = {}
+): Promise<{ reply?: string; outcome: UnblockOutcome }> => {
   const can = await allowed(actor, root)
-  if (!can.owner) refuse('task_not_owned')
-  if (isDevTask(root)) refuse('dev_assigned')
-  if (input.epoch !== undefined && root.task.epoch !== input.epoch) refuse('answer_stale')
-  if (!can.unblock) refuse('not_blocked')
+  if (!can.owner) {
+    refuse('task_not_owned')
+  }
+  if (isDevTask(root)) {
+    refuse('dev_assigned')
+  }
+  if (input.epoch !== undefined && root.task.epoch !== input.epoch) {
+    refuse('answer_stale')
+  }
+  if (!can.unblock) {
+    refuse('not_blocked')
+  }
   if (!input.answer) {
     await resumeTask(actor, root)
     return { outcome: 'unblocked' }
   }
-  const reply = await actor.board.reply(root.id, { ...input.answer, text: await actor.writeText(root.channel, input.answer.text), noSync: true })
+  const reply = await actor.board.reply(root.id, {
+    ...input.answer,
+    text: await actor.writeText(root.channel, input.answer.text),
+    noSync: true,
+  })
   try {
-    const current = (await actor.board.thread(root.id, { limit: 1 })).message.task
+    const {
+      message: { task: current },
+    } = await actor.board.thread(root.id, { limit: 1 })
     if (current?.state !== 'blocked' || current.epoch !== root.task.epoch || current.blocked?.reason !== root.task.blocked?.reason) {
       return { reply: reply.id, outcome: 'changed' }
     }

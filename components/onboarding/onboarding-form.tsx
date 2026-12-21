@@ -1,23 +1,20 @@
 'use client'
 
-import { useActionState, useEffect, useState } from 'react'
-import { useFormStatus } from 'react-dom'
 import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, Bot, CheckCircle2 } from 'lucide-react'
-import { submitted, type FormAction } from '@/components/ui/action-form'
-import { Avatar } from '@/components/ui/avatar'
+import { useActionState, useEffect, useState } from 'react'
+import { useFormStatus } from 'react-dom'
+
 import { FieldLabel, FormError, LINK_CLASS, NameFields, PRIMARY_BUTTON } from '@/components/account/form-ui'
-import type { ActionResult } from '@/lib/action-result'
-import {
-  HANDLE_PROBLEMS,
-  normalizeHandle,
-  PERSON_HANDLE_INPUT,
-  PERSON_HANDLE_RULES,
-  suggestedHandle,
-  type HandleIssue,
-} from '@/lib/accounts/handles'
+import { submitted } from '@/components/ui/action-form'
+import type { FormAction } from '@/components/ui/action-form'
+import { Avatar } from '@/components/ui/avatar'
+import { HANDLE_PROBLEMS, normalizeHandle, PERSON_HANDLE_INPUT, PERSON_HANDLE_RULES, suggestedHandle } from '@/lib/accounts/handles'
+import type { HandleIssue } from '@/lib/accounts/handles'
 import { fullName, splitFullName } from '@/lib/accounts/profile'
+import type { ActionResult } from '@/lib/action-result'
 import { cn } from '@/lib/utils'
+
 import { ContinueAuthorization } from './continue-authorization'
 
 interface OnboardingFormProps {
@@ -28,28 +25,39 @@ interface OnboardingFormProps {
   continueAuthorization: boolean
 }
 
-export function OnboardingForm({ email, save, suggestedName, continueAuthorization, shared }: OnboardingFormProps) {
+const findHandleIssue = async (handle: string, signal: AbortSignal): Promise<HandleIssue | null> => {
+  const response = await fetch(`/api/handles?handle=${encodeURIComponent(handle)}`, { signal })
+  if (!response.ok) {
+    throw new Error(`Richiesta fallita (${response.status})`)
+  }
+  const { issue }: { issue: HandleIssue | null } = await response.json()
+  return issue
+}
+
+export const OnboardingForm = ({ email, save, suggestedName, continueAuthorization, shared }: OnboardingFormProps) => {
   const suggested = splitFullName(suggestedName)
   const [name, setName] = useState(fullName(suggested.firstName, suggested.lastName).trim())
   const [customHandle, setCustomHandle] = useState<string | null>(null)
   const handle = customHandle ?? suggestedHandle(name)
   const [result, setResult] = useState<(ActionResult & { handle: string }) | null>(null)
   const [state, formAction, busy] = useActionState(submitted(save), null)
-  const [dismissed, dismiss] = useState<ActionResult | null>(null)
+  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
   const values = state?.values ?? {}
   const check = result?.handle === handle ? result : null
 
   useEffect(() => {
-    if (!handle) return
+    if (!handle) {
+      return
+    }
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(`/api/handles?handle=${encodeURIComponent(handle)}`, { signal: controller.signal })
-        if (!response.ok) throw new Error(`Richiesta fallita (${response.status})`)
-        const { issue }: { issue: HandleIssue | null } = await response.json()
+        const issue = await findHandleIssue(handle, controller.signal)
         setResult(issue ? { ok: false, error: HANDLE_PROBLEMS[issue], handle } : { ok: true, notice: `@${handle} è disponibile.`, handle })
       } catch {
-        if (!controller.signal.aborted) setResult({ ok: false, error: 'Impossibile verificare ora la disponibilità.', handle })
+        if (!controller.signal.aborted) {
+          setResult({ ok: false, error: 'Impossibile verificare ora la disponibilità.', handle })
+        }
       }
     }, 350)
     return () => {
@@ -58,11 +66,13 @@ export function OnboardingForm({ email, save, suggestedName, continueAuthorizati
     }
   }, [handle])
 
-  if (state?.ok) return <ContinueAuthorization />
+  if (state?.ok) {
+    return <ContinueAuthorization />
+  }
 
   return (
-    <form action={formAction} onChange={() => dismiss(state)} className="flex flex-col gap-5">
-      <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+    <form action={formAction} onChange={() => setDismissed(state)} className="flex flex-col gap-5">
+      <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-sm">
         <CheckCircle2 size={16} aria-hidden className="shrink-0 text-emerald-700" />
         <span className="wrap-anywhere">{email} · verificata</span>
       </div>
@@ -70,51 +80,23 @@ export function OnboardingForm({ email, save, suggestedName, continueAuthorizati
         <div
           className="grid grid-cols-2 gap-3"
           onChange={(event) => {
-            const form = (event.target as HTMLInputElement).form
-            if (!form) return
+            const { form } = event.target as HTMLInputElement
+            if (!form) {
+              return
+            }
             const data = new FormData(form)
             setName(fullName(String(data.get('firstName')), String(data.get('lastName'))).trim())
           }}
         >
           <NameFields firstName={values.firstName ?? suggested.firstName} lastName={values.lastName ?? suggested.lastName} />
         </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <FieldLabel htmlFor="handle">Identificativo</FieldLabel>
-          <div className="flex items-center rounded-lg border border-input bg-card focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
-            <span aria-hidden className="pl-3 text-muted-foreground">
-              @
-            </span>
-            <Input
-              id="handle"
-              name="handle"
-              required
-              {...PERSON_HANDLE_INPUT}
-              title={PERSON_HANDLE_RULES}
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="giulia-mori"
-              value={handle}
-              onChange={(event) => setCustomHandle(normalizeHandle(event.currentTarget.value))}
-              aria-describedby="handle-hint handle-status"
-              aria-invalid={check ? !check.ok : undefined}
-              className="h-11 min-w-0 flex-1 bg-transparent px-1 text-[15px] outline-none"
-            />
-            {check?.ok && <CheckCircle2 className="mr-3 shrink-0 text-emerald-700" size={17} aria-hidden />}
-          </div>
-          <p id="handle-hint" className="subtle">
-            Dopo il salvataggio non potrai cambiarlo.
-          </p>
-          <p id="handle-status" aria-live="polite" className={cn('text-sm text-destructive', (!check || check.ok) && 'sr-only')}>
-            {check?.ok ? check.notice : check?.error}
-          </p>
-        </div>
+        <HandleField handle={handle} check={check} change={setCustomHandle} />
         {(name || handle) && (
-          <section aria-label="Anteprima nella conversazione" className="flex items-center gap-3 rounded-xl bg-sidebar p-3">
+          <section aria-label="Anteprima nella conversazione" className="bg-sidebar flex items-center gap-3 rounded-xl p-3">
             <Avatar name={name || 'Tu'} handle={handle} kind="human" />
             <div className="min-w-0 text-sm wrap-anywhere">
               <div className="font-semibold">{name || 'Il tuo nome'}</div>
-              <div className="mt-0.5 text-muted-foreground">{handle && <span className="font-medium text-primary">@{handle}</span>}</div>
+              <div className="text-muted-foreground mt-0.5">{handle && <span className="text-primary font-medium">@{handle}</span>}</div>
             </div>
           </section>
         )}
@@ -125,19 +107,55 @@ export function OnboardingForm({ email, save, suggestedName, continueAuthorizati
   )
 }
 
-function SubmitButtons({ continueAuthorization, shared }: Pick<OnboardingFormProps, 'continueAuthorization' | 'shared'>) {
+interface HandleFieldProps {
+  handle: string
+  check: ActionResult | null
+  change: (handle: string) => void
+}
+
+const HandleField = ({ handle, check, change }: HandleFieldProps) => (
+  <div className="flex min-w-0 flex-col gap-1.5">
+    <FieldLabel htmlFor="handle">Identificativo</FieldLabel>
+    <div className="border-input bg-card focus-within:border-primary focus-within:ring-primary/20 flex items-center rounded-lg border focus-within:ring-2">
+      <span aria-hidden className="text-muted-foreground pl-3">
+        @
+      </span>
+      <Input
+        id="handle"
+        name="handle"
+        required
+        {...PERSON_HANDLE_INPUT}
+        title={PERSON_HANDLE_RULES}
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        placeholder="giulia-mori"
+        value={handle}
+        onChange={(event) => change(normalizeHandle(event.currentTarget.value))}
+        aria-describedby="handle-hint handle-status"
+        aria-invalid={check ? !check.ok : undefined}
+        className="h-11 min-w-0 flex-1 bg-transparent px-1 text-[15px] outline-none"
+      />
+      {check?.ok && <CheckCircle2 className="mr-3 shrink-0 text-emerald-700" size={17} aria-hidden />}
+    </div>
+    <p id="handle-hint" className="subtle">
+      Dopo il salvataggio non potrai cambiarlo.
+    </p>
+    <p id="handle-status" aria-live="polite" className={cn('text-destructive text-sm', (!check || check.ok) && 'sr-only')}>
+      {check?.ok ? check.notice : check?.error}
+    </p>
+  </div>
+)
+
+const SubmitButtons = ({ continueAuthorization, shared }: Pick<OnboardingFormProps, 'continueAuthorization' | 'shared'>) => {
   const { pending, data } = useFormStatus()
+  const entry = shared ? 'Entra nello spazio' : 'Entra in T-Board'
+  const destination = continueAuthorization ? 'Continua all’autorizzazione' : entry
   const connecting = pending && data?.get('next') === 'agent'
   return (
     <div className="flex flex-col gap-2">
       <button type="submit" className={PRIMARY_BUTTON} disabled={pending}>
-        {pending && !connecting
-          ? 'Salvataggio…'
-          : continueAuthorization
-            ? 'Continua all’autorizzazione'
-            : shared
-              ? 'Entra nello spazio'
-              : 'Entra in T-Board'}
+        {pending && !connecting ? 'Salvataggio…' : destination}
         <ArrowRight aria-hidden />
       </button>
       {!continueAuthorization && !shared && (

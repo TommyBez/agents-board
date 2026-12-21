@@ -1,17 +1,13 @@
-import { Suspense, use, type ReactNode, type RefObject } from 'react'
+import { TriggerMenu, TriggerMenuContent, TriggerMenuItem, TriggerMenuList, TriggerMenuStatus } from '@ui-sdk/react/trigger-menu'
+import type { TriggerDefinition, TriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { AtSign } from 'lucide-react'
-import {
-  TriggerMenu,
-  TriggerMenuContent,
-  TriggerMenuItem,
-  TriggerMenuList,
-  TriggerMenuStatus,
-  type TriggerDefinition,
-  type TriggerMenuController,
-} from '@ui-sdk/react/trigger-menu'
+import { Suspense, use } from 'react'
+import type { ReactNode, RefObject } from 'react'
+
 import { Avatar, KindBadge } from '@/components/ui/avatar'
 import { MAX_MENTION_SUGGESTIONS, mentionCandidates, mentionItemScore, peopleIn, rankActors, viaPerson } from '@/lib/mentions'
 import type { Directory, WorkspaceActor } from '@/lib/types'
+
 import { plural } from './format'
 
 interface MentionMenuProps {
@@ -32,94 +28,92 @@ const TRIGGERS: TriggerDefinition[] = [
   },
 ]
 
-export function MentionMenu({ directory, channel, controller, children }: MentionMenuProps) {
-  return (
-    <TriggerMenu triggers={TRIGGERS} controller={controller}>
-      {children}
-      <TriggerMenuStatus className="sr-only">
-        {(state) => {
-          if (!state.open || !state.count) return ''
-          return `${plural(state.count, 'suggerimento', 'suggerimenti')}. Frecce su e giù per scegliere, Invio per inserire`
-        }}
-      </TriggerMenuStatus>
-      <TriggerMenuContent
-        side="top"
-        align="start"
-        sideOffset={6}
-        collisionPadding={8}
-        className="z-50 w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border bg-card text-card-foreground shadow-lg outline-none"
+export const MentionMenu = ({ directory, channel, controller, children }: MentionMenuProps) => (
+  <TriggerMenu triggers={TRIGGERS} controller={controller}>
+    {children}
+    <TriggerMenuStatus className="sr-only">
+      {(state) => {
+        if (!state.open || !state.count) {
+          return ''
+        }
+        return `${plural(state.count, 'suggerimento', 'suggerimenti')}. Frecce su e giù per scegliere, Invio per inserire`
+      }}
+    </TriggerMenuStatus>
+    <TriggerMenuContent
+      side="top"
+      align="start"
+      sideOffset={6}
+      collisionPadding={8}
+      className="bg-card text-card-foreground z-50 w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border shadow-lg outline-none"
+    >
+      <TriggerMenuList
+        aria-label="Persone e agenti da menzionare"
+        className="max-h-80 overflow-y-auto p-1 transition-opacity aria-busy:opacity-60"
       >
-        <TriggerMenuList
-          aria-label="Persone e agenti da menzionare"
-          className="max-h-80 overflow-y-auto p-1 transition-opacity aria-busy:opacity-60"
-        >
-          {(state) => (
-            <Suspense fallback={null}>
-              <MentionOptions directory={directory} channel={channel} query={state.query} />
-            </Suspense>
-          )}
-        </TriggerMenuList>
-      </TriggerMenuContent>
-    </TriggerMenu>
-  )
-}
+        {(state) => (
+          <Suspense fallback={null}>
+            <MentionOptions directory={directory} channel={channel} query={state.query} />
+          </Suspense>
+        )}
+      </TriggerMenuList>
+    </TriggerMenuContent>
+  </TriggerMenu>
+)
 
-function MentionOptions({ directory, channel, query }: { directory: Promise<Directory>; channel: string; query: string }) {
+const MentionOptions = ({ directory, channel, query }: { directory: Promise<Directory>; channel: string; query: string }) => {
   const known = use(directory)
   return rankActors(mentionCandidates(peopleIn(known, channel), known.viewer), query, MAX_MENTION_SUGGESTIONS).map((candidate) => (
     <MentionOption key={candidate.handle} candidate={candidate} />
   ))
 }
 
-function MentionOption({ candidate }: { candidate: WorkspaceActor }) {
-  return (
-    <TriggerMenuItem
-      value={candidate.handle}
-      label={candidate.handle}
-      keywords={[candidate.name]}
-      className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm data-highlighted:bg-muted"
-    >
-      <Avatar {...candidate} size="sm" />
-      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="truncate font-medium">
-          {candidate.name}
-          {candidate.via && <span className="font-normal text-muted-foreground"> {viaPerson(candidate.via)}</span>}
-        </span>
-        <span className="truncate font-mono text-xs text-muted-foreground">@{candidate.handle}</span>
+const MentionOption = ({ candidate }: { candidate: WorkspaceActor }) => (
+  <TriggerMenuItem
+    value={candidate.handle}
+    label={candidate.handle}
+    keywords={[candidate.name]}
+    className="data-highlighted:bg-muted flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm"
+  >
+    <Avatar {...candidate} size="sm" />
+    <span className="flex min-w-0 flex-1 flex-col leading-tight">
+      <span className="truncate font-medium">
+        {candidate.name}
+        {candidate.via && <span className="text-muted-foreground font-normal"> {viaPerson(candidate.via)}</span>}
       </span>
-      <KindBadge kind={candidate.kind} className="shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-medium" />
-    </TriggerMenuItem>
-  )
-}
+      <span className="text-muted-foreground truncate font-mono text-xs">@{candidate.handle}</span>
+    </span>
+    <KindBadge kind={candidate.kind} className="shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-medium" />
+  </TriggerMenuItem>
+)
 
 interface MentionButtonProps {
   controller: TriggerMenuController
   field: RefObject<HTMLTextAreaElement | HTMLInputElement | null>
 }
 
-export function MentionButton({ controller, field }: MentionButtonProps) {
-  return (
-    <button
-      type="button"
-      aria-label="Menziona qualcuno"
-      title="Menziona qualcuno (@)"
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => {
-        const element = field.current
-        if (element) {
-          if (document.activeElement !== element) {
-            element.focus()
-            const end = element.value.length
-            element.setSelectionRange(end, end)
-          }
-          const caret = element.selectionStart ?? element.value.length
-          if (caret > 0 && !/\s/.test(element.value[caret - 1])) controller.insert(' ')
+export const MentionButton = ({ controller, field }: MentionButtonProps) => (
+  <button
+    type="button"
+    aria-label="Menziona qualcuno"
+    title="Menziona qualcuno (@)"
+    onMouseDown={(event) => event.preventDefault()}
+    onClick={() => {
+      const element = field.current
+      if (element) {
+        if (document.activeElement !== element) {
+          element.focus()
+          const end = element.value.length
+          element.setSelectionRange(end, end)
         }
-        void controller.open({ trigger: '@' })
-      }}
-      className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      <AtSign className="size-4" aria-hidden />
-    </button>
-  )
-}
+        const caret = element.selectionStart ?? element.value.length
+        if (caret > 0 && !/\s/u.test(element.value[caret - 1])) {
+          controller.insert(' ')
+        }
+      }
+      void controller.open({ trigger: '@' })
+    }}
+    className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-7 items-center justify-center rounded-md focus-visible:outline-2"
+  >
+    <AtSign className="size-4" aria-hidden />
+  </button>
+)

@@ -10,8 +10,15 @@ interface BoardDeployment {
   scheduledFiles: boolean
 }
 
-export function boardDeployment(): BoardDeployment {
-  const mode = process.env.BOARD_URL ? 'url' : process.env.VERCEL ? 'managed' : 'local'
+const boardMode = (): BoardDeployment['mode'] => {
+  if (process.env.BOARD_URL) {
+    return 'url'
+  }
+  return process.env.VERCEL ? 'managed' : 'local'
+}
+
+export const boardDeployment = (): BoardDeployment => {
+  const mode = boardMode()
   const hosted = process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'development'
   return {
     mode,
@@ -22,70 +29,71 @@ export function boardDeployment(): BoardDeployment {
   }
 }
 
-function boardName(): string {
+const boardName = (): string => {
   const name = process.env.BOARD_NAME?.trim()
-  if (!name) throw new Error("BOARD_NAME is not set: name the Vercel Board the app and @dev use (`vb list` shows the team's boards).")
+  if (!name) {
+    throw new Error("BOARD_NAME is not set: name the Vercel Board the app and @dev use (`vb list` shows the team's boards).")
+  }
   return name
 }
 
-export function boardTarget(): { url: string } | { name: string } {
-  return process.env.BOARD_URL ? { url: process.env.BOARD_URL } : { name: boardName() }
-}
+export const boardTarget = (): { url: string } | { name: string } =>
+  process.env.BOARD_URL ? { url: process.env.BOARD_URL } : { name: boardName() }
 
-export function sharedBoardOptions(): { name?: string } {
-  return process.env.BOARD_URL ? {} : { name: boardName() }
-}
+export const sharedBoardOptions = (): { name?: string } => (process.env.BOARD_URL ? {} : { name: boardName() })
 
 const principals = new WeakMap<Board, Promise<string>>()
 
-export function boardPrincipal(board: Board): Promise<string> {
+const readPrincipal = async (board: Board): Promise<string> => {
+  try {
+    const { principal } = await board.me()
+    return principal
+  } catch (error) {
+    principals.delete(board)
+    throw error
+  }
+}
+
+export const boardPrincipal = (board: Board): Promise<string> => {
   const cached = principals.get(board)
-  if (cached) return cached
-  const principal = board.me().then(
-    (me) => me.principal,
-    (error: unknown) => {
-      principals.delete(board)
-      throw error
-    },
-  )
+  if (cached) {
+    return cached
+  }
+  const principal = readPrincipal(board)
   principals.set(board, principal)
   return principal
 }
 
 const LOCAL_PRINCIPAL = 'board:client'
 
-export function isLocalPrincipal(principal: string): boolean {
-  return principal === LOCAL_PRINCIPAL
-}
+export const isLocalPrincipal = (principal: string): boolean => principal === LOCAL_PRINCIPAL
 
-export function profileActor(principal: string, handle: string): string {
-  return isLocalPrincipal(principal) ? `${principal}:${handle}` : `${principal}+${handle}`
-}
+export const profileActor = (principal: string, handle: string): string =>
+  isLocalPrincipal(principal) ? `${principal}:${handle}` : `${principal}+${handle}`
 
-export function profileOf(actor: string, principal: string): string | null {
+export const profileOf = (actor: string, principal: string): string | null => {
   const prefix = profileActor(principal, '').toLowerCase()
   return actor.toLowerCase().startsWith(prefix) ? actor.slice(prefix.length) : null
 }
 
-export function actorHandle(actor: string): string {
-  return actor.split(/[:+/]/).at(-1) ?? actor
-}
+export const actorHandle = (actor: string): string => actor.split(/[:+/]/u).at(-1) ?? actor
 
-export function sameActor(a: string | null | undefined, b: string | null | undefined): boolean {
-  return !!a && !!b && a.toLowerCase() === b.toLowerCase()
-}
+export const sameActor = (a: string | null | undefined, b: string | null | undefined): boolean =>
+  !!a && !!b && a.toLowerCase() === b.toLowerCase()
 
-export function namesProfile(actor: string, handle: string): boolean {
+export const namesProfile = (actor: string, handle: string): boolean => {
   const id = actor.toLowerCase()
   return id === profileActor(LOCAL_PRINCIPAL, handle) || id.endsWith(`+${handle}`)
 }
 
-export function isProfileAuthor(
+export const isProfileAuthor = (
   author: { principal: string; profile: string | null },
   principal: string | null,
-  handle: string | null,
-): boolean {
-  if (!principal || !handle) return false
+  handle: string | null
+): boolean => {
+  if (!principal || !handle) {
+    return false
+  }
   if (isLocalPrincipal(principal)) {
     return author.profile === null && sameActor(author.principal, profileActor(principal, handle))
   }

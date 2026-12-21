@@ -1,11 +1,13 @@
 import { asBoardError } from './board/errors'
 import { MAX_TASK_TEXT } from './board/limits'
 import { MentionError } from './mentions'
-import { MessageRefusal } from './messages/refusal'
+import { MessageRefusalError } from './messages/refusal'
 import { MAX_DECISION_TEXT } from './spaces/limits'
 import { SpaceError } from './spaces/model'
-import { SpaceRefusal, type SpaceRefusalCode } from './spaces/refusals'
-import { TaskRefusal, type TaskRefusalCode } from './tasks/outcomes'
+import { SpaceRefusalError } from './spaces/refusals'
+import type { SpaceRefusalCode } from './spaces/refusals'
+import { TaskRefusalError } from './tasks/outcomes'
+import type { TaskRefusalCode } from './tasks/outcomes'
 
 const BOARD_ERRORS = {
   invalid_needs: 'Dipendenza non valida. Controlla il canale e verifica che non si crei un ciclo.',
@@ -65,11 +67,19 @@ const SPACE_REFUSALS: Record<SpaceRefusalCode, string> = {
   assignment_too_long: `Riduci obiettivo e risultato atteso. L’incarico completo deve stare entro ${MAX_TASK_TEXT.toLocaleString('it', { useGrouping: 'always' })} caratteri.`,
 }
 
-export function failureWording(error: unknown): string | null {
-  if (error instanceof MessageRefusal || error instanceof SpaceError) return error.message
-  if (error instanceof MentionError) return 'Una menzione non è valida in questo spazio.'
-  if (error instanceof SpaceRefusal) return SPACE_REFUSALS[error.code]
-  if (error instanceof TaskRefusal) return TASK_REFUSALS[error.code]
+export const failureWording = (error: unknown): string | null => {
+  if (error instanceof MessageRefusalError || error instanceof SpaceError) {
+    return error.message
+  }
+  if (error instanceof MentionError) {
+    return 'Una menzione non è valida in questo spazio.'
+  }
+  if (error instanceof SpaceRefusalError) {
+    return SPACE_REFUSALS[error.code]
+  }
+  if (error instanceof TaskRefusalError) {
+    return TASK_REFUSALS[error.code]
+  }
   const board = asBoardError(error)
   return board && Object.hasOwn(BOARD_ERRORS, board.code) ? BOARD_ERRORS[board.code as keyof typeof BOARD_ERRORS] : null
 }

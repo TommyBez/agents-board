@@ -13,13 +13,11 @@ export interface AdminFacts {
 
 export type ActiveAdmin = { [K in keyof AdminFacts]: string }
 
-export function hasAdmin(facts: AdminFacts): facts is ActiveAdmin {
-  return Boolean(facts.adminUserId && facts.adminHandle && facts.appPrincipal)
-}
+export const hasAdmin = (facts: AdminFacts): facts is ActiveAdmin => Boolean(facts.adminUserId && facts.adminHandle && facts.appPrincipal)
 
 let cached: { at: number; facts: Promise<AdminFacts> } | null = null
 
-async function load(): Promise<AdminFacts> {
+const load = async (): Promise<AdminFacts> => {
   const [admin, app] = await Promise.all([
     database()
       .then(findAdministrator)
@@ -37,23 +35,25 @@ async function load(): Promise<AdminFacts> {
   return { adminUserId: admin?.id ?? null, adminHandle: admin?.handle ?? null, appPrincipal: app }
 }
 
-export function freshAdminFacts(): Promise<AdminFacts> {
+const forgetWithoutAdmin = async (facts: Promise<AdminFacts>): Promise<void> => {
+  const value = await facts
+  if (!hasAdmin(value) && cached?.facts === facts) {
+    cached = null
+  }
+}
+
+export const freshAdminFacts = (): Promise<AdminFacts> => {
   const facts = load()
   cached = { at: Date.now(), facts }
-  void facts.then((value) => {
-    if (!hasAdmin(value) && cached?.facts === facts) cached = null
-  })
+  void forgetWithoutAdmin(facts)
   return facts
 }
 
-export function adminFacts(): Promise<AdminFacts> {
-  return cached && Date.now() - cached.at < ADMIN_FACTS_TTL_MS ? cached.facts : freshAdminFacts()
-}
+export const adminFacts = (): Promise<AdminFacts> =>
+  cached && Date.now() - cached.at < ADMIN_FACTS_TTL_MS ? cached.facts : freshAdminFacts()
 
-export function isAdminAuthor(author: { principal: string; profile: string | null }, facts: AdminFacts): boolean {
-  return isProfileAuthor(author, facts.appPrincipal, facts.adminHandle)
-}
+export const isAdminAuthor = (author: { principal: string; profile: string | null }, facts: AdminFacts): boolean =>
+  isProfileAuthor(author, facts.appPrincipal, facts.adminHandle)
 
-export function isDevAuthor(author: { principal: string; profile: string | null }, facts: AdminFacts): boolean {
-  return isProfileAuthor(author, facts.appPrincipal, DEV_PROFILE)
-}
+export const isDevAuthor = (author: { principal: string; profile: string | null }, facts: AdminFacts): boolean =>
+  isProfileAuthor(author, facts.appPrincipal, DEV_PROFILE)

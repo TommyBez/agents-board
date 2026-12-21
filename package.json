@@ -2,11 +2,10 @@
   "name": "t-board",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "next dev",
     "dev:local": "node --env-file-if-exists=.env.local scripts/dev-local.mjs",
-    "build": "eslint . && drizzle-kit migrate && next build",
+    "build": "pnpm lint && drizzle-kit migrate && next build",
     "start": "next start",
     "test": "pnpm test:file 'lib/**/*.test.mjs' 'agent/**/*.test.mjs'",
     "test:file": "node scripts/with-test-database.mjs --import tsx --import ./lib/testing/server-only.mjs --test",
@@ -17,7 +16,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:reset": "node --env-file-if-exists=.env.local scripts/reset-database.cjs",
-    "lint": "eslint ."
+    "lint": "ultracite check",
+    "fix": "ultracite fix"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.30",
@@ -65,13 +65,15 @@
     "@types/react-dom": "^19.3.0",
     "drizzle-kit": "^0.31.11",
     "emulate": "0.15.0",
-    "eslint": "^10.17.0",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.98.0",
     "playwright-core": "1.66.0",
     "postcss": "^8.5",
     "server-only": "0.0.1",
     "tailwindcss": "^4.3.3",
     "tsx": "4.23.15",
     "typescript": "5.7.3",
-    "typescript-eslint": "^8.75.0"
-  }
+    "ultracite": "8.4.0"
+  },
+  "packageManager": "pnpm@12.3.4"
 }

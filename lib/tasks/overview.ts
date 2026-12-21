@@ -1,43 +1,33 @@
 import type { ChatTask } from '@/lib/types'
+
 import { PRIORITIES } from './labels'
-import { isFinished, laneFor, needsReview, type TaskState } from './state'
+import { isFinished, laneFor, needsReview } from './state'
+import type { TaskState } from './state'
 
 const NO_DATE = '9999-12-31'
 
-export function concerns(task: ChatTask, actor: string) {
-  return task.assignee?.handle === actor || task.workingBy?.handle === actor
-}
+export const concerns = (task: ChatTask, actor: string) => task.assignee?.handle === actor || task.workingBy?.handle === actor
 
-export function needsDecision(task: ChatTask) {
-  return task.can.owner && needsReview(task.state)
-}
+export const needsDecision = (task: ChatTask) => task.can.owner && needsReview(task.state)
 
-export function mine(task: ChatTask, viewer: string) {
-  return (
-    concerns(task, viewer) ||
-    task.creator.handle === viewer ||
-    needsDecision(task) ||
-    task.creator.via === viewer ||
-    task.assignee?.via === viewer ||
-    task.workingBy?.via === viewer
-  )
-}
+export const mine = (task: ChatTask, viewer: string) =>
+  concerns(task, viewer) ||
+  task.creator.handle === viewer ||
+  needsDecision(task) ||
+  task.creator.via === viewer ||
+  task.assignee?.via === viewer ||
+  task.workingBy?.via === viewer
 
-export function overdue(task: ChatTask, today: string) {
-  return Boolean(!isFinished(task.state) && task.due && task.due < today)
-}
+export const overdue = (task: ChatTask, today: string) => Boolean(!isFinished(task.state) && task.due && task.due < today)
 
-export function compareTasks(a: ChatTask, b: ChatTask) {
-  return (
-    Number(needsDecision(b)) - Number(needsDecision(a)) ||
-    Number(laneFor(a.state).id === 'closed') - Number(laneFor(b.state).id === 'closed') ||
-    PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) ||
-    (a.due || NO_DATE).localeCompare(b.due || NO_DATE) ||
-    a.createdAt.localeCompare(b.createdAt)
-  )
-}
+export const compareTasks = (a: ChatTask, b: ChatTask) =>
+  Number(needsDecision(b)) - Number(needsDecision(a)) ||
+  Number(laneFor(a.state).id === 'closed') - Number(laneFor(b.state).id === 'closed') ||
+  PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) ||
+  (a.due || NO_DATE).localeCompare(b.due || NO_DATE) ||
+  a.createdAt.localeCompare(b.createdAt)
 
-export function progressOf(items: { state: TaskState }[]) {
+export const progressOf = (items: { state: TaskState }[]) => {
   const total = items.filter((task) => task.state !== 'canceled').length
   const done = items.filter((task) => task.state === 'completed').length
   const blocked = items.filter((task) => needsReview(task.state)).length
@@ -46,10 +36,12 @@ export function progressOf(items: { state: TaskState }[]) {
 
 type ProjectTask = Pick<ChatTask, 'project' | 'channel' | 'state' | 'priority' | 'due' | 'id'>
 
-export function projectsOf(tasks: ProjectTask[]) {
+export const projectsOf = (tasks: ProjectTask[]) => {
   const groups = new Map<string, ProjectTask[]>()
   for (const task of tasks) {
-    if (!task.project) continue
+    if (!task.project) {
+      continue
+    }
     const list = groups.get(task.project) ?? []
     list.push(task)
     groups.set(task.project, list)
@@ -60,11 +52,11 @@ export function projectsOf(tasks: ProjectTask[]) {
       active
         .map(({ due }) => due)
         .filter(Boolean)
-        .sort()[0] ?? null
+        .toSorted()[0] ?? null
     return {
       name,
       ...progressOf(items),
-      channels: [...new Set(items.map(({ channel }) => channel))].sort(),
+      channels: [...new Set(items.map(({ channel }) => channel))].toSorted(),
       nextDue,
       urgent: active.filter((task) => task.priority === 'urgent').length,
       inProgress: active.filter((task) => task.state === 'claimed').length,
@@ -72,12 +64,12 @@ export function projectsOf(tasks: ProjectTask[]) {
       readyIds: active.filter((task) => task.state === 'ready').map(({ id }) => id),
       reviewIds: items.filter((task) => needsReview(task.state)).map(({ id }) => id),
     }
-  }).sort(
+  }).toSorted(
     (a, b) =>
       b.blocked - a.blocked ||
       b.urgent - a.urgent ||
       (a.nextDue ?? NO_DATE).localeCompare(b.nextDue ?? NO_DATE) ||
       a.progress - b.progress ||
-      a.name.localeCompare(b.name, 'it'),
+      a.name.localeCompare(b.name, 'it')
   )
 }

@@ -1,12 +1,13 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { connect } from '../../lib/testing/web/agent.mjs'
 import { checkLayout, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
-const threadUrl = (view) => (url) => new RegExp(`^${view}/conversazione/[^/]+$`).test(url.pathname)
+const threadUrl = (view) => (url) => new RegExp(`^${view}/conversazione/[^/]+$`, 'u').test(url.pathname)
 
-async function compose(page, text) {
+const compose = async (page, text) => {
   const composer = page.getByRole('dialog', { name: 'Nuovo task' })
   await composer.waitFor()
   await composer.getByLabel('Cosa c’è da fare?').fill(text)
@@ -17,29 +18,30 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   const app = await workspace(t, ['giulia', 'elisa'])
   const page = await app.signIn('giulia')
   const details = page.getByRole('region', { name: 'Dettagli task' })
-  const taskTab = visible(page.getByRole('link', { name: /^Task/ })).first()
+  const taskTab = visible(page.getByRole('link', { name: /^Task/u })).first()
 
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
   let composer = await compose(page, 'Preparare la demo')
-  assert.match(await composer.getByRole('combobox', { name: 'Canale' }).textContent(), /generale/)
+  assert.match(await composer.getByRole('combobox', { name: 'Canale' }).textContent(), /generale/u)
   await button(composer, 'Crea task').click()
   await page.waitForURL(threadUrl('/c/generale/task'))
   const first = new URL(page.url()).pathname.split('/').pop()
   await details.getByText('Da fare', { exact: true }).waitFor()
-  await visible(page.getByRole('link', { name: /^Task\s*1$/ })).waitFor()
+  await visible(page.getByRole('link', { name: /^Task\s*1$/u })).waitFor()
   assert.equal(await taskTab.getAttribute('aria-current'), 'page')
 
   const picker = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/tasks')
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
   composer = await compose(page, 'Registrare il video')
-  assert.equal(new URL((await picker).url()).searchParams.get('channel'), 'generale')
+  const pickerRequest = await picker
+  assert.equal(new URL(pickerRequest.url()).searchParams.get('channel'), 'generale')
   await composer.getByRole('combobox', { name: 'Dipendenze' }).click()
   await page.getByRole('option', { name: 'Preparare la demo', exact: true }).click()
   await composer.getByText('Dopo', { exact: true }).waitFor()
   await button(composer, 'Crea task').click()
   await page.waitForURL(threadUrl('/c/generale/task'))
   await details.getByText('Preparare la demo').waitFor()
-  await visible(page.getByRole('link', { name: /^Task\s*2$/ })).waitFor()
+  await visible(page.getByRole('link', { name: /^Task\s*2$/u })).waitFor()
 
   await button(details, 'Opzioni task').click()
   await page.getByRole('menuitem', { name: 'Modifica dettagli' }).click()
@@ -49,23 +51,25 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await fields.waitFor({ state: 'hidden' })
   await details.getByRole('link', { name: 'Apollo 100%', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/progetti/Apollo%20100%25')
-  for (const open of [() => undefined, () => page.reload()]) {
-    await open()
+  const projectShown = async () => {
     await visible(page.getByRole('heading', { name: 'Apollo 100%', exact: true })).waitFor()
     await visible(page.getByText('Registrare il video')).first().waitFor()
     await page.waitForFunction(() => document.title === 'Apollo 100% — T-Board')
   }
+  await projectShown()
+  await page.reload()
+  await projectShown()
   await page.goBack()
   await page.waitForURL(threadUrl('/c/generale/task'))
 
   const assign = page.getByRole('dialog', { name: 'Assegna task' })
   await details.getByTitle('Cambia responsabile').click()
   await assign.getByRole('combobox', { name: 'Assegna a' }).click()
-  await page.getByRole('option', { name: /@elisa/ }).click()
+  await page.getByRole('option', { name: /@elisa/u }).click()
   await button(assign, 'Salva').click()
   await assign.waitFor({ state: 'hidden' })
   await details.getByTitle('Cambia responsabile').click()
-  assert.match(await assign.getByRole('combobox', { name: 'Assegna a' }).textContent(), /elisa/)
+  assert.match(await assign.getByRole('combobox', { name: 'Assegna a' }).textContent(), /elisa/u)
   await button(assign, 'Indietro').click()
   await assign.waitFor({ state: 'hidden' })
 
@@ -75,7 +79,7 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await button(cancel, 'Annulla task').click()
   await cancel.waitFor({ state: 'hidden' })
   await details.getByText('Annullato', { exact: true }).waitFor()
-  await visible(page.getByRole('link', { name: /^Task\s*1$/ })).waitFor()
+  await visible(page.getByRole('link', { name: /^Task\s*1$/u })).waitFor()
 
   const agent = await connect(app, await app.signIn('elisa'), 'collaudo')
   const { claim } = await agent('claim_task', { id: first })
@@ -121,7 +125,7 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await complete.getByPlaceholder('Risultato o link…').fill('Fatto in prova')
   await button(complete, 'Completa task').click()
   await details.getByText('Fatto', { exact: true }).waitFor()
-  await visible(page.getByRole('link', { name: /^Task\s*1$/ })).waitFor()
+  await visible(page.getByRole('link', { name: /^Task\s*1$/u })).waitFor()
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/c/generale')

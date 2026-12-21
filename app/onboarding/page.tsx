@@ -1,15 +1,18 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { readAuthorization, type PageParams } from '@/lib/accounts/authorization'
+
+import { AuthCard } from '@/components/account/form-ui'
+import { AuthCardSkeleton } from '@/components/account/skeletons'
+import { ContinueAuthorization } from '@/components/onboarding/continue-authorization'
+import { OnboardingForm } from '@/components/onboarding/onboarding-form'
+import { readAuthorization } from '@/lib/accounts/authorization'
+import type { PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { suggestedName } from '@/lib/accounts/profiles'
 import { getSessionUser } from '@/lib/session'
 import { spaceReturn } from '@/lib/spaces/routes'
-import { AuthCardSkeleton } from '@/components/account/skeletons'
-import { AuthCard } from '@/components/account/form-ui'
-import { ContinueAuthorization } from '@/components/onboarding/continue-authorization'
-import { OnboardingForm } from '@/components/onboarding/onboarding-form'
+
 import { completeOnboarding } from './actions'
 
 export const metadata: Metadata = { title: 'Benvenuto — T-Board' }
@@ -22,7 +25,7 @@ export default function OnboardingPage({ searchParams }: { searchParams: Promise
   )
 }
 
-async function Onboarding({ searchParams }: { searchParams: Promise<PageParams> }) {
+const Onboarding = async ({ searchParams }: { searchParams: Promise<PageParams> }) => {
   const params = await searchParams
   const authorization = await readAuthorization(params)
   const target = authorization.state === 'absent' ? spaceReturn(params) : null
@@ -35,7 +38,9 @@ async function Onboarding({ searchParams }: { searchParams: Promise<PageParams> 
       </AuthCard>
     )
   }
-  if (!me || step.kind !== 'onboarding') redirect(step.href)
+  if (!me || step.kind !== 'onboarding') {
+    redirect(step.href)
+  }
 
   return (
     <AuthCard
@@ -44,9 +49,9 @@ async function Onboarding({ searchParams }: { searchParams: Promise<PageParams> 
       subtitle={step.space ? `Profilo visibile in ${step.space.name}` : 'Profilo visibile al team'}
     >
       {authorization.state === 'invalid' && (
-        <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm leading-relaxed">
+        <output className="bg-secondary block rounded-md px-3 py-2 text-sm leading-relaxed">
           Richiesta di collegamento scaduta. Riconnetti l’agente dopo la registrazione.
-        </p>
+        </output>
       )}
       <OnboardingForm
         email={me.email}

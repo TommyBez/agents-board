@@ -1,5 +1,7 @@
-import { Suspense, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
+import { Suspense } from 'react'
+import type { ReactNode } from 'react'
+
 import { Skeleton } from '@/components/skeleton'
 import { ChannelFeed } from '@/components/t-board/channel-feed-frame'
 import { ChannelPeopleSection } from '@/components/t-board/routes/channel-people-section'
@@ -10,6 +12,7 @@ import { NewTaskButton } from '@/components/t-board/task-composer'
 import { ViewMain } from '@/components/t-board/view-frame'
 import { RegionError } from '@/components/ui/region-error'
 import { channelPath } from '@/lib/channels/routes'
+
 import { channelTasks, directory } from '../../../workspace'
 
 interface MessagesLayoutProps {

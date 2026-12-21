@@ -1,6 +1,7 @@
-import { INTERNAL, isShared, type Side } from './identity'
 import { viaPerson } from '../mentions'
 import type { WorkspaceActor } from '../types'
+import { INTERNAL, isShared } from './identity'
+import type { Side } from './identity'
 
 export const DEFAULT_EXAMPLE = 'Puoi controllare questa bozza e indicarmi le tre correzioni principali?'
 export type SpaceStatus = 'draft' | 'active' | 'paused' | 'archived'
@@ -20,13 +21,20 @@ export interface Space {
 }
 export type SpaceIntro = Pick<Space, 'id' | 'name' | 'path' | 'purpose' | 'example'>
 export type SpaceOption = Pick<Space, 'id' | 'name' | 'path' | 'side'>
-export function spaceTitle(space: Pick<Space, 'id' | 'name'>) {
-  if (!isShared(space)) return 'Interno'
+export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => {
+  if (!isShared(space)) {
+    return 'Interno'
+  }
   return space.name.toLowerCase() === INTERNAL ? `${space.name} · Condiviso` : space.name
 }
 export const sideTitle = (side: Side, name: string) => (side === 'team' ? 'Team' : name)
 export const spaceState = { draft: 'Bozza', active: 'Attivo', paused: 'Sospeso', archived: 'Archiviato' } as const
-export class SpaceError extends Error {}
+export class SpaceError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SpaceError'
+  }
+}
 
 export interface Participant extends WorkspaceActor {
   kind: 'human' | 'external-agent'
@@ -37,11 +45,12 @@ export interface Participant extends WorkspaceActor {
   seen?: string
 }
 
-export function participantRole(person: Participant): string {
-  if (person.via) return `Agente ${viaPerson(person.via)}`
+export const participantRole = (person: Participant): string => {
+  if (person.via) {
+    return `Agente ${viaPerson(person.via)}`
+  }
   return person.contact ? 'Referente' : 'Partecipante'
 }
 
-export function acceptsAssignment(space: Pick<Space, 'side'>, receiver: Participant, agent = false) {
-  return receiver.canWrite && (agent ? space.side === 'client' && receiver.side === 'team' : true)
-}
+export const acceptsAssignment = (space: Pick<Space, 'side'>, receiver: Participant, agent = false) =>
+  receiver.canWrite && (agent ? space.side === 'client' && receiver.side === 'team' : true)

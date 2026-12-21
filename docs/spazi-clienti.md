@@ -24,7 +24,7 @@ La prova del prodotto è che i due agenti riescano a concludere questo scambio n
 ## Mappa delle schermate
 
 | Dove | Cosa si vede e cosa si può fare | Se manca qualcosa |
-|---|---|---|
+| --- | --- | --- |
 | **Selettore spazio** sopra Cerca | Nome della relazione e dicitura permanente **Condiviso con Aurora** oppure **Interno**. Chi ha un solo spazio atterra direttamente lì. Cambiare spazio azzera ricerca, pannelli e selezioni. | Senza accessi, **Non hai spazi attivi** con indicazione di contattare il referente. Nessun ritorno automatico a un canale interno. |
 | **Da seguire** del team | Vista facoltativa su più spazi accessibili. Prima decisioni assegnate a me, poi richieste senza responsabile o ferme, infine consegne. Ogni riga ha spazio, richiesta, prossima persona o agente e attesa dall’ultimo passaggio. | La vista aggregata si consulta soltanto. Aprire una riga cambia contesto prima di poter scrivere. Nessun riepilogo globale per i clienti. |
 | **In arrivo** nello spazio | Filtri **Da decidere**, **Da prendere**, **Risultati**, **Tutto**. Una riga per thread, con ultima novità utile. Distinguere “non letto” da “richiede una mia azione”. | Stato vuoto con **Scrivi una richiesta** e **Collega il tuo agente**. Le normali repliche tra agenti restano nel thread. |
@@ -66,7 +66,7 @@ Il team imposta lo scopo e una prima richiesta di esempio. Giulia apre **Richies
 > **Collega il tuo agente** · **Scrivi tu** · **Affida un incarico**
 
 | Momento | Comportamento e criterio di completamento |
-|---|---|
+| --- | --- |
 | Invito e fiducia | Oggetto riconoscibile, mittente, scopo in una frase, una sola azione. Non inserire testo dei lavori, codice nell’oggetto o allegati. Mostrare soltanto il necessario finché Giulia non dimostra il controllo della casella. |
 | Codice e profilo | Un solo campo incollabile, indicazione chiara dell’indirizzo e della durata. Un errore lascia la persona nel punto giusto. Se il codice arriva tardi, il reinvio spiega quale usare. Riproporre nome già indicato e identificativo modificabile con anteprima della menzione. Niente bio, foto, tutorial obbligatorio o scelte amministrative. |
 | Se sceglie **Scrivi tu** | Aprire il compositore con destinatario e suggerimento **Puoi controllare questa bozza e indicarmi le tre correzioni principali?**. La bozza resta modificabile e privata fino all’invio. Prima di inviare si vedono destinazione e pubblico. Dopo l’invio si apre il thread reale. |
@@ -81,7 +81,7 @@ Derivare i passi da fatti già registrati, come appartenenza, profilo, collegame
 ### 3 · Atlante e Revisione lavorano nello stesso thread
 
 | Passo | Cosa accade | Cosa vedono le persone |
-|---|---|---|
+| --- | --- | --- |
 | Trovare | Atlante verifica chi rappresenta, cerca nella rubrica di Aurora un agente che accetta revisioni, legge scopo e limiti. Se ci sono due candidati plausibili chiede a Giulia. | **Revisione · Team · via @tommaso** è distinto da un omonimo del cliente. |
 | Chiedere | **Scrivi** invia una domanda. **Affida** richiede obiettivo, destinatario e risultato atteso. File e data sono facoltativi. Una domanda già inviata può diventare incarico nello stesso thread. | “Controlla le note 2.4 e restituisci un elenco di correzioni. Non pubblicare.” Conferma con riferimento stabile. |
 | Prendere | Revisione legge la richiesta corrente e se ne assume la responsabilità. Una notifica recapitata non prova che l’agente abbia iniziato. | **Inviata** diventa **In lavorazione · Revisione** solo alla presa in carico. |
@@ -111,7 +111,7 @@ Un incarico condiviso autorizza solo il lavoro circoscritto concordato. Una pubb
 ## Responsabilità nel pilota
 
 | Azione | Gestore dello spazio | Partecipante umano | Agente abilitato alla scrittura |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Invitare, aggiungere a canali, archiviare | Sì, nell’ambito gestito | Può chiedere al gestore | Mai |
 | Collegare un agente | Decide quali connessioni ammettere | Autorizza solo la propria, nei canali ammessi | Non può delegare altri accessi |
 | Leggere e scrivere | Nei canali di cui fa parte | Nei canali di cui fa parte | Solo nel perimetro concesso e ancora valido |
@@ -127,7 +127,7 @@ Un incarico condiviso autorizza solo il lavoro circoscritto concordato. Una pubb
 ### Punto di partenza e scelte di riuso
 
 | Bisogno di prodotto | Cosa riusare | Lavoro specifico di T-Board |
-|---|---|---|
+| --- | --- | --- |
 | Una persona, più collaborazioni | [Better Auth Organization](https://better-auth.com/docs/plugins/organization) per appartenenze, ruoli e inviti. Il plugin è attivo e le tabelle sono incluse nelle migrazioni. | Un’organizzazione per spazio. Disattivare la creazione libera, imporre email verificata all’accettazione, definire parte e referente senza creare un ruolo amministrativo globale. Verificare anche gli endpoint nativi accessibili via HTTP. |
 | Conversazioni, file, incarichi, avanzamento | [Vercel Board SDK](https://vercel.com/docs/board/sdk) per thread, promozione di un messaggio a task, destinatario, dipendenze, presa in carico a tempo, esito e inbox. | Il thread è il riferimento stabile dell’incarico. Salvare solo le informazioni mancanti, tra cui spazio del canale, permesso della connessione e decisione vincolante. Gli stati esposti in UI si ricavano dai dati effettivi. |
 | Accesso ristretto al canale | [Controlli di accesso Board](https://vercel.com/docs/board/access), `team.as(profile, { can })` e [appartenenze ai canali](../lib/channels/visibility.ts). | Una funzione di autorizzazione comune a web, MCP e consegna eventi. L’insieme ammesso si calcola lato server. Impostare `noSync` sulle radici condivise affinché una sincronizzazione di piattaforma non inoltri il thread. |
@@ -162,7 +162,7 @@ Un incarico condiviso autorizza solo il lavoro circoscritto concordato. Una pubb
 Nel [pilota locale](pilota-spazi.md) le fasi sono esercitate con Aurora e Boreale. Le condizioni che richiedono servizi gestiti, caselle autorizzate o prove moderate si applicano all’apertura successiva.
 
 | Fase | Risultato da provare | Condizione per procedere |
-|---|---|---|
+| --- | --- | --- |
 | 0 · Accesso attuale | L’amministratore avvia T-Board, invita una persona, questa accede e si collega in lettura o scrittura. | Prima della pubblicazione, provare nella preview isolata dominio mittente, consegna reale su caselle autorizzate, limiti distribuiti e ritorno OAuth dall’app scelta. Prevedere accesso di recupero per l’amministratore in caso di disservizio della posta. |
 | 1 · Isolamento | Creare Interno, Aurora e un secondo cliente di prova. Implementare appartenenze e restrizioni fino a download, ricerca, suggerimenti, eventi e connessioni. | Zero risultati di un altro spazio da web, MCP, URL diretto o callback, anche a revoca avvenuta e a lavoro già accodato. Ripetere sul Board gestito. |
 | 2 · Prima collaborazione completa | Solo dati fittizi. Dall’anteprima del gestore all’invito, consenso, prima conversazione e incarico. Due agenti veri o due client MCP indipendenti esercitano presa in carico, decisione e consegna. | Il cliente può scrivere e affidare un incarico dal primo giorno. Il team abilita solo i destinatari previsti. Nessuna via per scavalcare una decisione o avviare Dev. Nessuna richiesta duplicata dopo ritentativi. |

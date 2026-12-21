@@ -24,7 +24,7 @@ const SCOPES: { scope: string; label: string; shared?: string; byDefault: boolea
 export const OAUTH_SCOPES = SCOPES.map(({ scope }) => scope)
 export const DEFAULT_CLIENT_SCOPES = SCOPES.filter(({ byDefault }) => byDefault).map(({ scope }) => scope)
 
-export function scopeLabel(scope: string, shared: boolean): string {
-  const entry = SCOPES.find((entry) => entry.scope === scope)
+export const scopeLabel = (scope: string, shared: boolean): string => {
+  const entry = SCOPES.find((known) => known.scope === scope)
   return (shared && entry?.shared) || (entry?.label ?? scope)
 }

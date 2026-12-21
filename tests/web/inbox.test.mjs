@@ -1,6 +1,9 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { visible, workspace } from './helpers.mjs'
+
+const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
 const MENTION = 'Ci sono novità per @giulia'
 
@@ -9,16 +12,15 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   const page = await app.signIn('giulia')
   const elisa = await app.signIn('elisa')
   const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
-  const inbox = visible(sidebar.getByRole('link', { name: /^In arrivo/ })).first()
+  const inbox = visible(sidebar.getByRole('link', { name: /^In arrivo/u })).first()
   const list = visible(page.getByRole('main'))
   const row = list.getByRole('article').filter({ hasText: 'Ci sono novità per' })
   const panel = page.getByRole('region', { name: 'Conversazione' })
   const folders = page.getByRole('navigation', { name: 'Filtra posta' })
   const folder = (name) => visible(folders.getByRole('link', { name, exact: true }))
-  const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
   const reads = []
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.headers()['next-action'] && /"action":"read"/.test(request.postData() ?? '')) {
+    if (request.method() === 'POST' && request.headers()['next-action'] && /"action":"read"/u.test(request.postData() ?? '')) {
       reads.push(request.url())
     }
   })
@@ -30,7 +32,7 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   const id = await sent.getAttribute('data-message-id')
   assert.ok(id)
 
-  await inbox.filter({ hasText: /1\s*non letti/ }).waitFor({ timeout: 30_000 })
+  await inbox.filter({ hasText: /1\s*non letti/u }).waitFor({ timeout: 30_000 })
 
   await inbox.click()
   await page.waitForURL((url) => url.pathname === '/posta')
@@ -40,7 +42,7 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   await row.getByRole('link').click()
   await page.waitForURL((url) => url.pathname === `/posta/da-leggere/conversazione/${id}`)
   await visible(panel.getByText('Ci sono novità per')).first().waitFor()
-  await inbox.filter({ hasNotText: /non letti/ }).waitFor()
+  await inbox.filter({ hasNotText: /non letti/u }).waitFor()
   await row.waitFor({ state: 'detached' })
   await visible(panel.getByText('Ci sono novità per')).first().waitFor()
   await page.waitForTimeout(2000)
@@ -51,7 +53,7 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   await visible(panel.getByText('Ci sono novità per')).first().waitFor()
   await row.getByRole('button', { name: 'Segna come da leggere', exact: true }).click()
   await row.getByRole('button', { name: 'Segna come letto', exact: true }).waitFor()
-  await inbox.filter({ hasText: /1\s*non letti/ }).waitFor()
+  await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
   await page.waitForTimeout(2000)
   await page.goto('/posta')
   await row.getByRole('button', { name: 'Segna come letto', exact: true }).waitFor()
@@ -89,7 +91,7 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   const FOLLOW = 'Segui conversazione'
   const UNFOLLOW = 'Smetti di seguire la conversazione'
   const bell = (name) => visible(panel.getByRole('button', { name, exact: true }))
-  await visible(panel.getByRole('button', { name: new RegExp(`^(${FOLLOW}|${UNFOLLOW})$`) })).waitFor()
+  await visible(panel.getByRole('button', { name: new RegExp(`^(?:${FOLLOW}|${UNFOLLOW})$`, 'u') })).waitFor()
   const first = (await bell(FOLLOW).count()) ? FOLLOW : UNFOLLOW
   const second = first === FOLLOW ? UNFOLLOW : FOLLOW
   await bell(first).click()

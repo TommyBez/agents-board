@@ -5,14 +5,8 @@ import { isInternalChannel } from '../channels/policy'
 
 export const THINKING_REACTION = 'eyes'
 
-export function devActor(appPrincipal: string): string {
-  return profileActor(appPrincipal, DEV_PROFILE)
-}
+export const devActor = (appPrincipal: string): string => profileActor(appPrincipal, DEV_PROFILE)
 
-export function devWorksIn(channel: string): boolean {
-  return isInternalChannel(channel)
-}
+export const devWorksIn = (channel: string): boolean => isInternalChannel(channel)
 
-export function mentionsDev(text: string): boolean {
-  return mentionsProfile(text, DEV_PROFILE)
-}
+export const mentionsDev = (text: string): boolean => mentionsProfile(text, DEV_PROFILE)

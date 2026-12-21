@@ -1,7 +1,24 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, customType, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core'
-import { OPEN_DECISIONS, type Choice, type DecisionStatus } from '../spaces/decision-state'
-import { INTERNAL, SHARED_PATH, SIDES, type Side } from '../spaces/identity'
+import {
+  boolean,
+  check,
+  customType,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core'
+
+import { OPEN_DECISIONS } from '../spaces/decision-state'
+import type { Choice, DecisionStatus } from '../spaces/decision-state'
+import { INTERNAL, SHARED_PATH, SIDES } from '../spaces/identity'
+import type { Side } from '../spaces/identity'
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' })
 
@@ -22,7 +39,7 @@ export const user = pgTable(
     updatedAt: timestamp('updatedAt').notNull().defaultNow(),
     suspendedAt: timestamp('suspendedAt', { withTimezone: true }),
   },
-  (table) => [unique('user_email_key').on(table.email)],
+  (table) => [unique('user_email_key').on(table.email)]
 )
 
 export const session = pgTable(
@@ -41,7 +58,7 @@ export const session = pgTable(
   (table) => [
     unique('session_token_key').on(table.token),
     foreignKey({ name: 'session_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
-  ],
+  ]
 )
 
 export const account = pgTable(
@@ -61,7 +78,7 @@ export const account = pgTable(
     createdAt: timestamp('createdAt').notNull().defaultNow(),
     updatedAt: timestamp('updatedAt').notNull().defaultNow(),
   },
-  (table) => [foreignKey({ name: 'account_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade')],
+  (table) => [foreignKey({ name: 'account_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade')]
 )
 
 export const verification = pgTable('verification', {
@@ -127,7 +144,7 @@ export const oauthClient = pgTable(
     unique('oauthClient_clientId_key').on(table.clientId),
     index('oauthClient_userId_idx').on(table.userId),
     foreignKey({ name: 'oauthClient_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
-  ],
+  ]
 )
 
 export const oauthClientAssertion = pgTable('oauthClientAssertion', {
@@ -154,7 +171,7 @@ export const oauthResource = pgTable(
     policyVersion: integer('policyVersion'),
     metadata: jsonb('metadata'),
   },
-  (table) => [unique('oauthResource_identifier_key').on(table.identifier)],
+  (table) => [unique('oauthResource_identifier_key').on(table.identifier)]
 )
 
 export const oauthClientResource = pgTable(
@@ -170,9 +187,15 @@ export const oauthClientResource = pgTable(
     index('oauthClientResource_clientId_idx').on(table.clientId),
     index('oauthClientResource_resourceId_idx').on(table.resourceId),
     uniqueIndex('oauthClientResource_clientId_resourceId_uidx').on(table.clientId, table.resourceId),
-    foreignKey({ name: 'oauthClientResource_clientId_fkey', columns: [table.clientId], foreignColumns: [oauthClient.clientId] }).onDelete('cascade'),
-    foreignKey({ name: 'oauthClientResource_resourceId_fkey', columns: [table.resourceId], foreignColumns: [oauthResource.identifier] }).onDelete('cascade'),
-  ],
+    foreignKey({ name: 'oauthClientResource_clientId_fkey', columns: [table.clientId], foreignColumns: [oauthClient.clientId] }).onDelete(
+      'cascade'
+    ),
+    foreignKey({
+      name: 'oauthClientResource_resourceId_fkey',
+      columns: [table.resourceId],
+      foreignColumns: [oauthResource.identifier],
+    }).onDelete('cascade'),
+  ]
 )
 
 export const oauthConsent = pgTable(
@@ -191,9 +214,11 @@ export const oauthConsent = pgTable(
   (table) => [
     index('oauthConsent_clientId_idx').on(table.clientId),
     uniqueIndex('oauthConsent_userId_clientId_uidx').on(table.userId, table.clientId),
-    foreignKey({ name: 'oauthConsent_clientId_fkey', columns: [table.clientId], foreignColumns: [oauthClient.clientId] }).onDelete('cascade'),
+    foreignKey({ name: 'oauthConsent_clientId_fkey', columns: [table.clientId], foreignColumns: [oauthClient.clientId] }).onDelete(
+      'cascade'
+    ),
     foreignKey({ name: 'oauthConsent_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
-  ],
+  ]
 )
 
 export const oauthRefreshToken = pgTable(
@@ -224,10 +249,12 @@ export const oauthRefreshToken = pgTable(
     index('oauthRefreshToken_clientId_idx').on(table.clientId),
     index('oauthRefreshToken_sessionId_idx').on(table.sessionId),
     index('oauthRefreshToken_userId_idx').on(table.userId),
-    foreignKey({ name: 'oauthRefreshToken_clientId_fkey', columns: [table.clientId], foreignColumns: [oauthClient.clientId] }).onDelete('cascade'),
+    foreignKey({ name: 'oauthRefreshToken_clientId_fkey', columns: [table.clientId], foreignColumns: [oauthClient.clientId] }).onDelete(
+      'cascade'
+    ),
     foreignKey({ name: 'oauthRefreshToken_sessionId_fkey', columns: [table.sessionId], foreignColumns: [session.id] }).onDelete('set null'),
     foreignKey({ name: 'oauthRefreshToken_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
-  ],
+  ]
 )
 
 export const oauthAccessToken = pgTable(
@@ -256,11 +283,15 @@ export const oauthAccessToken = pgTable(
     index('oauthAccessToken_refreshId_idx').on(table.refreshId),
     index('oauthAccessToken_sessionId_idx').on(table.sessionId),
     index('oauthAccessToken_userId_idx').on(table.userId),
-    foreignKey({ name: 'oauthAccessToken_clientId_fkey', columns: [table.clientId], foreignColumns: [oauthClient.clientId] }).onDelete('cascade'),
+    foreignKey({ name: 'oauthAccessToken_clientId_fkey', columns: [table.clientId], foreignColumns: [oauthClient.clientId] }).onDelete(
+      'cascade'
+    ),
     foreignKey({ name: 'oauthAccessToken_sessionId_fkey', columns: [table.sessionId], foreignColumns: [session.id] }).onDelete('set null'),
     foreignKey({ name: 'oauthAccessToken_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
-    foreignKey({ name: 'oauthAccessToken_refreshId_fkey', columns: [table.refreshId], foreignColumns: [oauthRefreshToken.id] }).onDelete('cascade'),
-  ],
+    foreignKey({ name: 'oauthAccessToken_refreshId_fkey', columns: [table.refreshId], foreignColumns: [oauthRefreshToken.id] }).onDelete(
+      'cascade'
+    ),
+  ]
 )
 
 export interface ProfileLink {
@@ -279,7 +310,7 @@ export const profile = pgTable(
     bio: text('bio'),
     links: jsonb('links').$type<ProfileLink[]>().notNull().default([]),
   },
-  (table) => [unique('profile_handle_key').on(table.handle)],
+  (table) => [unique('profile_handle_key').on(table.handle)]
 )
 
 export const privateChannel = pgTable(
@@ -289,7 +320,7 @@ export const privateChannel = pgTable(
     ownerUserId: text('ownerUserId').notNull(),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [foreignKey({ name: 'private_channel_ownerUserId_fkey', columns: [table.ownerUserId], foreignColumns: [user.id] })],
+  (table) => [foreignKey({ name: 'private_channel_ownerUserId_fkey', columns: [table.ownerUserId], foreignColumns: [user.id] })]
 )
 
 export const archivedChannel = pgTable(
@@ -299,7 +330,9 @@ export const archivedChannel = pgTable(
     archivedBy: text('archivedBy'),
     archivedAt: timestamp('archivedAt', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [foreignKey({ name: 'archived_channel_archivedBy_fkey', columns: [table.archivedBy], foreignColumns: [user.id] }).onDelete('set null')],
+  (table) => [
+    foreignKey({ name: 'archived_channel_archivedBy_fkey', columns: [table.archivedBy], foreignColumns: [user.id] }).onDelete('set null'),
+  ]
 )
 
 export const channelMember = pgTable(
@@ -314,7 +347,7 @@ export const channelMember = pgTable(
     index('channel_member_user_idx').on(table.userId),
     foreignKey({ name: 'channel_member_path_fkey', columns: [table.path], foreignColumns: [privateChannel.path] }).onDelete('cascade'),
     foreignKey({ name: 'channel_member_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
-  ],
+  ]
 )
 
 export type InviteRequestStatus = 'pending' | 'approved' | 'rejected'
@@ -330,9 +363,11 @@ export const inviteRequest = pgTable(
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex('invite_request_pending_email').on(sql`lower(${table.email})`).where(sql`${table.status} = 'pending'`),
+    uniqueIndex('invite_request_pending_email')
+      .on(sql`lower(${table.email})`)
+      .where(sql`${table.status} = 'pending'`),
     check('invite_request_status_check', sql`${table.status} IN ('pending', 'approved', 'rejected')`),
-  ],
+  ]
 )
 
 export const invite = pgTable(
@@ -353,11 +388,13 @@ export const invite = pgTable(
   (table) => [
     unique('invite_tokenHash_key').on(table.tokenHash),
     index('invite_email_idx').on(sql`lower(${table.email})`),
-    uniqueIndex('invite_active_email').on(sql`lower(${table.email})`).where(sql`${table.usedAt} IS NULL AND ${table.revokedAt} IS NULL`),
+    uniqueIndex('invite_active_email')
+      .on(sql`lower(${table.email})`)
+      .where(sql`${table.usedAt} IS NULL AND ${table.revokedAt} IS NULL`),
     foreignKey({ name: 'invite_invitedBy_fkey', columns: [table.invitedBy], foreignColumns: [user.id] }).onDelete('set null'),
     foreignKey({ name: 'invite_requestId_fkey', columns: [table.requestId], foreignColumns: [inviteRequest.id] }).onDelete('set null'),
     foreignKey({ name: 'invite_usedByUserId_fkey', columns: [table.usedByUserId], foreignColumns: [user.id] }).onDelete('set null'),
-  ],
+  ]
 )
 
 export const mcpAgentIdentity = pgTable(
@@ -377,7 +414,7 @@ export const mcpAgentIdentity = pgTable(
     uniqueIndex('mcp_agent_identity_user_agent').on(table.userId, table.agentName, table.organizationId),
     index('mcp_agent_identity_client_idx').on(table.clientId),
     foreignKey({ name: 'mcp_agent_identity_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
-  ],
+  ]
 )
 
 export const devAgentDispatch = pgTable(
@@ -400,12 +437,19 @@ export const devAgentDispatch = pgTable(
   },
   (table) => [
     unique('dev_agent_dispatch_key_key').on(table.key),
-    index('dev_agent_dispatch_open_idx').on(table.status, table.createdAt).where(sql`${table.status} IN ('pending', 'delivering')`),
+    index('dev_agent_dispatch_open_idx')
+      .on(table.status, table.createdAt)
+      .where(sql`${table.status} IN ('pending', 'delivering')`),
     index('dev_agent_dispatch_thread_idx').on(table.threadId),
-    foreignKey({ name: 'dev_agent_dispatch_adminUserId_fkey', columns: [table.adminUserId], foreignColumns: [user.id] }).onDelete('cascade'),
+    foreignKey({ name: 'dev_agent_dispatch_adminUserId_fkey', columns: [table.adminUserId], foreignColumns: [user.id] }).onDelete(
+      'cascade'
+    ),
     check('dev_agent_dispatch_kind_check', sql`${table.kind} IN ('message', 'task')`),
-    check('dev_agent_dispatch_status_check', sql`${table.status} IN ('pending', 'delivering', 'delivered', 'refused', 'failed', 'expired')`),
-  ],
+    check(
+      'dev_agent_dispatch_status_check',
+      sql`${table.status} IN ('pending', 'delivering', 'delivered', 'refused', 'failed', 'expired')`
+    ),
+  ]
 )
 
 export const devAgentThread = pgTable(
@@ -415,18 +459,17 @@ export const devAgentThread = pgTable(
     channel: text('channel').notNull(),
     adminUserId: text('adminUserId').notNull(),
   },
-  (table) => [foreignKey({ name: 'dev_agent_thread_adminUserId_fkey', columns: [table.adminUserId], foreignColumns: [user.id] }).onDelete('cascade')],
+  (table) => [
+    foreignKey({ name: 'dev_agent_thread_adminUserId_fkey', columns: [table.adminUserId], foreignColumns: [user.id] }).onDelete('cascade'),
+  ]
 )
 
-export const devAgentClaim = pgTable(
-  'dev_agent_claim',
-  {
-    taskId: text('taskId').primaryKey(),
-    epoch: integer('epoch').notNull(),
-    token: text('token').notNull(),
-    until: timestamp('until', { withTimezone: true }).notNull(),
-  },
-)
+export const devAgentClaim = pgTable('dev_agent_claim', {
+  taskId: text('taskId').primaryKey(),
+  epoch: integer('epoch').notNull(),
+  token: text('token').notNull(),
+  until: timestamp('until', { withTimezone: true }).notNull(),
+})
 
 export const devAgentPublication = pgTable(
   'dev_agent_publication',
@@ -442,7 +485,7 @@ export const devAgentPublication = pgTable(
   (table) => [
     index('dev_agent_publication_thread_idx').on(table.threadId),
     check('dev_agent_publication_status_check', sql`${table.status} IN ('pending', 'published', 'invalidated')`),
-  ],
+  ]
 )
 
 export const devAgentPublicationFile = pgTable(
@@ -460,9 +503,13 @@ export const devAgentPublicationFile = pgTable(
   },
   (table) => [
     primaryKey({ name: 'dev_agent_publication_file_pkey', columns: [table.publicationId, table.position] }),
-    foreignKey({ name: 'dev_agent_publication_file_publicationId_fkey', columns: [table.publicationId], foreignColumns: [devAgentPublication.id] }).onDelete('cascade'),
+    foreignKey({
+      name: 'dev_agent_publication_file_publicationId_fkey',
+      columns: [table.publicationId],
+      foreignColumns: [devAgentPublication.id],
+    }).onDelete('cascade'),
     check('dev_agent_publication_file_status_check', sql`${table.status} IN ('A', 'M', 'D')`),
-  ],
+  ]
 )
 
 export const mcpEventSubscription = pgTable(
@@ -488,8 +535,10 @@ export const mcpEventSubscription = pgTable(
   (table) => [
     index('mcp_event_subscription_consent_idx').on(table.consentId),
     index('mcp_event_subscription_source_idx').on(table.sourceId, table.expiresAt),
-    foreignKey({ name: 'mcp_event_subscription_consent_fkey', columns: [table.consentId], foreignColumns: [oauthConsent.id] }).onDelete('cascade'),
-  ],
+    foreignKey({ name: 'mcp_event_subscription_consent_fkey', columns: [table.consentId], foreignColumns: [oauthConsent.id] }).onDelete(
+      'cascade'
+    ),
+  ]
 )
 
 export const organization = pgTable(
@@ -510,7 +559,7 @@ export const organization = pgTable(
   (t) => [
     check('space_status', sql`${t.status} in ('draft','active','paused','archived')`),
     check('space_path', sql`(${t.id} = ${internal} and ${t.slug} = ${internal}) or (${t.id} <> ${internal} and ${t.slug} ~ ${sharedPath})`),
-  ],
+  ]
 )
 
 export const member = pgTable(
@@ -535,9 +584,9 @@ export const member = pgTable(
     index('member_user_idx').on(t.userId),
     check(
       'member_side',
-      sql`${t.side} in (${sides}) and (${t.side} = 'team' or (${t.role} = 'member' and ${t.organizationId} <> ${internal}))`,
+      sql`${t.side} in (${sides}) and (${t.side} = 'team' or (${t.role} = 'member' and ${t.organizationId} <> ${internal}))`
     ),
-  ],
+  ]
 )
 
 export const invitation = pgTable(
@@ -565,7 +614,7 @@ export const invitation = pgTable(
       .on(t.organizationId, sql`lower(${t.email})`)
       .where(sql`${t.status} = 'pending'`),
     check('space_invite_side', sql`${t.side} in (${sides}) and ${t.organizationId} <> ${internal}`),
-  ],
+  ]
 )
 
 export const spaceChannel = pgTable(
@@ -576,7 +625,7 @@ export const spaceChannel = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'restrict' }),
   },
-  (t) => [check('channel_namespace', sql`(${t.organizationId} = ${internal}) = (${t.path} !~ ${sharedPath})`)],
+  (t) => [check('channel_namespace', sql`(${t.organizationId} = ${internal}) = (${t.path} !~ ${sharedPath})`)]
 )
 
 export const spaceConnection = pgTable(
@@ -603,7 +652,7 @@ export const spaceConnection = pgTable(
     primaryKey({ columns: [t.userId, t.clientId] }),
     index('connections_by_space').on(t.organizationId),
     unique('connection_profile').on(t.profile),
-  ],
+  ]
 )
 
 export const spaceDecision = pgTable(
@@ -636,7 +685,7 @@ export const spaceDecision = pgTable(
       .on(t.organizationId, t.taskId)
       .where(sql`${t.status} in (${quoted(OPEN_DECISIONS)})`),
     index('space_decider').on(t.deciderId, t.status),
-  ],
+  ]
 )
 
 export const spaceReminder = pgTable('space_reminder', {
@@ -664,7 +713,7 @@ export const spaceRead = pgTable(
     threadId: text('threadId').notNull(),
     revision: text('revision').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.organizationId, t.threadId] })],
+  (t) => [primaryKey({ columns: [t.userId, t.organizationId, t.threadId] })]
 )
 
 export const spaceDiscussion = pgTable('space_discussion', {

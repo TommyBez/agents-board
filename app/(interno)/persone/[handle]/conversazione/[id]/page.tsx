@@ -1,5 +1,7 @@
-import { ThreadRoute, type ThreadPageProps } from '@/components/t-board/routes/thread-route'
+import { ThreadRoute } from '@/components/t-board/routes/thread-route'
+import type { ThreadPageProps } from '@/components/t-board/routes/thread-route'
 import { personPath } from '@/lib/channels/routes'
+
 import { decodedParam } from '../../../../workspace'
 
 interface PersonThreadPageProps extends ThreadPageProps {

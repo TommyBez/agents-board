@@ -1,6 +1,7 @@
 import { defineTool } from 'eve/tools'
 import { always } from 'eve/tools/approval'
 import { z } from 'zod'
+
 import { APP_URL } from '../../lib/app-url'
 import { getPublication, markPublished, publicationFiles, publicationReviewPath } from '../../lib/dev-agent/publications'
 import { BASE_BRANCH, REPOSITORY_SLUG, publicationBranch } from '../../lib/dev-agent/repository'
@@ -35,12 +36,20 @@ export default defineTool({
     const { thread } = admittedTurn(ctx.session.auth.current)
     const db = await database()
     const publication = await getPublication(db, id)
-    if (!publication || publication.threadId !== thread) return { ok: false, error: 'Pubblicazione non trovata in questo thread.' }
-    if (publication.status !== 'pending') {
-      return { ok: false, error: `La pubblicazione è ${publication.status === 'published' ? 'già pubblicata' : 'decaduta'}: preparane una nuova.` }
+    if (!publication || publication.threadId !== thread) {
+      return { ok: false, error: 'Pubblicazione non trovata in questo thread.' }
     }
-    const { message: root } = await (await devClient()).thread(thread, { limit: 1 })
-    if (!mayPublishFrom(root, await adminFacts())) return { ok: false, error: 'Il task non è più di Dev (annullato o riassegnato): non pubblico.' }
+    if (publication.status !== 'pending') {
+      return {
+        ok: false,
+        error: `La pubblicazione è ${publication.status === 'published' ? 'già pubblicata' : 'decaduta'}: preparane una nuova.`,
+      }
+    }
+    const dev = await devClient()
+    const { message: root } = await dev.thread(thread, { limit: 1 })
+    if (!mayPublishFrom(root, await adminFacts())) {
+      return { ok: false, error: 'Il task non è più di Dev (annullato o riassegnato): non pubblico.' }
+    }
     const published = await publishDraftPullRequest({ ...publication, files: await publicationFiles(db, id) })
     await markPublished(db, id, published.url)
     return { ok: true, ...published }

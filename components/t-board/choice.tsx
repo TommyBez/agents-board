@@ -1,6 +1,5 @@
 'use client'
 
-import type { ReactNode } from 'react'
 import {
   Select,
   SelectContent,
@@ -16,6 +15,8 @@ import {
   SelectValue,
 } from '@ui-sdk/react/select'
 import { Check, ChevronDown, Search } from 'lucide-react'
+import type { ReactNode } from 'react'
+
 import { cn } from '@/lib/utils'
 
 export interface ChoiceItem {
@@ -43,22 +44,28 @@ export const CHOICE_POPUP =
 export const CHOICE_ROW =
   'flex min-h-9 items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-sm leading-5 text-foreground outline-none pointer-coarse:min-h-[42px] data-highlighted:bg-muted data-selected:bg-accent/70 data-selected:font-medium data-selected:text-primary [&[data-selected][data-highlighted]]:bg-accent data-disabled:cursor-default data-disabled:opacity-50'
 
-export function Choice({ label, showLabel, compact, items, value, onChange, disabled, placeholder, className }: ChoiceProps) {
+export const Choice = ({ label, showLabel, compact, items, value, onChange, disabled, placeholder, className }: ChoiceProps) => {
   const groups = new Map<string, ChoiceItem[]>()
   for (const item of items) {
     const group = item.group ?? ''
-    if (!groups.has(group)) groups.set(group, [])
-    groups.get(group)!.push(item)
+    const members = groups.get(group)
+    if (members) {
+      members.push(item)
+    } else {
+      groups.set(group, [item])
+    }
   }
   const current = items.find((item) => item.value === value)
   const search = items.length > 6
-  const key = (item: ChoiceItem) => 'option:' + item.value
+  const key = (item: ChoiceItem) => `option:${item.value}`
   return (
     <div className={cn('min-w-0', showLabel && 'label', className)}>
       <Select<string>
         value={current ? key(current) : null}
         onValueChange={(next) => {
-          if (next !== null) onChange(next.slice('option:'.length))
+          if (next !== null) {
+            onChange(next.slice('option:'.length))
+          }
         }}
         disabled={disabled}
         placeholder={placeholder}
@@ -69,8 +76,8 @@ export function Choice({ label, showLabel, compact, items, value, onChange, disa
           aria-label={showLabel ? undefined : label}
           title={current?.label ?? label}
           className={cn(
-            'group/choice flex w-full min-w-0 items-center gap-2.5 rounded-lg border border-input bg-card px-3 text-foreground shadow-[0_1px_2px_#19235307] outline-none pointer-coarse:min-h-[42px] enabled:hover:border-[#b7bece] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/15 disabled:opacity-60 data-open:border-ring data-open:ring-2 data-open:ring-ring/15',
-            compact ? 'h-9 text-[13px] font-medium' : 'h-10 text-sm font-normal',
+            'group/choice border-input bg-card text-foreground focus-visible:border-ring focus-visible:ring-ring/15 data-open:border-ring data-open:ring-ring/15 flex w-full min-w-0 items-center gap-2.5 rounded-lg border px-3 shadow-[0_1px_2px_#19235307] outline-none focus-visible:ring-2 enabled:hover:border-[#b7bece] disabled:opacity-60 data-open:ring-2 pointer-coarse:min-h-[42px]',
+            compact ? 'h-9 text-[13px] font-medium' : 'h-10 text-sm font-normal'
           )}
         >
           {current?.icon}
@@ -78,14 +85,14 @@ export function Choice({ label, showLabel, compact, items, value, onChange, disa
           <ChevronDown
             aria-hidden
             strokeWidth={1.9}
-            className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-aria-expanded/choice:rotate-180"
+            className="text-muted-foreground ml-auto size-4 shrink-0 transition-transform duration-150 group-aria-expanded/choice:rotate-180"
           />
         </SelectTrigger>
         <SelectContent align="start" sideOffset={6} collisionPadding={10} className={CHOICE_POPUP}>
           {search && (
             <>
               <div className="mx-1.5 mb-1 flex shrink-0 items-center gap-2 border-b px-1.5">
-                <Search size={15} className="shrink-0 text-muted-foreground" />
+                <Search size={15} className="text-muted-foreground shrink-0" />
                 <SelectInput
                   aria-label={`Cerca · ${label}`}
                   placeholder="Cerca…"
@@ -101,7 +108,7 @@ export function Choice({ label, showLabel, compact, items, value, onChange, disa
                 <SelectItem key={key(item)} value={key(item)} label={item.label} disabled={item.disabled} className={CHOICE_ROW}>
                   {item.icon}
                   <span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
-                  <SelectItemIndicator className="ml-auto shrink-0 text-primary">
+                  <SelectItemIndicator className="text-primary ml-auto shrink-0">
                     <Check size={16} strokeWidth={2.2} />
                   </SelectItemIndicator>
                 </SelectItem>

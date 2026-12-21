@@ -1,18 +1,24 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
+
 import type { BoardEventView } from '@vercel/board'
 import { and, eq, gt, lte, sql } from 'drizzle-orm'
+
+import { pages } from '@/lib/board/pages'
 import { CHANNEL_PATTERN } from '@/lib/channels/policy'
 import { channelMemberships } from '@/lib/channels/visibility'
 import { grantedConnections, isLive } from '@/lib/connections/live'
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
 import { BOARD_EVENT_TOPIC, seal, sendAll, unseal, workspaceId } from '@/lib/queue'
-import { MESSAGE_POSTED, prefilter, TASK_CHANGED, taskChange, type PointerNotice } from './contract'
+
+import { MESSAGE_POSTED, prefilter, TASK_CHANGED, taskChange } from './contract'
+import type { PointerNotice } from './contract'
 import { eventsEnabled } from './source'
 import { liveSubscriptions } from './store'
 
 const PURPOSE = 'mcp-event'
+const RECIPIENT_PAGE = 100
 
 type Notice = PointerNotice & { eventId: string; timestamp: string; cursor: null }
 
@@ -24,13 +30,13 @@ interface Delivery {
   notice: Notice
 }
 
-export async function decodeJob(payload: string): Promise<Delivery> {
-  return JSON.parse(await unseal(PURPOSE, payload))
-}
+export const decodeJob = async (payload: string): Promise<Delivery> => JSON.parse(await unseal(PURPOSE, payload))
 
-function noticeFor(event: BoardEventView): Notice | null {
+const noticeFor = (event: BoardEventView): Notice | null => {
   const { message, type } = event
-  if (!message || message.deleted || !CHANNEL_PATTERN.test(message.channel)) return null
+  if (!message || message.deleted || !CHANNEL_PATTERN.test(message.channel)) {
+    return null
+  }
   const hash = createHash('sha256')
     .update(JSON.stringify([workspaceId(), type, message.id, type === 'message.posted' ? null : event.cursor]))
     .digest('hex')
@@ -42,19 +48,27 @@ function noticeFor(event: BoardEventView): Notice | null {
     created_at: Date.parse(event.createdAt),
   }
   const envelope = { eventId: common.change_id, timestamp: new Date(common.created_at).toISOString(), cursor: null }
-  if (type === 'message.posted') return { ...envelope, name: MESSAGE_POSTED, data: { ...common, is_root: !message.re } }
+  if (type === 'message.posted') {
+    return { ...envelope, name: MESSAGE_POSTED, data: { ...common, is_root: !message.re } }
+  }
   const kind = taskChange.safeParse(type)
-  if (!kind.success || !message.task) return null
+  if (!kind.success || !message.task) {
+    return null
+  }
   return { ...envelope, name: TASK_CHANGED, data: { ...common, kind: kind.data, state: message.task.state } }
 }
 
-export async function publishBoardEvent(event: BoardEventView) {
-  if (!eventsEnabled()) return
+export const publishBoardEvent = async (event: BoardEventView) => {
+  if (!eventsEnabled()) {
+    return
+  }
   const notice = noticeFor(event)
-  if (notice) await distribute(notice)
+  if (notice) {
+    await distribute(notice)
+  }
 }
 
-async function distribute(notice: Notice) {
+const distribute = async (notice: Notice) => {
   const sourceId = workspaceId()
   const pointer = notice.data
   const recipientsForPath = sql`exists (
@@ -63,9 +77,8 @@ async function distribute(notice: Notice) {
     where ${sql.raw(isLive)} and g.id = ${subscriptions.consentId}
       and v.path = ${pointer.channel_name} and v.visibility in ('public', 'private')
   )`
-  let after = ''
-  for (;;) {
-    const recipients = await db
+  const recipientPages = pages(async (after = '') => {
+    const items = await db
       .select({ id: subscriptions.id, generation: sql<string>`${subscriptions.generation}` })
       .from(subscriptions)
       .where(
@@ -75,21 +88,26 @@ async function distribute(notice: Notice) {
           gt(subscriptions.id, after),
           eq(subscriptions.name, notice.name),
           lte(subscriptions.activatedAt, new Date(pointer.created_at)),
-          prefilter(notice),
-        ),
+          prefilter(notice)
+        )
       )
       .orderBy(subscriptions.id)
-      .limit(100)
-    if (!recipients.length) return
+      .limit(RECIPIENT_PAGE)
+    return { items, cursor: items.length < RECIPIENT_PAGE ? null : items.at(-1)?.id }
+  })
+  for await (const { items: recipients } of recipientPages) {
+    if (!recipients.length) {
+      return
+    }
     const batch = await Promise.all(
       recipients.map(async ({ id: subscriptionId, generation }) => {
-        const id = createHash('sha256').update(JSON.stringify([sourceId, subscriptionId, generation, notice.eventId])).digest('hex')
+        const id = createHash('sha256')
+          .update(JSON.stringify([sourceId, subscriptionId, generation, notice.eventId]))
+          .digest('hex')
         const job: Delivery = { id, sourceId, subscriptionId, generation, notice }
         return { payload: await seal(PURPOSE, JSON.stringify(job)), idempotencyKey: id }
-      }),
+      })
     )
     await sendAll(BOARD_EVENT_TOPIC, batch)
-    if (recipients.length < 100) return
-    after = recipients.at(-1)!.id
   }
 }

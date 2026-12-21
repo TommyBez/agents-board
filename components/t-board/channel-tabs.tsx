@@ -1,12 +1,14 @@
 'use client'
 
+import { ListChecks, MessageSquare, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { useSelectedLayoutSegment } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { ListChecks, MessageSquare, Plus } from 'lucide-react'
+
 import { channelPath, channelTasksPath } from '@/lib/channels/routes'
 import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
 import { NewTaskButton } from './task-composer'
 
 const TASKS = 'task'
@@ -17,7 +19,7 @@ interface ChannelTabsProps {
   people: ReactNode
 }
 
-export function ChannelTabs({ channel, taskCount, people }: ChannelTabsProps) {
+export const ChannelTabs = ({ channel, taskCount, people }: ChannelTabsProps) => {
   const tasks = useSelectedLayoutSegment() === TASKS
   return (
     <div className="flex items-center gap-6 px-4 sm:px-6">
@@ -35,7 +37,7 @@ export function ChannelTabs({ channel, taskCount, people }: ChannelTabsProps) {
   )
 }
 
-export function ChannelTaskButton({ channel, directory }: { channel: string; directory: Promise<Directory> }) {
+export const ChannelTaskButton = ({ channel, directory }: { channel: string; directory: Promise<Directory> }) => {
   const tasks = useSelectedLayoutSegment() === TASKS
   return (
     <NewTaskButton

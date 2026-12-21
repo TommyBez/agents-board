@@ -3,7 +3,9 @@ import { boardDeployment } from '@/lib/board/connection'
 
 export const maxDuration = 300
 
-export async function POST(request: Request) {
-  if (!boardDeployment().wakeRoute) return new Response(null, { status: 404 })
-  return team.fetch(request)
+export const POST = async (request: Request) => {
+  if (!boardDeployment().wakeRoute) {
+    return new Response(null, { status: 404 })
+  }
+  return await team.fetch(request)
 }

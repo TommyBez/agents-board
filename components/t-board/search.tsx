@@ -1,34 +1,42 @@
 'use client'
 
-import { Suspense, use, useEffect, useRef, useState, type ComponentProps } from 'react'
-import { useRouter } from 'next/navigation'
 import { Command, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command'
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { Hash, LockKeyhole, MessageSquare, Plus, Search as SearchIcon, X } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { Suspense, use, useEffect, useRef, useState } from 'react'
+import type { ComponentProps } from 'react'
+
 import { Avatar } from '@/components/ui/avatar'
 import { useDialog } from '@/components/ui/dialog'
 import { highlighted } from '@/components/ui/message-body'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { channelPath, personPath, threadIn } from '@/lib/channels/routes'
 import { rankActors } from '@/lib/mentions'
-import { snippet } from '@/lib/messages/snippet'
 import type { SearchPage } from '@/lib/messages/search'
+import { snippet } from '@/lib/messages/snippet'
 import type { Directory, WorkspaceActor } from '@/lib/types'
+
 import { DirectoryChannelSelect } from './channel-select'
 import { useDates } from './dates'
 import { DESTINATIONS } from './destinations'
 import { plural } from './format'
-import { paged, Pages, type Paged } from './paged'
+import { paged, Pages } from './paged'
+import type { Paged } from './paged'
+import { closeNavigation } from './sidebar-nav'
 import { ResultsSkeleton } from './skeletons'
 import { useTaskComposer } from './task-composer'
-import { closeNavigation } from './sidebar-nav'
 
 const SEARCH_DELAY = 230
 
-function searchUrl(text: string, channel: string, after?: string) {
+const searchUrl = (text: string, channel: string, after?: string) => {
   const query = new URLSearchParams({ q: text })
-  if (channel) query.set('channel', channel)
-  if (after) query.set('after', after)
+  if (channel) {
+    query.set('channel', channel)
+  }
+  if (after) {
+    query.set('after', after)
+  }
   return `/api/search?${query}`
 }
 
@@ -38,9 +46,11 @@ interface Searched {
   list: Paged<SearchPage>
 }
 
-function searching(text: string, scope: string): Searched {
-  return { key: scope + '/' + text, text, list: paged<SearchPage>((after) => searchUrl(text, scope, after)) }
-}
+const searching = (text: string, scope: string): Searched => ({
+  key: `${scope}/${text}`,
+  text,
+  list: paged<SearchPage>((after) => searchUrl(text, scope, after)),
+})
 
 interface SearchDialogProps {
   open: boolean
@@ -51,7 +61,7 @@ interface SearchDialogProps {
   onNewTask: () => void
 }
 
-function SearchDialog({ open, scope: initialScope, actors, directory, onClose, onNewTask }: SearchDialogProps) {
+const SearchDialog = ({ open, scope: initialScope, actors, directory, onClose, onNewTask }: SearchDialogProps) => {
   const router = useRouter()
   const [scope, setScope] = useState(initialScope)
   const [query, setQuery] = useState('')
@@ -59,11 +69,11 @@ function SearchDialog({ open, scope: initialScope, actors, directory, onClose, o
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const q = query.trim()
-  const filter = q.toLocaleLowerCase('it').replace(/^[@#]/, '')
+  const filter = q.toLocaleLowerCase('it').replace(/^[@#]/u, '')
   const actions = [...DESTINATIONS, { key: 'nuovo', title: 'Nuovo task', icon: Plus } as const].filter((action) =>
-    action.title.toLowerCase().includes(filter),
+    action.title.toLowerCase().includes(filter)
   )
-  function find(text: string, where: string) {
+  const find = (text: string, where: string) => {
     clearTimeout(timer.current)
     setSearched(text.length >= MIN_SEARCH_TEXT ? searching(text, where) : null)
   }
@@ -71,7 +81,9 @@ function SearchDialog({ open, scope: initialScope, actors, directory, onClose, o
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose()
+        if (!next) {
+          onClose()
+        }
       }}
     >
       <DialogBackdrop className="overlay" />
@@ -88,21 +100,27 @@ function SearchDialog({ open, scope: initialScope, actors, directory, onClose, o
           className="flex min-h-0 flex-col"
           onAction={(value) => {
             onClose()
-            if (value === 'nuovo') return onNewTask()
+            if (value === 'nuovo') {
+              return onNewTask()
+            }
             closeNavigation()
-            if (value.startsWith('#')) router.push(channelPath(value.slice(1)))
-            else if (value.startsWith('@')) router.push(personPath(value.slice(1)))
-            else if (value.startsWith('/')) {
+            if (value.startsWith('#')) {
+              router.push(channelPath(value.slice(1)))
+            } else if (value.startsWith('@')) {
+              router.push(personPath(value.slice(1)))
+            } else if (value.startsWith('/')) {
               const [channel, id] = value.slice(1).split('/')
               router.push(threadIn(channelPath(channel), id, { find: q }), { scroll: false })
             } else {
               const match = DESTINATIONS.find((page) => page.key === value)
-              if (match) router.push(match.href)
+              if (match) {
+                router.push(match.href)
+              }
             }
           }}
         >
           <div className="flex shrink-0 items-center gap-3 border-b px-4 py-3.5">
-            <SearchIcon className="size-5 shrink-0 text-muted-foreground" />
+            <SearchIcon className="text-muted-foreground size-5 shrink-0" />
             <CommandInput
               data-autofocus
               maxLength={MAX_SEARCH_TEXT}
@@ -130,7 +148,7 @@ function SearchDialog({ open, scope: initialScope, actors, directory, onClose, o
           </div>
           <CommandList className="min-h-28 overflow-y-auto overscroll-contain p-2.5">
             {q.length >= MIN_SEARCH_TEXT &&
-              (searched?.key === scope + '/' + q ? (
+              (searched?.key === `${scope}/${q}` ? (
                 <Suspense key={searched.key} fallback={<ResultsSkeleton />}>
                   <Matches text={q} list={searched.list} onChange={(list) => setSearched({ ...searched, list })} />
                 </Suspense>
@@ -166,7 +184,7 @@ interface SuggestionsProps {
   actions: number
 }
 
-function Suggestions({ actors, directory, query, filter, actions }: SuggestionsProps) {
+const Suggestions = ({ actors, directory, query, filter, actions }: SuggestionsProps) => {
   const channels = use(directory)
     .channels.filter((item) => item.path.includes(filter))
     .slice(0, 5)
@@ -177,7 +195,7 @@ function Suggestions({ actors, directory, query, filter, actions }: SuggestionsP
         <CommandGroup>
           <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Canali</CommandGroupLabel>
           {channels.map(({ path, isPrivate }) => (
-            <CommandItem key={path} value={'#' + path} className="menu-item">
+            <CommandItem key={path} value={`#${path}`} className="menu-item">
               {isPrivate ? <LockKeyhole /> : <Hash />}
               {path}
             </CommandItem>
@@ -188,10 +206,10 @@ function Suggestions({ actors, directory, query, filter, actions }: SuggestionsP
         <CommandGroup>
           <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Task di persone e agenti</CommandGroupLabel>
           {people.map((actor) => (
-            <CommandItem key={actor.handle} value={'@' + actor.handle} className="menu-item">
+            <CommandItem key={actor.handle} value={`@${actor.handle}`} className="menu-item">
               <Avatar {...actor} size="sm" />
               {actor.name}
-              <span className="truncate text-xs text-muted-foreground">@{actor.handle}</span>
+              <span className="text-muted-foreground truncate text-xs">@{actor.handle}</span>
             </CommandItem>
           ))}
         </CommandGroup>
@@ -209,13 +227,17 @@ interface MatchesProps {
   onChange: (list: Paged<SearchPage>) => void
 }
 
-function Matches({ text, list, onChange }: MatchesProps) {
+const Matches = ({ text, list, onChange }: MatchesProps) => {
   const { shortDate } = useDates()
   return (
     <Pages list={list} onChange={onChange} label="Altri risultati">
       {(pages, denied) => {
-        if (denied) return <p className="subtle p-3">Questo canale non è più disponibile.</p>
-        if (pages[0]?.channelRequired) return <p className="subtle p-3">Canale richiesto</p>
+        if (denied) {
+          return <p className="subtle p-3">Questo canale non è più disponibile.</p>
+        }
+        if (pages[0]?.channelRequired) {
+          return <p className="subtle p-3">Canale richiesto</p>
+        }
         const rows = pages.flatMap((page) => page.items)
         return (
           <>
@@ -227,14 +249,14 @@ function Matches({ text, list, onChange }: MatchesProps) {
                   <CommandItem key={row.id} value={`/${row.channel}/${row.id}`} className="menu-item items-start py-2" label={row.text}>
                     <MessageSquare className="mt-1" />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <strong className="font-medium text-primary">#{row.channel}</strong>
+                      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                        <strong className="text-primary font-medium">#{row.channel}</strong>
                         <span className="truncate">@{row.author}</span>
                         <span className="ml-auto shrink-0">{shortDate(row.at)}</span>
                       </div>
                       <p className="mt-1 line-clamp-2 wrap-anywhere">{highlighted(snippet(row.text), text)}</p>
                       {row.replies > 0 && (
-                        <p className="mt-1 text-xs text-muted-foreground">{plural(row.replies, 'risposta', 'risposte')}</p>
+                        <p className="text-muted-foreground mt-1 text-xs">{plural(row.replies, 'risposta', 'risposte')}</p>
                       )}
                     </div>
                   </CommandItem>
@@ -242,7 +264,7 @@ function Matches({ text, list, onChange }: MatchesProps) {
               </CommandGroup>
             )}
             {pages.length > 0 && !rows.length && (
-              <p className="subtle p-3">Nessun messaggio trovato{pages[pages.length - 1].next ? ' in questa pagina' : ''}.</p>
+              <p className="subtle p-3">Nessun messaggio trovato{pages.at(-1)?.next ? ' in questa pagina' : ''}.</p>
             )}
           </>
         )
@@ -258,7 +280,7 @@ interface SearchOwner {
   directory: Promise<Directory>
 }
 
-export function useSearch({ scope, channel, actors, directory }: SearchOwner) {
+export const useSearch = ({ scope, channel, actors, directory }: SearchOwner) => {
   const dialog = useDialog()
   const composer = useTaskComposer(directory)
   const create = () => composer.create({ channel })
@@ -271,19 +293,19 @@ export function useSearch({ scope, channel, actors, directory }: SearchOwner) {
           scope={scope}
           actors={actors}
           directory={directory}
-          onClose={dialog.close}
+          onClose={dialog.handleClose}
           onNewTask={create}
         />
       )}
       {composer.element}
     </>
   )
-  return { search: dialog.show, create, dialogs }
+  return { search: dialog.handleShow, create, dialogs }
 }
 
 type SearchButtonProps = SearchOwner & Omit<ComponentProps<'button'>, 'type' | 'onClick'>
 
-export function SearchButton({ scope, channel, actors, directory, ...button }: SearchButtonProps) {
+export const SearchButton = ({ scope, channel, actors, directory, ...button }: SearchButtonProps) => {
   const { search, dialogs } = useSearch({ scope, channel, actors, directory })
   return (
     <>

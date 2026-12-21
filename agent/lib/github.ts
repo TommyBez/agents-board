@@ -1,4 +1,5 @@
 import { getToken } from '@vercel/connect'
+
 import type { PublicationFile } from '../../lib/dev-agent/git-files'
 import type { Publication } from '../../lib/dev-agent/publications'
 import { BASE_BRANCH, GITHUB_CONNECTOR, REPOSITORY, REPOSITORY_SLUG, publicationBranch } from '../../lib/dev-agent/repository'
@@ -7,25 +8,29 @@ const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
 
 class GitHubError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  readonly status: number
+
+  constructor(status: number, message: string) {
     super(message)
     this.name = 'GitHubError'
+    this.status = status
   }
 }
 
-async function token(): Promise<string> {
-  return getToken(GITHUB_CONNECTOR, {
+const token = (): Promise<string> =>
+  getToken(GITHUB_CONNECTOR, {
     subject: { type: 'app' },
     authorizationDetails: [
-      { type: 'github_app_installation', org: REPOSITORY.owner, repositories: [REPOSITORY.name], permissions: ['contents:write', 'pull_requests:write'] },
+      {
+        type: 'github_app_installation',
+        org: REPOSITORY.owner,
+        repositories: [REPOSITORY.name],
+        permissions: ['contents:write', 'pull_requests:write'],
+      },
     ],
   })
-}
 
-async function call<T>(auth: string, method: string, path: string, body?: unknown): Promise<T> {
+const call = async <T>(auth: string, method: string, path: string, body?: unknown): Promise<T> => {
   const response = await fetch(`${API}/repos/${REPOSITORY_SLUG}${path}`, {
     method,
     headers: {
@@ -53,24 +58,38 @@ interface Published {
   readonly branch: string
 }
 
-export async function publishDraftPullRequest(input: PublishInput): Promise<Published> {
+interface TreeEntry {
+  path: string
+  mode: string
+  type: 'blob'
+  sha: string | null
+}
+
+const treeEntry = async (auth: string, file: PublicationFile): Promise<TreeEntry> => {
+  if (file.status === 'D') {
+    return { path: file.path, mode: '100644', type: 'blob', sha: null }
+  }
+  const blob = await call<{ sha: string }>(auth, 'POST', '/git/blobs', {
+    content: Buffer.from(file.content).toString('base64'),
+    encoding: 'base64',
+  })
+  if (blob.sha !== file.sha) {
+    throw new Error(`GitHub stored ${file.path} as ${blob.sha}, expected ${file.sha}`)
+  }
+  return { path: file.path, mode: file.mode, type: 'blob', sha: blob.sha }
+}
+
+export const publishDraftPullRequest = async (input: PublishInput): Promise<Published> => {
   const branch = publicationBranch(input.id)
   const auth = await token()
 
   const comparison = await call<{ status: string }>(auth, 'GET', `/compare/${input.base}...${BASE_BRANCH}`)
-  if (comparison.status !== 'ahead' && comparison.status !== 'identical') throw new Error(`base ${input.base} is not on ${BASE_BRANCH}`)
+  if (comparison.status !== 'ahead' && comparison.status !== 'identical') {
+    throw new Error(`base ${input.base} is not on ${BASE_BRANCH}`)
+  }
   const baseCommit = await call<{ tree: { sha: string } }>(auth, 'GET', `/git/commits/${input.base}`)
 
-  const tree: { path: string; mode: string; type: 'blob'; sha: string | null }[] = []
-  for (const file of input.files) {
-    if (file.status === 'D') {
-      tree.push({ path: file.path, mode: '100644', type: 'blob', sha: null })
-      continue
-    }
-    const blob = await call<{ sha: string }>(auth, 'POST', '/git/blobs', { content: Buffer.from(file.content).toString('base64'), encoding: 'base64' })
-    if (blob.sha !== file.sha) throw new Error(`GitHub stored ${file.path} as ${blob.sha}, expected ${file.sha}`)
-    tree.push({ path: file.path, mode: file.mode, type: 'blob', sha: blob.sha })
-  }
+  const tree = await Array.fromAsync(input.files, (file) => treeEntry(auth, file))
   const newTree = await call<{ sha: string }>(auth, 'POST', '/git/trees', { base_tree: baseCommit.tree.sha, tree })
   const commit = await call<{ sha: string }>(auth, 'POST', '/git/commits', {
     message: input.title,
@@ -81,7 +100,9 @@ export async function publishDraftPullRequest(input: PublishInput): Promise<Publ
   try {
     await call(auth, 'POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha })
   } catch (error) {
-    if (error instanceof GitHubError && error.status === 422) throw new Error(`il branch ${branch} esiste già: prepara una nuova pubblicazione`)
+    if (error instanceof GitHubError && error.status === 422) {
+      throw new Error(`il branch ${branch} esiste già: prepara una nuova pubblicazione`, { cause: error })
+    }
     throw error
   }
   const pull = await call<{ html_url: string; number: number }>(auth, 'POST', '/pulls', {

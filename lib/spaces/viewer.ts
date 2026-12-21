@@ -28,8 +28,10 @@ const CLIENT_PREVIEW: SpaceViewer = {
   reminders: false,
 }
 
-export function spaceViewer(space: Space, person: SessionMember, preview: boolean): SpaceViewer {
-  if (preview && space.manager) return CLIENT_PREVIEW
+export const spaceViewer = (space: Space, person: SessionMember, preview: boolean): SpaceViewer => {
+  if (preview && space.manager) {
+    return CLIENT_PREVIEW
+  }
   const { side, manager, canConnect, welcomed, reminders } = space
   return { person, preview: false, side, canManage: manager, canConnect, canDiscuss: side === 'team', welcomed, reminders }
 }

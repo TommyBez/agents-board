@@ -1,5 +1,6 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { createMember } from '../../lib/testing/workspace.mjs'
 import { db, visible, workspace } from './helpers.mjs'
 
@@ -22,10 +23,12 @@ test('visitors sign in, clients and non-admins stay out, the admin changes acces
   const elisa = await app.signIn('elisa')
   await elisa.goto('/admin')
   await elisa.getByRole('heading', { name: 'Pagina non disponibile' }).waitFor()
-  assert.equal(await elisa.getByRole('heading', { name: /^Membri/ }).count(), 0)
+  assert.equal(await elisa.getByRole('heading', { name: /^Membri/u }).count(), 0)
 
   await elisa.goto('/c/generale/conversazione/missing-thread')
-  await visible(elisa.getByRole('region', { name: 'Conversazione' }).getByText('Conversazione non disponibile.')).first().waitFor()
+  await visible(elisa.getByRole('region', { name: 'Conversazione' }).getByText('Conversazione non disponibile.'))
+    .first()
+    .waitFor()
 
   const giulia = await app.signIn('giulia')
   await giulia.goto('/admin')

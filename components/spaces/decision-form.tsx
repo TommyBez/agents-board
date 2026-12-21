@@ -1,25 +1,28 @@
 'use client'
 
-import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
+import { useState } from 'react'
+
 import { ActionForm } from '@/components/ui/action-form'
 import { sendDecision } from '@/lib/spaces/actions'
-import { CHOICES, type Choice } from '@/lib/spaces/decision-state'
+import { CHOICES } from '@/lib/spaces/decision-state'
+import type { Choice } from '@/lib/spaces/decision-state'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
 import { cn } from '@/lib/utils'
 
-export function DecisionForm({ space, id, version }: { space: string; id: string; version: number }) {
-  const [selected, select] = useState<Choice | null>(null)
-  const [later, defer] = useState(false)
-  if (later)
+export const DecisionForm = ({ space, id, version }: { space: string; id: string; version: number }) => {
+  const [selected, setSelected] = useState<Choice | null>(null)
+  const [later, setLater] = useState(false)
+  if (later) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <p>In sospeso</p>
-        <button className="button" onClick={() => defer(false)}>
+        <button type="button" className="button" onClick={() => setLater(false)}>
           Rispondi ora
         </button>
       </div>
     )
+  }
   return (
     <ActionForm action={sendDecision.bind(null, { space, decision: id, version })} className="space-y-3">
       {(values) => (
@@ -31,7 +34,7 @@ export function DecisionForm({ space, id, version }: { space: string; id: string
                 key={value}
                 className={cn(
                   'flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border bg-white px-3 py-2 text-sm',
-                  'has-checked:border-primary has-checked:ring-1 has-checked:ring-primary',
+                  'has-checked:border-primary has-checked:ring-primary has-checked:ring-1'
                 )}
               >
                 <input
@@ -40,8 +43,8 @@ export function DecisionForm({ space, id, version }: { space: string; id: string
                   value={value}
                   checked={selected === value}
                   required
-                  onChange={() => select(value)}
-                  className="size-4 shrink-0 accent-primary"
+                  onChange={() => setSelected(value)}
+                  className="accent-primary size-4 shrink-0"
                 />
                 <strong className="font-medium">{CHOICES[value].option}</strong>
               </label>
@@ -61,17 +64,17 @@ export function DecisionForm({ space, id, version }: { space: string; id: string
             </label>
           )}
           {selected && (
-            <p className="text-xs leading-relaxed text-muted-foreground">
+            <p className="text-muted-foreground text-xs leading-relaxed">
               {selected === 'revise'
                 ? 'L’incarico resta sospeso.'
                 : 'Solo per questo incarico. Sono esclusi pubblicazioni, spese e nuovi accessi.'}
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <button className="button" type="button" onClick={() => defer(true)}>
+            <button className="button" type="button" onClick={() => setLater(true)}>
               Più tardi
             </button>
-            <button className="button primary min-h-10" disabled={!selected}>
+            <button type="submit" className="button primary min-h-10" disabled={!selected}>
               {selected === 'revise' ? 'Invia modifiche' : 'Rispondi e riprendi'} <ArrowRight />
             </button>
           </div>

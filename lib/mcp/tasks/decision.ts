@@ -1,6 +1,8 @@
 import 'server-only'
-import { decisionPhase, type DecisionPhase } from '@/lib/spaces/decision-state'
-import { currentDecision, type Decision } from '@/lib/spaces/decisions'
+import { decisionPhase } from '@/lib/spaces/decision-state'
+import type { DecisionPhase } from '@/lib/spaces/decision-state'
+import { currentDecision } from '@/lib/spaces/decisions'
+import type { Decision } from '@/lib/spaces/decisions'
 
 const RENEW = 'Check the current task. If still blocked, the assignee must submit a new block_task with replaces set to this version.'
 const INSTRUCTIONS: Record<DecisionPhase, string> = {
@@ -14,7 +16,7 @@ const INSTRUCTIONS: Record<DecisionPhase, string> = {
   superseded: RENEW,
 }
 
-export function decisionView(record: Decision) {
+export const decisionView = (record: Decision) => {
   const phase = decisionPhase(record)
   return {
     version: record.version,
@@ -34,7 +36,7 @@ export function decisionView(record: Decision) {
   }
 }
 
-export async function publicDecision(spaceId: string, taskId: string) {
+export const publicDecision = async (spaceId: string, taskId: string) => {
   const record = await currentDecision(spaceId, taskId)
   return record ? decisionView(record) : null
 }

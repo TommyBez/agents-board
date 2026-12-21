@@ -1,9 +1,10 @@
 import 'server-only'
 import type { Board, ThreadSummaryView } from '@vercel/board'
-import { listChannels } from '@/lib/channels/directory'
-import type { ChannelAccess } from '@/lib/channels/visibility'
+
 import { asBoardError } from '@/lib/board/errors'
 import { MIN_SEARCH_TEXT } from '@/lib/board/limits'
+import { listChannels } from '@/lib/channels/directory'
+import type { ChannelAccess } from '@/lib/channels/visibility'
 import type { Page } from '@/lib/types'
 
 export interface SearchPage extends Page<{ id: string; channel: string; text: string; author: string; replies: number; at: string }> {
@@ -11,14 +12,15 @@ export interface SearchPage extends Page<{ id: string; channel: string; text: st
   partial?: boolean
 }
 
-export function validSearchScope(input: { channel?: string; before?: string; channelsFrom?: string; text?: string }): boolean {
-  if (input.channelsFrom) return !input.channel && !input.before
+export const validSearchScope = (input: { channel?: string; before?: string; channelsFrom?: string; text?: string }): boolean => {
+  if (input.channelsFrom) {
+    return !input.channel && !input.before
+  }
   return !input.before || Boolean(input.channel) || input.text === undefined || input.text.length >= MIN_SEARCH_TEXT
 }
 
-export function newestFirst(a: ThreadSummaryView, b: ThreadSummaryView) {
-  return (b.last ?? b.message).createdAt.localeCompare((a.last ?? a.message).createdAt)
-}
+export const newestFirst = (a: ThreadSummaryView, b: ThreadSummaryView) =>
+  (b.last ?? b.message).createdAt.localeCompare((a.last ?? a.message).createdAt)
 
 type ThreadQuery = ({ mentions: string } | { text: string }) & {
   channel?: string
@@ -27,8 +29,13 @@ type ThreadQuery = ({ mentions: string } | { text: string }) & {
   limit: number
 }
 
-type Coverage = { channel: string; matches: number; scanned: number | null; older: string | null }
-type SearchResult = {
+interface Coverage {
+  channel: string
+  matches: number
+  scanned: number | null
+  older: string | null
+}
+interface SearchResult {
   threads: ThreadSummaryView[]
   older: string | null
   scanned?: number
@@ -42,15 +49,62 @@ type SearchResult = {
 
 const MAX_RESULTS = 100
 
-export async function searchThreads(board: Board, access: ChannelAccess, input: ThreadQuery, channelsPerPage = 20): Promise<SearchResult> {
+const searchByChannel = async (
+  board: Board,
+  access: ChannelAccess,
+  { channelsFrom, ...query }: ThreadQuery,
+  channelsPerPage: number
+): Promise<SearchResult> => {
+  const listed = await listChannels(access)
+  const remaining = listed.map(({ path }) => path).filter((path) => !channelsFrom || path.localeCompare(channelsFrom) >= 0)
+  const channels = remaining.slice(0, channelsPerPage)
+  const pages = await Promise.allSettled(channels.map((channel) => board.threads({ ...query, channel })))
+  const live = await access.recheck()
+  const nextChannelsFrom = remaining.slice(channelsPerPage).find(live.canRead) ?? null
+  const searched: Coverage[] = []
+  const failed: SearchResult['failed'] = []
+  const found: ThreadSummaryView[] = []
+  for (const [index, page] of pages.entries()) {
+    const channel = channels[index]
+    if (!live.canRead(channel)) {
+      continue
+    }
+    if (page.status === 'rejected') {
+      failed.push({ channel, error: page.reason })
+      continue
+    }
+    const matches = page.value.threads.filter(({ message }) => message.channel === channel)
+    found.push(...matches)
+    searched.push({ channel, matches: matches.length, scanned: page.value.scanned ?? null, older: page.value.older ?? null })
+  }
+
+  const threads = found.toSorted(newestFirst).slice(0, MAX_RESULTS)
+  const moreMatches = found.length - threads.length
+  const partial = failed.length > 0 || moreMatches > 0 || searched.some((entry) => entry.older !== null || entry.scanned !== null)
+  return {
+    threads,
+    older: null,
+    searched,
+    failed,
+    moreMatches,
+    nextChannelsFrom,
+    partial,
+    complete: !partial && !nextChannelsFrom,
+  }
+}
+
+export const searchThreads = async (
+  board: Board,
+  access: ChannelAccess,
+  input: ThreadQuery,
+  channelsPerPage = 20
+): Promise<SearchResult> => {
   const { channelsFrom, ...query } = input
   if (query.channel || (!channelsFrom && ('mentions' in query || query.text.length >= MIN_SEARCH_TEXT))) {
     try {
       const page = await board.threads(query)
       const live = await access.recheck()
-      const threads = page.threads
-        .filter(({ message }) => live.canRead(message.channel))
-        .sort(newestFirst)
+      const threads = page.threads.filter(({ message }) => live.canRead(message.channel)).toSorted(newestFirst)
       const older = page.older ?? null
       const partial = page.scanned !== undefined
       return {
@@ -65,43 +119,11 @@ export async function searchThreads(board: Board, access: ChannelAccess, input: 
         complete: !partial && older === null,
       }
     } catch (error) {
-      if (query.channel || query.before || asBoardError(error)?.code !== 'not_supported') throw error
+      if (query.channel || query.before || asBoardError(error)?.code !== 'not_supported') {
+        throw error
+      }
     }
   }
 
-  const remaining = (await listChannels(access))
-    .map(({ path }) => path)
-    .filter((path) => !channelsFrom || path.localeCompare(channelsFrom) >= 0)
-  const channels = remaining.slice(0, channelsPerPage)
-  const pages = await Promise.allSettled(channels.map((channel) => board.threads({ ...query, channel })))
-  const live = await access.recheck()
-  const nextChannelsFrom = remaining.slice(channelsPerPage).find(live.canRead) ?? null
-  const searched: Coverage[] = []
-  const failed: SearchResult['failed'] = []
-  const found: ThreadSummaryView[] = []
-  pages.forEach((page, index) => {
-    const channel = channels[index]
-    if (!live.canRead(channel)) return
-    if (page.status === 'rejected') {
-      failed.push({ channel, error: page.reason })
-      return
-    }
-    const matches = page.value.threads.filter(({ message }) => message.channel === channel)
-    found.push(...matches)
-    searched.push({ channel, matches: matches.length, scanned: page.value.scanned ?? null, older: page.value.older ?? null })
-  })
-
-  const threads = found.sort(newestFirst).slice(0, MAX_RESULTS)
-  const moreMatches = found.length - threads.length
-  const partial = failed.length > 0 || moreMatches > 0 || searched.some((entry) => entry.older !== null || entry.scanned !== null)
-  return {
-    threads,
-    older: null,
-    searched,
-    failed,
-    moreMatches,
-    nextChannelsFrom,
-    partial,
-    complete: !partial && !nextChannelsFrom,
-  }
+  return searchByChannel(board, access, input, channelsPerPage)
 }

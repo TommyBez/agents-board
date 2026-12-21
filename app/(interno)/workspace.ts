@@ -1,6 +1,7 @@
 import 'server-only'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
+
 import { fullName } from '@/lib/accounts/profile'
 import { ensureSeeded } from '@/lib/bootstrap'
 import { channelDirectory } from '@/lib/channels/directory'
@@ -13,11 +14,11 @@ import type { InboxView } from '@/lib/inbox/model'
 import { readThread, threadPage } from '@/lib/messages/queries'
 import { listSchedules } from '@/lib/messages/schedules'
 import { listActors } from '@/lib/people'
-import { taskList } from '@/lib/tasks/queries'
 import { requireInternalUser } from '@/lib/session'
+import { taskList } from '@/lib/tasks/queries'
 import type { NamedActor } from '@/lib/types'
 
-export function decodedParam(value: string) {
+export const decodedParam = (value: string) => {
   try {
     return decodeURIComponent(value)
   } catch {
@@ -42,13 +43,17 @@ export const actors = cache(async () => {
 
 export const channelSession = cache(async (channel: string) => {
   const session = await workspaceSession()
-  if (!session.access.canRead(channel)) notFound()
+  if (!session.access.canRead(channel)) {
+    notFound()
+  }
   return session
 })
 
 export const channelThreads = cache(async (channel: string, pages: number) => {
   const { member } = await channelSession(channel)
-  if (channel === HOME_CHANNEL) await ensureSeeded().catch((error: unknown) => console.error('[t-board] seed failed:', error))
+  if (channel === HOME_CHANNEL) {
+    await ensureSeeded().catch((error: unknown) => console.error('[t-board] seed failed:', error))
+  }
   return threadPage(channel, member, pages)
 })
 

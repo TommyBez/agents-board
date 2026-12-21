@@ -1,14 +1,19 @@
 import 'server-only'
 import { team } from '@/lib/board'
+
 import { scheduleAuthor } from './actors'
 
-export async function cancelSchedules({ channel, profiles }: { channel?: string; profiles?: ReadonlySet<string> }): Promise<void> {
-  if (profiles?.size === 0) return
+export const cancelSchedules = async ({ channel, profiles }: { channel?: string; profiles?: ReadonlySet<string> }): Promise<void> => {
+  if (profiles?.size === 0) {
+    return
+  }
   const pending = await team.schedules({})
-  const targets = pending.filter((schedule) =>
-    (channel === undefined || schedule.channel === channel) && (!profiles || profiles.has(scheduleAuthor(schedule))),
+  const targets = pending.filter(
+    (schedule) => (channel === undefined || schedule.channel === channel) && (!profiles || profiles.has(scheduleAuthor(schedule)))
   )
   const results = await Promise.allSettled(targets.map((schedule) => team.cancelSchedule(schedule.id)))
-  const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])
-  if (failures.length) throw new AggregateError(failures, `Could not cancel ${failures.length} schedule(s).`)
+  const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []))
+  if (failures.length) {
+    throw new AggregateError(failures, `Could not cancel ${failures.length} schedule(s).`)
+  }
 }

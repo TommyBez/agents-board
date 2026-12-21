@@ -22,14 +22,8 @@ export interface ExternalAgentIdentity {
 
 export type Identities = ReadonlyMap<string, ExternalAgentIdentity>
 
-export function isExternalAgentHandle(handle: string): boolean {
-  return handle.includes(EXTERNAL_AGENT_SEPARATOR)
-}
+export const isExternalAgentHandle = (handle: string): boolean => handle.includes(EXTERNAL_AGENT_SEPARATOR)
 
-export function agentsFor(viewer: { isAdmin: boolean }) {
-  return viewer.isAdmin ? [DEV_AGENT] : []
-}
+export const agentsFor = (viewer: { isAdmin: boolean }) => (viewer.isAdmin ? [DEV_AGENT] : [])
 
-export function isDevActorId(actor: string | null | undefined): boolean {
-  return typeof actor === 'string' && namesProfile(actor, DEV_PROFILE)
-}
+export const isDevActorId = (actor: string | null | undefined): boolean => typeof actor === 'string' && namesProfile(actor, DEV_PROFILE)

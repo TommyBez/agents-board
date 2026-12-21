@@ -1,10 +1,13 @@
-import { Suspense, use } from 'react'
 import { UserRound } from 'lucide-react'
+import { Suspense, use } from 'react'
+
 import { Avatar } from '@/components/ui/avatar'
 import { DEV_PROFILE } from '@/lib/agents'
 import { actorLabel, peopleIn } from '@/lib/mentions'
 import type { Directory } from '@/lib/types'
-import { Choice, type ChoiceItem } from './choice'
+
+import { Choice } from './choice'
+import type { ChoiceItem } from './choice'
 
 interface AssigneeSelectProps {
   directory: Promise<Directory>
@@ -14,26 +17,28 @@ interface AssigneeSelectProps {
   allowDev?: boolean
 }
 
-const ANYONE: ChoiceItem = { value: '', label: 'Chiunque', icon: <UserRound size={15} className="shrink-0 text-muted-foreground" /> }
+const ANYONE: ChoiceItem = { value: '', label: 'Chiunque', icon: <UserRound size={15} className="text-muted-foreground shrink-0" /> }
 
-export function AssigneeSelect(props: AssigneeSelectProps) {
-  return (
-    <Suspense fallback={<Choice showLabel label="Assegna a" items={[ANYONE]} value="" disabled onChange={() => {}} />}>
-      <Assignees {...props} />
-    </Suspense>
-  )
-}
+export const AssigneeSelect = (props: AssigneeSelectProps) => (
+  <Suspense fallback={<Choice showLabel label="Assegna a" items={[ANYONE]} value="" disabled onChange={props.onChange} />}>
+    <Assignees {...props} />
+  </Suspense>
+)
 
-function Assignees({ directory, channel, value, onChange, allowDev = true }: AssigneeSelectProps) {
+const Assignees = ({ directory, channel, value, onChange, allowDev = true }: AssigneeSelectProps) => {
   const known = use(directory)
   const { viewer } = known
   const { people, agents: all } = peopleIn(known, channel)
   const agents = all.filter((a) => a.canWrite !== false && (a.handle !== DEV_PROFILE || allowDev))
   const extra = value && ![...people, ...agents].some((actor) => actor.handle === value)
   const items = [ANYONE]
-  if (extra) items.push({ value, label: `@${value} · non disponibile`, disabled: true })
+  if (extra) {
+    items.push({ value, label: `@${value} · non disponibile`, disabled: true })
+  }
   const me = people.find((person) => person.handle === viewer)
-  if (me) items.push({ value: viewer, label: `Io (@${viewer})`, icon: <Avatar {...me} size="xs" /> })
+  if (me) {
+    items.push({ value: viewer, label: `Io (@${viewer})`, icon: <Avatar {...me} size="xs" /> })
+  }
   for (const agent of agents) {
     items.push({
       value: agent.handle,
@@ -43,7 +48,9 @@ function Assignees({ directory, channel, value, onChange, allowDev = true }: Ass
     })
   }
   for (const person of people) {
-    if (person.handle === viewer) continue
+    if (person.handle === viewer) {
+      continue
+    }
     items.push({
       value: person.handle,
       label: `${person.name} (@${person.handle})`,
@@ -51,13 +58,5 @@ function Assignees({ directory, channel, value, onChange, allowDev = true }: Ass
       icon: <Avatar {...person} size="xs" />,
     })
   }
-  return (
-    <Choice
-      showLabel
-      label="Assegna a"
-      items={items}
-      value={value ?? ''}
-      onChange={(next) => onChange(next || null)}
-    />
-  )
+  return <Choice showLabel label="Assegna a" items={items} value={value ?? ''} onChange={(next) => onChange(next || null)} />
 }

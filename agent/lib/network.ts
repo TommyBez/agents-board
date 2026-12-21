@@ -18,6 +18,8 @@ export const brokerGitHubLease: GitHubLeaseBroker = async (sandbox, rules) => {
     return
   }
   const leased: Record<string, readonly SandboxNetworkRule[]> = { ...allow }
-  for (const [host, hostRules] of Object.entries(rules)) leased[host] = [...(hostRules as readonly SandboxNetworkRule[]), ...(allow[host] ?? [])]
+  for (const [host, hostRules] of Object.entries(rules)) {
+    leased[host] = [...(hostRules as readonly SandboxNetworkRule[]), ...(allow[host] ?? [])]
+  }
   await session.setNetworkPolicy({ allow: leased }, { persist: false })
 }

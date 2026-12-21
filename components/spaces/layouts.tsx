@@ -13,33 +13,25 @@ interface ColumnsProps {
   aside: ReactNode
 }
 
-export function FeedLayout({ children, aside }: ColumnsProps) {
-  return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="min-w-0 space-y-5">{children}</div>
-      <aside>{aside}</aside>
-    </div>
-  )
-}
+export const FeedLayout = ({ children, aside }: ColumnsProps) => (
+  <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="min-w-0 space-y-5">{children}</div>
+    <aside>{aside}</aside>
+  </div>
+)
 
-export function AccessLayout({ children, aside }: ColumnsProps) {
-  return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
-      <div className="space-y-5">{children}</div>
-      <aside className="min-w-0 space-y-5">{aside}</aside>
-    </div>
-  )
-}
+export const AccessLayout = ({ children, aside }: ColumnsProps) => (
+  <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
+    <div className="space-y-5">{children}</div>
+    <aside className="min-w-0 space-y-5">{aside}</aside>
+  </div>
+)
 
-export function DirectoryLayout({ intro, children }: { intro: ReactNode; children: ReactNode }) {
-  return (
-    <>
-      {intro}
-      <div className="grid items-start gap-5 lg:grid-cols-2">{children}</div>
-    </>
-  )
-}
+export const DirectoryLayout = ({ intro, children }: { intro: ReactNode; children: ReactNode }) => (
+  <>
+    {intro}
+    <div className="grid items-start gap-5 lg:grid-cols-2">{children}</div>
+  </>
+)
 
-export function ThreadColumn({ children }: { children: ReactNode }) {
-  return <div className="mx-auto max-w-[820px] space-y-5">{children}</div>
-}
+export const ThreadColumn = ({ children }: { children: ReactNode }) => <div className="mx-auto max-w-[820px] space-y-5">{children}</div>

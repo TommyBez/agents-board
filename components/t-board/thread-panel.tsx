@@ -1,19 +1,22 @@
 'use client'
 
+import { useShortcut } from '@ui-sdk/react/shortcuts'
+import { toast } from '@ui-sdk/react/toast'
+import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, Ellipsis, ExternalLink, Search } from 'lucide-react'
 import { catchError } from 'next/error'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Fragment, Suspense, use, useLayoutEffect, useOptimistic, useRef, useTransition } from 'react'
-import { useShortcut } from '@ui-sdk/react/shortcuts'
-import { toast } from '@ui-sdk/react/toast'
-import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, Ellipsis, ExternalLink, Search } from 'lucide-react'
+
 import { attempt } from '@/components/ui/action-form'
 import { MAX_THREAD_REPLIES } from '@/lib/board/limits'
-import { channelPath, pagedPath, threadIn, threadPath, type ThreadJump } from '@/lib/channels/routes'
-import { inspectTaskBrief } from '@/lib/mcp/briefs'
-import type { Directory, NamedActor, ThreadData } from '@/lib/types'
+import { channelPath, pagedPath, threadIn, threadPath } from '@/lib/channels/routes'
+import type { ThreadJump } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
+import { inspectTaskBrief } from '@/lib/mcp/briefs'
 import type { TasksPage } from '@/lib/tasks/queries'
+import type { Directory, NamedActor, ThreadData } from '@/lib/types'
+
 import { ReplyComposer } from './composer'
 import { DayBreak } from './dates'
 import { plural } from './format'
@@ -38,7 +41,14 @@ interface ThreadPanelProps {
   scheduledFiles: boolean
 }
 
-export function ThreadPanel(props: ThreadPanelProps) {
+const repliesLabel = ({ earlier, replies }: ThreadData) => {
+  if (earlier) {
+    return `${replies.length}+ risposte`
+  }
+  return replies.length ? plural(replies.length, 'risposta', 'risposte') : 'Nessuna risposta'
+}
+
+export const ThreadPanel = (props: ThreadPanelProps) => {
   const { base, id, data, jump, following, channelFollowed, directory, tasks, viewer, scheduledFiles } = props
   const router = useRouter()
   const closeHref = pagedPath(base, jump.pages)
@@ -54,31 +64,44 @@ export function ThreadPanel(props: ThreadPanelProps) {
     }
     const node = panel.current
     return () => {
-      if (node?.contains(document.activeElement)) requestAnimationFrame(() => returnFocus(id))
+      if (node?.contains(document.activeElement)) {
+        requestAnimationFrame(() => returnFocus(id))
+      }
     }
   }, [id])
   const stick = useStickToBottom(false)
   const composer = useRef<HTMLTextAreaElement>(null)
-  const positioned = useRef(false)
+  const shown = useRef<ThreadData | null>(null)
   const find = useThreadFind(data, jump.find)
-  const target = find.query !== null ? find.target : (jump.unread ?? id)
+  const target = find.query === null ? (jump.unread ?? id) : find.found?.id
   const typing = useTyping(root.channel)
   const search = (query: string | null) => {
     find.update(query)
-    if (query !== null && data.earlier) router.replace(threadIn(base, id, { ...jump, all: true }), { scroll: false })
+    if (query !== null && data.earlier) {
+      router.replace(threadIn(base, id, { ...jump, all: true }), { scroll: false })
+    }
   }
-  useShortcut('escape', find.query !== null ? () => find.update(null) : close, { description: 'Chiudi conversazione', allowInInput: false })
+  useShortcut('escape', find.query === null ? close : () => find.update(null), { description: 'Chiudi conversazione', allowInInput: false })
   useLayoutEffect(() => {
     const el = stick.ref.current
-    if (!el) return
-    if (!positioned.current) {
-      positioned.current = true
-      if (target && target !== root.id) revealMessage(el, target)
-    } else if (find.query === null) stick.settle()
+    if (!el) {
+      return
+    }
+    const opening = shown.current === null
+    shown.current = data
+    if (opening) {
+      if (target && target !== root.id) {
+        revealMessage(el, target)
+      }
+    } else if (find.query === null) {
+      stick.settle()
+    }
   }, [stick, data, target, root.id, find.query])
   useLayoutEffect(() => {
-    if (find.target && stick.ref.current) revealMessage(stick.ref.current, find.target)
-  }, [stick, find.target, find.term])
+    if (find.found && stick.ref.current) {
+      revealMessage(stick.ref.current, find.found.id)
+    }
+  }, [stick, find.found])
   return (
     <div ref={panel} className="contents">
       <div className="panel-header gap-2 sm:px-4">
@@ -86,7 +109,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
           {data.task ? 'Task' : 'Conversazione'}
           <Link
             href={channelPath(root.channel)}
-            className="mt-0.5 flex max-w-full items-center gap-1 text-[12px] leading-4 font-medium text-muted-foreground hover:text-primary"
+            className="text-muted-foreground hover:text-primary mt-0.5 flex max-w-full items-center gap-1 text-[12px] leading-4 font-medium"
           >
             <span className="truncate">#{root.channel}</span>
             <ExternalLink className="size-3 shrink-0" />
@@ -107,12 +130,12 @@ export function ThreadPanel(props: ThreadPanelProps) {
         <CloseLink href={closeHref} />
       </div>
       <ThreadFind find={find} more={data.earlier} />
-      <div className="scroll-pane py-2" ref={stick.ref} onScroll={stick.onScroll}>
-        <ThreadMessage message={root} highlight={find.target === root.id} match={find.term} directory={directory} />
+      <div className="scroll-pane py-2" ref={stick.ref} onScroll={stick.handleScroll}>
+        <ThreadMessage message={root} highlight={find.found?.id === root.id} match={find.term} directory={directory} />
         {data.source && (
-          <div className="mx-5 my-2 rounded-lg bg-sidebar p-3 text-sm">
-            <p className="mb-1 text-muted-foreground">Discussione interna. Nessun contenuto viene copiato.</p>
-            <Link href={data.source.href} className="font-semibold text-primary hover:underline">
+          <div className="bg-sidebar mx-5 my-2 rounded-lg p-3 text-sm">
+            <p className="text-muted-foreground mb-1">Discussione interna. Nessun contenuto viene copiato.</p>
+            <Link href={data.source.href} className="text-primary font-semibold hover:underline">
               Prepara risposta per {data.source.name} →
             </Link>
           </div>
@@ -129,14 +152,8 @@ export function ThreadPanel(props: ThreadPanelProps) {
           />
         )}
         <div className="mx-5 mt-1 flex items-center gap-3 py-2">
-          <h3 className="shrink-0 text-[12px] font-medium text-muted-foreground">
-            {data.earlier
-              ? `${data.replies.length}+ risposte`
-              : data.replies.length
-                ? plural(data.replies.length, 'risposta', 'risposte')
-                : 'Nessuna risposta'}
-          </h3>
-          <span className="h-px flex-1 bg-border" />
+          <h3 className="text-muted-foreground shrink-0 text-[12px] font-medium">{repliesLabel(data)}</h3>
+          <span className="bg-border h-px flex-1" />
           {data.replies.length > 0 && (
             <button
               className="filter-btn"
@@ -152,12 +169,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
           )}
         </div>
         {data.earlier && (
-          <Link
-            href={threadIn(base, id, { ...jump, all: true })}
-            replace
-            scroll={false}
-            className="button small mx-auto my-2 flex w-fit"
-          >
+          <Link href={threadIn(base, id, { ...jump, all: true })} replace scroll={false} className="button small mx-auto my-2 flex w-fit">
             Mostra le risposte precedenti
           </Link>
         )}
@@ -165,10 +177,10 @@ export function ThreadPanel(props: ThreadPanelProps) {
           <Fragment key={reply.id}>
             <DayBreak at={reply.createdAt} previous={(data.replies[index - 1] ?? root).createdAt} />
             {jump.unread === reply.id && !find.term && (
-              <div className="mx-5 flex items-center gap-2 text-[12px] font-medium text-primary">
-                <span className="h-px flex-1 bg-primary/30" />
+              <div className="text-primary mx-5 flex items-center gap-2 text-[12px] font-medium">
+                <span className="bg-primary/30 h-px flex-1" />
                 Da leggere
-                <span className="h-px flex-1 bg-primary/30" />
+                <span className="bg-primary/30 h-px flex-1" />
               </div>
             )}
             <ThreadMessage message={reply} highlight={target === reply.id} match={find.term} directory={directory} />
@@ -181,7 +193,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
               href={threadIn(base, root.id, { pages: jump.pages })}
               replace
               scroll={false}
-              className="font-medium text-primary hover:underline"
+              className="text-primary font-medium hover:underline"
             >
               Vai alle ultime risposte
             </Link>
@@ -205,13 +217,13 @@ export function ThreadPanel(props: ThreadPanelProps) {
   )
 }
 
-function returnFocus(id: string) {
+const returnFocus = (id: string) => {
   const active = document.activeElement
-  if (active instanceof HTMLElement && active !== document.body && active.checkVisibility()) return
+  if (active instanceof HTMLElement && active !== document.body && active.checkVisibility()) {
+    return
+  }
   const links = document.querySelectorAll<HTMLElement>(`[data-thread-link="${CSS.escape(id)}"]`)
-  Array.from(links)
-    .find((link) => link.checkVisibility())
-    ?.focus()
+  ;[...links].find((link) => link.checkVisibility())?.focus()
 }
 
 interface FollowedThreadMenuProps extends Omit<ThreadMenuProps, 'following' | 'muted'> {
@@ -219,22 +231,7 @@ interface FollowedThreadMenuProps extends Omit<ThreadMenuProps, 'following' | 'm
   channelFollowed: Promise<boolean>
 }
 
-const ThreadMenuBoundary = catchError((props: ThreadMenuProps) => <ThreadMenu {...props} />)
-
-function FollowedThreadMenu({ following, channelFollowed, ...props }: FollowedThreadMenuProps) {
-  return <ThreadMenu {...props} following={use(following)} muted={use(channelFollowed)} />
-}
-
-interface ThreadMenuProps {
-  id: string
-  data: ThreadData
-  viewer: string
-  onFind: () => void
-  following?: boolean | null
-  muted?: boolean
-}
-
-function ThreadMenu({ id, data, viewer, onFind, following: resolved, muted }: ThreadMenuProps) {
+const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: ThreadMenuProps) => {
   const { root, task } = data
   const saving = useSaveToInbox()
   const [changing, start] = useTransition()
@@ -245,12 +242,17 @@ function ThreadMenu({ id, data, viewer, onFind, following: resolved, muted }: Th
     start(async () => {
       show(action === 'follow')
       const result = await attempt(() => updateInbox({ id: root.id, action }))
-      if (!result.ok) toast(result.error)
-      else if (notice) toast(notice)
+      if (!result.ok) {
+        toast(result.error)
+      } else if (notice) {
+        toast(notice)
+      }
     })
   const copyBrief = () => {
-    if (!task) return
-    const assignee = task.assignee
+    if (!task) {
+      return
+    }
+    const { assignee } = task
     const mine = assignee?.kind === 'external-agent' && assignee.via === viewer
     void copyWithNotice(inspectTaskBrief(task.id, mine ? assignee.name : undefined), 'Contesto copiato', 'Copia non riuscita.')
   }
@@ -274,7 +276,7 @@ function ThreadMenu({ id, data, viewer, onFind, following: resolved, muted }: Th
         className="icon-btn"
         title="Copia link"
         aria-label="Copia link"
-        onClick={() => void copyLink(threadPath(root.channel, id))}
+        onClick={() => copyLink(threadPath(root.channel, id))}
       >
         <Copy />
       </button>
@@ -282,14 +284,14 @@ function ThreadMenu({ id, data, viewer, onFind, following: resolved, muted }: Th
         disabled={pending}
         title="Opzioni conversazione"
         items={[
-          { title: 'Cerca nella conversazione', icon: Search, run: onFind },
-          !!task && { title: 'Copia contesto per agente', icon: Bot, run: copyBrief },
-          { title: 'Salva in posta', icon: BookmarkPlus, run: () => saving.save(root.id) },
+          { title: 'Cerca nella conversazione', icon: Search, handleSelect: onFind },
+          !!task && { title: 'Copia contesto per agente', icon: Bot, handleSelect: copyBrief },
+          { title: 'Salva in posta', icon: BookmarkPlus, handleSelect: () => saving.save(root.id) },
           following === false &&
             muted && {
               title: 'Silenzia conversazione',
               icon: BellOff,
-              run: () => change('unfollow', 'Conversazione silenziata'),
+              handleSelect: () => change('unfollow', 'Conversazione silenziata'),
             },
         ]}
       >
@@ -297,4 +299,19 @@ function ThreadMenu({ id, data, viewer, onFind, following: resolved, muted }: Th
       </Options>
     </>
   )
+}
+
+const ThreadMenuBoundary = catchError((props: ThreadMenuProps) => <ThreadMenu {...props} />)
+
+const FollowedThreadMenu = ({ following, channelFollowed, ...props }: FollowedThreadMenuProps) => (
+  <ThreadMenu {...props} following={use(following)} muted={use(channelFollowed)} />
+)
+
+interface ThreadMenuProps {
+  id: string
+  data: ThreadData
+  viewer: string
+  onFind: () => void
+  following?: boolean | null
+  muted?: boolean
 }

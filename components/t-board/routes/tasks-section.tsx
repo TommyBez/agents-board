@@ -1,37 +1,30 @@
 import 'server-only'
 import { actors, channelTasks, directory, workspaceSession, workspaceTasks } from '@/app/(interno)/workspace'
 import { channelTasksPath, personPath, projectPath, PROJECTS_PATH, WORK_PATH } from '@/lib/channels/routes'
-import { TaskBoard, type TaskBoardMode } from '../task-board'
 
-function baseOf(mode: TaskBoardMode) {
-  switch (mode.kind) {
-    case 'channel':
-      return channelTasksPath(mode.channel)
-    case 'mine':
-      return WORK_PATH
-    case 'all':
-      return PROJECTS_PATH
-    case 'project':
-      return projectPath(mode.project)
-    case 'person':
-      return personPath(mode.actor.handle)
+import { TaskBoard } from '../task-board'
+import type { TaskBoardMode } from '../task-board'
+
+const FIXED_BASES = { mine: WORK_PATH, all: PROJECTS_PATH }
+
+const baseOf = (mode: TaskBoardMode) => {
+  if (mode.kind === 'channel') {
+    return channelTasksPath(mode.channel)
   }
+  if (mode.kind === 'project') {
+    return projectPath(mode.project)
+  }
+  if (mode.kind === 'person') {
+    return personPath(mode.actor.handle)
+  }
+  return FIXED_BASES[mode.kind]
 }
 
-export async function TasksSection({ mode }: { mode: TaskBoardMode }) {
+export const TasksSection = async ({ mode }: { mode: TaskBoardMode }) => {
   const project = mode.kind === 'project' ? mode.project : ''
   const [tasks, { member }] = await Promise.all([
     mode.kind === 'channel' ? channelTasks(mode.channel) : workspaceTasks(project),
     workspaceSession(),
   ])
-  return (
-    <TaskBoard
-      mode={mode}
-      base={baseOf(mode)}
-      tasks={tasks}
-      viewer={member.handle}
-      actors={actors()}
-      directory={directory()}
-    />
-  )
+  return <TaskBoard mode={mode} base={baseOf(mode)} tasks={tasks} viewer={member.handle} actors={actors()} directory={directory()} />
 }

@@ -1,31 +1,33 @@
+import { ArrowUpRight, CircleCheckBig, CircleDashed, CircleHelp, CirclePause, Inbox, MessageCircle, Timer } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
-import {
-  ArrowUpRight,
-  CircleCheckBig,
-  CircleDashed,
-  CircleHelp,
-  CirclePause,
-  Inbox,
-  MessageCircle,
-  Timer,
-  type LucideIcon,
-} from 'lucide-react'
+
+import { Avatar } from '@/components/ui/avatar'
 import { formatDate } from '@/lib/dates'
 import { nameVia } from '@/lib/mentions'
 import type { FeedItem } from '@/lib/spaces/feed'
 import { spaceTitle } from '@/lib/spaces/model'
-import { requestState, type RequestIcon, type RequestProgress } from '@/lib/spaces/request-state'
+import { requestState } from '@/lib/spaces/request-state'
+import type { RequestIcon, RequestProgress } from '@/lib/spaces/request-state'
 import { sharedThreadPath } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
-import { Avatar } from '@/components/ui/avatar'
+
 import { REQUEST_ROW } from './layouts'
 
-function elapsed(iso: string) {
-  const age = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000))
-  if (age < 1) return 'ora'
-  if (age < 60) return age + ' min fa'
-  if (age < 1440) return Math.floor(age / 60) + ' h fa'
-  if (age < 2880) return 'ieri'
+const elapsed = (iso: string) => {
+  const age = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000))
+  if (age < 1) {
+    return 'ora'
+  }
+  if (age < 60) {
+    return `${age} min fa`
+  }
+  if (age < 1440) {
+    return `${Math.floor(age / 60)} h fa`
+  }
+  if (age < 2880) {
+    return 'ieri'
+  }
   return formatDate(new Date(iso), 'day')
 }
 
@@ -38,7 +40,7 @@ const ICONS: Record<RequestIcon, LucideIcon> = {
   delivered: CircleCheckBig,
 }
 
-export function State(progress: RequestProgress) {
+export const State = (progress: RequestProgress) => {
   const { label, tone, icon } = requestState(progress)
   const Icon = ICONS[icon]
   return (
@@ -49,14 +51,16 @@ export function State(progress: RequestProgress) {
   )
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-start gap-3 p-5 text-sm leading-relaxed text-muted-foreground sm:p-7">
-      <Inbox size={20} aria-hidden className="mt-0.5 shrink-0" />
-      <div>{children}</div>
-    </div>
-  )
-}
+export const Empty = ({ children }: { children: React.ReactNode }) => (
+  <div className="text-muted-foreground flex items-start gap-3 p-5 text-sm leading-relaxed sm:p-7">
+    <Inbox size={20} aria-hidden className="mt-0.5 shrink-0" />
+    <div>{children}</div>
+  </div>
+)
+
+const HANDOVER: Partial<Record<FeedItem['state'], string>> = { completed: 'Consegna di ', blocked: 'Tocca a ' }
+
+const sharedHref = (item: FeedItem) => sharedThreadPath(item.space.path, item.id)
 
 interface RowsProps {
   items: FeedItem[]
@@ -64,57 +68,52 @@ interface RowsProps {
   href?: (item: FeedItem) => string
 }
 
-export function Rows({ items, showSpace = false, href = (item) => sharedThreadPath(item.space.path, item.id) }: RowsProps) {
-  return (
-    <ul className="divide-y">
-      {items.map((item) => {
-        const { author, assignee } = item
-        return (
-          <li key={item.space.id + '/' + item.id}>
-            <Link
-              href={href(item)}
-              className={cn('group rounded-xl hover:bg-sidebar', REQUEST_ROW)}
-            >
-              <div className="relative mt-0.5 hidden sm:block">
-                <Avatar {...author} />
-                {item.unread && <span className="absolute -left-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-white" />}
+export const Rows = ({ items, showSpace = false, href = sharedHref }: RowsProps) => (
+  <ul className="divide-y">
+    {items.map((item) => {
+      const { author, assignee } = item
+      return (
+        <li key={`${item.space.id}/${item.id}`}>
+          <Link href={href(item)} className={cn('group hover:bg-sidebar rounded-xl', REQUEST_ROW)}>
+            <div className="relative mt-0.5 hidden sm:block">
+              <Avatar {...author} />
+              {item.unread && <span className="bg-primary absolute -top-0.5 -left-0.5 size-2.5 rounded-full ring-2 ring-white" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+                {item.unread && <span className="text-primary text-xs font-semibold sm:sr-only">Nuova</span>}
+                {showSpace && <span className="text-primary font-semibold">{spaceTitle(item.space)}</span>}
+                <span>{nameVia(author)}</span>
+                <span aria-hidden>·</span>
+                <time dateTime={item.activity} title={formatDate(new Date(item.activity))}>
+                  {elapsed(item.activity)}
+                </time>
+                {item.project && <span className="rounded border px-1.5">{item.project}</span>}
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-                  {item.unread && <span className="text-xs font-semibold text-primary sm:sr-only">Nuova</span>}
-                  {showSpace && <span className="font-semibold text-primary">{spaceTitle(item.space)}</span>}
-                  <span>{nameVia(author)}</span>
-                  <span aria-hidden>·</span>
-                  <time dateTime={item.activity} title={formatDate(new Date(item.activity))}>
-                    {elapsed(item.activity)}
-                  </time>
-                  {item.project && <span className="rounded border px-1.5">{item.project}</span>}
-                </div>
-                <h3 className="mt-1 line-clamp-2 text-base font-semibold leading-snug tracking-[-.01em] group-hover:text-primary">
-                  {item.title || 'Richiesta'}
-                </h3>
-                {item.last && <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{item.last}</p>}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  <State state={item.state} phase={item.phase} decides={item.decides} />
-                  {assignee && (
-                    <span>
-                      {item.state === 'completed' ? 'Consegna di ' : item.state === 'blocked' ? 'Tocca a ' : 'Per '}
-                      {nameVia(assignee)}
-                    </span>
-                  )}
-                  {item.due && <span>Entro il {formatDate(new Date(item.due), 'day')}</span>}
-                  {item.replies > 0 && (
-                    <span>
-                      {item.replies} {item.replies === 1 ? 'risposta' : 'risposte'}
-                    </span>
-                  )}
-                </div>
+              <h3 className="group-hover:text-primary mt-1 line-clamp-2 text-base leading-snug font-semibold tracking-[-.01em]">
+                {item.title || 'Richiesta'}
+              </h3>
+              {item.last && <p className="text-muted-foreground mt-1 line-clamp-1 text-sm">{item.last}</p>}
+              <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <State state={item.state} phase={item.phase} decides={item.decides} />
+                {assignee && (
+                  <span>
+                    {HANDOVER[item.state] ?? 'Per '}
+                    {nameVia(assignee)}
+                  </span>
+                )}
+                {item.due && <span>Entro il {formatDate(new Date(item.due), 'day')}</span>}
+                {item.replies > 0 && (
+                  <span>
+                    {item.replies} {item.replies === 1 ? 'risposta' : 'risposte'}
+                  </span>
+                )}
               </div>
-              <ArrowUpRight aria-hidden size={16} className="mt-1 shrink-0 text-muted-foreground group-hover:text-primary" />
-            </Link>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
+            </div>
+            <ArrowUpRight aria-hidden size={16} className="text-muted-foreground group-hover:text-primary mt-1 shrink-0" />
+          </Link>
+        </li>
+      )
+    })}
+  </ul>
+)

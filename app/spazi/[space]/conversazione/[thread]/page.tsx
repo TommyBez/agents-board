@@ -1,7 +1,9 @@
 import { Suspense } from 'react'
+
 import { ThreadSkeleton } from '@/components/spaces/skeletons'
 import { ThreadPanel } from '@/components/spaces/thread'
 import { parseThreadQuery } from '@/lib/spaces/routes'
+
 import { SpacePreview } from '../../preview'
 import { spaceSession } from '../../space'
 

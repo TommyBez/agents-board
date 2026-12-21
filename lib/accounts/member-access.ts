@@ -1,5 +1,3 @@
 export type MemberAction = 'suspend' | 'revoke' | 'reactivate'
 
-export function memberAccessOptions(suspended: boolean): readonly MemberAction[] {
-  return suspended ? ['revoke', 'reactivate'] : ['suspend']
-}
+export const memberAccessOptions = (suspended: boolean): readonly MemberAction[] => (suspended ? ['revoke', 'reactivate'] : ['suspend'])

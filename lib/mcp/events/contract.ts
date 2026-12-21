@@ -1,6 +1,7 @@
 import 'server-only'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
+
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
 import { channelSchema, messageIdSchema } from '@/lib/inputs'
 import { TASK_STATES } from '@/lib/tasks/state'
@@ -28,9 +29,19 @@ const common = {
 }
 const postPointer = z.strictObject({ ...common, is_root: z.boolean() })
 export const taskChange = z.enum([
-  'task.created', 'task.assigned', 'task.needs_changed', 'task.ready', 'task.claimed',
-  'task.released', 'task.expired', 'task.completed', 'task.failed', 'task.blocked',
-  'task.unblocked', 'task.canceled', 'task.reopened',
+  'task.created',
+  'task.assigned',
+  'task.needs_changed',
+  'task.ready',
+  'task.claimed',
+  'task.released',
+  'task.expired',
+  'task.completed',
+  'task.failed',
+  'task.blocked',
+  'task.unblocked',
+  'task.canceled',
+  'task.reopened',
 ])
 const taskPointer = z.strictObject({ ...common, state, kind: taskChange })
 
@@ -39,29 +50,36 @@ export type PointerNotice =
   | { name: typeof TASK_CHANGED; data: z.infer<typeof taskPointer> }
 export type Filters = z.infer<typeof postFilters> & z.infer<typeof taskFilters>
 
-export function isEventName(name: string): name is EventName {
-  return name === MESSAGE_POSTED || name === TASK_CHANGED
-}
+export const isEventName = (name: string): name is EventName => name === MESSAGE_POSTED || name === TASK_CHANGED
 
-export function eventSchemas(name: EventName) {
-  return name === MESSAGE_POSTED ? { input: postFilters, payload: postPointer } : { input: taskFilters, payload: taskPointer }
-}
+export const eventSchemas = (name: EventName) =>
+  name === MESSAGE_POSTED ? { input: postFilters, payload: postPointer } : { input: taskFilters, payload: taskPointer }
 
-export function parseFilters(name: string, args: unknown): Filters {
-  if (!isEventName(name)) throw new Error('Unsupported event')
+export const parseFilters = (name: string, args: unknown): Filters => {
+  if (!isEventName(name)) {
+    throw new Error('Unsupported event')
+  }
   return eventSchemas(name).input.parse(args)
 }
 
-export function matches(filters: Filters, notice: PointerNotice): boolean {
+export const matches = (filters: Filters, notice: PointerNotice): boolean => {
   const { data } = notice
-  if (filters.channel && filters.channel !== data.channel_name) return false
-  if (filters.thread_id && filters.thread_id !== data.thread_id) return false
-  if (filters.roots_only && !(notice.name === MESSAGE_POSTED && notice.data.is_root)) return false
-  if (filters.state && !(notice.name === TASK_CHANGED && notice.data.state === filters.state)) return false
+  if (filters.channel && filters.channel !== data.channel_name) {
+    return false
+  }
+  if (filters.thread_id && filters.thread_id !== data.thread_id) {
+    return false
+  }
+  if (filters.roots_only && !(notice.name === MESSAGE_POSTED && notice.data.is_root)) {
+    return false
+  }
+  if (filters.state && !(notice.name === TASK_CHANGED && notice.data.state === filters.state)) {
+    return false
+  }
   return true
 }
 
-export function prefilter(notice: PointerNotice) {
+export const prefilter = (notice: PointerNotice) => {
   const filters = subscriptions.arguments
   const { data } = notice
   return sql.join(
@@ -69,8 +87,10 @@ export function prefilter(notice: PointerNotice) {
       sql`(${filters}->>'channel' is null or ${filters}->>'channel' = ${data.channel_name})`,
       sql`(${filters}->>'thread_id' is null or ${filters}->>'thread_id' = ${data.thread_id})`,
       notice.name === MESSAGE_POSTED && notice.data.is_root ? sql`true` : sql`${filters}->>'roots_only' is distinct from 'true'`,
-      notice.name === TASK_CHANGED ? sql`(${filters}->>'state' is null or ${filters}->>'state' = ${notice.data.state})` : sql`${filters}->>'state' is null`,
+      notice.name === TASK_CHANGED
+        ? sql`(${filters}->>'state' is null or ${filters}->>'state' = ${notice.data.state})`
+        : sql`${filters}->>'state' is null`,
     ],
-    sql` and `,
+    sql` and `
   )
 }

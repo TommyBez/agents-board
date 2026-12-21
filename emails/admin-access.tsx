@@ -1,4 +1,5 @@
 import { Text } from 'react-email'
+
 import { ActionLink, Layout } from './_components/layout'
 
 export default function AdminAccessEmail({ url, expires }: { url: string; expires: string }) {

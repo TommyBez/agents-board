@@ -1,7 +1,8 @@
+import { ArrowRight, Bot, Eye } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache, Suspense } from 'react'
-import { ArrowRight, Bot, Eye } from 'lucide-react'
+
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { Invitations, Lifecycle, OpenWork, Participants } from '@/components/spaces/access'
 import { AccessLayout } from '@/components/spaces/layouts'
@@ -10,6 +11,7 @@ import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
 import { requireOnboardedUser } from '@/lib/session'
 import { spaceState, spaceTitle } from '@/lib/spaces/model'
 import { agentSettingsPath, spacePath } from '@/lib/spaces/routes'
+
 import { spaceOf } from '../space'
 
 export const metadata = { title: 'Accessi allo spazio — T-Board' }
@@ -19,12 +21,15 @@ type Params = Promise<{ space: string }>
 const managedSpace = cache(async (path: string) => {
   const me = await requireOnboardedUser()
   const space = await spaceOf(me.userId, path)
-  if (!space?.manager) notFound()
+  if (!space?.manager) {
+    notFound()
+  }
   return { me, space }
 })
 
-async function managed(params: Params) {
-  return managedSpace((await params).space)
+const managed = async (params: Params) => {
+  const { space } = await params
+  return managedSpace(space)
 }
 
 export default function AccessPage({ params }: { params: Params }) {
@@ -91,12 +96,12 @@ export default function AccessPage({ params }: { params: Params }) {
   )
 }
 
-async function AccessHeader({ params }: { params: Params }) {
+const AccessHeader = async ({ params }: { params: Params }) => {
   const { space } = await managed(params)
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <p className="mb-1 text-sm font-semibold text-primary">{spaceState[space.status]}</p>
+        <p className="text-primary mb-1 text-sm font-semibold">{spaceState[space.status]}</p>
         <h1 className={heading}>{spaceTitle(space)}</h1>
       </div>
       {space.status === 'active' && (
@@ -109,24 +114,24 @@ async function AccessHeader({ params }: { params: Params }) {
   )
 }
 
-async function SpaceLifecycle({ params, active }: { params: Params; active: boolean }) {
+const SpaceLifecycle = async ({ params, active }: { params: Params; active: boolean }) => {
   const { space } = await managed(params)
   return (space.status === 'active') === active && <Lifecycle key={space.status} space={space} />
 }
 
-async function SpaceInvitations({ params }: { params: Params }) {
+const SpaceInvitations = async ({ params }: { params: Params }) => {
   const { space } = await managed(params)
   return <Invitations space={space} />
 }
 
-async function Purpose({ params }: { params: Params }) {
+const Purpose = async ({ params }: { params: Params }) => {
   const { space } = await managed(params)
   return (
     <>
       <p className="text-[15px] leading-relaxed">{space.purpose}</p>
       <details>
-        <summary className="min-h-8 cursor-pointer text-sm font-medium text-secondary-foreground">Primo messaggio suggerito</summary>
-        <p className="rounded-xl bg-sidebar p-3 text-sm leading-relaxed">{space.example}</p>
+        <summary className="text-secondary-foreground min-h-8 cursor-pointer text-sm font-medium">Primo messaggio suggerito</summary>
+        <p className="bg-sidebar rounded-xl p-3 text-sm leading-relaxed">{space.example}</p>
       </details>
       {(space.status === 'active' || space.status === 'draft') && (
         <Link className={link} href={agentSettingsPath(space.path)}>
@@ -138,14 +143,16 @@ async function Purpose({ params }: { params: Params }) {
   )
 }
 
-async function SpaceParticipants({ params }: { params: Params }) {
+const SpaceParticipants = async ({ params }: { params: Params }) => {
   const { space } = await managed(params)
   return <Participants space={space} />
 }
 
-async function SpaceOpenWork({ params }: { params: Params }) {
+const SpaceOpenWork = async ({ params }: { params: Params }) => {
   const { me, space } = await managed(params)
-  if (space.status !== 'active') return null
+  if (space.status !== 'active') {
+    return null
+  }
   return (
     <Suspense
       fallback={

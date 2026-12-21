@@ -55,7 +55,8 @@ pnpm db:migrate # applies the pending migrations in drizzle/ (pnpm build does it
 pnpm dev:local  # Next.js with Emulate for Resend and a local database
 pnpm dev        # alternative with the configured Resend transport
 pnpm email      # React Email template previews on port 3001
-pnpm lint       # fails on any comment: say it with a name, a type or a test (pnpm build runs it too)
+pnpm lint       # Ultracite: Oxlint, Oxfmt and the no-comments rule (pnpm build starts with it)
+pnpm fix        # formats the code and applies the automatic lint fixes
 pnpm test       # unit tests on a temporary local PostgreSQL
 ```
 

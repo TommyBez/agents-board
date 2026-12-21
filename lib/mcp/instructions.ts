@@ -1,6 +1,7 @@
 import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
 import type { Space } from '@/lib/spaces/model'
 import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
+
 import { MESSAGE_POSTED, TASK_CHANGED } from './events/contract'
 
 export const SAME_KEY_ON_RETRY = 'Reuse the same idempotencyKey on retries.'
@@ -70,7 +71,7 @@ interface Audience {
   events: boolean
 }
 
-export function instructionsFor({ space, canWrite, mayAssign, events }: Audience): string {
+export const instructionsFor = ({ space, canWrite, mayAssign, events }: Audience): string => {
   const paragraphs = space
     ? [
         [shared.start, shared.scope, shared.reading],

@@ -1,6 +1,8 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
 import { instant } from '@next/playwright'
+
 import { draft } from '../../lib/testing/web/space-fixtures.mjs'
 import { production, visible, workspace } from './helpers.mjs'
 
@@ -8,12 +10,35 @@ const CHANNEL = 'lancio'
 
 const LINKS = [
   { name: CHANNEL, path: `/c/${CHANNEL}`, skeleton: 'Caricamento dei messaggi…' },
-  { name: /^In arrivo/, path: '/posta', heading: 'In arrivo', skeleton: 'Caricamento della posta…' },
+  { name: /^In arrivo/u, path: '/posta', heading: 'In arrivo', skeleton: 'Caricamento della posta…' },
   { name: 'Il mio lavoro', path: '/lavoro', heading: 'Il mio lavoro', skeleton: 'Caricamento dei task…' },
   { name: 'Progetti', path: '/progetti', heading: 'Progetti', skeleton: 'Caricamento dei task…' },
   { name: 'Programmati', path: '/programmati', heading: 'Programmati', skeleton: 'Caricamento degli invii programmati…' },
-  { name: /^elisa/, path: '/persone/elisa', heading: /^Task di/, skeleton: 'Caricamento dei task…' },
+  { name: /^elisa/u, path: '/persone/elisa', heading: /^Task di/u, skeleton: 'Caricamento dei task…' },
 ]
+
+const spaceTabs = async (page) => {
+  const path = await draft(page, 'Aurora', 'anna')
+  const tabs = page.getByRole('navigation', { name: 'Spazio' })
+  const tab = (name) => tabs.getByRole('link', { name, exact: true })
+  const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
+  await page.goto(path)
+  await status('Caricamento delle richieste…').waitFor({ state: 'detached' })
+
+  await Array.fromAsync(SPACE_TABS, async ({ name, segment, heading, skeleton }) => {
+    await instant(page, async () => {
+      await tab(name).click()
+      await page.waitForURL((url) => url.pathname === path + segment)
+      await tabs.waitFor()
+      assert.equal(await tab(name).getAttribute('aria-current'), 'page', name)
+      if (heading) {
+        await page.getByRole('heading', { name: heading, exact: true, level: 1 }).waitFor()
+      }
+      await status(skeleton).waitFor()
+    })
+    await status(skeleton).waitFor({ state: 'detached' })
+  })
+}
 
 test('every link keeps the shared frame and shows the target skeletons at once', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
@@ -35,19 +60,21 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   await page.waitForURL((url) => url.pathname === `/c/${CHANNEL}`)
   await heading(CHANNEL).waitFor()
 
-  for (const { name, path, heading: title, skeleton } of LINKS) {
+  await Array.fromAsync(LINKS, async ({ name, path, heading: title, skeleton }) => {
     await home()
     await instant(page, async () => {
       await link(name).click()
       await page.waitForURL((url) => url.pathname === path)
       await sidebar.waitFor()
       assert.equal(await link(name).getAttribute('aria-current'), 'page', path)
-      if (title) await heading(title).waitFor()
+      if (title) {
+        await heading(title).waitFor()
+      }
       await status(skeleton).waitFor()
     })
     await heading(title ?? CHANNEL).waitFor()
     await status(skeleton).waitFor({ state: 'detached' })
-  }
+  })
 
   if (production) {
     await home()
@@ -65,10 +92,17 @@ test('every link keeps the shared frame and shows the target skeletons at once',
 
   await home()
   await instant(page, async () => {
-    await visible(page.getByRole('link', { name: /^Task/ })).first().click()
+    await visible(page.getByRole('link', { name: /^Task/u }))
+      .first()
+      .click()
     await page.waitForURL((url) => url.pathname === '/c/generale/task')
     await heading('generale').waitFor()
-    assert.equal(await visible(page.getByRole('link', { name: /^Task/ })).first().getAttribute('aria-current'), 'page')
+    assert.equal(
+      await visible(page.getByRole('link', { name: /^Task/u }))
+        .first()
+        .getAttribute('aria-current'),
+      'page'
+    )
     await status('Caricamento dei task…').waitFor()
   })
   await visible(page.getByRole('searchbox', { name: 'Filtra task' })).waitFor()
@@ -110,24 +144,3 @@ const SPACE_TABS = [
   { name: 'Accessi', segment: '/accessi', skeleton: 'Caricamento degli accessi…' },
   { name: 'Richieste', segment: '', skeleton: 'Caricamento delle richieste…' },
 ]
-
-async function spaceTabs(page) {
-  const path = await draft(page, 'Aurora', 'anna')
-  const tabs = page.getByRole('navigation', { name: 'Spazio' })
-  const tab = (name) => tabs.getByRole('link', { name, exact: true })
-  const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
-  await page.goto(path)
-  await status('Caricamento delle richieste…').waitFor({ state: 'detached' })
-
-  for (const { name, segment, heading, skeleton } of SPACE_TABS) {
-    await instant(page, async () => {
-      await tab(name).click()
-      await page.waitForURL((url) => url.pathname === path + segment)
-      await tabs.waitFor()
-      assert.equal(await tab(name).getAttribute('aria-current'), 'page', name)
-      if (heading) await page.getByRole('heading', { name: heading, exact: true, level: 1 }).waitFor()
-      await status(skeleton).waitFor()
-    })
-    await status(skeleton).waitFor({ state: 'detached' })
-  }
-}

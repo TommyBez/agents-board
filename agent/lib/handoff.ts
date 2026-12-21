@@ -1,23 +1,18 @@
+import { boardChannel } from '@eve/board/channel'
 import type { Board } from '@vercel/board'
 import type { ScheduleToFn } from 'eve/schedules'
 import type { Delivery } from 'eve/sessions'
-import { boardChannel } from '@eve/board/channel'
+
 import type { Queryable } from '../../lib/db/queryable'
-import {
-  beginDelivery,
-  deliveryKey,
-  finishDelivery,
-  MAX_ATTEMPTS,
-  openDispatches,
-  type ClaimRecord,
-  type DeliveryAttempt,
-} from '../../lib/dev-agent/records'
+import { beginDelivery, deliveryKey, finishDelivery, MAX_ATTEMPTS, openDispatches } from '../../lib/dev-agent/records'
+import type { ClaimRecord, DeliveryAttempt } from '../../lib/dev-agent/records'
 import { STALE_THINKING_MS } from '../../lib/dev-agent/timing'
 import { freshAdminFacts, hasAdmin } from './admin'
 import { boardClient, devClient } from './board'
 import { claimTask, releaseClaim, ReleasedClaimError } from './claims'
 import { database } from './db'
-import { adminAuth, type Turn } from './session'
+import { adminAuth } from './session'
+import type { Turn } from './session'
 import { startThinking, stopThinking } from './thinking'
 import { diagnosticId, observeDelivery } from './turn'
 import { prepareDispatch, workContext } from './work'
@@ -27,11 +22,15 @@ const RECOVERY_PAGE_SIZE = 50
 const RECOVERY_PAGES = 10
 
 type WaitUntil = (task: Promise<unknown>) => void
-type HandoffResult =
-  | { status: 'started' }
-  | { status: 'skipped' | 'unavailable'; reason: string }
+type HandoffResult = { status: 'started' } | { status: 'skipped' | 'unavailable'; reason: string }
 
-async function failedAttempt(db: Queryable, record: DeliveryAttempt, threadVerified: boolean, error: unknown, releasedEpoch?: number): Promise<HandoffResult> {
+const failedAttempt = async (
+  db: Queryable,
+  record: DeliveryAttempt,
+  threadVerified: boolean,
+  error: unknown,
+  releasedEpoch?: number
+): Promise<HandoffResult> => {
   const stage = threadVerified ? 'delivery failed' : 'board error'
   const diagnostic = diagnosticId(record.id)
   console.error(`[dev-agent] ${diagnostic} ${stage}:`, error instanceof Error ? error.message : error)
@@ -40,18 +39,25 @@ async function failedAttempt(db: Queryable, record: DeliveryAttempt, threadVerif
   const saved = await finishDelivery(db, record, { status: final ? 'failed' : 'pending', note, releasedEpoch })
   if (saved && final && threadVerified) {
     try {
-      await (await devClient()).reply(record.threadId, {
+      const dev = await devClient()
+      await dev.reply(record.threadId, {
         text: `Non sono riuscito a iniziare il lavoro dopo ${MAX_ATTEMPTS} tentativi. Codice diagnostico: \`${diagnostic}\`. Scrivimi di nuovo per riprovare.`,
         noSync: true,
       })
-    } catch (cause) {
-      console.warn('[dev-agent] could not post the failure note:', cause instanceof Error ? cause.message : cause)
+    } catch (error_) {
+      console.warn('[dev-agent] could not post the failure note:', error_ instanceof Error ? error_.message : error_)
     }
   }
   return { status: 'unavailable', reason: stage }
 }
 
-async function start(db: Queryable, team: Board, record: DeliveryAttempt, to: ScheduleToFn, waitUntil: WaitUntil): Promise<HandoffResult> {
+const start = async (
+  db: Queryable,
+  team: Board,
+  record: DeliveryAttempt,
+  to: ScheduleToFn,
+  waitUntil: WaitUntil
+): Promise<HandoffResult> => {
   const facts = await freshAdminFacts()
   if (!hasAdmin(facts)) {
     const reason = 'administrator or board identity unavailable'
@@ -65,10 +71,14 @@ async function start(db: Queryable, team: Board, record: DeliveryAttempt, to: Sc
   } catch (error) {
     return failedAttempt(db, record, false, error)
   }
-  if (work.status === 'failed') return failedAttempt(db, record, true, work.error)
+  if (work.status === 'failed') {
+    return failedAttempt(db, record, true, work.error)
+  }
   if (work.status !== 'ready') {
     await finishDelivery(db, record, work)
-    if (work.status === 'deferred') return { status: 'skipped', reason: 'task waiting' }
+    if (work.status === 'deferred') {
+      return { status: 'skipped', reason: 'task waiting' }
+    }
     console.warn(`[dev-agent] refused dispatch ${record.id}: ${work.note}`)
     return { status: 'skipped', reason: work.note }
   }
@@ -87,7 +97,9 @@ async function start(db: Queryable, team: Board, record: DeliveryAttempt, to: Sc
       claimEpoch: claimed?.epoch ?? null,
     }
     if (!(await startThinking(db, turn.dispatch, work.trigger.id))) {
-      if (claimed) await releaseClaim(db, claimed)
+      if (claimed) {
+        await releaseClaim(db, claimed)
+      }
       return { status: 'skipped', reason: 'dispatch withdrawn' }
     }
     const session = work.task === 'held' ? { ...turn, claimEpoch: work.epoch } : turn
@@ -98,7 +110,8 @@ async function start(db: Queryable, team: Board, record: DeliveryAttempt, to: Sc
     })
   } catch (error) {
     await stopThinking(record)
-    const releasedEpoch = claimed ? await releaseClaim(db, claimed) : error instanceof ReleasedClaimError ? error.epoch : undefined
+    const alreadyReleased = error instanceof ReleasedClaimError ? error.epoch : undefined
+    const releasedEpoch = claimed ? await releaseClaim(db, claimed) : alreadyReleased
     return failedAttempt(db, record, true, error, releasedEpoch)
   }
 
@@ -115,12 +128,16 @@ async function start(db: Queryable, team: Board, record: DeliveryAttempt, to: Sc
   return { status: 'started' }
 }
 
-export async function deliver(to: ScheduleToFn, waitUntil: WaitUntil, id: string): Promise<HandoffResult> {
+export const deliver = async (to: ScheduleToFn, waitUntil: WaitUntil, id: string): Promise<HandoffResult> => {
   try {
     const [db, team] = await Promise.all([database(), boardClient()])
-    if (!team) return { status: 'unavailable', reason: 'board unreachable: set BOARD_URL locally (npx @vercel/board serve)' }
+    if (!team) {
+      return { status: 'unavailable', reason: 'board unreachable: set BOARD_URL locally (npx @vercel/board serve)' }
+    }
     const record = await beginDelivery(db, id)
-    if (!record) return { status: 'skipped', reason: 'not pending' }
+    if (!record) {
+      return { status: 'skipped', reason: 'not pending' }
+    }
     return await start(db, team, record, to, waitUntil)
   } catch (error) {
     console.error(`[dev-agent] could not process dispatch ${id}:`, error instanceof Error ? error.message : error)
@@ -128,20 +145,26 @@ export async function deliver(to: ScheduleToFn, waitUntil: WaitUntil, id: string
   }
 }
 
-export async function recoverOpenDispatches(to: ScheduleToFn, waitUntil: WaitUntil) {
+const recoverPages = async (
+  db: Queryable,
+  to: ScheduleToFn,
+  waitUntil: WaitUntil,
+  pagesLeft: number,
+  after?: { createdAt: string; id: string }
+): Promise<{ tried: number; started: number }> => {
+  const records = await openDispatches(db, { limit: RECOVERY_PAGE_SIZE, after })
+  const results = await Array.fromAsync(records, ({ id }) => deliver(to, waitUntil, id))
+  const tried = results.length
+  const started = results.filter(({ status }) => status === 'started').length
+  if (records.length < RECOVERY_PAGE_SIZE || pagesLeft === 1) {
+    return { tried, started }
+  }
+  const later = await recoverPages(db, to, waitUntil, pagesLeft - 1, records.at(-1))
+  return { tried: tried + later.tried, started: started + later.started }
+}
+
+export const recoverOpenDispatches = async (to: ScheduleToFn, waitUntil: WaitUntil) => {
   const db = await database()
   await stopThinking({ olderThanMs: STALE_THINKING_MS })
-  let tried = 0
-  let started = 0
-  let after: { createdAt: string; id: string } | undefined
-  for (let page = 0; page < RECOVERY_PAGES; page++) {
-    const records = await openDispatches(db, { limit: RECOVERY_PAGE_SIZE, after })
-    for (const record of records) {
-      tried++
-      if ((await deliver(to, waitUntil, record.id)).status === 'started') started++
-    }
-    if (records.length < RECOVERY_PAGE_SIZE) break
-    after = records.at(-1)
-  }
-  return { tried, started }
+  return recoverPages(db, to, waitUntil, RECOVERY_PAGES)
 }

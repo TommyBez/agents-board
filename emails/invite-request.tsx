@@ -1,4 +1,5 @@
 import { Text } from 'react-email'
+
 import { ActionLink, Layout } from './_components/layout'
 
 interface RequestProps {
@@ -15,11 +16,13 @@ export default function InviteRequestEmail({ name, email, note, url }: RequestPr
       title="Richiesta di invito"
       footer="Nome e messaggio sono stati inseriti dalla persona che ha richiesto l’invito."
     >
-      <Text className="wrap-anywhere text-base [word-break:break-word]">
+      <Text className="text-base wrap-anywhere [word-break:break-word]">
         {name ? <strong>{name} </strong> : null}
         {name ? `(${email})` : email} ha chiesto di entrare in T-Board.
       </Text>
-      {note && <Text className="whitespace-pre-wrap wrap-anywhere rounded-lg bg-[#f5f6fa] p-4 text-base [word-break:break-word]">{note}</Text>}
+      {note && (
+        <Text className="rounded-lg bg-[#f5f6fa] p-4 text-base wrap-anywhere [word-break:break-word] whitespace-pre-wrap">{note}</Text>
+      )}
       <ActionLink url={url} label="Gestisci le richieste" />
     </Layout>
   )

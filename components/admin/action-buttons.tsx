@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
+
 import { SECONDARY_BUTTON } from '@/components/account/form-ui'
 import { submitted } from '@/components/ui/action-form'
 import type { ActionResult } from '@/lib/action-result'
@@ -14,10 +15,19 @@ export interface AdminAction {
   action: () => Promise<ActionResult>
 }
 
-export function ActionButtons({ actions }: { actions: AdminAction[] }) {
+const chosenAction = (actions: AdminAction[], form: FormData) => {
+  const label = form.get('action')
+  const chosen = actions.find((action) => action.label === label)
+  if (!chosen) {
+    throw new Error(`Unknown admin action: ${label}`)
+  }
+  return chosen
+}
+
+export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
   const [state, formAction] = useActionState(
-    submitted((form) => actions.find(({ label }) => label === form.get('action'))!.action()),
-    null,
+    submitted((form) => chosenAction(actions, form).action()),
+    null
   )
   return (
     <form action={formAction} className="inline-flex flex-col items-end gap-1">
@@ -27,7 +37,7 @@ export function ActionButtons({ actions }: { actions: AdminAction[] }) {
         ))}
       </span>
       {state?.ok === false && (
-        <span role="alert" className="max-w-56 text-right text-xs text-destructive">
+        <span role="alert" className="text-destructive max-w-56 text-right text-xs">
           {state.error}
         </span>
       )}
@@ -35,10 +45,10 @@ export function ActionButtons({ actions }: { actions: AdminAction[] }) {
   )
 }
 
-function ActionButton({ label, pendingLabel = '…', danger }: AdminAction) {
+const ActionButton = ({ label, pendingLabel = '…', danger }: AdminAction) => {
   const { pending, data } = useFormStatus()
   return (
-    <button name="action" value={label} disabled={pending} className={cn(SECONDARY_BUTTON, danger && 'text-destructive')}>
+    <button type="submit" name="action" value={label} disabled={pending} className={cn(SECONDARY_BUTTON, danger && 'text-destructive')}>
       {pending && data?.get('action') === label ? pendingLabel : label}
     </button>
   )

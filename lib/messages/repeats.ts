@@ -7,10 +7,6 @@ export const REPEATS = [
 
 export type Repeat = (typeof REPEATS)[number]['every']
 
-export function repeatName(ms: number): string {
-  return REPEATS.find((repeat) => repeat.ms === ms)?.name ?? 'Ricorrente'
-}
+export const repeatName = (ms: number): string => REPEATS.find((repeat) => repeat.ms === ms)?.name ?? 'Ricorrente'
 
-export function scheduleProblem(at: string): string | null {
-  return isFuture(at) ? null : 'Scegli una data e un’ora future.'
-}
+export const scheduleProblem = (at: string): string | null => (isFuture(at) ? null : 'Scegli una data e un’ora future.')

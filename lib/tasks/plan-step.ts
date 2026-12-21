@@ -7,12 +7,13 @@ export interface PlanStep extends TaskFields {
   needs: string[]
 }
 
-export function withoutStep(steps: PlanStep[], removed: PlanStep) {
-  return steps
+export const withoutStep = (steps: PlanStep[], removed: PlanStep) =>
+  steps
     .filter((step) => step.key !== removed.key)
     .map((step) => {
-      if (!step.needs.includes(removed.key)) return step
+      if (!step.needs.includes(removed.key)) {
+        return step
+      }
       const needs = step.needs.flatMap((id) => (id === removed.key ? removed.needs : [id]))
       return { ...step, needs: [...new Set(needs)] }
     })
-}

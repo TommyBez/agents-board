@@ -1,17 +1,20 @@
-import { Suspense, use } from 'react'
 import { LockKeyhole } from 'lucide-react'
+import { Suspense, use } from 'react'
+
 import type { ChannelSummary, Directory } from '@/lib/types'
-import { Choice, type ChoiceProps } from './choice'
+
+import { Choice } from './choice'
+import type { ChoiceProps } from './choice'
 
 export interface ChannelSelectProps extends Omit<ChoiceProps, 'items'> {
   channels: ChannelSummary[]
   all?: string
 }
 
-export function ChannelSelect({ channels, all, ...choice }: ChannelSelectProps) {
+export const ChannelSelect = ({ channels, all, ...choice }: ChannelSelectProps) => {
   const items = channels.map(({ path, isPrivate }) => ({
     value: path,
-    label: '#' + path,
+    label: `#${path}`,
     icon: isPrivate ? <LockKeyhole className="size-4 shrink-0" /> : undefined,
   }))
   return <Choice {...choice} items={all ? [{ value: '', label: all }, ...items] : items} />
@@ -19,14 +22,12 @@ export function ChannelSelect({ channels, all, ...choice }: ChannelSelectProps) 
 
 type DirectoryChannelSelectProps = Omit<ChannelSelectProps, 'channels'> & { directory: Promise<Directory> }
 
-export function DirectoryChannelSelect(props: DirectoryChannelSelectProps) {
-  return (
-    <Suspense fallback={<ChannelSelect {...props} channels={[]} disabled />}>
-      <DirectoryChannels {...props} />
-    </Suspense>
-  )
-}
+export const DirectoryChannelSelect = (props: DirectoryChannelSelectProps) => (
+  <Suspense fallback={<ChannelSelect {...props} channels={[]} disabled />}>
+    <DirectoryChannels {...props} />
+  </Suspense>
+)
 
-function DirectoryChannels({ directory, ...choice }: DirectoryChannelSelectProps) {
-  return <ChannelSelect {...choice} channels={use(directory).channels} />
-}
+const DirectoryChannels = ({ directory, ...choice }: DirectoryChannelSelectProps) => (
+  <ChannelSelect {...choice} channels={use(directory).channels} />
+)

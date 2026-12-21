@@ -1,13 +1,15 @@
 'use client'
 
 import { useState } from 'react'
+
+import { FormError, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 import { authClient } from '@/lib/auth-client'
-import { isShared } from '@/lib/spaces/identity'
-import { spaceTitle, type SpaceOption } from '@/lib/spaces/model'
 import { MAX_PURPOSE } from '@/lib/connections/choice'
 import type { ConsentChoice } from '@/lib/connections/consent'
 import { scopeLabel } from '@/lib/connections/scopes'
-import { FormError, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
+import { isShared } from '@/lib/spaces/identity'
+import { spaceTitle } from '@/lib/spaces/model'
+import type { SpaceOption } from '@/lib/spaces/model'
 
 interface ConsentFormProps {
   choices: SpaceOption[]
@@ -17,7 +19,7 @@ interface ConsentFormProps {
   writeScope: string | null
 }
 
-export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpose, pinned }: ConsentFormProps) {
+export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpose, pinned }: ConsentFormProps) => {
   const [spaceId, setSpaceId] = useState(choices.length === 1 ? choices[0].id : '')
   const [purpose, setPurpose] = useState(initialPurpose ?? '')
   const shared = !!spaceId && isShared(spaceId)
@@ -26,7 +28,7 @@ export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpo
   const [error, setError] = useState<string | null>(null)
   const granted = scopes.filter((scope) => allowWrite || scope !== writeScope)
 
-  async function decide(accept: boolean) {
+  const decide = async (accept: boolean) => {
     setPending(accept ? 'accept' : 'deny')
     setError(null)
     const choice: ConsentChoice = { spaceId, purpose: shared ? purpose : '' }
@@ -36,18 +38,16 @@ export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpo
         ...(accept ? { scope: granted.join(' '), fetchOptions: { body: choice } } : {}),
       })
       .catch(() => null)
-    if (response && !response.error) return
+    if (response && !response.error) {
+      return
+    }
     setError('Non è stato possibile completare l’autorizzazione. Avvia di nuovo la connessione dall’applicazione.')
     setPending(null)
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {!choices.length ? (
-        <p role="alert" className="rounded-md bg-muted p-3 text-sm">
-          {pinned ? 'Collegamento inattivo. Avviane uno nuovo dall’app.' : 'Nessuno spazio abilitato. Apri l’invito o contatta il referente.'}
-        </p>
-      ) : (
+      {choices.length ? (
         <section className="flex flex-col gap-2 text-sm" aria-label="Destinazione">
           <label htmlFor="space" className="font-semibold">
             Spazio autorizzato
@@ -90,15 +90,21 @@ export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpo
                 placeholder="Controlla testi e allegati"
                 onChange={(event) => setPurpose(event.target.value)}
               />
-              <p className="text-xs text-muted-foreground">Visibile ai partecipanti.</p>
+              <p className="text-muted-foreground text-xs">Visibile ai partecipanti.</p>
             </>
           )}
-          <p className="text-xs text-muted-foreground">Solo in questo spazio, fino alla revoca in Agenti collegati.</p>
+          <p className="text-muted-foreground text-xs">Solo in questo spazio, fino alla revoca in Agenti collegati.</p>
         </section>
+      ) : (
+        <p role="alert" className="bg-muted rounded-md p-3 text-sm">
+          {pinned
+            ? 'Collegamento inattivo. Avviane uno nuovo dall’app.'
+            : 'Nessuno spazio abilitato. Apri l’invito o contatta il referente.'}
+        </p>
       )}
       {spaceId && (
         <section aria-labelledby="scopes-title" className="flex flex-col gap-2">
-          <h2 id="scopes-title" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <h2 id="scopes-title" className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
             Potrà
           </h2>
           <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
@@ -106,7 +112,7 @@ export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpo
               .filter((scope) => scope !== writeScope)
               .map((scope) => (
                 <li key={scope} className="flex gap-2">
-                  <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
+                  <span aria-hidden className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
                   {scopeLabel(scope, shared)}
                 </li>
               ))}
@@ -118,7 +124,7 @@ export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpo
                 checked={allowWrite}
                 onChange={(event) => setAllowWrite(event.target.checked)}
                 disabled={pending !== null}
-                className="mt-1 size-4 shrink-0 accent-primary"
+                className="accent-primary mt-1 size-4 shrink-0"
               />
               <span>
                 <strong className="block font-medium">Consenti anche la scrittura</strong>
@@ -134,7 +140,7 @@ export function ConsentForm({ scopes, writeScope, choices, purpose: initialPurpo
           type="button"
           onClick={() => decide(false)}
           disabled={pending !== null}
-          className="inline-flex h-10 items-center justify-center rounded-md border px-4 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+          className="hover:bg-muted focus-visible:outline-ring inline-flex h-10 items-center justify-center rounded-md border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
         >
           {pending === 'deny' ? 'Rifiuto…' : 'Rifiuta'}
         </button>

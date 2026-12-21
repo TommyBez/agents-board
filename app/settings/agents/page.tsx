@@ -1,33 +1,36 @@
-import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
-import { isShared } from '@/lib/spaces/identity'
-import { spaceTitle, type Space } from '@/lib/spaces/model'
-import { returnTo, RETURN_PARAM, spacePath } from '@/lib/spaces/routes'
-import { spaceEntry } from '@/lib/channels/routes'
-import { APP_URL } from '@/lib/app-url'
-import { reachableSpaces } from '@/lib/spaces/access'
-import { cache, Suspense } from 'react'
-import Link from 'next/link'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
-import { snippet } from '@/lib/messages/snippet'
-import { mentionsAsHandles } from '@/lib/board/mention-text'
-import { rootContaining } from '@/lib/board/threads'
-import { channelAccess } from '@/lib/channels/visibility'
-import { pool } from '@/lib/db'
-import { formatDate } from '@/lib/dates'
-import { viaPerson } from '@/lib/mentions'
-import { requireOnboardedUser } from '@/lib/session'
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { cache, Suspense } from 'react'
+
 import { clientName } from '@/components/account/client-name'
 import { AuthCard } from '@/components/account/form-ui'
 import { MemberMenu } from '@/components/account/member-menu'
 import { SectionsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
+import { APP_URL } from '@/lib/app-url'
+import { mentionsAsHandles } from '@/lib/board/mention-text'
+import { rootContaining } from '@/lib/board/threads'
+import { spaceEntry } from '@/lib/channels/routes'
+import { channelAccess } from '@/lib/channels/visibility'
 import { mayConnect } from '@/lib/connections/choice'
 import { listAuthorizedClients } from '@/lib/connections/clients'
 import { checkState } from '@/lib/connections/receipt'
-import { listIdentitiesOf } from '@/lib/mcp/identity'
 import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/connections/resource'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
+import { formatDate } from '@/lib/dates'
+import { pool } from '@/lib/db'
+import { listIdentitiesOf } from '@/lib/mcp/identity'
+import { viaPerson } from '@/lib/mentions'
+import { snippet } from '@/lib/messages/snippet'
+import { requireOnboardedUser } from '@/lib/session'
+import { reachableSpaces } from '@/lib/spaces/access'
+import { isShared } from '@/lib/spaces/identity'
+import { spaceTitle } from '@/lib/spaces/model'
+import type { Space } from '@/lib/spaces/model'
+import { returnTo, RETURN_PARAM, spacePath } from '@/lib/spaces/routes'
+
 import { checkReceipt, deleteAgentIdentity, revokeClient, stopWatch } from './actions'
 import { ConfirmAction } from './agent-settings-ui'
 import { ConnectAgent, ReceiptCheck } from './connection'
@@ -35,17 +38,28 @@ import { agentWatches } from './watches'
 
 export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
 
-const watchedThread = cache(
-  async (id: string, userId: string, organizationId: string) =>
-    rootContaining(id, await channelAccess(pool, userId, { organizationId })),
+const watchedThread = cache(async (id: string, userId: string, organizationId: string) =>
+  rootContaining(id, await channelAccess(pool, userId, { organizationId }))
 )
 
-async function ThreadTitle({ thread, userId, organizationId, href }: { thread: string; userId: string; organizationId: string; href: string }) {
+const ThreadTitle = async ({
+  thread,
+  userId,
+  organizationId,
+  href,
+}: {
+  thread: string
+  userId: string
+  organizationId: string
+  href: string
+}) => {
   const root = await watchedThread(thread, userId, organizationId).catch(() => null)
-  if (!root || root.deleted) return null
+  if (!root || root.deleted) {
+    return null
+  }
   const title = snippet(mentionsAsHandles(root.text)).slice(0, 140)
   return title ? (
-    <Link href={href} className="line-clamp-2 text-foreground hover:underline">
+    <Link href={href} className="text-foreground line-clamp-2 hover:underline">
       {title}
     </Link>
   ) : null
@@ -72,10 +86,13 @@ interface WatchesProps {
   filtered: boolean
 }
 
-async function Watches({ userId, spaces, clients, filtered }: WatchesProps) {
+const Watches = async ({ userId, spaces, clients, filtered }: WatchesProps) => {
   const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
-  const watches = (await agentWatches(userId)).filter((watch) => !filtered || clientNames.has(watch.clientId))
-  if (!watches.length) return null
+  const allWatches = await agentWatches(userId)
+  const watches = allWatches.filter((watch) => !filtered || clientNames.has(watch.clientId))
+  if (!watches.length) {
+    return null
+  }
   return (
     <section aria-labelledby="watches-title" className="flex flex-col gap-2">
       <h2 id="watches-title" className="text-base font-semibold">
@@ -87,10 +104,10 @@ async function Watches({ userId, spaces, clients, filtered }: WatchesProps) {
           const spaceName = spaces.find((s) => s.id === watch.organizationId)?.name
           return (
             <li key={watch.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-              <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1 text-xs text-muted-foreground wrap-anywhere">
-                <span className="text-sm font-medium text-foreground">
+              <div className="text-muted-foreground flex min-w-0 flex-1 basis-36 flex-col gap-1 text-xs wrap-anywhere">
+                <span className="text-foreground text-sm font-medium">
                   {app}
-                  {spaceName && ' · ' + spaceName}
+                  {spaceName && ` · ${spaceName}`}
                 </span>
                 <span>
                   {watch.scope} ·{' '}
@@ -127,8 +144,23 @@ async function Watches({ userId, spaces, clients, filtered }: WatchesProps) {
   )
 }
 
-async function AgentSettings({ searchParams }: AgentSettingsProps) {
-  const path = (await searchParams)[RETURN_PARAM]
+const SharedSpaceBar = ({ space, connected }: { space: Space; connected: boolean }) => (
+  <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
+    <Link className="text-primary inline-flex min-h-9 items-center gap-1 font-semibold hover:underline" href={spaceEntry(space)}>
+      <ArrowLeft className="size-4 shrink-0" aria-hidden /> {spaceTitle(space)}
+    </Link>
+    {space.status === 'draft' && <p>In attesa di attivazione</p>}
+    {connected && space.status === 'active' && (
+      <Link className="button small primary" href={spacePath(space.path, { write: 'assign' })}>
+        Nuovo incarico
+      </Link>
+    )}
+  </section>
+)
+
+const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
+  const query = await searchParams
+  const path = query[RETURN_PARAM]
   const destination = returnTo(path, { agents: true })
   const me = await requireOnboardedUser(destination)
   const [spaces, allClients, allIdentities] = await Promise.all([
@@ -137,7 +169,9 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
     listIdentitiesOf(me.userId),
   ])
   const space = path ? spaces.find((s) => s.path === path) : undefined
-  if (path && !space) notFound()
+  if (path && !space) {
+    notFound()
+  }
   const shared = space && isShared(space) ? space : undefined
   const clients = allClients.filter((c) => !space || c.spaceId === space.id)
   const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
@@ -148,37 +182,18 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
 
   return (
     <>
-      {shared && (
-        <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <Link
-            className="inline-flex min-h-9 items-center gap-1 font-semibold text-primary hover:underline"
-            href={spaceEntry(shared)}
-          >
-            <ArrowLeft className="size-4 shrink-0" aria-hidden /> {spaceTitle(shared)}
-          </Link>
-          {shared.status === 'draft' && <p>In attesa di attivazione</p>}
-          {latest && shared.status === 'active' && (
-            <Link className="button small primary" href={spacePath(shared.path, { write: 'assign' })}>
-              Nuovo incarico
-            </Link>
-          )}
-        </section>
-      )}
+      {shared && <SharedSpaceBar space={shared} connected={latest !== undefined} />}
       {(!shared || mayConnect(shared)) && (
         <ConnectAgent
           destination={shared ? spaceTitle(shared) : undefined}
           resumeUrl={shared && destination ? APP_URL + destination.href : undefined}
           url={MCP_RESOURCE_URL}
-          server={shared ? MCP_SERVER_NAME + '-' + shared.path.slice(-8) : MCP_SERVER_NAME}
+          server={shared ? `${MCP_SERVER_NAME}-${shared.path.slice(-8)}` : MCP_SERVER_NAME}
           hasClients={clients.length > 0}
           lastContact={latest ? `@${latest.agentName} ${viaPerson(me.handle)} · ${formatDate(latest.lastSeenAt)}` : null}
         />
       )}
-      {shared && !shared.canConnect && (
-        <p role="status" className="text-sm">
-          Collegamenti disabilitati dal referente.
-        </p>
-      )}
+      {shared && !shared.canConnect && <output className="block text-sm">Collegamenti disabilitati dal referente.</output>}
 
       {clients.length > 0 && (
         <section aria-labelledby="clients-title" className="flex flex-col gap-2">
@@ -196,25 +211,23 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
                       <p className="truncate text-sm font-medium">{clientName(client.name)}</p>
                       <p className="text-sm wrap-anywhere">
                         {client.spaceName}
-                        {client.purpose ? ' · ' + client.purpose : ''}
+                        {client.purpose ? ` · ${client.purpose}` : ''}
                       </p>
                       {!client.enabled && <p className="text-xs text-amber-900">In attesa di abilitazione dal referente</p>}
 
-                      {!contact && <p className="text-xs text-muted-foreground">Primo contatto da verificare</p>}
-                      <p className="text-xs text-muted-foreground">
+                      {!contact && <p className="text-muted-foreground text-xs">Primo contatto da verificare</p>}
+                      <p className="text-muted-foreground text-xs">
                         {client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}
                       </p>
-                      <details className="group text-xs text-muted-foreground">
-                        <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm pr-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                      <details className="group text-muted-foreground text-xs">
+                        <summary className="hover:text-foreground focus-visible:outline-ring inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm pr-2 focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
                           <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
                           Dettagli e permessi
                         </summary>
                         <p>Autorizzata il {formatDate(client.authorizedAt)}</p>
                         <ul className="mt-1 list-disc pl-4">
                           {client.scopes.map((scope) => (
-                            <li key={scope}>
-                              {scopeLabel(scope, isShared(client.spaceId))}
-                            </li>
+                            <li key={scope}>{scopeLabel(scope, isShared(client.spaceId))}</li>
                           ))}
                         </ul>
                       </details>
@@ -248,7 +261,7 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
       </Suspense>
       {identities.length > 0 && (
         <details className="group min-w-0">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+          <summary className="text-muted-foreground hover:text-foreground flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
             Identità degli agenti ({identities.length})
           </summary>
@@ -257,10 +270,10 @@ async function AgentSettings({ searchParams }: AgentSettingsProps) {
               <li key={identity.profile} className="flex items-start justify-between gap-3 p-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <p className="truncate font-mono text-sm">
-                    @{identity.agentName} <span className="text-xs text-muted-foreground">{viaPerson(me.handle)}</span>
+                    @{identity.agentName} <span className="text-muted-foreground text-xs">{viaPerson(me.handle)}</span>
                   </p>
-                  {!space && <p className="text-sm text-muted-foreground">{spaces.find((s) => s.id === identity.organizationId)?.name}</p>}
-                  <p className="text-xs text-muted-foreground">
+                  {!space && <p className="text-muted-foreground text-sm">{spaces.find((s) => s.id === identity.organizationId)?.name}</p>}
+                  <p className="text-muted-foreground text-xs">
                     Ultima attività il {formatDate(identity.lastSeenAt)}
                     {clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
                   </p>

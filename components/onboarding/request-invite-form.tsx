@@ -1,37 +1,40 @@
 'use client'
 
-import Link from 'next/link'
-import { useActionState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { Textarea } from '@ui-sdk/react/textarea'
+import Link from 'next/link'
+import { useActionState } from 'react'
+
+import { FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON, TEXTAREA_CLASS } from '@/components/account/form-ui'
+import { submitted } from '@/components/ui/action-form'
+import type { FormAction } from '@/components/ui/action-form'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { ADMIN_ACCESS_TTL_MS, HONEYPOT, INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-limits'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { durationInItalian } from '@/lib/dates'
-import { submitted, type FormAction } from '@/components/ui/action-form'
-import { FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON, TEXTAREA_CLASS } from '@/components/account/form-ui'
 
-function Honeypot() {
-  return (
-    <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-      <label htmlFor={HONEYPOT}>Sito web</label>
-      <input id={HONEYPOT} name={HONEYPOT} type="text" tabIndex={-1} autoComplete="off" />
-    </div>
-  )
-}
+const Honeypot = () => (
+  <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+    <label htmlFor={HONEYPOT}>Sito web</label>
+    <input id={HONEYPOT} name={HONEYPOT} type="text" tabIndex={-1} autoComplete="off" />
+  </div>
+)
 
-export function RequestInviteForm({ submit }: { submit: FormAction }) {
+export const RequestInviteForm = ({ submit }: { submit: FormAction }) => {
   const [state, formAction, isPending] = useActionState(submitted(submit), null)
   const values = state?.values ?? {}
 
   if (state?.ok) {
     return (
-      <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed">
-        <p>Richiesta ricevuta.</p>
-        <p className="text-muted-foreground">
-          In caso di approvazione riceverai l’invito via email. <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>Accedi</Link>
-        </p>
-      </div>
+      <output className="flex flex-col gap-3 text-sm leading-relaxed">
+        <span>Richiesta ricevuta.</span>
+        <span className="text-muted-foreground">
+          In caso di approvazione riceverai l’invito via email.{' '}
+          <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
+            Accedi
+          </Link>
+        </span>
+      </output>
     )
   }
 
@@ -85,16 +88,16 @@ export function RequestInviteForm({ submit }: { submit: FormAction }) {
   )
 }
 
-export function AdminAccessRequestForm({ request }: { request: FormAction }) {
+export const AdminAccessRequestForm = ({ request }: { request: FormAction }) => {
   const [state, formAction, isPending] = useActionState(submitted(request), null)
   if (state?.ok) {
     return (
-      <div role="status" className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
-        <p>Richiesta ricevuta.</p>
-        <p className="text-muted-foreground">
+      <output className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
+        <span>Richiesta ricevuta.</span>
+        <span className="text-muted-foreground">
           Se manca l’account amministratore, il link per crearlo arriverà via email. Scade dopo {durationInItalian(ADMIN_ACCESS_TTL_MS)}.
-        </p>
-      </div>
+        </span>
+      </output>
     )
   }
   return (

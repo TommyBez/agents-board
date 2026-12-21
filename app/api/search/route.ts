@@ -3,34 +3,42 @@ import { needsChannel } from '@/lib/board/errors'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
 import { threadSummary } from '@/lib/messages/queries'
-import { searchThreads, type SearchPage } from '@/lib/messages/search'
+import { searchThreads } from '@/lib/messages/search'
+import type { SearchPage } from '@/lib/messages/search'
 
 const FROM_CHANNEL = 'channel:'
 
-function position(cursor?: string) {
-  return cursor?.startsWith(FROM_CHANNEL) ? { channelsFrom: cursor.slice(FROM_CHANNEL.length) } : { before: cursor }
-}
+const position = (cursor?: string) =>
+  cursor?.startsWith(FROM_CHANNEL) ? { channelsFrom: cursor.slice(FROM_CHANNEL.length) } : { before: cursor }
 
 export const GET = workspaceRoute(async ({ member, query, access }): Promise<SearchPage> => {
   const text = query.get('q')?.trim()
   const channel = query.get('channel') || undefined
-  if (!text || text.length < MIN_SEARCH_TEXT || text.length > MAX_SEARCH_TEXT) throw invalid()
-  if (channel && !access.canRead(channel)) throw sameAsMissing()
+  if (!text || text.length < MIN_SEARCH_TEXT || text.length > MAX_SEARCH_TEXT) {
+    throw invalid()
+  }
+  if (channel && !access.canRead(channel)) {
+    throw sameAsMissing()
+  }
   try {
     const page = await searchThreads(
       scopedBoard(access, member.handle, false, channel),
       access,
       { text, channel, ...position(cursorParam(query)), limit: 25 },
-      8,
+      8
     )
-    if (page.failed.length && !page.searched.length) throw unavailable()
+    if (page.failed.length && !page.searched.length) {
+      throw unavailable()
+    }
     return {
       items: page.threads.map((item) => threadSummary(item, text)),
       next: page.older ?? (page.nextChannelsFrom && FROM_CHANNEL + page.nextChannelsFrom),
       partial: page.partial,
     }
   } catch (error) {
-    if (needsChannel(error)) return { items: [], next: null, channelRequired: true }
+    if (needsChannel(error)) {
+      return { items: [], next: null, channelRequired: true }
+    }
     throw error
   }
 })
