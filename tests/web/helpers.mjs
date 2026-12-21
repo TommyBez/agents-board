@@ -23,7 +23,7 @@ export const workspace = async (t, members = ['giulia', 'elisa']) => {
     trace: TEST_WEB_TRACE_DIR && {
       dir: TEST_WEB_TRACE_DIR,
       name: `${t.name.replaceAll(/[^a-z0-9]+/giu, '-').slice(0, 60)}-trace`,
-      keep: () => Boolean(t.error),
+      keep: () => Boolean(t.error) || app.insights().length > 0,
     },
   })
   t.after(() => {

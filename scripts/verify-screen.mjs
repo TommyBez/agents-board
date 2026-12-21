@@ -7,14 +7,16 @@ import { instant } from '@next/playwright'
 import { closeAll } from '../lib/testing/cleanup.mjs'
 import { testDatabase } from '../lib/testing/database.mjs'
 import { localDatabase } from '../lib/testing/local-database.mjs'
-import { globalSetup as buildForTests } from '../lib/testing/web/build.mjs'
+import { buildWebApp } from '../lib/testing/web/build.mjs'
 import { openWorkspace } from '../lib/testing/web/workspace.mjs'
 import { screens } from './screens.mjs'
 
 const USAGE = 'pnpm verify:screen <scenario | --list> [--mode=dev|prod] [--out=<dir>] [--trace] [--video] [--route=<path>]'
 const VIEWPORTS = { desktop: { width: 1440, height: 940 }, mobile: { width: 390, height: 844 } }
 const SKELETON = 'output[aria-label^="Caricamento"], .bg-foreground\\/8.animate-pulse'
-const OUTPUT = /^(?:desktop-1440\.png|mobile-390\.png|summary\.json|trace(?:-\d+)?\.zip|video\.webm)$/u
+const OUTPUT = /^(?:desktop-1440\.png|mobile-390\.png|summary\.json|trace(?:-\d+)?\.zip|video\.webm|page@.+\.webm)$/u
+const FAILURE_PAGES =
+  /^(?:Pagina non disponibile|Connessione interrotta|Questa pagina non è disponibile\.|Il canale non è più disponibile\.|Qualcosa non ha funzionato\.)$/u
 
 const scenarioList = () =>
   Object.entries(screens)
@@ -55,8 +57,9 @@ const settle = async (page, { route, ready }) => {
   if (landed.pathname !== new URL(route, landed).pathname) {
     throw new Error(`${route} redirected to ${landed.pathname}`)
   }
-  if (await page.getByRole('heading', { name: 'Pagina non disponibile' }).count()) {
-    throw new Error(`${route} shows the unavailable page`)
+  const [failure] = await page.locator('main').getByText(FAILURE_PAGES).allTextContents()
+  if (failure) {
+    throw new Error(`${route} shows "${failure}"`)
   }
 }
 
@@ -109,7 +112,6 @@ const capture = async ({ app, db, command, report }) => {
   report.url = page.url()
   report.overflow = { desktop: desktop.overflow, mobile: mobile.overflow }
   report.problems.push(...desktop.problems, ...mobile.problems)
-  return { video: await page.video()?.path() }
 }
 
 const holds = ({ overflow, pageErrors, httpErrors, nextInsights, problems }) =>
@@ -130,14 +132,13 @@ const verify = async (command) => {
       signal.resolve(name)
     })
   }
-  const interrupted = signal.promise.then((name) => {
-    report.problems.push(`Interrupted by ${name}`)
-    return {}
-  })
+  const interruption = async () => {
+    report.problems.push(`Interrupted by ${await signal.promise}`)
+  }
   const run = async () => {
     await clearOutput(out)
     if (production) {
-      await buildForTests()
+      await buildWebApp()
     }
     process.env.TEST_DATABASE_URL = await localDatabase(onClose)
     const { db, url } = await testDatabase({ onClose })
@@ -155,20 +156,20 @@ const verify = async (command) => {
       callerHandlesSignals: true,
     })
     report.pageErrors = app.errors
-    const captured = await Promise.race([interrupted, capture({ app, db, command, report })])
+    await Promise.race([interruption(), capture({ app, db, command, report })])
     report.nextInsights = app.insights()
-    return captured
   }
-  let video
   try {
-    ;({ video } = await run())
+    await run()
   } catch (error) {
     report.problems.push(error.message)
   }
   const failures = await closeAll(resources)
   report.problems.push(...failures.map((error) => `Cleanup: ${error.message}`))
-  if (video) {
-    await rename(video, path.join(out, 'video.webm'))
+  const files = await readdir(out)
+  const recording = files.find((file) => file.startsWith('page@'))
+  if (recording) {
+    await rename(path.join(out, recording), path.join(out, 'video.webm'))
   }
   const summary = { ...report, durationMs: Math.round(performance.now() - started) }
   await writeFile(path.join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`)
