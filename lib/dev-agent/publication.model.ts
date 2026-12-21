@@ -33,6 +33,7 @@ let passedWithdrawnTask = false
 let publishedAfterInvalidation = false
 let revived = false
 let openedAfterWithdrawal = false
+let claimedAfterWithdrawal = false
 
 const oneMore = (count: Count): Count => (count === 0 ? 1 : 2)
 
@@ -77,6 +78,7 @@ export const claimPublication = (publisher: Publisher): void => {
     return
   }
   publishedAfterInvalidation ||= status === 'invalidated'
+  claimedAfterWithdrawal ||= withdrawn
   if (rules.claimsBeforeWriting) {
     status = 'publishing'
   }
@@ -161,5 +163,6 @@ export const publishedMeansPullRequest = (): boolean => status !== 'published' |
 
 export const isNeverPublished = (): boolean => status !== 'published'
 export const neverOpensAfterWithdrawal = (): boolean => !openedAfterWithdrawal
+export const neverClaimsAfterWithdrawal = (): boolean => !claimedAfterWithdrawal
 export const neverStaysPublishingWithoutPullRequest = (): boolean =>
   status !== 'publishing' || pullRequests > 0 || steps.first !== 'idle' || steps.second !== 'idle'

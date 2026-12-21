@@ -20,7 +20,6 @@ stateDiagram-v2
     state "Serve una decisione" as asked {
         state "Decidi tu (chi decide)" as decides
         state "Attende decisione (tutti gli altri)" as waits
-        decides --> waits: cambia il referente
     }
 
     [*] --> message: messaggio nello spazio
@@ -32,7 +31,7 @@ stateDiagram-v2
     claimed --> asked: Chiedi una decisione
     asked --> answered: Confermo la proposta, Procedi con limiti
     asked --> revision: Chiedi modifiche
-    asked --> review: scade, manca il referente o cambia il testo
+    asked --> review: scade, manca o cambia il referente
     revision --> asked: nuova proposta
     review --> asked: nuova proposta
     answered --> ready: risposta pubblicata e incarico sbloccato
@@ -46,6 +45,7 @@ stateDiagram-v2
 ```
 
 - `Ripresa in attesa` lasts an instant when Board answers. It stays when the delivery failed, and the person who decided can retry it: the reply is posted once.
+- Editing the text of a request does not change its label: the answer is refused and a new proposal is needed.
 - Only one question for each request is open. A new proposal closes the previous one.
 - A change that lands between the last check and the unblock is not seen, because the answer is in PostgreSQL and the task is on Board. The model keeps a test that shows it.
 
@@ -94,7 +94,7 @@ stateDiagram-v2
     invalidated --> [*]
 ```
 
-- `Pubblicazione in corso` is taken by one attempt, before the branch exists. A withdrawal after that point is too late: the draft pull request opens.
+- `Pubblicazione in corso` is taken by one attempt, before the branch exists. A withdrawal is too late once Dev has read the task for the last time, unless the snapshot is invalidated before it is claimed: the draft pull request opens.
 - If the process stops there, the outcome is unknown. The next attempt looks the pull request up: when it exists the publication becomes `Pubblicata`, otherwise it stays as it is and Dev names the branch to check on GitHub. It is never published twice.
 - The epoch of a claim is compared only with a stored claim. If Board's answer to a claim arrives after the five-minute lease and another delivery has already released the next one, the old claim is stored and its turn cannot settle the task.
 

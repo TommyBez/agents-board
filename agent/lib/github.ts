@@ -8,7 +8,7 @@ import { BASE_BRANCH, GITHUB_CONNECTOR, REPOSITORY, REPOSITORY_SLUG, publication
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
 
-const token = async (): Promise<string> =>
+export const githubToken = async (): Promise<string> =>
   await getToken(GITHUB_CONNECTOR, {
     subject: { type: 'app' },
     authorizationDetails: [
@@ -74,9 +74,7 @@ const treeEntry = async (auth: string, file: PublicationFile): Promise<TreeEntry
   return { path: file.path, mode: file.mode, type: 'blob', sha: blob.sha }
 }
 
-export const uploadCommit = async (input: CommitInput): Promise<string> => {
-  const auth = await token()
-
+export const uploadCommit = async (auth: string, input: CommitInput): Promise<string> => {
   const comparison = comparisonSchema.parse(await request(auth, 'GET', `/compare/${input.base}...${BASE_BRANCH}`))
   if (comparison.status !== 'ahead' && comparison.status !== 'identical') {
     throw new Error(`base ${input.base} is not on ${BASE_BRANCH}`)
@@ -99,11 +97,11 @@ export const uploadCommit = async (input: CommitInput): Promise<string> => {
 const publishedAs = (pull: z.infer<typeof pullSchema>, branch: string): Published => ({ url: pull.html_url, number: pull.number, branch })
 
 export const openDraftPullRequest = async (
+  auth: string,
   publication: Pick<Publication, 'id' | 'title' | 'body'>,
   commitSha: string
 ): Promise<Published> => {
   const branch = publicationBranch(publication.id)
-  const auth = await token()
   await request(auth, 'POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commitSha })
   const pull = pullSchema.parse(
     await request(auth, 'POST', '/pulls', {
@@ -118,10 +116,10 @@ export const openDraftPullRequest = async (
   return publishedAs(pull, branch)
 }
 
-export const findPullRequest = async (id: string): Promise<Published | null> => {
+export const findPullRequest = async (auth: string, id: string): Promise<Published | null> => {
   const branch = publicationBranch(id)
   const query = new URLSearchParams({ head: `${REPOSITORY.owner}:${branch}`, state: 'all' })
-  const pulls = z.array(pullSchema).parse(await request(await token(), 'GET', `/pulls?${query}`))
+  const pulls = z.array(pullSchema).parse(await request(auth, 'GET', `/pulls?${query}`))
   const pull = pulls.at(0)
   return pull ? publishedAs(pull, branch) : null
 }

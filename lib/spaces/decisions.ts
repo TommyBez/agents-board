@@ -335,22 +335,19 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
       .where(and(eq(decision.id, row.id), eq(decision.status, 'answered')))
     return status
   }
+  const finishMoved = async (root: TaskRoot) => {
+    if (['blocked', 'canceled'].includes(root.task.state) || row.choice === 'revise' || fingerprint(root) !== row.fingerprint) {
+      return await finish('superseded')
+    }
+    const [saved] = await db.select({ replyId: decision.replyId }).from(decision).where(eq(decision.id, row.id))
+    const receipt = saved.replyId === null ? null : await actor.board.thread(saved.replyId, { limit: 1 })
+    return await finish(receipt?.message.id === row.taskId ? 'resumed' : 'superseded')
+  }
   try {
     const root = await current(actor, row.taskId)
     const key = `decision-${row.id}`
     if (!matches(row, root)) {
-      if (
-        row.replyId !== null &&
-        !['blocked', 'canceled'].includes(root.task.state) &&
-        row.choice !== 'revise' &&
-        fingerprint(root) === row.fingerprint
-      ) {
-        const receipt = await actor.board.thread(row.replyId, { limit: 1 })
-        if (receipt?.message.id === row.taskId) {
-          return await finish('resumed')
-        }
-      }
-      return await finish('superseded')
+      return await finishMoved(root)
     }
     const note = row.answer === null || row.answer === '' ? '' : ` — ${row.answer}`
     const text = `Decisione v${row.version} · ${row.question}\n${CHOICES[row.choice].posted}${note}`
@@ -368,7 +365,7 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
     }
     const latest = await current(actor, row.taskId)
     if (!matches(row, latest)) {
-      return await finish('superseded')
+      return await finishMoved(latest)
     }
     const active = await db
       .select({ id: decision.id })
