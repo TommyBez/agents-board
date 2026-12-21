@@ -118,8 +118,32 @@ test('a second reply to a blocked task steers the turn that the first one resume
   const retried = await prepareDispatch(db, board(claimed, again), { ...attempt, taskEpoch: task.epoch }, facts)
   assert.equal(retried.task, 'held')
   const released = await prepareDispatch(db, board(rootIn('ready', task.epoch + 1), again), { ...attempt, taskEpoch: task.epoch }, facts)
-  assert.equal(released.status, 'ready')
-  assert.equal(released.task, null)
+  assert.equal(released.task, 'claim')
+  const blockedAgain = await prepareDispatch(
+    db,
+    board(rootIn('blocked', task.epoch + 1), again),
+    { ...attempt, taskEpoch: task.epoch },
+    facts
+  )
+  assert.equal(blockedAgain.status, 'ready')
+  assert.equal(blockedAgain.task, null)
+})
+
+test('a reply waits while the claim of another delivery is not stored yet, and takes the task once that claim has lapsed', async () => {
+  const opened = { ...root, id: 'm30' }
+  const again = { ...reply, id: 'm31' }
+  const record = { ...request, threadId: opened.id, messageId: again.id }
+  await authorizeThread(db, record)
+  const claimedUntil = (until) => ({
+    ...opened,
+    task: { ...task, state: 'claimed', epoch: task.epoch + 1, claim: { actor: task.for, until: new Date(until).toISOString() } },
+  })
+  const claiming = board(claimedUntil(Date.now() + 60_000), again)
+  const resuming = { ...record, taskEpoch: task.epoch }
+  assert.equal(await dispatchStatus(claiming, record), 'deferred')
+  assert.equal(await dispatchStatus(claiming, resuming), 'deferred')
+  const lost = await prepareDispatch(db, board(claimedUntil(Date.now() - 1), again), resuming, facts)
+  assert.equal(lost.task, 'claim')
 })
 
 test('an authorized reply steers only the matching held claim', async () => {
@@ -135,7 +159,7 @@ test('an authorized reply steers only the matching held claim', async () => {
   assert.equal(held.task, 'held')
   assert.equal(held.epoch, 3)
   const superseded = await inspect('claimed', 4)
-  assert.equal(superseded.task, null)
+  assert.equal(superseded.status, 'deferred')
 })
 
 test('private membership and archive state are checked before reading an authorized thread', async () => {

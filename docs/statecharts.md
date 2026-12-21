@@ -97,8 +97,8 @@ stateDiagram-v2
 
 - `Pubblicazione in corso` is taken by one attempt, before the branch exists. A withdrawal is too late once Dev has read the task for the last time, unless the snapshot is invalidated before it is claimed: the draft pull request opens.
 - If the process stops there, the outcome is unknown. The next attempt looks the pull request up: when it exists the publication becomes `Pubblicata`, otherwise it stays as it is and Dev names the branch to check on GitHub. It is never published twice.
-- If Board's answer to a claim arrives after the five-minute lease, the claim is not stored. The delivery tries again at the epoch that the claim used, unless the task already has another delivery at that epoch: then the late one is refused.
+- If Board's answer to a claim arrives after the five-minute lease, the claim is not stored. The delivery tries again at the epoch that the claim used, unless the task has been given to Dev again at that epoch: then the earlier assignment is refused, while a reply is still delivered.
 - A task whose lease has lapsed counts as `Da fare` at once, for the interface and for a new delivery of the task, even if Board has not freed it yet.
-- Two replies to a blocked task resume it once. The second one joins the turn that the first one started.
+- Two replies to a blocked task resume it once. The second one joins the turn that the first one started, and waits while Dev is still taking the task.
 
 Checked by [publication.model.ts](../lib/dev-agent/publication.model.ts) in every reachable state and by [lifecycle.property.test.mjs](../lib/dev-agent/lifecycle.property.test.mjs) on the real code.

@@ -11,7 +11,7 @@ interface Rules {
   readonly identifiesTheReply: boolean
   readonly closesOnlyAnswered: boolean
   readonly recognizesAResumedTask: boolean
-  readonly boardUnblocksOnlyABlockedTask: boolean
+  readonly boardRefusesACanceledTask: boolean
 }
 
 const rules: Rules = {
@@ -25,7 +25,7 @@ const rules: Rules = {
   identifiesTheReply: true,
   closesOnlyAnswered: true,
   recognizesAResumedTask: true,
-  boardUnblocksOnlyABlockedTask: true,
+  boardRefusesACanceledTask: true,
 }
 
 type Status = DecisionStatus | 'absent'
@@ -241,7 +241,7 @@ export const resumeTask = (delivery: Delivery): void => {
   if (steps[delivery] !== 'unblocking') {
     return
   }
-  if (task !== 'blocked' && rules.boardUnblocksOnlyABlockedTask) {
+  if (task === 'canceled' && rules.boardRefusesACanceledTask) {
     go(delivery, 'idle')
     return
   }

@@ -7,7 +7,7 @@ import { mentionsDev } from '../../lib/dev-agent/identity'
 import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../../lib/dev-agent/records'
 import type { DeliveryAttempt } from '../../lib/dev-agent/records'
 import { devTaskOf } from '../../lib/dev-agent/tasks'
-import { currentTask } from '../../lib/tasks/state'
+import { currentTask, isOpen } from '../../lib/tasks/state'
 import { hasAdmin, isAdminAuthor } from './admin'
 import type { ActiveAdmin, AdminFacts } from './admin'
 
@@ -40,19 +40,22 @@ const replyWork = async (
   db: Database,
   root: MessageView,
   trigger: MessageView,
-  taskEpoch: number | null,
+  resumesTask: boolean,
   facts: ActiveAdmin
 ): Promise<Decision> => {
   const task = devTaskOf(root, facts)
-  const resumedByAnotherReply = task ? task.epoch !== taskEpoch : false
-  if (taskEpoch !== null && !resumedByAnotherReply) {
-    return taskWork(root, trigger, taskEpoch, facts)
-  }
   if (task?.state === 'claimed') {
     const claim = await claimForTask(db, root.id)
     if (claim?.epoch === task.epoch) {
       return { status: 'ready', root, trigger, task: 'held', epoch: task.epoch }
     }
+  }
+  const current = devTaskOf(currentTask(root), facts)
+  if (current?.state === 'claimed') {
+    return { status: 'deferred', note: 'another delivery is claiming the task' }
+  }
+  if (resumesTask && (!current || isOpen(current.state)) && current?.state !== 'blocked') {
+    return taskWork(root, trigger, current?.epoch ?? null, facts)
   }
   return { status: 'ready', root, trigger, task: null }
 }
@@ -67,13 +70,13 @@ const authorizedWork = async (
 ): Promise<Decision> => {
   const task = devTaskOf(root, facts)
   if (task?.state !== 'blocked' || (record.taskEpoch !== null && record.taskEpoch !== task.epoch)) {
-    return await replyWork(db, root, trigger, record.taskEpoch, facts)
+    return await replyWork(db, root, trigger, record.taskEpoch !== null, facts)
   }
   try {
     if (!(await bindTaskResume(db, record, task.epoch))) {
       return { status: 'refused', note: 'dispatch withdrawn' }
     }
-    return await replyWork(db, await team.tasks.unblock(root.id), trigger, task.epoch, facts)
+    return await replyWork(db, await team.tasks.unblock(root.id), trigger, true, facts)
   } catch (error) {
     return { status: 'failed', error }
   }

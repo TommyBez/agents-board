@@ -355,11 +355,11 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
     refuse('decision_stale')
   }
   const finish = async (status: (typeof CLOSED_DECISIONS)[number]) => {
-    await db
+    const { rowCount } = await db
       .update(decision)
       .set({ status })
       .where(and(eq(decision.id, row.id), eq(decision.status, 'answered')))
-    return status
+    return rowCount === 1 ? status : await outcomeOfAnotherDelivery(db, row)
   }
   const finishMoved = async (root: TaskRoot) => {
     if (['blocked', 'canceled'].includes(root.task.state) || row.choice === 'revise' || fingerprint(root) !== row.fingerprint) {
