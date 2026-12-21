@@ -6,6 +6,8 @@ import { db } from '@/lib/db'
 import { scheduleOwners } from '@/lib/external-agents'
 
 export const revokeAgentAccess = async (holder: GrantHolder): Promise<void> => {
-  await db.transaction((tx) => revokeGrants(tx, [holder]))
+  await db.transaction(async (tx) => {
+    await revokeGrants(tx, [holder])
+  })
   await cancelSchedules({ profiles: await scheduleOwners(holder.userId, holder.clientId) })
 }

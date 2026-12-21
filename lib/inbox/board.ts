@@ -35,8 +35,8 @@ export const inboxItem = <T>(item: InboxItemView, render: (message: InboxItemVie
   at: item.at,
 })
 
-const inboxItems = (board: Board, view: InboxView, limit: number, before?: string) =>
-  board.inbox.items({ limit, before, unread: view === 'unread', snoozed: view === 'snoozed' })
+const inboxItems = async (board: Board, view: InboxView, limit: number, before?: string) =>
+  await board.inbox.items({ limit, before, unread: view === 'unread', snoozed: view === 'snoozed' })
 
 export const inboxPage = async (board: Board, access: ChannelAccess, view: InboxView, limit: number, before?: string) => {
   const page = await inboxItems(board, view, limit, before)
@@ -48,7 +48,7 @@ export const inboxPage = async (board: Board, access: ChannelAccess, view: Inbox
 export const workspaceInbox = async (handle: string, access: ChannelAccess, view: InboxView, limit: number, before?: string) => {
   const boards = readBoards(access, handle)
   const positions = readPositions(boards.length, before)
-  const load = (i: number, size: number) => inboxItems(boards[i], view, size, positions[i] || undefined)
+  const load = async (i: number, size: number) => await inboxItems(boards[i], view, size, positions[i] || undefined)
   const batches = await Promise.all(positions.map((position, i) => (position === null ? { items: [], older: null } : load(i, limit))))
   const top = batches
     .flatMap(({ items }, i) => items.map((item) => ({ item, i })))
@@ -106,7 +106,7 @@ export const unreadSummary = async (member: Pick<Reader, 'handle'>, access: Chan
 }
 
 export const followedChannels = async (handle: string, access: ChannelAccess): Promise<string[]> => {
-  const followed = await Promise.all(readBoards(access, handle).map((board) => board.inbox.follows()))
+  const followed = await Promise.all(readBoards(access, handle).map(async (board) => await board.inbox.follows()))
   const live = await access.recheck()
   return followed.flatMap(({ follows }) => follows.flatMap((item) => (item.channel && live.canRead(item.channel) ? [item.channel] : [])))
 }
@@ -116,19 +116,19 @@ export const threadFollowed = async (member: Pick<Reader, 'handle'>, access: Cha
   if (!root) {
     return null
   }
-  return followsThread(scopedBoard(access, member.handle, false, root.channel), root)
+  return await followsThread(scopedBoard(access, member.handle, false, root.channel), root)
 }
 
 type ItemAction = Exclude<InboxChange['action'], 'snooze'>
 
 const ITEM_CHANGES: Record<ItemAction, (inbox: Board['inbox'], id: string) => Promise<unknown>> = {
-  follow: (inbox, id) => inbox.follow({ thread: id }),
-  unfollow: (inbox, id) => inbox.unfollow({ thread: id }),
-  add: (inbox, id) => inbox.add(id),
-  remove: (inbox, id) => inbox.remove(id),
-  read: (inbox, id) => inbox.mark(id, { unread: false }),
-  unread: (inbox, id) => inbox.mark(id, { unread: true }),
-  unsnooze: (inbox, id) => inbox.snooze(id, null),
+  follow: async (inbox, id) => await inbox.follow({ thread: id }),
+  unfollow: async (inbox, id) => await inbox.unfollow({ thread: id }),
+  add: async (inbox, id) => await inbox.add(id),
+  remove: async (inbox, id) => await inbox.remove(id),
+  read: async (inbox, id) => await inbox.mark(id, { unread: false }),
+  unread: async (inbox, id) => await inbox.mark(id, { unread: true }),
+  unsnooze: async (inbox, id) => await inbox.snooze(id, null),
 }
 
 export const changeInbox = async (board: Board, input: InboxChange): Promise<Outcome<'past_date'>> => {

@@ -130,7 +130,9 @@ const SearchRow = ({ query, onQuery, first, count, onView }: SearchRowProps) => 
       data-autofocus
       maxLength={100}
       value={query}
-      onChange={(event) => onQuery(event.target.value)}
+      onChange={(event) => {
+        onQuery(event.target.value)
+      }}
       aria-label="Cerca partecipanti"
       placeholder="Nome o @utente"
       className="h-12 min-w-0 flex-1 text-[16px] outline-none focus-visible:outline-none"
@@ -174,7 +176,9 @@ const PeopleResults = ({ people, channel, directory, query, onQuery, title, onVi
                   type="button"
                   className="hover:bg-muted flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left sm:px-3"
                   title={`Task di @${actor.handle}`}
-                  onClick={() => onView(actor)}
+                  onClick={() => {
+                    onView(actor)
+                  }}
                 >
                   <Avatar {...actor} />
                   <span className="min-w-0">
@@ -192,7 +196,9 @@ const PeopleResults = ({ people, channel, directory, query, onQuery, title, onVi
                     className="icon-btn size-10"
                     title={`Scrivi a @${actor.handle}`}
                     aria-label={`Scrivi a @${actor.handle}`}
-                    onClick={() => onWrite(actor)}
+                    onClick={() => {
+                      onWrite(actor)
+                    }}
                   >
                     <MessageSquarePlus />
                   </button>
@@ -203,7 +209,9 @@ const PeopleResults = ({ people, channel, directory, query, onQuery, title, onVi
                     className="icon-btn size-10"
                     title={`Nuovo task per @${actor.handle}`}
                     aria-label={`Nuovo task per @${actor.handle}`}
-                    onClick={() => onAssign(actor.handle)}
+                    onClick={() => {
+                      onAssign(actor.handle)
+                    }}
                   >
                     <ListPlus />
                   </button>

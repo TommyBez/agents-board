@@ -14,26 +14,31 @@ const text = (bytes) => bytes && Buffer.from(bytes).toString()
 
 const localSandbox = async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 't-board-changes-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  t.after(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
   const repository = path.join(root, 'repository')
   const local = (command) => command.replaceAll('/tmp/t-board-publish', path.join(root, 'scratch'))
   await execute('git', ['init', '-q', repository])
   return {
     repository,
-    git: (...args) => execute('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', ...args], { cwd: repository }),
+    git: async (...args) =>
+      await execute('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', ...args], { cwd: repository }),
     session: {
       run: async ({ command }) => {
         const { stdout, stderr } = await execute('sh', ['-c', local(command)], { cwd: repository })
         return { exitCode: 0, stdout, stderr }
       },
-      readBinaryFile: ({ path: file }) => readFile(local(file)),
+      readBinaryFile: async ({ path: file }) => await readFile(local(file)),
     },
   }
 }
 
 test('a change keeps the order of its files and pairs each with its own old and new content', async (t) => {
   const { repository, git, session } = await localSandbox(t)
-  const write = (name, content) => writeFile(path.join(repository, name), content)
+  const write = async (name, content) => {
+    await writeFile(path.join(repository, name), content)
+  }
   await Promise.all([write('edited.txt', 'before'), write('mode.sh', 'same'), write('removed.txt', 'gone')])
   await git('add', '-A')
   await git('commit', '-qm', 'base')
@@ -42,7 +47,9 @@ test('a change keeps the order of its files and pairs each with its own old and 
     write('edited.txt', 'after'),
     chmod(path.join(repository, 'mode.sh'), 0o755),
     rm(path.join(repository, 'removed.txt')),
-    ...['copy-1.txt', 'copy-2.txt', 'copy-3.txt'].map((name) => write(name, 'same')),
+    ...['copy-1.txt', 'copy-2.txt', 'copy-3.txt'].map(async (name) => {
+      await write(name, 'same')
+    }),
   ])
 
   const { files } = await readChange(session)

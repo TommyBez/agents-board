@@ -26,7 +26,7 @@ const chosenAction = (actions: AdminAction[], form: FormData) => {
 
 export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
   const [state, formAction] = useActionState(
-    submitted((form) => chosenAction(actions, form).action()),
+    submitted(async (form) => await chosenAction(actions, form).action()),
     null
   )
   return (

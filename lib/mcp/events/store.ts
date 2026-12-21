@@ -128,7 +128,7 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
     }
     const endpoint = await seal(endpointOf(id), JSON.stringify({ url, secret }))
     const truncated = subscription.cursor !== null || (subscription.maxAgeMs ?? 0) > 0
-    return db.transaction(async (tx) => {
+    return await db.transaction(async (tx) => {
       const [row] = await tx
         .select()
         .from(subscriptions)

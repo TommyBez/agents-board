@@ -30,7 +30,9 @@ export const RecipientField = ({ draft, recipients, ...field }: RecipientFieldPr
         people={recipients}
         hint={recipient?.purpose}
         value={draft.target}
-        onChange={(event) => draft.select(event.target.value, recipient?.name ?? 'nessuna menzione')}
+        onChange={(event) => {
+          draft.select(event.target.value, recipient?.name ?? 'nessuna menzione')
+        }}
       />
       <DraftNotice draft={draft} />
     </>
@@ -45,7 +47,9 @@ export const TextField = ({ draft, label, ...field }: { draft: SpaceDraft; label
       required
       rows={4}
       value={draft.text}
-      onChange={(event) => draft.change({ text: event.target.value })}
+      onChange={(event) => {
+        draft.change({ text: event.target.value })
+      }}
       {...field}
     />
   </label>

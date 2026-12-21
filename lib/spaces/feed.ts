@@ -53,7 +53,7 @@ const outstanding = async (actor: HumanActor, label?: string[]) => {
     return { items: tasks, cursor: next }
   })
   const recent = await Promise.all(
-    (['completed', 'failed'] as const).map((state) => board.tasks.list({ ...filter, state, latest: true, limit: 50 }))
+    (['completed', 'failed'] as const).map(async (state) => await board.tasks.list({ ...filter, state, latest: true, limit: 50 }))
   )
   return [...open, ...recent.flatMap((page) => page.tasks)]
 }
@@ -114,13 +114,16 @@ export const activity = async (actor: HumanActor, { before, search, project }: P
   }
   if (!search && !before && !project) {
     const unlisted = [...reviews.values()].filter((row) => !included.has(row.taskId) && isOpenDecision(row.status))
-    const extras = await mapInBatches(unlisted, 8, (row) =>
-      actor.board.thread(row.taskId, { limit: 1 }).catch((error) => {
-        if (asBoardError(error)?.status === 404) {
-          return null
-        }
-        throw error
-      })
+    const extras = await mapInBatches(
+      unlisted,
+      8,
+      async (row) =>
+        await actor.board.thread(row.taskId, { limit: 1 }).catch((error) => {
+          if (asBoardError(error)?.status === 404) {
+            return null
+          }
+          throw error
+        })
     )
     for (const extra of extras) {
       if (extra && !extra.message.deleted && extra.message.channel === space.path) {

@@ -33,11 +33,11 @@ export const listChannels = async (access: ChannelAccess): Promise<ChannelSummar
 export const channelDirectory = async (viewer: Viewer & { handle: string }, access: ChannelAccess): Promise<Directory> => {
   const channels = await listChannels(access)
   const identities = internalAgents()
-  const load = () => identities
+  const load = async () => await identities
   const closed = channels.filter((channel) => channel.isPrivate)
   const [everyone, ...members] = await Promise.all([
     listMentionable(viewer, undefined, load),
-    ...closed.map(({ path, isPrivate }) => listMentionable(viewer, { path, isPrivate }, load)),
+    ...closed.map(async ({ path, isPrivate }) => await listMentionable(viewer, { path, isPrivate }, load)),
   ])
   return { viewer: viewer.handle, channels, everyone, private: Object.fromEntries(closed.map(({ path }, i) => [path, members[i]])) }
 }

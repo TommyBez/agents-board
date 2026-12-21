@@ -104,7 +104,7 @@ const checkReadiness = async (taskId: string, epoch: number, dispatchId: string)
 const nudgePendingTasks = async (channel: string): Promise<void> => {
   try {
     const records = await pendingTaskDispatches(pool, channel)
-    await Promise.all(records.map((record) => nudgeDevAgent(record.id)))
+    await Promise.all(records.map(async (record) => await nudgeDevAgent(record.id)))
   } catch (error) {
     console.error('[t-board] dev agent nudge failed:', error)
   }

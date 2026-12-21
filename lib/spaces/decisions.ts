@@ -161,9 +161,9 @@ const assertMayPropose = (actor: SpaceActor, root: TaskRoot, last: DecisionRow |
   }
 }
 
-const prepareDecision = (actor: SpaceActor, root: TaskRoot, proposal: Proposal): Promise<DecisionRow> => {
+const prepareDecision = async (actor: SpaceActor, root: TaskRoot, proposal: Proposal): Promise<DecisionRow> => {
   const { space } = actor.shared
-  return db.transaction(async (tx) => {
+  return await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${space.id}:${root.id}`},0))`)
     const [last]: (DecisionRow | undefined)[] = await tx
       .select()
@@ -295,7 +295,7 @@ export const answerDecision = async (actor: HumanActor, id: string, version: num
   if (!saved) {
     refuse('decision_stale')
   }
-  return deliverDecision(actor, id)
+  return await deliverDecision(actor, id)
 }
 
 const isRefusal = (error: unknown) =>

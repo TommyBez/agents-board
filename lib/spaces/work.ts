@@ -47,7 +47,7 @@ const conversationAt = async (actor: HumanActor, id: string) => {
 }
 
 const upload = async ({ board }: HumanActor, files: File[]) =>
-  files.length ? await Promise.all(files.map((file) => board.upload({ name: file.name, data: file }))) : undefined
+  files.length ? await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file }))) : undefined
 
 const contents = async (actor: HumanActor, id: string, { text, files, to }: Post & { to?: string }) => {
   const body = await sharedText(actor.shared.space, text, to)
@@ -65,7 +65,7 @@ export const startConversation = async (actor: HumanActor, input: Post & { to: s
   checkContent(input.text, input.files)
   const id = spaceMessageId(actor, 'post', input.clientId)
   const message = await actor.board.post(actor.shared.space.path, await contents(actor, id, input))
-  return posted(actor, message.id)
+  return await posted(actor, message.id)
 }
 
 export const replyToConversation = async (actor: HumanActor, input: Post & { thread: string; to?: string }) => {
@@ -73,7 +73,7 @@ export const replyToConversation = async (actor: HumanActor, input: Post & { thr
   const root = await conversationAt(actor, input.thread)
   const id = spaceMessageId(actor, 'reply', input.clientId, root.id)
   await actor.board.reply(root.id, await contents(actor, id, input))
-  return posted(actor, root.id)
+  return await posted(actor, root.id)
 }
 
 export const discussInternally = async (actor: HumanActor, input: { clientId: string; thread: string; channel: string; text: string }) => {
@@ -105,10 +105,10 @@ export const assignRequest = async (actor: HumanActor, input: Post & { to: strin
     needs: [],
     assignee: to,
     labels: fieldLabels(fields),
-    attachments: () => upload(actor, files),
+    attachments: async () => await upload(actor, files),
     text: assignmentText(text, expected),
   })
-  return posted(actor, task.id)
+  return await posted(actor, task.id)
 }
 
 export const promoteRequest = async (actor: HumanActor, input: { message: string; revision: number; to: string; expected: string }) => {

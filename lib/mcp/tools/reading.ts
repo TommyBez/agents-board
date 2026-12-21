@@ -144,6 +144,6 @@ export const readingTools = [
       target: { message: 'message' },
       shared: {},
     },
-    ({ message, attachment }, caller) => readAttachment(caller, message, attachment)
+    async ({ message, attachment }, caller) => await readAttachment(caller, message, attachment)
   ),
 ]

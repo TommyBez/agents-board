@@ -60,7 +60,7 @@ export const Choice = ({ label, showLabel, compact, items, value, onChange, disa
   const key = (item: ChoiceItem) => `option:${item.value}`
   return (
     <div className={cn('min-w-0', showLabel && 'label', className)}>
-      <Select<string>
+      <Select
         value={current ? key(current) : null}
         onValueChange={(next) => {
           if (next !== null) {

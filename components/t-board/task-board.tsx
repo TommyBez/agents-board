@@ -78,8 +78,12 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
   const [preferred, setPreferred] = useState<TaskLayout | null>(null)
   const [filters, setFilters] = useState<TaskFilters>({ ...NO_FILTERS, status: personal ? 'open' : 'all' })
   const [expanded, setExpanded] = useState(false)
-  const change = (patch: Partial<TaskFilters>) => setFilters((current) => ({ ...current, ...patch }))
-  const reset = () => setFilters(NO_FILTERS)
+  const change = (patch: Partial<TaskFilters>) => {
+    setFilters((current) => ({ ...current, ...patch }))
+  }
+  const reset = () => {
+    setFilters(NO_FILTERS)
+  }
   const more = Boolean(page.next)
   const tasks = page.items.filter((task) => belongsTo(task, mode, viewer) && (!filters.scope || task.channel === filters.scope))
   const projects = projectsOf(tasks)
@@ -96,14 +100,18 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
           viewer={viewer}
           today={today}
           status={filters.status}
-          onChange={(status) => change({ status })}
+          onChange={(status) => {
+            change({ status })
+          }}
         />
         <TaskFilterBar
           filters={filters}
           onChange={change}
           onReset={reset}
           expanded={expanded}
-          onToggle={() => setExpanded(!expanded)}
+          onToggle={() => {
+            setExpanded(!expanded)
+          }}
           layout={layout}
           onLayout={setPreferred}
           hidden={{ channel: inChannel, person: mode.kind === 'person', project: mode.kind === 'project' }}
@@ -122,7 +130,9 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
               className="min-w-40"
               label="Scegli un canale"
               value=""
-              onChange={(value) => router.push(channelTasksPath(value))}
+              onChange={(value) => {
+                router.push(channelTasksPath(value))
+              }}
             />
           </div>
         )}
@@ -194,7 +204,9 @@ const PersonalCounters = ({ tasks, partial, viewer, today, status, onChange }: P
           status === key && 'border-primary/40 bg-accent/70'
         )}
         aria-pressed={status === key}
-        onClick={() => onChange(status === key ? 'open' : key)}
+        onClick={() => {
+          onChange(status === key ? 'open' : key)
+        }}
       >
         <span className="text-muted-foreground text-[13px]">{title}</span>
         <span className="text-[23px] leading-7 font-semibold tracking-tight tabular-nums">

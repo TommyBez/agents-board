@@ -41,13 +41,13 @@ interface Done {
 }
 type Gate = 'account' | 'onboarded'
 
-const checked = <Allowed extends Gate, Schema extends z.ZodType>(
+const checked = async <Allowed extends Gate, Schema extends z.ZodType>(
   gate: Allowed,
   schema: Schema,
   input: unknown,
   operation: (me: Gates[Allowed], values: z.output<Schema>) => Promise<Done>
 ): Promise<ActionResult> =>
-  runAction<Allowed, ActionResult>(
+  await runAction<Allowed, ActionResult>(
     gate,
     async (me) => {
       const parsed = schema.safeParse(input, { error: () => 'Richiesta non valida.' })
@@ -59,13 +59,13 @@ const checked = <Allowed extends Gate, Schema extends z.ZodType>(
     'Operazione non confermata. Controlla lo stato e riprova.'
   )
 
-const spaceAction = <Allowed extends Gate, Schema extends z.ZodType>(
+const spaceAction = async <Allowed extends Gate, Schema extends z.ZodType>(
   gate: Allowed,
   schema: Schema,
   input: unknown,
   operation: (me: Gates[Allowed], values: z.output<Schema>) => Promise<Done>
 ): Promise<ActionResult> =>
-  checked(gate, schema, input, async (me, values) => {
+  await checked(gate, schema, input, async (me, values) => {
     const done = await operation(me, values)
     revalidatePath(SPACES, 'layout')
     return done
@@ -76,19 +76,23 @@ const arrive: (path: string) => never = (path) => {
   redirect(path)
 }
 
-const participantAction = <Schema extends z.ZodType<{ space: string }>>(
+const participantAction = async <Schema extends z.ZodType<{ space: string }>>(
   schema: Schema,
   input: unknown,
   operation: (actor: HumanActor, values: z.output<Schema>) => Promise<Done>
 ): Promise<ActionResult> =>
-  spaceAction('onboarded', schema, input, async (me, values) => operation(await humanActor(me, values.space), values))
+  await spaceAction('onboarded', schema, input, async (me, values) => await operation(await humanActor(me, values.space), values))
 
-const requestAction = <Schema extends z.ZodType<RequestTarget>>(
+const requestAction = async <Schema extends z.ZodType<RequestTarget>>(
   schema: Schema,
   input: unknown,
   operation: (actor: HumanActor, root: TaskRoot, values: z.output<Schema>) => Promise<Done>
 ): Promise<ActionResult> =>
-  participantAction(schema, input, async (actor, values) => operation(actor, await requestAt(actor, values.task, values.epoch), values))
+  await participantAction(
+    schema,
+    input,
+    async (actor, values) => await operation(actor, await requestAt(actor, values.task, values.epoch), values)
+  )
 
 const withFields = (target: object, form: FormData) => ({ ...Object.fromEntries(form), ...target })
 

@@ -51,11 +51,11 @@ interface MemberInput {
   handle: string
 }
 
-const changeMembership = (
+const changeMembership = async (
   input: MemberInput,
   change: (member: SessionMember, targetId: string, handle: string) => Promise<ActionResult>
 ): Promise<ActionResult> =>
-  runAction('member', async (member) => {
+  await runAction('member', async (member) => {
     if (
       !CHANNEL_PATTERN.test(input.channel) ||
       (await channelVisibility(pool, input.channel, member.userId, INTERNAL_SCOPE)) !== 'private'
@@ -70,7 +70,7 @@ const changeMembership = (
     if (!targetId || !(await isInternalMember(pool, targetId))) {
       return { ok: false, error: `Nessuna persona con handle ${handle}.` }
     }
-    return change(member, targetId, handle)
+    return await change(member, targetId, handle)
   })
 
 export const addChannelMember = async (input: MemberInput): Promise<ActionResult> =>

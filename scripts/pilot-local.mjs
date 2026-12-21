@@ -111,12 +111,12 @@ const advance = async (request) => {
     return 'waiting'
   }
   if (decision.status === 'revision' && decision.version === 1 && task.state === 'blocked') {
-    return askAgain(request, task)
+    return await askAgain(request, task)
   }
   if (decision.status !== 'resumed' || !['accept', 'limit'].includes(decision.choice)) {
     return 'stopped'
   }
-  return deliver(request, task, decision)
+  return await deliver(request, task, decision)
 }
 
 const exerciseDecision = async (app, a) => {
@@ -154,8 +154,12 @@ const explore = async (a) => {
       return
     }
     step = advance(a)
-      .then((status) => console.log(outcome[status]))
-      .catch(() => console.log(outcome.unavailable))
+      .then((status) => {
+        console.log(outcome[status])
+      })
+      .catch(() => {
+        console.log(outcome.unavailable)
+      })
       .finally(() => {
         step = undefined
       })

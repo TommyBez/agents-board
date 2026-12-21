@@ -29,7 +29,7 @@ export default defineTool({
       {
         context: ctx,
         auth: ctx.session.auth.current,
-        getSandbox: () => ctx.getSandbox(),
+        getSandbox: async () => await ctx.getSandbox(),
         sessionId: ctx.session.id,
         abortSignal: ctx.abortSignal,
       }

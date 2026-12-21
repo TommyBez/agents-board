@@ -7,11 +7,15 @@ export const useWideEnough = (width: number) => {
       if (!element) {
         return
       }
-      const measure = () => setWide(element.offsetWidth >= width)
+      const measure = () => {
+        setWide(element.offsetWidth >= width)
+      }
       const observer = new ResizeObserver(measure)
       measure()
       observer.observe(element)
-      return () => observer.disconnect()
+      return () => {
+        observer.disconnect()
+      }
     },
     [width]
   )

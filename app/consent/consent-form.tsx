@@ -88,7 +88,9 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
                 value={purpose}
                 disabled={!!pending}
                 placeholder="Controlla testi e allegati"
-                onChange={(event) => setPurpose(event.target.value)}
+                onChange={(event) => {
+                  setPurpose(event.target.value)
+                }}
               />
               <p className="text-muted-foreground text-xs">Visibile ai partecipanti.</p>
             </>
@@ -122,7 +124,9 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
               <input
                 type="checkbox"
                 checked={allowWrite}
-                onChange={(event) => setAllowWrite(event.target.checked)}
+                onChange={(event) => {
+                  setAllowWrite(event.target.checked)
+                }}
                 disabled={pending !== null}
                 className="accent-primary mt-1 size-4 shrink-0"
               />
@@ -138,7 +142,9 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button
           type="button"
-          onClick={() => decide(false)}
+          onClick={async () => {
+            await decide(false)
+          }}
           disabled={pending !== null}
           className="hover:bg-muted focus-visible:outline-ring inline-flex h-10 items-center justify-center rounded-md border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
         >
@@ -146,7 +152,9 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
         </button>
         <button
           type="button"
-          onClick={() => decide(true)}
+          onClick={async () => {
+            await decide(true)
+          }}
           disabled={pending !== null || !granted.length || !spaceId || (shared && !purpose.trim())}
           className={PRIMARY_BUTTON}
         >

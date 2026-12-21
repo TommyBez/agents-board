@@ -14,7 +14,7 @@ const writerOf = (caller: Caller) => ({
   person: caller.member,
   board: caller.board,
   identities: caller.identities,
-  writeText: (channel: string, text: string) => caller.writeText(channel, text),
+  writeText: async (channel: string, text: string) => await caller.writeText(channel, text),
 })
 
 export const callerInSpace = (caller: Caller, space: Space) => spaceActor(writerOf(caller), space, caller.live)

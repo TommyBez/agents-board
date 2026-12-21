@@ -23,7 +23,7 @@ export const POST = channelRoute(async (channel, { request, member, access }) =>
   return new Response(null, { status: 204 })
 })
 
-export const GET = channelRoute((channel, { request, member, access }) => {
+export const GET = channelRoute(async (channel, { request, member, access }) => {
   const board = scopedBoard(access, member.handle, false, channel)
 
   const stop = new AbortController()
@@ -65,13 +65,11 @@ export const GET = channelRoute((channel, { request, member, access }) => {
       stop.abort()
     },
   })
-  return Promise.resolve(
-    new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'private, no-store, no-transform',
-        'X-Accel-Buffering': 'no',
-      },
-    })
-  )
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'private, no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+    },
+  })
 })

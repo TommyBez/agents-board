@@ -19,9 +19,9 @@ const seed = async () => {
   }
 }
 
-export const ensureSeeded = (): Promise<void> => {
+export const ensureSeeded = async (): Promise<void> => {
   hot.seeded ??= seed()
-  return hot.seeded
+  await hot.seeded
 }
 
 export const ensureBoardActor = async (name: string, opts: { avatar?: string } = {}): Promise<void> => {
@@ -43,4 +43,5 @@ export const ensureBoardActor = async (name: string, opts: { avatar?: string } =
   await recordActorWithoutPosting(as, anchor.id)
 }
 
-const recordActorWithoutPosting = (as: Board, messageId: string) => as.label(messageId, { unset: ['t-board-actor-seen-never-set'] })
+const recordActorWithoutPosting = async (as: Board, messageId: string) =>
+  await as.label(messageId, { unset: ['t-board-actor-seen-never-set'] })

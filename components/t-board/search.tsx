@@ -67,7 +67,12 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, onClose, o
   const [query, setQuery] = useState('')
   const [searched, setSearched] = useState<Searched | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+    },
+    []
+  )
   const q = query.trim()
   const filter = q.toLocaleLowerCase('it').replace(/^[@#]/u, '')
   const actions = [...DESTINATIONS, { key: 'nuovo', title: 'Nuovo task', icon: Plus } as const].filter((action) =>
@@ -95,13 +100,16 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, onClose, o
           onQueryChange={(next) => {
             setQuery(next)
             clearTimeout(timer.current)
-            timer.current = setTimeout(() => find(next.trim(), scope), SEARCH_DELAY)
+            timer.current = setTimeout(() => {
+              find(next.trim(), scope)
+            }, SEARCH_DELAY)
           }}
           className="flex min-h-0 flex-col"
           onAction={(value) => {
             onClose()
             if (value === 'nuovo') {
-              return onNewTask()
+              onNewTask()
+              return
             }
             closeNavigation()
             if (value.startsWith('#')) {
@@ -150,7 +158,13 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, onClose, o
             {q.length >= MIN_SEARCH_TEXT &&
               (searched?.key === `${scope}/${q}` ? (
                 <Suspense key={searched.key} fallback={<ResultsSkeleton />}>
-                  <Matches text={q} list={searched.list} onChange={(list) => setSearched({ ...searched, list })} />
+                  <Matches
+                    text={q}
+                    list={searched.list}
+                    onChange={(list) => {
+                      setSearched({ ...searched, list })
+                    }}
+                  />
                 </Suspense>
               ) : (
                 <ResultsSkeleton />
@@ -283,7 +297,9 @@ interface SearchOwner {
 export const useSearch = ({ scope, channel, actors, directory }: SearchOwner) => {
   const dialog = useDialog()
   const composer = useTaskComposer(directory)
-  const create = () => composer.create({ channel })
+  const create = () => {
+    composer.create({ channel })
+  }
   const dialogs = (
     <>
       {dialog.key > 0 && (

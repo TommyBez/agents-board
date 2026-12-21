@@ -29,7 +29,9 @@ export const MessageComposer = ({ space, writer, to, recipients, suggestion, clo
       title="Scrivi un messaggio"
       close={close}
       draft={draft}
-      action={() => writeMessage({ space: space.path, clientId: draft.sendId(), text: draft.text, files: draft.files, to: draft.target })}
+      action={async () =>
+        await writeMessage({ space: space.path, clientId: draft.sendId(), text: draft.text, files: draft.files, to: draft.target })
+      }
       complete={recipients.some((person) => person.handle === draft.target)}
       audience={{ icon: UsersRound, text: `Chi legge · ${space.name} e il team` }}
       send={`Invia in ${spaceTitle(space)}`}

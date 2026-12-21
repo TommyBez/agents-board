@@ -6,7 +6,7 @@ import { WorkspaceFrame } from '@/components/t-board/workspace-frame'
 
 import { workspaceSession } from './workspace'
 
-const InternalGate = () => workspaceSession().then(() => null)
+const InternalGate = async () => await workspaceSession().then(() => null)
 
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   return (

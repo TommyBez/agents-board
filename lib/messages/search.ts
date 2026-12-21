@@ -58,7 +58,7 @@ const searchByChannel = async (
   const listed = await listChannels(access)
   const remaining = listed.map(({ path }) => path).filter((path) => !channelsFrom || path.localeCompare(channelsFrom) >= 0)
   const channels = remaining.slice(0, channelsPerPage)
-  const pages = await Promise.allSettled(channels.map((channel) => board.threads({ ...query, channel })))
+  const pages = await Promise.allSettled(channels.map(async (channel) => await board.threads({ ...query, channel })))
   const live = await access.recheck()
   const nextChannelsFrom = remaining.slice(channelsPerPage).find(live.canRead) ?? null
   const searched: Coverage[] = []
@@ -125,5 +125,5 @@ export const searchThreads = async (
     }
   }
 
-  return searchByChannel(board, access, input, channelsPerPage)
+  return await searchByChannel(board, access, input, channelsPerPage)
 }

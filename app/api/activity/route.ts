@@ -14,7 +14,7 @@ export const GET = workspaceOrSpaceRoute(async ({ request, member, query, access
     const longPoll = boards.length === 1 ? 20 : 2
     const wait = after ? longPoll : 0
     const pages = await Promise.all(
-      boards.map((board, i) => board.poll({ after: positions[i] || undefined, channel: space?.path, wait }, request.signal))
+      boards.map(async (board, i) => await board.poll({ after: positions[i] || undefined, channel: space?.path, wait }, request.signal))
     )
     if (space) {
       const currentAccess = await access.recheck()

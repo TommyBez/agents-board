@@ -35,7 +35,9 @@ export const ConnectionStatus = ({ hasClients, lastContact }: ConnectionStatusPr
         disabled={refreshing}
         onClick={() => {
           setChecked(true)
-          refresh(() => router.refresh())
+          refresh(() => {
+            router.refresh()
+          })
         }}
       >
         <RefreshCw className="size-3.5" aria-hidden /> {refreshing ? 'Verifica…' : 'Aggiorna stato'}
@@ -54,8 +56,12 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
     if (!copied) {
       return
     }
-    const reset = setTimeout(() => setStatus('idle'), 2000)
-    return () => clearTimeout(reset)
+    const reset = setTimeout(() => {
+      setStatus('idle')
+    }, 2000)
+    return () => {
+      clearTimeout(reset)
+    }
   }, [copied])
 
   const copy = async () => {
@@ -94,7 +100,9 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
             className="text-primary min-h-9 rounded px-1 text-[13px] font-medium hover:underline"
             aria-expanded={expanded}
             aria-controls={id}
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => {
+              setExpanded(!expanded)
+            }}
           >
             {expanded ? 'Nascondi' : 'Mostra testo'}
           </button>
@@ -138,7 +146,13 @@ export const ConfirmAction = ({ label, name, title, consequence, action }: Confi
 export const RefreshButton = ({ children }: { children: ReactNode }) => {
   const router = useRouter()
   return (
-    <button type="button" className={SMALL_BUTTON} onClick={() => router.refresh()}>
+    <button
+      type="button"
+      className={SMALL_BUTTON}
+      onClick={() => {
+        router.refresh()
+      }}
+    >
       <RefreshCw aria-hidden />
       {children}
     </button>

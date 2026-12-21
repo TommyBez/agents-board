@@ -21,7 +21,7 @@ export const collectPages = async <Item>(
   const items: Item[] = []
   let next: string | null = null
   let read = 0
-  for await (const page of pages((cursor) => load(cursor, items.length))) {
+  for await (const page of pages(async (cursor) => await load(cursor, items.length))) {
     items.push(...page.items)
     next = page.cursor ?? null
     read += 1

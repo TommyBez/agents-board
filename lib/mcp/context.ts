@@ -140,7 +140,7 @@ export const buildCaller = async (connection: Connection, options: CallerOptions
   const channel = await channelInScope(target, access, options.write)
   let directory: Promise<Identities> | undefined
   let names: ReturnType<typeof actorNameMap> | undefined
-  const identities = () => (directory ??= listExternalAgentIdentities(organizationId))
+  const identities = async () => await (directory ??= listExternalAgentIdentities(organizationId))
   return {
     organizationId,
     space,
@@ -151,15 +151,16 @@ export const buildCaller = async (connection: Connection, options: CallerOptions
     access,
     board: scopedBoard(access, profile, options.write, channel),
     identities,
-    actorNames: () => (names ??= space ? Promise.resolve(new Map<string, string>()) : actorNameMap()),
-    writeText: (path, text, to) => (space ? sharedText(space, text, to) : withExactMentions(text, member, path, { to, identities })),
+    actorNames: async () => await (names ??= space ? Promise.resolve(new Map<string, string>()) : actorNameMap()),
+    writeText: async (path, text, to) =>
+      space ? await sharedText(space, text, to) : await withExactMentions(text, member, path, { to, identities }),
     channel(path) {
       if (!access.canRead(path)) {
         throw notFound(`Channel "${path}"`)
       }
       return path
     },
-    rootOf: async (messageId) => rootIn(await access.recheck(), messageId),
+    rootOf: async (messageId) => await rootIn(await access.recheck(), messageId),
     async live() {
       const [grant, current] = await Promise.all([checkGrant(token), access.recheck()])
       if (!grant.ok) {

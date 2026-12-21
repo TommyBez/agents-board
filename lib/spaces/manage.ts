@@ -152,7 +152,8 @@ export const setConnection = async (userId: string, path: string, target: string
   await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
     if (!enabled) {
-      return withdraw(tx, space.id, target, clientId)
+      await withdraw(tx, space.id, target, clientId)
+      return
     }
     const [active] = await tx
       .select()

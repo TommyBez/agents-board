@@ -109,7 +109,9 @@ export const postPublic: WebhookTransport = async (input, verification) => {
           chunks.push(chunk)
         }
       })
-      res.once('end', () => resolve(new Response(Buffer.concat(chunks).toString('utf-8'), { status })))
+      res.once('end', () => {
+        resolve(new Response(Buffer.concat(chunks).toString('utf-8'), { status }))
+      })
     }
   )
   req.once('upgrade', (_res, socket) => {
@@ -118,7 +120,7 @@ export const postPublic: WebhookTransport = async (input, verification) => {
   })
   req.once('error', reject)
   req.end(body)
-  return promise
+  return await promise
 }
 
 export const failureOf = (error: unknown): ExperimentalMcpWebhookFailure => {
@@ -129,11 +131,17 @@ export const failureOf = (error: unknown): ExperimentalMcpWebhookFailure => {
   return /TLS|CERT|SSL/u.test(code) ? 'tls_error' : 'connection_refused'
 }
 
-export const signedPost = (target: Target, payload: object, deliveryId: string, transport: WebhookTransport, signal?: AbortSignal) => {
+export const signedPost = async (
+  target: Target,
+  payload: object,
+  deliveryId: string,
+  transport: WebhookTransport,
+  signal?: AbortSignal
+) => {
   const now = new Date()
   const body = JSON.stringify(payload)
   const timeout = AbortSignal.timeout(8000)
-  return transport(
+  return await transport(
     new Request(target.url, {
       method: 'POST',
       body,

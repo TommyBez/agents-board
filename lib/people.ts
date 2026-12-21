@@ -25,7 +25,7 @@ export interface Viewer {
   isAdmin: boolean
 }
 
-export const internalAgents = () => listExternalAgentIdentities(INTERNAL)
+export const internalAgents = async () => await listExternalAgentIdentities(INTERNAL)
 
 const activePeople = async (members?: ReadonlySet<string>) => {
   const rows = await db

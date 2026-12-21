@@ -62,8 +62,14 @@ export const Pages = <T extends Page<unknown>>({ list, onChange, label, children
   }
   const last = results.at(-1)
   const next = last?.ok ? last.page.next : null
-  const change = (after: string | undefined, keep: number) => start(() => onChange(load(list, after, keep)))
-  const retry = () => change(list.pages.at(-1)?.after, list.pages.length - 1)
+  const change = (after: string | undefined, keep: number) => {
+    start(() => {
+      onChange(load(list, after, keep))
+    })
+  }
+  const retry = () => {
+    change(list.pages.at(-1)?.after, list.pages.length - 1)
+  }
   return (
     <>
       {children(
@@ -76,7 +82,9 @@ export const Pages = <T extends Page<unknown>>({ list, onChange, label, children
           <button
             type="button"
             className="button small mx-auto my-2 flex"
-            onClick={() => change(next, list.pages.length)}
+            onClick={() => {
+              change(next, list.pages.length)
+            }}
             disabled={loading}
           >
             {label}

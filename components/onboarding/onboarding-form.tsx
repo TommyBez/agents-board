@@ -71,7 +71,13 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
   }
 
   return (
-    <form action={formAction} onChange={() => setDismissed(state)} className="flex flex-col gap-5">
+    <form
+      action={formAction}
+      onChange={() => {
+        setDismissed(state)
+      }}
+      className="flex flex-col gap-5"
+    >
       <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-sm">
         <CheckCircle2 size={16} aria-hidden className="shrink-0 text-emerald-700" />
         <span className="wrap-anywhere">{email} · verificata</span>
@@ -131,7 +137,9 @@ const HandleField = ({ handle, check, change }: HandleFieldProps) => (
         spellCheck={false}
         placeholder="giulia-mori"
         value={handle}
-        onChange={(event) => change(normalizeHandle(event.currentTarget.value))}
+        onChange={(event) => {
+          change(normalizeHandle(event.currentTarget.value))
+        }}
         aria-describedby="handle-hint handle-status"
         aria-invalid={check ? !check.ok : undefined}
         className="h-11 min-w-0 flex-1 bg-transparent px-1 text-[15px] outline-none"

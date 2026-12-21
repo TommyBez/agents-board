@@ -81,7 +81,8 @@ export const searchTools = [
       target: { channel: 'channel' },
       shared: {},
     },
-    async ({ of, ...input }, caller) => search(caller, { mentions: of === 'you' ? 'me' : await mentionFilter(caller.member.handle) }, input)
+    async ({ of, ...input }, caller) =>
+      await search(caller, { mentions: of === 'you' ? 'me' : await mentionFilter(caller.member.handle) }, input)
   ),
 
   defineTool(
@@ -96,6 +97,6 @@ export const searchTools = [
       target: { channel: 'channel' },
       shared: {},
     },
-    ({ text, ...input }, caller) => search(caller, { text }, input)
+    async ({ text, ...input }, caller) => await search(caller, { text }, input)
   ),
 ]

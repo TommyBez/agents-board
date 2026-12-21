@@ -101,9 +101,9 @@ export const workspaceRoute = <Params = object>(handler: Handler<Workspace, Para
 export const workspaceOrSpaceRoute = (handler: Handler<WorkspaceOrSpace, object>) => memberRoute(openWorkspaceOrSpace, handler)
 
 export const channelRoute = (handler: (channel: string, input: MemberRequest<Workspace>) => Promise<unknown>) =>
-  workspaceRoute<{ channel: string }>((input, { channel }) => {
+  workspaceRoute<{ channel: string }>(async (input, { channel }) => {
     if (!input.access.canRead(channel)) {
       throw sameAsMissing()
     }
-    return handler(channel, input)
+    return await handler(channel, input)
   })

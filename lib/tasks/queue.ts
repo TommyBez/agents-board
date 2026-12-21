@@ -47,11 +47,11 @@ export const dashboardPage = async (board: Board, query: Omit<Filters, 'state'>)
       return all
     }
   }
-  return orderedPage(board, query, DASHBOARD_STATES)
+  return await orderedPage(board, query, DASHBOARD_STATES)
 }
 
-export const decisionPage = (board: Board, query: Omit<Filters, 'state'> & { by: string }) =>
-  orderedPage(board, query, TASK_STATES.filter(needsReview))
+export const decisionPage = async (board: Board, query: Omit<Filters, 'state'> & { by: string }) =>
+  await orderedPage(board, query, TASK_STATES.filter(needsReview))
 
 const orderedPage = async (board: Board, query: Omit<Filters, 'state'>, states: readonly Filters['state'][]) => {
   const { after } = query

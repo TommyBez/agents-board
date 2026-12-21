@@ -54,14 +54,14 @@ const readPrincipal = async (board: Board): Promise<string> => {
   }
 }
 
-export const boardPrincipal = (board: Board): Promise<string> => {
+export const boardPrincipal = async (board: Board): Promise<string> => {
   const cached = principals.get(board)
   if (cached) {
-    return cached
+    return await cached
   }
   const principal = readPrincipal(board)
   principals.set(board, principal)
-  return principal
+  return await principal
 }
 
 const LOCAL_PRINCIPAL = 'board:client'

@@ -24,7 +24,7 @@ const inviteRequired = () => APIError.from('BAD_REQUEST', INVITE_REQUIRED)
 
 const mayReceiveCode = async (email: string, token: string | null) => {
   if (token) {
-    return isInvited(token, email)
+    return await isInvited(token, email)
   }
   const account = await accountByEmail(db, email)
   return Boolean(account && !account.suspended)
@@ -57,8 +57,20 @@ export const signInGate = () =>
     init: () => ({
       options: {
         databaseHooks: {
-          user: { create: { before: (account: { email: string }, ctx) => requireInvitation(account, ctx?.body) } },
-          session: { create: { before: (session: { userId: string }, ctx) => admit(session.userId, ctx?.body) } },
+          user: {
+            create: {
+              before: async (account: { email: string }, ctx) => {
+                await requireInvitation(account, ctx?.body)
+              },
+            },
+          },
+          session: {
+            create: {
+              before: async (session: { userId: string }, ctx) => {
+                await admit(session.userId, ctx?.body)
+              },
+            },
+          },
         },
       },
     }),
@@ -85,7 +97,7 @@ export const signInGate = () =>
             if (token) {
               throw inviteRequired()
             }
-            return ctx.json({ success: true })
+            return await ctx.json({ success: true })
           }),
         },
         {

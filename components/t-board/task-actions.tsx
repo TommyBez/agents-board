@@ -20,7 +20,14 @@ interface TaskActionsProps {
 export const TaskActions = ({ task: { can, blocked }, pending, onEdit, onAnswer, onChange, onRetry }: TaskActionsProps) => (
   <div className="flex flex-wrap gap-2 empty:hidden">
     {can.claim && (
-      <button type="button" className="button small primary" disabled={pending} onClick={() => onChange('claim')}>
+      <button
+        type="button"
+        className="button small primary"
+        disabled={pending}
+        onClick={() => {
+          onChange('claim')
+        }}
+      >
         <Play />
         Prendi in carico
       </button>
@@ -30,14 +37,23 @@ export const TaskActions = ({ task: { can, blocked }, pending, onEdit, onAnswer,
         type="button"
         className={can.held ? 'button small primary' : 'button small'}
         disabled={pending}
-        onClick={() => onEdit('complete')}
+        onClick={() => {
+          onEdit('complete')
+        }}
       >
         <Check />
         Completa
       </button>
     )}
     {can.held && (
-      <button type="button" className="button small" onClick={() => onChange('renew')} disabled={pending}>
+      <button
+        type="button"
+        className="button small"
+        onClick={() => {
+          onChange('renew')
+        }}
+        disabled={pending}
+      >
         <Clock />
         Rinnova
       </button>
@@ -45,11 +61,25 @@ export const TaskActions = ({ task: { can, blocked }, pending, onEdit, onAnswer,
     {can.unblock && (
       <>
         {blocked && (
-          <button type="button" className="button small primary" onClick={() => onAnswer(blocked.reason)} disabled={pending}>
+          <button
+            type="button"
+            className="button small primary"
+            onClick={() => {
+              onAnswer(blocked.reason)
+            }}
+            disabled={pending}
+          >
             {ANSWER_TITLE}
           </button>
         )}
-        <button type="button" className="button small" onClick={() => onChange('unblock')} disabled={pending}>
+        <button
+          type="button"
+          className="button small"
+          onClick={() => {
+            onChange('unblock')
+          }}
+          disabled={pending}
+        >
           Sblocca
         </button>
       </>
@@ -61,7 +91,13 @@ export const TaskActions = ({ task: { can, blocked }, pending, onEdit, onAnswer,
       </button>
     )}
     {can.edit && (
-      <button type="button" className="button small" onClick={() => onEdit('fields')}>
+      <button
+        type="button"
+        className="button small"
+        onClick={() => {
+          onEdit('fields')
+        }}
+      >
         <Flag />
         Dettagli
       </button>

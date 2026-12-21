@@ -33,8 +33,8 @@ const syncName = async (tx: Tx, userId: string, name: PersonName) => {
     .where(eq(user.id, userId))
 }
 
-export const onboard = (userId: string, handle: string, name: PersonName): Promise<boolean> =>
-  db.transaction(async (tx) => {
+export const onboard = async (userId: string, handle: string, name: PersonName): Promise<boolean> =>
+  await db.transaction(async (tx) => {
     const created = await tx
       .insert(profile)
       .values({ userId, handle, ...name })

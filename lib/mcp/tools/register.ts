@@ -134,7 +134,7 @@ export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
         },
         ...(write ? { scopeChallenge: requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) } : {}),
       },
-      (args: Record<string, unknown>, ctx: ServerContext) => call(tool, tools, args, ctx)
+      async (args: Record<string, unknown>, ctx: ServerContext) => await call(tool, tools, args, ctx)
     )
   }
   server.server.use('tools/list', async (request, ctx, next) => {

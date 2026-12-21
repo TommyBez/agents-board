@@ -69,7 +69,9 @@ const useCooldown = (onElapsed: () => void) => {
         announceElapsed()
       }
     }, 1000)
-    return () => clearInterval(interval)
+    return () => {
+      clearInterval(interval)
+    }
   }, [retryAt])
 
   const start = (wait: number) => {
@@ -132,21 +134,27 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
   const [notice, setNotice] = useState('')
   const [otp, setOtp] = useState('')
   const controller = useMemo(() => createOTPInputController(), [])
-  const cooldown = useCooldown(() => setError((message) => (message === tooMany ? null : message)))
+  const cooldown = useCooldown(() => {
+    setError((message) => (message === tooMany ? null : message))
+  })
   const { seconds, requestsLimited, verifyingLimited } = cooldown
   const busy = Boolean(pending)
   const requestOptions = (request: Request) => ({
     ...(invite ? { body: { inviteToken: invite.token } } : {}),
-    onError: ({ response }: { response: Response }) => cooldown.limit(request, response),
+    onError: ({ response }: { response: Response }) => {
+      cooldown.limit(request, response)
+    },
   })
 
   const showFailure = (failure: { code?: string; status: number; error?: unknown }) => {
     const code = failure.code ?? (typeof failure.error === 'string' ? failure.error : '')
     if (invite && code === INVITE_REQUIRED.code) {
-      return setInvalidInvite(true)
+      setInvalidInvite(true)
+      return
     }
     if (failure.status === 429) {
-      return setError(tooMany)
+      setError(tooMany)
+      return
     }
     setError(errors[code] ?? 'Non è stato possibile continuare. Riprova tra poco.')
   }
@@ -159,7 +167,8 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
       fetchOptions: requestOptions('send'),
     })
     if (failure) {
-      return showFailure(failure)
+      showFailure(failure)
+      return
     }
     setEmail(address)
     setOtp('')
@@ -192,7 +201,8 @@ export const AuthForm = ({ next, authorizingAgent, invite }: AuthFormProps) => {
       return
     }
     if (!codeSent) {
-      return sendCode()
+      await sendCode()
+      return
     }
     if (otp.length !== SIGN_IN_CODE.length) {
       return
@@ -320,7 +330,9 @@ const EmailField = ({ label, value, readOnly, onChange }: EmailFieldProps) => (
       placeholder="nome@azienda.it"
       value={value}
       readOnly={readOnly}
-      onChange={(event) => onChange(event.currentTarget.value)}
+      onChange={(event) => {
+        onChange(event.currentTarget.value)
+      }}
       className={FIELD_CLASS}
     />
   </div>

@@ -90,7 +90,7 @@ export const inviteToSpace = async (
       .where(eq(profile.userId, userId))
     return fullName(sender.firstName, sender.lastName)
   })
-  return deliverInvitation(
+  return await deliverInvitation(
     spaceInviteEmail(email, { inviter, canConnect, space: space.name, purpose: space.purpose, url, expiresAt }),
     () => db.update(invitation).set({ sentAt: new Date() }).where(eq(invitation.id, id))
   )
@@ -132,8 +132,8 @@ const invitationsTo = async (userId: string, condition: SQL | undefined): Promis
   return rows.map(({ firstName, lastName, ...row }) => ({ ...row, inviter: fullName(firstName, lastName) }))
 }
 
-export const pendingInvitations = (userId: string): Promise<SpaceInvitation[]> =>
-  invitationsTo(userId, and(usable, isNotNull(invitation.sentAt)))
+export const pendingInvitations = async (userId: string): Promise<SpaceInvitation[]> =>
+  await invitationsTo(userId, and(usable, isNotNull(invitation.sentAt)))
 
 export const invitationFor = async (token: string, userId: string): Promise<SpaceInvitation | null> => {
   const alreadyAccepted = and(eq(invitation.status, 'accepted'), eq(invitation.acceptedBy, userId), isNotNull(member.id))
@@ -141,8 +141,8 @@ export const invitationFor = async (token: string, userId: string): Promise<Spac
   return found ?? null
 }
 
-export const acceptInvitation = (userId: string, id: string): Promise<string> =>
-  db.transaction(async (tx) => {
+export const acceptInvitation = async (userId: string, id: string): Promise<string> =>
+  await db.transaction(async (tx) => {
     const [match] = await tx
       .select({
         usable: sql<boolean>`${usable}`,

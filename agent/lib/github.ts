@@ -17,8 +17,8 @@ class GitHubError extends Error {
   }
 }
 
-const token = (): Promise<string> =>
-  getToken(GITHUB_CONNECTOR, {
+const token = async (): Promise<string> =>
+  await getToken(GITHUB_CONNECTOR, {
     subject: { type: 'app' },
     authorizationDetails: [
       {
@@ -89,7 +89,7 @@ export const publishDraftPullRequest = async (input: PublishInput): Promise<Publ
   }
   const baseCommit = await call<{ tree: { sha: string } }>(auth, 'GET', `/git/commits/${input.base}`)
 
-  const tree = await Array.fromAsync(input.files, (file) => treeEntry(auth, file))
+  const tree = await Array.fromAsync(input.files, async (file) => await treeEntry(auth, file))
   const newTree = await call<{ sha: string }>(auth, 'POST', '/git/trees', { base_tree: baseCommit.tree.sha, tree })
   const commit = await call<{ sha: string }>(auth, 'POST', '/git/commits', {
     message: input.title,

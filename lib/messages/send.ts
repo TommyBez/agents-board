@@ -58,7 +58,7 @@ const upload = async (member: TaskPerson, board: Board, channel: string, files: 
   if (!files.length) {
     return {}
   }
-  const attachments = await Promise.all(files.map((file) => board.upload({ name: file.name, data: file })))
+  const attachments = await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file })))
   if (!isReadable(await channelVisibility(pool, channel, member.userId, INTERNAL_SCOPE))) {
     throw new MessageRefusalError('Canale non disponibile.')
   }
@@ -95,5 +95,5 @@ export const scheduleMessage = async (
     throw new MessageRefusalError('Per avviare Dev invia subito il messaggio.')
   }
   const payload = { text, noSync: content.noSync, ...(await upload(member, board, channel, content.files)) }
-  return board.schedule('thread' in target ? { re: target.thread } : channel, { ...payload, ...when })
+  return await board.schedule('thread' in target ? { re: target.thread } : channel, { ...payload, ...when })
 }

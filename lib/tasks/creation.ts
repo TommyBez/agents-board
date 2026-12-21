@@ -55,7 +55,7 @@ export const planBatch = async (actor: TaskActor, channel: string, steps: StepIn
       checkAssignee(directory, assignee)
     }
   }
-  return mapInBatches(steps, 8, async (step) => {
+  return await mapInBatches(steps, 8, async (step) => {
     const [text, assigned] = await Promise.all([actor.writeText(channel, step.text), assignment(actor.board, step.assignee, step.labels)])
     return {
       ...(step.key ? { key: step.key } : {}),
@@ -72,7 +72,7 @@ export const createPlan = async (actor: TaskActor, channel: string, batch: TaskI
   return { tasks, devStarted: await tasksCreated(actor, tasks) }
 }
 
-export const createResumablePlan = (
+export const createResumablePlan = async (
   actor: TaskActor,
   channel: string,
   batch: TaskInBatch[],
@@ -88,12 +88,16 @@ export const createResumablePlan = (
     await tasksCreated(actor, tasks)
     return tasks
   }
-  return createTasksInChunks({ tasks: { createMany } }, channel, batch, { id })
+  return await createTasksInChunks({ tasks: { createMany } }, channel, batch, { id })
 }
 
 const tasksCreated = async (actor: TaskActor, roots: MessageView[]): Promise<boolean> => {
   const handedBy = actsInPerson(actor) ? actor.person.userId : undefined
-  const followUps = await Promise.allSettled(roots.map((after) => actor.taskChanged({ before: null, after, handedBy })))
+  const followUps = await Promise.allSettled(
+    roots.map(async (after) => {
+      await actor.taskChanged({ before: null, after, handedBy })
+    })
+  )
   const failed = followUps.find((result) => result.status === 'rejected')
   if (failed) {
     console.error('[t-board] could not follow up after task creation:', failed.reason)

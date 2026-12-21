@@ -14,7 +14,9 @@ export const closeNavigation = () => {
 
 export const IntentLink = (props: Omit<ComponentProps<typeof Link>, 'prefetch'>) => {
   const [intent, setIntent] = useState(false)
-  const show = () => setIntent(true)
+  const show = () => {
+    setIntent(true)
+  }
   return <Link {...props} prefetch={intent ? true : 'auto'} onPointerEnter={show} onFocus={show} />
 }
 

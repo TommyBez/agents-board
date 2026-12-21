@@ -98,7 +98,8 @@ test('an authorized reply keeps its retry budget while an unblocked task waits o
 })
 
 test('an authorized reply steers only the matching held claim', async () => {
-  const inspect = (state, epoch) => prepareDispatch(db, board({ ...root, task: { ...task, state, epoch } }, reply), request, facts)
+  const inspect = async (state, epoch) =>
+    await prepareDispatch(db, board({ ...root, task: { ...task, state, epoch } }, reply), request, facts)
   await storeClaim(db, {
     taskId: root.id,
     epoch: 3,

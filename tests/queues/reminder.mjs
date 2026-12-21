@@ -20,10 +20,10 @@ Object.assign(process.env, { VERCEL_CLI_VERSION, VERCEL_QUEUE_BASE_URL, VERCEL_Q
 
 test('local Vercel Queues delivers two callbacks and Emulate receives one private reminder', { timeout: 35_000 }, async (t) => {
   const localFetch = globalThis.fetch
-  t.mock.method(globalThis, 'fetch', (input, options) => {
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input instanceof Request ? input.url : input)
     assert.ok(loopback(url), 'Only loopback requests are allowed in this test')
-    return localFetch(input, { ...options, redirect: 'error' })
+    return await localFetch(input, { ...options, redirect: 'error' })
   })
   const mail = await captureMail(t)
   const { customer, studio, space, path } = await createPilot(db)
@@ -88,8 +88,9 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
   assert.ok(options.retentionSeconds > options.delaySeconds)
   assert.equal(await mail.count(), 0)
   await db.query(`update space_reminder set "createdAt"=now()-interval '25 hours'`)
-  await Array.fromAsync({ length: 2 }, () =>
-    publish(topic, payload, { retentionSeconds: 180, delaySeconds: 1, idempotencyKey: randomUUID() })
+  await Array.fromAsync(
+    { length: 2 },
+    async () => await publish(topic, payload, { retentionSeconds: 180, delaySeconds: 1, idempotencyKey: randomUUID() })
   )
   await completed.promise
   assert.deepEqual(callbacks, [200, 200])

@@ -110,6 +110,8 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     sendId,
     handleClear,
     sending,
-    handleDismissProblem: () => setProblem(''),
+    handleDismissProblem: () => {
+      setProblem('')
+    },
   }
 }

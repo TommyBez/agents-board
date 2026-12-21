@@ -116,7 +116,7 @@ export const createTaskTool = defineTool(
         text: expectedResult ? assignmentText(source.text, expectedResult) : source.text,
         id: idempotencyKey && idempotentId(caller, idempotencyKey),
         noSync,
-        attachments: () => uploadAttachments(caller, attachments),
+        attachments: async () => await uploadAttachments(caller, attachments),
       })
     }
     const root = thread ? await readTaskRoot(caller, created.task.id) : (created.claim?.task ?? created.task)
@@ -178,7 +178,7 @@ export const taskCreationTools = [
         tasks.map((task) => ({ ...task, needs: task.needs ?? [], assignee: assigneeInput(caller, task.assignTo), noSync }))
       )
       if (mode === 'resumable' && id) {
-        return writeResumablePlan(caller, target, batch, id)
+        return await writeResumablePlan(caller, target, batch, id)
       }
       const { tasks: created } = await createPlan(actor, target, batch, id)
       const context = await viewContext(caller, created)

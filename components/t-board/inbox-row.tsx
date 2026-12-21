@@ -42,10 +42,10 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
   const { author } = row.last
   const { unread, snoozed } = shown
   const kind = kindOf(row)
-  const change = (input: InboxChange) =>
+  const change = (input: InboxChange) => {
     start(async () => {
       apply(input)
-      const result = await attempt(() => updateInbox(input))
+      const result = await attempt(async () => await updateInbox(input))
       if (!result.ok) {
         toast(result.error)
       } else if (input.action === 'remove' || input.action === 'snooze') {
@@ -54,7 +54,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
           action: {
             label: removed ? 'Riaggiungi' : 'Annulla',
             onAction: async () => {
-              const outcome = await attempt(() => updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
+              const outcome = await attempt(async () => await updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
               if (!outcome.ok) {
                 toast(outcome.error)
               }
@@ -63,7 +63,10 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
         })
       }
     })
-  const snooze = (date: Date) => change({ action: 'snooze', id: row.id, until: date.toISOString() })
+  }
+  const snooze = (date: Date) => {
+    change({ action: 'snooze', id: row.id, until: date.toISOString() })
+  }
   const title = unread ? 'Segna come letto' : 'Segna come da leggere'
   if (shown.gone) {
     return null
@@ -123,7 +126,9 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
           disabled={pending}
           title={title}
           aria-label={title}
-          onClick={() => change({ id: row.id, action: unread ? 'read' : 'unread' })}
+          onClick={() => {
+            change({ id: row.id, action: unread ? 'read' : 'unread' })
+          }}
         >
           {unread ? <MailOpen /> : <Mail />}
         </button>
@@ -134,7 +139,9 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
             disabled={pending}
             aria-label="Riporta in posta"
             title="Riporta in posta"
-            onClick={() => change({ id: row.id, action: 'unsnooze' })}
+            onClick={() => {
+              change({ id: row.id, action: 'unsnooze' })
+            }}
           >
             <AlarmClockOff />
           </button>
@@ -143,9 +150,27 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
             disabled={pending}
             title="Posticipa"
             items={[
-              { title: 'Tra un’ora', icon: Clock, handleSelect: () => snooze(new Date(Date.now() + 3_600_000)) },
-              { title: 'Domani alle 9', icon: CalendarDays, handleSelect: () => snooze(tomorrow()) },
-              { title: 'Tra una settimana', icon: CalendarClock, handleSelect: () => snooze(new Date(Date.now() + 7 * 86_400_000)) },
+              {
+                title: 'Tra un’ora',
+                icon: Clock,
+                handleSelect: () => {
+                  snooze(new Date(Date.now() + 3_600_000))
+                },
+              },
+              {
+                title: 'Domani alle 9',
+                icon: CalendarDays,
+                handleSelect: () => {
+                  snooze(tomorrow())
+                },
+              },
+              {
+                title: 'Tra una settimana',
+                icon: CalendarClock,
+                handleSelect: () => {
+                  snooze(new Date(Date.now() + 7 * 86_400_000))
+                },
+              },
             ]}
           >
             <AlarmClock />
@@ -157,7 +182,9 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
           disabled={pending}
           title="Rimuovi dalla posta"
           aria-label="Rimuovi dalla posta"
-          onClick={() => change({ id: row.id, action: 'remove' })}
+          onClick={() => {
+            change({ id: row.id, action: 'remove' })
+          }}
         >
           <Archive />
         </button>

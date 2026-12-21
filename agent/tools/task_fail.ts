@@ -6,7 +6,7 @@ import { settleTask, taskAnswer } from '../lib/task-tools'
 export default defineTool({
   description: 'Chiude come fallito il task di questo thread, con il motivo. Usalo quando non puoi farlo.',
   inputSchema: z.object({ reason: taskAnswer.describe('Il motivo, in una riga.') }),
-  execute({ reason }, ctx) {
-    return settleTask(ctx.session.auth.current, { action: 'fail', text: reason })
+  async execute({ reason }, ctx) {
+    return await settleTask(ctx.session.auth.current, { action: 'fail', text: reason })
   },
 })

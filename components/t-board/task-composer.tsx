@@ -79,7 +79,9 @@ export const useTaskComposer = (directory: Promise<Directory>, base?: string) =>
       directory={directory}
       base={base}
       onClose={dialog.handleClose}
-      onReopen={() => create(composer.seed)}
+      onReopen={() => {
+        create(composer.seed)
+      }}
     />
   )
   return { create, element }
@@ -96,7 +98,14 @@ export const NewTaskButton = ({ seed, directory, base, tasks, ...button }: NewTa
   const composer = useTaskComposer(directory, base)
   return (
     <>
-      <button type="button" aria-haspopup="dialog" {...button} onClick={async () => composer.create(await seed, tasks)} />
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        {...button}
+        onClick={async () => {
+          composer.create(await seed, tasks)
+        }}
+      />
       {composer.element}
     </>
   )
@@ -263,13 +272,23 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
               </button>
             </div>
             <div className={cn(multi && 'grid items-start gap-5 md:grid-cols-[200px_1fr]')}>
-              {multi && <PlanSteps steps={steps} active={active} onSelect={(index) => update({ active: index })} />}
+              {multi && (
+                <PlanSteps
+                  steps={steps}
+                  active={active}
+                  onSelect={(index) => {
+                    update({ active: index })
+                  }}
+                />
+              )}
               <div className="min-w-0 space-y-4" key={step.key}>
                 <StepText
                   directory={directory}
                   channel={channel}
                   value={step.text}
-                  onChange={(text) => change({ text })}
+                  onChange={(text) => {
+                    change({ text })
+                  }}
                   index={multi ? active + 1 : 0}
                 />
                 <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
@@ -280,14 +299,18 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
                           directory={directory}
                           channel={channel}
                           value={step.assignee}
-                          onChange={(assignee) => change({ assignee })}
+                          onChange={(assignee) => {
+                            change({ assignee })
+                          }}
                         />
                         <FieldInputs fields={step} onChange={change} tasks={items} />
                       </div>
                       <NeedsInput
                         choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
                         value={step.needs}
-                        onChange={(needs) => change({ needs })}
+                        onChange={(needs) => {
+                          change({ needs })
+                        }}
                       />
                     </>
                   )}
@@ -340,7 +363,9 @@ const PlanSteps = ({ steps, active, onSelect }: PlanStepsProps) => (
           'flex min-h-11 w-40 shrink-0 items-center gap-2 rounded-lg border p-2 text-left text-[13px] md:w-full',
           active === index ? 'border-primary/25 bg-accent text-primary' : 'hover:bg-muted border-transparent'
         )}
-        onClick={() => onSelect(index)}
+        onClick={() => {
+          onSelect(index)
+        }}
         aria-pressed={active === index}
       >
         <span className="grid size-5 shrink-0 place-items-center rounded-md border bg-white font-mono text-[11px]">{index + 1}</span>
@@ -384,7 +409,9 @@ const StepText = ({
             data-autofocus
             rows={3}
             maxLength={MAX_TASK_TEXT}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              onChange(e.target.value)
+            }}
             placeholder="Risultato atteso…"
             className="field max-h-56 min-h-24 resize-y pt-2.5 pr-10 text-[15px]"
           />

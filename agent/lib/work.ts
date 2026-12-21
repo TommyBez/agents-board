@@ -84,7 +84,7 @@ const messageWork = async (
   if (!mentionsDev(trigger.text) && !(await isThreadAuthorized(db, record))) {
     return { status: 'refused', note: 'thread not opened to Dev' }
   }
-  return authorizedWork(db, team, root, trigger, record, facts)
+  return await authorizedWork(db, team, root, trigger, record, facts)
 }
 
 export const prepareDispatch = async (db: Queryable, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision> => {
@@ -111,7 +111,7 @@ export const prepareDispatch = async (db: Queryable, team: Board, record: Delive
     return taskWork(root, root, record.taskEpoch, facts)
   }
 
-  return messageWork(db, team, { root, replies }, record, facts)
+  return await messageWork(db, team, { root, replies }, record, facts)
 }
 
 export const workContext = (work: Work, facts: ActiveAdmin): string[] => {

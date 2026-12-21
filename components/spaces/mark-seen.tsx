@@ -13,7 +13,9 @@ export const MarkSeen = ({ space, thread, revision }: { space: string; thread: s
     }
     mark()
     document.addEventListener('visibilitychange', mark)
-    return () => document.removeEventListener('visibilitychange', mark)
+    return () => {
+      document.removeEventListener('visibilitychange', mark)
+    }
   }, [space, thread, revision])
   return null
 }

@@ -155,15 +155,15 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
 
   process.env.BOARD_URL = app.boardUrl
   const elisa = board({}).as('elisa')
-  await Array.fromAsync({ length: 55 }, (_, index) => elisa.post('generale', { text: `Storico ${index}`, noSync: true }))
+  await Array.fromAsync({ length: 55 }, async (_, index) => await elisa.post('generale', { text: `Storico ${index}`, noSync: true }))
   await page.reload()
   await article(feed, 'Storico 54').waitFor()
   const loaded = await feed.getByRole('article').count()
   assert.equal(loaded, 50)
-  await until(() => feed.evaluate((node) => node.scrollTop > 0), 'the feed starts at the newest message')
+  await until(async () => await feed.evaluate((node) => node.scrollTop > 0), 'the feed starts at the newest message')
   await feed.hover()
   await page.mouse.wheel(0, -100_000)
-  await until(() => feed.evaluate((node) => node.scrollTop === 0), 'the feed scrolls to the top')
+  await until(async () => await feed.evaluate((node) => node.scrollTop === 0), 'the feed scrolls to the top')
   const oldest = feed.getByRole('article').first()
   const marker = await oldest.getAttribute('data-message-id')
   const before = await oldest.evaluate((node) => node.getBoundingClientRect().top)

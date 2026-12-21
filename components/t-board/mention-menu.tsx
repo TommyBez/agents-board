@@ -96,7 +96,9 @@ export const MentionButton = ({ controller, field }: MentionButtonProps) => (
     type="button"
     aria-label="Menziona qualcuno"
     title="Menziona qualcuno (@)"
-    onMouseDown={(event) => event.preventDefault()}
+    onMouseDown={(event) => {
+      event.preventDefault()
+    }}
     onClick={() => {
       const element = field.current
       if (element) {

@@ -38,8 +38,9 @@ import { agentWatches } from './watches'
 
 export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
 
-const watchedThread = cache(async (id: string, userId: string, organizationId: string) =>
-  rootContaining(id, await channelAccess(pool, userId, { organizationId }))
+const watchedThread = cache(
+  async (id: string, userId: string, organizationId: string) =>
+    await rootContaining(id, await channelAccess(pool, userId, { organizationId }))
 )
 
 const ThreadTitle = async ({

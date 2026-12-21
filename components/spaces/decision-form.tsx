@@ -17,7 +17,13 @@ export const DecisionForm = ({ space, id, version }: { space: string; id: string
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <p>In sospeso</p>
-        <button type="button" className="button" onClick={() => setLater(false)}>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            setLater(false)
+          }}
+        >
           Rispondi ora
         </button>
       </div>
@@ -43,7 +49,9 @@ export const DecisionForm = ({ space, id, version }: { space: string; id: string
                   value={value}
                   checked={selected === value}
                   required
-                  onChange={() => setSelected(value)}
+                  onChange={() => {
+                    setSelected(value)
+                  }}
                   className="accent-primary size-4 shrink-0"
                 />
                 <strong className="font-medium">{CHOICES[value].option}</strong>
@@ -71,7 +79,13 @@ export const DecisionForm = ({ space, id, version }: { space: string; id: string
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <button className="button" type="button" onClick={() => setLater(true)}>
+            <button
+              className="button"
+              type="button"
+              onClick={() => {
+                setLater(true)
+              }}
+            >
               Più tardi
             </button>
             <button type="submit" className="button primary min-h-10" disabled={!selected}>

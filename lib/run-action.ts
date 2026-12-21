@@ -49,13 +49,13 @@ export const attemptAction = async <Result extends ActionResult>(
   }
 }
 
-export const runAction = <Allowed extends Gate, Result extends ActionResult>(
+export const runAction = async <Allowed extends Gate, Result extends ActionResult>(
   gate: Allowed,
   operation: (me: Gates[Allowed]) => Promise<Result>,
   failure?: string
 ): Promise<Result | Refused> =>
-  attemptAction<Result | Refused>(async () => {
+  await attemptAction<Result | Refused>(async () => {
     const me = await getSessionUser()
     const error = me ? refusal(gate, me) : 'La sessione è scaduta. Accedi di nuovo.'
-    return error ? { ok: false, error } : operation(me as Gates[Allowed])
+    return error ? { ok: false, error } : await operation(me as Gates[Allowed])
   }, failure)

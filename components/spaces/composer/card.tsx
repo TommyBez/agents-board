@@ -76,7 +76,13 @@ export const ComposerCard = ({
           </p>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {reviewing ? (
-              <button className="button" type="button" onClick={() => draft.review(false)}>
+              <button
+                className="button"
+                type="button"
+                onClick={() => {
+                  draft.review(false)
+                }}
+              >
                 Modifica
               </button>
             ) : (
@@ -91,7 +97,15 @@ export const ComposerCard = ({
               )
             )}
             {review && !reviewing ? (
-              <button key="review" type="button" className="button primary min-h-10" disabled={disabled} onClick={() => draft.review(true)}>
+              <button
+                key="review"
+                type="button"
+                className="button primary min-h-10"
+                disabled={disabled}
+                onClick={() => {
+                  draft.review(true)
+                }}
+              >
                 <Eye />
                 Verifica invio <ArrowRight />
               </button>

@@ -82,7 +82,7 @@ const firstClaimed = async <Claimed>(
       throw error
     }
   }
-  return firstClaimed(claim, others)
+  return await firstClaimed(claim, others)
 }
 
 export const claimNext = async (caller: Caller, input: { id?: string; channel?: string; label?: string; lease: number }) => {
@@ -90,7 +90,7 @@ export const claimNext = async (caller: Caller, input: { id?: string; channel?: 
   const actor = callerActor(caller)
   const claim = async (root: MessageView) => ({ claimed: true as const, claim: await claimTask(actor, root, lease) })
   if (id) {
-    return claim(await readTaskRoot(caller, id))
+    return await claim(await readTaskRoot(caller, id))
   }
   if (!channel) {
     throw new ToolError('invalid_request', 'Pass a task id or a channel.')

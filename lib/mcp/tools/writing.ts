@@ -130,7 +130,7 @@ export const writingTools = [
     async ({ channel, ...input }, caller) => {
       const target = caller.channel(channel)
       const payload = await messagePayload(caller, target, input)
-      return postedMessage(caller, await caller.board.post(target, payload))
+      return await postedMessage(caller, await caller.board.post(target, payload))
     }
   ),
 
@@ -157,7 +157,7 @@ export const writingTools = [
     async ({ id, after, ...input }, caller) => {
       const root = await caller.rootOf(id)
       const payload = await messagePayload(caller, root.channel, input)
-      return postedMessage(caller, await caller.board.reply(id, { ...payload, after }))
+      return await postedMessage(caller, await caller.board.reply(id, { ...payload, after }))
     }
   ),
 

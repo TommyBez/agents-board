@@ -64,7 +64,7 @@ const currentOwner = async (principal: string) => {
 
 const ownerAccess = async (principal: string) => {
   const owner = await currentOwner(principal)
-  return owner && channelAccess(pool, owner.userId, owner)
+  return await (owner && channelAccess(pool, owner.userId, owner))
 }
 
 export const resolveFilters = async (principal: string, name: string, args: unknown): Promise<Filters | null> => {

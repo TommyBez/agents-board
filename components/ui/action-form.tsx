@@ -29,7 +29,7 @@ export const attempt = async (call: () => Promise<ActionResult>, form?: FormData
 export const submitted =
   (action: FormAction, onSuccess?: (result: ActionDone) => void) =>
   async (_: ActionResult | null, form: FormData): Promise<ActionResult> => {
-    const result = await attempt(() => action(form), form)
+    const result = await attempt(async () => await action(form), form)
     if (!result.ok) {
       return result
     }
@@ -37,7 +37,9 @@ export const submitted =
       toast(result.warning)
     }
     if (onSuccess) {
-      startTransition(() => onSuccess(result))
+      startTransition(() => {
+        onSuccess(result)
+      })
     }
     return result
   }
@@ -69,10 +71,25 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
     setAsking(true)
   }
   return (
-    <form action={formAction} onSubmit={submit} onChange={() => setDismissed(state)} className="min-w-0 space-y-2" aria-busy={pending}>
+    <form
+      action={formAction}
+      onSubmit={submit}
+      onChange={() => {
+        setDismissed(state)
+      }}
+      className="min-w-0 space-y-2"
+      aria-busy={pending}
+    >
       <fieldset disabled={pending} className={cn('min-w-0 disabled:opacity-70', className)}>
         {typeof children === 'function' ? children(state?.values ?? {}) : children}
-        {asking && confirm && <Confirmation text={confirm} back={() => setAsking(false)} />}
+        {asking && confirm && (
+          <Confirmation
+            text={confirm}
+            back={() => {
+              setAsking(false)
+            }}
+          />
+        )}
       </fieldset>
       {pending && (
         <span aria-live="polite" aria-atomic="true" className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
@@ -101,7 +118,9 @@ const Confirmation = ({ text, back }: { text: string; back: () => void }) => {
           type="checkbox"
           required
           checked={approved}
-          onChange={(e) => setApproved(e.target.checked)}
+          onChange={(e) => {
+            setApproved(e.target.checked)
+          }}
         />
         {text}
       </label>

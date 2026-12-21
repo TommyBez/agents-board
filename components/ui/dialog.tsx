@@ -11,12 +11,21 @@ import { ErrorNote } from './error-note'
 
 export const useDialog = () => {
   const [dialog, setDialog] = useState({ key: 0, open: false })
-  useLayoutEffect(() => () => setDialog((current) => ({ ...current, open: false })), [])
+  useLayoutEffect(
+    () => () => {
+      setDialog((current) => ({ ...current, open: false }))
+    },
+    []
+  )
   return {
     key: dialog.key,
     open: dialog.open,
-    handleShow: () => setDialog((current) => ({ key: current.key + 1, open: true })),
-    handleClose: () => setDialog((current) => ({ ...current, open: false })),
+    handleShow: () => {
+      setDialog((current) => ({ key: current.key + 1, open: true }))
+    },
+    handleClose: () => {
+      setDialog((current) => ({ ...current, open: false }))
+    },
   }
 }
 

@@ -78,10 +78,10 @@ interface PublicationProps {
 
 export default function PublicationPage({ params }: PublicationProps) {
   const id = requireAdminUser()
-    .then(() => params)
+    .then(async () => await params)
     .then((route) => route.id)
   const publication = id.then(async (value) => (await getPublication(pool, value)) ?? notFound())
-  const files = id.then((value) => publicationFiles(pool, value))
+  const files = id.then(async (value) => await publicationFiles(pool, value))
   return (
     <Card title={<Suspense fallback={<Skeleton className="h-7 w-80 max-w-full" />}>{publication.then(({ title }) => title)}</Suspense>}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">

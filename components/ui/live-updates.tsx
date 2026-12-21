@@ -19,7 +19,11 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
   const router = useRouter()
   const [status, setStatus] = useState<Status>('connecting')
   useEffect(() => {
-    const refresh = () => startTransition(() => router.refresh())
+    const refresh = () => {
+      startTransition(() => {
+        router.refresh()
+      })
+    }
     let cursor = ''
     let failures = 0
     let controller = new AbortController()
@@ -29,7 +33,9 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
       setStatus('offline')
       const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** failures)
       failures += 1
-      timer = setTimeout(() => poll(signal), delay)
+      timer = setTimeout(async () => {
+        await poll(signal)
+      }, delay)
     }
     const poll = async (signal: AbortSignal) => {
       const query = new URLSearchParams(space ? { space } : {})
@@ -42,7 +48,9 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
           return
         }
         if (response.status === 204) {
-          timer = setTimeout(() => poll(signal), CHANGE_PAUSE_MS)
+          timer = setTimeout(async () => {
+            await poll(signal)
+          }, CHANGE_PAUSE_MS)
           return
         }
         if (!response.ok) {
@@ -62,7 +70,12 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
         if (page.changed) {
           refresh()
         }
-        timer = setTimeout(() => poll(signal), page.changed ? CHANGE_PAUSE_MS : 0)
+        timer = setTimeout(
+          async () => {
+            await poll(signal)
+          },
+          page.changed ? CHANGE_PAUSE_MS : 0
+        )
       } catch {
         if (!signal.aborted) {
           backOff(signal)
@@ -117,7 +130,16 @@ const SpaceStatus = ({ paused }: { paused: boolean }) => {
   return (
     <span className="flex items-center gap-1.5">
       {paused && <output className="text-xs font-medium text-amber-900">Aggiornamenti in pausa</output>}
-      <button aria-label="Aggiorna attività" className="icon-btn" type="button" onClick={() => refresh(() => router.refresh())}>
+      <button
+        aria-label="Aggiorna attività"
+        className="icon-btn"
+        type="button"
+        onClick={() => {
+          refresh(() => {
+            router.refresh()
+          })
+        }}
+      >
         <RefreshCw className={refreshing ? 'animate-spin' : ''} />
       </button>
     </span>

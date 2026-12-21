@@ -44,8 +44,8 @@ const memberActor = (member: TaskPerson): TaskActor => {
     profile: member.handle,
     person: member,
     board: team.as(member.handle),
-    identities: () => (identities ??= listExternalAgentIdentities(INTERNAL_SCOPE.organizationId)),
-    writeText: (channel, text) => withExactMentions(text, member, channel),
+    identities: async () => await (identities ??= listExternalAgentIdentities(INTERNAL_SCOPE.organizationId)),
+    writeText: async (channel, text) => await withExactMentions(text, member, channel),
   })
 }
 
@@ -127,7 +127,7 @@ export const convertToTask = async (input: { id: string; assignee: string | null
   if (!original) {
     return { ok: false, error: UNAVAILABLE }
   }
-  return worded(
+  return await worded(
     {
       not_a_root: UNAVAILABLE,
       already_a_task: UNAVAILABLE,
@@ -161,7 +161,7 @@ export const updateFields = async (
   return { ok: true }
 }
 
-export const updateNeeds = (root: TaskRoot, needs: string[], member: TaskPerson): Promise<ActionResult> => {
+export const updateNeeds = async (root: TaskRoot, needs: string[], member: TaskPerson): Promise<ActionResult> => {
   const refused = 'Non puoi modificare le dipendenze di questo task.'
   const wording = {
     task_not_owned: refused,
@@ -170,14 +170,14 @@ export const updateNeeds = (root: TaskRoot, needs: string[], member: TaskPerson)
     not_found: TASK_REFUSALS.invalid_needs,
     not_a_task: TASK_REFUSALS.invalid_needs,
   }
-  return worded(wording, async () => {
+  return await worded(wording, async () => {
     await setNeeds(memberActor(member), root, needs)
     return { ok: true }
   })
 }
 
-export const cancel = (root: TaskRoot, member: TaskPerson): Promise<ActionResult> =>
-  worded({ task_not_owned: 'Solo chi ha creato il task può annullarlo.' }, async () => {
+export const cancel = async (root: TaskRoot, member: TaskPerson): Promise<ActionResult> =>
+  await worded({ task_not_owned: 'Solo chi ha creato il task può annullarlo.' }, async () => {
     await cancelTask(memberActor(member), root, `Annullato da @${member.handle}.`)
     return { ok: true }
   })
@@ -266,17 +266,17 @@ const completeWithResult = async (actor: TaskActor, root: TaskRoot, input: Input
   return { ok: true }
 }
 
-const performWork = (actor: TaskActor, root: TaskRoot, input: WorkInput): Promise<ActionResult> => {
+const performWork = async (actor: TaskActor, root: TaskRoot, input: WorkInput): Promise<ActionResult> => {
   if (input.action === 'block') {
-    return blockWithReason(actor, root, input)
+    return await blockWithReason(actor, root, input)
   }
   if (input.action === 'answer') {
-    return answerQuestion(actor, root, input)
+    return await answerQuestion(actor, root, input)
   }
   if (input.action === 'complete') {
-    return completeWithResult(actor, root, input)
+    return await completeWithResult(actor, root, input)
   }
-  return WORK_STEPS[input.action](actor, root, input.epoch)
+  return await WORK_STEPS[input.action](actor, root, input.epoch)
 }
 
 export const workOnTask = async (root: TaskRoot, member: TaskPerson, input: WorkInput): Promise<ActionResult> => {
@@ -284,5 +284,5 @@ export const workOnTask = async (root: TaskRoot, member: TaskPerson, input: Work
     return { ok: false, error: STALE_TASK }
   }
   const actor = memberActor(member)
-  return await worded(WORK_WORDING, () => performWork(actor, root, input))
+  return await worded(WORK_WORDING, async () => await performWork(actor, root, input))
 }

@@ -46,7 +46,9 @@ export const spaceActor = (writer: Writer, space: Space, live: () => Promise<Cha
     const people = await participants(space)
     return new Set(people.filter((person) => acceptsAssignment(space, person, !actsInPerson(writer))).map(({ handle }) => handle))
   },
-  taskChanged: (change) => followTask(space, change),
+  taskChanged: async (change) => {
+    await followTask(space, change)
+  },
 })
 
 export const humanActor = async (user: Person, path: string): Promise<HumanActor> => {
@@ -54,7 +56,7 @@ export const humanActor = async (user: Person, path: string): Promise<HumanActor
   if (!space) {
     throw new SpaceError(unavailable)
   }
-  return actorIn(user, space)
+  return await actorIn(user, space)
 }
 
 export const actorIn = async (user: Person, space: Space): Promise<HumanActor> => {
@@ -64,13 +66,13 @@ export const actorIn = async (user: Person, space: Space): Promise<HumanActor> =
   }
   let directory: ReturnType<typeof listExternalAgentIdentities> | undefined
   let people: Promise<Participant[]> | undefined
-  const identities = () => (directory ??= listExternalAgentIdentities(space.id))
+  const identities = async () => await (directory ??= listExternalAgentIdentities(space.id))
   const writer: Writer = {
     person: { userId: user.userId, handle: user.handle, isAdmin: false },
     profile: user.handle,
     board: scopedBoard(access, user.handle, true, space.path),
     identities,
-    writeText: (_, text) => sharedText(space, text),
+    writeText: async (_, text) => await sharedText(space, text),
   }
   const actor = spaceActor(writer, space, async () => {
     const active = await access.recheck()
@@ -79,5 +81,5 @@ export const actorIn = async (user: Person, space: Space): Promise<HumanActor> =
     }
     return active
   })
-  return { ...actor, access, people: () => (people ??= participants(space, identities())) }
+  return { ...actor, access, people: async () => await (people ??= participants(space, identities())) }
 }

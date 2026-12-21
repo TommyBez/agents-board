@@ -29,7 +29,7 @@ export const listWatches = async (userId: string) => {
     .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
     .where(and(eq(oauthConsent.userId, userId), activeSubscriptions()))
     .orderBy(subscriptions.activatedAt)
-  const accesses = await Promise.all(rows.map((row) => channelAccess(pool, userId, eventOwner(row.principal))))
+  const accesses = await Promise.all(rows.map(async (row) => await channelAccess(pool, userId, eventOwner(row.principal))))
   return rows.flatMap((row, index) => {
     if (!row.expires || !isCurrentConsent(eventOwner(row.principal), { id: row.consentId, updatedAt: row.authorizedAt })) {
       return []

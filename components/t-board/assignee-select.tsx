@@ -58,5 +58,15 @@ const Assignees = ({ directory, channel, value, onChange, allowDev = true }: Ass
       icon: <Avatar {...person} size="xs" />,
     })
   }
-  return <Choice showLabel label="Assegna a" items={items} value={value ?? ''} onChange={(next) => onChange(next || null)} />
+  return (
+    <Choice
+      showLabel
+      label="Assegna a"
+      items={items}
+      value={value ?? ''}
+      onChange={(next) => {
+        onChange(next || null)
+      }}
+    />
+  )
 }

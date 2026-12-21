@@ -62,8 +62,11 @@ export const activityTools = [
       if (cursor === undefined) {
         ;({ cursor } = await caller.board.poll({ ...filters, wait: 0 }, signal))
       }
-      const slices = waitInSlices(caller, signal, timeoutSeconds, (ms) =>
-        caller.board.wait({ ...filters, after: cursor }, { timeout: ms, signal })
+      const slices = waitInSlices(
+        caller,
+        signal,
+        timeoutSeconds,
+        async (ms) => await caller.board.wait({ ...filters, after: cursor }, { timeout: ms, signal })
       )
       for await (const { result: event, live } of slices) {
         if (scope && !live.canRead(scope)) {

@@ -137,7 +137,9 @@ export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...wr
             showLabel
             value={composer.channel}
             disabled={composer.pending}
-            onChange={(destination) => composer.change({ destination })}
+            onChange={(destination) => {
+              composer.change({ destination })
+            }}
             placeholder="Scegli un canale"
           />
           <div className="flex items-center gap-2 text-sm">
@@ -286,11 +288,13 @@ const MessageField = ({
     }
     const problem = fileProblem(files)
     if (problem) {
-      return setError(problem)
+      setError(problem)
+      return
     }
     const late = at === null ? null : scheduleProblem(at)
     if (late) {
-      return setError(late)
+      setError(late)
+      return
     }
     const clientId = draft.clientId ?? crypto.randomUUID()
     change({ clientId })
@@ -323,7 +327,14 @@ const MessageField = ({
           onSent?.(outcome.id, Boolean(at))
         })
         if (at) {
-          toast('Messaggio programmato', { action: { label: 'Vedi', onAction: () => router.push(SCHEDULED_PATH) } })
+          toast('Messaggio programmato', {
+            action: {
+              label: 'Vedi',
+              onAction: () => {
+                router.push(SCHEDULED_PATH)
+              },
+            },
+          })
         } else {
           const notice = unresolvedMentionsNotice(outcome.unresolvedMentions)
           if (notice) {
@@ -362,7 +373,9 @@ const MessageField = ({
           maxFiles={MAX_FILES}
           maxSize={MAX_FILE_BYTES}
           minSize={1}
-          onReject={() => setError(`Allegato non valido. Massimo ${MAX_FILES} file non vuoti, ${MAX_FILES_SIZE} totali.`)}
+          onReject={() => {
+            setError(`Allegato non valido. Massimo ${MAX_FILES} file non vuoti, ${MAX_FILES_SIZE} totali.`)
+          }}
           onValueChange={(next, details) => {
             const problem = fileProblem(next)
             if (problem) {
@@ -448,7 +461,9 @@ const MessageField = ({
                 title="Escludi dalle sincronizzazioni esterne"
                 aria-pressed={noSync}
                 disabled={pending}
-                onClick={() => change({ noSync: !noSync })}
+                onClick={() => {
+                  change({ noSync: !noSync })
+                }}
               >
                 <ShieldCheck />
               </button>
@@ -483,7 +498,9 @@ const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
       required
       disabled={disabled}
       className="text-foreground min-w-0 flex-1 rounded border bg-white px-2 py-1 text-[13px]"
-      onChange={(e) => onChange({ at: e.target.value })}
+      onChange={(e) => {
+        onChange({ at: e.target.value })
+      }}
     />
     <Choice
       label="Ripetizione"
@@ -492,14 +509,18 @@ const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
       disabled={disabled}
       value={every}
       items={[{ value: '', label: 'Una volta' }, ...REPEATS.map((repeat) => ({ value: repeat.every, label: repeat.name }))]}
-      onChange={(value) => onChange({ every: value as Draft['every'] })}
+      onChange={(value) => {
+        onChange({ every: value as Draft['every'] })
+      }}
     />
     <button
       type="button"
       className="icon-btn"
       aria-label="Rimuovi programmazione"
       disabled={disabled}
-      onClick={() => onChange({ at: null, every: '' })}
+      onClick={() => {
+        onChange({ at: null, every: '' })
+      }}
     >
       <X />
     </button>
@@ -521,8 +542,12 @@ const FormatButtons = ({ disabled, onFormat }: { disabled: boolean; onFormat: (m
       title={title}
       aria-label={title}
       disabled={disabled}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => onFormat(marker)}
+      onMouseDown={(e) => {
+        e.preventDefault()
+      }}
+      onClick={() => {
+        onFormat(marker)
+      }}
     >
       <Icon />
     </button>
@@ -550,7 +575,9 @@ const SendControls = ({ draft, pending, canSend, scheduledFiles, onChange }: Sen
         aria-label="Programma invio"
         aria-pressed={at !== null}
         disabled={pending || scheduleDisabled}
-        onClick={() => onChange({ at: at === null ? localInput(tomorrow()) : null, every: '' })}
+        onClick={() => {
+          onChange({ at: at === null ? localInput(tomorrow()) : null, every: '' })
+        }}
       >
         <Clock3 />
       </button>

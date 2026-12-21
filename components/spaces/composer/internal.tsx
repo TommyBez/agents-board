@@ -25,7 +25,7 @@ export const InternalComposer = ({ space, writer, thread, channels }: InternalCo
       label="Discussione interna"
       title="Discuti in Interno"
       draft={draft}
-      action={() => writeInternally({ space, thread, clientId: draft.sendId(), text: draft.text, channel: draft.target })}
+      action={async () => await writeInternally({ space, thread, clientId: draft.sendId(), text: draft.text, channel: draft.target })}
       complete={Boolean(channel)}
       warning={<p className="bg-sidebar rounded-lg p-3 text-sm">Solo per il team. Testo e file del cliente restano separati.</p>}
       review={{ to: audience }}
@@ -38,7 +38,9 @@ export const InternalComposer = ({ space, writer, thread, channels }: InternalCo
           className="field min-h-11"
           required
           value={draft.target}
-          onChange={(event) => draft.select(event.target.value, channel ? `#${channel.path}` : 'nessun canale')}
+          onChange={(event) => {
+            draft.select(event.target.value, channel ? `#${channel.path}` : 'nessun canale')
+          }}
         >
           <option value="">Scegli un canale interno</option>
           {channels.map(({ path, isPrivate }) => (

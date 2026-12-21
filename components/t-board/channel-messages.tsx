@@ -52,14 +52,18 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
       stick.follow()
     }
   }, [stick, latestId, mine])
-  useLayoutEffect(() => stick.settle(), [stick])
+  useLayoutEffect(() => {
+    stick.settle()
+  }, [stick])
   useLayoutEffect(() => {
     if (settled.current.typing !== typing || settled.current.today !== today) {
       settled.current = { typing, today }
       stick.settle()
     }
   }, [stick, typing, today])
-  useLayoutEffect(() => stick.restorePosition(pages), [stick, pages])
+  useLayoutEffect(() => {
+    stick.restorePosition(pages)
+  }, [stick, pages])
   return (
     <>
       <div
@@ -82,7 +86,9 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
               scroll={false}
               prefetch={false}
               className="button small mx-auto my-2 flex w-fit"
-              onNavigate={() => stick.holdPosition(pages)}
+              onNavigate={() => {
+                stick.holdPosition(pages)
+              }}
             >
               Carica messaggi precedenti
               <LoadingHint />

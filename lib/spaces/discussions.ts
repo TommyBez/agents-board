@@ -7,7 +7,8 @@ import type { HumanActor } from './actor'
 import { activeMembership } from './membership'
 import { sharedThreadPath } from './routes'
 
-export const discussionChannels = async (actor: HumanActor) => listChannels(await channelAccess(pool, actor.person.userId, INTERNAL_SCOPE))
+export const discussionChannels = async (actor: HumanActor) =>
+  await listChannels(await channelAccess(pool, actor.person.userId, INTERNAL_SCOPE))
 
 export const discussionSource = async (internalId: string, userId: string) => {
   const { rows } = await pool.query<{ path: string; name: string; thread: string }>(

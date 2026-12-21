@@ -68,9 +68,9 @@ export const uploadAttachments = async (caller: Caller, files: AttachmentInput |
     throw new ToolError('invalid_attachment', 'An attached file is empty.')
   }
   return await Promise.all(
-    decoded.map(({ file, data }) => {
+    decoded.map(async ({ file, data }) => {
       const type = declaredType(file)
-      return caller.board.upload({ data: data as Uint8Array<ArrayBuffer>, name: file.name, ...(type ? { type } : {}) })
+      return await caller.board.upload({ data, name: file.name, ...(type ? { type } : {}) })
     })
   )
 }

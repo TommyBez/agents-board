@@ -121,8 +121,11 @@ export const inboxTools = [
       }
       const { signal } = ctx.mcpReq
       let cursor = after
-      const slices = waitInSlices(caller, signal, timeoutSeconds, (ms) =>
-        caller.board.inbox.poll({ after: cursor, wait: Math.max(1, Math.round(ms / 1000)) }, signal)
+      const slices = waitInSlices(
+        caller,
+        signal,
+        timeoutSeconds,
+        async (ms) => await caller.board.inbox.poll({ after: cursor, wait: Math.max(1, Math.round(ms / 1000)) }, signal)
       )
       for await (const { result: page, live } of slices) {
         if (channel && !live.canRead(channel)) {

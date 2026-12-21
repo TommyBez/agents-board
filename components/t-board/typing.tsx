@@ -26,16 +26,23 @@ export const useTyping = (channel: string) => {
   const [typing, setTyping] = useState({ channel, items: NOBODY })
   useEffect(() => {
     let source: EventSource | undefined
-    const show = (items: TypingActor[]) => setTyping({ channel, items })
+    const show = (items: TypingActor[]) => {
+      setTyping({ channel, items })
+    }
     const connect = () => {
       source?.close()
       source = undefined
       if (document.visibilityState === 'hidden') {
-        return show(NOBODY)
+        show(NOBODY)
+        return
       }
       source = new EventSource(typingUrl(channel))
-      source.addEventListener('message', (event) => show(JSON.parse(event.data)))
-      source.addEventListener('error', () => show(NOBODY))
+      source.addEventListener('message', (event) => {
+        show(JSON.parse(event.data))
+      })
+      source.addEventListener('error', () => {
+        show(NOBODY)
+      })
     }
     connect()
     document.addEventListener('visibilitychange', connect)

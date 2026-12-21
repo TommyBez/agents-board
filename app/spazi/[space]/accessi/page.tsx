@@ -29,7 +29,7 @@ const managedSpace = cache(async (path: string) => {
 
 const managed = async (params: Params) => {
   const { space } = await params
-  return managedSpace(space)
+  return await managedSpace(space)
 }
 
 export default function AccessPage({ params }: { params: Params }) {

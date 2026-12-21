@@ -60,7 +60,7 @@ const authorized = requireMcpAuth(
       extra: { token },
     }
     request.auth = authInfo
-    return mcpHandler(request)
+    return await mcpHandler(request)
   },
   { resource: MCP_RESOURCE_URL, requiredScopes: [MCP_READ_SCOPE], challengeScopes: [...MCP_SCOPES] }
 )

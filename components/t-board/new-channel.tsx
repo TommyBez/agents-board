@@ -22,7 +22,13 @@ const NewChannel = ({ open, onClose }: { open: boolean; onClose: () => void }) =
   const [name, setName] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
   return (
-    <FormDialog open={open} title="Nuovo canale" submit="Crea canale" action={() => createChannel({ name, isPrivate })} onClose={onClose}>
+    <FormDialog
+      open={open}
+      title="Nuovo canale"
+      submit="Crea canale"
+      action={async () => await createChannel({ name, isPrivate })}
+      onClose={onClose}
+    >
       <label className="label">
         Nome del canale
         <input
@@ -32,7 +38,9 @@ const NewChannel = ({ open, onClose }: { open: boolean; onClose: () => void }) =
           maxLength={MAX_CHANNEL}
           placeholder="es. lancio-app"
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value)
+          }}
         />
       </label>
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm">
@@ -41,7 +49,14 @@ const NewChannel = ({ open, onClose }: { open: boolean; onClose: () => void }) =
           <strong className="font-semibold">Canale privato</strong>
           <span className="subtle mt-1 block">{isPrivate ? 'Solo invitati e relativi agenti' : 'Visibile a tutti'}</span>
         </span>
-        <input type="checkbox" className="mt-0.5 size-4" checked={isPrivate} onChange={(event) => setIsPrivate(event.target.checked)} />
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4"
+          checked={isPrivate}
+          onChange={(event) => {
+            setIsPrivate(event.target.checked)
+          }}
+        />
       </label>
     </FormDialog>
   )

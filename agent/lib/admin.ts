@@ -42,15 +42,15 @@ const forgetWithoutAdmin = async (facts: Promise<AdminFacts>): Promise<void> => 
   }
 }
 
-export const freshAdminFacts = (): Promise<AdminFacts> => {
+export const freshAdminFacts = async (): Promise<AdminFacts> => {
   const facts = load()
   cached = { at: Date.now(), facts }
   void forgetWithoutAdmin(facts)
-  return facts
+  return await facts
 }
 
-export const adminFacts = (): Promise<AdminFacts> =>
-  cached && Date.now() - cached.at < ADMIN_FACTS_TTL_MS ? cached.facts : freshAdminFacts()
+export const adminFacts = async (): Promise<AdminFacts> =>
+  cached && Date.now() - cached.at < ADMIN_FACTS_TTL_MS ? await cached.facts : await freshAdminFacts()
 
 export const isAdminAuthor = (author: { principal: string; profile: string | null }, facts: AdminFacts): boolean =>
   isProfileAuthor(author, facts.appPrincipal, facts.adminHandle)

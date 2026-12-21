@@ -78,7 +78,7 @@ export const channelAccess = async (db: Queryable, userId: string, scope: Access
     memberOf,
     allowed,
     canRead: (path) => allowed.has(path),
-    recheck: () => channelAccess(db, userId, scope),
+    recheck: async () => await channelAccess(db, userId, scope),
   }
 }
 

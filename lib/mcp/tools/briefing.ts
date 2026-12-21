@@ -46,7 +46,9 @@ export const briefingTools = [
           return await Promise.all([
             taskQueuePage(caller.board, { ...filter, state: 'open', limit, after: afterAssigned }, handle),
             taskQueuePage(caller.board, { ...filter, state: 'claimed', limit, after: afterClaims }),
-            caller.board.me().then(({ actor }) => decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
+            caller.board
+              .me()
+              .then(async ({ actor }) => await decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
           ])
         } catch (error) {
           if (!target && needsChannel(error)) {
