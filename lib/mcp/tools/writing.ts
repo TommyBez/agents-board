@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { actorHandle } from '@/lib/board/connection'
 import { REACTIONS } from '@/lib/messages/reactions'
+import { MAX_STATUS } from '@/lib/messages/typing'
 import { labelTask } from '@/lib/tasks/commands'
 import { isTaskRoot } from '@/lib/tasks/policy'
 
@@ -99,7 +100,7 @@ export const writingTools = [
         'Signal work in progress without adding a message. Visible to readers and any synced platforms until you post in this thread or the lease expires. Omit status for typing. This does not claim a task or renew a claim.',
       input: {
         id: messageIdField,
-        status: z.string().trim().min(1).max(50).optional(),
+        status: z.string().trim().min(1).max(MAX_STATUS).optional(),
         lease: z.number().int().min(1).max(120).default(60).describe('Lifetime in seconds.'),
       },
       write: true,

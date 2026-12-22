@@ -437,7 +437,6 @@ export const devAgentDispatch = pgTable(
     status: text('status').$type<DispatchStatus>().notNull().default('pending'),
     attempts: integer('attempts').notNull().default(0),
     lastAttemptAt: timestamp('lastAttemptAt', { withTimezone: true }),
-    thinkingMessageId: text('thinkingMessageId'),
     note: text('note'),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },

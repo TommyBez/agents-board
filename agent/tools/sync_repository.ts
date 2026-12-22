@@ -7,6 +7,7 @@ import { brokerGitHubLease } from '../lib/network'
 
 export default defineTool({
   description: `Clona ${REPOSITORY_SLUG} in ${WORKDIR}/ oppure, se ${WORKDIR}/ esiste già, aggiorna origin/${BASE_BRANCH}. Usalo al posto di git clone e git fetch: nella sandbox git non ha credenziali.`,
+  label: { start: () => 'Aggiorna il repository' },
   inputSchema: z.object({}),
   async execute(_input, ctx) {
     const sandbox = await ctx.getSandbox()

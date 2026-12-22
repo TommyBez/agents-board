@@ -4,16 +4,14 @@ import type { ScheduleToFn } from 'eve/schedules'
 
 import type { Database } from '../../lib/db/database'
 import { failureMessage } from '../../lib/db/failure'
-import { beginDelivery, deliveryKey, finishDelivery, MAX_ATTEMPTS, openDispatches } from '../../lib/dev-agent/records'
+import { beginDelivery, deliveryKey, finishDelivery, isCurrentAttempt, MAX_ATTEMPTS, openDispatches } from '../../lib/dev-agent/records'
 import type { ClaimRecord, DeliveryAttempt } from '../../lib/dev-agent/records'
-import { STALE_THINKING_MS } from '../../lib/dev-agent/timing'
 import { freshAdminFacts, hasAdmin } from './admin'
 import { boardClient, devClient } from './board'
 import { claimTask, releaseClaim, ReleasedClaimError } from './claims'
 import { database } from './db'
 import { adminAuth } from './session'
 import type { Turn } from './session'
-import { startThinking, stopThinking } from './thinking'
 import { diagnosticId } from './turn'
 import { prepareDispatch, workContext } from './work'
 
@@ -88,7 +86,7 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
       dispatch: { id: record.id, attempt: record.attempt },
       claimEpoch: claimed?.epoch ?? null,
     }
-    if (!(await startThinking(db, turn.dispatch, work.trigger.id))) {
+    if (!(await isCurrentAttempt(db, turn.dispatch))) {
       if (claimed) {
         await releaseClaim(db, claimed)
       }
@@ -101,7 +99,6 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
       context: workContext(work, facts),
     })
   } catch (error) {
-    await stopThinking(record)
     const alreadyReleased = error instanceof ReleasedClaimError ? error.epoch : undefined
     const releasedEpoch = claimed ? await releaseClaim(db, claimed) : alreadyReleased
     return await failedAttempt(db, record, true, error, releasedEpoch)
@@ -151,6 +148,5 @@ const recoverPages = async (
 
 export const recoverOpenDispatches = async (to: ScheduleToFn) => {
   const db = await database()
-  await stopThinking({ olderThanMs: STALE_THINKING_MS })
   return await recoverPages(db, to, RECOVERY_PAGES)
 }

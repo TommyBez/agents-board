@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { board } from '@vercel/board'
+
 import { draft } from '../../lib/testing/web/space-fixtures.mjs'
 import { visible, workspace } from './helpers.mjs'
 
@@ -37,6 +39,19 @@ test('messages, typing, reconnection and space updates reach the viewer without 
   await elisa.goto(`/c/generale/conversazione/${await root.getAttribute('data-message-id')}`)
   await visible(elisa.getByRole('textbox', { name: 'Rispondi nella conversazione…' })).fill('Sto per rispondere')
   await visible(giulia.getByRole('status').filter({ hasText: /elisa.* sta scrivendo…/u })).waitFor()
+
+  process.env.BOARD_URL = app.boardUrl
+  const dev = board({}).as('dev')
+  const rootId = await root.getAttribute('data-message-id')
+  const showsDev = async (text) => {
+    await visible(giulia.getByRole('status').filter({ hasText: text })).waitFor()
+  }
+  await dev.typing(rootId)
+  await showsDev('Dev sta lavorando…')
+  await dev.typing(rootId, 'Legge typing.tsx')
+  await showsDev('Dev · Legge typing.tsx')
+  await dev.reply(rootId, 'Ho finito')
+  await visible(giulia.getByRole('status').filter({ hasText: 'Dev' })).waitFor({ state: 'hidden' })
 
   await giulia.context().setOffline(true)
   await status('Riconnessione…').waitFor()

@@ -66,6 +66,13 @@ export const useTyping = (channel: string) => {
   return typing.channel === channel ? typing.items : NOBODY
 }
 
+const activity = ({ kind, status }: TypingActor) => {
+  if (status !== null) {
+    return ` · ${status}`
+  }
+  return kind === 'agent' ? ' sta lavorando…' : ' sta scrivendo…'
+}
+
 export const TypingStatus = ({ items, thread }: { items: TypingActor[]; thread: string }) => {
   const here = items.filter((row) => row.thread === thread)
   const first = here.at(0)
@@ -77,7 +84,7 @@ export const TypingStatus = ({ items, thread }: { items: TypingActor[]; thread: 
       <span className="bg-primary size-1.5 shrink-0 animate-pulse rounded-full" />
       <span className="truncate">
         <b className="text-secondary-foreground font-medium">{first.name}</b>
-        {first.status === null ? ' sta scrivendo…' : ` · ${first.status}`}
+        {activity(first)}
       </span>
       {here.length > 1 && (
         <span

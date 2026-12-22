@@ -64,6 +64,13 @@
       "when": 1797871505505,
       "tag": "0008_publishing_status",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797941981682,
+      "tag": "0009_native_dev_activity",
+      "breakpoints": true
     }
   ]
 }
