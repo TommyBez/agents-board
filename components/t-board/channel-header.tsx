@@ -8,7 +8,7 @@ import { RegionError } from '@/components/ui/region-error'
 import { boardDeployment } from '@/lib/board/connection'
 
 import { ChannelTabs, ChannelTaskButton } from './channel-tabs'
-import { MenuButton } from './panel-header'
+import { NavigationButton } from './panel-header'
 import { PeopleButton } from './people-dialog'
 import { ArchiveChannelAction, ChannelMembersAction, FollowChannelAction } from './routes/channel-actions'
 import { ChannelIcon } from './routes/channel-icon'
@@ -19,7 +19,7 @@ import { ChannelActionsSkeleton, ChannelTabsSkeleton } from './skeletons'
 export const ChannelHeader = ({ channel }: { channel: Promise<string> }) => (
   <header className="@container shrink-0 border-b">
     <div className="panel-header border-none">
-      <MenuButton />
+      <NavigationButton />
       <h1 className="panel-title flex min-w-0 items-center gap-1.5">
         <Suspense fallback={<Hash className="text-muted-foreground size-5 shrink-0" />}>
           {channel.then((name) => (

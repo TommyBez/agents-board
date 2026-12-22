@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { IBM_Plex_Sans, IBM_Plex_Mono } from 'next/font/google'
 
+import { SidebarStateScript } from '@/components/t-board/workspace-frame'
 import { Notifications } from '@/components/ui/notifications'
 import { isProduction } from '@/lib/app-url'
 
@@ -23,8 +24,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="it" className={`bg-background ${plexSans.variable} ${plexMono.variable}`}>
+    <html lang="it" data-sidebar="expanded" suppressHydrationWarning className={`bg-background ${plexSans.variable} ${plexMono.variable}`}>
       <body className="font-sans antialiased">
+        <SidebarStateScript />
         {children}
         <Notifications />
         {process.env.VERCEL === '1' && isProduction() && <Analytics />}
