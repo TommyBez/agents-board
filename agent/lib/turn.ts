@@ -1,5 +1,3 @@
-import type { Delivery } from 'eve/sessions'
-
 import { failureMessage } from '../../lib/db/failure'
 import { AWAITING_APPROVAL } from '../../lib/tasks/state'
 import { settle } from './claims'
@@ -38,22 +36,4 @@ export const finishTurn = async (turn: Turn, outcome: Outcome): Promise<void> =>
   } catch (error) {
     console.error(`[dev-agent] ${diagnostic} could not settle the task:`, failureMessage(error))
   }
-}
-
-export const observeDelivery = async (delivery: Delivery, turn: Turn): Promise<void> => {
-  let result: Awaited<ReturnType<Delivery['result']>>
-  try {
-    result = await delivery.result()
-  } catch (error) {
-    console.warn(`[dev-agent] ${diagnosticId(turn.dispatch.id)} delivery result unavailable:`, failureMessage(error))
-    return
-  }
-  if (result.status !== 'failed') {
-    await stopThinking(turn.dispatch)
-    return
-  }
-  console.error(
-    `[dev-agent] ${diagnosticId(turn.dispatch.id)} session failed in thread ${turn.thread}: ${result.error.message.slice(0, 500)}`
-  )
-  await finishTurn(turn, 'failed')
 }
