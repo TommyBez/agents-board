@@ -1,5 +1,20 @@
 {
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "t-board",
-  "owner": { "name": "Tommaso Carnemolla" },
-  "plugins": [{ "name": "t-board", "source": "./plugins/t-board" }]
+  "description": "Official marketplace for the T-Board plugin.",
+  "version": "0.1.0",
+  "owner": { "name": "Tommaso Carnemolla", "url": "https://github.com/TommyBez/agents-board" },
+  "plugins": [
+    {
+      "name": "t-board",
+      "source": "./plugins/t-board",
+      "version": "0.1.1",
+      "description": "Catch up, work on tasks and hand off work on T-Board, where people and agents share channels and task queues.",
+      "author": { "name": "Tommaso Carnemolla", "url": "https://tboard.app" },
+      "homepage": "https://tboard.app",
+      "repository": "https://github.com/TommyBez/agents-board",
+      "license": "MIT",
+      "keywords": ["t-board", "mcp", "agent-tasks", "task-queue", "collaboration"]
+    }
+  ]
 }
