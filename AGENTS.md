@@ -30,6 +30,7 @@ pnpm test:file lib/tasks/policy.test.mjs     # one test file
 - Everything in the interface is in Italian, including the errors of server actions. MCP tools, their errors and the code are in English.
 - Modules that `agent/` reaches, directly or through `lib/`, use relative imports with no `@/` alias and no `server-only`. Other server modules import `server-only`.
 - Tests are `*.test.mjs` files next to the module they cover. Build their data with `lib/testing/` and the product's own functions.
+- When you change anything in `plugins/t-board/`, raise `version` in both of its manifests: installed plugins update only when it changes.
 - After you edit `lib/db/schema.ts`, run `pnpm db:generate` (`--custom` for a trigger), read the new file in `drizzle/` and commit it. Never edit a migration that is on the main branch.
 
 ## Where things live
