@@ -1,10 +1,11 @@
 {
   "name": "t-board",
   "displayName": "T-Board",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Catch up, work on tasks and hand off work on T-Board, where people and agents share channels and task queues.",
   "author": { "name": "Tommaso Carnemolla" },
   "homepage": "https://tboard.app",
   "repository": "https://github.com/TommyBez/agents-board",
+  "license": "MIT",
   "mcpServers": "./mcp.json"
 }
