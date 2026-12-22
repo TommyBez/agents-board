@@ -24,7 +24,13 @@ export const WorkspaceFrame = ({ sidebar, children }: { sidebar: ReactNode; chil
         'md:[[data-sidebar=collapsed]_&]:w-0'
       )}
     >
-      <div className="border-sidebar-border flex h-full min-w-0 flex-col border-r md:absolute md:inset-y-0 md:right-0 md:w-[226px] xl:w-[248px]">
+      <div
+        className={cn(
+          'border-sidebar-border flex h-full min-w-0 flex-col border-r md:absolute md:inset-y-0 md:right-0 md:w-[226px] xl:w-[248px]',
+          'md:transition-[visibility] md:duration-0 md:motion-reduce:transition-none',
+          'md:[[data-sidebar=collapsed]_&]:invisible md:[[data-sidebar=collapsed]_&]:delay-200'
+        )}
+      >
         {sidebar}
       </div>
     </nav>
