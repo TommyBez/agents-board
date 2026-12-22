@@ -13,7 +13,7 @@ before(async () => {
   const { default: channel } = await import('./t-board.ts')
   const [route] = channel.routes
   send = async (body, url = 'http://localhost:3419') =>
-    await route.handler(new Request(url + route.path, { method: 'POST', body }), { to: unreachable, waitUntil: unreachable })
+    await route.handler(new Request(url + route.path, { method: 'POST', body }), { to: unreachable })
 })
 
 after(() => {

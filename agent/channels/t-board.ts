@@ -9,7 +9,7 @@ const HTTP_STATUS = { started: 202, skipped: 200, unavailable: 503 } as const
 
 export default defineChannel({
   routes: [
-    POST(DISPATCH_PATH, async (request, { to, waitUntil }) => {
+    POST(DISPATCH_PATH, async (request, { to }) => {
       const caller = await routeAuth(request, appOnly)
       if (caller instanceof Response) {
         return caller
@@ -19,7 +19,7 @@ export default defineChannel({
       if (!nudge.success) {
         return Response.json({ ok: false, status: 'invalid', reason: 'malformed dispatch' }, { status: 400 })
       }
-      const result = await deliver(to, waitUntil, nudge.data.id)
+      const result = await deliver(to, nudge.data.id)
       return Response.json({ ok: result.status !== 'unavailable', ...result }, { status: HTTP_STATUS[result.status] })
     }),
   ],

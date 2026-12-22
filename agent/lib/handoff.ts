@@ -1,7 +1,6 @@
 import { boardChannel } from '@eve/board/channel'
 import type { Board } from '@vercel/board'
 import type { ScheduleToFn } from 'eve/schedules'
-import type { Delivery } from 'eve/sessions'
 
 import type { Database } from '../../lib/db/database'
 import { failureMessage } from '../../lib/db/failure'
@@ -15,14 +14,13 @@ import { database } from './db'
 import { adminAuth } from './session'
 import type { Turn } from './session'
 import { startThinking, stopThinking } from './thinking'
-import { diagnosticId, observeDelivery } from './turn'
+import { diagnosticId } from './turn'
 import { prepareDispatch, workContext } from './work'
 
 const board = boardChannel()
 const RECOVERY_PAGE_SIZE = 50
 const RECOVERY_PAGES = 10
 
-type WaitUntil = (task: Promise<unknown>) => void
 type HandoffResult = { status: 'started' } | { status: 'skipped' | 'unavailable'; reason: string }
 
 const failedAttempt = async (
@@ -52,13 +50,7 @@ const failedAttempt = async (
   return { status: 'unavailable', reason: stage }
 }
 
-const start = async (
-  db: Database,
-  team: Board,
-  record: DeliveryAttempt,
-  to: ScheduleToFn,
-  waitUntil: WaitUntil
-): Promise<HandoffResult> => {
+const start = async (db: Database, team: Board, record: DeliveryAttempt, to: ScheduleToFn): Promise<HandoffResult> => {
   const facts = await freshAdminFacts()
   if (!hasAdmin(facts)) {
     const reason = 'administrator or board identity unavailable'
@@ -86,7 +78,6 @@ const start = async (
 
   let claimed: ClaimRecord | null = null
   let turn: Turn
-  let delivery: Delivery
   try {
     if (work.task === 'claim') {
       claimed = await claimTask(db, await devClient(), work.root, record)
@@ -104,7 +95,7 @@ const start = async (
       return { status: 'skipped', reason: 'dispatch withdrawn' }
     }
     const session = work.task === 'held' ? { ...turn, claimEpoch: work.epoch } : turn
-    delivery = await to(board, { thread: turn.thread }).send(work.trigger.text, {
+    await to(board, { thread: turn.thread }).send(work.trigger.text, {
       auth: adminAuth(facts, session),
       idempotencyKey: deliveryKey(record),
       context: workContext(work, facts),
@@ -117,11 +108,6 @@ const start = async (
   }
 
   try {
-    waitUntil(observeDelivery(delivery, turn))
-  } catch (error) {
-    console.error(`[dev-agent] could not follow delivery ${record.id}:`, error)
-  }
-  try {
     await finishDelivery(db, record, { status: 'delivered' })
   } catch (error) {
     console.error(`[dev-agent] could not record accepted delivery ${record.id}:`, failureMessage(error))
@@ -129,7 +115,7 @@ const start = async (
   return { status: 'started' }
 }
 
-export const deliver = async (to: ScheduleToFn, waitUntil: WaitUntil, id: string): Promise<HandoffResult> => {
+export const deliver = async (to: ScheduleToFn, id: string): Promise<HandoffResult> => {
   try {
     const [db, team] = await Promise.all([database(), boardClient()])
     if (!team) {
@@ -139,7 +125,7 @@ export const deliver = async (to: ScheduleToFn, waitUntil: WaitUntil, id: string
     if (!record) {
       return { status: 'skipped', reason: 'not pending' }
     }
-    return await start(db, team, record, to, waitUntil)
+    return await start(db, team, record, to)
   } catch (error) {
     console.error(`[dev-agent] could not process dispatch ${id}:`, failureMessage(error))
     return { status: 'unavailable', reason: 'dispatch unavailable' }
@@ -149,23 +135,22 @@ export const deliver = async (to: ScheduleToFn, waitUntil: WaitUntil, id: string
 const recoverPages = async (
   db: Database,
   to: ScheduleToFn,
-  waitUntil: WaitUntil,
   pagesLeft: number,
   after?: { createdAt: string; id: string }
 ): Promise<{ tried: number; started: number }> => {
   const records = await openDispatches(db, { limit: RECOVERY_PAGE_SIZE, after })
-  const results = await Array.fromAsync(records, async ({ id }) => await deliver(to, waitUntil, id))
+  const results = await Array.fromAsync(records, async ({ id }) => await deliver(to, id))
   const tried = results.length
   const started = results.filter(({ status }) => status === 'started').length
   if (records.length < RECOVERY_PAGE_SIZE || pagesLeft === 1) {
     return { tried, started }
   }
-  const later = await recoverPages(db, to, waitUntil, pagesLeft - 1, records.at(-1))
+  const later = await recoverPages(db, to, pagesLeft - 1, records.at(-1))
   return { tried: tried + later.tried, started: started + later.started }
 }
 
-export const recoverOpenDispatches = async (to: ScheduleToFn, waitUntil: WaitUntil) => {
+export const recoverOpenDispatches = async (to: ScheduleToFn) => {
   const db = await database()
   await stopThinking({ olderThanMs: STALE_THINKING_MS })
-  return await recoverPages(db, to, waitUntil, RECOVERY_PAGES)
+  return await recoverPages(db, to, RECOVERY_PAGES)
 }

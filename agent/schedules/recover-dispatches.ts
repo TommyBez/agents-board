@@ -9,7 +9,7 @@ export default defineSchedule({
   run({ to, waitUntil }) {
     const recover = async () => {
       try {
-        const result = await recoverOpenDispatches(to, waitUntil)
+        const result = await recoverOpenDispatches(to)
         if (result.tried > 0) {
           console.info('[dev-agent] dispatch recovery:', result)
         }
