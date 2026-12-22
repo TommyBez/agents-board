@@ -44,7 +44,7 @@ Put these in `.env.local` for local development.
 | `EMAIL_FROM` | in production | Sender on a verified Resend domain. The fallback is `T-Board <onboarding@resend.dev>`. |
 | `DEV_AGENT_MODEL` | no | The AI Gateway model of the built-in `@dev` agent. The fallback is defined in [agent/agent.ts](agent/agent.ts). |
 | `DEV_AGENT_GITHUB_CONNECTOR` | no | The Vercel Connect GitHub connector `@dev` uses. Default `github/agents-board-dev`. |
-| `DEV_AGENT_VERCEL_CONNECTOR` | no | The Vercel Connect connector `@dev` reads Vercel with. Default `vercel/agents-board-dev`. |
+| `DEV_AGENT_VERCEL_CONNECTOR` | no | The Vercel Connect connector `@dev` reads Vercel with. Default `vercel/agents-board-dev-vercel`. |
 | `DEV_AGENT_NEON_CONNECTOR` | no | The Vercel Connect connector `@dev` reads Neon with. Default `neon/agents-board-dev`. |
 | `NEON_PROJECT_ID` | on Vercel | The Neon project `@dev` may read. The Neon integration sets it. Without it, `@dev` can read every project that the Neon API key reaches. |
 | `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. Without it the app uses an in-process board under `.board/`, which `@dev` cannot reach. |
@@ -148,12 +148,12 @@ What remains: a model that reads text written by others decides what to do with 
 1. Set `BOARD_NAME`. The agent's tables (`dev_agent_*`) come with the migrations, which every build applies.
 2. Protect `main` **before** you deploy the agent. In the GitHub ruleset for `main` turn on "Restrict updates", "Restrict deletions" and "Block force pushes", and put only the repository administrators in the bypass list, never the GitHub App. "Restrict updates" also stops merges by the App.
 3. Create the GitHub connector and install its GitHub App on this repository only: `vercel connect create github --name agents-board-dev`, then `vercel connect attach github/agents-board-dev`. The App needs read and write access to contents, pull requests, issues, Actions and workflows, and read access to checks and commit statuses. Do not give it administration.
-4. Create the two read connectors with an API key each. The Vercel one takes a token limited to this team, the Neon one an API key of the project's organization. Put each key in a file as `{"values":[{"value":"<key>"}]}`, delete the file afterwards, and attach the connectors to production only, because previews run the code that `@dev` pushes:
+4. Create the two read connectors with an API key each. The Vercel one takes a token whose scope is the whole team: Vercel's MCP server refuses a token limited to one project. The Neon one takes an API key limited to this project. Put each key in a file as `{"values":[{"value":"<key>"}]}` and delete the file afterwards. Connector names are unique in the team. In a linked directory `create` attaches the connector to every environment, so run the `attach` commands right after: they leave production only, because previews run the code that `@dev` pushes:
 
    ```bash
-   vercel connect create vercel --connection-method api-key --name agents-board-dev --data @vercel-key.json
+   vercel connect create vercel --connection-method api-key --name agents-board-dev-vercel --data @vercel-key.json
    vercel connect create neon --connection-method api-key --name agents-board-dev --data @neon-key.json
-   vercel connect attach vercel/agents-board-dev -e production
+   vercel connect attach vercel/agents-board-dev-vercel -e production
    vercel connect attach neon/agents-board-dev -e production
    ```
 

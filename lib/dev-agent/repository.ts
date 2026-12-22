@@ -8,5 +8,5 @@ const connector = (configured: string | undefined, fallback: string): string => 
 }
 
 export const GITHUB_CONNECTOR = connector(process.env.DEV_AGENT_GITHUB_CONNECTOR, 'github/agents-board-dev')
-export const VERCEL_CONNECTOR = connector(process.env.DEV_AGENT_VERCEL_CONNECTOR, 'vercel/agents-board-dev')
+export const VERCEL_CONNECTOR = connector(process.env.DEV_AGENT_VERCEL_CONNECTOR, 'vercel/agents-board-dev-vercel')
 export const NEON_CONNECTOR = connector(process.env.DEV_AGENT_NEON_CONNECTOR, 'neon/agents-board-dev')

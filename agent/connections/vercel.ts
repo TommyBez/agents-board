@@ -13,7 +13,6 @@ export default defineMcpClientConnection({
       'list_teams',
       'list_deployments',
       'get_deployment',
-      'get_deployment_build_logs',
       'list_deployment_events',
       'get_runtime_logs',
       'get_runtime_errors',

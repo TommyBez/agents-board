@@ -17,7 +17,6 @@ export default defineMcpClientConnection({
   tools: {
     allow: [
       'run_sql',
-      'run_sql_transaction',
       'get_database_tables',
       'describe_table_schema',
       'explain_sql_statement',
