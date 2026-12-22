@@ -16,6 +16,11 @@ const seenThread = (view: Pick<ThreadView, 'message' | 'replies'>, facts: AdminF
     .map((message) => seenMessage(message, facts)),
 })
 
+const rootIdOf = async (workspace: Workspace, id: string): Promise<string> => {
+  const { message } = await threadIn(workspace, id, { limit: 1 })
+  return message.id
+}
+
 const recentThreads = async (workspace: Workspace, path: string, page: { before?: string; limit: number }) => {
   const channel = readableChannelIn(workspace, path)
   const { threads, older } = await workspace.dev.threads({ channel: channel.path, ...page })
@@ -52,6 +57,7 @@ export default defineTool({
       return await recentThreads(workspace, channel, { before, limit })
     }
     const id = thread ?? workspace.turn.thread
-    return seenThread(await threadIn(workspace, id, { after, limit }), workspace.facts, after === undefined)
+    const start = after ?? (await rootIdOf(workspace, id))
+    return seenThread(await threadIn(workspace, id, { after: start, limit }), workspace.facts, after === undefined)
   },
 })

@@ -89,6 +89,20 @@ test('without a thread Dev reads and answers the one it works on', async () => {
   assert.deepEqual(later, [])
 })
 
+const firstTexts = async (thread) => {
+  const { messages } = await run('read', { thread, limit: 1 })
+  return messages.map(({ text }) => text)
+}
+
+test('Dev reads a long thread from its first message, from any message in it', async () => {
+  const author = team.as('mara')
+  const root = await author.post('generale', 'Requisiti')
+  await author.reply(root.id, 'Primo')
+  const last = await author.reply(root.id, 'Secondo')
+  assert.deepEqual(await firstTexts(root.id), ['Requisiti', 'Primo'])
+  assert.deepEqual(await firstTexts(last.id), ['Requisiti', 'Primo'])
+})
+
 test('Dev opens threads and mentions only those who can read the channel', async () => {
   const { actors } = await run('actors', { channel: 'direzione' })
   assert.deepEqual(
