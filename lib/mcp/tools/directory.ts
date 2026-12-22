@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { fullName } from '@/lib/accounts/profile'
 import { team } from '@/lib/board'
+import { boardPrincipal, profileActor } from '@/lib/board/connection'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { listChannels, openChannel } from '@/lib/channels/directory'
 import { channelTitle, MAX_CHANNEL } from '@/lib/channels/policy'
@@ -61,7 +62,7 @@ export const directoryTools = [
       shared: {},
     },
     async (_, caller) => {
-      const [me, connection] = await Promise.all([caller.board.me(), connectionInfo(caller)])
+      const [principal, connection] = await Promise.all([boardPrincipal(team), connectionInfo(caller)])
       return {
         ...connection,
         you: {
@@ -69,7 +70,7 @@ export const directoryTools = [
           handle: caller.identity.profile,
           mention: `@${caller.identity.profile}`,
           shownAs: `${caller.identity.agentName} ${viaPerson(caller.member.handle)}`,
-          boardActorId: me.actor,
+          boardActorId: profileActor(principal, caller.identity.profile),
         },
         actingFor: {
           handle: caller.member.handle,
