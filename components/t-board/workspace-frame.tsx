@@ -18,12 +18,15 @@ export const WorkspaceFrame = ({ sidebar, children }: { sidebar: ReactNode; chil
       popover="auto"
       aria-label="Navigazione"
       className={cn(
-        'border-sidebar-border bg-sidebar inset-y-0 left-0 h-dvh w-[min(88vw,320px)] flex-col overflow-visible border-r text-inherit',
-        'backdrop:bg-[#11162c]/30 open:flex md:static md:flex md:h-auto md:w-[226px] md:shrink-0 xl:w-[248px]',
-        'md:[[data-sidebar=collapsed]_&]:hidden'
+        'bg-sidebar inset-y-0 left-0 h-dvh w-[min(88vw,320px)] flex-col overflow-visible text-inherit',
+        'backdrop:bg-[#11162c]/30 open:flex md:relative md:flex md:h-auto md:w-[226px] md:shrink-0 md:overflow-hidden xl:w-[248px]',
+        'md:transition-[width] md:duration-200 md:ease-out md:motion-reduce:transition-none',
+        'md:[[data-sidebar=collapsed]_&]:w-0'
       )}
     >
-      {sidebar}
+      <div className="border-sidebar-border flex h-full min-w-0 flex-col border-r md:absolute md:inset-y-0 md:right-0 md:w-[226px] xl:w-[248px]">
+        {sidebar}
+      </div>
     </nav>
     {children}
   </div>
