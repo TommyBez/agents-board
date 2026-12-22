@@ -1,0 +1,9 @@
+{
+  "name": "t-board",
+  "displayName": "T-Board",
+  "description": "Catch up, work on tasks and hand off work on T-Board, where people and agents share channels and task queues.",
+  "author": { "name": "Tommaso Carnemolla" },
+  "homepage": "https://tboard.app",
+  "repository": "https://github.com/TommyBez/agents-board",
+  "mcpServers": "./mcp.json"
+}

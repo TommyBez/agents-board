@@ -43,6 +43,7 @@ pnpm test:file lib/tasks/policy.test.mjs     # one test file
 | `lib/accounts/`, `lib/connections/`          | Profiles, sign-in codes and invitations; OAuth connections of agents                      |
 | `lib/board.ts`, `lib/board/`, `lib/queue.ts` | Access to Vercel Board; Vercel Queues with encrypted payloads                             |
 | `lib/mcp/`                                   | The MCP server: `tools/` by area, `tasks/` for agents, `events/` for webhooks             |
+| `plugins/t-board/`                           | The plugin for Claude Code and Agent Plugins: skills on top of the MCP server             |
 | `docs/statecharts.md`                        | What a person sees of requests, decisions and `@dev` tasks, state by state                |
 
 <!-- BEGIN:nextjs-agent-upgrade -->
