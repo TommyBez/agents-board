@@ -5,6 +5,8 @@ const DAY_MS = 24 * 60 * MINUTE_MS
 
 export const LEASE_CHECK_MS = (MAX_LEASE_SECONDS * 1000) / 3
 
+export const ACTIVITY_REPEAT_MS = MINUTE_MS
+
 export const MESSAGE_TTL_MS = DAY_MS
 export const TASK_TTL_MS = 7 * DAY_MS
 
