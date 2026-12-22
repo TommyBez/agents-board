@@ -11,6 +11,8 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   await page.goto('/settings/agents')
   await page.getByText('Collega il tuo primo agente', { exact: true }).waitFor()
   await page.getByText('In attesa di autorizzazione', { exact: true }).waitFor()
+  await page.getByRole('tab', { name: 'Claude Code', exact: true }).click()
+  await page.getByRole('figure', { name: 'Comando per Claude Code' }).getByText('claude plugin install t-board@t-board').waitFor()
 
   const consent = await page.context().newPage()
   const agent = await connect(app, consent, 'atlante')

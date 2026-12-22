@@ -3,9 +3,12 @@ import { Check, ChevronDown, Monitor } from 'lucide-react'
 
 import type { ActionResult } from '@/lib/action-result'
 import type { CheckState } from '@/lib/connections/receipt'
+import { REPOSITORY_SLUG } from '@/lib/dev-agent/repository'
 import { connectionBrief, receiptBrief } from '@/lib/mcp/briefs'
 
 import { AwaitingConnection, ConnectionStatus, CopyField, ReceiptForm, RefreshButton } from './agent-settings-ui'
+
+const INSTALL_PLUGIN = `claude plugin marketplace add ${REPOSITORY_SLUG} && claude plugin install t-board@t-board`
 
 interface ConnectionProps {
   url: string
@@ -37,9 +40,9 @@ export const ConnectAgent = ({ url, server, hasClients, lastContact, destination
     },
     {
       client: 'Claude Code',
-      command: `claude mcp add --transport http ${server} ${url}`,
+      command: destination === undefined ? INSTALL_PLUGIN : `claude mcp add --transport http ${server} ${url}`,
       label: 'Comando per Claude Code',
-      add: 'Aggiungi da terminale',
+      add: destination === undefined ? 'Installa il plugin da terminale' : 'Aggiungi da terminale',
       authorize: `In Claude Code scegli ${server}`,
       login: '/mcp',
     },

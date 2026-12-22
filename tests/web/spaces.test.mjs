@@ -174,6 +174,8 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await link(client, 'Collega il tuo agente').click()
   await client.waitForURL((url) => url.pathname === '/settings/agents' && url.searchParams.get('spazio') === path.split('/').at(-1))
   await client.getByText('3. Prova il collegamento', { exact: true }).waitFor()
+  await client.getByRole('tab', { name: 'Claude Code', exact: true }).click()
+  await client.getByRole('figure', { name: 'Comando per Claude Code' }).getByText('claude mcp add').waitFor()
 
   await studio.goto(`${path}/accessi`)
   const address = studio.getByLabel('Indirizzo email').first()
