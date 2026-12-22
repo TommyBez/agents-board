@@ -30,7 +30,6 @@ export interface ChatMessage {
   editedAt: string | null
   author: ChatAuthor
   reactions: { emoji: string; count: number; mine: boolean }[]
-  thinking: NamedActor[]
   revision: number
   deleted: boolean
   attachments: { id: string; name: string; type: string; size: number }[]

@@ -1,0 +1,1 @@
+ALTER TABLE "dev_agent_dispatch" DROP COLUMN "thinkingMessageId";

@@ -20,6 +20,7 @@ export default defineTool({
     'Legge il thread su cui stai lavorando: il primo messaggio e le risposte, dal più vecchio.',
     "trusted=true segna i messaggi dell'amministratore e i tuoi.",
   ].join(' '),
+  label: { start: () => 'Legge la conversazione' },
   inputSchema: z.object({
     after: messageIdSchema.optional().describe('Solo le risposte dopo questo ID di messaggio.'),
     limit: z.number().int().min(1).max(100).default(50),

@@ -1,7 +1,6 @@
 import 'server-only'
 import type { MessageView, ThreadSummaryView } from '@vercel/board'
 
-import { DEV_PROFILE, isDevActorId } from '@/lib/agents'
 import { actorNameMap, team } from '@/lib/board'
 import { handleOf, namedAuthors } from '@/lib/board/actors'
 import { boardPrincipal, profileActor, sameActor } from '@/lib/board/connection'
@@ -10,7 +9,6 @@ import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
 import { readableThread } from '@/lib/board/threads'
 import type { ChannelAccess } from '@/lib/channels/visibility'
-import { THINKING_REACTION } from '@/lib/dev-agent/identity'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { listActors } from '@/lib/people'
 import type { SessionMember } from '@/lib/session'
@@ -20,7 +18,7 @@ import { dependencyOutcomes } from '@/lib/tasks/dependencies'
 import { mayEditMessage, mayInstructDev } from '@/lib/tasks/policy'
 import { projectTask, taskContext } from '@/lib/tasks/queries'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
-import type { ChatAuthor, ChatMessage, ChatThread, NamedActor, Page, ThreadData } from '@/lib/types'
+import type { ChatAuthor, ChatMessage, ChatThread, Page, ThreadData } from '@/lib/types'
 
 interface Reader {
   userId: string
@@ -36,18 +34,11 @@ interface RenderContext {
 
 const chatMessage = (message: MessageView, viewer: Reader, { names, author: named, principal }: RenderContext): ChatMessage => {
   const me = profileActor(principal, viewer.handle)
-  const reactions = []
-  const thinking: NamedActor[] = []
-  for (const [emoji, actors] of Object.entries(message.reactions)) {
-    const dev = emoji === THINKING_REACTION && actors.some(isDevActorId)
-    if (dev) {
-      thinking.push(named(DEV_PROFILE))
-    }
-    const shown = dev ? actors.filter((actor) => !isDevActorId(actor)) : actors
-    if (shown.length) {
-      reactions.push({ emoji, count: shown.length, mine: shown.some((actor) => sameActor(actor, me)) })
-    }
-  }
+  const reactions = Object.entries(message.reactions).map(([emoji, actors]) => ({
+    emoji,
+    count: actors.length,
+    mine: actors.some((actor) => sameActor(actor, me)),
+  }))
   const task = taskSnapshot(message)
   const author = named(handleOf(message))
   return {
@@ -62,7 +53,6 @@ const chatMessage = (message: MessageView, viewer: Reader, { names, author: name
     editedAt: message.editedAt,
     author,
     reactions,
-    thinking,
     viewerMayEdit: mayEditMessage(viewer, message, principal),
     viewerMayHandToDev: mayInstructDev(viewer, message, principal),
     task: task && { state: task.state, assignee: task.assignee === null ? null : named(task.assignee), project: task.project },

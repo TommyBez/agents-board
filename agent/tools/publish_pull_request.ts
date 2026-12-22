@@ -51,6 +51,7 @@ export default defineTool({
     `Pubblica su ${REPOSITORY_SLUG} la pubblicazione preparata da prepare_pull_request: un commit su un nuovo branch ${publicationBranch('<publication>')} e una pull request in bozza verso ${BASE_BRANCH}.`,
     "Chiede l'approvazione dell'amministratore nel thread. Pubblica i file salvati nella pubblicazione, non quelli della sandbox. Se l'esito non è confermato, richiamala con la stessa publication per cercare la pull request.",
   ].join(' '),
+  label: { start: () => 'Pubblica la pull request' },
   inputSchema: z.object({ publication: z.uuid().describe('La publication restituita da prepare_pull_request.') }),
   approval: {
     request: always(),

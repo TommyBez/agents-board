@@ -1,9 +1,9 @@
 import { failureMessage } from '../../lib/db/failure'
 import { AWAITING_APPROVAL } from '../../lib/tasks/state'
+import { hideActivity } from './activity'
 import { settle } from './claims'
 import type { Settlement } from './claims'
 import type { Turn } from './session'
-import { stopThinking } from './thinking'
 
 export const diagnosticId = (id: string): string => `dev-${id.slice(0, 8)}`
 
@@ -26,7 +26,7 @@ const LEFTOVER: Record<Outcome, (diagnostic: string) => Settlement> = {
 }
 
 export const finishTurn = async (turn: Turn, outcome: Outcome): Promise<void> => {
-  await stopThinking(turn.dispatch)
+  await hideActivity(turn)
   const diagnostic = diagnosticId(turn.dispatch.id)
   const settlement = LEFTOVER[outcome](diagnostic)
   try {

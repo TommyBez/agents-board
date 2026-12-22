@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, lt, ne, notLike, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, notLike, or, sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 
 import { MESSAGE_ID_PATTERN } from '../board/limits'
@@ -214,36 +214,9 @@ export const bindTaskResume = async (db: Database, dispatch: AttemptRef, epoch: 
   return rowCount === 1
 }
 
-export const setThinking = async (db: Database, attempt: AttemptRef, messageId: string): Promise<boolean> => {
-  const { id, thinkingMessageId } = devAgentDispatch
-  const active = db
-    .$with('active')
-    .as(db.update(devAgentDispatch).set({ thinkingMessageId: messageId }).where(currentAttempt(attempt)).returning({ id }))
-  const retired = db.$with('retired').as(
-    db
-      .update(devAgentDispatch)
-      .set({ thinkingMessageId: null })
-      .where(and(ne(id, attempt.id), eq(thinkingMessageId, messageId), exists(db.select().from(active))))
-  )
-  const shown = await db.with(active, retired).select().from(active)
-  return shown.length === 1
-}
-
-type Indicator = AttemptRef & { messageId: string }
-
-export const pendingIndicators = async (db: Database, scope: AttemptRef | { olderThanMs: number }): Promise<Indicator[]> => {
-  const { id, lastAttemptAt, thinkingMessageId } = devAgentDispatch
-  return await db
-    .select({ id, attempt: exactly(lastAttemptAt), messageId: sql<string>`${thinkingMessageId}` })
-    .from(devAgentDispatch)
-    .where(and(isNotNull(thinkingMessageId), 'id' in scope ? startedAt(scope) : olderThan(lastAttemptAt, scope.olderThanMs)))
-}
-
-export const clearIndicator = async (db: Database, indicator: Indicator): Promise<void> => {
-  await db
-    .update(devAgentDispatch)
-    .set({ thinkingMessageId: null })
-    .where(and(startedAt(indicator), eq(devAgentDispatch.thinkingMessageId, indicator.messageId)))
+export const isCurrentAttempt = async (db: Database, attempt: AttemptRef): Promise<boolean> => {
+  const current = await db.select({ id: devAgentDispatch.id }).from(devAgentDispatch).where(currentAttempt(attempt))
+  return current.length === 1
 }
 
 export type ClaimRecord = typeof devAgentClaim.$inferSelect

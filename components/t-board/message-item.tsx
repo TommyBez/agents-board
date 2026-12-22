@@ -183,12 +183,6 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
           <>
             <MessageBody text={text} match={match} />
             <MessageAttachments message={id} files={message.attachments} />
-            {message.thinking.length > 0 && (
-              <output className="subtle mt-2 flex items-center gap-2">
-                <span className="size-2 animate-pulse rounded-full bg-amber-400" />
-                {message.thinking.map((actor) => actor.name).join(', ')} sta scrivendo…
-              </output>
-            )}
             {reactions.shown.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {reactions.shown.map(({ emoji, count }) => {

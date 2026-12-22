@@ -24,6 +24,7 @@ export default defineTool({
     'sul server, con il titolo e il corpo della pull request. Restituisce publication, file e il link review in cui l’amministratore legge il diff.',
     'Passa publication a publish_pull_request. Se cambi ancora i file, preparala di nuovo.',
   ].join(' '),
+  label: { start: () => 'Prepara la pull request' },
   inputSchema: z.object({
     title: z.string().trim().min(1).max(LIMITS.title).describe('Titolo della pull request: specifico.'),
     body: z
