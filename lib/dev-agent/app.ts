@@ -14,7 +14,6 @@ import { isFinished } from '@/lib/tasks/state'
 import { devWorksIn, mentionsDev } from './identity'
 import { DISPATCH_PATH } from './nudge'
 import type { Nudge } from './nudge'
-import { invalidatePublications } from './publications'
 import {
   authorizeThread,
   createDispatch,
@@ -89,7 +88,6 @@ export const authorizeDevTask = async (adminUserId: string, root: MessageView & 
 
 export const withdrawDevTask = async (taskId: string, note: string): Promise<void> => {
   await withdrawTaskDispatches(db, taskId, note)
-  await invalidatePublications(db, taskId)
 }
 
 const checkReadiness = async (taskId: string, epoch: number, dispatchId: string) => {

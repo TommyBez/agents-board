@@ -158,7 +158,7 @@ export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: str
   if (assignee === DEV_PROFILE) {
     return await handToDev(actor, root, can)
   }
-  return await changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(actor.board, assignee)))
+  return await changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(team, actor.board, assignee)))
 }
 
 const recordAssignee = async (actor: TaskActor, root: TaskRoot, record: AssigneeRecord): Promise<MessageView> => {

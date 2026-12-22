@@ -1,11 +1,12 @@
-export const REPOSITORY = { owner: 'TommyBez', name: 'agents-board' } as const
-export const REPOSITORY_SLUG = `${REPOSITORY.owner}/${REPOSITORY.name}`
+export const REPOSITORY_SLUG = 'TommyBez/agents-board'
 export const BASE_BRANCH = 'main'
 export const WORKDIR = 'repo'
 
-const connector = process.env.DEV_AGENT_GITHUB_CONNECTOR?.trim()
-export const GITHUB_CONNECTOR = connector === undefined || connector === '' ? 'github/agents-board-dev' : connector
+const connector = (configured: string | undefined, fallback: string): string => {
+  const uid = (configured ?? '').trim()
+  return uid === '' ? fallback : uid
+}
 
-export const FORBIDDEN_DIRECTORIES = ['.github/workflows/', '.github/actions/'] as const
-
-export const publicationBranch = (publicationId: string): string => `dev-agent/${publicationId}`
+export const GITHUB_CONNECTOR = connector(process.env.DEV_AGENT_GITHUB_CONNECTOR, 'github/agents-board-dev')
+export const VERCEL_CONNECTOR = connector(process.env.DEV_AGENT_VERCEL_CONNECTOR, 'vercel/agents-board-dev-vercel')
+export const NEON_CONNECTOR = connector(process.env.DEV_AGENT_NEON_CONNECTOR, 'neon/agents-board-dev')

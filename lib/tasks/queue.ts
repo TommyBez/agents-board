@@ -2,6 +2,8 @@ import 'server-only'
 import { BoardError } from '@vercel/board'
 import type { Board, ThreadSummaryView } from '@vercel/board'
 
+import { team } from '@/lib/board'
+
 import { assigneeRecord } from './assignment'
 import type { AssigneeRecord } from './assignment'
 import { assigneeFilter } from './labels'
@@ -28,7 +30,7 @@ const assigneeRoute = (record: AssigneeRecord, label: string[] = []) => {
 
 export const taskQueuePage = async (board: Board, query: Filters, assignee?: string) => {
   const { after, limit, ...filters } = query
-  const record = await assigneeRecord(board, assignee ?? null)
+  const record = await assigneeRecord(team, board, assignee ?? null)
   const route = assigneeRoute(record, query.label)
   const { tasks, cursor } = await board.tasks.list({ ...filters, ...route, after, limit })
   return {

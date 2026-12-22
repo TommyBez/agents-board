@@ -2,7 +2,6 @@ import { sql } from 'drizzle-orm'
 import {
   boolean,
   check,
-  customType,
   foreignKey,
   index,
   integer,
@@ -19,11 +18,6 @@ import { OPEN_DECISIONS } from '../spaces/decision-state'
 import type { Choice, DecisionStatus } from '../spaces/decision-state'
 import { INTERNAL, SHARED_PATH, SIDES } from '../spaces/identity'
 import type { Side } from '../spaces/identity'
-
-const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
-  dataType: () => 'bytea',
-  fromDriver: (stored) => new Uint8Array(stored),
-})
 
 const internal = sql.raw(`'${INTERNAL}'`)
 const sharedPath = sql.raw(`'${SHARED_PATH.source}'`)
@@ -475,49 +469,6 @@ export const devAgentClaim = pgTable('dev_agent_claim', {
   token: text('token').notNull(),
   until: timestamp('until', { withTimezone: true }).notNull(),
 })
-
-export type PublicationStatus = 'pending' | 'publishing' | 'published' | 'invalidated'
-
-export const devAgentPublication = pgTable(
-  'dev_agent_publication',
-  {
-    id: text('id').primaryKey(),
-    threadId: text('threadId').notNull(),
-    base: text('base').notNull(),
-    title: text('title').notNull(),
-    body: text('body').notNull(),
-    status: text('status').$type<PublicationStatus>().notNull().default('pending'),
-    pullUrl: text('pullUrl'),
-  },
-  (table) => [
-    index('dev_agent_publication_thread_idx').on(table.threadId),
-    check('dev_agent_publication_status_check', sql`${table.status} IN ('pending', 'publishing', 'published', 'invalidated')`),
-  ]
-)
-
-export const devAgentPublicationFile = pgTable(
-  'dev_agent_publication_file',
-  {
-    publicationId: text('publicationId').notNull(),
-    position: integer('position').notNull(),
-    path: text('path').notNull(),
-    status: text('status').notNull(),
-    oldSha: text('oldSha'),
-    mode: text('mode'),
-    sha: text('sha'),
-    oldContent: bytea('oldContent'),
-    content: bytea('content'),
-  },
-  (table) => [
-    primaryKey({ name: 'dev_agent_publication_file_pkey', columns: [table.publicationId, table.position] }),
-    foreignKey({
-      name: 'dev_agent_publication_file_publicationId_fkey',
-      columns: [table.publicationId],
-      foreignColumns: [devAgentPublication.id],
-    }).onDelete('cascade'),
-    check('dev_agent_publication_file_status_check', sql`${table.status} IN ('A', 'M', 'D')`),
-  ]
-)
 
 export const mcpEventSubscription = pgTable(
   'mcp_event_subscription',

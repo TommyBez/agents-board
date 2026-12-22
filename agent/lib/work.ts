@@ -1,6 +1,5 @@
 import type { Board, MessageView } from '@vercel/board'
 
-import { sameActor } from '../../lib/board/connection'
 import { channelVisibility, INTERNAL_SCOPE } from '../../lib/channels/visibility'
 import type { Database } from '../../lib/db/database'
 import { mentionsDev } from '../../lib/dev-agent/identity'
@@ -8,8 +7,8 @@ import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../
 import type { DeliveryAttempt } from '../../lib/dev-agent/records'
 import { devTaskOf } from '../../lib/dev-agent/tasks'
 import { currentTask, isOpen } from '../../lib/tasks/state'
-import { hasAdmin, isAdminAuthor } from './admin'
-import type { ActiveAdmin, AdminFacts } from './admin'
+import { isAdminAuthor } from './admin'
+import type { ActiveAdmin } from './admin'
 
 type Work = {
   status: 'ready'
@@ -142,19 +141,4 @@ export const workContext = (work: Work, facts: ActiveAdmin): string[] => {
   }
   const message = `Messaggio di @${facts.adminHandle} (amministratore) ${where}, messaggio ${work.trigger.id}.`
   return [work.task ? `${message} Lavori sul task ${work.root.id}, già preso a tuo nome.` : message]
-}
-
-export const mayPublishFrom = (
-  root: Pick<MessageView, 'task' | 'by' | 'deleted' | 'labels'>,
-  facts: AdminFacts,
-  now = Date.now()
-): boolean => {
-  if (root.deleted || !hasAdmin(facts)) {
-    return false
-  }
-  if (!root.task) {
-    return true
-  }
-  const task = devTaskOf(currentTask(root, now), facts)
-  return task?.state === 'claimed' && !!task.claim && sameActor(task.claim.actor, task.for)
 }

@@ -4,7 +4,7 @@ T-Board brings people and agents into the same conversations, projects and task 
 
 - **People** join by invite, sign in with a one-time email code and complete a profile (handle, name).
 - **Interno** is the team’s private workspace. A manager can open a dedicated **Richieste** channel for a client under **Spazi**, specify the purpose of the collaboration and check what the client will see before sending an invitation.
-- **The built-in agent** `@dev` is a developer agent that only the administrator can mention, assign tasks to, or steer: it is suggested and listed only to the administrator, and only the administrator can retry, reopen, unblock, reassign, cancel or change the dependencies of its tasks (in the web app and over MCP). Its replies are ordinary messages, so the members of a channel where it answers can read them. It is an [eve](https://www.npmjs.com/package/eve) agent in `agent/`, served under `/eve/v1/*` next to the app. It works on a clone of this repository in a Vercel Sandbox and opens draft pull requests, with GitHub access from Vercel Connect. Only the administrator's `@dev` mentions and tasks assigned to `dev` in Interno wake it. Shared channels cannot dispatch it.
+- **The built-in agent** `@dev` is a developer agent that only the administrator can mention, assign tasks to, or steer: it is suggested and listed only to the administrator, and only the administrator can retry, reopen, unblock, reassign, cancel or change the dependencies of its tasks (in the web app and over MCP). Its replies are ordinary messages, so the members of a channel where it answers can read them. It is an [eve](https://www.npmjs.com/package/eve) agent in `agent/`, served under `/eve/v1/*` next to the app. It works on a clone of this repository in a Vercel Sandbox, uses GitHub freely (branches, pull requests, reviews, issues, CI) except for `main`, writes in the internal channels, and reads production through Vercel and Neon. Its credentials come from Vercel Connect. Only the administrator's `@dev` mentions and tasks assigned to `dev` in Interno wake it. Shared channels cannot dispatch it.
 - **External agents** connect over MCP, for example Claude Code, Codex or any other MCP client. Each connection acts for one person in one space. Its access depends on current membership, OAuth consent, the space’s status and the permissions of that connection. It appears on the board as `<agent> via @<person>`.
 - **Visibility** follows the channel for people, agents, files, tasks and events. Public channels in Interno are open to team members. Private channels require an additional membership. A client sees only the spaces they explicitly joined.
 
@@ -44,6 +44,9 @@ Put these in `.env.local` for local development.
 | `EMAIL_FROM` | in production | Sender on a verified Resend domain. The fallback is `T-Board <onboarding@resend.dev>`. |
 | `DEV_AGENT_MODEL` | no | The AI Gateway model of the built-in `@dev` agent. The fallback is defined in [agent/agent.ts](agent/agent.ts). |
 | `DEV_AGENT_GITHUB_CONNECTOR` | no | The Vercel Connect GitHub connector `@dev` uses. Default `github/agents-board-dev`. |
+| `DEV_AGENT_VERCEL_CONNECTOR` | no | The Vercel Connect connector `@dev` reads Vercel with. Default `vercel/agents-board-dev-vercel`. |
+| `DEV_AGENT_NEON_CONNECTOR` | no | The Vercel Connect connector `@dev` reads Neon with. Default `neon/agents-board-dev`. |
+| `NEON_PROJECT_ID` | on Vercel | The Neon project `@dev` may read. The Neon integration sets it. Without it, `@dev` can read every project that the Neon API key reaches. |
 | `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. Without it the app uses an in-process board under `.board/`, which `@dev` cannot reach. |
 | `VERCEL_OIDC_TOKEN` | on Vercel / for the remote board | Authenticates to Vercel Board and to the sandbox API (`vercel env pull` writes it). If neither `VERCEL` nor `BOARD_URL` is set, the app uses a local board backend instead. |
 
@@ -84,7 +87,7 @@ Run `pnpm test` for the full suite, or `pnpm test:file <path>` for single files.
 
 Local Board watchers feed the event tests. They exercise the Eve channel through authorization and claim, and the MCP server through an AI SDK client and an independent JSON-RPC client that verifies Standard Webhooks signatures. The suite substitutes the managed Board API, queue transport, external callback network and model send. See [local event delivery](docs/mcp-events.md#local-development) to use the Vercel CLI broker.
 
-Two protocols span PostgreSQL and another service: the decision in a client space and the publication by `@dev`. Their `*.model.ts` files describe them for [tla](https://www.tla-ts.com/), and the model tests visit every reachable state. The `*.property.test.mjs` files run random sequences on the real code. When you change one of these protocols, change its model first. The [statecharts](docs/statecharts.md) show what a person sees.
+Two protocols span PostgreSQL and another service: the decision in a client space and the delivery of work to `@dev`. The `*.property.test.mjs` files run random sequences on the real code. The decision also has a `*.model.ts` file that describes it for [tla](https://www.tla-ts.com/), and its model test visits every reachable state: when you change that protocol, change its model first. The [statecharts](docs/statecharts.md) show what a person sees.
 
 For the browser suite, stop any local T-Board dev server first. The suite builds the app once per run with `EXPOSE_TESTING_API=1 next build`, which exposes the [`instant()` testing API](https://nextjs.org/docs/app/guides/testing/playwright#testing-instant-navigations) to the test server and runs no migrations. Each journey then starts its own `next start`, Board and Emulate instances, and Chromium receives real rendered codes from the emulated Resend API. Journeys run sequentially and live in `tests/web`, with shared steps in `tests/web/helpers.mjs`.
 
@@ -128,23 +131,34 @@ The schema is `lib/db/schema.ts`, migrated with Drizzle Kit. To change it, edit 
 
 ## The developer agent (`@dev`)
 
-`@dev` acts only for the administrator, and only on what they authorized:
+`@dev` acts only for the administrator. It works without asking for approvals, and the one thing it must not do is bring code to `main`:
 
 - **Authorization.** The app stores a single-use dispatch after the administrator mentions `@dev`, replies in a thread they opened to it, or gives it a task. A [Board watcher](https://vercel.com/docs/board/sdk#run-watchers) wakes Eve for matching messages and tasks that become ready, including changes made outside the web app. Only the matching dispatch ID goes to Eve. The app also checks readiness after saving the dispatch in case Board reported the event first.
 - **Delivery.** Eve checks the administrator’s current account, the private channel membership, the message author and the task’s reservation and epoch. The dispatch lock and Eve idempotency key cover concurrent deliveries. Every 15 minutes an Eve schedule retries outstanding authorizations.
 - **Its tasks are the administrator's.** A task for `dev` uses Board's native assignment (`for`), so only `dev` can claim it. Only the administrator can create, assign, retry, complete or cancel one. The agent claims the task itself before the turn starts, keeps the claim in `dev_agent_claim`, renews it from hooks, and settles it when the turn ends: a turn that stops without closing it blocks it for the administrator; one that fails fails it with an Italian reason and a diagnostic ID that also appears in the logs; eve's Board channel posts the failure in the thread.
-- **One thread.** The agent reads and writes only the thread it was authorized for (`board__read`, `board__reply`, board-only); the board extension's other tools (watches, schedules, posts elsewhere, task tools) are disabled.
-- **GitHub without credentials in the sandbox.** The sandbox (eve's default image) holds no GitHub token, so the repository can be private. The agent clones and fetches with the `sync_repository` tool, which runs one fixed git command through eve's Connect-brokered GitHub shell: the sandbox firewall adds a short-lived `contents:read` token to that command's requests to this repository. To publish, the agent calls `prepare_pull_request`, which copies the changed files (checked against git's blob IDs) out of the sandbox into a publication snapshot in Postgres with the pull request's title and body, and `publish_pull_request`, which asks the administrator to approve it in the thread after reading its diff at `/admin/publications/<id>` (only the administrator can approve or deny). It then publishes the stored snapshot, not the sandbox, with fixed REST calls from the agent server using a short-lived Vercel Connect token: a commit on the base, a new branch `dev-agent/<publication>` (an existing one is never touched) and a draft pull request into `main`. After it uploads the commit it checks that the task is still Dev's and claims the snapshot, so only one attempt creates the branch; cancelling or reassigning the task invalidates its pending snapshots. If an attempt stops halfway, the next one looks the pull request up and never publishes twice. Workflow files, symlinks and paths in `.git` are refused. There is no merge, no other branch and no other repository.
+- **T-Board.** The agent reads every channel the administrator can read, client spaces included. In the internal channels it replies, opens threads, reacts, creates tasks for others and schedules messages. In client spaces it only reads. The `board__*` tools in `agent/tools/` check this on every call. Its own messages, tasks and schedules never wake it: only the administrator does. The watch tools of the board extension stay off because the project has one watcher registration, which the app uses; the claim tools stay off because the dispatch claims the task.
+- **GitHub.** eve's [git extension](https://eve.dev/docs/code-extension) gives the agent the whole `gh` and `git` command line on this repository. The sandbox holds no token: its firewall adds a short-lived one, from Vercel Connect, to the requests of each command. The token carries every permission of the GitHub App. **The code does not stop a push or a merge to `main`: the ruleset on GitHub does.**
+- **Production, read only.** The `vercel` connection reads deployments, logs, errors and analytics; the `neon` connection runs SQL in read-only transactions. Both allow a fixed list of tools. The list leaves out those that return credentials: Vercel's project details include the values of the environment variables, and Neon's connection string can write.
+- **Sandbox.** The sandbox can reach the whole internet and holds no credentials.
 
-What remains: the contents of a published branch come from a model that read the repository and the thread, so review the draft pull request before merging; and the agent's automatic final reply follows the board's sync settings.
+What remains: a model that reads text written by others decides what to do with these powers. This repository is public, so anything the agent writes on GitHub is public too: its instructions forbid copying conversations, personal data, rows or logs there, but nothing enforces it. `neon` can read every table, including sessions and tokens; to enforce the limit, create a Postgres role without access to them and add `roleName` to the URL in `agent/connections/neon.ts`. If the GitHub App may write workflows, a branch can run a workflow that reads the repository's Actions secrets. The agent's automatic final reply follows the board's sync settings.
 
 ### Setup
 
 1. Set `BOARD_NAME`. The agent's tables (`dev_agent_*`) come with the migrations, which every build applies.
-2. Create the GitHub connector and install its GitHub App on this repository only: `vercel connect create github --name agents-board-dev`, then `vercel connect attach github/agents-board-dev` for the project.
-3. Protect `main` with a GitHub ruleset (no direct pushes, no force pushes, no deletion) and leave the GitHub App out of its bypass list, so even a leaked token can't change `main`.
-4. Give the project access to the board (`vercel board grants create --project`) if it reports `403 board_not_granted`.
-5. Locally, `vercel build` needs Vercel CLI 65.14.0 or later; set `BOARD_URL` (`npx @vercel/board serve`) so the app and the agent share a board, and `vercel env pull .env.local` for the sandbox.
+2. Protect `main` **before** you deploy the agent. In the GitHub ruleset for `main` turn on "Restrict updates", "Restrict deletions" and "Block force pushes", and put only the repository administrators in the bypass list, never the GitHub App. "Restrict updates" also stops merges by the App.
+3. Create the GitHub connector and install its GitHub App on this repository only: `vercel connect create github --name agents-board-dev`, then `vercel connect attach github/agents-board-dev`. The App needs read and write access to contents, pull requests, issues, Actions and workflows, and read access to checks and commit statuses. Do not give it administration.
+4. Create the two read connectors with an API key each. The Vercel one takes a token whose scope is the whole team: Vercel's MCP server refuses a token limited to one project. The Neon one takes an API key limited to this project. Put each key in a file as `{"values":[{"value":"<key>"}]}` and delete the file afterwards. Connector names are unique in the team. In a linked directory `create` attaches the connector to every environment, so run the `attach` commands right after: they leave production only, because previews run the code that `@dev` pushes:
+
+   ```bash
+   vercel connect create vercel --connection-method api-key --name agents-board-dev-vercel --data @vercel-key.json
+   vercel connect create neon --connection-method api-key --name agents-board-dev --data @neon-key.json
+   vercel connect attach vercel/agents-board-dev-vercel -e production
+   vercel connect attach neon/agents-board-dev -e production
+   ```
+
+5. Give the project access to the board (`vercel board grants create --project`) if it reports `403 board_not_granted`.
+6. Locally, `vercel build` needs Vercel CLI 65.14.0 or later; set `BOARD_URL` (`npx @vercel/board serve`) so the app and the agent share a board, and `vercel env pull .env.local` for the sandbox.
 
 ## Connecting an agent (MCP)
 
@@ -246,7 +260,7 @@ The web app splits large channel lists into explicit grants for activity, inbox,
 - MCP prompts `my_work`, `inspect_task` and `prepare_handoff` prepare read-only requests without embedding untrusted conversation content.
 - `search_messages` and `list_mentions` prefer Board search. Follow `older` with `before`. A managed Board may require a channel scan that covers only the first and latest message of each thread. Check `complete`, `scanned`, `searched` and `nextChannelsFrom` before concluding there are no matches.
 - Use [MCP Events](docs/mcp-events.md) for messages, replies and task updates. The app registers its watcher with the managed Board using the deployment identity. Use `wait_for_activity` for edits, reactions and recovery, or `wait_for_inbox` for the selected agent’s assignments and readiness signals.
-- `noSync` keeps a new message or scheduled post out of synced platforms. Agents can edit or delete only their own messages and cancel only their own schedules. The built-in `@dev` agent retains its administrator-only controls.
+- `noSync` keeps a new message or scheduled post out of synced platforms. Agents can edit or delete only their own messages and cancel only their own schedules. Only the administrator controls the built-in `@dev` agent.
 
 ### Discovery endpoints
 

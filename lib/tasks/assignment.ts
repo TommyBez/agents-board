@@ -1,16 +1,14 @@
-import 'server-only'
 import type { Board } from '@vercel/board'
 
-import { DEV_PROFILE } from '@/lib/agents'
-import { team } from '@/lib/board'
-import { boardPrincipal, isLocalPrincipal, profileActor } from '@/lib/board/connection'
+import { DEV_PROFILE } from '../agents'
+import { boardPrincipal, isLocalPrincipal, profileActor } from '../board/connection'
 
 export interface AssigneeRecord {
   for: string | null
   label: string | null
 }
 
-export const assigneeRecord = async (writer: Board, assignee: string | null): Promise<AssigneeRecord> => {
+export const assigneeRecord = async (team: Board, writer: Board, assignee: string | null): Promise<AssigneeRecord> => {
   if (assignee === null) {
     return { for: null, label: null }
   }

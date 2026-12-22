@@ -6,7 +6,7 @@ import { authorizeThread, beginDelivery, createDispatch, finishDelivery, pending
 import { ADMIN, storeClaim } from '../../lib/testing/claims.mjs'
 import { testDatabase } from '../../lib/testing/database.mjs'
 import { archiveChannel, createMember, joinChannel, makePrivate } from '../../lib/testing/workspace.mjs'
-import { mayPublishFrom, prepareDispatch } from './work.ts'
+import { prepareDispatch } from './work.ts'
 
 const facts = { adminUserId: ADMIN, adminHandle: 'anna', appPrincipal: 'team' }
 const admin = { principal: 'team', profile: 'anna' }
@@ -173,19 +173,4 @@ test('private membership and archive state are checked before reading an authori
   assert.equal(await dispatchStatus(team, record), 'ready')
   await archiveChannel(db, channel)
   assert.equal(await dispatchStatus({}, record), 'refused')
-})
-
-test('publication needs a live claim by Dev on the authorized task, even after a new approval', () => {
-  const app = 'vercel:project:prj_1:production'
-  const productionFacts = { adminUserId: 'u_admin', adminHandle: 'tommaso', appPrincipal: app }
-  const author = { principal: app, profile: 'tommaso' }
-  const now = Date.parse('2026-04-04T10:00:00Z')
-  const claimed = { state: 'claimed', owner: app, by: `${app}+tommaso`, for: `${app}+dev` }
-  const check = (actor, expiry) =>
-    mayPublishFrom({ by: author, task: { ...claimed, claim: { actor, until: new Date(expiry).toISOString() } } }, productionFacts, now)
-  assert.equal(check(claimed.for, now + 60_000), true)
-  assert.equal(check(claimed.for, now), false)
-  assert.equal(check(`${app}+other`, now + 60_000), false)
-  assert.equal(mayPublishFrom({ by: author, task: null }, productionFacts, now), true)
-  assert.equal(mayPublishFrom({ by: author, task: null, deleted: true }, productionFacts, now), false)
 })
