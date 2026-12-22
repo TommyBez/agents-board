@@ -17,12 +17,25 @@ test('on a computer the sidebar collapses, stays collapsed after a reload and co
   await navigation.waitFor()
   assert.equal(await sidebarState(page), 'expanded')
   assert.equal(await show.isVisible(), false)
+  assert.deepEqual(
+    await navigation.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return { property: style.transitionProperty, duration: style.transitionDuration }
+    }),
+    { property: 'width', duration: '0.2s' }
+  )
 
   await hide.click()
   await navigation.waitFor({ state: 'hidden' })
   await show.waitFor()
   assert.equal(await sidebarState(page), 'collapsed')
   assert.equal(await show.evaluate((node) => document.activeElement === node), true)
+  const account = page.getByRole('button', { name: 'Menu account' })
+  await account.waitFor({ state: 'hidden' })
+  assert.equal(await account.count(), 0)
+  await show.focus()
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('nav'))), false)
 
   await page.reload()
   await show.waitFor()
