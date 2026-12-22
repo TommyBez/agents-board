@@ -12,7 +12,7 @@ import type { TaskChange } from '@/lib/tasks/commands'
 import { isFinished } from '@/lib/tasks/state'
 
 import { devWorksIn, mentionsDev } from './identity'
-import { DISPATCH_PATH } from './nudge'
+import { dispatchUrl } from './nudge'
 import type { Nudge } from './nudge'
 import {
   authorizeThread,
@@ -146,17 +146,6 @@ export const wakeAuthorizedDev = async (event: BoardEventView) => {
   }
 }
 
-const thisDeploymentOriginNotHostHeader = (): string => {
-  if (!boardDeployment().hosted) {
-    return `http://localhost:${process.env.PORT ?? 3000}`
-  }
-  const host = process.env.VERCEL_URL
-  if (host === undefined || host === '') {
-    throw new Error('Missing Eve deployment origin')
-  }
-  return `https://${host}`
-}
-
 const authHeaders = async (): Promise<Record<string, string>> => {
   if (!boardDeployment().hosted) {
     return {}
@@ -167,7 +156,7 @@ const authHeaders = async (): Promise<Record<string, string>> => {
 
 const nudgeDevAgent = async (id: string): Promise<boolean> => {
   try {
-    const response = await fetch(`${thisDeploymentOriginNotHostHeader()}${DISPATCH_PATH}`, {
+    const response = await fetch(dispatchUrl(), {
       method: 'POST',
       headers: { ...(await authHeaders()), 'content-type': 'application/json' },
       body: JSON.stringify({ id } satisfies Nudge),
