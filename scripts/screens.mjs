@@ -1,7 +1,5 @@
 import { board } from '@vercel/board'
 
-import { publicationReviewPath } from '../lib/dev-agent/publications.ts'
-import { PUBLICATION_FILES, seedPublication } from '../lib/testing/publication.mjs'
 import { connect } from '../lib/testing/web/agent.mjs'
 import { openStudio, seedAurora } from '../lib/testing/web/pilot.mjs'
 
@@ -56,11 +54,6 @@ const spaceAccess = async ({ app, db }) => {
   return { page: studio, route: `${path}/accessi` }
 }
 
-const devPublication = async ({ app, db }) => {
-  const { id } = await seedPublication(db)
-  return { page: await app.signIn('giulia'), route: publicationReviewPath(id) }
-}
-
 const settingsAgents = async ({ app }) => {
   const page = await app.signIn('giulia')
   const agent = await connect(app, await page.context().newPage(), 'collaudo')
@@ -103,12 +96,6 @@ export const screens = {
     members: ['giulia'],
     seed: spaceAccess,
     ready: ['text="Chi partecipa"', 'text="Incarichi aperti"', 'text="Inviti"'],
-  },
-  'dev-publication': {
-    shows: 'Publication review with an added, a modified and a deleted file',
-    members: ['giulia'],
-    seed: devPublication,
-    ready: Object.values(PUBLICATION_FILES).map((file) => `article:has-text("${file}") pre`),
   },
   'settings-agents': {
     shows: 'Agent settings with one authorized MCP connection',

@@ -39,11 +39,11 @@ pnpm test:file lib/tasks/policy.test.mjs     # one test file
 | `components/t-board/`, `components/spaces/`  | The Interno workspace; client spaces                                                      |
 | `components/ui/`                             | Pieces shared by those screens: forms (`ActionForm`), message parts, drafts, live updates |
 | `lib/tasks/`                                 | Task rules and commands, shared by the web app, MCP and the agent                         |
-| `lib/dev-agent/`, `agent/`                   | What the app and `@dev` share: dispatches, publications, repository; the agent itself     |
+| `lib/dev-agent/`, `agent/`                   | What the app and `@dev` share: dispatches, claims, repository; the agent itself           |
 | `lib/accounts/`, `lib/connections/`          | Profiles, sign-in codes and invitations; OAuth connections of agents                      |
 | `lib/board.ts`, `lib/board/`, `lib/queue.ts` | Access to Vercel Board; Vercel Queues with encrypted payloads                             |
 | `lib/mcp/`                                   | The MCP server: `tools/` by area, `tasks/` for agents, `events/` for webhooks             |
-| `docs/statecharts.md`                        | What a person sees of requests, decisions, `@dev` tasks and publications, state by state  |
+| `docs/statecharts.md`                        | What a person sees of requests, decisions and `@dev` tasks, state by state                |
 
 <!-- BEGIN:nextjs-agent-upgrade -->
 

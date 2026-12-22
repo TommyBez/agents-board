@@ -3,10 +3,10 @@ import type { SandboxNetworkPolicy, SandboxNetworkRule, SandboxSession } from 'e
 import type { VercelSandboxSession } from 'eve/sandbox/vercel'
 
 const allow: Readonly<Record<string, readonly SandboxNetworkRule[]>> = {
-  'registry.npmjs.org': [],
-  'fonts.googleapis.com': [],
-  'fonts.gstatic.com': [],
+  '*': [],
   'github.com': [],
+  'api.github.com': [],
+  'uploads.github.com': [],
 }
 
 export const baseNetworkPolicy = { allow } satisfies SandboxNetworkPolicy

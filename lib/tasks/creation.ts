@@ -26,7 +26,7 @@ interface StepInput {
 }
 
 const assignment = async (writer: Board, assignee: string | null, labels?: Record<string, string>) => {
-  const record = await assigneeRecord(writer, assignee)
+  const record = await assigneeRecord(team, writer, assignee)
   return {
     ...(record.for === null ? {} : { for: record.for }),
     labels: record.label === null ? labels : { ...labels, [ASSIGNEE_LABEL]: record.label },

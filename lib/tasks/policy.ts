@@ -55,7 +55,10 @@ const ownsTask = (viewer: TaskViewer, root: TaskRoot, identities: Identities): b
   if (creator === viewer.profile || creator === viewer.person.handle || isDevTask(root)) {
     return true
   }
-  return actsInPerson(viewer) && identities.get(creator)?.userId === viewer.person.userId
+  if (!actsInPerson(viewer)) {
+    return false
+  }
+  return creator === DEV_PROFILE ? viewer.person.isAdmin : identities.get(creator)?.userId === viewer.person.userId
 }
 
 export const mayClaim = (viewer: TaskViewer, root: Pick<MessageView, 'labels' | 'task'>): boolean => {
