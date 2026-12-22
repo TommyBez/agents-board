@@ -68,7 +68,6 @@ const Card = ({ title, children }: { title: ReactNode; children: ReactNode }) =>
   <main className="bg-sidebar min-h-dvh px-4 py-8 md:py-12">
     <div className="bg-background mx-auto flex w-full max-w-5xl flex-col gap-8 rounded-lg p-6 shadow-sm md:p-8">
       <header className="flex flex-col gap-2">
-        <p className="text-muted-foreground font-mono text-xs">T-Board · amministrazione · pubblicazione di Dev</p>
         <h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>
         <AccountMenu isAdmin current="admin" />
       </header>

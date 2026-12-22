@@ -265,7 +265,9 @@ const Matches = ({ text, list, onChange }: MatchesProps) => {
         const rows = pages.flatMap((page) => page.items)
         return (
           <>
-            {pages.some((page) => page.partial === true) && <p className="subtle px-3 py-1">Risultati parziali</p>}
+            {pages.some((page) => page.partial === true) && (
+              <p className="subtle px-3 py-1">Elenco incompleto: potrebbero mancare dei risultati.</p>
+            )}
             {rows.length > 0 && (
               <CommandGroup>
                 <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Conversazioni</CommandGroupLabel>

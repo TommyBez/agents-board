@@ -25,7 +25,9 @@ test('messages, typing, reconnection and space updates reach the viewer without 
   const giulia = await app.signIn('giulia')
   const elisa = await app.signIn('elisa')
   const status = (label) => visible(giulia.getByText(label, { exact: true }))
-  await status('In tempo reale').waitFor()
+  const polled = async () =>
+    await giulia.waitForResponse((response) => new URL(response.url()).pathname === '/api/activity' && response.ok())
+  await polled()
   await giulia.evaluate(() => Object.assign(window, { notReloaded: true }))
 
   await send(elisa, 'Arriva senza ricaricare')
@@ -39,8 +41,10 @@ test('messages, typing, reconnection and space updates reach the viewer without 
   await giulia.context().setOffline(true)
   await status('Riconnessione…').waitFor()
   await send(elisa, 'Scritto mentre eri offline')
+  const reconnected = polled()
   await giulia.context().setOffline(false)
-  await status('In tempo reale').waitFor()
+  await reconnected
+  await status('Riconnessione…').waitFor({ state: 'hidden' })
   await article(giulia, 'Scritto mentre eri offline').waitFor()
 
   let polls = 0

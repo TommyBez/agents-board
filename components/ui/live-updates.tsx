@@ -6,13 +6,8 @@ import { startTransition, useEffect, useState, useTransition } from 'react'
 import { z } from 'zod/mini'
 
 import type { ActivityPage } from '@/lib/types'
-import { cn } from '@/lib/utils'
 
 const activityPage: z.ZodMiniType<ActivityPage> = z.object({ cursor: z.nullable(z.string()), changed: z.boolean() })
-
-type Status = 'connecting' | 'live' | 'offline'
-
-const STATUS_LABELS: Record<Status, string> = { connecting: 'Connessione…', live: 'In tempo reale', offline: 'Riconnessione…' }
 
 const CHANGE_PAUSE_MS = 1000
 const SWEEP_MS = 60_000
@@ -20,7 +15,7 @@ const MAX_BACKOFF_MS = 30_000
 
 export const LiveUpdates = ({ space }: { space?: string }) => {
   const router = useRouter()
-  const [status, setStatus] = useState<Status>('connecting')
+  const [offline, setOffline] = useState(false)
   useEffect(() => {
     const refresh = () => {
       startTransition(() => {
@@ -38,7 +33,7 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
       }, delay)
     }
     const backOff = (signal: AbortSignal) => {
-      setStatus('offline')
+      setOffline(true)
       const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** failures)
       failures += 1
       pollAfter(delay, signal)
@@ -70,7 +65,7 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
         }
         cursor = page.cursor ?? ''
         failures = 0
-        setStatus('live')
+        setOffline(false)
         if (page.changed) {
           refresh()
         }
@@ -92,11 +87,11 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
         return
       }
       if (!navigator.onLine) {
-        setStatus('offline')
+        setOffline(true)
         return
       }
       failures = 0
-      setStatus(cursor ? 'live' : 'connecting')
+      setOffline(false)
       controller = new AbortController()
       sweep = setInterval(refresh, SWEEP_MS)
       void poll(controller.signal)
@@ -113,13 +108,15 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
     }
   }, [router, space])
   if (space !== undefined) {
-    return <SpaceStatus paused={status === 'offline'} />
+    return <SpaceStatus paused={offline} />
   }
   return (
-    <span className="text-sidebar-muted flex items-center gap-1.5 text-xs">
-      <span className={cn('size-1.5 rounded-full', status === 'live' ? 'bg-emerald-500' : 'bg-amber-500')} />
-      {STATUS_LABELS[status]}
-    </span>
+    offline && (
+      <output className="text-sidebar-muted flex items-center gap-1.5 px-2.5 pb-1 text-xs">
+        <span className="size-1.5 rounded-full bg-amber-500" />
+        Riconnessione…
+      </output>
+    )
   )
 }
 

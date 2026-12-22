@@ -68,7 +68,6 @@ export default function AdminPage() {
     <main className="bg-sidebar min-h-dvh px-4 py-8 md:py-12">
       <div className="bg-background mx-auto flex w-full max-w-3xl flex-col gap-8 rounded-lg p-6 shadow-sm md:p-8">
         <header className="flex flex-col gap-2">
-          <p className="text-muted-foreground font-mono text-xs">T-Board · amministrazione</p>
           <h1 className="text-2xl font-semibold tracking-tight">Amministrazione</h1>
           <AccountMenu isAdmin current="admin" />
         </header>

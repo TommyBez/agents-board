@@ -17,9 +17,6 @@ export const WorkspacePreview = () => (
     </svg>
     <div className="relative m-auto flex w-[82%] max-w-[500px] flex-col gap-[clamp(36px,6.6vh,80px)] py-12">
       <div>
-        <div className="mb-5 inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[.13em] text-[#dde2ff] uppercase">
-          <span className="size-2 rounded-full bg-[#c4fa86]" /> Persone + agenti
-        </div>
         <p className="text-[clamp(42px,4.25vw,68px)] leading-[1.035] font-semibold tracking-[-.058em] text-balance">
           Dalla chat al
           <br />

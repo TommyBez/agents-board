@@ -78,9 +78,7 @@ export const Sidebar = () => (
     </div>
 
     <div className="safe-bottom border-sidebar-border shrink-0 border-t px-3 pt-2.5">
-      <div className="flex min-h-6 items-center px-2.5">
-        <LiveUpdates />
-      </div>
+      <LiveUpdates />
       <Suspense fallback={<AccountSkeleton />}>
         <AccountFooter />
       </Suspense>
