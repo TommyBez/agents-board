@@ -19,6 +19,7 @@ import { DESTINATIONS } from './destinations'
 import { NewChannelButton } from './new-channel'
 import { SidebarCommands, SidebarPeopleButton } from './sidebar-commands'
 import { NavLink, SidebarLink } from './sidebar-nav'
+import { CollapseSidebarButton } from './sidebar-toggle'
 import { AccountSkeleton, ChannelsSkeleton, PeopleSkeleton } from './skeletons'
 import { NAVIGATION, SidebarHeader } from './workspace-frame'
 
@@ -37,6 +38,7 @@ export const Sidebar = () => (
       >
         <X />
       </button>
+      <CollapseSidebarButton />
     </SidebarHeader>
     <div className="shrink-0 px-3 pb-2">
       <Link href={SPACES} className="hover:bg-sidebar-accent mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-sm font-medium">

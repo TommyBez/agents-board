@@ -4,12 +4,16 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { PAGES } from './destinations'
+import { ExpandSidebarButton } from './sidebar-toggle'
 import { NAVIGATION } from './workspace-frame'
 
-export const MenuButton = () => (
-  <button type="button" className="icon-btn -ml-1 md:hidden" popoverTarget={NAVIGATION} aria-label="Apri navigazione">
-    <Menu className="size-5" />
-  </button>
+export const NavigationButton = () => (
+  <>
+    <button type="button" className="icon-btn -ml-1 md:hidden" popoverTarget={NAVIGATION} aria-label="Apri navigazione">
+      <Menu className="size-5" />
+    </button>
+    <ExpandSidebarButton />
+  </>
 )
 
 interface PanelHeaderProps {
@@ -21,7 +25,7 @@ interface PanelHeaderProps {
 
 export const PanelHeader = ({ title, icon: Icon, lead, children }: PanelHeaderProps) => (
   <header className="panel-header">
-    <MenuButton />
+    <NavigationButton />
     {lead ?? <Icon className="text-muted-foreground size-5 shrink-0" />}
     <h1 className="panel-title">{title}</h1>
     {children}
