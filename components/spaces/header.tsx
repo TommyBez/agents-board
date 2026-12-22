@@ -12,7 +12,7 @@ import { agentSettingsPath } from '@/lib/spaces/routes'
 
 import { TabsSkeleton, TopBar, TopBarSkeleton } from './frame'
 import { ProfileMenu, SpaceMenu } from './menus'
-import { Readers, SpaceTabs } from './tabs'
+import { SpaceTabs } from './tabs'
 
 interface FrameHeaderProps {
   me: SessionMember
@@ -28,11 +28,6 @@ const SpaceBar = async ({ me, space, live }: FrameHeaderProps) => {
       <SpaceMenu key={space?.id ?? 'all'} items={items} current={space} />
       <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:gap-4">
         {live}
-        {space?.status === 'active' && (
-          <Suspense>
-            <Readers space={space} />
-          </Suspense>
-        )}
         <ProfileMenu
           handle={me.handle}
           name={fullName(me.firstName, me.lastName)}

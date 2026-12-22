@@ -120,7 +120,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
           related={involvedIn(tasks)}
           projects={projects.map(({ name }) => name)}
         />
-        {more && <p className="subtle">Risultati parziali · {page.items.length} task caricati</p>}
+        {more && <p className="subtle">Sono caricati solo i primi {page.items.length} task: conteggi e filtri non includono gli altri.</p>}
         {page.channelRequired === true && (
           <div className="flex flex-wrap items-center gap-3">
             <p className="subtle">Canale richiesto</p>
