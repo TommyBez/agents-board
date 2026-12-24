@@ -1,6 +1,6 @@
 # Pilota locale di T-Board
 
-Il pilota usa **due clienti fittizi, tre persone e quattro connessioni MCP**. Puoi provare lo stesso flusso che descrive il [piano UX](spazi-clienti.md) con Chromium, PostgreSQL, Vercel Board ed Emulate per Resend sul computer. Non servono chiavi di produzione, modelli o caselle reali.
+Il pilota usa **due clienti fittizi, tre persone e quattro connessioni MCP**. Puoi provare la versione attuale degli spazi con Chromium, PostgreSQL, Vercel Board ed Emulate per Resend sul computer. Il [piano di prodotto](spazi-clienti.md) descrive il modello successivo, ancora da realizzare. Non servono chiavi di produzione, modelli o caselle reali.
 
 ## Avvio
 
