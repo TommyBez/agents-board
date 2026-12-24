@@ -4,7 +4,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { isAdministrator } from '@/lib/accounts/status'
 import { DEV_PROFILE } from '@/lib/agents'
 import type { Identities } from '@/lib/agents'
-import { contacted, grantedConnection, identityUses } from '@/lib/connections/live'
+import { grantedConnection, identityUses } from '@/lib/connections/live'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, profile, user } from '@/lib/db/schema'
 
@@ -19,7 +19,6 @@ export const listExternalAgentIdentities = async (organizationId: string): Promi
       canWrite: sql<boolean>`coalesce(${grantedConnection.canWrite}, false)`,
       lastSeenAt: mcpAgentIdentity.lastSeenAt,
       purpose: sql<string>`coalesce(${grantedConnection.connectionPurpose}, '')`,
-      contacted: sql<boolean>`coalesce(${contacted(grantedConnection)}, false)`,
     })
     .from(mcpAgentIdentity)
     .leftJoin(profile, eq(profile.userId, mcpAgentIdentity.userId))

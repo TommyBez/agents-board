@@ -1,16 +1,22 @@
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
-import { channelSchema } from '../../lib/inputs'
-import { openWorkspace, readableChannelIn, seenSchedule } from '../lib/workspace'
+import { channelNamed, openWorkspace, placeInput, seenSchedule } from '../lib/workspace'
 
 export default defineTool({
   description: 'Elenca i messaggi programmati in un canale o, senza `channel`, in tutti i canali che puoi leggere.',
   label: { start: () => 'Guarda i messaggi programmati' },
-  inputSchema: z.object({ channel: channelSchema.optional() }),
-  async execute({ channel }, ctx) {
+  inputSchema: z.object({ channel: placeInput.channel.optional(), space: placeInput.space }),
+  async execute({ channel, space }, ctx) {
     const workspace = await openWorkspace(ctx)
-    const schedules = await workspace.dev.schedules(channel === undefined ? {} : { channel: readableChannelIn(workspace, channel).path })
-    return { schedules: schedules.filter((schedule) => workspace.channels.has(schedule.channel)).map(seenSchedule) }
+    const schedules = await workspace.dev.schedules(
+      channel === undefined ? {} : { channel: channelNamed(workspace, { space, channel }).path }
+    )
+    return {
+      schedules: schedules.flatMap((schedule) => {
+        const where = workspace.channels.get(schedule.channel)
+        return where ? [seenSchedule(schedule, where)] : []
+      }),
+    }
   },
 })

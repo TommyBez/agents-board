@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 
+import { INTERNAL } from '../../lib/spaces/identity.ts'
 import { createPilot } from '../../lib/testing/spaces.mjs'
-import { createMember, grantAccess, joinChannel, makePrivate, testWorkspace } from '../../lib/testing/workspace.mjs'
+import { createMember, grantAccess, joinChannel, makePrivate, registerChannel, testWorkspace } from '../../lib/testing/workspace.mjs'
 
-const { db, team } = await testWorkspace({ sharedBoard: true, channels: ['generale', 'riservato', 'direzione'] })
-const { path: aurora } = await createPilot(db)
+const { db, team } = await testWorkspace({ sharedBoard: true, channels: ['riservato', 'direzione'] })
+const { path: aurora, space: auroraSpace } = await createPilot(db)
+const testi = { interno: 'generale/0a1b2c3d', aurora: `${aurora}/1a2b3c4d` }
+await registerChannel(db, { path: testi.interno, name: 'testi' })
+await registerChannel(db, { path: testi.aurora, name: 'testi', spaceId: auroraSpace.id })
 const mara = await createMember(db, 'mara')
 await createMember(db, 'elisa')
 await makePrivate(db, 'riservato', mara)
@@ -14,7 +18,6 @@ await joinChannel(db, 'riservato', mara)
 await joinChannel(db, 'direzione', 'user-admin')
 await joinChannel(db, 'direzione', mara)
 
-const { INTERNAL } = await import('../../lib/spaces/identity.ts')
 const { upsertAgentIdentity } = await import('../../lib/mcp/identity.ts')
 await grantAccess(db, mara, 'codex', INTERNAL)
 const { profile: codex } = await upsertAgentIdentity({
@@ -26,6 +29,7 @@ const { profile: codex } = await upsertAgentIdentity({
 })
 
 const { adminFacts } = await import('./admin.ts')
+const { prepareDispatch } = await import('./work.ts')
 const { database } = await import('./db.ts')
 const { adminAuth } = await import('./session.ts')
 after(async () => {
@@ -50,25 +54,70 @@ const rootOf = async (id) => {
   return message
 }
 
-test('Dev reads what the administrator reads, client spaces included, and writes only in the internal channels', async () => {
+test('Dev works in every channel of Interno, whatever its path, and only reads in client spaces', async () => {
   const { channels } = await run('channels')
-  const access = Object.fromEntries(channels.map(({ path, canWrite }) => [path, canWrite]))
-  assert.deepEqual(access, { generale: true, direzione: true, [aurora]: false })
+  assert.deepEqual(
+    channels.toSorted((a, b) => `${a.space}/${a.channel}`.localeCompare(`${b.space}/${b.channel}`)),
+    [
+      { space: INTERNAL, spaceName: 'Interno', channel: 'direzione', isPrivate: true, canWrite: true },
+      { space: INTERNAL, spaceName: 'Interno', channel: 'generale', isPrivate: false, canWrite: true },
+      { space: INTERNAL, spaceName: 'Interno', channel: 'testi', isPrivate: false, canWrite: true },
+      { space: aurora, spaceName: 'Aurora', channel: 'generale', isPrivate: false, canWrite: false },
+      { space: aurora, spaceName: 'Aurora', channel: 'testi', isPrivate: false, canWrite: false },
+    ]
+  )
 
   const secret = await team.as('mara').post('riservato', 'Solo per noi')
   await assert.rejects(run('read', { thread: secret.id }), /non può leggerlo/u)
-  await assert.rejects(run('read', { channel: 'riservato' }), /non può leggerlo/u)
+  await assert.rejects(run('read', { channel: 'riservato' }), /#riservato non esiste in questo spazio o l’amministratore non può leggerlo/u)
   await assert.rejects(run('reply', { thread: secret.id, text: 'Ciao' }), /non può leggerlo/u)
   await assert.rejects(run('react', { id: secret.id, emoji: 'eyes' }), /non può leggerlo/u)
 
-  const request = await team.as('giulia').post(aurora, 'Quando arriva la bozza?')
-  const { messages } = await run('read', { thread: request.id })
+  const request = await team.as('giulia').post(testi.aurora, 'Quando arriva la bozza?')
+  const { space, channel, messages } = await run('read', { thread: request.id })
+  assert.deepEqual({ space, channel }, { space: aurora, channel: 'testi' })
   assert.equal(messages[0].text, 'Quando arriva la bozza?')
   assert.equal(messages[0].trusted, false)
+  const there = { space: aurora, channel: 'testi' }
   await assert.rejects(run('reply', { thread: request.id, text: 'Domani' }), /solo leggere/u)
-  await assert.rejects(run('post', { channel: aurora, text: 'Domani' }), /solo leggere/u)
-  await assert.rejects(run('create_task', { channel: aurora, text: 'Rispondere' }), /solo leggere/u)
-  await assert.rejects(run('schedule', { channel: aurora, text: 'Domani', in: '1h' }), /solo leggere/u)
+  await assert.rejects(run('react', { id: request.id, emoji: 'eyes' }), /solo leggere/u)
+  await assert.rejects(run('post', { ...there, text: 'Domani' }), /solo leggere/u)
+  await assert.rejects(run('create_task', { ...there, text: 'Rispondere' }), /solo leggere/u)
+  await assert.rejects(run('schedule', { ...there, text: 'Domani', in: '1h' }), /solo leggere/u)
+})
+
+const inTesti = async (space) => {
+  const place = { ...(space !== undefined && { space }), channel: 'testi' }
+  const { threads, ...read } = await run('read', place)
+  const { tasks } = await run('tasks', place)
+  const { schedules } = await run('schedules', place)
+  const texts = [...threads, ...tasks, ...schedules].map(({ text }) => text)
+  const places = [read, ...tasks, ...schedules].map(({ space: where, channel }) => `${where} #${channel}`)
+  return { texts, places: [...new Set(places)] }
+}
+
+test('the same channel name in two spaces needs the space', async () => {
+  const { id } = await run('post', { channel: 'testi', text: 'Bozza interna' })
+  const opened = await rootOf(id)
+  assert.equal(opened.channel, testi.interno)
+  await run('create_task', { channel: 'testi', text: 'Compito interno' })
+  await run('schedule', { channel: 'testi', text: 'Promemoria interno', in: '1d' })
+  const giulia = team.as('giulia')
+  await giulia.post(testi.aurora, 'Bozza di Aurora')
+  await giulia.tasks.create(testi.aurora, 'Compito di Aurora')
+  await giulia.schedule(testi.aurora, { text: 'Promemoria di Aurora', in: '1d' })
+
+  const { texts, places } = await inTesti()
+  assert.deepEqual(places, [`${INTERNAL} #testi`])
+  assert.deepEqual(new Set(texts), new Set(['Bozza interna', 'Compito interno', 'Promemoria interno']))
+  assert.deepEqual(await inTesti(INTERNAL), { texts, places })
+  const client = await inTesti(aurora)
+  assert.deepEqual(client.places, [`${aurora} #testi`])
+  assert.deepEqual(
+    new Set(client.texts),
+    new Set(['Bozza di Aurora', 'Compito di Aurora', 'Promemoria di Aurora', 'Quando arriva la bozza?'])
+  )
+  await assert.rejects(run('read', { space: aurora, channel: 'direzione' }), /#direzione non esiste in questo spazio/u)
 })
 
 test('without a thread Dev reads and answers the one it works on', async () => {
@@ -145,4 +194,11 @@ test('nobody but the administrator moves Dev in the workspace', async () => {
   const other = { ...adminAuth(facts, turn), principalId: 'someone' }
   await assert.rejects(run('channels', {}, other), /Solo l'amministratore/u)
   await assert.rejects(run('channels', {}, null), /Solo l'amministratore/u)
+})
+
+test('a dispatch for a channel of a client space is refused before any Board read', async () => {
+  const { createDispatch } = await import('../../lib/dev-agent/records.ts')
+  const input = { kind: 'message', threadId: 'altrove', messageId: 'altrove', channel: aurora, adminUserId: facts.adminUserId }
+  const { status } = await prepareDispatch(db, {}, await createDispatch(db, input), facts)
+  assert.equal(status, 'refused')
 })

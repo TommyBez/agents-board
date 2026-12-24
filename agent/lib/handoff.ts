@@ -82,7 +82,7 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
     }
     turn = {
       thread: work.root.id,
-      channel: work.root.channel,
+      channel: work.channel.path,
       dispatch: { id: record.id, attempt: record.attempt },
       claimEpoch: claimed?.epoch ?? null,
     }

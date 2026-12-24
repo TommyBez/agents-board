@@ -64,8 +64,7 @@ export interface ChatTask extends TaskFields {
 }
 
 export interface ChannelSummary {
-  path: string
-  threads: number
+  name: string
   isPrivate: boolean
 }
 
@@ -74,6 +73,7 @@ export interface ChannelMembersView {
   owner: string | null
   members: NamedActor[]
   removable: string[]
+  viewerMayAdd: boolean
   viewerMayArchive: boolean
 }
 

@@ -5,12 +5,16 @@ import { cache, Suspense } from 'react'
 
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { Invitations, Lifecycle, OpenWork, Participants, UnassignedTasks } from '@/components/spaces/access'
+import { ArchivedChannels, PrivateChannels } from '@/components/spaces/channels'
 import { AccessLayout } from '@/components/spaces/layouts'
 import { heading, link, Panel, subheading } from '@/components/spaces/panel'
 import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
+import { channelsForManager } from '@/lib/channels/manage'
 import { requireOnboardedUser } from '@/lib/session'
+import type { SessionMember } from '@/lib/session'
 import { isShared } from '@/lib/spaces/identity'
 import { spaceState, spaceTitle } from '@/lib/spaces/model'
+import type { Space } from '@/lib/spaces/model'
 import { agentSettingsPath, spacePath } from '@/lib/spaces/routes'
 
 import { spaceOf } from '../space'
@@ -90,6 +94,9 @@ export default function AccessPage({ params }: { params: Params }) {
           <SpaceParticipants params={params} />
         </Suspense>
         <Suspense fallback={null}>
+          <SpaceChannels params={params} />
+        </Suspense>
+        <Suspense fallback={null}>
           <SpaceOpenWork params={params} />
         </Suspense>
       </AccessLayout>
@@ -164,7 +171,36 @@ const SpaceOpenWork = async ({ params }: { params: Params }) => {
         </SkeletonStatus>
       }
     >
-      {isShared(space) ? <OpenWork me={me} space={space} /> : <UnassignedTasks me={me} />}
+      {isShared(space) ? <OpenWork me={me} space={space} /> : <UnassignedTasks me={me} space={space} />}
     </Suspense>
+  )
+}
+
+const SpaceChannels = async ({ params }: { params: Params }) => {
+  const { me, space } = await managed(params)
+  if (space.status !== 'active') {
+    return null
+  }
+  return (
+    <Suspense
+      fallback={
+        <SkeletonStatus label="Caricamento dei canali…" className="space-y-5">
+          <Skeleton className="h-64 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+        </SkeletonStatus>
+      }
+    >
+      <ChannelPanels me={me} space={space} />
+    </Suspense>
+  )
+}
+
+const ChannelPanels = async ({ me, space }: { me: SessionMember; space: Space }) => {
+  const { closed, archived } = await channelsForManager(space)
+  return (
+    <>
+      <PrivateChannels space={space} viewer={me.handle} channels={closed} />
+      <ArchivedChannels space={space} channels={archived} />
+    </>
   )
 }

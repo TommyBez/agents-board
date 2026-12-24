@@ -4,12 +4,11 @@ import type { ReactNode } from 'react'
 
 import { AccountMenu } from '@/components/account/account-menu'
 import { ListSkeleton } from '@/components/account/skeletons'
-import { ArchivedChannelList, MemberList } from '@/components/admin/admin-panels'
+import { MemberList } from '@/components/admin/admin-panels'
 import { InviteRequests } from '@/components/admin/invite-requests'
 import { InviteForm } from '@/components/spaces/invite'
-import { archivedChannels, listMembers, pendingRequests } from '@/lib/admin'
+import { listMembers, pendingRequests } from '@/lib/admin'
 import type { MemberRow } from '@/lib/admin'
-import { restoreChannel } from '@/lib/channels/actions'
 import { db } from '@/lib/db'
 import { requireAdminUser } from '@/lib/session'
 import type { SessionMember } from '@/lib/session'
@@ -77,9 +76,6 @@ export default function AdminPage() {
         </Section>
         <Section id="members-title" title="Account" rows={gate.then(async () => await listMembers())}>
           {(members) => <Members gate={gate} members={members} />}
-        </Section>
-        <Section id="archived-title" title="Canali archiviati" rows={gate.then(async () => await archivedChannels())}>
-          {(archived) => <ArchivedChannelList channels={archived} restore={restoreChannel} />}
         </Section>
       </div>
     </main>

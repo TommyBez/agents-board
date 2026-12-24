@@ -2,13 +2,13 @@ import type { ThreadView } from '@vercel/board'
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
-import { channelSchema, cursorSchema, messageIdSchema } from '../../lib/inputs'
+import { cursorSchema, messageIdSchema } from '../../lib/inputs'
 import type { AdminFacts } from '../lib/admin'
-import { openWorkspace, readableChannelIn, seenMessage, seenTask, threadIn } from '../lib/workspace'
-import type { Workspace } from '../lib/workspace'
+import { channelNamed, openWorkspace, placeInput, placeOf, seenMessage, seenTask, threadIn } from '../lib/workspace'
+import type { DevChannel, Workspace } from '../lib/workspace'
 
-const seenThread = (view: Pick<ThreadView, 'message' | 'replies'>, facts: AdminFacts, isFirstPage: boolean) => ({
-  channel: view.message.channel,
+const seenThread = (view: Pick<ThreadView, 'message' | 'replies'> & { channel: DevChannel }, facts: AdminFacts, isFirstPage: boolean) => ({
+  ...placeOf(view.channel),
   thread: view.message.id,
   task: seenTask(view.message),
   messages: [...(isFirstPage ? [view.message] : []), ...view.replies]
@@ -21,11 +21,10 @@ const rootIdOf = async (workspace: Workspace, id: string): Promise<string> => {
   return message.id
 }
 
-const recentThreads = async (workspace: Workspace, path: string, page: { before?: string; limit: number }) => {
-  const channel = readableChannelIn(workspace, path)
+const recentThreads = async (workspace: Workspace, channel: DevChannel, page: { before?: string; limit: number }) => {
   const { threads, older } = await workspace.dev.threads({ channel: channel.path, ...page })
   return {
-    channel: channel.path,
+    ...placeOf(channel),
     threads: threads.map(({ message, replies, last }) => ({
       ...seenMessage(message, workspace.facts),
       task: seenTask(message),
@@ -46,15 +45,16 @@ export default defineTool({
   label: { start: () => 'Legge la conversazione' },
   inputSchema: z.object({
     thread: messageIdSchema.optional(),
-    channel: channelSchema.optional().describe('Il nome del canale, senza #.'),
+    channel: placeInput.channel.optional(),
+    space: placeInput.space,
     after: messageIdSchema.optional().describe('In un thread, solo le risposte dopo questo ID di messaggio.'),
     before: cursorSchema.optional().describe('In un canale, il valore `older` della lettura precedente.'),
     limit: z.number().int().min(1).max(100).default(50),
   }),
-  async execute({ thread, channel, after, before, limit }, ctx) {
+  async execute({ thread, channel, space, after, before, limit }, ctx) {
     const workspace = await openWorkspace(ctx)
     if (channel !== undefined) {
-      return await recentThreads(workspace, channel, { before, limit })
+      return await recentThreads(workspace, channelNamed(workspace, { space, channel }), { before, limit })
     }
     const id = thread ?? workspace.turn.thread
     const start = after ?? (await rootIdOf(workspace, id))

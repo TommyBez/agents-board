@@ -10,7 +10,7 @@ import type { TaskPerson } from '@/lib/tasks/policy'
 
 import { openSpace } from './access'
 import { withdrawDecisions } from './decisions'
-import { participants, sharedText } from './directory'
+import { participants, withExactMentions } from './directory'
 import { acceptsAssignment, SpaceError } from './model'
 import type { Participant, Space } from './model'
 import { planReminder } from './reminders'
@@ -42,8 +42,9 @@ export const spaceActor = (writer: Writer, space: Space, live: () => Promise<Cha
   ...writer,
   organizationId: space.id,
   shared: { space, live },
-  async assignable() {
-    const people = await participants(space)
+  async assignable(path) {
+    const access = await live()
+    const people = await participants(space, { channel: access.at(path) })
     return new Set(people.filter((person) => acceptsAssignment(space, person, !actsInPerson(writer))).map(({ handle }) => handle))
   },
   taskChanged: async (change) => {
@@ -72,7 +73,7 @@ export const actorIn = async (user: Person, space: Space): Promise<HumanActor> =
     profile: user.handle,
     board: scopedBoard(access, user.handle, true, space.path),
     identities,
-    writeText: async (_, text) => await sharedText(space, text),
+    writeText: async (path, text) => await withExactMentions(text, space, access.at(path), { identities }),
   }
   const actor = spaceActor(writer, space, async () => {
     const active = await access.recheck()
@@ -81,5 +82,5 @@ export const actorIn = async (user: Person, space: Space): Promise<HumanActor> =
     }
     return active
   })
-  return { ...actor, access, people: async () => await (people ??= participants(space, identities())) }
+  return { ...actor, access, people: async () => await (people ??= participants(space, { identities })) }
 }

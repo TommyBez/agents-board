@@ -6,12 +6,14 @@ import { team } from '@/lib/board'
 import { authorOf, handleOf, scheduleAuthor } from '@/lib/board/actors'
 import { boardPrincipal, isProfileAuthor } from '@/lib/board/connection'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
+import type { ChannelAccess } from '@/lib/channels/visibility'
 import { dependencyRoots } from '@/lib/tasks/dependencies'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 
 import type { Caller } from './context'
 
 export interface ViewContext {
+  access: ChannelAccess
   names: Map<string, string>
   identities: Identities
   principal: string
@@ -26,7 +28,7 @@ export const viewContext = async (caller: Caller, messages: (MessageView | null 
     boardPrincipal(team),
     dependencyRoots(messages, caller.access),
   ])
-  return { names, identities, principal, self: caller.identity.profile, visibleNeeds }
+  return { access: caller.access, names, identities, principal, self: caller.identity.profile, visibleNeeds }
 }
 
 const authorView = (handle: string, identities: Identities) => {
@@ -68,7 +70,7 @@ export const messageView = (message: MessageView, context: ViewContext) => {
   return {
     id: message.id,
     thread: message.re ?? message.id,
-    channel: message.channel,
+    channel: context.access.at(message.channel).name,
     author: authorView(handle, context.identities),
     text: message.deleted ? '' : mentionsAsHandles(message.text, context.names),
     createdAt: message.createdAt,
@@ -90,9 +92,9 @@ export const threadSummaryView = (summary: ThreadSummaryView, context: ViewConte
   lastReply: summary.last ? messageView(summary.last, context) : null,
 })
 
-export const scheduleView = (schedule: ScheduleView) => ({
+export const scheduleView = (schedule: ScheduleView, access: ChannelAccess) => ({
   id: schedule.id,
-  channel: schedule.channel,
+  channel: access.at(schedule.channel).name,
   thread: schedule.re,
   text: mentionsAsHandles(schedule.text),
   state: schedule.state,

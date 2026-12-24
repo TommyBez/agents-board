@@ -2,11 +2,8 @@ import { Archive, ArrowRight, Bot, ChevronRight, Pause, UserPlus } from 'lucide-
 import Link from 'next/link'
 
 import { ActionForm } from '@/components/ui/action-form'
-import { channelTitle } from '@/lib/channels/policy'
 import { threadPath } from '@/lib/channels/routes'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { formatDate } from '@/lib/dates'
-import { db } from '@/lib/db'
 import type { SessionMember } from '@/lib/session'
 import { appointContact, removeParticipant, setAgentConnection, setMayConnect, setSpaceStatus } from '@/lib/spaces/actions'
 import { actorIn } from '@/lib/spaces/actor'
@@ -17,6 +14,7 @@ import { firstContactEmail, roster } from '@/lib/spaces/manage'
 import { SIDE_NAME, sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath } from '@/lib/spaces/routes'
+import { sessionIn } from '@/lib/spaces/session'
 import { taskList } from '@/lib/tasks/queries'
 import { isFinished } from '@/lib/tasks/state'
 
@@ -131,7 +129,7 @@ const REMOVED_FROM_CLIENT_SPACE = [
 const REMOVED_FROM_INTERNO = [
   'Perde subito l’accesso a tutti i canali di Interno, anche privati. I suoi agenti in Interno vengono scollegati.',
   'I suoi messaggi programmati e quelli dei suoi agenti vengono annullati.',
-  'I task aperti, suoi e dei suoi agenti, restano senza responsabile. In questa pagina trovi quelli dei canali che leggi.',
+  'I task aperti, suoi e dei suoi agenti, restano senza responsabile. Li trovi in questa pagina.',
   'Messaggi e risultati restano, con il suo nome.',
   'L’account e gli altri suoi spazi non cambiano.',
 ]
@@ -244,8 +242,8 @@ export const OpenWork = async ({ me, space }: { me: SessionMember; space: Space 
   )
 }
 
-export const UnassignedTasks = async ({ me }: { me: SessionMember }) => {
-  const { items, channelRequired } = await taskList(me, await channelAccess(db, me.userId, INTERNAL_SCOPE), {})
+export const UnassignedTasks = async ({ me, space }: { me: SessionMember; space: Space }) => {
+  const { items, channelRequired } = await taskList(await sessionIn(me, space), {})
   const waiting = items.filter(({ state, workingBy, assignee }) => !isFinished(state) && workingBy === null && assignee?.listed !== true)
   if (!waiting.length && channelRequired !== true) {
     return null
@@ -257,9 +255,9 @@ export const UnassignedTasks = async ({ me }: { me: SessionMember }) => {
         <p className={body}>I canali sono troppi per un solo elenco. Controlla i task aperti nei singoli canali.</p>
       )}
       {waiting.map(({ id, channel, text }) => (
-        <Link className="hover:bg-muted block rounded-lg px-2 py-2 text-sm" key={id} href={threadPath(channel, id)}>
+        <Link className="hover:bg-muted block rounded-lg px-2 py-2 text-sm" key={id} href={threadPath(space.path, channel, id)}>
           <span className="line-clamp-2 font-medium">{text}</span>
-          <span className="text-muted-foreground block">{channelTitle(channel)} · Apri →</span>
+          <span className="text-muted-foreground block">#{channel} · Apri →</span>
         </Link>
       ))}
     </Panel>

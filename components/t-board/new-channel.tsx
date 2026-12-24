@@ -7,6 +7,7 @@ import type { ComponentProps } from 'react'
 import { FormDialog, useDialog } from '@/components/ui/dialog'
 import { createChannel } from '@/lib/channels/actions'
 import { MAX_CHANNEL } from '@/lib/channels/policy'
+import { INTERNAL } from '@/lib/spaces/identity'
 
 export const NewChannelButton = (button: Omit<ComponentProps<'button'>, 'type' | 'onClick'>) => {
   const dialog = useDialog()
@@ -26,7 +27,7 @@ const NewChannel = ({ open, onClose }: { open: boolean; onClose: () => void }) =
       open={open}
       title="Nuovo canale"
       submit="Crea canale"
-      action={async () => await createChannel({ name, isPrivate })}
+      action={async () => await createChannel({ space: INTERNAL, name, isPrivate })}
       onClose={onClose}
     >
       <label className="label">

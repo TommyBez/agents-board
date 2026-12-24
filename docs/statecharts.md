@@ -50,7 +50,7 @@ stateDiagram-v2
 - `Ripresa in attesa` lasts an instant when Board answers. It stays when the delivery failed, and the person who decided can retry it: the reply is posted once.
 - Editing the text of a request does not change its label: the answer is refused and a new proposal is needed.
 - Only one question for each request is open. A new proposal closes the previous one.
-- When the assignee leaves the space, the request returns to `Da prendere` with no assignee. Its open question is withdrawn.
+- When the assignee leaves the space, the request returns to `Da prendere` with no assignee. Its open question is withdrawn. In a private channel the same happens when the assignee leaves the channel or is removed from it.
 - The answer, the account of the person who gave it and the space stay locked in PostgreSQL while Board unblocks the task. A new contact, a suspension or a withdrawal waits, and takes effect after the task has resumed.
 - A change made on Board between the last reading and the unblock, such as an edit of the text, is not seen: PostgreSQL cannot lock it. The model keeps a test that shows it.
 

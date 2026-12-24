@@ -38,7 +38,7 @@ export const briefingTools = [
       shared: {},
     },
     async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
-      const target = channel === undefined ? caller.space?.path : caller.channel(channel)
+      const target = channel === undefined ? undefined : caller.channel(channel)
       const handle = caller.identity.profile
       const filter = { channel: target, label: fieldFilter({ project }).label }
       const readQueues = async () => {
@@ -64,7 +64,7 @@ export const briefingTools = [
         viewContext(caller, []),
         connectionInfo(caller),
       ])
-      const { canRead: allowed } = await caller.access.recheck()
+      const live = await caller.access.recheck()
       const result = {
         ...connection,
         handle,
@@ -73,7 +73,7 @@ export const briefingTools = [
         inbox: {
           items: page.items.map((raw) => {
             const { id, thread, first, last, at, reasons, unread, unreadTask } = inboxItem(raw, (message) => ({
-              channel: message.channel,
+              channel: caller.access.at(message.channel).name,
               from: handleOf(message),
               preview: message.deleted ? '' : mentionsAsHandles(message.text, context.names).slice(0, PREVIEW_LENGTH),
             }))
@@ -87,7 +87,7 @@ export const briefingTools = [
         return { ...result, channelRequired: true }
       }
       const [assigned, claimed, decisions] = tasks
-      const visible = (row: ThreadSummaryView) => allowed(row.message.channel)
+      const visible = (row: ThreadSummaryView) => live.canRead(row.message.channel)
       const assignments = assigned.tasks.filter(visible)
       const actor = callerActor(caller)
       const claims = claimed.tasks.filter(visible).filter(({ message }) => isTaskRoot(message) && holdsClaim(actor, message))

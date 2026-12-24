@@ -11,10 +11,9 @@ import type { HandleIssue } from './handles'
 import { activeAccount, isAdministrator } from './status'
 
 export const suspended = sql<boolean>`${not(activeAccount)}`
-export const activeMember = sql<boolean>`(${activeAccount} and ${profile.userId} is not null)`
 
 export const personName = sql<string>`concat(${profile.firstName}, ' ', ${profile.lastName})`
-export const profileColumns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName }
+const profileColumns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName }
 
 interface MemberProfile {
   handle: string
@@ -61,7 +60,7 @@ export const accountByEmail = async (reader: Database, email: string): Promise<{
   return account ?? null
 }
 
-export const personId = async (handle: string): Promise<string | null> => {
+const personId = async (handle: string): Promise<string | null> => {
   if (personHandleIssue(handle)) {
     return null
   }

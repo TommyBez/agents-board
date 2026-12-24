@@ -9,16 +9,16 @@ import { needsChannel } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
 import { scopedBoard } from '@/lib/board/scope'
-import { INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import type { ChannelAccess } from '@/lib/channels/visibility'
+import type { Channel, ChannelAccess } from '@/lib/channels/visibility'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
-import { listActors } from '@/lib/people'
+import { participants } from '@/lib/spaces/directory'
+import type { SpaceSession } from '@/lib/spaces/session'
 import type { ChatAuthor, ChatTask, Page } from '@/lib/types'
 
 import { dependencyRoots } from './dependencies'
 import { fieldFilter } from './labels'
 import { taskCapabilities } from './policy'
-import type { TaskPerson, TaskViewer } from './policy'
+import type { TaskViewer } from './policy'
 import { dashboardPage } from './queue'
 import { taskSnapshot } from './snapshot'
 
@@ -30,6 +30,7 @@ export interface TasksPage extends Page<ChatTask> {
 }
 
 interface TaskContext {
+  access: ChannelAccess
   viewer: TaskViewer
   identities: Identities
   author: (handle: string) => ChatAuthor
@@ -38,18 +39,17 @@ interface TaskContext {
 }
 
 export const taskContext = async (
-  member: TaskPerson,
-  access: ChannelAccess,
+  { member, space, access, agents }: SpaceSession,
   messages: (MessageView | null | undefined)[]
 ): Promise<TaskContext> => {
   const [identities, actors, principal, visible] = await Promise.all([
-    listExternalAgentIdentities(INTERNAL_SCOPE.organizationId),
-    listActors(member),
+    listExternalAgentIdentities(space.id),
+    participants(space, { agents }),
     boardPrincipal(team),
     dependencyRoots(messages, access),
   ])
-  const viewer = { ...INTERNAL_SCOPE, profile: member.handle, person: member }
-  return { viewer, identities, author: namedAuthors(actors, identities), principal, visible }
+  const viewer = { organizationId: space.id, profile: member.handle, person: member }
+  return { access, viewer, identities, author: namedAuthors(actors, identities), principal, visible }
 }
 
 export const projectTask = (message: MessageView, context: TaskContext, replies: number): ChatTask | null => {
@@ -58,9 +58,10 @@ export const projectTask = (message: MessageView, context: TaskContext, replies:
     return null
   }
   const { root, needs, createdBy, assignee, claimedBy, ...task } = snapshot
-  const { viewer, identities, author } = context
+  const { access, viewer, identities, author } = context
   return {
     ...task,
+    channel: access.at(root.channel).name,
     text: mentionsAsHandles(root.text),
     createdAt: root.createdAt,
     creator: author(createdBy),
@@ -73,19 +74,16 @@ export const projectTask = (message: MessageView, context: TaskContext, replies:
 }
 
 interface TaskQuery {
-  channel?: string
+  channel?: Channel
   after?: string
   project?: string
   limit?: number
 }
 
-export const taskPage = async (
-  member: TaskPerson,
-  access: ChannelAccess,
-  { channel, after, project, limit = TASK_PAGE }: TaskQuery
-): Promise<TasksPage> => {
-  const page = await dashboardPage(scopedBoard(access, member.handle, false, channel), {
-    channel,
+export const taskPage = async (session: SpaceSession, { channel, after, project, limit = TASK_PAGE }: TaskQuery): Promise<TasksPage> => {
+  const { member, access } = session
+  const page = await dashboardPage(scopedBoard(access, member.handle, false, channel?.path), {
+    channel: channel?.path,
     after,
     limit,
     label: fieldFilter({ project }).label,
@@ -93,24 +91,19 @@ export const taskPage = async (
   const live = await access.recheck()
   const rows: ThreadSummaryView[] = page.tasks.filter(({ message }) => live.canRead(message.channel))
   const context = await taskContext(
-    member,
-    live,
+    { ...session, access: live },
     rows.map(({ message }) => message)
   )
   const items = rows.flatMap(({ message, replies }) => projectTask(message, context, replies) ?? [])
   return { items, next: page.next }
 }
 
-export const taskList = async (
-  member: TaskPerson,
-  access: ChannelAccess,
-  { channel, project }: Pick<TaskQuery, 'channel' | 'project'>
-): Promise<TasksPage> => {
+export const taskList = async (session: SpaceSession, { channel, project }: Pick<TaskQuery, 'channel' | 'project'>): Promise<TasksPage> => {
   try {
     return await collectPages(
       async (after, collected) => {
         const limit = Math.min(TASK_PAGE, TASK_LIMIT - collected)
-        const { items, next } = await taskPage(member, access, { channel, project, after, limit })
+        const { items, next } = await taskPage(session, { channel, project, after, limit })
         return { items, cursor: next }
       },
       { maxItems: TASK_LIMIT }

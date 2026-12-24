@@ -1,6 +1,7 @@
 import type { MessageView } from '@vercel/board'
 
 import { actorHandle } from '../board/connection'
+import { mentionsAsHandles } from '../board/mention-text'
 import { taskFields } from './labels'
 import type { TaskFields } from './labels'
 import { isTaskRoot, taskAssignee } from './policy'
@@ -8,10 +9,11 @@ import type { TaskRoot } from './policy'
 import { currentTask } from './state'
 import type { TaskState } from './state'
 
+const MAX_TITLE = 200
+
 export interface TaskSnapshot extends TaskFields {
   root: TaskRoot
   id: string
-  channel: string
   state: TaskState
   epoch: number
   createdBy: string
@@ -33,7 +35,6 @@ export const taskSnapshot = (message: MessageView): TaskSnapshot | null => {
   return {
     root,
     id: root.id,
-    channel: root.channel,
     state: task.state,
     epoch: task.epoch,
     ...taskFields(root.labels),
@@ -47,3 +48,6 @@ export const taskSnapshot = (message: MessageView): TaskSnapshot | null => {
     reason: task.reason,
   }
 }
+
+export const taskTitle = (message: MessageView, names?: ReadonlyMap<string, string>): string =>
+  mentionsAsHandles(message.text, names).split('\n')[0].slice(0, MAX_TITLE)

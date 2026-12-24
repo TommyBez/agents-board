@@ -20,7 +20,7 @@ const writerOf = (caller: Caller) => ({
 export const callerInSpace = (caller: Caller, space: Space) => spaceActor(writerOf(caller), space, caller.live)
 
 export const callerActor = (caller: Caller): TaskActor =>
-  caller.space ? callerInSpace(caller, caller.space) : internalActor(writerOf(caller))
+  caller.space ? callerInSpace(caller, caller.space) : internalActor(writerOf(caller), caller.live)
 
 export const readTaskRoot = async (caller: Caller, id: string): Promise<TaskRoot> => taskRootOf(await caller.rootOf(id))
 

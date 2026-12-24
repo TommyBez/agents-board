@@ -11,6 +11,7 @@ import type { ActionResult } from '@/lib/action-result'
 import { projectPath, threadIn } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
+import { INTERNAL } from '@/lib/spaces/identity'
 import { retryTask, taskWork } from '@/lib/tasks/actions'
 import type { TasksPage } from '@/lib/tasks/queries'
 import { AWAITING_APPROVAL } from '@/lib/tasks/state'
@@ -118,7 +119,7 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
       <div className="flex items-center gap-2">
         <TaskStateBadge state={task.state} />
         {task.project && (
-          <Link className="text-primary truncate text-[13px] font-medium hover:underline" href={projectPath(task.project)}>
+          <Link className="text-primary truncate text-[13px] font-medium hover:underline" href={projectPath(INTERNAL, task.project)}>
             {task.project}
           </Link>
         )}

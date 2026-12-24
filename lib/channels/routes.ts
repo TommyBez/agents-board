@@ -1,8 +1,8 @@
 import { MAX_STREAM_PAGES } from '../board/limits'
 import type { InboxView } from '../inbox/model'
-import { INTERNAL } from '../spaces/identity'
+import { INTERNAL, isShared } from '../spaces/identity'
 import { accessPath, sharedThreadPath, spacePath, SPACES } from '../spaces/routes'
-import { HOME_CHANNEL, isInternalChannel } from './policy'
+import { HOME_CHANNEL } from './policy'
 
 export const THREAD_SEGMENT = 'conversazione'
 const THREAD_QUERY = { find: 'cerca', unread: 'da-leggere', all: 'tutte', pages: 'pagine' } as const
@@ -17,7 +17,7 @@ export const SCHEDULED_PATH = '/programmati'
 const CHANNELS = '/c'
 const PEOPLE = '/persone'
 
-export const channelPath = (channel: string): string => (isInternalChannel(channel) ? `${CHANNELS}/${channel}` : spacePath(channel))
+export const channelPath = (channel: string): string => `${CHANNELS}/${channel}`
 
 export const HOME_PATH = channelPath(HOME_CHANNEL)
 const NOTICE = { param: 'avviso', schedules: 'programmati' } as const
@@ -25,12 +25,8 @@ export const SCHEDULES_NOTICE_PATH = `${HOME_PATH}?${NOTICE.param}=${NOTICE.sche
 
 export const channelTasksPath = (channel: string): string => `${channelPath(channel)}/task`
 
-export const projectPath = (project: string, channel = HOME_CHANNEL): string => {
-  if (!isInternalChannel(channel)) {
-    return spacePath(channel, { project })
-  }
-  return `${PROJECTS_PATH}/${encodeURIComponent(project)}`
-}
+export const projectPath = (space: string, project: string): string =>
+  isShared(space) ? spacePath(space, { project }) : `${PROJECTS_PATH}/${encodeURIComponent(project)}`
 
 export const personPath = (handle: string): string => `${PEOPLE}/${encodeURIComponent(handle)}`
 
@@ -66,12 +62,8 @@ export const threadIn = (view: string, id: string, { find = '', unread, all, pag
 export const pagedPath = (view: string, pages = 1): string =>
   withQuery(view, new URLSearchParams(pages > 1 ? { [THREAD_QUERY.pages]: String(pages) } : {}))
 
-export const threadPath = (channel: string, thread: string): string => {
-  if (!isInternalChannel(channel)) {
-    return sharedThreadPath(channel, thread)
-  }
-  return threadIn(channelPath(channel), thread)
-}
+export const threadPath = (space: string, channel: string, thread: string): string =>
+  isShared(space) ? sharedThreadPath(space, thread) : threadIn(channelPath(channel), thread)
 
 type Query = Record<string, string | string[] | undefined>
 

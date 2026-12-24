@@ -68,7 +68,7 @@ export const scheduleTools = [
         times,
         ...(noSync === true ? { noSync } : {}),
       })
-      return { schedule: scheduleView(schedule) }
+      return { schedule: scheduleView(schedule, caller.access) }
     }
   ),
 
@@ -86,15 +86,17 @@ export const scheduleTools = [
       target: { channel: 'channel', message: 'thread' },
     },
     async ({ channel, thread, all }, caller) => {
+      const { access, board } = caller
       if (thread !== undefined) {
         await caller.rootOf(thread)
       }
-      const schedules = await caller.board.schedules({
+      const schedules = await board.schedules({
         ...(channel === undefined ? {} : { channel: caller.channel(channel) }),
         ...(thread === undefined ? {} : { re: thread }),
         all,
       })
-      return { schedules: schedules.filter((schedule) => caller.access.canRead(schedule.channel)).map(scheduleView) }
+      const readable = schedules.filter((schedule) => access.canRead(schedule.channel))
+      return { schedules: readable.map((schedule) => scheduleView(schedule, access)) }
     }
   ),
 
@@ -123,7 +125,7 @@ export const scheduleTools = [
         )
       }
       const result = await caller.board.cancelSchedule(id)
-      return { schedule: scheduleView(result.schedule), canceled: result.canceled }
+      return { schedule: scheduleView(result.schedule, caller.access), canceled: result.canceled }
     }
   ),
 ]

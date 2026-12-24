@@ -6,7 +6,7 @@ import { fullName } from '../../lib/accounts/profile'
 import { activeAccount } from '../../lib/accounts/status'
 import { boardPrincipal } from '../../lib/board/connection'
 import { resolveMentions } from '../../lib/board/mention-text'
-import type { ReadableChannel } from '../../lib/channels/visibility'
+import type { Channel } from '../../lib/channels/visibility'
 import { grantedConnection, identityUses } from '../../lib/connections/live'
 import type { Database } from '../../lib/db/database'
 import { channelMember, mcpAgentIdentity, member, profile, user } from '../../lib/db/schema'
@@ -15,7 +15,7 @@ import type { WorkspaceActor } from '../../lib/types'
 import { database } from './db'
 import type { Workspace } from './workspace'
 
-const mayEnter = (db: Database, channel: ReadableChannel | null, userId: AnyPgColumn) =>
+const mayEnter = (db: Database, channel: Channel | null, userId: AnyPgColumn) =>
   channel?.isPrivate === true
     ? exists(
         db
@@ -25,7 +25,7 @@ const mayEnter = (db: Database, channel: ReadableChannel | null, userId: AnyPgCo
       )
     : undefined
 
-export const recipientsIn = async (channel: ReadableChannel | null): Promise<WorkspaceActor[]> => {
+export const recipientsIn = async (channel: Channel | null): Promise<WorkspaceActor[]> => {
   const db = await database()
   const [people, agents] = await Promise.all([
     db
@@ -60,7 +60,7 @@ export const recipientsIn = async (channel: ReadableChannel | null): Promise<Wor
   ]
 }
 
-export const withMentions = async ({ dev }: Workspace, channel: ReadableChannel, text: string): Promise<string> => {
+export const withMentions = async ({ dev }: Workspace, channel: Channel, text: string): Promise<string> => {
   if (!text.includes('@')) {
     return text
   }
@@ -68,12 +68,12 @@ export const withMentions = async ({ dev }: Workspace, channel: ReadableChannel,
   return resolveMentions(text, recipients, principal)
 }
 
-export const assigneeIn = async (channel: ReadableChannel, raw: string): Promise<string> => {
+export const assigneeIn = async (channel: Channel, raw: string): Promise<string> => {
   const handle = normalizeHandle(raw)
   const recipients = await recipientsIn(channel)
   const recipient = recipients.find((actor) => actor.handle === handle)
   if (!recipient || recipient.canWrite === false) {
-    throw new Error(`@${handle} non può ricevere task in #${channel.path}: scegli tra le persone e gli agenti di board__actors.`)
+    throw new Error(`@${handle} non può ricevere task in #${channel.name}: scegli tra le persone e gli agenti di board__actors.`)
   }
   return handle
 }

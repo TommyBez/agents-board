@@ -1,6 +1,7 @@
 import 'server-only'
 import { actors, channelTasks, directory, workspaceSession, workspaceTasks } from '@/app/(interno)/workspace'
 import { channelTasksPath, personPath, projectPath, PROJECTS_PATH, WORK_PATH } from '@/lib/channels/routes'
+import { INTERNAL } from '@/lib/spaces/identity'
 
 import { TaskBoard } from '../task-board'
 import type { TaskBoardMode } from '../task-board'
@@ -12,7 +13,7 @@ const baseOf = (mode: TaskBoardMode) => {
     return channelTasksPath(mode.channel)
   }
   if (mode.kind === 'project') {
-    return projectPath(mode.project)
+    return projectPath(INTERNAL, mode.project)
   }
   if (mode.kind === 'person') {
     return personPath(mode.actor.handle)

@@ -14,7 +14,7 @@ import { channelAccess, readableChannel } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { devActor } from '@/lib/dev-agent/identity'
-import { listMentionable, withExactMentions } from '@/lib/people'
+import { mentionable } from '@/lib/spaces/directory'
 
 import { assigneeRecord } from './assignment'
 import type { AssigneeRecord } from './assignment'
@@ -38,7 +38,7 @@ export interface TaskActor extends TaskViewer {
   board: Board
   identities: () => Promise<Identities>
   writeText: (channel: string, text: string) => Promise<string>
-  assignable: (channel: string) => Promise<ReadonlySet<string> | null>
+  assignable: (channel: string) => Promise<ReadonlySet<string>>
   taskChanged: (change: TaskChange) => Promise<void>
 }
 
@@ -76,9 +76,6 @@ export const assertTaskAccess = async (actor: TaskActor, channel: string) => {
   if (!actor.shared) {
     return
   }
-  if (actor.shared.space.path !== channel) {
-    refuse('channel_unavailable')
-  }
   const access = await actor.shared.live()
   if (!access.canRead(channel)) {
     refuse('channel_unavailable')
@@ -108,8 +105,8 @@ export const claimToken = (actor: Pick<TaskViewer, 'profile'>): string => {
   return createHmac('sha256', secret).update(`t-board-claim\n${actor.profile}`).digest('base64url')
 }
 
-export const checkAssignee = (directory: ReadonlySet<string> | null, assignee: string) => {
-  if (directory?.has(assignee) !== true) {
+export const checkAssignee = (directory: ReadonlySet<string>, assignee: string) => {
+  if (!directory.has(assignee)) {
     refuse('invalid_assignee', assignee)
   }
 }
@@ -364,12 +361,11 @@ const ownerQuestion = async (actor: TaskActor, root: TaskRoot, reason: string) =
   const identities = await actor.identities()
   const author = actorHandle(root.task.by)
   const handle = identities.get(author)?.userHandle ?? author
-  const { people } = await listMentionable(actor.person, scope, actor.identities)
+  const { people } = await mentionable({ id: actor.organizationId }, { channel: scope, identities: actor.identities })
   if (!people.some((person) => person.handle === handle)) {
     return null
   }
-  const text = await withExactMentions(`@${handle} ${reason}`, actor.person, root.channel, { identities: actor.identities })
-  return { handle, text }
+  return { handle, text: await actor.writeText(root.channel, `@${handle} ${reason}`) }
 }
 
 const postQuestion = async (board: Board, root: TaskRoot, question: { handle: string; text: string }): Promise<OwnerNotification> => {

@@ -4,14 +4,13 @@ import { z } from 'zod'
 import { MAX_HANDLE_INPUT } from '@/lib/accounts/handles'
 import { STALE_TASK, TASK_REFUSALS } from '@/lib/action-errors'
 import type { ActionResult } from '@/lib/action-result'
-import { team } from '@/lib/board'
 import { MAX_TASK_RESULT, MAX_TASK_TEXT } from '@/lib/board/limits'
+import { scopedBoard } from '@/lib/board/scope'
 import { readableRoot } from '@/lib/board/threads'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { channelSchema, CLIENT_ID_PATTERN, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
-import { withExactMentions } from '@/lib/people'
+import { withExactMentions } from '@/lib/spaces/directory'
+import type { SpaceSession } from '@/lib/spaces/session'
 
 import {
   assignTask,
@@ -35,18 +34,23 @@ import { MAX_ATOMIC_PLAN, MAX_LEASE_SECONDS, MAX_NEEDS, PLAN_KEY_PATTERN } from 
 import { TaskRefusalError } from './outcomes'
 import type { TaskRefusalCode } from './outcomes'
 import type { PlanStep } from './plan-step'
-import type { TaskPerson, TaskRoot } from './policy'
+import type { TaskRoot } from './policy'
 import { RETRY_WITH_DEV } from './state'
 
-const memberActor = (member: TaskPerson): TaskActor => {
-  let identities: ReturnType<typeof listExternalAgentIdentities> | undefined
-  return internalActor({
-    profile: member.handle,
-    person: member,
-    board: team.as(member.handle),
-    identities: async () => await (identities ??= listExternalAgentIdentities(INTERNAL_SCOPE.organizationId)),
-    writeText: async (channel, text) => await withExactMentions(text, member, channel),
-  })
+const memberActor = ({ member, space, access, agents }: SpaceSession, channel: string): TaskActor => {
+  let known: ReturnType<typeof listExternalAgentIdentities> | undefined
+  const identities = async () => await (known ??= listExternalAgentIdentities(space.id))
+  return internalActor(
+    {
+      profile: member.handle,
+      person: member,
+      board: scopedBoard(access, member.handle, true, channel),
+      identities,
+      writeText: async (path, text) => await withExactMentions(text, space, access.at(path), { agents, identities }),
+    },
+    access.recheck,
+    agents
+  )
 }
 
 type Wording = Partial<Record<TaskRefusalCode, string>>
@@ -92,13 +96,17 @@ export interface PlanInput {
 
 const DEV_NOT_STARTED = `Attività salvate. Per avviare Dev usa «${RETRY_WITH_DEV}» appena il task è pronto.`
 
-export const planTasks = async (input: PlanInput, member: TaskPerson): Promise<ActionResult> => {
+export const planTasks = async (input: PlanInput, session: SpaceSession): Promise<ActionResult> => {
   const parsed = planSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: 'Controlla testo, scadenze e dipendenze del piano.' }
   }
-  const { channel, clientId, steps } = parsed.data
-  const actor = memberActor(member)
+  const { clientId, steps } = parsed.data
+  const channel = session.access.named(parsed.data.channel)?.path
+  if (channel === undefined) {
+    return { ok: false, error: 'Canale non trovato.' }
+  }
+  const actor = memberActor(session, channel)
   return await worded(
     {
       invalid_assignee: 'Una persona o un agente non è più disponibile in questo canale.',
@@ -114,7 +122,7 @@ export const planTasks = async (input: PlanInput, member: TaskPerson): Promise<A
         channel,
         steps.map((step) => ({ ...step, labels: fieldLabels(step) }))
       )
-      const { tasks, devStarted } = await createPlan(actor, channel, batch, `plan-${idempotentMessageId(member.userId, clientId)}`)
+      const { tasks, devStarted } = await createPlan(actor, channel, batch, `plan-${idempotentMessageId(session.member.userId, clientId)}`)
       return { ok: true, id: tasks[0].id, ...(!devStarted && { warning: DEV_NOT_STARTED }) }
     }
   )
@@ -122,8 +130,8 @@ export const planTasks = async (input: PlanInput, member: TaskPerson): Promise<A
 
 const UNAVAILABLE = 'Conversazione non disponibile o già convertita.'
 
-export const convertToTask = async (input: { id: string; assignee: string | null }, member: TaskPerson): Promise<ActionResult> => {
-  const original = await readableRoot(input.id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
+export const convertToTask = async (input: { id: string; assignee: string | null }, session: SpaceSession): Promise<ActionResult> => {
+  const original = await readableRoot(input.id, session.access)
   if (!original) {
     return { ok: false, error: UNAVAILABLE }
   }
@@ -135,7 +143,10 @@ export const convertToTask = async (input: { id: string; assignee: string | null
       dev_needs_admin: 'Dev può ricevere solo istruzioni scritte da te.',
     },
     async () => {
-      const created = await promoteThread(memberActor(member), original, input.id, { needs: [], assignee: input.assignee })
+      const created = await promoteThread(memberActor(session, original.channel), original, input.id, {
+        needs: [],
+        assignee: input.assignee,
+      })
       const startWarning = created.devStarted ? undefined : DEV_NOT_STARTED
       const warning = created.labeled ? startWarning : 'Task creato. Verifica l’assegnazione nel thread.'
       return { ok: true, id: created.task.id, ...(warning && { warning }) }
@@ -146,22 +157,22 @@ export const convertToTask = async (input: { id: string; assignee: string | null
 export const assign = async (
   root: TaskRoot,
   input: { assignee: string | null; expected: string | null },
-  member: TaskPerson
+  session: SpaceSession
 ): Promise<ActionResult> => {
-  await assignTask(memberActor(member), root, input.assignee, input.expected)
+  await assignTask(memberActor(session, root.channel), root, input.assignee, input.expected)
   return { ok: true }
 }
 
 export const updateFields = async (
   root: TaskRoot,
   input: { fields: TaskFields; expected: TaskFields },
-  member: TaskPerson
+  session: SpaceSession
 ): Promise<ActionResult> => {
-  await setFields(memberActor(member), root, input.fields, input.expected)
+  await setFields(memberActor(session, root.channel), root, input.fields, input.expected)
   return { ok: true }
 }
 
-export const updateNeeds = async (root: TaskRoot, needs: string[], member: TaskPerson): Promise<ActionResult> => {
+export const updateNeeds = async (root: TaskRoot, needs: string[], session: SpaceSession): Promise<ActionResult> => {
   const refused = 'Non puoi modificare le dipendenze di questo task.'
   const wording = {
     task_not_owned: refused,
@@ -171,19 +182,19 @@ export const updateNeeds = async (root: TaskRoot, needs: string[], member: TaskP
     not_a_task: TASK_REFUSALS.invalid_needs,
   }
   return await worded(wording, async () => {
-    await setNeeds(memberActor(member), root, needs)
+    await setNeeds(memberActor(session, root.channel), root, needs)
     return { ok: true }
   })
 }
 
-export const cancel = async (root: TaskRoot, member: TaskPerson): Promise<ActionResult> =>
+export const cancel = async (root: TaskRoot, session: SpaceSession): Promise<ActionResult> =>
   await worded({ task_not_owned: 'Solo chi ha creato il task può annullarlo.' }, async () => {
-    await cancelTask(memberActor(member), root, `Annullato da @${member.handle}.`)
+    await cancelTask(memberActor(session, root.channel), root, `Annullato da @${session.member.handle}.`)
     return { ok: true }
   })
 
-export const retry = async (root: TaskRoot, member: TaskPerson): Promise<ActionResult> => {
-  await retryTask(memberActor(member), root)
+export const retry = async (root: TaskRoot, session: SpaceSession): Promise<ActionResult> => {
+  await retryTask(memberActor(session, root.channel), root)
   return { ok: true }
 }
 
@@ -279,10 +290,10 @@ const performWork = async (actor: TaskActor, root: TaskRoot, input: WorkInput): 
   return await WORK_STEPS[input.action](actor, root, input.epoch)
 }
 
-export const workOnTask = async (root: TaskRoot, member: TaskPerson, input: WorkInput): Promise<ActionResult> => {
+export const workOnTask = async (root: TaskRoot, session: SpaceSession, input: WorkInput): Promise<ActionResult> => {
   if (input.epoch !== root.task.epoch) {
     return { ok: false, error: STALE_TASK }
   }
-  const actor = memberActor(member)
+  const actor = memberActor(session, root.channel)
   return await worded(WORK_WORDING, async () => await performWork(actor, root, input))
 }

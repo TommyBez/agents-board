@@ -43,7 +43,8 @@ const MESSAGES: Record<string, string> = {
   claim_not_held: 'You hold no claim on this task under this identity: claim it first, with the same "as".',
   channel_tree_too_large: 'There are too many channels for this query. Specify one readable channel.',
   claim_too_wide: 'Too many channels to search: narrow the claim to one channel or label.',
-  channel_exists: 'A channel with that name already exists.',
+  channel_exists:
+    'A channel with that name already exists in this space. If list_channels does not show it, you cannot read it: choose another name.',
   channel_granted: 'That channel name is not available.',
   not_supported: 'The board does not support this query here: pass a channel.',
   no_tasks: 'This board does not keep tasks.',
@@ -85,12 +86,10 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
     return SPACE_REFUSALS[error.code]
   }
   if (error instanceof MentionError) {
-    return error.reason === 'channel'
-      ? { code: 'not_found', message: 'Channel unavailable.' }
-      : {
-          code: 'invalid_recipient',
-          message: 'This recipient is unavailable here. Use list_people with the channel and choose a current handle.',
-        }
+    return {
+      code: 'invalid_recipient',
+      message: 'This recipient is unavailable here. Use list_people with the channel and choose a current handle.',
+    }
   }
   const board = asBoardError(error)
   if (board) {

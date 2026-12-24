@@ -74,7 +74,7 @@ export const failureWording = (error: unknown): string | null => {
     return error.message
   }
   if (error instanceof MentionError) {
-    return 'Una menzione non è valida in questo spazio.'
+    return 'Destinatario non disponibile in questo canale.'
   }
   if (error instanceof SpaceRefusalError) {
     return SPACE_REFUSALS[error.code]

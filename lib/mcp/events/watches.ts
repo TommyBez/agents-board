@@ -35,6 +35,8 @@ export const listWatches = async (userId: string) => {
       return []
     }
     const filters = parseFilters(row.name, row.args)
+    const { channels, named } = accesses[index]
+    const channel = filters.channel === undefined ? undefined : named(filters.channel)
     return [
       {
         id: row.id,
@@ -42,7 +44,8 @@ export const listWatches = async (userId: string) => {
         organizationId: eventOwner(row.principal).organizationId,
         tasks: row.name === TASK_CHANGED,
         filters,
-        readable: filters.channel === undefined ? accesses[index].allowed.size > 0 : accesses[index].canRead(filters.channel),
+        channel,
+        readable: filters.channel === undefined ? channels.length > 0 : channel !== undefined,
         suspended: row.suspended,
         failing: row.lastError !== null,
         last: row.last,

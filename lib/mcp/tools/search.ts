@@ -37,9 +37,9 @@ const search = async (caller: Caller, filters: SearchFilters, input: SearchInput
     caller,
     page.threads.flatMap(({ message, last }) => [message, last])
   )
-  const failed = page.failed.map(({ channel: path, error }) => {
+  const failed = page.failed.map(({ channel: name, error }) => {
     const failure = toFailure(error)
-    return { channel: path, code: failure.code, message: failure.message }
+    return { channel: name, code: failure.code, message: failure.message }
   })
   return {
     threads: page.threads.map((summary) => threadSummaryView(summary, context)),

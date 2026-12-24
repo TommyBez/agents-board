@@ -14,6 +14,7 @@ import { channelPath, pagedPath, threadIn, threadPath } from '@/lib/channels/rou
 import type { ThreadJump } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { inspectTaskBrief } from '@/lib/mcp/briefs'
+import { INTERNAL } from '@/lib/spaces/identity'
 import type { TasksPage } from '@/lib/tasks/queries'
 import type { Directory, NamedActor, ThreadData } from '@/lib/types'
 
@@ -314,7 +315,7 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
         title="Copia link"
         aria-label="Copia link"
         onClick={() => {
-          void copyLink(threadPath(root.channel, id))
+          void copyLink(threadPath(INTERNAL, root.channel, id))
         }}
       >
         <Copy />

@@ -329,7 +329,7 @@ Fino al passo 5 gli spazi dei clienti restano con il solo #generale: il passo 3 
 
 Il passo 2 risolve il problema da cui nasce il piano. Il passo 5 è il più grande. Il passo 3 fissa la forma dei percorsi, che su Board non si potrà più cambiare.
 
-**Sparisce.** La tabella `invite` con [workspace-invitations.ts](../lib/accounts/workspace-invitations.ts), le tabelle `space_discussion` e `space_read`, [feed.ts](../lib/spaces/feed.ts), [work.ts](../lib/spaces/work.ts), [tasks/internal.ts](../lib/tasks/internal.ts), i vincoli `space_invite_side` e `channel_namespace`, e i controlli che usano “fa parte di Interno” per dire “è del Team”.
+**Sparisce.** La tabella `invite` con `workspace-invitations.ts`, le tabelle `space_discussion` e `space_read`, [feed.ts](../lib/spaces/feed.ts), [work.ts](../lib/spaces/work.ts), [tasks/internal.ts](../lib/tasks/internal.ts), i vincoli `space_invite_side` e `channel_namespace`, e i controlli che usano “fa parte di Interno” per dire “è del Team”.
 
 **Resta la base.** [manage.ts](../lib/spaces/manage.ts), [invitations.ts](../lib/spaces/invitations.ts) e [decisions.ts](../lib/spaces/decisions.ts) degli spazi dei clienti reggono già permessi, inviti e decisioni. L’interfaccia di riferimento è quella di Interno.
 

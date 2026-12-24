@@ -9,6 +9,7 @@ import { ConfirmDialog, Modal, useDialog } from '@/components/ui/dialog'
 import { ErrorNote } from '@/components/ui/error-note'
 import type { ActionResult } from '@/lib/action-result'
 import { addChannelMember, removeChannelMember } from '@/lib/channels/actions'
+import { INTERNAL } from '@/lib/spaces/identity'
 import type { ChannelMembersView, NamedActor, WorkspaceActor } from '@/lib/types'
 
 import { Choice } from './choice'
@@ -50,7 +51,7 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
   const [handle, setHandle] = useState('')
   const [state, add, pending] = useActionState(
     submitted(
-      async () => await addChannelMember({ channel, handle }),
+      async () => await addChannelMember({ space: INTERNAL, channel, handle }),
       () => {
         setHandle('')
       }
@@ -64,48 +65,49 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
   return (
     <Modal open={open} title={`Membri di #${channel}`} onClose={onClose} busy={pending}>
       <div className="scroll-pane space-y-4 p-5">
-        <Suspense fallback={null}>
-          <AddMember
-            actors={actors}
-            members={data.members}
-            handle={handle}
-            pending={pending}
-            action={add}
-            onSelect={(value) => {
-              setHandle(value)
-              setDismissed(state)
-            }}
-          />
-        </Suspense>
+        {data.viewerMayAdd && (
+          <Suspense fallback={null}>
+            <AddMember
+              actors={actors}
+              members={data.members}
+              handle={handle}
+              pending={pending}
+              action={add}
+              onSelect={(value) => {
+                setHandle(value)
+                setDismissed(state)
+              }}
+            />
+          </Suspense>
+        )}
         <ul className="divide-y">
           {data.members.map((member) => (
             <li key={member.handle} className="flex items-center gap-3 py-2.5">
               <Avatar {...member} />
               <div className="min-w-0 flex-1 text-sm">
-                <div className="truncate font-medium">{member.name}</div>
+                <div className="flex items-baseline gap-2">
+                  <span className="truncate font-medium">{member.name}</span>
+                  {member.handle === data.owner && <span className="subtle shrink-0">Creatore</span>}
+                </div>
                 <div className="text-muted-foreground truncate text-xs">
                   @{member.handle}
                   {member.handle === viewer && ' · Tu'}
                 </div>
               </div>
-              {member.handle === data.owner ? (
-                <span className="subtle">Creatore</span>
-              ) : (
-                data.removable.includes(member.handle) && (
-                  <button
-                    type="button"
-                    className="filter-btn"
-                    disabled={pending}
-                    onClick={() => {
-                      setRemoving(member.handle)
-                      confirm.handleShow()
-                      setDismissed(state)
-                    }}
-                    aria-label={member.handle === viewer ? 'Esci' : `Rimuovi @${member.handle}`}
-                  >
-                    {member.handle === viewer ? 'Esci' : 'Rimuovi'}
-                  </button>
-                )
+              {data.removable.includes(member.handle) && (
+                <button
+                  type="button"
+                  className="filter-btn"
+                  disabled={pending}
+                  onClick={() => {
+                    setRemoving(member.handle)
+                    confirm.handleShow()
+                    setDismissed(state)
+                  }}
+                  aria-label={member.handle === viewer ? 'Esci' : `Rimuovi @${member.handle}`}
+                >
+                  {member.handle === viewer ? 'Esci' : 'Rimuovi'}
+                </button>
               )}
             </li>
           ))}
@@ -118,11 +120,11 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
           open={confirm.open}
           title={leaving ? `Uscire da #${channel}?` : `Rimuovere @${removing}?`}
           confirm={leaving ? 'Esci dal canale' : 'Rimuovi dal canale'}
-          action={async () => await removeChannelMember({ channel, handle: removing })}
+          action={async () => await removeChannelMember({ space: INTERNAL, channel, handle: removing })}
           onClose={confirm.handleClose}
         >
           {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii
-          programmati nel canale verranno annullati per questo account.
+          programmati nel canale verranno annullati per questo account. I task aperti assegnati a chi esce torneranno senza responsabile.
         </ConfirmDialog>
       )}
     </Modal>

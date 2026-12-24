@@ -1,13 +1,17 @@
 import 'server-only'
 import { isStalePage } from '@/lib/board/errors'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import type { ChannelAccess } from '@/lib/channels/visibility'
+import { homePath } from '@/lib/channels/policy'
+import { channelAccess } from '@/lib/channels/visibility'
+import type { Channel, ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { MAX_CURSOR } from '@/lib/inputs'
 import { getSessionUser } from '@/lib/session'
 import type { SessionMember } from '@/lib/session'
 import { openSpace } from '@/lib/spaces/access'
+import { INTERNAL } from '@/lib/spaces/identity'
 import type { Space } from '@/lib/spaces/model'
+import { openSession } from '@/lib/spaces/session'
+import type { SpaceSession } from '@/lib/spaces/session'
 
 const HEADERS = { 'Cache-Control': 'private, no-store' }
 
@@ -43,10 +47,11 @@ export const cursorParam = (query: URLSearchParams, name = 'after'): string | un
 }
 
 interface Workspace {
-  access: ChannelAccess
+  session: SpaceSession
 }
 
-interface WorkspaceOrSpace extends Workspace {
+interface WorkspaceOrSpace {
+  access: ChannelAccess
   space: Space | null
 }
 
@@ -77,20 +82,22 @@ const memberRoute =
   }
 
 const openWorkspace = async (member: SessionMember): Promise<Workspace> => {
-  if (!member.internal) {
+  const session = await openSession(member, INTERNAL)
+  if (!session) {
     throw sameAsMissing()
   }
-  return { access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
+  return { session }
 }
 
 const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParams): Promise<WorkspaceOrSpace> => {
   const path = query.get('space')
   if (path === null) {
-    return { ...(await openWorkspace(member)), space: null }
+    const { session } = await openWorkspace(member)
+    return { access: session.access, space: null }
   }
   const space = await openSpace(db, member.userId, path)
   const access = space && (await channelAccess(db, member.userId, { organizationId: space.id }))
-  if (access?.canRead(path) !== true) {
+  if (access?.canRead(homePath(path)) !== true) {
     throw sameAsMissing()
   }
   return { access, space }
@@ -100,10 +107,13 @@ export const workspaceRoute = <Params = object>(handler: Handler<Workspace, Para
 
 export const workspaceOrSpaceRoute = (handler: Handler<WorkspaceOrSpace, object>) => memberRoute(openWorkspaceOrSpace, handler)
 
-export const channelRoute = (handler: (channel: string, input: MemberRequest<Workspace>) => unknown) =>
-  workspaceRoute<{ channel: string }>(async (input, { channel }) => {
-    if (!input.access.canRead(channel)) {
-      throw sameAsMissing()
-    }
-    return await handler(channel, input)
-  })
+export const channelIn = ({ access }: SpaceSession, name: string): Channel => {
+  const channel = access.named(name)
+  if (!channel) {
+    throw sameAsMissing()
+  }
+  return channel
+}
+
+export const channelRoute = (handler: (channel: Channel, input: MemberRequest<Workspace>) => unknown) =>
+  workspaceRoute<{ channel: string }>(async (input, { channel }) => await handler(channelIn(input.session, channel), input))

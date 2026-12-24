@@ -7,9 +7,11 @@ import { z } from 'zod'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { keepValues } from '@/lib/action-result'
 import type { ActionResult } from '@/lib/action-result'
+import { runAfterResponse } from '@/lib/after-response'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
 import { ensureBoardActor } from '@/lib/bootstrap'
 import { spaceEntry } from '@/lib/channels/routes'
+import { followHome } from '@/lib/inbox/board'
 import { clientIdSchema, messageIdSchema } from '@/lib/inputs'
 import { runAction } from '@/lib/run-action'
 import type { Gates } from '@/lib/run-action'
@@ -120,9 +122,12 @@ const acceptSchema = z.object({ invitation: z.string() })
 
 export const acceptInvite = async (input: z.infer<typeof acceptSchema>): Promise<ActionResult> =>
   await checked('account', acceptSchema, input, async (me, { invitation }) => {
-    const space = await acceptInvitation(me.userId, invitation)
+    const { space, joined } = await acceptInvitation(me.userId, invitation)
     if (me.onboarded && space === INTERNAL) {
       await ensureBoardActor(me.handle)
+    }
+    if (me.onboarded && joined) {
+      runAfterResponse(followHome(me.handle, space))
     }
     revalidatePath(SPACES, 'layout')
     redirect(me.onboarded ? spaceEntry({ path: space }) : onboardingPath(space), RedirectType.replace)
@@ -142,8 +147,11 @@ const statusSchema = spaceSchema.extend({ status: z.enum(['active', 'paused', 'a
 const STATUS_NOTICE = { active: 'Spazio attivo.', paused: 'Accessi sospesi.', archived: 'Spazio archiviato.' }
 
 export const setSpaceStatus = async (input: z.infer<typeof statusSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', statusSchema, input, async ({ userId }, { space, status }) => {
-    await changeStatus(userId, space, status)
+  await spaceAction('onboarded', statusSchema, input, async ({ userId, handle }, { space, status }) => {
+    const { opened } = await changeStatus(userId, space, status)
+    if (opened) {
+      runAfterResponse(followHome(handle, space))
+    }
     return { notice: STATUS_NOTICE[status] }
   })
 
@@ -245,7 +253,9 @@ const internalSchema = writtenSchema.extend({
 })
 
 export const writeInternally = async (input: z.infer<typeof internalSchema>): Promise<ActionResult> =>
-  await participantAction(internalSchema, input, async (actor, values) => arrive(await discussInternally(actor, values)))
+  await spaceAction('onboarded', internalSchema, input, async (me, values) =>
+    arrive(await discussInternally(await humanActor(me, values.space), me, values))
+  )
 
 const originalSchema = spaceSchema.extend({ message: messageIdSchema, revision: z.number() })
 const promotionSchema = originalSchema.extend({ to: recipient, expected: text.min(1).max(MAX_EXPECTED_LABEL) })

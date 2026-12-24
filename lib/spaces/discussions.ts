@@ -1,17 +1,19 @@
 import 'server-only'
 import { and, eq } from 'drizzle-orm'
 
-import { listChannels } from '@/lib/channels/directory'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { spaceDiscussion } from '@/lib/db/schema'
+import type { ChannelSummary } from '@/lib/types'
 
 import type { HumanActor } from './actor'
 import { activeMembership } from './membership'
 import { sharedThreadPath } from './routes'
 
-export const discussionChannels = async (actor: HumanActor) =>
-  await listChannels(await channelAccess(db, actor.person.userId, INTERNAL_SCOPE))
+export const discussionChannels = async (actor: HumanActor): Promise<ChannelSummary[]> => {
+  const { channels } = await channelAccess(db, actor.person.userId, INTERNAL_SCOPE)
+  return channels.map(({ name, isPrivate }) => ({ name, isPrivate }))
+}
 
 export const discussionSource = async (internalId: string, userId: string) => {
   const [source] = await db

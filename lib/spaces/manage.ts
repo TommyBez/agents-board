@@ -5,8 +5,7 @@ import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { personName, suspended } from '@/lib/accounts/membership'
 import { auth } from '@/lib/auth'
 import { team } from '@/lib/board'
-import { scopedBoard } from '@/lib/board/scope'
-import { channelAccess } from '@/lib/channels/visibility'
+import { HOME_CHANNEL, homePath } from '@/lib/channels/policy'
 import { connectionClient, connectionConsent, contacted, grantsWrite, usableConsent } from '@/lib/connections/live'
 import { revokeGrants } from '@/lib/connections/revoke'
 import type { GrantHolder } from '@/lib/connections/revoke'
@@ -28,8 +27,8 @@ import type { SessionMember } from '@/lib/session'
 
 import { managedSpace } from './access'
 import { withdrawDecisions } from './decisions'
-import { settleDeparture, silenceAgents } from './departure'
-import { webName } from './directory'
+import { openWork, settleDeparture, silenceAgents } from './departure'
+import type { ChannelWork } from './departure'
 import { isShared, newSharedPath } from './identity'
 import { cancelInvitations } from './invitations'
 import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
@@ -66,10 +65,13 @@ export const createSpace = async (
   const space = await auth.api.createOrganization({
     body: { name: name.trim(), slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
   })
-  await db
-    .update(organization)
-    .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE, firstContactEmail: email || null })
-    .where(eq(organization.id, space.id))
+  await db.transaction(async (tx) => {
+    await tx
+      .update(organization)
+      .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE, firstContactEmail: email || null })
+      .where(eq(organization.id, space.id))
+    await tx.insert(spaceChannel).values({ path: homePath(slug), organizationId: space.id, name: HOME_CHANNEL })
+  })
   return slug
 }
 
@@ -102,30 +104,22 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
   return affected
 }
 
-export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>) => {
+const counted = ({ name, archived, tasks }: ChannelWork): string => `#${name}${archived ? ', archiviato' : ''} (${tasks.length})`
+
+export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>): Promise<{ opened: boolean }> => {
   const space = await managedSpace(db, userId, path)
   if (!space || !isShared(space)) {
     throw new SpaceError(missing)
   }
   if (next === 'archived' && space.status === 'active') {
-    const board = scopedBoard(await channelAccess(db, userId, { organizationId: space.id }), 't-board')
-    const open = await board.tasks.list({ channel: path, state: 'open', limit: 1 })
-    if (open.tasks.length) {
-      throw new SpaceError('Prima concludi o annulla gli incarichi aperti.')
+    const work = await openWork(space.id)
+    if (work.length) {
+      throw new SpaceError(`Prima concludi o annulla i task aperti: ${work.map(counted).join(', ')}.`)
     }
   }
-  if (space.status === 'draft' && next === 'active') {
-    const channel = await team.createChannel(path)
-    if (channel.created) {
-      await db.insert(spaceChannel).values({ path, organizationId: space.id }).onConflictDoNothing()
-    }
-    const owned = await db
-      .select()
-      .from(spaceChannel)
-      .where(and(eq(spaceChannel.path, path), eq(spaceChannel.organizationId, space.id)))
-    if (!owned.length) {
-      throw new SpaceError('Questo canale è già in uso. Crea un nuovo spazio.')
-    }
+  const opened = space.status === 'draft' && next === 'active'
+  if (opened) {
+    await team.createChannel(homePath(path))
   }
   await db.transaction(async (tx) => {
     const current = await lockSpace(tx, userId, path)
@@ -144,6 +138,7 @@ export const changeStatus = async (userId: string, path: string, next: Exclude<S
     }
     await tx.update(organization).set({ status: next }).where(eq(organization.id, space.id))
   })
+  return { opened }
 }
 
 export const setConnection = async (userId: string, path: string, target: string, clientId: string, enabled: boolean): Promise<boolean> => {
@@ -272,7 +267,7 @@ export const roster = async (space: Space) => {
   ])
   return {
     people,
-    connections: connections.map(({ names, client, ...row }) => ({ ...row, name: names.map(webName).join(', ') || client })),
+    connections: connections.map(({ names, client, ...row }) => ({ ...row, name: names.join(', ') || client })),
   }
 }
 

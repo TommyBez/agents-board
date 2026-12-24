@@ -90,10 +90,8 @@ export const inboxTools = [
       target: { channel: 'channel', message: 'id' },
     },
     async ({ action, channel, id, until }, caller) => {
-      const change = requestedChange({ action, channel, id, until })
-      if ('channel' in change) {
-        caller.channel(change.channel)
-      } else {
+      const change = requestedChange({ action, channel: channel === undefined ? undefined : caller.channel(channel), id, until })
+      if ('id' in change) {
         await caller.rootOf(change.id)
       }
       const outcome = await changeInbox(caller.board, change)
@@ -116,9 +114,7 @@ export const inboxTools = [
       shared: {},
     },
     async ({ channel, after, timeoutSeconds }, caller, ctx) => {
-      if (channel !== undefined) {
-        caller.channel(channel)
-      }
+      const watched = channel === undefined ? undefined : caller.channel(channel)
       const { signal } = ctx.mcpReq
       let cursor = after
       const slices = waitInSlices(
@@ -128,7 +124,7 @@ export const inboxTools = [
         async (ms) => await caller.board.inbox.poll({ after: cursor, wait: Math.max(1, Math.round(ms / 1000)) }, signal)
       )
       for await (const { result: page, live } of slices) {
-        if (channel !== undefined && !live.canRead(channel)) {
+        if (watched !== undefined && !live.canRead(watched)) {
           throw new ToolError('not_found', 'Channel unavailable.')
         }
         const handoff = page.events.filter(isHandoff).find(({ item }) => live.canRead(item.first.channel))

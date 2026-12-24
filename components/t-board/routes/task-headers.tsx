@@ -11,6 +11,7 @@ import { boardDeployment } from '@/lib/board/connection'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { personPath, projectPath, PROJECTS_PATH, WORK_PATH } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
+import { INTERNAL } from '@/lib/spaces/identity'
 
 import { PAGES } from '../destinations'
 import { PanelHeader } from '../panel-header'
@@ -68,8 +69,13 @@ export const ProjectHeader = ({ project }: { project: Promise<string> }) => (
       <Suspense fallback={ACTIONS_SKELETON}>
         {project.then((name) => (
           <>
-            <CopyLinkButton href={projectPath(name)} label="Copia link al progetto" />
-            <NewTaskButton {...NEW_TASK} seed={{ channel: HOME_CHANNEL, project: name }} directory={directory()} base={projectPath(name)}>
+            <CopyLinkButton href={projectPath(INTERNAL, name)} label="Copia link al progetto" />
+            <NewTaskButton
+              {...NEW_TASK}
+              seed={{ channel: HOME_CHANNEL, project: name }}
+              directory={directory()}
+              base={projectPath(INTERNAL, name)}
+            >
               <Plus />
               <span className="hidden sm:inline">Nuovo task</span>
             </NewTaskButton>
@@ -126,7 +132,7 @@ export const PersonHeader = ({ handle }: { handle: Promise<string> }) => {
               )}
               <NewTaskButton
                 {...NEW_TASK}
-                seed={{ channel: HOME_CHANNEL, assignee: found.canWrite === false ? undefined : found.handle }}
+                seed={{ channel: HOME_CHANNEL, assignee: found.canWrite ? found.handle : undefined }}
                 directory={directory()}
                 base={personPath(found.handle)}
               >

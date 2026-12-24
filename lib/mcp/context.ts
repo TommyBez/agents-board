@@ -10,15 +10,15 @@ import { APP_URL } from '@/lib/app-url'
 import { actorNameMap } from '@/lib/board'
 import { needsChannelScope, scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
-import { prepareInternalChannel } from '@/lib/channels/directory'
+import { openChannel } from '@/lib/channels/manage'
+import { CHANNEL_PATTERN } from '@/lib/channels/policy'
 import { channelAccess } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
 import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
-import { withExactMentions } from '@/lib/people'
-import { sharedText } from '@/lib/spaces/directory'
-import { isShared } from '@/lib/spaces/identity'
+import { withExactMentions } from '@/lib/spaces/directory'
+import { INTERNO, isShared } from '@/lib/spaces/identity'
 import type { Space } from '@/lib/spaces/model'
 import type { TaskCapabilities } from '@/lib/tasks/policy'
 
@@ -45,7 +45,7 @@ export interface Caller {
   identities: () => Promise<Identities>
   actorNames: () => Promise<Map<string, string>>
   writeText: (channel: string, text: string, to?: string) => Promise<string>
-  channel: (channel: string) => string
+  channel: (name: string) => string
   rootOf: (messageId: string) => Promise<MessageView>
   live: () => Promise<ChannelAccess>
 }
@@ -87,8 +87,11 @@ const channelInScope = async (target: CallTarget, access: ChannelAccess, write: 
   if (target === 'directory') {
     return ''
   }
-  if (target.channel !== undefined || !needsChannelScope(access, write)) {
-    return target.channel
+  if (target.channel !== undefined) {
+    return access.named(target.channel)?.path ?? ''
+  }
+  if (!needsChannelScope(access, write)) {
+    return undefined
   }
   if (target.message === undefined) {
     throw new ToolError('channel_tree_too_large')
@@ -103,6 +106,20 @@ const rootIn = async (access: ChannelAccess, messageId: string): Promise<Message
     throw notFound(`Message "${messageId}"`)
   }
   return root
+}
+
+const accessFor = async ({ token, organizationId, space, member: { userId } }: Connection, target: CallTarget): Promise<ChannelAccess> => {
+  const scope = { organizationId, clientId: token.clientId }
+  const access = await channelAccess(db, userId, scope)
+  const name = !space && target !== 'directory' && target.createsChannel === true ? target.channel : undefined
+  if (name === undefined || access.named(name) || !CHANNEL_PATTERN.test(name)) {
+    return access
+  }
+  const opening = await openChannel(INTERNO, name, { userId, isPrivate: false })
+  if (!opening.ok) {
+    throw new ToolError('channel_exists')
+  }
+  return await channelAccess(db, userId, scope)
 }
 
 export const buildCaller = async (connection: Connection, options: CallerOptions): Promise<Caller> => {
@@ -133,10 +150,7 @@ export const buildCaller = async (connection: Connection, options: CallerOptions
   }
 
   const profile = identity.avatar === null ? identity.profile : { name: identity.profile, avatar: identity.avatar }
-  if (!space && target !== 'directory' && target.createsChannel === true && target.channel !== undefined) {
-    await prepareInternalChannel(target.channel, member.userId)
-  }
-  const access = await channelAccess(db, member.userId, { organizationId, clientId: token.clientId })
+  const access = await accessFor(connection, target)
   const channel = await channelInScope(target, access, options.write)
   let directory: Promise<Identities> | undefined
   let names: ReturnType<typeof actorNameMap> | undefined
@@ -152,13 +166,13 @@ export const buildCaller = async (connection: Connection, options: CallerOptions
     board: scopedBoard(access, profile, options.write, channel),
     identities,
     actorNames: async () => await (names ??= space ? Promise.resolve(new Map<string, string>()) : actorNameMap()),
-    writeText: async (path, text, to) =>
-      space ? await sharedText(space, text, to) : await withExactMentions(text, member, path, { to, identities }),
-    channel(path) {
-      if (!access.canRead(path)) {
-        throw notFound(`Channel "${path}"`)
+    writeText: async (path, text, to) => await withExactMentions(text, { id: organizationId }, access.at(path), { to, identities }),
+    channel(name) {
+      const named = access.named(name)
+      if (!named) {
+        throw notFound(`Channel "${name}"`)
       }
-      return path
+      return named.path
     },
     rootOf: async (messageId) => await rootIn(await access.recheck(), messageId),
     async live() {

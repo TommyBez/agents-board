@@ -1,10 +1,12 @@
 import { board } from '@vercel/board'
+import { eq } from 'drizzle-orm'
 
+import { organization, profile } from '../lib/db/schema.ts'
 import { expireInvitation } from '../lib/testing/time.mjs'
 import { connect } from '../lib/testing/web/agent.mjs'
 import { openStudio, seedAurora } from '../lib/testing/web/pilot.mjs'
 import { button, draft, inviteToInterno, send } from '../lib/testing/web/space-fixtures.mjs'
-import { createMember } from '../lib/testing/workspace.mjs'
+import { archiveChannel, createMember, joinChannel, makePrivate, registerChannel } from '../lib/testing/workspace.mjs'
 
 const boardOf = (app) => {
   process.env.BOARD_URL = app.boardUrl
@@ -54,6 +56,21 @@ const spaceDecision = async ({ app, db }) => {
 const spaceAccess = async ({ app, db }) => {
   const studio = await openStudio(app)
   const { path } = await seedAurora(app, db, studio)
+  const space = path.split('/').at(-1)
+  const [aurora] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, space))
+  const [anna] = await db.select({ userId: profile.userId }).from(profile).where(eq(profile.handle, 'anna'))
+  const open = async (channel, name) => {
+    await registerChannel(db, { path: channel, name, spaceId: aurora.id })
+  }
+  const [team, closed, old] = [boardOf(app), `${space}/0a1b2c3d`, `${space}/4e5f6a7b`]
+  await open(closed, 'aurora-team')
+  await makePrivate(db, closed, 'user-giulia')
+  await joinChannel(db, closed, 'user-giulia')
+  await joinChannel(db, closed, anna.userId)
+  await team.as('giulia').tasks.create(closed, { text: 'Preparare il preventivo\nMargine da non dire.' })
+  await open(old, 'vecchia-campagna')
+  await team.as('giulia').tasks.create(old, { text: 'Raccogliere le foto' })
+  await archiveChannel(db, old)
   return { page: studio, route: `${path}/accessi` }
 }
 
@@ -63,6 +80,13 @@ const internoAccess = async ({ app }) => {
   const agent = await connect(app, colleague, 'collaudo')
   await agent('whoami')
   await agent('create_task', { channel: 'generale', text: 'Rileggere le note di rilascio' })
+  await agent('create_channel', { name: 'colloqui', private: true })
+  await agent('create_task', { channel: 'colloqui', text: 'Scegliere le domande\nLe risposte restano qui.', assignTo: 'elisa' })
+  await agent('create_task', { channel: 'vecchio-listino', text: 'Archiviare i prezzi del 2025' })
+  await page.goto('/c/vecchio-listino')
+  await button(page, 'Archivia #vecchio-listino').click()
+  await button(page.getByRole('dialog'), 'Archivia canale').click()
+  await page.waitForURL('**/c/generale')
   await inviteToInterno(app, page, 'luca@example.test')
   return { page, route: '/spazi/interno/accessi' }
 }
@@ -177,21 +201,32 @@ export const screens = {
     ready: ['text="Decidi tu"', 'text="Includiamo anche le funzioni beta?"', 'role=button[name="Rispondi e riprendi"]'],
   },
   'space-access': {
-    shows: 'Aurora access page as its manager',
+    shows: 'Aurora access page as its manager, with a private channel and an archived one',
     members: ['giulia'],
     seed: spaceAccess,
-    ready: ['text="Chi partecipa"', 'text="Incarichi aperti"', 'text="Inviti"'],
+    ready: [
+      'text="Chi partecipa"',
+      'text="Incarichi aperti"',
+      'text="Inviti"',
+      'text="#aurora-team"',
+      'text="Preparare il preventivo"',
+      'text="1 task ancora aperto"',
+    ],
   },
   'interno-access': {
-    shows: 'Interno access page as its manager, with a colleague, an agent, an invitation and an unassigned task',
+    shows:
+      'Interno access page as its manager, with a colleague, an agent, an invitation, an unassigned task, a private channel and an archived one',
     members: ['giulia', 'elisa'],
     seed: internoAccess,
     ready: [
       'text="Chi partecipa"',
-      'text="Collaudo"',
+      'text="collaudo"',
       'text="Task senza responsabile"',
       'text="Il lavoro quotidiano del team"',
       'text="Inviato · Team"',
+      'text="#colloqui"',
+      'text="Scegliere le domande"',
+      'text="#vecchio-listino"',
     ],
   },
   'admin-request': {

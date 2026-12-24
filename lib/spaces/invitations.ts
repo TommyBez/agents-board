@@ -308,7 +308,7 @@ export const requestAdminAccess = async (): Promise<void> => {
   }
 }
 
-export const acceptInvitation = async (userId: string, id: string): Promise<string> =>
+export const acceptInvitation = async (userId: string, id: string): Promise<{ space: string; joined: boolean }> =>
   await db.transaction(async (tx) => {
     const [own] = await tx
       .select({ role: invitation.role, lead: organization.clientLeadId })
@@ -325,12 +325,13 @@ export const acceptInvitation = async (userId: string, id: string): Promise<stri
       throw new SpaceError(problem)
     }
     const { space, side, canConnect } = found
-    if (found.state === 'open') {
+    const isNew = found.state === 'open'
+    if (isNew) {
       await tx.insert(member).values({ id: randomUUID(), organizationId: space.id, userId, role: own.role, side, canConnect })
       await tx.update(invitation).set({ status: 'accepted', acceptedBy: userId }).where(eq(invitation.id, id))
       if (side === 'client' && own.lead === null) {
         await tx.update(organization).set({ clientLeadId: userId }).where(eq(organization.id, space.id))
       }
     }
-    return space.path
+    return { space: space.path, joined: isNew }
   })

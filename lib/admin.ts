@@ -4,7 +4,7 @@ import { desc, eq } from 'drizzle-orm'
 import { suspended } from '@/lib/accounts/membership'
 import { isAdministrator } from '@/lib/accounts/status'
 import { db } from '@/lib/db'
-import { archivedChannel, inviteRequest, profile, user } from '@/lib/db/schema'
+import { inviteRequest, profile, user } from '@/lib/db/schema'
 
 export const pendingRequests = async () =>
   await db
@@ -37,13 +37,5 @@ export const listMembers = async () => {
   return rows.map((row) => ({ ...row, isAdmin: isAdministrator(row.email) }))
 }
 
-export const archivedChannels = async () =>
-  await db
-    .select({ path: archivedChannel.path, archivedAt: archivedChannel.archivedAt, archivedBy: profile.handle })
-    .from(archivedChannel)
-    .leftJoin(profile, eq(profile.userId, archivedChannel.archivedBy))
-    .orderBy(desc(archivedChannel.archivedAt))
-
 export type RequestRow = Awaited<ReturnType<typeof pendingRequests>>[number]
 export type MemberRow = Awaited<ReturnType<typeof listMembers>>[number]
-export type ArchivedChannelRow = Awaited<ReturnType<typeof archivedChannels>>[number]

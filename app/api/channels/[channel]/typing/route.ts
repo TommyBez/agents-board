@@ -3,28 +3,29 @@ import { namedAuthors } from '@/lib/board/actors'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
 import { typingView } from '@/lib/board/typing'
+import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { TYPING_LEASE_SECONDS, TYPING_THREAD_HEADER } from '@/lib/messages/typing'
 import type { TypingActor } from '@/lib/messages/typing'
-import { internalAgents, listActors } from '@/lib/people'
 import { getSessionMember } from '@/lib/session'
+import { participants } from '@/lib/spaces/directory'
 
 export const maxDuration = 60
 
-export const POST = channelRoute(async (channel, { request, member, access }) => {
+export const POST = channelRoute(async ({ path }, { request, session: { member, access } }) => {
   const thread = request.headers.get(TYPING_THREAD_HEADER) ?? ''
   if (!thread) {
     throw invalid()
   }
   const root = await rootContaining(thread, access)
-  if (root?.channel !== channel) {
+  if (root?.channel !== path) {
     throw sameAsMissing()
   }
   await scopedBoard(access, member.handle, true, root.channel).typing(root.id, undefined, { lease: TYPING_LEASE_SECONDS })
   return new Response(null, { status: 204 })
 })
 
-export const GET = channelRoute((channel, { request, member, access }) => {
-  const board = scopedBoard(access, member.handle, false, channel)
+export const GET = channelRoute(({ path }, { request, session: { member, space, access, agents } }) => {
+  const board = scopedBoard(access, member.handle, false, path)
 
   const stop = new AbortController()
   const signal = AbortSignal.any([request.signal, stop.signal, AbortSignal.timeout(50_000)])
@@ -32,20 +33,20 @@ export const GET = channelRoute((channel, { request, member, access }) => {
     async start(controller) {
       const encoder = new TextEncoder()
       try {
-        const [actors, identities] = await Promise.all([listActors(member), internalAgents()])
+        const [actors, identities] = await Promise.all([participants(space, { agents }), listExternalAgentIdentities(space.id)])
         const named = namedAuthors(actors, identities)
-        for await (const items of board.listTyping({ channel }, { signal })) {
+        for await (const items of board.listTyping({ channel: path }, { signal })) {
           if (signal.aborted) {
             break
           }
-          const rows = typingView(items, channel).filter((row) => row.handle !== member.handle)
+          const rows = typingView(items, path).filter((row) => row.handle !== member.handle)
           if (rows.length) {
             const current = await getSessionMember()
             if (current?.userId !== member.userId) {
               break
             }
             const currentAccess = await access.recheck()
-            if (!currentAccess.canRead(channel)) {
+            if (!currentAccess.canRead(path)) {
               break
             }
           }

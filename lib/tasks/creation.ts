@@ -35,9 +35,6 @@ const assignment = async (writer: Board, assignee: string | null, labels?: Recor
 
 export const planBatch = async (actor: TaskActor, channel: string, steps: StepInput[]): Promise<TaskInBatch[]> => {
   const directory = await actor.assignable(channel)
-  if (!directory) {
-    throw new TaskRefusalError('channel_unavailable')
-  }
   const keys = new Set(steps.flatMap((step) => (step.key === undefined ? [] : [step.key])))
   if (keys.size !== steps.filter((step) => step.key !== undefined).length) {
     throw new TaskRefusalError('duplicate_key')
@@ -118,7 +115,7 @@ const routing = async (actor: TaskActor, channel: string, input: NewTask) => {
     checkNeeds(actor, channel, input.needs),
     assignee === null ? null : actor.assignable(channel),
   ])
-  if (assignee !== null) {
+  if (assignee !== null && directory) {
     checkAssignee(directory, assignee)
   }
   if (input.claim !== undefined && assignee !== null && assignee !== actor.profile) {

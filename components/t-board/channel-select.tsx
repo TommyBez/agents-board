@@ -12,9 +12,9 @@ export interface ChannelSelectProps extends Omit<ChoiceProps, 'items'> {
 }
 
 export const ChannelSelect = ({ channels, all, ...choice }: ChannelSelectProps) => {
-  const items = channels.map(({ path, isPrivate }) => ({
-    value: path,
-    label: `#${path}`,
+  const items = channels.map(({ name, isPrivate }) => ({
+    value: name,
+    label: `#${name}`,
     icon: isPrivate ? <LockKeyhole className="size-4 shrink-0" /> : undefined,
   }))
   return <Choice {...choice} items={all === undefined ? items : [{ value: '', label: all }, ...items]} />

@@ -1,7 +1,8 @@
 import 'server-only'
-import { channelTitle } from '@/lib/channels/policy'
-import { threadPath, channelPath } from '@/lib/channels/routes'
+import { channelPath, threadPath } from '@/lib/channels/routes'
 import { listWatches } from '@/lib/mcp/events/watches'
+import { isShared } from '@/lib/spaces/identity'
+import { spacePath } from '@/lib/spaces/routes'
 import type { TaskState } from '@/lib/tasks/state'
 
 const TASK_SCOPES: Record<TaskState, string> = {
@@ -32,14 +33,19 @@ const watchState = ({ readable, suspended, failing }: Watch) => {
   return failing ? 'Consegna fallita' : 'Attiva'
 }
 
-const watchedChannel = ({ filters: { channel, thread_id }, readable }: Watch) => {
+const watchedChannel = ({ channel, filters: { thread_id }, readable }: Watch) => {
   if (!readable) {
     return { target: 'Canale non accessibile', href: null }
   }
   if (channel === undefined) {
     return { target: 'Tutti i canali accessibili', href: null }
   }
-  return { target: channelTitle(channel), href: thread_id === undefined ? channelPath(channel) : threadPath(channel, thread_id) }
+  const { name, space } = channel
+  const target = `#${name}`
+  if (thread_id !== undefined) {
+    return { target, href: threadPath(space, name, thread_id) }
+  }
+  return { target, href: isShared(space) ? spacePath(space) : channelPath(name) }
 }
 
 export const agentWatches = async (userId: string) => {

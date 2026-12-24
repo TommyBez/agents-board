@@ -9,16 +9,19 @@ import { member, spaceDiscussion } from '@/lib/db/schema'
 import { mentionsDev } from '@/lib/dev-agent/identity'
 import { idempotentMessageId } from '@/lib/inputs'
 import { checkContent, postMessage } from '@/lib/messages/send'
+import type { SessionMember } from '@/lib/session'
 import { assignTask, taskRootOf } from '@/lib/tasks/commands'
 import { createTask, promoteThread } from '@/lib/tasks/creation'
 import { fieldLabels, validFields } from '@/lib/tasks/labels'
 import type { TaskRoot } from '@/lib/tasks/policy'
 
 import type { HumanActor } from './actor'
-import { sharedText } from './directory'
+import { withExactMentions } from './directory'
 import { assignmentText, expectedLabel } from './expected-result'
+import { INTERNAL } from './identity'
 import { SpaceError } from './model'
 import { sharedThreadPath } from './routes'
+import { openSession } from './session'
 
 export interface Post {
   clientId: string
@@ -50,7 +53,9 @@ const upload = async ({ board }: HumanActor, files: File[]) =>
   files.length ? await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file }))) : undefined
 
 const contents = async (actor: HumanActor, id: string, { text, files, to }: Post & { to?: string }) => {
-  const body = await sharedText(actor.shared.space, text, to)
+  const { access, identities } = actor
+  const { space } = actor.shared
+  const body = await withExactMentions(text, space, access.at(space.path), { to, identities })
   const attachments = await upload(actor, files)
   await actor.shared.live()
   return { id: `space-${id}`, text: body, attachments, noSync: true }
@@ -76,7 +81,11 @@ export const replyToConversation = async (actor: HumanActor, input: Post & { thr
   return await posted(actor, root.id)
 }
 
-export const discussInternally = async (actor: HumanActor, input: { clientId: string; thread: string; channel: string; text: string }) => {
+export const discussInternally = async (
+  actor: HumanActor,
+  person: SessionMember,
+  input: { clientId: string; thread: string; channel: string; text: string }
+) => {
   const { space, live } = actor.shared
   const { clientId, channel, text } = input
   const root = await conversationAt(actor, input.thread)
@@ -87,10 +96,14 @@ export const discussInternally = async (actor: HumanActor, input: { clientId: st
     throw new SpaceError('Da uno spazio cliente non puoi coinvolgere Dev. Togli @dev dal messaggio.')
   }
   await live()
+  const inside = await openSession(person, INTERNAL)
+  if (!inside) {
+    throw new SpaceError('Canale non trovato.')
+  }
   const message = { id: spaceMessageId(actor, 'internal', clientId, root.id), text, files: [], noSync: true }
-  const { id } = await postMessage(actor.person, { channel }, message)
+  const { id } = await postMessage(inside, { channel }, message)
   await db.insert(spaceDiscussion).values({ internalId: id, organizationId: space.id, threadId: root.id }).onConflictDoNothing()
-  return threadPath(channel, id)
+  return threadPath(INTERNAL, channel, id)
 }
 
 export const assignRequest = async (actor: HumanActor, input: Post & { to: string; expected: string; project: string; due: string }) => {
@@ -132,7 +145,9 @@ export const requestAt = async (actor: HumanActor, id: string, epoch: number): P
 }
 
 export const handOver = async (actor: HumanActor, root: TaskRoot, input: { to: string; reason: string; expected: string | null }) => {
-  const text = await sharedText(actor.shared.space, `Cambio di responsabile · ${input.reason}`, input.to)
+  const { access, identities } = actor
+  const note = `Cambio di responsabile · ${input.reason}`
+  const text = await withExactMentions(note, actor.shared.space, access.at(root.channel), { to: input.to, identities })
   await assignTask(actor, root, input.to, input.expected)
   await actor.board.reply(root.id, { text, noSync: true })
 }

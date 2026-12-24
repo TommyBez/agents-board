@@ -11,7 +11,7 @@ import { db } from '@/lib/db'
 import { spaceRead } from '@/lib/db/schema'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { taskQueuePage } from '@/lib/tasks/queue'
-import { taskSnapshot } from '@/lib/tasks/snapshot'
+import { taskSnapshot, taskTitle } from '@/lib/tasks/snapshot'
 import { isFinished } from '@/lib/tasks/state'
 import type { NamedActor } from '@/lib/types'
 
@@ -156,7 +156,7 @@ export const activity = async (
       id: message.id,
       author: named(creator),
       assignee: assignee === null ? null : named(assignee),
-      title: mentionsAsHandles(message.text, mentions).split('\n')[0].slice(0, 200),
+      title: taskTitle(message, mentions),
       last: latestText(task, last, mentions),
       activity: latestActivity(newest.createdAt, review),
       replies,

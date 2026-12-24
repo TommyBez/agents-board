@@ -4,21 +4,25 @@ import type { MessageView, ThreadSummaryView } from '@vercel/board'
 import { actorNameMap, team } from '@/lib/board'
 import { handleOf, namedAuthors } from '@/lib/board/actors'
 import { boardPrincipal, profileActor, sameActor } from '@/lib/board/connection'
+import { needsChannel } from '@/lib/board/errors'
 import { MAX_THREAD_REPLIES, THREAD_WINDOW } from '@/lib/board/limits'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
+import { scopedBoard } from '@/lib/board/scope'
 import { readableThread } from '@/lib/board/threads'
-import type { ChannelAccess } from '@/lib/channels/visibility'
+import type { Channel, ChannelAccess } from '@/lib/channels/visibility'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
-import { listActors } from '@/lib/people'
-import type { SessionMember } from '@/lib/session'
+import { participants } from '@/lib/spaces/directory'
 import { discussionSource } from '@/lib/spaces/discussions'
-import { INTERNAL } from '@/lib/spaces/identity'
+import type { SpaceSession } from '@/lib/spaces/session'
 import { dependencyOutcomes } from '@/lib/tasks/dependencies'
 import { mayEditMessage, mayInstructDev } from '@/lib/tasks/policy'
 import { projectTask, taskContext } from '@/lib/tasks/queries'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 import type { ChatAuthor, ChatMessage, ChatThread, Page, ThreadData } from '@/lib/types'
+
+import { searchThreads } from './search'
+import type { SearchPage } from './search'
 
 interface Reader {
   userId: string
@@ -27,12 +31,13 @@ interface Reader {
 }
 
 interface RenderContext {
+  access: ChannelAccess
   names: Map<string, string>
   author: (handle: string) => ChatAuthor
   principal: string
 }
 
-const chatMessage = (message: MessageView, viewer: Reader, { names, author: named, principal }: RenderContext): ChatMessage => {
+const chatMessage = (message: MessageView, viewer: Reader, { access, names, author: named, principal }: RenderContext): ChatMessage => {
   const me = profileActor(principal, viewer.handle)
   const reactions = Object.entries(message.reactions).map(([emoji, actors]) => ({
     emoji,
@@ -43,7 +48,7 @@ const chatMessage = (message: MessageView, viewer: Reader, { names, author: name
   const author = named(handleOf(message))
   return {
     id: message.id,
-    channel: message.channel,
+    channel: access.at(message.channel).name,
     text: message.deleted ? '' : mentionsAsHandles(message.text, names),
     deleted: message.deleted,
     revision: message.revision,
@@ -59,17 +64,17 @@ const chatMessage = (message: MessageView, viewer: Reader, { names, author: name
   }
 }
 
-export const messageRenderer = async (viewer: Reader) => {
+export const messageRenderer = async ({ member: viewer, space, access, agents }: SpaceSession) => {
   const [names, actors, identities, principal] = await Promise.all([
     actorNameMap(),
-    listActors(viewer),
-    listExternalAgentIdentities(INTERNAL),
+    participants(space, { agents }),
+    listExternalAgentIdentities(space.id),
     boardPrincipal(team),
   ])
-  return (message: MessageView) => chatMessage(message, viewer, { names, author: namedAuthors(actors, identities), principal })
+  return (message: MessageView) => chatMessage(message, viewer, { access, names, author: namedAuthors(actors, identities), principal })
 }
 
-export const threadSummary = ({ message, replies, last }: ThreadSummaryView, search: string) => {
+const threadSummary = ({ message, replies, last }: ThreadSummaryView, search: string, access: ChannelAccess) => {
   const lower = search.toLocaleLowerCase('it')
   const lastText = last && !last.deleted ? mentionsAsHandles(last.text) : ''
   const source = last && lastText.toLocaleLowerCase('it').includes(lower) ? last : message
@@ -78,7 +83,7 @@ export const threadSummary = ({ message, replies, last }: ThreadSummaryView, sea
   const offset = Math.max(0, position - 48)
   return {
     id: message.id,
-    channel: message.channel,
+    channel: access.at(message.channel).name,
     text: (offset ? '…' : '') + body.slice(offset, offset + 320),
     author: handleOf(source),
     replies,
@@ -86,12 +91,43 @@ export const threadSummary = ({ message, replies, last }: ThreadSummaryView, sea
   }
 }
 
-export const threadPage = async (channel: string, viewer: Reader, pages = 1): Promise<Page<ChatThread>> => {
+const FROM_CHANNEL = 'channel:'
+
+const searchPosition = (cursor?: string) =>
+  cursor?.startsWith(FROM_CHANNEL) === true ? { channelsFrom: cursor.slice(FROM_CHANNEL.length) } : { before: cursor }
+
+const SEARCH_LIMIT = 25
+const SEARCHED_CHANNELS = 8
+
+export const searchMessages = async (
+  { member, access }: SpaceSession,
+  { text, channel, after }: { text: string; channel?: Channel; after?: string }
+): Promise<SearchPage | null> => {
+  const query = { text, channel: channel?.path, ...searchPosition(after), limit: SEARCH_LIMIT }
+  try {
+    const page = await searchThreads(scopedBoard(access, member.handle, false, channel?.path), access, query, SEARCHED_CHANNELS)
+    if (page.failed.length && !page.searched.length) {
+      return null
+    }
+    return {
+      items: page.threads.map((item) => threadSummary(item, text, access)),
+      next: page.older ?? (page.nextChannelsFrom === null ? null : FROM_CHANNEL + page.nextChannelsFrom),
+      partial: page.partial,
+    }
+  } catch (error) {
+    if (needsChannel(error)) {
+      return { items: [], next: null, channelRequired: true }
+    }
+    throw error
+  }
+}
+
+export const threadPage = async (session: SpaceSession, { path }: Channel, pages = 1): Promise<Page<ChatThread>> => {
   const [render, { items: threads, next }] = await Promise.all([
-    messageRenderer(viewer),
+    messageRenderer(session),
     collectPages(
       async (before) => {
-        const { threads: items, older } = await team.threads({ channel, limit: 50, before })
+        const { threads: items, older } = await team.threads({ channel: path, limit: 50, before })
         return { items, cursor: older }
       },
       { maxPages: pages }
@@ -121,12 +157,12 @@ const everyReply = async (root: string): Promise<{ replies: MessageView[]; trunc
 }
 
 export const readThread = async (
+  session: SpaceSession,
   id: string,
-  viewer: SessionMember,
-  access: ChannelAccess,
   { all = false, reveal }: ReadOptions = {}
 ): Promise<ThreadData | null> => {
-  const latest = await readableThread(id, access, { limit: THREAD_WINDOW + 1 })
+  const { member } = session
+  const latest = await readableThread(id, session.access, { limit: THREAD_WINDOW + 1 })
   if (!latest) {
     return null
   }
@@ -139,10 +175,10 @@ export const readThread = async (
     : { replies: window, truncated: false, earlier: latest.replies.length > THREAD_WINDOW }
   const [names, context, source] = await Promise.all([
     actorNameMap(),
-    taskContext(viewer, access, [message]),
-    discussionSource(message.id, viewer.userId),
+    taskContext(session, [message]),
+    discussionSource(message.id, member.userId),
   ])
-  const render = (item: MessageView) => chatMessage(item, viewer, { names, ...context })
+  const render = (item: MessageView) => chatMessage(item, member, { names, ...context })
   const replies = read.replies.filter((reply) => !reply.deleted)
   return {
     root: render(message),

@@ -31,10 +31,11 @@ export const compactTask = (caller: Caller, row: ThreadSummaryView, context: Pic
     return null
   }
   const { root } = task
+  const channel = caller.access.at(root.channel)
   return {
     id: task.id,
-    channel: task.channel,
-    url: APP_URL + threadPath(task.channel, task.id),
+    channel: channel.name,
+    url: APP_URL + threadPath(channel.space, channel.name, task.id),
     createdBy: task.createdBy,
     ...(task.claimedBy !== null && { claimedBy: task.claimedBy }),
     title: mentionsAsHandles(root.text, context.names).slice(0, PREVIEW_LENGTH),

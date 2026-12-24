@@ -108,6 +108,7 @@ export const readingTools = [
     },
     async ({ id, after, limit }, caller) => {
       const root = await caller.rootOf(id)
+      const channel = caller.access.at(root.channel)
       const start = after ?? root.id
       const thread = await caller.board.thread(id, { after: start, limit: limit + 1 })
       const page = thread.replies.slice(0, limit)
@@ -120,7 +121,7 @@ export const readingTools = [
       return {
         ...(caller.space && thread.message.task ? { decision: await publicDecision(caller.space.id, root.id) } : {}),
         root: thread.message.task ? taskResult(caller, thread.message, context) : messageView(thread.message, context),
-        url: APP_URL + threadPath(root.channel, root.id),
+        url: APP_URL + threadPath(channel.space, channel.name, root.id),
         ...(after === undefined && thread.message.task
           ? { dependencies: dependencyOutcomes(thread.message, context.visibleNeeds, context.names) }
           : {}),

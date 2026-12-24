@@ -6,10 +6,9 @@ import { z } from 'zod'
 import type { ActionResult } from '@/lib/action-result'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
 import { channelSchema, messageIdSchema } from '@/lib/inputs'
-import { runAction } from '@/lib/run-action'
+import { runInSpace } from '@/lib/run-action'
+import { INTERNAL } from '@/lib/spaces/identity'
 
 import { changeInbox } from './board'
 import { FOLLOW_ACTIONS, INBOX_ACTIONS } from './model'
@@ -22,19 +21,19 @@ const changeSchema: z.ZodType<InboxChange> = z.union([
 ])
 
 export const updateInbox = async (input: InboxChange): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
+  await runInSpace(INTERNAL, async ({ member, access }) => {
     const parsed = changeSchema.safeParse(input)
     if (!parsed.success) {
       return { ok: false, error: 'Richiesta non valida.' }
     }
     const change = parsed.data
-    const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
-    const root = 'channel' in change ? null : await rootContaining(change.id, access)
-    const channel = 'channel' in change ? change.channel : root?.channel
-    if (channel === undefined || !access.canRead(channel)) {
-      return { ok: false, error: 'channel' in change ? 'Canale non disponibile.' : 'Conversazione non disponibile.' }
+    const ofChannel = 'channel' in change
+    const root = ofChannel ? null : await rootContaining(change.id, access)
+    const path = ofChannel ? access.named(change.channel)?.path : root?.channel
+    if (path === undefined) {
+      return { ok: false, error: ofChannel ? 'Canale non disponibile.' : 'Conversazione non disponibile.' }
     }
-    const outcome = await changeInbox(scopedBoard(access, member.handle, false, channel), change)
+    const outcome = await changeInbox(scopedBoard(access, member.handle, false, path), ofChannel ? { ...change, channel: path } : change)
     if (!outcome.ok) {
       return { ok: false, error: 'Scegli una data futura.' }
     }

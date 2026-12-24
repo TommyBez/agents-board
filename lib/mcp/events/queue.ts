@@ -1,13 +1,12 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 
-import type { BoardEventView } from '@vercel/board'
-import { and, eq, exists, gt, inArray, lte, sql } from 'drizzle-orm'
+import type { BoardEventView, MessageView } from '@vercel/board'
+import { and, eq, exists, gt, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { pages } from '@/lib/board/pages'
-import { CHANNEL_PATTERN } from '@/lib/channels/policy'
-import { channelMembership } from '@/lib/channels/visibility'
+import { channelAt, channelMembership } from '@/lib/channels/visibility'
 import { grantedConnection } from '@/lib/connections/live'
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
@@ -38,20 +37,16 @@ type Delivery = z.infer<typeof deliverySchema>
 
 export const decodeJob = async (payload: string): Promise<Delivery> => deliverySchema.parse(JSON.parse(await unseal(PURPOSE, payload)))
 
-const noticeFor = (event: BoardEventView): Notice | null => {
-  const { message, type } = event
-  if (!message || message.deleted || !CHANNEL_PATTERN.test(message.channel)) {
-    return null
-  }
+const noticeFor = ({ type, cursor, createdAt }: BoardEventView, message: MessageView, channelName: string): Notice | null => {
   const hash = createHash('sha256')
-    .update(JSON.stringify([workspaceId(), type, message.id, type === 'message.posted' ? null : event.cursor]))
+    .update(JSON.stringify([workspaceId(), type, message.id, type === 'message.posted' ? null : cursor]))
     .digest('hex')
   const common = {
     change_id: `evt_${hash}`,
     message_id: message.id,
     thread_id: message.re ?? message.id,
-    channel_name: message.channel,
-    created_at: Date.parse(event.createdAt),
+    channel_name: channelName,
+    created_at: Date.parse(createdAt),
   }
   const envelope = { eventId: common.change_id, timestamp: new Date(common.created_at).toISOString(), cursor: null }
   if (type === 'message.posted') {
@@ -65,16 +60,18 @@ const noticeFor = (event: BoardEventView): Notice | null => {
 }
 
 export const publishBoardEvent = async (event: BoardEventView) => {
-  if (!eventsEnabled()) {
+  const { message } = event
+  if (!eventsEnabled() || !message || message.deleted) {
     return
   }
-  const notice = noticeFor(event)
+  const channel = await channelAt(db, message.channel)
+  const notice = channel && noticeFor(event, message, channel.name)
   if (notice) {
-    await distribute(notice)
+    await distribute(notice, message.channel)
   }
 }
 
-const distribute = async (notice: Notice) => {
+const distribute = async (notice: Notice, path: string) => {
   const sourceId = workspaceId()
   const pointer = notice.data
   const readsChannel = exists(
@@ -85,14 +82,7 @@ const distribute = async (notice: Notice) => {
         channelMembership,
         and(eq(channelMembership.userId, grantedConnection.userId), eq(channelMembership.organizationId, grantedConnection.organizationId))
       )
-      .where(
-        and(
-          grantedConnection.live,
-          eq(grantedConnection.consentId, subscriptions.consentId),
-          eq(channelMembership.path, pointer.channel_name),
-          inArray(channelMembership.visibility, ['public', 'private'])
-        )
-      )
+      .where(and(grantedConnection.live, eq(grantedConnection.consentId, subscriptions.consentId), eq(channelMembership.path, path)))
   )
   const recipientPages = pages(async (after = '') => {
     const items = await db

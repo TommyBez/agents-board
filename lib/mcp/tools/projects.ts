@@ -1,6 +1,7 @@
 import 'server-only'
 import { APP_URL } from '@/lib/app-url'
 import { projectPath } from '@/lib/channels/routes'
+import { INTERNAL } from '@/lib/spaces/identity'
 import { fieldFilter, validProject } from '@/lib/tasks/labels'
 import { projectsOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
@@ -36,18 +37,16 @@ export const projectTools = [
       const live = await caller.access.recheck()
       const tasks = page.tasks.flatMap(({ message }) => {
         const task = message.deleted ? null : taskSnapshot(message)
-        if (!task || !live.canRead(task.channel)) {
+        if (!task || !live.canRead(message.channel) || !validProject(task.project)) {
           return []
         }
-        if (!validProject(task.project)) {
-          return []
-        }
-        return [{ id: task.id, channel: task.channel, state: task.state, project: task.project, priority: task.priority, due: task.due }]
+        const { id, state, priority, due } = task
+        return [{ id, channel: live.at(message.channel).name, state, project: task.project, priority, due }]
       })
       return {
         projects: projectsOf(tasks).map((summary) => ({
           ...summary,
-          url: APP_URL + projectPath(summary.name, caller.space?.path),
+          url: APP_URL + projectPath(caller.space?.path ?? INTERNAL, summary.name),
         })),
         cursor: page.next,
         partial: after !== undefined || page.next !== null,

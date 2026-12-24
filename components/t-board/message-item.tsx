@@ -20,6 +20,7 @@ import { editMessage, toggleReaction } from '@/lib/messages/actions'
 import { reactionDisplay, REACTIONS, toggledReaction } from '@/lib/messages/reactions'
 import { snippet } from '@/lib/messages/snippet'
 import type { TypingActor } from '@/lib/messages/typing'
+import { INTERNAL } from '@/lib/spaces/identity'
 import type { ChatMessage, ChatThread, Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -276,7 +277,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                     title: 'Copia link',
                     icon: Copy,
                     handleSelect: () => {
-                      void copyLink(threadPath(channel, id))
+                      void copyLink(threadPath(INTERNAL, channel, id))
                     },
                   },
                   message.viewerMayEdit && {

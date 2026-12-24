@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 
-import { registerInternalChannels } from '../../lib/channels/visibility.ts'
 import { authorizeThread, beginDelivery, createDispatch, finishDelivery, pendingTaskDispatches } from '../../lib/dev-agent/records.ts'
 import { ADMIN, storeClaim } from '../../lib/testing/claims.mjs'
 import { testDatabase } from '../../lib/testing/database.mjs'
-import { archiveChannel, createMember, joinChannel, makePrivate } from '../../lib/testing/workspace.mjs'
-import { prepareDispatch } from './work.ts'
+import { archiveChannel, createMember, joinChannel, makePrivate, registerChannel } from '../../lib/testing/workspace.mjs'
+import { prepareDispatch, workContext } from './work.ts'
 
 const facts = { adminUserId: ADMIN, adminHandle: 'anna', appPrincipal: 'team' }
 const admin = { principal: 'team', profile: 'anna' }
@@ -33,7 +32,7 @@ const dispatchStatus = async (team, record, admins = facts) => {
 
 before(async () => {
   await createMember(db, 'admin')
-  await registerInternalChannels(db, ['design', 'private'])
+  await registerChannel(db, { path: 'design', name: 'design' })
   await authorizeThread(db, request)
 })
 
@@ -163,14 +162,19 @@ test('an authorized reply steers only the matching held claim', async () => {
 })
 
 test('private membership and archive state are checked before reading an authorized thread', async () => {
-  const channel = 'private'
+  const channel = 'generale/0a1b2c3d'
+  await registerChannel(db, { path: channel, name: 'riservato' })
   const record = { ...request, channel, threadId: 'm3' }
   await authorizeThread(db, record)
   await makePrivate(db, channel, request.adminUserId)
   assert.equal(await dispatchStatus({}, record), 'refused')
   await joinChannel(db, channel, request.adminUserId)
   const team = board({ ...root, id: 'm3', channel }, { ...reply, channel })
-  assert.equal(await dispatchStatus(team, record), 'ready')
+  const work = await prepareDispatch(db, team, record, facts)
+  assert.equal(work.status, 'ready')
+  assert.deepEqual(work.channel, { path: channel, name: 'riservato', isPrivate: true, space: 'interno' })
+  const [context] = workContext(work, facts)
+  assert.match(context, /nel canale #riservato, thread m3/u)
   await archiveChannel(db, channel)
   assert.equal(await dispatchStatus({}, record), 'refused')
 })

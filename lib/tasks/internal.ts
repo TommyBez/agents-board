@@ -1,26 +1,20 @@
 import 'server-only'
-import { DEV_PROFILE } from '@/lib/agents'
-import { INTERNAL_SCOPE, readableChannel } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
+import type { ChannelAccess } from '@/lib/channels/visibility'
 import { devTaskChanged } from '@/lib/dev-agent/app'
-import { listMentionable } from '@/lib/people'
+import { participants } from '@/lib/spaces/directory'
+import { INTERNAL } from '@/lib/spaces/identity'
 
 import type { TaskActor } from './commands'
-import { actsInPerson } from './policy'
 
 type Writer = Pick<TaskActor, 'profile' | 'person' | 'board' | 'identities' | 'writeText'>
 
-export const internalActor = (writer: Writer): TaskActor => ({
+export const internalActor = (writer: Writer, live: () => Promise<ChannelAccess>, agents?: ReadonlySet<string>): TaskActor => ({
   ...writer,
-  organizationId: INTERNAL_SCOPE.organizationId,
-  async assignable(channel) {
-    const scope = await readableChannel(db, channel, writer.person.userId, INTERNAL_SCOPE)
-    if (!scope) {
-      return null
-    }
-    const { people, agents } = await listMentionable(writer.person, scope)
-    const receiving = agents.filter((agent) => agent.canWrite !== false && (agent.handle !== DEV_PROFILE || actsInPerson(writer)))
-    return new Set([...people, ...receiving].map(({ handle }) => handle))
+  organizationId: INTERNAL,
+  async assignable(path) {
+    const access = await live()
+    const people = await participants({ id: INTERNAL }, { channel: access.at(path), agents })
+    return new Set(people.filter(({ canWrite }) => canWrite).map(({ handle }) => handle))
   },
   taskChanged: devTaskChanged,
 })

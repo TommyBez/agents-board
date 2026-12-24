@@ -4,7 +4,7 @@ import { ArrowLeftRight, ChevronRight, ChevronsUpDown, Hash, KeyRound, LockKeyho
 import Link from 'next/link'
 import { Suspense } from 'react'
 
-import { actors, directory, managesInterno, unread, viewerActor, workspaceSession } from '@/app/(interno)/workspace'
+import { actors, directory, unread, viewerActor, workspaceSession } from '@/app/(interno)/workspace'
 import { AccountPopover } from '@/components/account/account-popover'
 import { Brand } from '@/components/brand'
 import { Avatar } from '@/components/ui/avatar'
@@ -113,7 +113,8 @@ const InvitationsBadge = async () => {
 }
 
 const AccessLink = async () => {
-  if (!(await managesInterno())) {
+  const { space } = await workspaceSession()
+  if (!space.manager) {
     return null
   }
   return (
@@ -128,16 +129,16 @@ const ChannelList = async () => {
   const { channels } = await directory()
   return channels.map((item) => (
     <NavLink
-      key={item.path}
-      href={channelPath(item.path)}
+      key={item.name}
+      href={channelPath(item.name)}
       intent
       className="nav-item has-[[data-unread]]:text-foreground has-[[data-unread]]:font-semibold"
     >
       {item.isPrivate ? <LockKeyhole className="size-4" aria-label="Privato" /> : <Hash aria-hidden />}
-      <span className="truncate">{item.path}</span>
+      <span className="truncate">{item.name}</span>
       <RegionError>
         <Suspense fallback={null}>
-          <UnreadDot channel={item.path} />
+          <UnreadDot channel={item.name} />
         </Suspense>
       </RegionError>
     </NavLink>

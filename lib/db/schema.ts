@@ -560,8 +560,9 @@ export const spaceChannel = pgTable(
     organizationId: text('organizationId')
       .notNull()
       .references(() => organization.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
   },
-  (t) => [check('channel_namespace', sql`(${t.organizationId} = ${internal}) = (${t.path} !~ ${sharedPath})`)]
+  (t) => [unique('space_channel_name').on(t.organizationId, t.name)]
 )
 
 export const spaceConnection = pgTable(

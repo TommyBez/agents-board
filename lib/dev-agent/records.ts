@@ -5,7 +5,6 @@ import { MESSAGE_ID_PATTERN } from '../board/limits'
 import type { Database } from '../db/database'
 import { isUniqueViolation } from '../db/failure'
 import { devAgentClaim, devAgentDispatch, devAgentThread } from '../db/schema'
-import { devWorksIn } from './identity'
 import { MESSAGE_TTL_MS, STALE_DELIVERY_MS, TASK_TTL_MS } from './timing'
 
 const recordColumns = {
@@ -51,7 +50,7 @@ const startedAt = ({ id, attempt }: AttemptRef) =>
 const currentAttempt = (ref: AttemptRef) => and(startedAt(ref), eq(devAgentDispatch.status, 'delivering'))
 
 export const createDispatch = async (db: Database, input: NewDispatch): Promise<DispatchRecord | null> => {
-  if (!MESSAGE_ID_PATTERN.test(input.messageId) || !MESSAGE_ID_PATTERN.test(input.threadId) || !devWorksIn(input.channel)) {
+  if (!MESSAGE_ID_PATTERN.test(input.messageId) || !MESSAGE_ID_PATTERN.test(input.threadId)) {
     throw new Error('invalid dispatch reference')
   }
   const taskEpoch = input.kind === 'task' ? input.taskEpoch : null
@@ -76,7 +75,7 @@ export const createDispatch = async (db: Database, input: NewDispatch): Promise<
 type ThreadAuthorization = Pick<DispatchRecord, 'threadId' | 'channel' | 'adminUserId'>
 
 export const authorizeThread = async (db: Database, { threadId, channel, adminUserId }: ThreadAuthorization): Promise<void> => {
-  if (!MESSAGE_ID_PATTERN.test(threadId) || !devWorksIn(channel)) {
+  if (!MESSAGE_ID_PATTERN.test(threadId)) {
     throw new Error('invalid thread reference')
   }
   await db.insert(devAgentThread).values({ threadId, channel, adminUserId }).onConflictDoNothing({ target: devAgentThread.threadId })

@@ -1,12 +1,11 @@
 import { memberAccessOptions } from '@/lib/accounts/member-access'
 import type { MemberAction } from '@/lib/accounts/member-access'
 import type { ActionResult } from '@/lib/action-result'
-import type { ArchivedChannelRow, MemberRow } from '@/lib/admin'
+import type { MemberRow } from '@/lib/admin'
 import { formatDate } from '@/lib/dates'
 
 import { ActionButtons } from './action-buttons'
 import type { AdminAction } from './action-buttons'
-import { Empty } from './empty'
 import { MEMBER_ACTION_BUTTONS } from './member-actions'
 
 type ChangeAccess = (userId: string, action: MemberAction) => Promise<ActionResult>
@@ -36,31 +35,3 @@ export const MemberList = ({ members, viewerId, changeAccess }: { members: Membe
     ))}
   </ul>
 )
-
-export const ArchivedChannelList = ({
-  channels,
-  restore,
-}: {
-  channels: ArchivedChannelRow[]
-  restore: (input: { channel: string }) => Promise<ActionResult>
-}) => {
-  if (channels.length === 0) {
-    return <Empty>Nessun canale archiviato.</Empty>
-  }
-  return (
-    <ul className="divide-border border-border flex flex-col divide-y rounded-md border">
-      {channels.map((channel) => (
-        <li key={channel.path} className="flex flex-wrap items-center justify-between gap-3 p-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="font-mono text-sm font-medium">#{channel.path}</p>
-            <p className="text-muted-foreground text-xs">
-              Archiviato il {formatDate(channel.archivedAt)}
-              {channel.archivedBy !== null && <> da @{channel.archivedBy}</>}
-            </p>
-          </div>
-          <ActionButtons actions={[{ label: 'Ripristina', action: restore.bind(null, { channel: channel.path }) }]} />
-        </li>
-      ))}
-    </ul>
-  )
-}

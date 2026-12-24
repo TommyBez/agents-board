@@ -3,7 +3,7 @@ import type { BoardEventView, MessageView, TaskView } from '@vercel/board'
 import { getVercelOidcToken } from '@vercel/oidc'
 
 import { runAfterResponse } from '@/lib/after-response'
-import { isDevActorId } from '@/lib/agents'
+import { DEV_PROFILE, isDevActorId } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { boardDeployment } from '@/lib/board/connection'
 import { db } from '@/lib/db'
@@ -11,7 +11,7 @@ import { failureMessage } from '@/lib/db/failure'
 import type { TaskChange } from '@/lib/tasks/commands'
 import { isFinished } from '@/lib/tasks/state'
 
-import { devWorksIn, mentionsDev } from './identity'
+import { mentionsDev } from './identity'
 import { dispatchUrl } from './nudge'
 import type { Nudge } from './nudge'
 import {
@@ -26,12 +26,12 @@ import {
 import { NUDGE_TIMEOUT_MS } from './timing'
 
 interface DevAuthor {
-  isAdmin: boolean
   userId: string
+  agents: ReadonlySet<string>
 }
 
 export const startsDev = async (author: DevAuthor, message: Pick<MessageView, 'text' | 're' | 'channel'>): Promise<boolean> => {
-  if (!author.isAdmin || !devWorksIn(message.channel)) {
+  if (!author.agents.has(DEV_PROFILE)) {
     return false
   }
   if (mentionsDev(message.text)) {

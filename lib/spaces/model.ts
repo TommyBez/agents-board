@@ -1,5 +1,5 @@
 import { viaPerson } from '../mentions'
-import type { WorkspaceActor } from '../types'
+import type { AuthorKind, WorkspaceActor } from '../types'
 import { INTERNAL, isShared } from './identity'
 import type { Side } from './identity'
 
@@ -39,7 +39,7 @@ export class SpaceError extends Error {
 }
 
 export interface Participant extends WorkspaceActor {
-  kind: 'human' | 'external-agent'
+  kind: AuthorKind
   side: Side
   contact: boolean
   canWrite: boolean

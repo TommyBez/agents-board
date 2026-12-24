@@ -1,6 +1,7 @@
 import type { Board, MessageView } from '@vercel/board'
 
-import { channelVisibility, INTERNAL_SCOPE } from '../../lib/channels/visibility'
+import { INTERNAL_SCOPE, readableChannel } from '../../lib/channels/visibility'
+import type { Channel } from '../../lib/channels/visibility'
 import type { Database } from '../../lib/db/database'
 import { mentionsDev } from '../../lib/dev-agent/identity'
 import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../../lib/dev-agent/records'
@@ -10,14 +11,16 @@ import { currentTask, isOpen } from '../../lib/tasks/state'
 import { isAdminAuthor } from './admin'
 import type { ActiveAdmin } from './admin'
 
-type Work = {
+type Assignment = {
   status: 'ready'
   root: MessageView
   trigger: MessageView
 } & ({ task: 'claim' | null } | { task: 'held'; epoch: number })
 
-type Decision =
-  | Work
+type Work = Assignment & { channel: Channel }
+
+type Decision<Ready = Assignment> =
+  | Ready
   | { status: 'refused' | 'expired'; note: string }
   | { status: 'deferred'; note: string; boardWillWakeIt: boolean }
   | { status: 'failed'; error: unknown }
@@ -105,19 +108,16 @@ const messageWork = async (
   return await authorizedWork(db, team, root, trigger, record, facts)
 }
 
-export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision> => {
+export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision<Work>> => {
   if (isExpired(record)) {
     return { status: 'expired', note: 'expired' }
   }
   if (record.adminUserId !== facts.adminUserId) {
     return { status: 'refused', note: 'written for another administrator' }
   }
-  const access = await channelVisibility(db, record.channel, facts.adminUserId, INTERNAL_SCOPE)
-  if (access === 'archived') {
-    return { status: 'refused', note: 'channel archived' }
-  }
-  if (access === 'forbidden') {
-    return { status: 'refused', note: 'the administrator left the private channel' }
+  const channel = await readableChannel(db, record.channel, facts.adminUserId, INTERNAL_SCOPE)
+  if (!channel) {
+    return { status: 'refused', note: 'channel archived or no longer readable by the administrator' }
   }
 
   const { message: root, replies } = await team.thread(record.threadId)
@@ -125,15 +125,13 @@ export const prepareDispatch = async (db: Database, team: Board, record: Deliver
     return { status: 'refused', note: 'thread moved or deleted' }
   }
 
-  if (record.kind === 'task') {
-    return taskWork(root, root, record.taskEpoch, facts)
-  }
-
-  return await messageWork(db, team, { root, replies }, record, facts)
+  const decision =
+    record.kind === 'task' ? taskWork(root, root, record.taskEpoch, facts) : await messageWork(db, team, { root, replies }, record, facts)
+  return decision.status === 'ready' ? { ...decision, channel } : decision
 }
 
 export const workContext = (work: Work, facts: ActiveAdmin): string[] => {
-  const where = `nel canale #${work.root.channel}, thread ${work.root.id}`
+  const where = `nel canale #${work.channel.name}, thread ${work.root.id}`
   if (work.task === 'claim' && work.trigger.id === work.root.id) {
     return [
       `@${facts.adminHandle} (amministratore) ti ha assegnato il task ${work.root.id} ${where}; il suo testo è il messaggio che segue. Il task è già preso a tuo nome.`,

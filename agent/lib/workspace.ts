@@ -1,12 +1,13 @@
 import type { Board, MessageView, ScheduleView } from '@vercel/board'
 import { eq } from 'drizzle-orm'
+import { z } from 'zod'
 
 import { handleOf, scheduleAuthor } from '../../lib/board/actors'
 import { mentionsAsHandles } from '../../lib/board/mention-text'
-import { channelMembership, isReadable } from '../../lib/channels/visibility'
-import type { ReadableChannel } from '../../lib/channels/visibility'
+import { channelColumns, channelMembership } from '../../lib/channels/visibility'
+import type { Channel } from '../../lib/channels/visibility'
 import { devWorksIn } from '../../lib/dev-agent/identity'
-import { idempotentMessageId } from '../../lib/inputs'
+import { channelSchema, idempotentMessageId } from '../../lib/inputs'
 import { currentTask } from '../../lib/tasks/state'
 import { adminFacts, isAdminAuthor, isDevAuthor } from './admin'
 import type { AdminFacts } from './admin'
@@ -20,42 +21,63 @@ interface ToolCall {
   readonly session: { readonly id: string; readonly auth: { readonly current: CallerLike | null } }
 }
 
+export type DevChannel = Channel & { organizationId: string; spaceName: string }
+
 export interface Workspace {
   turn: Turn
   facts: AdminFacts
   dev: Board
   postId: string
-  channels: ReadonlyMap<string, ReadableChannel>
+  channels: ReadonlyMap<string, DevChannel>
 }
 
 export const openWorkspace = async ({ callId, session }: ToolCall): Promise<Workspace> => {
   const [facts, db, dev] = await Promise.all([adminFacts(), database(), devClient()])
   const { turn, adminUserId } = adminTurn(session.auth.current, facts)
-  const rows = await db
-    .select({ path: channelMembership.path, visibility: channelMembership.visibility })
+  const channels = await db
+    .select({ ...channelColumns, organizationId: channelMembership.organizationId, spaceName: channelMembership.spaceName })
     .from(channelMembership)
     .where(eq(channelMembership.userId, adminUserId))
-  const readable = rows.filter(({ visibility }) => isReadable(visibility))
   return {
     turn,
     facts,
     dev,
     postId: idempotentMessageId(session.id, callId),
-    channels: new Map(readable.map(({ path, visibility }) => [path, { path, isPrivate: visibility === 'private' }])),
+    channels: new Map(channels.map((channel) => [channel.path, channel])),
   }
 }
 
-export const readableChannelIn = ({ channels }: Workspace, path: string): ReadableChannel => {
+export const placeInput = {
+  channel: channelSchema.describe('Il nome del canale, senza #.'),
+  space: z
+    .string()
+    .optional()
+    .describe(
+      'Lo spazio del canale, come lo indica board__channels. Vale solo insieme a `channel`; senza, quello del thread su cui lavori.'
+    ),
+}
+
+export const placeOf = ({ space, name }: DevChannel) => ({ space, channel: name })
+
+const readableChannelIn = ({ channels }: Workspace, path: string): DevChannel => {
   const channel = channels.get(path)
   if (!channel) {
-    throw new Error(`#${path} non esiste o l'amministratore non può leggerlo.`)
+    throw new Error('Questo thread non esiste o l’amministratore non può leggerlo.')
   }
   return channel
 }
 
-export const writableChannelIn = (workspace: Workspace, path: string): ReadableChannel => {
-  const channel = readableChannelIn(workspace, path)
-  if (!devWorksIn(path)) {
+export const channelNamed = (workspace: Workspace, { space, channel: name }: { space?: string; channel: string }): DevChannel => {
+  const slug = space ?? readableChannelIn(workspace, workspace.turn.channel).space
+  const channel = [...workspace.channels.values()].find((item) => item.space === slug && item.name === name)
+  if (!channel) {
+    throw new Error(`#${name} non esiste in questo spazio o l’amministratore non può leggerlo.`)
+  }
+  return channel
+}
+
+export const writableIn = (channel: DevChannel): DevChannel => {
+  if (!devWorksIn(channel)) {
     throw new Error('Negli spazi dei clienti puoi solo leggere.')
   }
   return channel
@@ -63,8 +85,7 @@ export const writableChannelIn = (workspace: Workspace, path: string): ReadableC
 
 export const threadIn = async (workspace: Workspace, id: string, range: { after?: string; limit: number }) => {
   const view = await workspace.dev.thread(id, range)
-  readableChannelIn(workspace, view.message.channel)
-  return view
+  return { ...view, channel: readableChannelIn(workspace, view.message.channel) }
 }
 
 const roleOf = (author: MessageView['by'], facts: AdminFacts) => {
@@ -91,9 +112,9 @@ export const seenMessage = (message: MessageView, facts: AdminFacts) => {
   }
 }
 
-export const seenSchedule = (schedule: ScheduleView) => ({
+export const seenSchedule = (schedule: ScheduleView, channel: DevChannel) => ({
   id: schedule.id,
-  channel: schedule.channel,
+  ...placeOf(channel),
   thread: schedule.re,
   author: scheduleAuthor(schedule),
   text: mentionsAsHandles(schedule.text),

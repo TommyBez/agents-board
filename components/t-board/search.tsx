@@ -210,7 +210,7 @@ interface SuggestionsProps {
 
 const Suggestions = ({ actors, directory, query, filter, actions }: SuggestionsProps) => {
   const channels = use(directory)
-    .channels.filter((item) => item.path.includes(filter))
+    .channels.filter((item) => item.name.includes(filter))
     .slice(0, 5)
   const people = filter || query === '@' ? rankActors(use(actors), filter, query.startsWith('@') ? undefined : 5) : []
   return (
@@ -218,10 +218,10 @@ const Suggestions = ({ actors, directory, query, filter, actions }: SuggestionsP
       {channels.length > 0 && (
         <CommandGroup>
           <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Canali</CommandGroupLabel>
-          {channels.map(({ path, isPrivate }) => (
-            <CommandItem key={path} value={`#${path}`} className="menu-item">
+          {channels.map(({ name, isPrivate }) => (
+            <CommandItem key={name} value={`#${name}`} className="menu-item">
               {isPrivate ? <LockKeyhole /> : <Hash />}
-              {path}
+              {name}
             </CommandItem>
           ))}
         </CommandGroup>

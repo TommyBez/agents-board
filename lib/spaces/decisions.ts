@@ -110,7 +110,7 @@ const validContact = exists(
 
 const current = async (actor: SpaceActor, id: string) => {
   const root = await readableRoot(id, await actor.shared.live())
-  if (!root || root.channel !== actor.shared.space.path) {
+  if (!root) {
     refuse('decision_stale')
   }
   return taskRootOf(root)
@@ -251,7 +251,6 @@ export const requestDecision = async (
   const { space } = actor.shared
   const request = validRequest(input)
   await assertTaskAccess(actor, root.channel)
-  await actor.writeText(root.channel, request.question)
   const deciderId = await contactOf(db, space.id, request.side)
   const prepared = await prepareDecision(actor, root, { ...request, deciderId })
   const latest = prepared.status === 'preparing' ? await openDecision(actor, prepared) : root
@@ -282,7 +281,6 @@ export const answerDecision = async (actor: HumanActor, id: string, version: num
   if (!row || row.deciderId !== actor.person.userId) {
     throw new SpaceError(wrongPerson)
   }
-  await actor.writeText(actor.shared.space.path, answer)
   if (row.version !== version || row.status !== 'waiting' || !matches(row, await current(actor, row.taskId))) {
     refuse('decision_stale')
   }

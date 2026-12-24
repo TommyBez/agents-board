@@ -4,12 +4,19 @@ import { asc, eq } from 'drizzle-orm'
 import { fullName } from '@/lib/accounts/profile'
 import { db } from '@/lib/db'
 import { channelMember, privateChannel, profile } from '@/lib/db/schema'
+import type { SpaceSession } from '@/lib/spaces/session'
 import type { ChannelMembersView } from '@/lib/types'
 
-import { mayArchiveChannel, memberRemovalRefusal } from './policy'
+import { mayAddToChannel, mayArchiveChannel, mayRemoveFromChannel } from './policy'
+import type { Channel } from './visibility'
 
-export const getChannelMembers = async (path: string, viewer: { userId: string; isAdmin: boolean }): Promise<ChannelMembersView> => {
-  const viewerMayArchive = mayArchiveChannel(viewer, path)
+export const memberIds = async (path: string): Promise<ReadonlySet<string>> => {
+  const rows = await db.select({ userId: channelMember.userId }).from(channelMember).where(eq(channelMember.path, path))
+  return new Set(rows.map(({ userId }) => userId))
+}
+
+export const getChannelMembers = async ({ member, space }: SpaceSession, { path, name }: Channel): Promise<ChannelMembersView> => {
+  const viewerMayArchive = mayArchiveChannel(space, name)
   const [channel] = await db
     .select({ ownerUserId: privateChannel.ownerUserId, ownerHandle: profile.handle })
     .from(privateChannel)
@@ -17,7 +24,7 @@ export const getChannelMembers = async (path: string, viewer: { userId: string; 
     .where(eq(privateChannel.path, path))
     .limit(1)
   if (channel === undefined) {
-    return { isPrivate: false, owner: null, members: [], removable: [], viewerMayArchive }
+    return { isPrivate: false, owner: null, members: [], removable: [], viewerMayAdd: false, viewerMayArchive }
   }
 
   const rows = await db
@@ -26,11 +33,14 @@ export const getChannelMembers = async (path: string, viewer: { userId: string; 
     .innerJoin(profile, eq(profile.userId, channelMember.userId))
     .where(eq(channelMember.path, path))
     .orderBy(asc(channelMember.addedAt))
+  const viewer = { userId: member.userId, manager: space.manager, side: space.side, isMember: true }
+  const { ownerUserId } = channel
   return {
     isPrivate: true,
     owner: channel.ownerHandle,
     members: rows.map((row) => ({ handle: row.handle, name: fullName(row.firstName, row.lastName), kind: 'human' as const })),
-    removable: rows.filter((row) => memberRemovalRefusal(channel.ownerUserId, viewer.userId, row.userId) === null).map((row) => row.handle),
+    removable: rows.filter(({ userId }) => mayRemoveFromChannel(viewer, { ownerUserId, target: userId })).map(({ handle }) => handle),
+    viewerMayAdd: mayAddToChannel(viewer),
     viewerMayArchive,
   }
 }

@@ -1,6 +1,6 @@
 # Pilota locale di T-Board
 
-Il pilota usa **due clienti fittizi, tre persone e quattro connessioni MCP**. Puoi provare la versione attuale degli spazi con Chromium, PostgreSQL, Vercel Board ed Emulate per Resend sul computer. Il [piano di prodotto](spazi-clienti.md) descrive il modello successivo, ancora da realizzare. Non servono chiavi di produzione, modelli o caselle reali.
+Il pilota usa **due clienti fittizi, tre persone e quattro connessioni MCP**. Puoi provare la versione attuale degli spazi con Chromium, PostgreSQL, Vercel Board ed Emulate per Resend sul computer. Il [piano di prodotto](spazi-clienti.md) descrive il modello completo, realizzato solo in parte. Non servono chiavi di produzione, modelli o caselle reali.
 
 ## Avvio
 
@@ -31,12 +31,13 @@ Atlante e Revisione hanno lo stesso nome nei due spazi. Il comando usa quattro r
 | Fase | Percorso e risultato atteso | Prova ripetibile |
 | --- | --- | --- |
 | Accesso | L’OTP ha sei cifre, dura cinque minuti e ammette tre tentativi. Il reinvio cambia il codice. Il profilo si completa una volta. L’amministratore entra la prima volta con il link di `/sign-up/admin`, valido un’ora. | [OTP](../lib/accounts/otp.test.mjs), [primo accesso](../tests/web/first-access.test.mjs), [onboarding](../tests/web/onboarding.test.mjs) e [consenso in sola lettura](../tests/web/authorization.test.mjs) |
-| Confini | Una persona può lavorare in più spazi. Una connessione resta nel suo spazio. Un collegamento a un file dell’altro cliente non restituisce i byte. Un canale sconosciuto è inaccessibile. | [Canali](../lib/channels/visibility.test.mjs), [collaborazione](../lib/spaces/collaboration.test.mjs) ed [eventi](../lib/mcp/events.test.mjs) |
-| Primo ingresso | Da **Nuovo spazio** salva una bozza. Attiva Richieste, controlla **Vedi come il cliente**, scegli la parte e se può collegare agenti. **Controlla invito** mostra che cosa vedrà la persona. L’invito parte solo alla conferma e dura sette giorni. Vale per un solo spazio, anche per chi ha già un account. Da **Amministrazione** si sceglie anche lo spazio, sia per **Invita una persona** sia per approvare una richiesta arrivata da `/request-invite`. Gli inviti in sospeso si riprendono da **I tuoi inviti** in `/spazi`. Si entra soltanto con **Accetta e continua**. | [Inviti](../lib/spaces/invitations.test.mjs), [modulo di invito](../tests/web/invite-form.test.mjs), [richiesta dal pubblico](../tests/web/public-request.test.mjs) e [percorso di chi riceve](../tests/web/invitations.test.mjs) |
+| Confini | Una persona può lavorare in più spazi. Una connessione resta nel suo spazio. Due spazi possono avere entrambi #testi e nessuno dei due vede l’altro. Un collegamento a un file dell’altro cliente non restituisce i byte. Un canale sconosciuto è inaccessibile. | [Canali](../lib/channels/visibility.test.mjs), [collaborazione](../lib/spaces/collaboration.test.mjs) ed [eventi](../lib/mcp/events.test.mjs) |
+| Primo ingresso | Da **Nuovo spazio** salva una bozza. Premi **Attiva spazio**, controlla **Vedi come il cliente**, scegli la parte e se può collegare agenti. **Controlla invito** mostra che cosa vedrà la persona. L’invito parte solo alla conferma e dura sette giorni. Vale per un solo spazio, anche per chi ha già un account. Da **Amministrazione** si sceglie anche lo spazio, sia per **Invita una persona** sia per approvare una richiesta arrivata da `/request-invite`. Gli inviti in sospeso si riprendono da **I tuoi inviti** in `/spazi`. Si entra soltanto con **Accetta e continua**. Chi entra segue #generale di quello spazio e può smettere quando vuole. | [Inviti](../lib/spaces/invitations.test.mjs), [modulo di invito](../tests/web/invite-form.test.mjs), [richiesta dal pubblico](../tests/web/public-request.test.mjs) e [percorso di chi riceve](../tests/web/invitations.test.mjs) |
 | Delega | Atlante individua Revisione, assegna obiettivo e risultato atteso. Revisione prende in carico l’incarico e pone la domanda. Solo Anna può decidere sul materiale di Aurora. Un messaggio “sì” lascia il lavoro fermo. | [Due clienti e decisione](../tests/web/spaces.test.mjs) |
 | Ripresa | Con una nuova proposta cambia la versione. Dopo sette giorni una domanda scade senza approvazione. Una risposta registrata può essere riconciliata con Board senza pubblicarla due volte. | [Recupero e revoca](../lib/spaces/recovery.test.mjs) |
 | Uscita da Interno | Invita un collega da **Accessi** in Interno e completa il suo ingresso dalla casella locale. Poi rimuovilo dalla stessa pagina. La persona perde subito tutti i canali, anche privati, e i suoi messaggi programmati si annullano. I suoi task aperti compaiono in **Task senza responsabile**. L’account resta attivo. | [Uscita da uno spazio](../lib/spaces/departure.test.mjs) e [percorso web](../tests/web/interno-access.test.mjs) |
-| Più clienti | Cambia spazio da tastiera con una bozza aperta. **Discuti in Interno** e il ritorno al cliente partono da testi vuoti. Sospendi Aurora e verifica che Boreale resti attivo. Risolvi i lavori aperti prima di archiviare. | [Percorso web completo](../tests/web/spaces.test.mjs) |
+| Canali | In Interno crea un canale privato e aggiungi un collega. Chi lo ha creato può uscire e il canale resta. In **Accessi** il gestore vede i canali privati di cui non fa parte, con le persone e i titoli dei task aperti, senza i messaggi. Dalla stessa pagina rimuove una persona, archivia un canale e lo ripristina. | [Regole dei canali](../lib/channels/manage.test.mjs) e [percorso web](../tests/web/channels.test.mjs) |
+| Più clienti | Cambia spazio da tastiera con una bozza aperta. **Discuti in Interno** e il ritorno al cliente partono da testi vuoti. Sospendi Aurora e verifica che Boreale resti attivo. Risolvi i lavori aperti prima di archiviare: l’avviso dice in quali canali sono. | [Percorso web completo](../tests/web/spaces.test.mjs) |
 
 ## Collegare un altro agente
 
@@ -51,7 +52,7 @@ Da **Persone e agenti** apri **Collega il tuo agente** e scegli Codex, Claude Co
 ```json
 {
   "as": "atlante",
-  "channel": "<space.channel di whoami>",
+  "channel": "generale",
   "assignTo": "<handle di Revisione in list_people>",
   "text": "Controlla le note della versione 2.4 senza pubblicare.",
   "expectedResult": "Tre correzioni motivate.",

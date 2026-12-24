@@ -1,14 +1,11 @@
-import { cursorParam, invalid, sameAsMissing, workspaceRoute } from '@/lib/api-route'
+import { channelIn, cursorParam, invalid, workspaceRoute } from '@/lib/api-route'
 import { taskPage } from '@/lib/tasks/queries'
 import type { TasksPage } from '@/lib/tasks/queries'
 
-export const GET = workspaceRoute(async ({ member, query, access }): Promise<TasksPage> => {
+export const GET = workspaceRoute(async ({ query, session }): Promise<TasksPage> => {
   const channel = query.get('channel') ?? ''
   if (!channel) {
     throw invalid()
   }
-  if (!access.canRead(channel)) {
-    throw sameAsMissing()
-  }
-  return await taskPage(member, access, { channel, after: cursorParam(query, 'dopo') })
+  return await taskPage(session, { channel: channelIn(session, channel), after: cursorParam(query, 'dopo') })
 })

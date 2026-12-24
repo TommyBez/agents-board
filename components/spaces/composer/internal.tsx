@@ -4,6 +4,7 @@ import { LockKeyhole } from 'lucide-react'
 
 import { MAX_TEXT } from '@/lib/board/limits'
 import { writeInternally } from '@/lib/spaces/actions'
+import type { ChannelSummary } from '@/lib/types'
 
 import { ComposerCard } from './card'
 import { useSpaceDraft } from './draft'
@@ -13,13 +14,13 @@ interface InternalComposerProps {
   space: string
   writer: string
   thread: string
-  channels: { path: string; isPrivate: boolean }[]
+  channels: ChannelSummary[]
 }
 
 export const InternalComposer = ({ space, writer, thread, channels }: InternalComposerProps) => {
   const draft = useSpaceDraft([writer, space, thread, 'internal'])
-  const channel = channels.find(({ path }) => path === draft.target)
-  const audience = channel ? `Solo Interno · #${channel.path}` : 'Solo Interno'
+  const channel = channels.find(({ name }) => name === draft.target)
+  const audience = channel ? `Solo Interno · #${channel.name}` : 'Solo Interno'
   return (
     <ComposerCard
       label="Discussione interna"
@@ -39,13 +40,13 @@ export const InternalComposer = ({ space, writer, thread, channels }: InternalCo
           required
           value={draft.target}
           onChange={(event) => {
-            draft.select(event.target.value, channel ? `#${channel.path}` : 'nessun canale')
+            draft.select(event.target.value, channel ? `#${channel.name}` : 'nessun canale')
           }}
         >
           <option value="">Scegli un canale interno</option>
-          {channels.map(({ path, isPrivate }) => (
-            <option key={path} value={path}>
-              #{path} · {isPrivate ? 'Privato' : 'Tutto il team'}
+          {channels.map(({ name, isPrivate }) => (
+            <option key={name} value={name}>
+              #{name} · {isPrivate ? 'Privato' : 'Tutto il team'}
             </option>
           ))}
         </select>

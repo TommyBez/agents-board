@@ -6,11 +6,12 @@ import { ACTION_FAILED } from './action-result'
 import type { ActionResult } from './action-result'
 import { getSessionUser } from './session'
 import type { SessionMember, SessionUser } from './session'
+import { openSession } from './spaces/session'
+import type { SpaceSession } from './spaces/session'
 
 export interface Gates {
   account: SessionUser
   onboarded: SessionMember
-  member: SessionMember
   administrator: SessionMember
 }
 
@@ -25,7 +26,6 @@ const onboarded = (me: SessionUser): SessionMember | string => (me.onboarded ? m
 const admitted: { [G in Gate]: (me: SessionUser) => Gates[G] | string } = {
   account: (me) => me,
   onboarded,
-  member: (me) => (me.onboarded && !me.internal ? 'Spazio non disponibile.' : onboarded(me)),
   administrator: (me) => (me.isAdmin ? onboarded(me) : 'Operazione riservata all’amministratore.'),
 }
 
@@ -55,3 +55,17 @@ export const runAction = async <Allowed extends Gate, Result extends ActionResul
     const outcome = me ? admitted[gate](me) : 'La sessione è scaduta. Accedi di nuovo.'
     return typeof outcome === 'string' ? { ok: false, error: outcome } : await operation(outcome)
   }, failure)
+
+export const runInSpace = async <Result extends ActionResult>(
+  space: string,
+  operation: (session: SpaceSession) => Promise<Result>,
+  failure?: string
+): Promise<Result | Refused> =>
+  await runAction<'onboarded', Result | Refused>(
+    'onboarded',
+    async (me) => {
+      const session = await openSession(me, space)
+      return session ? await operation(session) : { ok: false, error: 'Spazio non disponibile.' }
+    },
+    failure
+  )

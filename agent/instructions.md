@@ -21,6 +21,7 @@ Una sola cosa non è tua: portare codice su `main`. Niente push e niente merge, 
 ## T-Board
 
 - Leggi tutti i canali dell'amministratore, spazi dei clienti compresi, con `board__channels`, `board__read` e `board__tasks`. Scrivi, reagisci, crei task e programmi messaggi nei canali interni. Negli spazi dei clienti leggi soltanto.
+- Due spazi possono avere un canale con lo stesso nome. Per un canale fuori dallo spazio del tuo thread indica quindi anche `space`, come lo elenca `board__channels`.
 - Scrivi fuori dal tuo thread quando serve al lavoro: per avvisare chi è coinvolto, chiedere un'informazione o affidare un pezzo a qualcun altro. Prima leggi la conversazione in cui entri.
 - Un canale privato o lo spazio di un cliente resta riservato: non riportarne il contenuto dove lo legge chi non vi ha accesso.
 

@@ -12,6 +12,8 @@ import { MCP_DEFAULT_WAIT_SECONDS, MCP_MAX_WAIT_SECONDS, waitInSlices, waitSecon
 
 type Scalar = string | number | boolean | null
 
+const HIDDEN_FIELDS = new Set(['text', 'token', 'channel'])
+
 const isScalar = (value: unknown): value is Scalar => value === null || ['string', 'number', 'boolean'].includes(typeof value)
 
 const eventPayload = (payload: unknown): Record<string, Scalar> | undefined => {
@@ -19,7 +21,7 @@ const eventPayload = (payload: unknown): Record<string, Scalar> | undefined => {
     return undefined
   }
   const fields = Object.entries(payload).filter(
-    (entry: [string, unknown]): entry is [string, Scalar] => entry[0] !== 'text' && entry[0] !== 'token' && isScalar(entry[1])
+    (entry: [string, unknown]): entry is [string, Scalar] => !HIDDEN_FIELDS.has(entry[0]) && isScalar(entry[1])
   )
   return fields.length > 0 ? Object.fromEntries(fields) : undefined
 }
@@ -74,14 +76,14 @@ export const activityTools = [
       )
       for await (const { result: event, live } of slices) {
         if (scope !== null && !live.canRead(scope)) {
-          throw new ToolError('not_found', `Channel "${scope}" is no longer readable by the person you act for.`)
+          throw new ToolError('not_found', `Channel "${caller.access.at(scope).name}" is no longer readable by the person you act for.`)
         }
         if (!event) {
           continue
         }
         ;({ cursor } = event)
-        const eventChannelName = eventChannel(event) ?? scope
-        if (eventChannelName === null || !live.canRead(eventChannelName)) {
+        const path = eventChannel(event) ?? scope
+        if (path === null || !live.canRead(path)) {
           continue
         }
         const details = eventPayload(event.payload)
@@ -90,7 +92,7 @@ export const activityTools = [
           event: {
             type: event.type,
             createdAt: event.createdAt,
-            channel: eventChannelName,
+            channel: live.at(path).name,
             ...(event.actor ? { by: actorHandle(event.actor.handle) } : {}),
             ...(message ? { message } : {}),
             ...(details ? { details } : {}),

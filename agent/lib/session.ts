@@ -1,5 +1,5 @@
 import { profileActor, sameActor } from '../../lib/board/connection'
-import { channelVisibility, INTERNAL_SCOPE } from '../../lib/channels/visibility'
+import { INTERNAL_SCOPE, readableChannel } from '../../lib/channels/visibility'
 import type { AttemptRef } from '../../lib/dev-agent/records'
 import { adminFacts, hasAdmin } from './admin'
 import type { ActiveAdmin, AdminFacts } from './admin'
@@ -80,12 +80,8 @@ export const admit = async (caller: CallerLike | null | undefined): Promise<{ ok
   if (!turn || !isAdminCaller(caller, facts)) {
     return { ok: false, reason: ADMIN_ONLY }
   }
-  const visibility = await channelVisibility(await database(), turn.channel, facts.adminUserId, INTERNAL_SCOPE)
-  if (visibility === 'archived') {
-    return { ok: false, reason: `#${turn.channel} è stato archiviato.` }
-  }
-  if (visibility === 'forbidden') {
-    return { ok: false, reason: "L'amministratore non ha più accesso a questo canale." }
+  if (!(await readableChannel(await database(), turn.channel, facts.adminUserId, INTERNAL_SCOPE))) {
+    return { ok: false, reason: 'L’amministratore non può più leggere questo canale.' }
   }
   return { ok: true }
 }
