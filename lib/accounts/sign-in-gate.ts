@@ -5,13 +5,12 @@ import { z } from 'zod'
 
 import { db } from '@/lib/db'
 import { emailConfigured } from '@/lib/email'
+import { isInvited } from '@/lib/spaces/invitations'
 
 import { ACCOUNT_SUSPENDED, EMAIL_UNAVAILABLE, INVITE_REQUIRED, isValidEmail, normalizeEmail } from './credentials'
-import { invitationKind, isInvitationToken } from './invitation-token'
-import { isInvited } from './invitations'
+import { isInvitationToken } from './invitation-token'
 import { accountByEmail, readAccount } from './membership'
 import { rateLimited } from './rate-limit'
-import { acceptWorkspaceInvitation } from './workspace-invitations'
 
 const SEND_CODE = '/email-otp/send-verification-otp'
 const SIGN_IN = '/sign-in/email-otp'
@@ -41,21 +40,10 @@ const requireInvitation = async (account: { email: string }, body: unknown) => {
   }
 }
 
-const admit = async (userId: string, body: unknown) => {
+const refuseSuspended = async (userId: string) => {
   const account = await readAccount(userId)
-  if (!account) {
-    return
-  }
-  if (account.suspended) {
+  if (account?.suspended === true) {
     throw APIError.from('FORBIDDEN', ACCOUNT_SUSPENDED)
-  }
-  const token = inviteTokenOf(body)
-  if (
-    token !== null &&
-    invitationKind(token) === 'workspace' &&
-    !(await acceptWorkspaceInvitation(token, { userId, email: account.email }))
-  ) {
-    throw inviteRequired()
   }
 }
 
@@ -74,8 +62,8 @@ export const signInGate = () =>
           },
           session: {
             create: {
-              before: async (session: { userId: string }, ctx) => {
-                await admit(session.userId, ctx?.body)
+              before: async (session: { userId: string }) => {
+                await refuseSuspended(session.userId)
               },
             },
           },

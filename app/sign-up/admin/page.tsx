@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: 'Accesso amministratore — T-Board' 
 
 const AccessForm = async () => {
   const me = await getSessionUser()
-  if (me) {
+  if (me && (me.internal || !me.isAdmin)) {
     const { href } = await nextStep(me)
     redirect(href)
   }

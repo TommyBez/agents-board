@@ -1,7 +1,7 @@
 'use client'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { Check, ChevronDown, ChevronsUpDown, LayoutGrid, LockKeyhole } from 'lucide-react'
+import { Check, ChevronDown, ChevronsUpDown, LayoutGrid, LockKeyhole, Mail } from 'lucide-react'
 import Link from 'next/link'
 
 import { AccountPopover } from '@/components/account/account-popover'
@@ -9,17 +9,28 @@ import { Avatar } from '@/components/ui/avatar'
 import { useMenu } from '@/components/use-menu'
 import { spaceEntry } from '@/lib/channels/routes'
 import { isShared } from '@/lib/spaces/identity'
-import { spaceTitle } from '@/lib/spaces/model'
+import { invitationsWaiting, spaceTitle } from '@/lib/spaces/model'
 import type { SpaceOption } from '@/lib/spaces/model'
 import { SPACES } from '@/lib/spaces/routes'
 
-export const SpaceMenu = ({ items, current }: { items: SpaceOption[]; current?: SpaceOption }) => {
+interface SpaceMenuProps {
+  items: SpaceOption[]
+  current?: SpaceOption
+  invitations: number
+}
+
+export const SpaceMenu = ({ items, current, invitations }: SpaceMenuProps) => {
   const menu = useMenu()
   return (
     <Popover {...menu.popover}>
       <PopoverTrigger className="hover:bg-muted flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold">
         <span className="sr-only">Cambia spazio</span>
         <span className="truncate">{current ? spaceTitle(current) : 'Spazi'}</span>
+        {invitations > 0 && (
+          <span className="bg-primary size-2 shrink-0 rounded-full">
+            <span className="sr-only">{invitationsWaiting(invitations)}</span>
+          </span>
+        )}
         <ChevronsUpDown size={15} aria-hidden className="text-muted-foreground shrink-0" />
       </PopoverTrigger>
       <PopoverContent
@@ -29,6 +40,12 @@ export const SpaceMenu = ({ items, current }: { items: SpaceOption[]; current?: 
         sideOffset={6}
         aria-label="I tuoi spazi"
       >
+        {invitations > 0 && (
+          <Link href={SPACES} className="menu-item text-primary font-medium" onClick={menu.handleClose}>
+            <Mail />
+            {invitationsWaiting(invitations)}
+          </Link>
+        )}
         <Link href={SPACES} className="menu-item" onClick={menu.handleClose}>
           <LayoutGrid />
           Tutti gli spazi

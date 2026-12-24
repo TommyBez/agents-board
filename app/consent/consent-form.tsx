@@ -31,7 +31,7 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
   const decide = async (accept: boolean) => {
     setPending(accept ? 'accept' : 'deny')
     setError(null)
-    const choice: ConsentChoice = { spaceId, purpose: shared ? purpose : '' }
+    const choice: ConsentChoice = { spaceId, purpose }
     const response = await authClient.oauth2
       .consent({
         accept,
@@ -75,10 +75,10 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
           ) : (
             <strong className="wrap-anywhere">{spaceTitle(choices[0])}</strong>
           )}
-          {shared && (
+          {spaceId && (
             <>
               <label htmlFor="agent-purpose" className="font-medium">
-                Ruolo dell’agente
+                Compito dell’agente
               </label>
               <input
                 id="agent-purpose"
@@ -92,16 +92,14 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
                   setPurpose(event.target.value)
                 }}
               />
-              <p className="text-muted-foreground text-xs">Visibile ai partecipanti.</p>
+              {shared && <p className="text-muted-foreground text-xs">Visibile ai partecipanti.</p>}
             </>
           )}
           <p className="text-muted-foreground text-xs">Solo in questo spazio, fino alla revoca in Agenti collegati.</p>
         </section>
       ) : (
         <p role="alert" className="bg-muted rounded-md p-3 text-sm">
-          {pinned
-            ? 'Collegamento inattivo. Avviane uno nuovo dall’app.'
-            : 'Nessuno spazio abilitato. Apri l’invito o contatta il referente.'}
+          {pinned ? 'Collegamento inattivo. Avviane uno nuovo dall’app.' : 'Nessuno spazio abilitato. Apri l’invito o contatta il gestore.'}
         </p>
       )}
       {spaceId && (
@@ -155,7 +153,7 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
           onClick={() => {
             void decide(true)
           }}
-          disabled={pending !== null || !granted.length || !spaceId || (shared && !purpose.trim())}
+          disabled={pending !== null || !granted.length || !spaceId || !purpose.trim()}
           className={PRIMARY_BUTTON}
         >
           {pending === 'accept' ? 'Autorizzo…' : 'Autorizza'}

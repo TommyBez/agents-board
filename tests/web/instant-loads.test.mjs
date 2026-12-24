@@ -43,7 +43,7 @@ const VIEWS = (thread) => [
 
 const spaceLoads = async (app, page) => {
   const path = await draft(page, 'Aurora', 'anna')
-  const client = await accept(app, db, await send(app, page, 'anna@example.test'), 'anna', 'Anna', path)
+  const client = await accept(app, db, await send(app, page, 'Aurora', 'anna@example.test'), 'anna', 'Anna', path)
   await client.getByRole('link', { name: 'Scrivi tu', exact: true }).click()
   await client.getByRole('textbox', { name: 'Messaggio', exact: true }).fill('Controlli il titolo della guida?')
   await button(client, 'Invia in Aurora').click()

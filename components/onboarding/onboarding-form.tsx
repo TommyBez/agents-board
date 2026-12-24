@@ -21,7 +21,8 @@ import { ContinueAuthorization } from './continue-authorization'
 
 interface OnboardingFormProps {
   email: string
-  shared: boolean
+  destination: string
+  canConnect: boolean
   save: FormAction
   suggestedName: string
   continueAuthorization: boolean
@@ -37,7 +38,7 @@ const findHandleIssue = async (handle: string, signal: AbortSignal): Promise<Han
   return handleCheck.parse(await response.json()).issue
 }
 
-export const OnboardingForm = ({ email, save, suggestedName, continueAuthorization, shared }: OnboardingFormProps) => {
+export const OnboardingForm = ({ email, save, suggestedName, continueAuthorization, destination, canConnect }: OnboardingFormProps) => {
   const suggested = splitFullName(suggestedName)
   const [name, setName] = useState(fullName(suggested.firstName, suggested.lastName).trim())
   const [customHandle, setCustomHandle] = useState<string | null>(null)
@@ -111,7 +112,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
         )}
       </fieldset>
       <FormError message={state !== dismissed && state?.ok === false ? state.error : undefined} />
-      <SubmitButtons continueAuthorization={continueAuthorization} shared={shared} />
+      <SubmitButtons continueAuthorization={continueAuthorization} destination={destination} canConnect={canConnect} />
     </form>
   )
 }
@@ -158,18 +159,21 @@ const HandleField = ({ handle, check, change }: HandleFieldProps) => (
   </div>
 )
 
-const SubmitButtons = ({ continueAuthorization, shared }: Pick<OnboardingFormProps, 'continueAuthorization' | 'shared'>) => {
+const SubmitButtons = ({
+  continueAuthorization,
+  destination,
+  canConnect,
+}: Pick<OnboardingFormProps, 'continueAuthorization' | 'destination' | 'canConnect'>) => {
   const { pending, data } = useFormStatus()
-  const entry = shared ? 'Entra nello spazio' : 'Entra in T-Board'
-  const destination = continueAuthorization ? 'Continua all’autorizzazione' : entry
+  const entry = continueAuthorization ? 'Continua all’autorizzazione' : `Entra in ${destination}`
   const connecting = pending && data?.get('next') === 'agent'
   return (
     <div className="flex flex-col gap-2">
       <button type="submit" className={PRIMARY_BUTTON} disabled={pending}>
-        {pending && !connecting ? 'Salvataggio…' : destination}
+        {pending && !connecting ? 'Salvataggio…' : entry}
         <ArrowRight aria-hidden />
       </button>
-      {!continueAuthorization && !shared && (
+      {!continueAuthorization && canConnect && (
         <button
           type="submit"
           className={cn('flex min-h-11 items-center justify-center gap-2 text-sm disabled:opacity-50', LINK_CLASS)}

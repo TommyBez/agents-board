@@ -1,7 +1,10 @@
 import { board } from '@vercel/board'
 
+import { expireInvitation } from '../lib/testing/time.mjs'
 import { connect } from '../lib/testing/web/agent.mjs'
 import { openStudio, seedAurora } from '../lib/testing/web/pilot.mjs'
+import { button, draft, inviteToInterno, send } from '../lib/testing/web/space-fixtures.mjs'
+import { createMember } from '../lib/testing/workspace.mjs'
 
 const boardOf = (app) => {
   process.env.BOARD_URL = app.boardUrl
@@ -60,7 +63,80 @@ const internoAccess = async ({ app }) => {
   const agent = await connect(app, colleague, 'collaudo')
   await agent('whoami')
   await agent('create_task', { channel: 'generale', text: 'Rileggere le note di rilascio' })
+  await inviteToInterno(app, page, 'luca@example.test')
   return { page, route: '/spazi/interno/accessi' }
+}
+
+const adminRequest = async ({ app }) => {
+  const visitor = await app.openPage()
+  await visitor.goto('/request-invite')
+  await visitor.getByLabel('Email', { exact: true }).fill('anna@example.test')
+  await visitor.getByLabel('Nome e cognome').fill('Anna Rossi')
+  await visitor.getByLabel(/^Con chi lavori e su che cosa/u).fill('Con Giulia, sui testi della campagna Aurora. Devo approvare le bozze.')
+  await button(visitor, 'Richiedi un invito').click()
+  await visitor.getByText('Richiesta ricevuta.').waitFor()
+  await app.mailbox.receive('giulia@example.test')
+  const studio = await openStudio(app)
+  await draft(studio, 'Aurora', 'anna')
+  return { page: studio, route: '/admin' }
+}
+
+const reviewRequest = async (page) => {
+  const request = page.getByRole('listitem').filter({ hasText: 'Anna Rossi' })
+  await button(request, 'Approva').click()
+  await request.getByRole('combobox', { name: 'Spazio' }).selectOption({ label: 'Aurora' })
+  await request.getByRole('radio', { name: 'Cliente' }).check()
+}
+
+const auroraInvitation = async (app) => {
+  const studio = await openStudio(app)
+  await draft(studio, 'Aurora', 'anna')
+  return await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
+}
+
+const relative = (url) => url.slice(new URL(url).origin.length)
+
+const invitation = async ({ app }) => ({ route: relative(await auroraInvitation(app)), page: await app.openPage() })
+
+const invitationEnded = async ({ app, db }) => {
+  const route = relative(await auroraInvitation(app))
+  await expireInvitation(db, 'anna@example.test')
+  return { route, page: await app.openPage() }
+}
+
+const invitationOtherAccount = async ({ app }) => ({ route: relative(await auroraInvitation(app)), page: await app.signIn('elisa') })
+
+const invitationConfirm = async ({ app }) => {
+  const route = relative(await auroraInvitation(app))
+  const page = await app.openPage()
+  await page.goto(route)
+  await app.enterCode(page, 'anna')
+  await button(page, 'Accetta e continua').waitFor()
+  return { route, page }
+}
+
+const invitationProfile = async (seeds) => {
+  const { page } = await invitationConfirm(seeds)
+  await button(page, 'Accetta e continua').click()
+  await page.waitForURL('**/onboarding?spazio=*')
+  return { route: relative(page.url()), page }
+}
+
+const invitationsWaiting = async ({ app, db }) => {
+  await createMember(db, 'anna', { internal: false })
+  const studio = await openStudio(app)
+  await draft(studio, 'Aurora', 'anna')
+  await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
+  await inviteToInterno(app, studio, 'anna@example.test', 'Giulia Bianchi')
+  const page = await app.openPage()
+  await page.goto('/sign-in')
+  await app.enterCode(page, 'anna')
+  await page.waitForURL('**/spazi')
+  return { route: '/spazi', page }
+}
+
+const openSpaceMenu = async (page) => {
+  await page.getByRole('button', { name: /^Cambia spazio/u }).click()
 }
 
 const settingsAgents = async ({ app }) => {
@@ -107,10 +183,70 @@ export const screens = {
     ready: ['text="Chi partecipa"', 'text="Incarichi aperti"', 'text="Inviti"'],
   },
   'interno-access': {
-    shows: 'Interno access page as its manager, with a colleague, an agent and an unassigned task',
+    shows: 'Interno access page as its manager, with a colleague, an agent, an invitation and an unassigned task',
     members: ['giulia', 'elisa'],
     seed: internoAccess,
-    ready: ['text="Chi partecipa"', 'text="Collaudo"', 'text="Task senza responsabile"', 'text="Il lavoro quotidiano del team"'],
+    ready: [
+      'text="Chi partecipa"',
+      'text="Collaudo"',
+      'text="Task senza responsabile"',
+      'text="Il lavoro quotidiano del team"',
+      'text="Inviato · Team"',
+    ],
+  },
+  'admin-request': {
+    shows: 'Administration, approving the request of Anna with the invitation form beside her answer',
+    members: ['giulia'],
+    seed: adminRequest,
+    act: reviewRequest,
+    ready: ['text=Con Giulia, sui testi della campagna Aurora', 'role=button[name="Controlla invito"] >> nth=0'],
+  },
+  'admin-summary': {
+    shows: 'Administration, the summary of the invitation for Anna before it is sent',
+    members: ['giulia'],
+    seed: adminRequest,
+    act: async (page) => {
+      await reviewRequest(page)
+      await button(page, 'Controlla invito').first().click()
+    },
+    ready: ['text="anna@example.test entra in Aurora come Cliente"', 'role=button[name="Invia invito in Aurora"]'],
+  },
+  invitation: {
+    shows: 'The invitation to Aurora, as Anna opens it from the email',
+    members: ['giulia'],
+    seed: invitation,
+    ready: ['text="Hai un invito in Aurora"', 'role=button[name="Invia il codice"]'],
+  },
+  'invitation-ended': {
+    shows: 'An invitation that has expired',
+    members: ['giulia'],
+    seed: invitationEnded,
+    ready: ['text="L’invito in Aurora non è più valido. Chiedi a Giulia di inviarne un altro."'],
+  },
+  'invitation-other-account': {
+    shows: 'The invitation of Anna, opened by Elisa',
+    members: ['giulia', 'elisa'],
+    seed: invitationOtherAccount,
+    ready: ['text="L’invito è per un altro indirizzo email"', 'role=button[name="Cambia account"]'],
+  },
+  'invitation-confirm': {
+    shows: 'The confirmation Anna gives before she enters Aurora for the first time',
+    members: ['giulia'],
+    seed: invitationConfirm,
+    ready: ['text="Entri in Aurora come Cliente"', 'role=button[name="Accetta e continua"]'],
+  },
+  'invitation-profile': {
+    shows: 'The profile Anna completes on her first access',
+    members: ['giulia'],
+    seed: invitationProfile,
+    ready: ['text="Profilo visibile in Aurora"', 'role=button[name="Entra in Aurora"]', 'role=button[name="Salva e collega un agente"]'],
+  },
+  'invitations-waiting': {
+    shows: 'The spaces of Anna with two invitations to accept, and the notice in the space menu',
+    members: ['giulia'],
+    seed: invitationsWaiting,
+    act: openSpaceMenu,
+    ready: ['text="I tuoi inviti"', 'role=link[name="2 inviti da accettare"]'],
   },
   'settings-agents': {
     shows: 'Agent settings with one authorized MCP connection',

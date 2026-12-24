@@ -16,7 +16,8 @@ import type { ActionResult } from '@/lib/action-result'
 import { ensureBoardActor } from '@/lib/bootstrap'
 import { field } from '@/lib/form-data'
 import { runAction } from '@/lib/run-action'
-import { spaceReturn } from '@/lib/spaces/routes'
+import { spaceReturn } from '@/lib/spaces/return'
+import { agentSettingsPath } from '@/lib/spaces/routes'
 
 export const completeOnboarding = async (params: PageParams, formData: FormData): Promise<ActionResult> =>
   await keepValues(
@@ -44,10 +45,10 @@ export const completeOnboarding = async (params: PageParams, formData: FormData)
       if (authorization.state === 'valid') {
         return { ok: true }
       }
-      if (field(formData, 'next') === 'agent') {
-        redirect(ACCOUNT_PATHS.agents)
-      }
       const target = authorization.state === 'absent' ? spaceReturn(params) : null
+      if (field(formData, 'next') === 'agent') {
+        redirect(target ? agentSettingsPath(target.space) : ACCOUNT_PATHS.agents)
+      }
       const account = await readAccount(me.userId)
       const { href } = await nextStep(account?.member ?? null, { target })
       return redirect(href)

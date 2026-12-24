@@ -6,9 +6,8 @@ import { cache, Suspense } from 'react'
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { Invitations, Lifecycle, OpenWork, Participants, UnassignedTasks } from '@/components/spaces/access'
 import { AccessLayout } from '@/components/spaces/layouts'
-import { body, heading, link, Panel, subheading } from '@/components/spaces/panel'
+import { heading, link, Panel, subheading } from '@/components/spaces/panel'
 import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { requireOnboardedUser } from '@/lib/session'
 import { isShared } from '@/lib/spaces/identity'
 import { spaceState, spaceTitle } from '@/lib/spaces/model'
@@ -123,18 +122,7 @@ const SpaceLifecycle = async ({ params, active }: { params: Params; active: bool
 
 const SpaceInvitations = async ({ params }: { params: Params }) => {
   const { space } = await managed(params)
-  if (isShared(space)) {
-    return <Invitations space={space} />
-  }
-  return (
-    <Panel className="space-y-3 p-5">
-      <h2 className={subheading}>Inviti</h2>
-      <p className={body}>Gli inviti a Interno partono da Amministrazione.</p>
-      <Link className={link} href={`${ACCOUNT_PATHS.admin}#inviti`}>
-        Invita una persona <ArrowRight size={15} />
-      </Link>
-    </Panel>
-  )
+  return <Invitations space={space} />
 }
 
 const Purpose = async ({ params }: { params: Params }) => {

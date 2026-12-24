@@ -367,33 +367,6 @@ export const inviteRequest = pgTable(
   ]
 )
 
-export const invite = pgTable(
-  'invite',
-  {
-    id: text('id').primaryKey(),
-    email: text('email').notNull(),
-    tokenHash: text('tokenHash').notNull(),
-    invitedBy: text('invitedBy'),
-    requestId: text('requestId'),
-    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
-    usedAt: timestamp('usedAt', { withTimezone: true }),
-    usedByUserId: text('usedByUserId'),
-    revokedAt: timestamp('revokedAt', { withTimezone: true }),
-    sentAt: timestamp('sentAt', { withTimezone: true }),
-    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    unique('invite_tokenHash_key').on(table.tokenHash),
-    index('invite_email_idx').on(sql`lower(${table.email})`),
-    uniqueIndex('invite_active_email')
-      .on(sql`lower(${table.email})`)
-      .where(sql`${table.usedAt} IS NULL AND ${table.revokedAt} IS NULL`),
-    foreignKey({ name: 'invite_invitedBy_fkey', columns: [table.invitedBy], foreignColumns: [user.id] }).onDelete('set null'),
-    foreignKey({ name: 'invite_requestId_fkey', columns: [table.requestId], foreignColumns: [inviteRequest.id] }).onDelete('set null'),
-    foreignKey({ name: 'invite_usedByUserId_fkey', columns: [table.usedByUserId], foreignColumns: [user.id] }).onDelete('set null'),
-  ]
-)
-
 export const mcpAgentIdentity = pgTable(
   'mcp_agent_identity',
   {
@@ -547,6 +520,8 @@ export const member = pgTable(
   ]
 )
 
+export type InvitationStatus = 'pending' | 'canceled' | 'accepted'
+
 export const invitation = pgTable(
   'invitation',
   {
@@ -558,10 +533,9 @@ export const invitation = pgTable(
     role: text('role').notNull().default('member'),
     side: text('side').$type<Side>().notNull().default('client'),
     canConnect: boolean('canConnect').notNull().default(true),
-    inviterId: text('inviterId')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    status: text('status').notNull().default('pending'),
+    inviterId: text('inviterId').references(() => user.id, { onDelete: 'cascade' }),
+    requestId: text('requestId').references(() => inviteRequest.id, { onDelete: 'set null' }),
+    status: text('status').$type<InvitationStatus>().notNull().default('pending'),
     expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
     sentAt: timestamp('sentAt', { withTimezone: true }),
@@ -571,7 +545,11 @@ export const invitation = pgTable(
     uniqueIndex('space_pending_email')
       .on(t.organizationId, sql`lower(${t.email})`)
       .where(sql`${t.status} = 'pending'`),
-    check('space_invite_side', sql`${t.side} in (${sides}) and ${t.organizationId} <> ${internal}`),
+    check('invitation_side', sql`${t.side} in (${sides}) and (${t.side} = 'team' or ${t.organizationId} <> ${internal})`),
+    check(
+      'invitation_first_access',
+      sql`(${t.inviterId} is null) = (${t.role} = 'owner') and (${t.role} = 'member' or ${t.organizationId} = ${internal})`
+    ),
   ]
 )
 
@@ -599,7 +577,7 @@ export const spaceConnection = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'restrict' }),
     enabled: boolean('enabled').notNull().default(true),
-    purpose: text('purpose').notNull().default(''),
+    purpose: text('purpose').notNull(),
     profile: text('profile'),
     checkId: text('checkId'),
     checkRequestedAt: timestamp('checkRequestedAt', { withTimezone: true }),

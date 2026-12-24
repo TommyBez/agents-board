@@ -4,15 +4,12 @@ import { z } from 'zod'
 
 import { db } from '@/lib/db'
 import { spaceConnection } from '@/lib/db/schema'
-import { isShared } from '@/lib/spaces/identity'
 import { spacesOf } from '@/lib/spaces/membership'
 
 import { MAX_PURPOSE, mayConnect } from './choice'
 import { CLEARED_CHECK } from './receipt'
 
-export const consentChoiceSchema = z
-  .object({ spaceId: z.string(), purpose: z.string().trim().max(MAX_PURPOSE) })
-  .refine(({ spaceId, purpose }) => !isShared(spaceId) || purpose)
+export const consentChoiceSchema = z.object({ spaceId: z.string(), purpose: z.string().trim().min(1).max(MAX_PURPOSE) })
 export type ConsentChoice = z.infer<typeof consentChoiceSchema>
 
 export const connectionChoice = async (userId: string, clientId: string) => {
@@ -29,13 +26,12 @@ export const connectionChoice = async (userId: string, clientId: string) => {
 
 export const bindConnection = async (userId: string, clientId: string, { spaceId, purpose }: ConsentChoice): Promise<boolean> => {
   const { spaces } = await connectionChoice(userId, clientId)
-  const space = spaces.find(({ id }) => id === spaceId)
-  if (!space) {
+  if (!spaces.some(({ id }) => id === spaceId)) {
     return false
   }
   const bound = await db
     .insert(spaceConnection)
-    .values({ userId, clientId, organizationId: spaceId, purpose, enabled: space.side === 'client' || space.manager || !isShared(space) })
+    .values({ userId, clientId, organizationId: spaceId, purpose })
     .onConflictDoUpdate({
       target: [spaceConnection.userId, spaceConnection.clientId],
       set: { purpose, ...CLEARED_CHECK },

@@ -4,9 +4,12 @@ import { revalidatePath } from 'next/cache'
 import { redirect, RedirectType } from 'next/navigation'
 import { z } from 'zod'
 
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { keepValues } from '@/lib/action-result'
 import type { ActionResult } from '@/lib/action-result'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
+import { ensureBoardActor } from '@/lib/bootstrap'
+import { spaceEntry } from '@/lib/channels/routes'
 import { clientIdSchema, messageIdSchema } from '@/lib/inputs'
 import { runAction } from '@/lib/run-action'
 import type { Gates } from '@/lib/run-action'
@@ -18,12 +21,13 @@ import { humanActor } from './actor'
 import type { HumanActor } from './actor'
 import { answerDecision, deliverDecision, requestDecision } from './decisions'
 import { MAX_EXPECTED_LABEL } from './expected-result'
-import { SIDES } from './identity'
-import { acceptInvitation, inviteToSpace } from './invitations'
-import { appointLead, changeStatus, createSpace, removeMember, revokeInvitation, setCanConnect, setConnection } from './manage'
+import { INTERNAL, SIDES } from './identity'
+import { acceptInvitation, invitationDraft, resendInvitation, revokeInvitation, sendInvitation } from './invitations'
+import type { InvitationDraft, SentInvitation } from './invitations'
+import { appointLead, changeStatus, createSpace, removeMember, setCanConnect, setConnection } from './manage'
 import { SpaceError } from './model'
 import { setReminders } from './reminders'
-import { accessPath, onboardingPath, spacePath, SPACES } from './routes'
+import { accessPath, onboardingPath, SPACES } from './routes'
 import { markSeen, MAX_REVISION } from './thread'
 import {
   assignRequest,
@@ -117,8 +121,11 @@ const acceptSchema = z.object({ invitation: z.string() })
 export const acceptInvite = async (input: z.infer<typeof acceptSchema>): Promise<ActionResult> =>
   await checked('account', acceptSchema, input, async (me, { invitation }) => {
     const space = await acceptInvitation(me.userId, invitation)
+    if (me.onboarded && space === INTERNAL) {
+      await ensureBoardActor(me.handle)
+    }
     revalidatePath(SPACES, 'layout')
-    redirect(me.onboarded ? spacePath(space) : onboardingPath(space), RedirectType.replace)
+    redirect(me.onboarded ? spaceEntry({ path: space }) : onboardingPath(space), RedirectType.replace)
   })
 
 const newSpaceSchema = z.object({ name: text, purpose: text, example: text, email: text })
@@ -140,22 +147,28 @@ export const setSpaceStatus = async (input: z.infer<typeof statusSchema>): Promi
     return { notice: STATUS_NOTICE[status] }
   })
 
-const inviteSchema = spaceSchema.extend({ email: text, side: z.enum(SIDES), canConnect: z.boolean() })
+const confirmSent = ({ delivered, email, space }: SentInvitation): Done => {
+  revalidatePath(SPACES, 'layout')
+  revalidatePath(ACCOUNT_PATHS.admin)
+  if (!delivered) {
+    throw new SpaceError(`Invito preparato. Invio non confermato, puoi riprovare da Accessi di ${space}.`)
+  }
+  return { notice: `Invito in ${space} inviato a ${email}.` }
+}
 
-export const inviteParticipant = async (input: z.infer<typeof inviteSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', inviteSchema, input, async ({ userId }, { space, email, side, canConnect }) => {
-    const { ok } = await inviteToSpace(userId, space, email, side, canConnect)
-    if (!ok) {
-      revalidatePath(SPACES, 'layout')
-      throw new SpaceError('Invito preparato. Invio non confermato, puoi riprovare dalla lista degli inviti.')
-    }
-    return { notice: `Invito inviato a ${email}.` }
-  })
+export const inviteParticipant = async (input: InvitationDraft): Promise<ActionResult> =>
+  await checked('onboarded', invitationDraft, input, async ({ userId }, draft) => confirmSent(await sendInvitation(userId, draft)))
 
-const revokeSchema = spaceSchema.extend({ invitation: z.string() })
+const invitationSchema = spaceSchema.extend({ invitation: z.string() })
+type InvitationTarget = z.infer<typeof invitationSchema>
 
-export const revokeInvite = async (input: z.infer<typeof revokeSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', revokeSchema, input, async ({ userId }, { space, invitation }) => {
+export const resendInvite = async (input: InvitationTarget): Promise<ActionResult> =>
+  await checked('onboarded', invitationSchema, input, async ({ userId }, { space, invitation }) =>
+    confirmSent(await resendInvitation(userId, space, invitation))
+  )
+
+export const revokeInvite = async (input: InvitationTarget): Promise<ActionResult> =>
+  await spaceAction('onboarded', invitationSchema, input, async ({ userId }, { space, invitation }) => {
     await revokeInvitation(userId, space, invitation)
     return { notice: 'Invito revocato.' }
   })

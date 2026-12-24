@@ -47,14 +47,11 @@ const PERSONAL = new Set<Filter>(['decision', 'mine'])
 const recipientsFor = (people: Participant[], { person }: SpaceViewer) =>
   person ? people.filter(({ canWrite, handle }) => canWrite && handle !== person.handle) : []
 
-const connectionOf = (agents: Participant[], clients: { enabled: boolean }[]): AgentConnection => {
+const connectionOf = (agents: Participant[], authorized: boolean): AgentConnection => {
   if (agents.length) {
     return 'seen'
   }
-  if (clients.some((client) => client.enabled)) {
-    return 'consent'
-  }
-  return clients.length ? 'waiting' : 'new'
+  return authorized ? 'consent' : 'new'
 }
 
 const welcome = async ({ space, viewer, query, ...data }: RequestsProps) => {
@@ -70,12 +67,17 @@ const welcome = async ({ space, viewer, query, ...data }: RequestsProps) => {
   if (person) {
     const writing = query.write !== undefined && recipientsFor(people, viewer).length > 0
     const own = new Set([person.handle, ...agents.map(({ handle }) => handle)])
-    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (side === 'team' && first !== undefined)) {
+    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (viewer.canManage && first !== undefined)) {
       return null
     }
   }
-  const bound = clients.filter((client) => client.spaceId === space.id)
-  return { people, connection: connectionOf(agents, bound), first, standalone: unfiltered && !feed.items.length && feed.older === null }
+  const authorized = clients.some(({ spaceId }) => spaceId === space.id)
+  return {
+    people,
+    connection: connectionOf(agents, authorized),
+    first,
+    standalone: unfiltered && !feed.items.length && feed.older === null,
+  }
 }
 
 export const Requests = async (props: RequestsProps) => {

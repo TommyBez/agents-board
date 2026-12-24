@@ -83,6 +83,17 @@ export const registerInternalChannels = async (db: Database, paths: string[]) =>
     .onConflictDoNothing()
 }
 
+export const publicChannels = async (db: Database, organizationId: string): Promise<string[]> => {
+  const channels = await db
+    .select({ path: spaceChannel.path })
+    .from(spaceChannel)
+    .leftJoin(privateChannel, eq(privateChannel.path, spaceChannel.path))
+    .leftJoin(archivedChannel, eq(archivedChannel.path, spaceChannel.path))
+    .where(and(eq(spaceChannel.organizationId, organizationId), isNull(privateChannel.path), isNull(archivedChannel.path)))
+    .orderBy(spaceChannel.path)
+  return channels.map(({ path }) => path)
+}
+
 export const channelVisibility = async (db: Database, path: string, userId: string, scope: AccessScope): Promise<Visibility> => {
   const [row] = await visiblePaths(db, userId, scope, path)
   return row?.visibility ?? 'forbidden'

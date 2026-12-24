@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { accept, button, draft, link, send } from '../../lib/testing/web/space-fixtures.mjs'
+import { accept, button, draft, link, review, send } from '../../lib/testing/web/space-fixtures.mjs'
 import { checkLayout, db, visible, workspace } from './helpers.mjs'
 
 const THREAD = /\/spazi\/s-[a-f0-9]{24}\/conversazione\/[^/?]+$/u
@@ -42,7 +42,7 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await studio.waitForURL(`${app.origin + path}/accessi`)
   assert.equal(await banner(studio).count(), 0)
 
-  const invitation = await send(app, studio, 'anna@example.test')
+  const invitation = await send(app, studio, 'Aurora', 'anna@example.test')
   const client = await accept(app, db, invitation, 'anna', 'Anna', path)
 
   await link(client, 'Scrivi tu').click()
@@ -180,37 +180,11 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await studio.goto(`${path}/accessi`)
   const address = studio.getByLabel('Indirizzo email').first()
   await address.fill('anna@example.test')
-  await button(studio, 'Controlla invito').first().click()
-  await button(studio, 'Invia invito').click()
+  await review(studio, 'Team')
   await studio.getByRole('alert').filter({ hasText: 'Questa persona fa già parte dello spazio.' }).waitFor()
-  await studio.getByRole('heading', { name: 'anna@example.test', exact: true }).waitFor()
-  await button(studio, 'Modifica').click()
   assert.equal(await address.inputValue(), 'anna@example.test')
   await address.fill('carla@example.test')
-  const carlaInvite = await send(app, studio, 'carla@example.test')
-  await button(studio, 'Invita ancora').click()
-  await address.fill('bruno@example.test')
-  await button(studio, 'Controlla invito').first().click()
-  await button(studio, 'Invia invito').click()
-  await studio.getByText('Invito inviato a bruno@example.test.', { exact: false }).waitFor()
-  const first = await app.receiveInvite('bruno@example.test', 'giulia Test')
-  const bruno = studio
-    .locator('li')
-    .filter({ has: studio.getByText('bruno@example.test', { exact: true }) })
-    .filter({ has: button(studio, 'Revoca invito') })
-  await bruno.getByText('Reinvia', { exact: true }).click()
-  await button(bruno, 'Controlla invito').click()
-  await button(bruno, 'Invia invito').click()
-  assert.notEqual(await app.receiveInvite('bruno@example.test', 'giulia Test'), first)
-  await button(bruno, 'Invia invito').waitFor({ state: 'detached' })
-  await button(bruno, 'Revoca invito').click()
-  await bruno.waitFor({ state: 'detached' })
-  await studio
-    .locator('li')
-    .filter({ hasText: 'bruno@example.test' })
-    .getByText(/^Revocato/u)
-    .first()
-    .waitFor()
+  const carlaInvite = await send(app, studio, 'Aurora', 'carla@example.test')
 
   const carla = await accept(app, db, carlaInvite, 'carla', 'Carla', path)
   await carla.context().close()

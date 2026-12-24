@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, desc, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
 
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { personName, suspended } from '@/lib/accounts/membership'
@@ -14,7 +14,6 @@ import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import {
   channelMember,
-  invitation,
   mcpAgentIdentity,
   member,
   oauthClient,
@@ -27,11 +26,12 @@ import {
 } from '@/lib/db/schema'
 import type { SessionMember } from '@/lib/session'
 
-import { managedClientSpace } from './access'
+import { managedSpace } from './access'
 import { withdrawDecisions } from './decisions'
 import { settleDeparture, silenceAgents } from './departure'
 import { webName } from './directory'
-import { newSharedPath } from './identity'
+import { isShared, newSharedPath } from './identity'
+import { cancelInvitations } from './invitations'
 import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
 import { DEFAULT_EXAMPLE, SpaceError } from './model'
@@ -103,8 +103,8 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
 }
 
 export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>) => {
-  const space = await managedClientSpace(db, userId, path)
-  if (!space) {
+  const space = await managedSpace(db, userId, path)
+  if (!space || !isShared(space)) {
     throw new SpaceError(missing)
   }
   if (next === 'archived' && space.status === 'active') {
@@ -140,22 +140,9 @@ export const changeStatus = async (userId: string, path: string, next: Exclude<S
     }
     if (next === 'archived') {
       await withdraw(tx, space.id)
-      await tx
-        .update(invitation)
-        .set({ status: 'canceled' })
-        .where(and(eq(invitation.organizationId, space.id), eq(invitation.status, 'pending')))
+      await cancelInvitations(tx, space.id)
     }
     await tx.update(organization).set({ status: next }).where(eq(organization.id, space.id))
-  })
-}
-
-export const revokeInvitation = async (userId: string, path: string, id: string) => {
-  await db.transaction(async (tx) => {
-    const space = await lockSpace(tx, userId, path)
-    await tx
-      .update(invitation)
-      .set({ status: 'canceled' })
-      .where(and(eq(invitation.id, id), eq(invitation.organizationId, space.id), eq(invitation.status, 'pending')))
   })
 }
 
@@ -288,9 +275,6 @@ export const roster = async (space: Space) => {
     connections: connections.map(({ names, client, ...row }) => ({ ...row, name: names.map(webName).join(', ') || client })),
   }
 }
-
-export const spaceInvitations = (space: Space) =>
-  db.select().from(invitation).where(eq(invitation.organizationId, space.id)).orderBy(desc(invitation.createdAt))
 
 export const firstContactEmail = async (space: Space): Promise<string | null> => {
   const [row] = await db.select({ email: organization.firstContactEmail }).from(organization).where(eq(organization.id, space.id))

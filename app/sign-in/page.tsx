@@ -9,7 +9,7 @@ import { readAuthorization } from '@/lib/accounts/authorization'
 import type { PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { getSessionUser } from '@/lib/session'
-import { spaceReturn } from '@/lib/spaces/routes'
+import { spaceReturn } from '@/lib/spaces/return'
 
 export const metadata: Metadata = { title: 'Accedi — T-Board' }
 

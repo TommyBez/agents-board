@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import type { Database } from '../db/database'
 import { INTERNAL, isShared } from './identity'
 import { activeMembership, spaceColumns, spacesOf } from './membership'
-import type { Space } from './model'
+import type { Space, SpaceOption } from './model'
 
 export const isOpen = (space: Space) => space.status === 'active'
 export const isReachable = (space: Space) => isOpen(space) || space.manager
@@ -22,9 +22,9 @@ export const openSpace = async (db: Database, userId: string, path: string): Pro
   return space && isShared(space) && isOpen(space) ? space : null
 }
 
-export const managedClientSpace = async (db: Database, userId: string, path: string): Promise<Space | null> => {
+export const managedSpace = async (db: Database, userId: string, path: string): Promise<Space | null> => {
   const space = await membership(db, userId, path)
-  return space?.manager === true && isShared(space) ? space : null
+  return space?.manager === true ? space : null
 }
 
 export const reachableSpaces = async (db: Database, userId: string): Promise<Space[]> => {
@@ -35,6 +35,11 @@ export const reachableSpaces = async (db: Database, userId: string): Promise<Spa
 export const openSpaces = async (db: Database, userId: string): Promise<Space[]> => {
   const spaces = await reachableSpaces(db, userId)
   return spaces.filter(isOpen)
+}
+
+export const invitingSpaces = async (db: Database, userId: string): Promise<SpaceOption[]> => {
+  const spaces = await openSpaces(db, userId)
+  return spaces.filter(({ manager }) => manager).map(({ id, name, path, side }) => ({ id, name, path, side }))
 }
 
 export const isInternalMember = async (db: Database, userId: string): Promise<boolean> => {

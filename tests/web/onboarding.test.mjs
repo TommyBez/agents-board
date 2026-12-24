@@ -1,40 +1,30 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { inviteToInterno } from '../../lib/testing/web/space-fixtures.mjs'
 import { visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
-test('a requested invite becomes an onboarded member who edits the profile and signs out', { timeout: 240_000 }, async (t) => {
+test('an invited colleague confirms, completes and edits the profile, and signs out', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
-  const email = 'luca@example.test'
-
+  const invite = await inviteToInterno(app, await app.signIn('giulia'), 'luca@example.test')
   const member = await app.openPage()
-  await member.goto('/request-invite')
-  await member.getByLabel('Email', { exact: true }).fill(email)
-  await member.getByLabel('Nome e cognome').fill('Luca De Luca')
-  await button(member, 'Richiedi un invito').click()
-  await member.getByText('Richiesta ricevuta.').first().waitFor()
-  const inviteRequest = await app.mailbox.receive('giulia@example.test')
-  assert.ok(inviteRequest.text.includes(email))
-
-  const admin = await app.signIn('giulia')
-  await admin.goto('/admin')
-  await admin.getByRole('listitem').filter({ hasText: email }).getByRole('button', { name: 'Approva e invita' }).click()
-  const invite = await app.receiveInvite(email, 'giulia Test')
-
   await member.goto(invite)
   await app.enterCode(member, 'luca')
+  await member.getByText('Entri in Interno come Team').waitFor()
+  await button(member, 'Accetta e continua').click()
   await member.waitForURL((url) => url.pathname === '/onboarding')
-  assert.equal(await member.getByLabel('Nome', { exact: true }).inputValue(), 'Luca')
-  assert.equal(await member.getByLabel('Cognome', { exact: true }).inputValue(), 'De Luca')
+  await member.getByText('Profilo visibile in Interno').waitFor()
+  await member.getByLabel('Nome', { exact: true }).fill('Luca')
+  await member.getByLabel('Cognome', { exact: true }).fill('De Luca')
   const handle = member.getByLabel('Identificativo')
   assert.equal(await handle.inputValue(), 'luca-de-luca')
   await handle.fill('giulia')
   await member.getByText('Questo identificativo è già in uso.').waitFor()
   await handle.fill('luca')
   await member.getByText('@luca è disponibile.').waitFor()
-  await button(member, 'Entra in T-Board').click()
+  await button(member, 'Entra in Interno').click()
   await member.waitForURL((url) => url.pathname === '/c/generale')
   await visible(member.getByRole('heading', { name: 'generale', level: 1 }))
     .first()

@@ -34,7 +34,7 @@ test('the administrator removes a colleague from Interno without suspending the 
   await giulia.getByText('Il lavoro quotidiano del team', { exact: true }).waitFor()
   await giulia.getByText('Gestore e referente', { exact: true }).waitFor()
   assert.equal(await removable(giulia, 'giulia Test').count(), 0)
-  await Array.fromAsync(['Sospendi spazio', 'Archivia spazio', 'Invia invito'], async (name) => {
+  await Array.fromAsync(['Sospendi spazio', 'Archivia spazio'], async (name) => {
     assert.equal(await giulia.getByRole('button', { name }).count(), 0, name)
   })
   await giulia.getByRole('heading', { name: 'Task senza responsabile' }).waitFor()
@@ -48,7 +48,7 @@ test('the administrator removes a colleague from Interno without suspending the 
   await row.getByRole('button', { name: 'Conferma' }).click()
   await row.getByRole('button', { name: 'Consenti collegamenti' }).waitFor()
   await luca.goto('/settings/agents')
-  await luca.getByText('Collegamenti disabilitati dal referente.').waitFor()
+  await luca.getByText('Collegamenti disabilitati dal gestore.').waitFor()
   assert.equal(await luca.getByText('Collega il tuo primo agente').count(), 0)
   await row.getByRole('button', { name: 'Rimuovi dallo spazio' }).click()
   await row.getByText('I suoi messaggi programmati e quelli dei suoi agenti vengono annullati.').waitFor()

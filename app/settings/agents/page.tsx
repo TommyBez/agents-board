@@ -29,7 +29,8 @@ import { reachableSpaces } from '@/lib/spaces/access'
 import { isShared } from '@/lib/spaces/identity'
 import { spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
-import { returnTo, RETURN_PARAM, spacePath } from '@/lib/spaces/routes'
+import { returnTo } from '@/lib/spaces/return'
+import { RETURN_PARAM, spacePath } from '@/lib/spaces/routes'
 
 import { checkReceipt, deleteAgentIdentity, revokeClient, stopWatch } from './actions'
 import { ConfirmAction } from './agent-settings-ui'
@@ -159,6 +160,13 @@ const SharedSpaceBar = ({ space, connected }: { space: Space; connected: boolean
   </section>
 )
 
+const ConnectionLimits = ({ spaces }: { spaces: Space[] }) => {
+  if (spaces.length === 0) {
+    return <output className="block text-sm">Non hai spazi attivi.</output>
+  }
+  return spaces.every(({ canConnect }) => !canConnect) && <output className="block text-sm">Collegamenti disabilitati dal gestore.</output>
+}
+
 const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const query = await searchParams
   const path = query[RETURN_PARAM] ?? ''
@@ -195,9 +203,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
           lastContact={latest ? `@${latest.agentName} ${viaPerson(me.handle)} · ${formatDate(latest.lastSeenAt)}` : null}
         />
       )}
-      {connectable.length > 0 && connectable.every(({ canConnect }) => !canConnect) && (
-        <output className="block text-sm">Collegamenti disabilitati dal referente.</output>
-      )}
+      <ConnectionLimits spaces={connectable} />
 
       {clients.length > 0 && (
         <section aria-labelledby="clients-title" className="flex flex-col gap-2">
@@ -217,8 +223,6 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                         {client.spaceName}
                         {client.purpose ? ` · ${client.purpose}` : ''}
                       </p>
-                      {!client.enabled && <p className="text-xs text-amber-900">In attesa di abilitazione dal referente</p>}
-
                       {!contact && <p className="text-muted-foreground text-xs">Primo contatto da verificare</p>}
                       <p className="text-muted-foreground text-xs">
                         {client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}

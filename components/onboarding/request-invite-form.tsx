@@ -67,7 +67,7 @@ export const RequestInviteForm = ({ submit }: { submit: FormAction }) => {
       </div>
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="note" optional>
-          Perché vuoi entrare?
+          Con chi lavori e su che cosa?
         </FieldLabel>
         <Textarea
           id="note"
@@ -95,7 +95,8 @@ export const AdminAccessRequestForm = ({ request }: { request: FormAction }) => 
       <output className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
         <span>Richiesta ricevuta.</span>
         <span className="text-muted-foreground">
-          Se manca l’account amministratore, il link per crearlo arriverà via email. Scade dopo {durationInItalian(ADMIN_ACCESS_TTL_MS)}.
+          Se l’amministratore non è ancora in Interno, il link di accesso arriverà via email. Scade dopo{' '}
+          {durationInItalian(ADMIN_ACCESS_TTL_MS)}.
         </span>
       </output>
     )

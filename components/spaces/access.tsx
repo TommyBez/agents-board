@@ -8,20 +8,22 @@ import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
 import type { SessionMember } from '@/lib/session'
-import { appointContact, removeParticipant, revokeInvite, setAgentConnection, setMayConnect, setSpaceStatus } from '@/lib/spaces/actions'
+import { appointContact, removeParticipant, setAgentConnection, setMayConnect, setSpaceStatus } from '@/lib/spaces/actions'
 import { actorIn } from '@/lib/spaces/actor'
 import { openAssignments } from '@/lib/spaces/feed'
 import { isShared } from '@/lib/spaces/identity'
-import { firstContactEmail, roster, spaceInvitations } from '@/lib/spaces/manage'
-import { sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
+import { spaceInvitations } from '@/lib/spaces/invitations'
+import { firstContactEmail, roster } from '@/lib/spaces/manage'
+import { SIDE_NAME, sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath } from '@/lib/spaces/routes'
 import { taskList } from '@/lib/tasks/queries'
 import { isFinished } from '@/lib/tasks/state'
 
+import { InvitationEntry } from './invitation-entry'
 import { InviteForm } from './invite'
 import { PARTICIPANT_ROW } from './layouts'
-import { body, link, Panel, subheading } from './panel'
+import { body, Panel, subheading } from './panel'
 import { PersonLine } from './person-line'
 
 const LIFECYCLE_TITLES: Record<Space['status'], string> = {
@@ -85,18 +87,12 @@ type Roster = Awaited<ReturnType<typeof roster>>
 type Person = Roster['people'][number]
 type Connection = Roster['connections'][number]
 
-const authorizedState = ({ enabled, seen }: Connection): string => {
-  if (!enabled) {
-    return 'Da abilitare'
+const connectionState = ({ authorized, enabled, seen, write }: Connection): string => {
+  if (authorized) {
+    const contact = seen ? `Ultimo contatto · ${formatDate(seen)}` : 'In attesa del primo contatto'
+    return `${contact} · ${write ? 'Scrittura' : 'Sola lettura'}`
   }
-  return seen ? `Ultimo contatto · ${formatDate(seen)}` : 'In attesa del primo contatto'
-}
-
-const connectionState = (connection: Connection): string => {
-  if (connection.authorized) {
-    return `${authorizedState(connection)} · ${connection.write ? 'Scrittura' : 'Sola lettura'}`
-  }
-  return connection.enabled ? 'Serve un nuovo consenso' : 'Disabilitata'
+  return enabled ? 'Serve un nuovo consenso' : 'Disabilitata'
 }
 
 const AgentConnection = ({ space, person, connection }: { space: Space; person: Person; connection: Connection }) => {
@@ -137,7 +133,7 @@ const REMOVED_FROM_INTERNO = [
   'I suoi messaggi programmati e quelli dei suoi agenti vengono annullati.',
   'I task aperti, suoi e dei suoi agenti, restano senza responsabile. In questa pagina trovi quelli dei canali che leggi.',
   'Messaggi e risultati restano, con il suo nome.',
-  'L’account e gli altri suoi spazi non cambiano. Per ora non puoi invitare di nuovo in Interno chi ha già un account.',
+  'L’account e gli altri suoi spazi non cambiano.',
 ]
 
 const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
@@ -285,36 +281,9 @@ const invitationState = ({ status, sentAt }: Invitation, expired: boolean): stri
   return sentAt ? 'Inviato' : 'Invio non confermato'
 }
 
-const InvitationEntry = ({ space, invitation, expired }: { space: Space; invitation: Invitation; expired: boolean }) => {
-  const { id, email, side, canConnect, sentAt, expiresAt } = invitation
-  const pending = invitation.status === 'pending'
-  return (
-    <li className="space-y-2 py-3 text-sm">
-      <p className="font-medium">{email}</p>
-      <p className="text-muted-foreground text-[13px]">
-        {invitationState(invitation, expired)} · {sideTitle(side, space.name)}
-      </p>
-      {pending && !expired && <p className="text-muted-foreground text-xs">Scade il {formatDate(expiresAt)}</p>}
-      {pending && space.status === 'active' && (
-        <details>
-          <summary className={link}>{sentAt ? 'Reinvia' : 'Riprova invio'}</summary>
-          <InviteForm space={space.path} name={space.name} email={email} side={side} agents={canConnect} resend />
-        </details>
-      )}
-      {pending && !expired && (
-        <ActionForm action={revokeInvite.bind(null, { space: space.path, invitation: id })}>
-          <button type="submit" className="button small">
-            Revoca invito
-          </button>
-        </ActionForm>
-      )}
-    </li>
-  )
-}
-
 export const Invitations = async ({ space }: { space: Space }) => {
   const active = space.status === 'active'
-  const [invitations, firstContact] = await Promise.all([spaceInvitations(space), firstContactEmail(space)])
+  const [invitations, firstContact] = await Promise.all([spaceInvitations(space.id), firstContactEmail(space)])
   const prepared = active ? null : firstContact
   const now = new Date()
   return (
@@ -325,7 +294,7 @@ export const Invitations = async ({ space }: { space: Space }) => {
             <UserPlus className="text-primary" size={18} />
             Invita una persona
           </h2>
-          <InviteForm name={space.name} space={space.path} email={firstContact ?? undefined} />
+          <InviteForm space={{ id: space.id, name: space.name, path: space.path, side: space.side }} email={firstContact ?? undefined} />
         </Panel>
       )}
       {(prepared !== null || invitations.length > 0) && (
@@ -333,14 +302,29 @@ export const Invitations = async ({ space }: { space: Space }) => {
           <h2 className={`mb-2 ${subheading}`}>Inviti</h2>
           <ul className="divide-y">
             {prepared !== null && (
-              <li className="space-y-2 py-3 text-sm">
-                <p className="font-medium">{prepared}</p>
-                <p className="text-muted-foreground text-[13px]">Preparato · {sideTitle('client', space.name)}</p>
+              <li className="space-y-0.5 py-3 text-sm">
+                <p className="font-medium wrap-anywhere">{prepared}</p>
+                <p className="text-muted-foreground text-[13px]">Preparato · {SIDE_NAME.client}</p>
               </li>
             )}
-            {invitations.map((invitation) => (
-              <InvitationEntry key={invitation.id} space={space} invitation={invitation} expired={invitation.expiresAt <= now} />
-            ))}
+            {invitations.map((invitation) => {
+              const { id, email, side, status, sentAt, expiresAt } = invitation
+              const pending = status === 'pending'
+              const expired = expiresAt <= now
+              const resendLabel = sentAt ? 'Reinvia' : 'Riprova invio'
+              return (
+                <InvitationEntry
+                  key={email}
+                  space={space.path}
+                  invitation={id}
+                  email={email}
+                  detail={`${invitationState(invitation, expired)} · ${SIDE_NAME[side]}`}
+                  expiry={pending && !expired ? `Scade il ${formatDate(expiresAt)}` : undefined}
+                  resend={pending && active ? resendLabel : undefined}
+                  revocable={pending && !expired}
+                />
+              )
+            })}
           </ul>
         </Panel>
       )}

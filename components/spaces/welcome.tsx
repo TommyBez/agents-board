@@ -13,12 +13,11 @@ import type { SpaceViewer } from '@/lib/spaces/viewer'
 import { heading } from './panel'
 import { PersonLine } from './person-line'
 
-export type AgentConnection = 'new' | 'consent' | 'waiting' | 'seen'
+export type AgentConnection = 'new' | 'consent' | 'seen'
 
 const CONNECT: Record<AgentConnection, string> = {
   new: 'Collega il tuo agente',
   consent: 'Riprendi il collegamento',
-  waiting: 'Verifica abilitazione',
   seen: 'I miei agenti',
 }
 

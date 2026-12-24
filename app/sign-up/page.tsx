@@ -3,58 +3,24 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { AuthForm } from '@/components/account/auth-form'
-import { AuthCard, InvalidInvite, LINK_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
-import { SignOutButton } from '@/components/account/sign-out-button'
+import { AuthCard, LINK_CLASS } from '@/components/account/form-ui'
 import { AuthCardSkeleton } from '@/components/account/skeletons'
-import { nextStep, pathAfterInvitation } from '@/lib/accounts/entry'
-import { findInvitation } from '@/lib/accounts/invitations'
-import { ACCOUNT_PATHS, INVITE_PARAM } from '@/lib/accounts/routes'
+import { nextStep } from '@/lib/accounts/entry'
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { getSessionUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Registrati — T-Board' }
 
-interface SignUpPageProps {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}
-
-export default function SignUpPage({ searchParams }: SignUpPageProps) {
+export default function SignUpPage() {
   return (
     <Suspense fallback={<AuthCardSkeleton />}>
-      <SignUp searchParams={searchParams} />
+      <SignUp />
     </Suspense>
   )
 }
 
-const SignUp = async ({ searchParams }: SignUpPageProps) => {
+const SignUp = async () => {
   const me = await getSessionUser()
-  const query = await searchParams
-  const token = query[INVITE_PARAM]
-
-  if (typeof token === 'string' && token) {
-    const invite = await findInvitation(token)
-    if (me) {
-      if (!invite || me.email === invite.email) {
-        redirect(pathAfterInvitation(token))
-      }
-      return (
-        <AuthCard title="Hai aperto un altro account" subtitle="L’invito è per un altro indirizzo email.">
-          <p className="text-sm wrap-anywhere">
-            Account attivo · <strong>{me.email}</strong>
-          </p>
-          <SignOutButton className={PRIMARY_BUTTON} label="Cambia account" />
-          <Link className={LINK_CLASS} href="/">
-            Torna a T-Board
-          </Link>
-        </AuthCard>
-      )
-    }
-    if (!invite) {
-      return <InvalidInvite />
-    }
-    return <AuthForm invite={{ token, email: invite.email, inviter: invite.inviter }} next={pathAfterInvitation(token)} />
-  }
-
   if (me) {
     const { href } = await nextStep(me)
     redirect(href)

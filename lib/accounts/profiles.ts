@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
-import { invite, inviteRequest, profile, user } from '@/lib/db/schema'
+import { invitation, inviteRequest, profile, user } from '@/lib/db/schema'
 
 import { fullName } from './profile'
 import type { PersonName, ProfileFields } from './profile'
@@ -11,9 +11,9 @@ import type { PersonName, ProfileFields } from './profile'
 export const suggestedName = async (userId: string): Promise<string> => {
   const [request] = await db
     .select({ name: inviteRequest.name })
-    .from(invite)
-    .innerJoin(inviteRequest, eq(invite.requestId, inviteRequest.id))
-    .where(eq(invite.usedByUserId, userId))
+    .from(invitation)
+    .innerJoin(inviteRequest, eq(inviteRequest.id, invitation.requestId))
+    .where(eq(invitation.acceptedBy, userId))
     .limit(1)
   return request?.name ?? ''
 }

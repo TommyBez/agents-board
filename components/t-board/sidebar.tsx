@@ -14,6 +14,8 @@ import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { boardDeployment } from '@/lib/board/connection'
 import { channelPath, HOME_PATH, personPath } from '@/lib/channels/routes'
 import { INTERNAL } from '@/lib/spaces/identity'
+import { pendingInvitations } from '@/lib/spaces/invitations'
+import { invitationsWaiting } from '@/lib/spaces/model'
 import { accessPath, SPACES } from '@/lib/spaces/routes'
 
 import { DESTINATIONS } from './destinations'
@@ -45,7 +47,11 @@ export const Sidebar = () => (
       <Link href={SPACES} className="hover:bg-sidebar-accent mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-sm font-medium">
         <LockKeyhole size={15} aria-hidden /> Interno
         <span className="text-primary ml-auto flex items-center gap-1.5 text-xs">
-          Spazi <ArrowLeftRight size={14} aria-hidden />
+          Spazi
+          <Suspense fallback={null}>
+            <InvitationsBadge />
+          </Suspense>
+          <ArrowLeftRight size={14} aria-hidden />
         </span>
       </Link>
       <SidebarCommands actors={actors()} directory={directory()} />
@@ -91,6 +97,20 @@ export const Sidebar = () => (
     </div>
   </>
 )
+
+const InvitationsBadge = async () => {
+  const { member } = await workspaceSession()
+  const { length } = await pendingInvitations(member.userId)
+  if (!length) {
+    return null
+  }
+  return (
+    <span className="bg-primary min-w-5 rounded-md px-1.5 text-center leading-5 font-semibold text-white">
+      <span aria-hidden>{length}</span>
+      <span className="sr-only">{invitationsWaiting(length)}</span>
+    </span>
+  )
+}
 
 const AccessLink = async () => {
   if (!(await managesInterno())) {

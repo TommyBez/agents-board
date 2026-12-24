@@ -1,20 +1,19 @@
 import { ACCOUNT_PATHS, withQuery } from '../accounts/routes'
-import { MAX_SEARCH_TEXT, MESSAGE_ID_PATTERN, MIN_CHANNEL_SEARCH_TEXT } from '../board/limits'
+import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '../board/limits'
 import { validProject } from '../tasks/labels'
-import { isShared, SHARED_PATH } from './identity'
+import { isShared } from './identity'
 
 export const SPACES = '/spazi'
-export const ACCEPT_PARAM = 'invito'
 export const RETURN_PARAM = 'spazio'
 export const SEARCH_PARAM = 'q'
 
 const ON = '1'
+const NEW_SPACE_PARAM = 'nuovo'
 const PREVIEW_PARAM = 'anteprima'
-const CONVERSATION = 'conversazione'
+export const CONVERSATION = 'conversazione'
 const FEED_QUERY = { search: SEARCH_PARAM, before: 'prima', project: 'progetto', filter: 'filtro' } as const
 const COMPOSE_QUERY = { write: 'scrivi', to: 'a', example: 'esempio', page: 'pagina' } as const
 const REPLY_QUERY = { after: 'dopo', internal: 'interno', fromInside: 'risposta' } as const
-const RETURN_QUERY = { thread: CONVERSATION, agents: 'agenti' } as const
 const EXPIRED = 'scaduta'
 const WRITE = { post: 'messaggio', assign: 'incarico' } as const
 
@@ -53,6 +52,8 @@ const field = (query: Query, name: string): string => {
   const value = query[name]
   return typeof value === 'string' ? value.trim() : ''
 }
+
+export const createsSpace = (query: Query): boolean => field(query, NEW_SPACE_PARAM) === ON
 
 export const isPreview = (query: Query): boolean => field(query, PREVIEW_PARAM) === ON
 
@@ -112,6 +113,8 @@ const feedParameters = ({ preview, search, before, project, filter }: FeedLink) 
   [FEED_QUERY.filter]: filter !== 'all' && filter,
 })
 
+export const NEW_SPACE_PATH = withQuery(SPACES, parameters({ [NEW_SPACE_PARAM]: true }).toString())
+
 const pathOf = (space: string): string => `${SPACES}/${encodeURIComponent(space)}`
 
 export interface SpaceLink extends FeedLink {
@@ -152,35 +155,8 @@ export const peoplePath = (space: string, preview = false): string =>
 
 export const accessPath = (space: string): string => `${pathOf(space)}/accessi`
 
-export const acceptPath = (token: string): string => withQuery(SPACES, new URLSearchParams({ [ACCEPT_PARAM]: token }).toString())
-
 const forSpace = (path: string, space: string) => withQuery(path, new URLSearchParams({ [RETURN_PARAM]: space }).toString())
 
 export const onboardingPath = (space: string): string => forSpace(ACCOUNT_PATHS.onboarding, space)
 
 export const agentSettingsPath = (space: string): string => (isShared(space) ? forSpace(ACCOUNT_PATHS.agents, space) : ACCOUNT_PATHS.agents)
-
-export interface ReturnTarget {
-  space: string
-  href: string
-  query: string
-}
-
-export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown; agents?: boolean } = {}): ReturnTarget | null => {
-  if (typeof space !== 'string' || !SHARED_PATH.test(space)) {
-    return null
-  }
-  const query = new URLSearchParams({ [RETURN_PARAM]: space })
-  let destination = spacePath(space)
-  if (typeof thread === 'string' && MESSAGE_ID_PATTERN.test(thread)) {
-    query.set(RETURN_QUERY.thread, thread)
-    destination = sharedThreadPath(space, thread)
-  } else if (agents === true) {
-    query.set(RETURN_QUERY.agents, ON)
-    destination = agentSettingsPath(space)
-  }
-  return { space, href: destination, query: query.toString() }
-}
-
-export const spaceReturn = (params: Query) =>
-  returnTo(params[RETURN_PARAM], { thread: params[RETURN_QUERY.thread], agents: params[RETURN_QUERY.agents] === ON })
