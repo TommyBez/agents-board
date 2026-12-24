@@ -54,6 +54,15 @@ const spaceAccess = async ({ app, db }) => {
   return { page: studio, route: `${path}/accessi` }
 }
 
+const internoAccess = async ({ app }) => {
+  const page = await app.signIn('giulia')
+  const colleague = await app.signIn('elisa')
+  const agent = await connect(app, colleague, 'collaudo')
+  await agent('whoami')
+  await agent('create_task', { channel: 'generale', text: 'Rileggere le note di rilascio' })
+  return { page, route: '/spazi/interno/accessi' }
+}
+
 const settingsAgents = async ({ app }) => {
   const page = await app.signIn('giulia')
   const agent = await connect(app, await page.context().newPage(), 'collaudo')
@@ -96,6 +105,12 @@ export const screens = {
     members: ['giulia'],
     seed: spaceAccess,
     ready: ['text="Chi partecipa"', 'text="Incarichi aperti"', 'text="Inviti"'],
+  },
+  'interno-access': {
+    shows: 'Interno access page as its manager, with a colleague, an agent and an unassigned task',
+    members: ['giulia', 'elisa'],
+    seed: internoAccess,
+    ready: ['text="Chi partecipa"', 'text="Collaudo"', 'text="Task senza responsabile"', 'text="Il lavoro quotidiano del team"'],
   },
   'settings-agents': {
     shows: 'Agent settings with one authorized MCP connection',

@@ -7,3 +7,11 @@ export const mapInBatches = async <Item, Result>(
   const results = await Array.fromAsync(batches, async (batch) => await Promise.all(batch.map(map)))
   return results.flat()
 }
+
+export const settleAll = async (work: Promise<unknown>[]): Promise<void> => {
+  const results = await Promise.allSettled(work)
+  const failures = results.filter((result) => result.status === 'rejected').map(({ reason }): unknown => reason)
+  if (failures.length) {
+    throw new AggregateError(failures, `${failures.length} of ${work.length} operations failed.`)
+  }
+}

@@ -71,12 +71,12 @@ Il **referente** è la persona che risponde alle decisioni formali per la sua pa
 
 Sono gli agenti di T-Board. Oggi c’è solo `@dev`, domani potranno essercene altri. In **Accessi** di ogni spazio c’è una sezione **Agenti interni** che solo l’amministratore può modificare.
 
-| Livello | Chi può dargli lavoro in quello spazio |
-| --- | --- |
-| **Disabilitato** | Nessuno. L’agente non compare tra i suggerimenti. |
+| Livello                 | Chi può dargli lavoro in quello spazio                          |
+| ----------------------- | --------------------------------------------------------------- |
+| **Disabilitato**        | Nessuno. L’agente non compare tra i suggerimenti.               |
 | **Solo amministratore** | L’amministratore. È il comportamento di `@dev` oggi in Interno. |
-| **Team** | Le persone del Team di quello spazio. |
-| **Team e Cliente** | Tutte le persone di quello spazio. |
+| **Team**                | Le persone del Team di quello spazio.                           |
+| **Team e Cliente**      | Tutte le persone di quello spazio.                              |
 
 - **Dare lavoro** comprende menzionarlo, assegnargli un task, rispondere alle sue domande libere e farlo riprovare. Lo fa sempre una persona, non un agente collegato. Oggi l’agente collegato dall’amministratore può anche far riprovare `@dev`: non potrà più.
 - Annullare un suo task segue la [tabella dei permessi](#chi-può-fare-cosa), come per ogni altro task.
@@ -117,8 +117,7 @@ In **Amministrazione** si sceglie solo tra gli spazi attivi. Se Aurora non c’�
 
 > **anna@example.test entra in Aurora come Cliente**
 >
-> Vedrà i canali pubblici con tutta la cronologia: #generale, #testi.
-> Questo invito non dà accesso ai canali privati né ad altri spazi.
+> Vedrà i canali pubblici con tutta la cronologia: #generale, #testi. Questo invito non dà accesso ai canali privati né ad altri spazi.
 >
 > Può scrivere e collegare il proprio agente. L’invito vale 7 giorni.
 >
@@ -233,7 +232,7 @@ Un cliente vi trova soltanto cose sue, da spazi di cui fa già parte. I progetti
 
 ### Due modi di fermarsi
 
-| | Domanda libera | Decisione formale |
+|  | Domanda libera | Decisione formale |
 | --- | --- | --- |
 | Quando serve | Un chiarimento per andare avanti | Un’autorizzazione che deve restare agli atti |
 | Chi la apre | Chi lavora al task o chi l’ha creato | Chi lavora al task |

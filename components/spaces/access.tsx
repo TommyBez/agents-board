@@ -2,15 +2,22 @@ import { Archive, ArrowRight, Bot, ChevronRight, Pause, UserPlus } from 'lucide-
 import Link from 'next/link'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { channelTitle } from '@/lib/channels/policy'
+import { threadPath } from '@/lib/channels/routes'
+import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { formatDate } from '@/lib/dates'
+import { db } from '@/lib/db'
 import type { SessionMember } from '@/lib/session'
 import { appointContact, removeParticipant, revokeInvite, setAgentConnection, setMayConnect, setSpaceStatus } from '@/lib/spaces/actions'
 import { actorIn } from '@/lib/spaces/actor'
 import { openAssignments } from '@/lib/spaces/feed'
+import { isShared } from '@/lib/spaces/identity'
 import { firstContactEmail, roster, spaceInvitations } from '@/lib/spaces/manage'
-import { sideTitle, spaceState } from '@/lib/spaces/model'
+import { sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath } from '@/lib/spaces/routes'
+import { taskList } from '@/lib/tasks/queries'
+import { isFinished } from '@/lib/tasks/state'
 
 import { InviteForm } from './invite'
 import { PARTICIPANT_ROW } from './layouts'
@@ -93,22 +100,22 @@ const connectionState = (connection: Connection): string => {
 }
 
 const AgentConnection = ({ space, person, connection }: { space: Space; person: Person; connection: Connection }) => {
-  const { clientId, client, name, purpose, enabled } = connection
+  const { clientId, name, purpose, enabled } = connection
   return (
     <div className="bg-sidebar flex flex-wrap items-center justify-between gap-3 rounded-xl p-3 text-sm">
       <div className="min-w-0 flex-1 basis-44">
         <p className="flex items-start gap-2 font-semibold">
           <Bot size={17} aria-hidden className="mt-0.5 shrink-0" />
-          {name ?? client}
+          {name}
         </p>
-        <p className="text-muted-foreground mt-1">{purpose}</p>
+        {purpose && <p className="text-muted-foreground mt-1">{purpose}</p>}
         <p className="text-muted-foreground mt-1 text-xs">{connectionState(connection)}</p>
       </div>
       {person.canConnect && space.status === 'active' && (
         <ActionForm
           action={setAgentConnection.bind(null, { space: space.path, person: person.id, client: clientId, enabled: !enabled })}
           className="space-y-2"
-          confirm={enabled ? 'Revoca accesso e notifiche. Gli incarichi rimangono aperti.' : undefined}
+          confirm={enabled ? 'Revoca accesso, notifiche e messaggi programmati. Il lavoro assegnato resta aperto.' : undefined}
         >
           <button type="submit" className="button small">
             {enabled ? 'Revoca agente' : 'Abilita agente'}
@@ -118,6 +125,20 @@ const AgentConnection = ({ space, person, connection }: { space: Space; person: 
     </div>
   )
 }
+
+const REMOVED_FROM_CLIENT_SPACE = [
+  'Perde subito l’accesso allo spazio, insieme ai suoi agenti.',
+  'Gli incarichi aperti, suoi e dei suoi agenti, restano senza responsabile. Li trovi in questa pagina.',
+  'Le decisioni in attesa di una sua risposta vanno chieste di nuovo.',
+  'Messaggi e risultati restano, con il suo nome.',
+]
+const REMOVED_FROM_INTERNO = [
+  'Perde subito l’accesso a tutti i canali di Interno, anche privati. I suoi agenti in Interno vengono scollegati.',
+  'I suoi messaggi programmati e quelli dei suoi agenti vengono annullati.',
+  'I task aperti, suoi e dei suoi agenti, restano senza responsabile. In questa pagina trovi quelli dei canali che leggi.',
+  'Messaggi e risultati restano, con il suo nome.',
+  'L’account e gli altri suoi spazi non cambiano. Per ora non puoi invitare di nuovo in Interno chi ha già un account.',
+]
 
 const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
   const target = { space: space.path, person: person.id }
@@ -141,7 +162,11 @@ const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
         <ActionForm
           action={setMayConnect.bind(null, { ...target, allowed: !person.canConnect })}
           className="space-y-2"
-          confirm={person.canConnect ? 'Revoca tutti i suoi agenti. La persona mantiene l’accesso.' : undefined}
+          confirm={
+            person.canConnect
+              ? 'Revoca tutti i suoi agenti e annulla i loro messaggi programmati. La persona mantiene l’accesso.'
+              : undefined
+          }
         >
           <button type="submit" className="button small">
             {person.canConnect ? 'Disabilita collegamenti' : 'Consenti collegamenti'}
@@ -150,7 +175,8 @@ const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
         <ActionForm
           action={removeParticipant.bind(null, target)}
           className="space-y-2"
-          confirm="La persona e i suoi agenti perderanno l’accesso. Messaggi e incarichi resteranno nello spazio."
+          effects={isShared(space) ? REMOVED_FROM_CLIENT_SPACE : REMOVED_FROM_INTERNO}
+          confirm={`Rimuovi ${person.handle === null ? person.email : `@${person.handle}`} da ${spaceTitle(space)}`}
         >
           <button type="submit" className="button small text-destructive">
             Rimuovi dallo spazio
@@ -216,6 +242,28 @@ export const OpenWork = async ({ me, space }: { me: SessionMember; space: Space 
           <span className="text-muted-foreground block">
             {people.some((p) => p.handle === row.assignee?.handle && p.canWrite) ? `@${row.assignee?.handle}` : 'Da riassegnare'} · Apri →
           </span>
+        </Link>
+      ))}
+    </Panel>
+  )
+}
+
+export const UnassignedTasks = async ({ me }: { me: SessionMember }) => {
+  const { items, channelRequired } = await taskList(me, await channelAccess(db, me.userId, INTERNAL_SCOPE), {})
+  const waiting = items.filter(({ state, workingBy, assignee }) => !isFinished(state) && workingBy === null && assignee?.listed !== true)
+  if (!waiting.length && channelRequired !== true) {
+    return null
+  }
+  return (
+    <Panel className="space-y-2 p-5">
+      <h2 className={subheading}>Task senza responsabile</h2>
+      {channelRequired === true && (
+        <p className={body}>I canali sono troppi per un solo elenco. Controlla i task aperti nei singoli canali.</p>
+      )}
+      {waiting.map(({ id, channel, text }) => (
+        <Link className="hover:bg-muted block rounded-lg px-2 py-2 text-sm" key={id} href={threadPath(channel, id)}>
+          <span className="line-clamp-2 font-medium">{text}</span>
+          <span className="text-muted-foreground block">{channelTitle(channel)} · Apri →</span>
         </Link>
       ))}
     </Panel>

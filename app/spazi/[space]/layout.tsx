@@ -6,6 +6,7 @@ import { FrameHeader } from '@/components/spaces/header'
 import { LiveUpdates } from '@/components/ui/live-updates'
 import { getSessionMember } from '@/lib/session'
 import { isOpen, isReachable } from '@/lib/spaces/access'
+import { isShared } from '@/lib/spaces/identity'
 
 import { spaceOf } from './space'
 
@@ -17,7 +18,7 @@ const SpaceHeader = async ({ params }: { params: Params }) => {
   if (!space || !isReachable(space)) {
     return <FrameHeaderSkeleton tabs />
   }
-  return <FrameHeader me={me} space={space} live={isOpen(space) && <LiveUpdates space={path} />} />
+  return <FrameHeader me={me} space={space} live={isOpen(space) && <LiveUpdates space={isShared(space) ? path : undefined} />} />
 }
 
 export default function SpaceLayout({ children, params }: { children: ReactNode; params: Params }) {

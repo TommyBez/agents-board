@@ -16,7 +16,7 @@ import { invitation, member, organization, profile, user } from '@/lib/db/schema
 import { deliverInvitation } from '@/lib/email'
 import type { Outcome } from '@/lib/outcome'
 
-import { managedSpace } from './access'
+import { managedClientSpace } from './access'
 import { spaceInviteEmail } from './emails'
 import { INTERNAL } from './identity'
 import type { Side } from './identity'
@@ -55,7 +55,7 @@ export const inviteToSpace = async (
   if (!isValidEmail(email)) {
     throw new SpaceError('Controlla l’indirizzo email.')
   }
-  const space = await managedSpace(db, userId, path)
+  const space = await managedClientSpace(db, userId, path)
   if (!space || space.status !== 'active') {
     throw new SpaceError('Per invitare qualcuno, attiva prima lo spazio.')
   }

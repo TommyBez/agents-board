@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { useSearchParams, useSelectedLayoutSegment } from 'next/navigation'
 
+import { spaceEntry } from '@/lib/channels/routes'
+import { isShared } from '@/lib/spaces/identity'
 import { spaceState } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { accessPath, isPreview, peoplePath, spacePath } from '@/lib/spaces/routes'
@@ -24,7 +26,12 @@ export const SpaceTabs = ({ space }: { space: Space }) => {
   const active = space.status === 'active'
   return (
     <nav aria-label="Spazio" className={TABS_BAR}>
-      {active && (
+      {!isShared(space) && (
+        <Link className="tab" href={spaceEntry(space)}>
+          Canali
+        </Link>
+      )}
+      {active && isShared(space) && (
         <>
           <Link className="tab" aria-current={tab === 'requests' ? 'page' : undefined} href={spacePath(space.path, { preview })}>
             Richieste

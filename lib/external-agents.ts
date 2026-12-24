@@ -29,7 +29,7 @@ export const listExternalAgentIdentities = async (organizationId: string): Promi
   return new Map(rows.map((row) => [row.profile, row]))
 }
 
-export const scheduleOwners = async (userId: string, clientId?: string): Promise<Set<string>> => {
+export const profilesOf = async (userId: string, clientId?: string): Promise<Set<string>> => {
   const rows = await db
     .select({ profile: mcpAgentIdentity.profile })
     .from(mcpAgentIdentity)

@@ -11,7 +11,7 @@ import { team } from '@/lib/board'
 import { cancelSchedules } from '@/lib/board/schedules'
 import { db } from '@/lib/db'
 import { archivedChannel, channelMember, privateChannel } from '@/lib/db/schema'
-import { scheduleOwners } from '@/lib/external-agents'
+import { profilesOf } from '@/lib/external-agents'
 import { runAction } from '@/lib/run-action'
 import type { SessionMember } from '@/lib/session'
 import { isInternalMember } from '@/lib/spaces/access'
@@ -106,7 +106,7 @@ export const removeChannelMember = async (input: MemberInput): Promise<ActionRes
 
 const stopSchedules = async (channel: string, userId?: string): Promise<boolean> => {
   try {
-    await cancelSchedules({ channel, profiles: userId === undefined ? undefined : await scheduleOwners(userId) })
+    await cancelSchedules({ channels: new Set([channel]), profiles: userId === undefined ? undefined : await profilesOf(userId) })
     return true
   } catch (error) {
     console.error('[t-board] channel schedule cancellation failed:', error)

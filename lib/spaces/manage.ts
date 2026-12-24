@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, desc, eq, getTableColumns, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
 
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { personName, suspended } from '@/lib/accounts/membership'
@@ -9,9 +9,11 @@ import { scopedBoard } from '@/lib/board/scope'
 import { channelAccess } from '@/lib/channels/visibility'
 import { connectionClient, connectionConsent, contacted, grantsWrite, usableConsent } from '@/lib/connections/live'
 import { revokeGrants } from '@/lib/connections/revoke'
+import type { GrantHolder } from '@/lib/connections/revoke'
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import {
+  channelMember,
   invitation,
   mcpAgentIdentity,
   member,
@@ -25,10 +27,11 @@ import {
 } from '@/lib/db/schema'
 import type { SessionMember } from '@/lib/session'
 
-import { managedSpace } from './access'
+import { managedClientSpace } from './access'
 import { withdrawDecisions } from './decisions'
+import { settleDeparture, silenceAgents } from './departure'
 import { webName } from './directory'
-import { INTERNAL, newSharedPath } from './identity'
+import { newSharedPath } from './identity'
 import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
 import { DEFAULT_EXAMPLE, SpaceError } from './model'
@@ -75,7 +78,7 @@ const lockSpace = async (tx: Tx, userId: string, path: string) => {
     .select({ id: organization.id, status: organization.status, lead: organization.clientLeadId })
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
-    .where(and(eq(organization.slug, path), eq(member.userId, userId), eq(member.role, 'owner'), ne(organization.id, INTERNAL)))
+    .where(and(eq(organization.slug, path), eq(member.userId, userId), eq(member.role, 'owner')))
     .for('update')
   const space = spaces.at(0)
   if (!space) {
@@ -84,7 +87,7 @@ const lockSpace = async (tx: Tx, userId: string, path: string) => {
   return space
 }
 
-const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: string) => {
+const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: string): Promise<GrantHolder[]> => {
   const conditions = and(
     eq(spaceConnection.organizationId, spaceId),
     userId === undefined ? undefined : eq(spaceConnection.userId, userId),
@@ -96,10 +99,11 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
     .where(conditions)
     .returning({ userId: spaceConnection.userId, clientId: spaceConnection.clientId })
   await revokeGrants(tx, affected)
+  return affected
 }
 
 export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>) => {
-  const space = await managedSpace(db, userId, path)
+  const space = await managedClientSpace(db, userId, path)
   if (!space) {
     throw new SpaceError(missing)
   }
@@ -155,12 +159,11 @@ export const revokeInvitation = async (userId: string, path: string, id: string)
   })
 }
 
-export const setConnection = async (userId: string, path: string, target: string, clientId: string, enabled: boolean) => {
-  await db.transaction(async (tx) => {
+export const setConnection = async (userId: string, path: string, target: string, clientId: string, enabled: boolean): Promise<boolean> => {
+  const { spaceId, withdrawn } = await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
     if (!enabled) {
-      await withdraw(tx, space.id, target, clientId)
-      return
+      return { spaceId: space.id, withdrawn: await withdraw(tx, space.id, target, clientId) }
     }
     const active = await tx
       .select()
@@ -173,17 +176,19 @@ export const setConnection = async (userId: string, path: string, target: string
       .update(spaceConnection)
       .set({ enabled: true })
       .where(and(eq(spaceConnection.userId, target), eq(spaceConnection.clientId, clientId), eq(spaceConnection.organizationId, space.id)))
+    return { spaceId: space.id, withdrawn: [] }
   })
+  return await silenceAgents(spaceId, withdrawn)
 }
 
 type SpaceMember = typeof member.$inferSelect
 
-const changeMember = async (
+const changeMember = async <Result>(
   userId: string,
   path: string,
   target: string,
-  change: (tx: Tx, space: Awaited<ReturnType<typeof lockSpace>>, entry: SpaceMember) => Promise<void>
-) => {
+  change: (tx: Tx, space: Awaited<ReturnType<typeof lockSpace>>, entry: SpaceMember) => Promise<Result>
+): Promise<Result> =>
   await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
     const entries = await tx
@@ -195,9 +200,8 @@ const changeMember = async (
     if (!entry || entry.role === 'owner') {
       throw new SpaceError(missing)
     }
-    await change(tx, space, entry)
+    return await change(tx, space, entry)
   })
-}
 
 export const appointLead = async (userId: string, path: string, target: string) => {
   await changeMember(userId, path, target, async (tx, space, entry) => {
@@ -211,24 +215,32 @@ export const appointLead = async (userId: string, path: string, target: string) 
   })
 }
 
-export const setCanConnect = async (userId: string, path: string, target: string, allowed: boolean) => {
-  await changeMember(userId, path, target, async (tx, space, entry) => {
-    if (!allowed) {
-      await withdraw(tx, space.id, target)
-    }
+export const setCanConnect = async (userId: string, path: string, target: string, allowed: boolean): Promise<boolean> => {
+  const { spaceId, withdrawn } = await changeMember(userId, path, target, async (tx, space, entry) => {
     await tx.update(member).set({ canConnect: allowed }).where(eq(member.id, entry.id))
+    return { spaceId: space.id, withdrawn: allowed ? [] : await withdraw(tx, space.id, target) }
   })
+  return await silenceAgents(spaceId, withdrawn)
 }
 
-export const removeMember = async (userId: string, path: string, target: string) => {
-  await changeMember(userId, path, target, async (tx, space, entry) => {
+const leavePrivateChannels = async (tx: Tx, spaceId: string, userId: string) => {
+  const ofSpace = tx.select({ path: spaceChannel.path }).from(spaceChannel).where(eq(spaceChannel.organizationId, spaceId))
+  await tx.delete(channelMember).where(and(eq(channelMember.userId, userId), inArray(channelMember.path, ofSpace)))
+}
+
+export const removeMember = async (userId: string, path: string, target: string): Promise<boolean> => {
+  const spaceId = await changeMember(userId, path, target, async (tx, space, entry) => {
     await withdraw(tx, space.id, target)
+    await tx.delete(spaceConnection).where(and(eq(spaceConnection.organizationId, space.id), eq(spaceConnection.userId, target)))
     if (space.lead === target) {
       await tx.update(organization).set({ clientLeadId: null }).where(eq(organization.id, space.id))
     }
+    await leavePrivateChannels(tx, space.id, target)
     await tx.delete(member).where(eq(member.id, entry.id))
     await withdrawDecisions(tx, space.id, { deciderId: target })
+    return space.id
   })
+  return await settleDeparture(spaceId, target)
 }
 
 export const roster = async (space: Space) => {
@@ -258,8 +270,8 @@ export const roster = async (space: Space) => {
         userId: spaceConnection.userId,
         purpose: spaceConnection.purpose,
         enabled: spaceConnection.enabled,
-        name: mcpAgentIdentity.agentName,
-        seen: mcpAgentIdentity.lastSeenAt,
+        names: sql<string[]>`array_remove(array_agg(${mcpAgentIdentity.agentName} order by ${mcpAgentIdentity.createdAt}), null)`,
+        seen: max(mcpAgentIdentity.lastSeenAt),
         authorized: sql<boolean>`coalesce(${usableConsent}, false)`,
         write: sql<boolean>`coalesce(${grantsWrite}, false)`,
       })
@@ -268,11 +280,12 @@ export const roster = async (space: Space) => {
       .leftJoin(oauthConsent, connectionConsent)
       .leftJoin(mcpAgentIdentity, contacted({ ...getTableColumns(spaceConnection), authorizedAt: oauthConsent.updatedAt }))
       .where(eq(spaceConnection.organizationId, space.id))
+      .groupBy(spaceConnection.userId, spaceConnection.clientId, oauthClient.id, oauthConsent.id)
       .orderBy(spaceConnection.createdAt),
   ])
   return {
     people,
-    connections: connections.map((row) => ({ ...row, name: row.name === null ? null : webName(row.name) })),
+    connections: connections.map(({ names, client, ...row }) => ({ ...row, name: names.map(webName).join(', ') || client })),
   }
 }
 

@@ -235,7 +235,7 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await button(participant, 'Consenti collegamenti').waitFor()
   await manage('Consenti collegamenti')
   await button(participant, 'Disabilita collegamenti').waitFor()
-  await manage('Rimuovi dallo spazio', /La persona e i suoi agenti/u)
+  await manage('Rimuovi dallo spazio', /^Rimuovi @/u)
   await participant.waitFor({ state: 'detached' })
   await checkLayout(studio, 'space-access')
   await studio.setViewportSize({ width: 1440, height: 940 })

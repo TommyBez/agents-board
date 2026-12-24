@@ -174,6 +174,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
     notFound()
   }
   const shared = space && isShared(space) ? space : undefined
+  const connectable = space ? [space] : spaces
   const clients = allClients.filter((c) => !space || c.spaceId === space.id)
   const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
   const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
@@ -184,7 +185,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   return (
     <>
       {shared && <SharedSpaceBar space={shared} connected={latest !== undefined} />}
-      {(!shared || mayConnect(shared)) && (
+      {connectable.some(mayConnect) && (
         <ConnectAgent
           destination={shared ? spaceTitle(shared) : undefined}
           resumeUrl={shared && destination ? APP_URL + destination.href : undefined}
@@ -194,7 +195,9 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
           lastContact={latest ? `@${latest.agentName} ${viaPerson(me.handle)} · ${formatDate(latest.lastSeenAt)}` : null}
         />
       )}
-      {shared && !shared.canConnect && <output className="block text-sm">Collegamenti disabilitati dal referente.</output>}
+      {connectable.length > 0 && connectable.every(({ canConnect }) => !canConnect) && (
+        <output className="block text-sm">Collegamenti disabilitati dal referente.</output>
+      )}
 
       {clients.length > 0 && (
         <section aria-labelledby="clients-title" className="flex flex-col gap-2">

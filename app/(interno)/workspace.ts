@@ -15,6 +15,8 @@ import { readThread, threadPage } from '@/lib/messages/queries'
 import { listSchedules } from '@/lib/messages/schedules'
 import { listActors } from '@/lib/people'
 import { requireInternalUser } from '@/lib/session'
+import { membership } from '@/lib/spaces/access'
+import { INTERNAL } from '@/lib/spaces/identity'
 import { taskList } from '@/lib/tasks/queries'
 import type { NamedActor } from '@/lib/types'
 
@@ -29,6 +31,12 @@ export const decodedParam = (value: string) => {
 export const workspaceSession = cache(async () => {
   const member = await requireInternalUser()
   return { member, access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
+})
+
+export const managesInterno = cache(async () => {
+  const { member } = await workspaceSession()
+  const space = await membership(db, member.userId, INTERNAL)
+  return space?.manager === true
 })
 
 export const viewerActor = cache(async (): Promise<NamedActor> => {

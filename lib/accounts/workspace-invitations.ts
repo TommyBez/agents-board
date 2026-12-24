@@ -16,7 +16,7 @@ import { newInvitationToken, tokenDigest } from './invitation-token'
 import { ADMIN_ACCESS_COOLDOWN_MS, ADMIN_ACCESS_TTL_MS, INVITE_TTL_MS } from './invite-limits'
 import { accountByEmail } from './membership'
 import { fullName } from './profile'
-import { adminEmail } from './status'
+import { adminEmail, isAdministrator } from './status'
 
 export type InviteFailure = 'invalid_email' | 'account_exists' | 'unavailable' | 'concurrent_invite' | 'not_sent'
 
@@ -47,7 +47,8 @@ export const acceptWorkspaceInvitation = async (token: string, account: { userId
     if (!accepted.length) {
       return false
     }
-    await tx.insert(member).values({ id: randomUUID(), userId: account.userId, organizationId: INTERNAL }).onConflictDoNothing()
+    const role = isAdministrator(account.email) ? 'owner' : 'member'
+    await tx.insert(member).values({ id: randomUUID(), userId: account.userId, organizationId: INTERNAL, role }).onConflictDoNothing()
     return true
   })
 

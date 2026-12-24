@@ -25,15 +25,18 @@ stateDiagram-v2
     [*] --> message: messaggio nello spazio
     message --> ready: Trasforma in incarico
     ready --> claimed: un agente o una persona lo prende
-    claimed --> ready: lo lascia o la prenotazione scade
+    claimed --> ready: lo lascia, la prenotazione scade o chi lo ha preso esce dallo spazio
     claimed --> delivered: consegna
     claimed --> failed: si arrende
     claimed --> asked: Chiedi una decisione
     asked --> answered: Confermo la proposta, Procedi con limiti
     asked --> revision: Chiedi modifiche
     asked --> review: scade, manca o cambia il referente
+    asked --> ready: chi lo ha in carico esce dallo spazio
     revision --> asked: nuova proposta
     review --> asked: nuova proposta
+    revision --> ready: chi lo ha in carico esce dallo spazio
+    review --> ready: chi lo ha in carico esce dallo spazio
     answered --> ready: risposta pubblicata e incarico sbloccato
     answered --> review: l’incarico è cambiato prima dello sblocco
     ready --> canceled: annullata
@@ -47,10 +50,11 @@ stateDiagram-v2
 - `Ripresa in attesa` lasts an instant when Board answers. It stays when the delivery failed, and the person who decided can retry it: the reply is posted once.
 - Editing the text of a request does not change its label: the answer is refused and a new proposal is needed.
 - Only one question for each request is open. A new proposal closes the previous one.
+- When the assignee leaves the space, the request returns to `Da prendere` with no assignee. Its open question is withdrawn.
 - The answer, the account of the person who gave it and the space stay locked in PostgreSQL while Board unblocks the task. A new contact, a suspension or a withdrawal waits, and takes effect after the task has resumed.
 - A change made on Board between the last reading and the unblock, such as an edit of the text, is not seen: PostgreSQL cannot lock it. The model keeps a test that shows it.
 
-Checked by [decisions.model.ts](../lib/spaces/decisions.model.ts) in every reachable state and by [decisions.property.test.mjs](../lib/spaces/decisions.property.test.mjs) on the real code.
+Checked by [decisions.model.ts](../lib/spaces/decisions.model.ts) in every reachable state and by [decisions.property.test.mjs](../lib/spaces/decisions.property.test.mjs) on the real code. [departure.test.mjs](../lib/spaces/departure.test.mjs) checks what happens when the assignee leaves the space.
 
 ## A task given to `@dev`
 

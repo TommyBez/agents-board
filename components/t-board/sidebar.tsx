@@ -1,10 +1,10 @@
 import 'server-only'
 import { PopoverTrigger } from '@ui-sdk/react/popover'
-import { ArrowLeftRight, ChevronRight, ChevronsUpDown, Hash, LockKeyhole, Plus, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, ChevronsUpDown, Hash, KeyRound, LockKeyhole, Plus, X } from 'lucide-react'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
-import { actors, directory, unread, viewerActor, workspaceSession } from '@/app/(interno)/workspace'
+import { actors, directory, managesInterno, unread, viewerActor, workspaceSession } from '@/app/(interno)/workspace'
 import { AccountPopover } from '@/components/account/account-popover'
 import { Brand } from '@/components/brand'
 import { Avatar } from '@/components/ui/avatar'
@@ -13,7 +13,8 @@ import { RegionError } from '@/components/ui/region-error'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { boardDeployment } from '@/lib/board/connection'
 import { channelPath, HOME_PATH, personPath } from '@/lib/channels/routes'
-import { SPACES } from '@/lib/spaces/routes'
+import { INTERNAL } from '@/lib/spaces/identity'
+import { accessPath, SPACES } from '@/lib/spaces/routes'
 
 import { DESTINATIONS } from './destinations'
 import { NewChannelButton } from './new-channel'
@@ -61,6 +62,9 @@ export const Sidebar = () => (
           )}
         </NavLink>
       ))}
+      <Suspense fallback={null}>
+        <AccessLink />
+      </Suspense>
     </div>
 
     <div className="scroll-pane space-y-5 px-3 pt-2 pb-5">
@@ -87,6 +91,18 @@ export const Sidebar = () => (
     </div>
   </>
 )
+
+const AccessLink = async () => {
+  if (!(await managesInterno())) {
+    return null
+  }
+  return (
+    <SidebarLink href={accessPath(INTERNAL)} className="nav-item font-medium">
+      <KeyRound />
+      Accessi
+    </SidebarLink>
+  )
+}
 
 const ChannelList = async () => {
   const { channels } = await directory()

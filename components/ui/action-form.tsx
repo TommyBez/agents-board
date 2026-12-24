@@ -3,7 +3,7 @@
 import { toast } from '@ui-sdk/react/toast'
 import { Check, LoaderCircle } from 'lucide-react'
 import { unstable_rethrow } from 'next/navigation'
-import { startTransition, useActionState, useState } from 'react'
+import { startTransition, useActionState, useId, useState } from 'react'
 import type { ReactNode, SubmitEvent } from 'react'
 
 import { formValues } from '@/lib/action-result'
@@ -48,11 +48,12 @@ interface ActionFormProps {
   action: FormAction
   onSuccess?: (result: ActionDone) => void
   confirm?: string
+  effects?: string[]
   className?: string
   children: ReactNode | ((values: FormValues) => ReactNode)
 }
 
-export const ActionForm = ({ action, onSuccess, confirm, className, children }: ActionFormProps) => {
+export const ActionForm = ({ action, onSuccess, confirm, effects, className, children }: ActionFormProps) => {
   const [asking, setAsking] = useState(false)
   const [state, formAction, pending] = useActionState(
     submitted(action, (result) => {
@@ -85,6 +86,7 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
         {asking && confirm !== undefined && (
           <Confirmation
             text={confirm}
+            effects={effects}
             back={() => {
               setAsking(false)
             }}
@@ -108,15 +110,24 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
   )
 }
 
-const Confirmation = ({ text, back }: { text: string; back: () => void }) => {
+const Confirmation = ({ text, effects, back }: { text: string; effects?: string[]; back: () => void }) => {
   const [approved, setApproved] = useState(false)
+  const effectsId = useId()
   return (
     <div className="basis-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+      {effects && (
+        <ul id={effectsId} className="mb-3 list-disc space-y-1 pl-4">
+          {effects.map((effect) => (
+            <li key={effect}>{effect}</li>
+          ))}
+        </ul>
+      )}
       <label className="flex items-start gap-2">
         <input
           className="mt-1 size-4 shrink-0"
           type="checkbox"
           required
+          aria-describedby={effects && effectsId}
           checked={approved}
           onChange={(e) => {
             setApproved(e.target.checked)

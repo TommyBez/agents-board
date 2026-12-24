@@ -1,7 +1,7 @@
 import { ACCOUNT_PATHS, withQuery } from '../accounts/routes'
 import { MAX_SEARCH_TEXT, MESSAGE_ID_PATTERN, MIN_CHANNEL_SEARCH_TEXT } from '../board/limits'
 import { validProject } from '../tasks/labels'
-import { SHARED_PATH } from './identity'
+import { isShared, SHARED_PATH } from './identity'
 
 export const SPACES = '/spazi'
 export const ACCEPT_PARAM = 'invito'
@@ -158,7 +158,7 @@ const forSpace = (path: string, space: string) => withQuery(path, new URLSearchP
 
 export const onboardingPath = (space: string): string => forSpace(ACCOUNT_PATHS.onboarding, space)
 
-export const agentSettingsPath = (space: string): string => forSpace(ACCOUNT_PATHS.agents, space)
+export const agentSettingsPath = (space: string): string => (isShared(space) ? forSpace(ACCOUNT_PATHS.agents, space) : ACCOUNT_PATHS.agents)
 
 export interface ReturnTarget {
   space: string

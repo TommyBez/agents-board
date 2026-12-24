@@ -38,6 +38,7 @@ import {
 
 interface Done {
   notice?: string
+  warning?: string
 }
 type Gate = 'account' | 'onboarded'
 
@@ -159,12 +160,15 @@ export const revokeInvite = async (input: z.infer<typeof revokeSchema>): Promise
     return { notice: 'Invito revocato.' }
   })
 
+const unconfirmed = (confirmed: boolean, warning: string): Done => (confirmed ? {} : { warning })
+const STILL_SCHEDULED = 'Accesso ritirato. Alcuni messaggi programmati potrebbero ancora partire.'
+
 const connectionSchema = spaceSchema.extend({ person: z.string(), client: z.string(), enabled: z.boolean() })
 
 export const setAgentConnection = async (input: z.infer<typeof connectionSchema>): Promise<ActionResult> =>
   await spaceAction('onboarded', connectionSchema, input, async ({ userId }, { space, person, client, enabled }) => {
-    await setConnection(userId, space, person, client, enabled)
-    return { notice: enabled ? 'Collegamento abilitato.' : 'Accesso ritirato.' }
+    const confirmed = await setConnection(userId, space, person, client, enabled)
+    return { notice: enabled ? 'Collegamento abilitato.' : 'Accesso ritirato.', ...unconfirmed(confirmed, STILL_SCHEDULED) }
   })
 
 const personSchema = spaceSchema.extend({ person: z.string() })
@@ -180,14 +184,14 @@ const mayConnectSchema = personSchema.extend({ allowed: z.boolean() })
 
 export const setMayConnect = async (input: z.infer<typeof mayConnectSchema>): Promise<ActionResult> =>
   await spaceAction('onboarded', mayConnectSchema, input, async ({ userId }, { space, person, allowed }) => {
-    await setCanConnect(userId, space, person, allowed)
-    return { notice: 'Permessi aggiornati.' }
+    const confirmed = await setCanConnect(userId, space, person, allowed)
+    return { notice: 'Permessi aggiornati.', ...unconfirmed(confirmed, STILL_SCHEDULED) }
   })
 
 export const removeParticipant = async (input: PersonTarget): Promise<ActionResult> =>
   await spaceAction('onboarded', personSchema, input, async ({ userId }, { space, person }) => {
-    await removeMember(userId, space, person)
-    return { notice: 'Accessi ritirati. Controlla gli incarichi ancora aperti.' }
+    const confirmed = await removeMember(userId, space, person)
+    return unconfirmed(confirmed, 'Accesso rimosso. Controlla i suoi task aperti: alcuni messaggi programmati potrebbero ancora partire.')
   })
 
 export const closeWelcome = async (input: SpaceTarget): Promise<ActionResult> =>

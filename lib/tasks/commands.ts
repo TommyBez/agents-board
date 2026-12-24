@@ -100,7 +100,7 @@ const changed = async (actor: TaskActor, before: MessageView, after: MessageView
 const ownerBoard = (actor: TaskActor, root: TaskRoot): Board =>
   !actsInPerson(actor) && actorHandle(root.task.by) === actor.profile ? actor.board : team
 
-export const claimToken = (actor: TaskViewer): string => {
+export const claimToken = (actor: Pick<TaskViewer, 'profile'>): string => {
   const secret = process.env.BETTER_AUTH_SECRET ?? ''
   if (!secret) {
     throw new Error('Missing BETTER_AUTH_SECRET')
@@ -161,7 +161,7 @@ export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: str
   return await changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(team, actor.board, assignee)))
 }
 
-const recordAssignee = async (actor: TaskActor, root: TaskRoot, record: AssigneeRecord): Promise<MessageView> => {
+export const recordAssignee = async (actor: Pick<TaskActor, 'board'>, root: TaskRoot, record: AssigneeRecord): Promise<MessageView> => {
   const label = root.labels[ASSIGNEE_LABEL] ?? null
   if (label !== record.label) {
     await actor.board.label(root.id, {

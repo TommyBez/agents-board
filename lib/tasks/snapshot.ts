@@ -8,7 +8,8 @@ import type { TaskRoot } from './policy'
 import { currentTask } from './state'
 import type { TaskState } from './state'
 
-interface TaskSnapshot extends TaskFields {
+export interface TaskSnapshot extends TaskFields {
+  root: TaskRoot
   id: string
   channel: string
   state: TaskState
@@ -23,7 +24,7 @@ interface TaskSnapshot extends TaskFields {
   reason: string | null
 }
 
-export const taskSnapshot = (message: MessageView): (TaskSnapshot & { root: TaskRoot }) | null => {
+export const taskSnapshot = (message: MessageView): TaskSnapshot | null => {
   const root = currentTask(message)
   if (!isTaskRoot(root)) {
     return null

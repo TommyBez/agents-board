@@ -33,5 +33,14 @@ export const spaceViewer = (space: Space, person: SessionMember, preview: boolea
     return CLIENT_PREVIEW
   }
   const { side, manager, canConnect, welcomed, reminders } = space
-  return { person, preview: false, side, canManage: manager, canConnect, canDiscuss: side === 'team', welcomed, reminders }
+  return {
+    person,
+    preview: false,
+    side,
+    canManage: manager,
+    canConnect,
+    canDiscuss: side === 'team' && person.internal,
+    welcomed,
+    reminders,
+  }
 }

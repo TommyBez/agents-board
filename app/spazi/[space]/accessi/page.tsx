@@ -4,11 +4,13 @@ import { notFound } from 'next/navigation'
 import { cache, Suspense } from 'react'
 
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
-import { Invitations, Lifecycle, OpenWork, Participants } from '@/components/spaces/access'
+import { Invitations, Lifecycle, OpenWork, Participants, UnassignedTasks } from '@/components/spaces/access'
 import { AccessLayout } from '@/components/spaces/layouts'
-import { heading, link, Panel, subheading } from '@/components/spaces/panel'
+import { body, heading, link, Panel, subheading } from '@/components/spaces/panel'
 import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { requireOnboardedUser } from '@/lib/session'
+import { isShared } from '@/lib/spaces/identity'
 import { spaceState, spaceTitle } from '@/lib/spaces/model'
 import { agentSettingsPath, spacePath } from '@/lib/spaces/routes'
 
@@ -67,7 +69,7 @@ export default function AccessPage({ params }: { params: Params }) {
         }
       >
         <Panel className="space-y-3 p-5 sm:p-6">
-          <h2 className={subheading}>Richieste</h2>
+          <h2 className={subheading}>Scopo</h2>
           <Suspense
             fallback={
               <SkeletonStatus label="Caricamento della descrizione…" className="space-y-2.5">
@@ -104,7 +106,7 @@ const AccessHeader = async ({ params }: { params: Params }) => {
         <p className="text-primary mb-1 text-sm font-semibold">{spaceState[space.status]}</p>
         <h1 className={heading}>{spaceTitle(space)}</h1>
       </div>
-      {space.status === 'active' && (
+      {isShared(space) && space.status === 'active' && (
         <Link className="button" href={spacePath(space.path, { preview: true })}>
           <Eye />
           Vedi come il cliente
@@ -116,12 +118,23 @@ const AccessHeader = async ({ params }: { params: Params }) => {
 
 const SpaceLifecycle = async ({ params, active }: { params: Params; active: boolean }) => {
   const { space } = await managed(params)
-  return (space.status === 'active') === active && <Lifecycle key={space.status} space={space} />
+  return isShared(space) && (space.status === 'active') === active && <Lifecycle key={space.status} space={space} />
 }
 
 const SpaceInvitations = async ({ params }: { params: Params }) => {
   const { space } = await managed(params)
-  return <Invitations space={space} />
+  if (isShared(space)) {
+    return <Invitations space={space} />
+  }
+  return (
+    <Panel className="space-y-3 p-5">
+      <h2 className={subheading}>Inviti</h2>
+      <p className={body}>Gli inviti a Interno partono da Amministrazione.</p>
+      <Link className={link} href={`${ACCOUNT_PATHS.admin}#inviti`}>
+        Invita una persona <ArrowRight size={15} />
+      </Link>
+    </Panel>
+  )
 }
 
 const Purpose = async ({ params }: { params: Params }) => {
@@ -129,10 +142,12 @@ const Purpose = async ({ params }: { params: Params }) => {
   return (
     <>
       <p className="text-[15px] leading-relaxed">{space.purpose}</p>
-      <details>
-        <summary className="text-secondary-foreground min-h-8 cursor-pointer text-sm font-medium">Primo messaggio suggerito</summary>
-        <p className="bg-sidebar rounded-xl p-3 text-sm leading-relaxed">{space.example}</p>
-      </details>
+      {isShared(space) && (
+        <details>
+          <summary className="text-secondary-foreground min-h-8 cursor-pointer text-sm font-medium">Primo messaggio suggerito</summary>
+          <p className="bg-sidebar rounded-xl p-3 text-sm leading-relaxed">{space.example}</p>
+        </details>
+      )}
       {(space.status === 'active' || space.status === 'draft') && (
         <Link className={link} href={agentSettingsPath(space.path)}>
           <Bot size={17} />
@@ -156,12 +171,12 @@ const SpaceOpenWork = async ({ params }: { params: Params }) => {
   return (
     <Suspense
       fallback={
-        <SkeletonStatus label="Caricamento degli incarichi aperti…">
+        <SkeletonStatus label="Caricamento del lavoro aperto…">
           <Skeleton className="h-28 rounded-2xl" />
         </SkeletonStatus>
       }
     >
-      <OpenWork me={me} space={space} />
+      {isShared(space) ? <OpenWork me={me} space={space} /> : <UnassignedTasks me={me} />}
     </Suspense>
   )
 }
