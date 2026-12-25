@@ -22,14 +22,12 @@ interface InboxRowState {
 }
 
 export const changedRow = (row: InboxRowState, change: InboxChange, view: InboxView): InboxRowState => {
-  if (change.action === 'read' || change.action === 'unread') {
-    return { ...row, unread: change.action === 'unread' }
+  const patches: Partial<Record<InboxAction, Partial<InboxRowState>>> = {
+    read: { unread: false },
+    unread: { unread: true },
+    remove: { gone: true },
+    snooze: { snoozed: 'until' in change ? change.until : null, gone: view !== 'snoozed' },
+    unsnooze: { snoozed: null, gone: view === 'snoozed' },
   }
-  if (change.action === 'remove') {
-    return { ...row, gone: true }
-  }
-  if (change.action === 'snooze') {
-    return { ...row, snoozed: change.until, gone: view !== 'snoozed' }
-  }
-  return change.action === 'unsnooze' ? { ...row, snoozed: null, gone: view === 'snoozed' } : row
+  return { ...row, ...patches[change.action] }
 }

@@ -8,10 +8,9 @@ import { boardPrincipal } from '@/lib/board/connection'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
 import { findMessage, rootContaining } from '@/lib/board/threads'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
+import { internalAccess } from '@/lib/channels/directory'
 import { channelSchema, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
-import { REACTIONS } from '@/lib/messages/reactions'
+import { isReaction } from '@/lib/messages/reactions'
 import { REPEATS } from '@/lib/messages/repeats'
 import { ownSchedules } from '@/lib/messages/schedules'
 import { postMessage, scheduleMessage } from '@/lib/messages/send'
@@ -45,18 +44,14 @@ export const sendMessage = async (input: z.input<typeof messageSchema>): Promise
       return { ok: true, id }
     }
     const message = await postMessage(member, target, { id: idempotentMessageId(member.userId, clientId), text, files, to, noSync })
-    const unresolved = (message.mentions ?? []).filter((mention) => mention.actor === null).map((mention) => mention.written)
-    return { ok: true, id: message.id, ...(unresolved.length ? { unresolvedMentions: [...new Set(unresolved)] } : {}) }
+    const unresolvedMentions = (message.mentions ?? []).flatMap(({ actor, written }) => (actor === null ? written : []))
+    return { ok: true, id: message.id, unresolvedMentions }
   })
 
 export const toggleReaction = async (input: { id: string; emoji: string; remove: boolean }): Promise<ActionResult> =>
   await memberAction(async (member) => {
-    demand(
-      REACTIONS.some((emoji) => emoji === input.emoji),
-      'Reazione non supportata.'
-    )
-    const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
-    demand(await rootContaining(input.id, access), 'Messaggio non trovato.')
+    demand(isReaction(input.emoji), 'Reazione non supportata.')
+    demand(await rootContaining(input.id, await internalAccess(member.userId)), 'Messaggio non trovato.')
     await team.as(member.handle).react(input.id, input.emoji, { remove: input.remove })
     return { ok: true }
   })
@@ -65,7 +60,7 @@ export const editMessage = async (input: { id: string; revision: number; text: s
   await memberAction(async (member) => {
     const text = input.text.trim()
     demand(text !== '' && text.length <= MAX_TEXT && Number.isSafeInteger(input.revision), 'Modifica non valida.')
-    const root = await rootContaining(input.id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
+    const root = await rootContaining(input.id, await internalAccess(member.userId))
     demand(root, 'Messaggio non disponibile.')
     const message = await findMessage(team, root, input.id)
     demand(message && mayEditMessage(member, message, await boardPrincipal(team)), 'Puoi modificare solo i tuoi messaggi.')
@@ -75,7 +70,7 @@ export const editMessage = async (input: { id: string; revision: number; text: s
 
 export const cancelScheduledMessage = async (id: string): Promise<ActionResult> =>
   await memberAction(async (member) => {
-    const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
+    const access = await internalAccess(member.userId)
     const schedules = await ownSchedules(access, member.handle)
     const schedule = schedules.find((item) => item.id === id)
     demand(schedule, 'Invio non disponibile.')

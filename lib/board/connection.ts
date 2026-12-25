@@ -37,22 +37,18 @@ export const boardTarget = (): { url: string } | { name: string } => {
 
 export const sharedBoardOptions = (): { name?: string } => (boardMode() === 'url' ? {} : { name: boardName() })
 
-const principals = new WeakMap<Board, Promise<string>>()
+const principals = new WeakMap<Board, ReturnType<Board['me']>>()
 
-const readPrincipal = async (board: Board): Promise<string> => {
+export const boardPrincipal = async (board: Board): Promise<string> => {
+  const me = principals.get(board) ?? board.me()
+  principals.set(board, me)
   try {
-    const { principal } = await board.me()
+    const { principal } = await me
     return principal
   } catch (error) {
     principals.delete(board)
     throw error
   }
-}
-
-export const boardPrincipal = async (board: Board): Promise<string> => {
-  const principal = principals.get(board) ?? readPrincipal(board)
-  principals.set(board, principal)
-  return await principal
 }
 
 const LOCAL_PRINCIPAL = 'board:client'

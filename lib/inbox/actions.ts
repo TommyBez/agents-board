@@ -5,8 +5,7 @@ import { z } from 'zod'
 import type { ActionResult } from '@/lib/action-result'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
+import { internalAccess } from '@/lib/channels/directory'
 import { channelSchema, messageIdSchema } from '@/lib/inputs'
 import { memberAction } from '@/lib/run-action'
 import { demand } from '@/lib/user-error'
@@ -26,7 +25,7 @@ export const updateInbox = async (input: InboxChange): Promise<ActionResult> =>
     const parsed = changeSchema.safeParse(input)
     demand(parsed.success, 'Richiesta non valida.')
     const change = parsed.data
-    const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
+    const access = await internalAccess(member.userId)
     const root = 'channel' in change ? null : await rootContaining(change.id, access)
     const channel = 'channel' in change ? change.channel : root?.channel
     demand(

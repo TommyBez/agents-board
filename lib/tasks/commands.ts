@@ -147,7 +147,7 @@ export const labelTask = async (
   const [invalid] = invalidFieldLabels(set)
   ensure(!invalid, 'invalid_field', invalid)
   ensure(can.edit || !FIELD_KEYS.some((key) => key in set || unset.includes(key)), 'task_finished')
-  await actor.board.label(root.id, change)
+  return await actor.board.label(root.id, change)
 }
 
 export const setFields = async (actor: TaskActor, root: TaskRoot, fields: TaskFields, expected: TaskFields) => {
@@ -158,7 +158,7 @@ export const setFields = async (actor: TaskActor, root: TaskRoot, fields: TaskFi
   )
   const set = fieldLabels(fields)
   const unset = FIELD_KEYS.filter((key) => !(key in set))
-  await labelTask(actor, root, { set, unset, if: currentLabels(root.labels, FIELD_KEYS) })
+  return await labelTask(actor, root, { set, unset, if: currentLabels(root.labels, FIELD_KEYS) })
 }
 
 export const setNeeds = async (actor: TaskActor, root: TaskRoot, needs: string[]) => {

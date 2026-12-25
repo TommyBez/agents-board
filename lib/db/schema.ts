@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { getTableName, sql } from 'drizzle-orm'
 import {
   boolean,
   check,
@@ -32,8 +32,10 @@ const authTimes = { createdAt: timestamp().notNull().defaultNow(), updatedAt: ti
 
 const reference = (target: () => AnyPgColumn, onDelete: UpdateDeleteAction = 'no action') =>
   text().notNull().references(target, { onDelete })
-const foreign = (name: string, column: AnyPgColumn, target: AnyPgColumn, onDelete: UpdateDeleteAction = 'no action') =>
+const nameOf = (column: AnyPgColumn, suffix: 'fkey' | 'idx') => `${getTableName(column.table)}_${column.name}_${suffix}`
+const foreign = (column: AnyPgColumn, target: AnyPgColumn, onDelete: UpdateDeleteAction = 'no action', name = nameOf(column, 'fkey')) =>
   foreignKey({ name, columns: [column], foreignColumns: [target] }).onDelete(onDelete)
+const indexes = (...columns: AnyPgColumn[]) => columns.map((column) => index(nameOf(column, 'idx')).on(column))
 
 export const user = pgTable('user', {
   id,
@@ -57,7 +59,7 @@ export const session = pgTable(
     activeOrganizationId: text(),
     userId: text().notNull(),
   },
-  (table) => [foreign('session_userId_fkey', table.userId, user.id, 'cascade')]
+  (table) => [foreign(table.userId, user.id, 'cascade')]
 )
 
 export const account = pgTable(
@@ -76,7 +78,7 @@ export const account = pgTable(
     password: text(),
     ...authTimes,
   },
-  (table) => [foreign('account_userId_fkey', table.userId, user.id, 'cascade')]
+  (table) => [foreign(table.userId, user.id, 'cascade')]
 )
 
 export const verification = pgTable('verification', {
@@ -137,7 +139,7 @@ export const oauthClient = pgTable(
     referenceId: text(),
     metadata: jsonb(),
   },
-  (table) => [index('oauthClient_userId_idx').on(table.userId), foreign('oauthClient_userId_fkey', table.userId, user.id, 'cascade')]
+  (table) => [...indexes(table.userId), foreign(table.userId, user.id, 'cascade')]
 )
 
 export const oauthClientAssertion = pgTable('oauthClientAssertion', {
@@ -173,11 +175,10 @@ export const oauthClientResource = pgTable(
     createdAt: timestamptz(),
   },
   (table) => [
-    index('oauthClientResource_clientId_idx').on(table.clientId),
-    index('oauthClientResource_resourceId_idx').on(table.resourceId),
+    ...indexes(table.clientId, table.resourceId),
     uniqueIndex('oauthClientResource_clientId_resourceId_uidx').on(table.clientId, table.resourceId),
-    foreign('oauthClientResource_clientId_fkey', table.clientId, oauthClient.clientId, 'cascade'),
-    foreign('oauthClientResource_resourceId_fkey', table.resourceId, oauthResource.identifier, 'cascade'),
+    foreign(table.clientId, oauthClient.clientId, 'cascade'),
+    foreign(table.resourceId, oauthResource.identifier, 'cascade'),
   ]
 )
 
@@ -195,10 +196,10 @@ export const oauthConsent = pgTable(
     updatedAt: timestamptz().notNull(),
   },
   (table) => [
-    index('oauthConsent_clientId_idx').on(table.clientId),
+    ...indexes(table.clientId),
     uniqueIndex('oauthConsent_userId_clientId_uidx').on(table.userId, table.clientId),
-    foreign('oauthConsent_clientId_fkey', table.clientId, oauthClient.clientId, 'cascade'),
-    foreign('oauthConsent_userId_fkey', table.userId, user.id, 'cascade'),
+    foreign(table.clientId, oauthClient.clientId, 'cascade'),
+    foreign(table.userId, user.id, 'cascade'),
   ]
 )
 
@@ -229,13 +230,10 @@ export const oauthRefreshToken = pgTable(
     authTime: timestamptz(),
   },
   (table) => [
-    index('oauthRefreshToken_authorizationCodeId_idx').on(table.authorizationCodeId),
-    index('oauthRefreshToken_clientId_idx').on(table.clientId),
-    index('oauthRefreshToken_sessionId_idx').on(table.sessionId),
-    index('oauthRefreshToken_userId_idx').on(table.userId),
-    foreign('oauthRefreshToken_clientId_fkey', table.clientId, oauthClient.clientId, 'cascade'),
-    foreign('oauthRefreshToken_sessionId_fkey', table.sessionId, session.id, 'set null'),
-    foreign('oauthRefreshToken_userId_fkey', table.userId, user.id, 'cascade'),
+    ...indexes(table.authorizationCodeId, table.clientId, table.sessionId, table.userId),
+    foreign(table.clientId, oauthClient.clientId, 'cascade'),
+    foreign(table.sessionId, session.id, 'set null'),
+    foreign(table.userId, user.id, 'cascade'),
   ]
 )
 
@@ -248,15 +246,11 @@ export const oauthAccessToken = pgTable(
     refreshId: text(),
   },
   (table) => [
-    index('oauthAccessToken_authorizationCodeId_idx').on(table.authorizationCodeId),
-    index('oauthAccessToken_clientId_idx').on(table.clientId),
-    index('oauthAccessToken_refreshId_idx').on(table.refreshId),
-    index('oauthAccessToken_sessionId_idx').on(table.sessionId),
-    index('oauthAccessToken_userId_idx').on(table.userId),
-    foreign('oauthAccessToken_clientId_fkey', table.clientId, oauthClient.clientId, 'cascade'),
-    foreign('oauthAccessToken_sessionId_fkey', table.sessionId, session.id, 'set null'),
-    foreign('oauthAccessToken_userId_fkey', table.userId, user.id, 'cascade'),
-    foreign('oauthAccessToken_refreshId_fkey', table.refreshId, oauthRefreshToken.id, 'cascade'),
+    ...indexes(table.authorizationCodeId, table.clientId, table.refreshId, table.sessionId, table.userId),
+    foreign(table.clientId, oauthClient.clientId, 'cascade'),
+    foreign(table.sessionId, session.id, 'set null'),
+    foreign(table.userId, user.id, 'cascade'),
+    foreign(table.refreshId, oauthRefreshToken.id, 'cascade'),
   ]
 )
 
@@ -282,7 +276,7 @@ export const privateChannel = pgTable(
     ownerUserId: text().notNull(),
     createdAt,
   },
-  (table) => [foreign('private_channel_ownerUserId_fkey', table.ownerUserId, user.id)]
+  (table) => [foreign(table.ownerUserId, user.id)]
 )
 
 export const archivedChannel = pgTable(
@@ -292,7 +286,7 @@ export const archivedChannel = pgTable(
     archivedBy: text(),
     archivedAt: timestamptz().notNull().defaultNow(),
   },
-  (table) => [foreign('archived_channel_archivedBy_fkey', table.archivedBy, user.id, 'set null')]
+  (table) => [foreign(table.archivedBy, user.id, 'set null')]
 )
 
 export const channelMember = pgTable(
@@ -305,8 +299,8 @@ export const channelMember = pgTable(
   (table) => [
     primaryKey({ name: 'channel_member_pkey', columns: [table.path, table.userId] }),
     index('channel_member_user_idx').on(table.userId),
-    foreign('channel_member_path_fkey', table.path, privateChannel.path, 'cascade'),
-    foreign('channel_member_userId_fkey', table.userId, user.id, 'cascade'),
+    foreign(table.path, privateChannel.path, 'cascade'),
+    foreign(table.userId, user.id, 'cascade'),
   ]
 )
 
@@ -348,9 +342,9 @@ export const invite = pgTable(
     uniqueIndex('invite_active_email')
       .on(sql`lower(${table.email})`)
       .where(sql`${table.usedAt} IS NULL AND ${table.revokedAt} IS NULL`),
-    foreign('invite_invitedBy_fkey', table.invitedBy, user.id, 'set null'),
-    foreign('invite_requestId_fkey', table.requestId, inviteRequest.id, 'set null'),
-    foreign('invite_usedByUserId_fkey', table.usedByUserId, user.id, 'set null'),
+    foreign(table.invitedBy, user.id, 'set null'),
+    foreign(table.requestId, inviteRequest.id, 'set null'),
+    foreign(table.usedByUserId, user.id, 'set null'),
   ]
 )
 
@@ -370,7 +364,7 @@ export const mcpAgentIdentity = pgTable(
   (table) => [
     uniqueIndex('mcp_agent_identity_user_agent').on(table.userId, table.agentName, table.organizationId),
     index('mcp_agent_identity_client_idx').on(table.clientId),
-    foreign('mcp_agent_identity_userId_fkey', table.userId, user.id, 'cascade'),
+    foreign(table.userId, user.id, 'cascade'),
   ]
 )
 
@@ -396,7 +390,7 @@ export const devAgentDispatch = pgTable(
       .on(table.status, table.createdAt)
       .where(sql`${table.status} IN ('pending', 'delivering')`),
     index('dev_agent_dispatch_thread_idx').on(table.threadId),
-    foreign('dev_agent_dispatch_adminUserId_fkey', table.adminUserId, user.id, 'cascade'),
+    foreign(table.adminUserId, user.id, 'cascade'),
     check('dev_agent_dispatch_kind_check', sql`${table.kind} IN ('message', 'task')`),
     check(
       'dev_agent_dispatch_status_check',
@@ -412,7 +406,7 @@ export const devAgentThread = pgTable(
     channel: text().notNull(),
     adminUserId: text().notNull(),
   },
-  (table) => [foreign('dev_agent_thread_adminUserId_fkey', table.adminUserId, user.id, 'cascade')]
+  (table) => [foreign(table.adminUserId, user.id, 'cascade')]
 )
 
 export const devAgentClaim = pgTable('dev_agent_claim', {
@@ -445,7 +439,7 @@ export const mcpEventSubscription = pgTable(
   (table) => [
     index('mcp_event_subscription_consent_idx').on(table.consentId),
     index('mcp_event_subscription_source_idx').on(table.sourceId, table.expiresAt),
-    foreign('mcp_event_subscription_consent_fkey', table.consentId, oauthConsent.id, 'cascade'),
+    foreign(table.consentId, oauthConsent.id, 'cascade', 'mcp_event_subscription_consent_fkey'),
   ]
 )
 

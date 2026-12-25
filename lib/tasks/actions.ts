@@ -2,8 +2,7 @@
 
 import type { ActionResult } from '@/lib/action-result'
 import { readableRoot } from '@/lib/board/threads'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
+import { internalAccess } from '@/lib/channels/directory'
 import { REFUSALS } from '@/lib/refusals'
 import { memberAction } from '@/lib/run-action'
 import type { SessionMember } from '@/lib/session'
@@ -17,7 +16,7 @@ import * as web from './web'
 
 const onTask = async (id: string, change: (root: TaskRoot, member: SessionMember) => Promise<ActionResult>): Promise<ActionResult> =>
   await memberAction(async (member) => {
-    const root = await readableRoot(id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
+    const root = await readableRoot(id, await internalAccess(member.userId))
     demand(isTaskRoot(root), 'Task non trovato.')
     return await change(root, member)
   })
@@ -42,9 +41,7 @@ export const assignTask = async (input: { id: string; assignee: string | null; e
   await changeTask(input.id, async (actor, root) => await commands.assignTask(actor, root, input.assignee, input.expected))
 
 export const updateTaskFields = async (input: { id: string; fields: TaskFields; expected: TaskFields }): Promise<ActionResult> =>
-  await changeTask(input.id, async (actor, root) => {
-    await commands.setFields(actor, root, input.fields, input.expected)
-  })
+  await changeTask(input.id, async (actor, root) => await commands.setFields(actor, root, input.fields, input.expected))
 
 export const setTaskNeeds = async (input: { id: string; needs: string[] }): Promise<ActionResult> =>
   await changeTask(input.id, async (actor, root) => await commands.setNeeds(actor, root, input.needs), {

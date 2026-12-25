@@ -9,10 +9,9 @@ const hot = globalThis as typeof globalThis & { seeded?: Promise<void> }
 
 const seed = async () => {
   try {
-    if (await boardChannelExists(HOME_CHANNEL)) {
-      return
+    if (!(await boardChannelExists(HOME_CHANNEL))) {
+      await team.as(SYSTEM_HANDLE).post(HOME_CHANNEL, { id: 'seed-welcome', text: 'Benvenuti in T-Board.' })
     }
-    await team.as(SYSTEM_HANDLE).post(HOME_CHANNEL, { id: 'seed-welcome', text: 'Benvenuti in T-Board.' })
   } catch (error) {
     hot.seeded = undefined
     throw error
@@ -24,13 +23,13 @@ export const ensureSeeded = async (): Promise<void> => {
   await hot.seeded
 }
 
-export const ensureBoardActor = async (name: string, opts: { avatar?: string } = {}): Promise<void> => {
-  const as = opts.avatar === undefined ? team.as(name) : team.as({ name, avatar: opts.avatar })
+export const ensureBoardActor = async (name: string, { avatar }: { avatar?: string } = {}): Promise<void> => {
+  const as = team.as({ name, avatar })
   const me = await as.me()
   const {
     actors: [known],
   } = await team.actors({ id: [me.actor] })
-  if (known !== undefined && (opts.avatar === undefined || known.avatar === opts.avatar)) {
+  if (known !== undefined && (avatar === undefined || known.avatar === avatar)) {
     return
   }
 

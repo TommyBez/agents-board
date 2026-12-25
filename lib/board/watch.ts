@@ -24,17 +24,14 @@ const registrationSchema = z.object({
 })
 
 export const registerWatcher = async (board: Pick<Board, 'fetch' | 'me'>) => {
-  const deployment = boardDeployment()
-  if (!deployment.watchers) {
+  const { watchers, hosted } = boardDeployment()
+  if (!watchers) {
     return false
   }
-  if (!deployment.hosted) {
+  if (!hosted) {
     await board.me()
     return true
   }
   const response = await board.fetch(new Request(`https://board.invalid${BOARD_PATH}/watchers`, { method: 'POST' }))
-  if (!response.ok) {
-    return false
-  }
-  return registrationSchema.safeParse(await response.json()).success
+  return response.ok && registrationSchema.safeParse(await response.json()).success
 }

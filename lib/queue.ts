@@ -16,14 +16,9 @@ const { VERCEL_REGION = '' } = process.env
 export const queue = new Queue({ routing: 'follow', ...(!VERCEL_REGION && { region: 'iad1' }) })
 
 const localQueueBroker = (): boolean => {
-  const { VERCEL_DEPLOYMENT_ID = '', VERCEL_CLI_VERSION = '', VERCEL_QUEUE_BASE_URL = '', VERCEL_QUEUE_TOKEN = '' } = process.env
-  return (
-    process.env.NODE_ENV === 'development' &&
-    VERCEL_DEPLOYMENT_ID === '' &&
-    VERCEL_CLI_VERSION !== '' &&
-    VERCEL_QUEUE_BASE_URL !== '' &&
-    VERCEL_QUEUE_TOKEN !== ''
-  )
+  const { VERCEL_DEPLOYMENT_ID = '', VERCEL_CLI_VERSION, VERCEL_QUEUE_BASE_URL, VERCEL_QUEUE_TOKEN } = process.env
+  const connected = [VERCEL_CLI_VERSION, VERCEL_QUEUE_BASE_URL, VERCEL_QUEUE_TOKEN].every(Boolean)
+  return process.env.NODE_ENV === 'development' && VERCEL_DEPLOYMENT_ID === '' && connected
 }
 
 export const queuesAvailable = () => boardDeployment().hosted || localQueueBroker()

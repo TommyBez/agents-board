@@ -9,13 +9,9 @@ export interface AssigneeRecord {
 }
 
 export const assigneeRecord = async (team: Board, writer: Board, assignee: string | null): Promise<AssigneeRecord> => {
-  if (assignee === null) {
-    return { for: null, label: null }
-  }
-  const principal = await boardPrincipal(team)
-  const local = isLocalPrincipal(principal)
-  if (local && assignee !== DEV_PROFILE) {
+  const local = assignee !== null && isLocalPrincipal(await boardPrincipal(team))
+  if (assignee === null || (local && assignee !== DEV_PROFILE)) {
     return { for: null, label: assignee }
   }
-  return { for: profileActor(local ? await boardPrincipal(writer) : principal, assignee), label: null }
+  return { for: profileActor(await boardPrincipal(local ? writer : team), assignee), label: null }
 }

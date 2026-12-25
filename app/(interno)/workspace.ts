@@ -4,11 +4,9 @@ import { cache } from 'react'
 
 import { fullName } from '@/lib/accounts/profile'
 import { ensureSeeded } from '@/lib/bootstrap'
-import { channelDirectory } from '@/lib/channels/directory'
+import { channelDirectory, internalAccess } from '@/lib/channels/directory'
 import { getChannelMembers } from '@/lib/channels/members'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
 import { followedChannels, inboxRows, threadFollowed, unreadSummary } from '@/lib/inbox/board'
 import type { InboxView } from '@/lib/inbox/model'
 import { readThread, threadPage } from '@/lib/messages/queries'
@@ -28,7 +26,7 @@ export const decodedParam = (value: string) => {
 
 export const workspaceSession = cache(async () => {
   const member = await requireInternalUser()
-  return { member, access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
+  return { member, access: await internalAccess(member.userId) }
 })
 
 type Session = Awaited<ReturnType<typeof workspaceSession>>

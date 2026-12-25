@@ -12,8 +12,10 @@ import { INTERNAL } from '@/lib/spaces/identity'
 import type { ChannelSummary, Directory } from '@/lib/types'
 
 import { HOME_CHANNEL, isInternalChannel } from './policy'
-import { channelVisibility, INTERNAL_SCOPE, registerInternalChannels } from './visibility'
+import { channelAccess, channelVisibility, INTERNAL_SCOPE, registerInternalChannels } from './visibility'
 import type { ChannelAccess } from './visibility'
+
+export const internalAccess = async (userId: string) => await channelAccess(db, userId, INTERNAL_SCOPE)
 
 export const listChannels = async (access: ChannelAccess): Promise<ChannelSummary[]> => {
   const channels = await boardChannels()
