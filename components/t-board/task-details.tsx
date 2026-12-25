@@ -1,4 +1,19 @@
-import { Ban, ChevronRight, CirclePause, Clock, Ellipsis, GitBranch, Hand, Pencil, UserRound } from 'lucide-react'
+import {
+  Ban,
+  Check,
+  ChevronRight,
+  CirclePause,
+  Clock,
+  Ellipsis,
+  Flag,
+  GitBranch,
+  Hand,
+  Pencil,
+  Play,
+  RotateCw,
+  UserRound,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
@@ -14,14 +29,12 @@ import type { ThreadData } from '@/lib/messages/queries'
 import { snippet } from '@/lib/messages/snippet'
 import { retryTask, taskWork } from '@/lib/tasks/actions'
 import type { TasksPage } from '@/lib/tasks/page'
-import { AWAITING_APPROVAL } from '@/lib/tasks/state'
+import { AWAITING_APPROVAL, RETRY_WITH_DEV } from '@/lib/tasks/state'
 import type { ChatTask } from '@/lib/types'
 
 import { useDates } from './dates'
-import { TaskActions } from './task-actions'
-import type { ClaimChange } from './task-actions'
 import { TaskMeta, TaskPerson } from './task-card'
-import { TASK_EDITS, TaskEditDialog } from './task-dialogs'
+import { TASK_EDITS } from './task-dialogs'
 import type { TaskEdit } from './task-dialogs'
 import { taskList } from './task-fields'
 import { TaskStateBadge } from './task-state-badge'
@@ -35,72 +48,53 @@ interface TaskDetailsProps {
   onAnswer: () => void
 }
 
-export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetailsProps) => {
+const useTaskOperations = ({ task, tasks }: Pick<TaskDetailsProps, 'task' | 'tasks'>) => {
+  const { id, epoch, blocked, can } = task
   const [pending, start] = useTransition()
-  const run = (call: () => Promise<ActionResult>, done?: string) => {
+  const [dialog, show] = useOpenDialog()
+  const run = (call: () => Promise<ActionResult>, done?: string) => () => {
     start(async () => {
       await attemptOrToast(call, done)
     })
   }
-  const [dialog, show] = useOpenDialog()
-  const open = (edit: TaskEdit) => {
-    show(<TaskEditDialog edit={edit} task={task} tasks={taskList(task.channel, tasks)} />)
+  const work = (action: 'claim' | 'renew' | 'release' | 'unblock', done?: string) =>
+    run(async () => await taskWork({ id, epoch, action }), done)
+  const open = (edit: TaskEdit) => () => {
+    const { Dialog } = TASK_EDITS[edit]
+    show(<Dialog task={task} tasks={taskList(task.channel, tasks)} />)
   }
-  const answer = (question: string) => {
-    show(<TaskEditDialog edit="answer" task={task} question={question} />)
+  const option = (edit: TaskEdit, icon: LucideIcon) => ({ title: TASK_EDITS[edit].title, icon, handleSelect: open(edit) })
+  return {
+    pending,
+    dialog,
+    open,
+    menu: [
+      option('fields', Pencil),
+      can.assign && option('assign', UserRound),
+      can.needs && option('needs', GitBranch),
+      can.block && option('block', CirclePause),
+      can.held && { title: 'Rilascia task', icon: Hand, handleSelect: work('release') },
+      can.cancel && { ...option('cancel', Ban), danger: true },
+    ],
+    buttons: [
+      can.claim && { label: 'Prendi in carico', icon: Play, className: 'small primary', onClick: work('claim') },
+      can.complete && { label: 'Completa', icon: Check, className: can.held ? 'small primary' : 'small', onClick: open('complete') },
+      can.held && { label: 'Rinnova', icon: Clock, onClick: work('renew', 'Presa in carico rinnovata') },
+      can.unblock && blocked !== null && { label: TASK_EDITS.answer.title, className: 'small primary', onClick: open('answer') },
+      can.unblock && { label: 'Sblocca', onClick: work('unblock') },
+      (can.reopen || can.redispatch) && {
+        label: can.redispatch ? RETRY_WITH_DEV : 'Riapri',
+        icon: RotateCw,
+        onClick: run(async () => await retryTask({ id })),
+      },
+      can.edit && { label: 'Dettagli', icon: Flag, disabled: false, onClick: open('fields') },
+    ],
   }
-  const { can } = task
-  const change = (action: ClaimChange) => {
-    run(
-      async () => await taskWork({ id: task.id, epoch: task.epoch, action }),
-      action === 'renew' ? 'Presa in carico rinnovata' : undefined
-    )
-  }
-  const menu = [
-    {
-      title: TASK_EDITS.fields.title,
-      icon: Pencil,
-      handleSelect: () => {
-        open('fields')
-      },
-    },
-    can.assign && {
-      title: TASK_EDITS.assign.title,
-      icon: UserRound,
-      handleSelect: () => {
-        open('assign')
-      },
-    },
-    can.needs && {
-      title: TASK_EDITS.needs.title,
-      icon: GitBranch,
-      handleSelect: () => {
-        open('needs')
-      },
-    },
-    can.block && {
-      title: TASK_EDITS.block.title,
-      icon: CirclePause,
-      handleSelect: () => {
-        open('block')
-      },
-    },
-    can.held && {
-      title: 'Rilascia task',
-      icon: Hand,
-      handleSelect: () => {
-        change('release')
-      },
-    },
-    can.cancel && {
-      title: TASK_EDITS.cancel.title,
-      icon: Ban,
-      danger: true,
-      handleSelect: () => {
-        open('cancel')
-      },
-    },
-  ]
+}
+
+export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetailsProps) => {
+  const { pending, dialog, open, menu, buttons } = useTaskOperations({ task, tasks })
+  const { can, blocked } = task
   return (
     <section className="mx-4 mb-4 space-y-3 rounded-xl border bg-[#fafbfe] p-3.5 text-sm" aria-label="Dettagli task">
       <div className="flex items-center gap-2">
@@ -123,9 +117,7 @@ export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetails
           <button
             type="button"
             className="hover:text-primary flex min-w-0 items-center gap-1.5"
-            onClick={() => {
-              open('assign')
-            }}
+            onClick={open('assign')}
             title="Cambia responsabile"
           >
             <TaskPerson task={task} />
@@ -142,7 +134,15 @@ export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetails
       </p>
       {task.claimUntil !== null && <Lease until={task.claimUntil} />}
       {dependencies.length > 0 && <TaskDependencies dependencies={dependencies} />}
-      {task.blocked && <BlockedNotice blocked={task.blocked} onAnswer={can.answerInThread ? onAnswer : undefined} />}
+      {blocked && (
+        <div className="rounded-lg bg-[#fff1de] p-3 text-[#774813]">
+          <p className="text-[12px] font-semibold">
+            {blocked.kind === AWAITING_APPROVAL ? 'Approvazione richiesta' : 'Serve una risposta'}
+          </p>
+          <p className="mt-1 wrap-anywhere whitespace-pre-wrap">{blocked.reason}</p>
+          {can.answerInThread && <Button label="Rispondi a Dev" className="small mt-2" onClick={onAnswer} />}
+        </div>
+      )}
       {task.result !== null && (
         <div className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
           <h3 className="mb-1 text-[12px] font-semibold">Risultato</h3>
@@ -151,16 +151,9 @@ export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetails
       )}
       {task.reason !== null && <p className="text-muted-foreground wrap-anywhere whitespace-pre-wrap">{task.reason}</p>}
       {can.manage && (
-        <TaskActions
-          task={task}
-          pending={pending}
-          onEdit={open}
-          onAnswer={answer}
-          onChange={change}
-          onRetry={() => {
-            run(async () => await retryTask({ id: task.id }))
-          }}
-        />
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {buttons.map((button) => button !== false && <Button key={button.label} className="small" disabled={pending} {...button} />)}
+        </div>
       )}
       {dialog}
     </section>
@@ -184,19 +177,6 @@ const TaskDependencies = ({ dependencies }: Pick<TaskDetailsProps, 'dependencies
         {item.result !== null && <span className="subtle mt-1 line-clamp-3 wrap-anywhere">{item.result}</span>}
       </ThreadLink>
     ))}
-  </div>
-)
-
-interface BlockedNoticeProps {
-  blocked: NonNullable<ChatTask['blocked']>
-  onAnswer?: () => void
-}
-
-const BlockedNotice = ({ blocked, onAnswer }: BlockedNoticeProps) => (
-  <div className="rounded-lg bg-[#fff1de] p-3 text-[#774813]">
-    <p className="text-[12px] font-semibold">{blocked.kind === AWAITING_APPROVAL ? 'Approvazione richiesta' : 'Serve una risposta'}</p>
-    <p className="mt-1 wrap-anywhere whitespace-pre-wrap">{blocked.reason}</p>
-    {onAnswer && <Button label="Rispondi a Dev" className="small mt-2" onClick={onAnswer} />}
   </div>
 )
 
