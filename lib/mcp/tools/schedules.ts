@@ -46,7 +46,7 @@ export const scheduleTools = {
     write: true,
     message: 'thread',
     createsChannel: true,
-    run: async ({ channel, thread, text, noSync, ...options }, caller) => {
+    run: async ({ channel, thread, text, ...options }, caller) => {
       const destination = channel ?? thread
       demand(
         destination !== undefined && (channel === undefined || thread === undefined),
@@ -58,7 +58,6 @@ export const scheduleTools = {
       const schedule = await caller.board.schedule(channel ?? { re: destination }, {
         ...options,
         text: await caller.writeText(where.channel, text),
-        noSync: noSync === true ? true : undefined,
       })
       return { schedule: scheduleView(schedule) }
     },
