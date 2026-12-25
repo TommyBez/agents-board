@@ -1,4 +1,4 @@
-import { channelRoute, invalid, sameAsMissing } from '@/lib/api-route'
+import { admit, channelRoute } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
 import { typingView } from '@/lib/board/typing'
@@ -11,13 +11,9 @@ export const maxDuration = 60
 
 export const POST = channelRoute(async (channel, { request, member, access }) => {
   const thread = request.headers.get(TYPING_THREAD_HEADER) ?? ''
-  if (!thread) {
-    throw invalid()
-  }
+  admit(thread !== '', 400)
   const root = await rootContaining(thread, access)
-  if (root?.channel !== channel) {
-    throw sameAsMissing()
-  }
+  admit(root?.channel === channel, 404)
   await scopedBoard(access, member.handle, true, root.channel).typing(root.id, undefined, { lease: TYPING_LEASE_SECONDS })
   return new Response(null, { status: 204 })
 })
@@ -39,11 +35,8 @@ export const GET = channelRoute((channel, { request, member, access }) => {
           const rows = typingView(items, channel).filter((row) => row.handle !== member.handle)
           if (rows.length) {
             const current = await getSessionMember()
-            if (current?.userId !== member.userId) {
-              break
-            }
-            const currentAccess = await access.recheck()
-            if (!currentAccess.canRead(channel)) {
+            const currentAccess = current?.userId === member.userId ? await access.recheck() : null
+            if (currentAccess?.canRead(channel) !== true) {
               break
             }
           }

@@ -1,5 +1,5 @@
 import type { ActivityPage } from '@/components/ui/live-updates'
-import { cursorParam, sameAsMissing, workspaceOrSpaceRoute } from '@/lib/api-route'
+import { admit, cursorParam, workspaceOrSpaceRoute } from '@/lib/api-route'
 import { isStalePage } from '@/lib/board/errors'
 import { nextPosition, readPositions } from '@/lib/board/read-pages'
 import { readBoards, scopedBoard } from '@/lib/board/scope'
@@ -20,9 +20,7 @@ export const GET = workspaceOrSpaceRoute(async ({ request, member, query, access
     )
     if (space) {
       const currentAccess = await access.recheck()
-      if (!currentAccess.canRead(space.path)) {
-        throw sameAsMissing()
-      }
+      admit(currentAccess.canRead(space.path), 404)
     }
     const changed = Boolean(after) && pages.some((page) => page.events.length > 0)
     return { cursor: nextPosition(pages.map((page) => page.cursor)), changed }

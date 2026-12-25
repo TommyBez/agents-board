@@ -63,5 +63,3 @@ export const fieldFilter = ({ project = '', priority }: { project?: string; prio
     matches: (labels: Record<string, string>) => !priority || taskFields(labels).priority === priority,
   }
 }
-
-export const assigneeFilter = (handle: string): string => `${ASSIGNEE_LABEL}=${handle}`

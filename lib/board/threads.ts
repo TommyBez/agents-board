@@ -4,29 +4,32 @@ import type { Board, MessageView, ThreadView } from '@vercel/board'
 import { team } from '@/lib/board'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { currentTask } from '@/lib/tasks/state'
+import type { Page } from '@/lib/types'
 
 import { orNull } from './errors'
 import { MESSAGE_ID_PATTERN } from './limits'
 import { pages } from './pages'
 
-const REPLIES_PER_PAGE = 200
+const REPLY_PAGE = 200
 const MAX_PAGES = 25
+
+export const repliesOf =
+  (board: Board, root: string) =>
+  async (after = root): Promise<Page<MessageView>> => {
+    const { replies } = await board.thread(root, { after, limit: REPLY_PAGE + 1 })
+    return { items: replies.slice(0, REPLY_PAGE), next: replies.length > REPLY_PAGE ? replies[REPLY_PAGE - 1].id : null }
+  }
 
 export const findMessage = async (board: Board, root: MessageView, id: string): Promise<MessageView | null> => {
   if (root.id === id) {
     return root
   }
-  let page = 0
-  const replies = pages(async (after = root.id) => {
-    const { replies: items } = await board.thread(root.id, { after, limit: REPLIES_PER_PAGE })
-    page += 1
-    const more = items.length === REPLIES_PER_PAGE && page < MAX_PAGES
-    return { items, cursor: more ? items.at(-1)?.id : null }
-  })
-  for await (const { items } of replies) {
+  let read = 0
+  for await (const { items } of pages(repliesOf(board, root.id))) {
     const found = items.find((reply) => reply.id === id)
-    if (found) {
-      return found
+    read += 1
+    if (found || read === MAX_PAGES) {
+      return found ?? null
     }
   }
   return null

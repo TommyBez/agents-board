@@ -7,7 +7,7 @@ import { boardPrincipal, profileActor, sameActor } from '@/lib/board/connection'
 import { MAX_THREAD_REPLIES, THREAD_WINDOW } from '@/lib/board/limits'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
-import { readableThread } from '@/lib/board/threads'
+import { readableThread, repliesOf } from '@/lib/board/threads'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { knownAuthors } from '@/lib/people'
 import { discussionSource } from '@/lib/spaces/discussions'
@@ -80,27 +80,13 @@ export const threadPage = async (channel: string, viewer: TaskPerson, pages = 1)
     collectPages(
       async (before) => {
         const { threads: items, older } = await team.threads({ channel, limit: 50, before })
-        return { items, cursor: older }
+        return { items, next: older ?? null }
       },
       { maxPages: pages }
     ),
   ])
   const items = threads.map(({ message, replies, last }) => ({ root: render(message), replies, last: last ? render(last) : null }))
   return { items, next }
-}
-
-const THREAD_PAGE = 200
-
-const everyReply = async (root: string): Promise<{ replies: MessageView[]; truncated: boolean }> => {
-  const { items, next } = await collectPages(
-    async (after = root) => {
-      const { replies } = await team.thread(root, { after, limit: THREAD_PAGE + 1 })
-      const page = replies.slice(0, THREAD_PAGE)
-      return { items: page, cursor: replies.length > THREAD_PAGE ? page.at(-1)?.id : null }
-    },
-    { maxItems: MAX_THREAD_REPLIES }
-  )
-  return { replies: items, truncated: Boolean(next) }
 }
 
 export type ThreadData = NonNullable<Awaited<ReturnType<typeof readThread>>>
@@ -119,22 +105,22 @@ export const readThread = async (
   const window = latest.replies.slice(-THREAD_WINDOW)
   const shown = (target: string) => target === message.id || window.some((reply) => reply.id === target)
   const whole = all || !shown(id) || (reveal !== undefined && !shown(reveal))
-  const read = whole
-    ? { ...(await everyReply(message.id)), earlier: false }
-    : { replies: window, truncated: false, earlier: latest.replies.length > THREAD_WINDOW }
+  const { items, next } = whole
+    ? await collectPages(repliesOf(team, message.id), { maxItems: MAX_THREAD_REPLIES })
+    : { items: window, next: null }
   const [names, context, source] = await Promise.all([
     actorNameMap(),
     taskContext(viewer, access, [message]),
     discussionSource(message.id, viewer.userId),
   ])
   const render = (item: MessageView) => chatMessage(item, viewer, { names, ...context })
-  const replies = read.replies.filter((reply) => !reply.deleted)
+  const replies = items.filter((reply) => !reply.deleted)
   return {
     root: render(message),
     source,
     replies: replies.map(render),
-    earlier: read.earlier,
-    truncated: read.truncated,
+    earlier: !whole && latest.replies.length > THREAD_WINDOW,
+    truncated: next !== null,
     task: projectTask(message, context, replies.length),
     dependencies: dependencyOutcomes(message, context.visible, names),
   }

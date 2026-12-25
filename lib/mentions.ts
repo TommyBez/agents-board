@@ -15,65 +15,35 @@ const foldText = (text: string): string => text.normalize('NFD').replaceAll(/\p{
 type Mentionable = Omit<NamedActor, 'kind'>
 
 const mentionScore = (candidate: Mentionable, query: string): number => {
-  const q = foldText(query.trim())
-  if (!q) {
-    return 1
-  }
-  const handle = foldText(candidate.handle)
-  const name = foldText(candidate.name)
-  if (handle === q) {
-    return 100
-  }
-  if (handle.startsWith(q)) {
-    return 80
-  }
-  if (name.startsWith(q)) {
-    return 70
-  }
-  if (name.split(/[\s.'-]+/u).some((word) => word.startsWith(q))) {
-    return 60
-  }
-  if (handle.includes(q)) {
-    return 40
-  }
-  if (name.includes(q)) {
-    return 30
-  }
-  if (candidate.via !== undefined && foldText(candidate.via).includes(q)) {
-    return 20
-  }
-  return 0
+  const [q, handle, name, via] = [query.trim(), candidate.handle, candidate.name, candidate.via ?? ''].map(foldText)
+  const matches: [number, boolean][] = [
+    [100, handle === q],
+    [80, handle.startsWith(q)],
+    [70, name.startsWith(q)],
+    [60, name.split(/[\s.'-]+/u).some((word) => word.startsWith(q))],
+    [40, handle.includes(q)],
+    [30, name.includes(q)],
+    [20, via.includes(q)],
+  ]
+  return matches.find(([, matched]) => matched)?.[0] ?? 0
 }
 
-export const rankActors = <T extends Mentionable>(candidates: readonly T[], query: string, limit = candidates.length): T[] => {
-  const value = query.trim().replace(/^@/u, '')
-  if (!value) {
-    return candidates.slice(0, limit)
-  }
-  return candidates
-    .map((candidate, index) => ({ candidate, index, score: mentionScore(candidate, value) }))
-    .filter((entry) => entry.score > 0)
-    .toSorted((a, b) => b.score - a.score || a.index - b.index)
+export const rankActors = <T extends Mentionable>(candidates: readonly T[], query: string, limit = candidates.length): T[] =>
+  candidates
+    .map((candidate) => ({ candidate, score: mentionScore(candidate, query.trim().replace(/^@/u, '')) }))
+    .filter(({ score }) => score > 0)
+    .toSorted((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map((entry) => entry.candidate)
-}
+    .map(({ candidate }) => candidate)
 
 export const mentionItemScore = (item: { label: string; keywords?: readonly string[] }, query: string): number =>
   mentionScore({ handle: item.label, name: item.keywords?.[0] ?? item.label }, query)
 
 const byName = (a: WorkspaceActor, b: WorkspaceActor) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' })
 
-export const mentionCandidates = (data: PeopleResponse, viewer: string): WorkspaceActor[] => {
-  const seen = new Set([viewer])
-  const result: WorkspaceActor[] = []
-  for (const candidate of [...[...data.agents].toSorted(byName), ...[...data.people].toSorted(byName)]) {
-    if (seen.has(candidate.handle)) {
-      continue
-    }
-    seen.add(candidate.handle)
-    result.push(candidate)
-  }
-  return result
+export const mentionCandidates = ({ agents, people }: PeopleResponse, viewer: string): WorkspaceActor[] => {
+  const actors = [...agents.toSorted(byName), ...people.toSorted(byName)]
+  return actors.filter(({ handle }, i) => handle !== viewer && actors.findIndex((actor) => actor.handle === handle) === i)
 }
 
 export class MentionError extends Error {
@@ -93,8 +63,8 @@ export const nameVia = (actor: Pick<WorkspaceActor, 'name' | 'via'>): string =>
 
 export const actorLabel = (actor: Mentionable): string => (actor.via === undefined ? `@${actor.handle}` : nameVia(actor))
 
-export const unresolvedMentionsNotice = (handles: readonly string[] | undefined): string | null => {
-  const list = [...new Set((handles ?? []).map((handle) => handle.replace(/^@/u, '')).filter(Boolean))]
+export const unresolvedMentionsNotice = (handles: readonly string[] = []): string | null => {
+  const list = [...new Set(handles.map((handle) => handle.replace(/^@/u, '')).filter(Boolean))]
   if (!list.length) {
     return null
   }

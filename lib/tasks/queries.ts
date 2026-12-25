@@ -83,11 +83,8 @@ export const taskList = async (
 ): Promise<TasksPage> => {
   try {
     return await collectPages(
-      async (after, collected) => {
-        const limit = Math.min(TASK_PAGE, TASK_LIMIT - collected)
-        const { items, next } = await taskPage(member, access, { channel, project, after, limit })
-        return { items, cursor: next }
-      },
+      async (after, collected) =>
+        await taskPage(member, access, { channel, project, after, limit: Math.min(TASK_PAGE, TASK_LIMIT - collected) }),
       { maxItems: TASK_LIMIT }
     )
   } catch (error) {

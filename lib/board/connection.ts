@@ -2,15 +2,7 @@ import type { Board } from '@vercel/board'
 
 export const BOARD_CACHE = Symbol.for('t-board.board')
 
-interface BoardDeployment {
-  mode: 'local' | 'url' | 'managed'
-  hosted: boolean
-  watchers: boolean
-  wakeRoute: boolean
-  scheduledFiles: boolean
-}
-
-const boardMode = (): BoardDeployment['mode'] => {
+const boardMode = () => {
   const { BOARD_URL = '', VERCEL = '' } = process.env
   if (BOARD_URL) {
     return 'url'
@@ -18,7 +10,7 @@ const boardMode = (): BoardDeployment['mode'] => {
   return VERCEL ? 'managed' : 'local'
 }
 
-export const boardDeployment = (): BoardDeployment => {
+export const boardDeployment = () => {
   const mode = boardMode()
   const hosted = process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'development'
   return {
@@ -58,11 +50,7 @@ const readPrincipal = async (board: Board): Promise<string> => {
 }
 
 export const boardPrincipal = async (board: Board): Promise<string> => {
-  const cached = principals.get(board)
-  if (cached) {
-    return await cached
-  }
-  const principal = readPrincipal(board)
+  const principal = principals.get(board) ?? readPrincipal(board)
   principals.set(board, principal)
   return await principal
 }

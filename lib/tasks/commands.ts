@@ -237,14 +237,13 @@ export const failTask = async (actor: TaskActor, root: TaskRoot, reason: string,
 
 export const completeNow = async (actor: TaskActor, root: TaskRoot, result: string) => {
   const can = await allowed(actor, root)
-  if (can.held) {
-    return await changed(actor, root, await held(actor, root).complete(result))
-  }
   ensure(can.complete, root.task.state === 'ready' ? 'task_assigned' : stateRefusal(root.task.state))
-  if (isDevTask(root) && root.task.for !== null) {
+  if (!can.held && isDevTask(root) && root.task.for !== null) {
     await changed(actor, root, await recordAssignee(actor, root, { for: null, label: DEV_PROFILE }))
   }
-  const claim = await actor.board.tasks.claim(root.id, { lease: DIRECT_COMPLETION_LEASE_SECONDS, token: claimToken(actor) })
+  const claim = can.held
+    ? held(actor, root)
+    : await actor.board.tasks.claim(root.id, { lease: DIRECT_COMPLETION_LEASE_SECONDS, token: claimToken(actor) })
   return await changed(actor, root, await claim.complete(result))
 }
 
@@ -256,9 +255,8 @@ export const blockTask = async (
   const can = await allowed(actor, root)
   ensure(input.epoch === undefined || root.task.epoch === input.epoch, 'stale_epoch')
   const question = input.askOwner === true ? await ownerQuestion(actor, root, input.reason) : null
-  ensure(input.askOwner !== true || question, 'owner_unavailable')
   const ownerRefusal = isDevTask(root) ? 'dev_assigned' : stateRefusal(root.task.state)
-  ensure(can.held || can.block, can.owner ? ownerRefusal : 'task_not_owned')
+  ensure(can.block, can.owner ? ownerRefusal : 'task_not_owned')
   const task = can.held
     ? await held(actor, root).block(input.reason, { kind: input.kind })
     : await ownerBoard(actor, root).tasks.block(root.id, input.reason, { kind: input.kind })
@@ -268,21 +266,20 @@ export const blockTask = async (
 
 const ownerQuestion = async (actor: TaskActor, root: TaskRoot, reason: string) => {
   const scope = await readableChannel(db, root.channel, actor.person.userId, { organizationId: actor.organizationId })
-  if (!scope) {
-    return null
-  }
+  ensure(scope, 'owner_unavailable')
   const identities = await actor.identities()
   const author = actorHandle(root.task.by)
-  const handle = identities.get(author)?.userHandle ?? author
+  const owner = identities.get(author)?.userHandle ?? author
   const { people } = await listMentionable(actor.person, scope, actor.identities)
-  if (!people.some((person) => person.handle === handle)) {
-    return null
-  }
-  const text = await withExactMentions(`@${handle} ${reason}`, actor.person, root.channel, { identities: actor.identities })
-  return { handle, text }
+  ensure(
+    people.some(({ handle }) => handle === owner),
+    'owner_unavailable'
+  )
+  const text = await withExactMentions(`@${owner} ${reason}`, actor.person, root.channel, { identities: actor.identities })
+  return { owner, text }
 }
 
-const postQuestion = async (board: Board, root: TaskRoot, { handle: owner, text }: { handle: string; text: string }) => {
+const postQuestion = async (board: Board, root: TaskRoot, { owner, text }: { owner: string; text: string }) => {
   try {
     const post = await board.reply(root.id, { text, noSync: true })
     const resolved = mentionedActors(post.text).some((actor) => namesProfile(actor, owner))

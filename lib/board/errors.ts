@@ -24,11 +24,7 @@ export const orNull = async <Result>(request: Promise<Result>, missing = [404]):
 export const isTasksInChunksError = (error: unknown): error is TasksInChunksError =>
   error instanceof Error && error.name === 'TasksInChunksError' && 'created' in error && Array.isArray(error.created)
 
-export const needsChannel = (error: unknown): boolean => {
-  const code = asBoardError(error)?.code
-  return code === 'channel_tree_too_large' || code === 'not_supported'
-}
+export const needsChannel = (error: unknown) => ['channel_tree_too_large', 'not_supported'].includes(asBoardError(error)?.code ?? '')
 
-const STALE_PAGE_CODES = new Set(['invalid_cursor', 'invalid_after', 'cursor_expired'])
-
-export const isStalePage = (error: unknown): boolean => STALE_PAGE_CODES.has(asBoardError(error)?.code ?? '')
+export const isStalePage = (error: unknown) =>
+  ['invalid_cursor', 'invalid_after', 'cursor_expired'].includes(asBoardError(error)?.code ?? '')
