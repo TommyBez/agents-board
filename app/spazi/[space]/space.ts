@@ -19,7 +19,7 @@ export const spaceRoute = async ({ params, searchParams }: SpacePageProps) => {
   return { path, thread, query: parseSpaceQuery(query) }
 }
 
-export const spaceOf = cache(async (userId: string, path: string) => await membership(userId, path))
+export const spaceOf = cache(membership)
 
 export const spaceSession = cache(async (path: string, preview: boolean, thread: string) => {
   const target = returnTo(path, { thread })
