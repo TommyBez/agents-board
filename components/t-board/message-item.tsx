@@ -99,7 +99,7 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
   const converting = useDialog()
   const [reactions, toggle] = useOptimistic(message.reactions, toggledReaction)
   const label = useId()
-  const mine = new Set(reactions.filter((row) => row.mine).map((row) => row.emoji))
+  const isMine = (emoji: string) => reactions.some((row) => row.mine && row.emoji === emoji)
   const quick = [
     onReply && { title: 'Rispondi', icon: MessageSquare, handleSelect: onReply },
     message.re === null && !message.task && { title: 'Trasforma in task', icon: ListPlus, handleSelect: converting.handleShow },
@@ -108,7 +108,7 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
   const react = (emoji: string) => () => {
     startTransition(async () => {
       toggle(emoji)
-      await attemptOrToast(toggleReaction({ id, emoji, remove: mine.has(emoji) }))
+      await attemptOrToast(toggleReaction({ id, emoji, remove: isMine(emoji) }))
     })
   }
   return (
@@ -159,7 +159,7 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
             <MessageAttachments message={id} files={message.attachments} />
             {reactions.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {reactions.map(({ emoji, count }) => {
+                {reactions.map(({ emoji, count, mine }) => {
                   const { name, supported } = reactionDisplay(emoji)
                   return (
                     <Button
@@ -167,11 +167,11 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
                       title={name}
                       disabled={!supported}
                       aria-label={`${name} · ${count}`}
-                      aria-pressed={mine.has(emoji)}
+                      aria-pressed={mine}
                       onClick={react(emoji)}
                       className={cn(
                         'enabled:hover:border-primary/40 inline-flex min-h-7 items-center gap-1.5 rounded-lg border px-2 text-sm',
-                        mine.has(emoji) ? 'border-primary/30 bg-accent text-primary' : 'border-border bg-muted/75 text-secondary-foreground'
+                        mine ? 'border-primary/30 bg-accent text-primary' : 'border-border bg-muted/75 text-secondary-foreground'
                       )}
                     >
                       <ReactionLabel emoji={emoji} count={count} />
@@ -194,7 +194,7 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
                         className="icon-btn size-9 text-lg"
                         title={name}
                         aria-label={name}
-                        aria-pressed={mine.has(emoji)}
+                        aria-pressed={isMine(emoji)}
                       >
                         {glyph}
                       </PopoverClose>
@@ -217,7 +217,7 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
                         onSelect={react(emoji)}
                         className={cn(
                           'data-highlighted:bg-muted grid size-10 place-items-center rounded-lg text-xl outline-none',
-                          mine.has(emoji) && 'bg-accent ring-primary/30 ring-1'
+                          isMine(emoji) && 'bg-accent ring-primary/30 ring-1'
                         )}
                         aria-label={name}
                       >
