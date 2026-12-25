@@ -18,7 +18,7 @@ import type { Participant, Side, Space } from './model'
 
 export const webName = (name: string): string => name.charAt(0).toLocaleUpperCase('it') + name.slice(1)
 
-export const participants = async (space: Pick<Space, 'id'>, loading = externalIdentities(db, space.id)): Promise<Participant[]> => {
+export const participants = async (space: Space, loading = externalIdentities(db, space.id)): Promise<Participant[]> => {
   const [members, identities] = await Promise.all([
     db
       .select({ handle: profile.handle, name: personName, side: activeMembership.side, contact: activeMembership.contact })

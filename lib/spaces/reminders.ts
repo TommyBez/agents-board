@@ -17,7 +17,7 @@ import { taskSnapshot } from '@/lib/tasks/snapshot'
 import { openSpace } from './access'
 import { waitingDecision } from './decisions'
 import { participants } from './directory'
-import { activeMembership } from './membership'
+import { activeMembership, spaceColumns } from './membership'
 import { REMINDER_DELAY_HOURS } from './model'
 import type { Space } from './model'
 import { sharedThreadPath } from './routes'
@@ -28,7 +28,7 @@ const purpose = () => `space-reminder:${workspaceId()}`
 
 export const remindersAvailable = () => queuesAvailable() && emailConfigured()
 
-const reminderFor = async (space: Pick<Space, 'id' | 'path'>, taskId: string) => {
+const reminderFor = async (space: Space, taskId: string) => {
   const reminder = (userId: string, kind: 'decision' | 'assignment', stamp: string) => ({
     id: digestOf([space.id, taskId, kind, stamp, userId]),
     userId,
@@ -66,12 +66,7 @@ export const planReminder = async (space: Space, taskId: string) => {
 
 const unsent = (reader: Database, id: string) =>
   reader
-    .select({
-      created: spaceReminder.createdAt,
-      task: spaceReminder.taskId,
-      email: activeMembership.email,
-      space: { id: activeMembership.id, path: activeMembership.path },
-    })
+    .select({ created: spaceReminder.createdAt, task: spaceReminder.taskId, email: activeMembership.email, space: spaceColumns })
     .from(spaceReminder)
     .innerJoin(
       activeMembership,
@@ -94,10 +89,9 @@ export const deliverReminder = async (payload: string): Promise<void> => {
   }
   await db.transaction(async (tx) => {
     const [standing] = await unsent(tx, id).for('update', { of: spaceReminder })
-    if (standing === undefined) {
-      return
+    if (standing !== undefined) {
+      await sendEmail(standing.email, SpaceReminder, { url: APP_URL + sharedThreadPath(standing.space.path, standing.task) }, id)
+      await tx.update(spaceReminder).set({ sentAt: new Date() }).where(eq(spaceReminder.id, id))
     }
-    await sendEmail(standing.email, SpaceReminder, { url: APP_URL + sharedThreadPath(standing.space.path, standing.task) }, id)
-    await tx.update(spaceReminder).set({ sentAt: new Date() }).where(eq(spaceReminder.id, id))
   })
 }
