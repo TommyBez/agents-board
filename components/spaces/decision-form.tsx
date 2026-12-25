@@ -58,14 +58,20 @@ export const DecisionForm = ({ space, id, version }: { space: string; id: string
           ))}
       </fieldset>
       {selected && (
-        <TextArea label={CHOICES[selected].detail} rows={2} name="detail" required={selected !== 'accept'} maxLength={MAX_DECISION_TEXT} />
-      )}
-      {selected && (
-        <p className="text-muted-foreground text-xs leading-relaxed">
-          {selected === 'revise'
-            ? 'L’incarico resta sospeso.'
-            : 'Solo per questo incarico. Sono esclusi pubblicazioni, spese e nuovi accessi.'}
-        </p>
+        <>
+          <TextArea
+            label={CHOICES[selected].detail}
+            rows={2}
+            name="detail"
+            required={selected !== 'accept'}
+            maxLength={MAX_DECISION_TEXT}
+          />
+          <p className="text-muted-foreground text-xs leading-relaxed">
+            {selected === 'revise'
+              ? 'L’incarico resta sospeso.'
+              : 'Solo per questo incarico. Sono esclusi pubblicazioni, spese e nuovi accessi.'}
+          </p>
+        </>
       )}
       <div className="flex flex-wrap items-center justify-end gap-3">
         <Button

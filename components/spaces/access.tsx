@@ -17,12 +17,7 @@ import { InviteForm } from './invite'
 import { PARTICIPANT_ROW, body, link, Panel, subheading } from './layouts'
 import { PersonLine } from './person-line'
 
-const LIFECYCLE_TITLES: Record<Space['status'], string> = {
-  draft: 'Apri la collaborazione',
-  active: 'Gestione dello spazio',
-  paused: spaceState.paused,
-  archived: spaceState.archived,
-}
+const LIFECYCLE_TITLES = { ...spaceState, draft: 'Apri la collaborazione', active: 'Gestione dello spazio' }
 
 export const Lifecycle = ({ space: { status, path } }: { space: Space }) => {
   const draft = status === 'draft'
@@ -72,18 +67,12 @@ type Roster = Awaited<ReturnType<typeof roster>>
 type Person = Roster['people'][number]
 type Connection = Roster['connections'][number]
 
-const authorizedState = ({ enabled, seen }: Connection): string => {
-  if (!enabled) {
-    return 'Da abilitare'
+const connectionState = ({ authorized, enabled, seen, write }: Connection): string => {
+  if (!authorized) {
+    return enabled ? 'Serve un nuovo consenso' : 'Disabilitata'
   }
-  return seen ? `Ultimo contatto · ${formatDate(seen)}` : 'In attesa del primo contatto'
-}
-
-const connectionState = (connection: Connection): string => {
-  if (connection.authorized) {
-    return `${authorizedState(connection)} · ${connection.write ? 'Scrittura' : 'Sola lettura'}`
-  }
-  return connection.enabled ? 'Serve un nuovo consenso' : 'Disabilitata'
+  const contact = seen ? `Ultimo contatto · ${formatDate(seen)}` : 'In attesa del primo contatto'
+  return `${enabled ? contact : 'Da abilitare'} · ${write ? 'Scrittura' : 'Sola lettura'}`
 }
 
 const AgentConnection = ({ space, person, connection }: { space: Space; person: Person; connection: Connection }) => {
@@ -143,7 +132,7 @@ const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
   )
 }
 
-const activeRole = ({ owner, contact, handle }: Person): string => {
+const roleOf = ({ owner, contact, handle }: Person): string => {
   if (owner) {
     return 'Gestore e referente'
   }
@@ -152,8 +141,6 @@ const activeRole = ({ owner, contact, handle }: Person): string => {
   }
   return handle === null ? 'Profilo da completare' : 'Partecipante'
 }
-
-const roleOf = (person: Person): string => (person.suspended ? `${activeRole(person)} · Sospeso` : activeRole(person))
 
 export const Participants = async ({ space }: { space: Space }) => {
   const { people, connections } = await roster(space)
@@ -168,7 +155,7 @@ export const Participants = async ({ space }: { space: Space }) => {
             <PersonLine
               person={{ name: person.handle === null ? person.email : person.name, handle: person.handle ?? person.email, kind: 'human' }}
               aside={sideTitle(person.side, space.name)}
-              detail={roleOf(person)}
+              detail={person.suspended ? `${roleOf(person)} · Sospeso` : roleOf(person)}
             />
             {connections
               .filter((connection) => connection.userId === person.id)
@@ -206,33 +193,23 @@ export const OpenWork = async ({ me, space }: { me: SessionMember; space: Space 
 
 type Invitation = Awaited<ReturnType<typeof spaceInvitations>>[number]
 
-const invitationState = ({ status, sentAt }: Invitation, expired: boolean): string => {
-  if (status === 'canceled') {
-    return 'Revocato'
-  }
-  if (status === 'accepted') {
-    return 'Accettato'
-  }
-  if (expired) {
-    return 'Scaduto'
-  }
-  return sentAt ? 'Inviato' : 'Invio non confermato'
-}
+const SETTLED: Record<string, string | undefined> = { canceled: 'Revocato', accepted: 'Accettato' }
 
 const InvitationEntry = ({ space, invitation, expired }: { space: Space; invitation: Invitation; expired: boolean }) => {
-  const { id, email, side, canConnect, sentAt, expiresAt } = invitation
-  const pending = invitation.status === 'pending'
+  const { id, email, side, status, canConnect, sentAt, expiresAt } = invitation
+  const pending = status === 'pending'
+  const delivery = sentAt ? 'Inviato' : 'Invio non confermato'
   return (
     <li className="space-y-2 py-3 text-sm">
       <p className="font-medium">{email}</p>
       <p className="text-muted-foreground text-[13px]">
-        {invitationState(invitation, expired)} · {sideTitle(side, space.name)}
+        {SETTLED[status] ?? (expired ? 'Scaduto' : delivery)} · {sideTitle(side, space.name)}
       </p>
       {pending && !expired && <p className="text-muted-foreground text-xs">Scade il {formatDate(expiresAt)}</p>}
       {pending && space.status === 'active' && (
         <details>
           <summary className={link}>{sentAt ? 'Reinvia' : 'Riprova invio'}</summary>
-          <InviteForm space={space.path} name={space.name} email={email} side={side} agents={canConnect} resend />
+          <InviteForm space={space.path} name={space.name} email={email} side={side} canConnect={canConnect} resend />
         </details>
       )}
       {pending && !expired && (
