@@ -36,6 +36,7 @@ const nameOf = (column: AnyPgColumn, suffix: 'fkey' | 'idx') => `${getTableName(
 const foreign = (column: AnyPgColumn, target: AnyPgColumn, onDelete: UpdateDeleteAction = 'no action', name = nameOf(column, 'fkey')) =>
   foreignKey({ name, columns: [column], foreignColumns: [target] }).onDelete(onDelete)
 const indexes = (...columns: AnyPgColumn[]) => columns.map((column) => index(nameOf(column, 'idx')).on(column))
+const personInSpace = { userId: reference(() => user.id, 'cascade'), organizationId: reference(() => organization.id, 'cascade') }
 
 export const user = pgTable('user', {
   id,
@@ -468,8 +469,7 @@ export const member = pgTable(
   'member',
   {
     id,
-    userId: reference(() => user.id, 'cascade'),
-    organizationId: reference(() => organization.id, 'cascade'),
+    ...personInSpace,
     role: text().notNull().default('member'),
     side: text().$type<Side>().notNull().default('team'),
     canConnect: boolean().notNull().default(true),
@@ -570,8 +570,7 @@ export const spaceDecision = pgTable(
 
 export const spaceReminder = pgTable('space_reminder', {
   id,
-  organizationId: reference(() => organization.id, 'cascade'),
-  userId: reference(() => user.id, 'cascade'),
+  ...personInSpace,
   taskId: text().notNull(),
   createdAt,
   sentAt: timestamptz(),
@@ -580,8 +579,7 @@ export const spaceReminder = pgTable('space_reminder', {
 export const spaceRead = pgTable(
   'space_read',
   {
-    userId: reference(() => user.id, 'cascade'),
-    organizationId: reference(() => organization.id, 'cascade'),
+    ...personInSpace,
     threadId: text().notNull(),
     revision: text().notNull(),
   },
