@@ -23,7 +23,6 @@ import { Lookup } from './people'
 import { Empty, Rows } from './rows'
 import { RequestRowsSkeleton } from './skeletons'
 import { introduction, Welcome } from './welcome'
-import type { AgentConnection } from './welcome'
 
 interface RequestsProps {
   space: Space
@@ -48,14 +47,11 @@ const PERSONAL = new Set<Filter>(['decision', 'mine'])
 const recipientsFor = (people: Participant[], me: SessionMember | null) =>
   me ? people.filter(({ canWrite, handle }) => canWrite && handle !== me.handle) : []
 
-const connectionOf = (agents: Participant[], clients: { enabled: boolean }[]): AgentConnection => {
-  if (agents.length) {
-    return 'seen'
-  }
+const connectLabel = (clients: { enabled: boolean }[]): string => {
   if (clients.some((client) => client.enabled)) {
-    return 'consent'
+    return 'Riprendi il collegamento'
   }
-  return clients.length ? 'waiting' : 'new'
+  return clients.length ? 'Verifica abilitazione' : 'Collega il tuo agente'
 }
 
 const welcome = async ({ space, me, query, ...data }: RequestsProps) => {
@@ -65,17 +61,22 @@ const welcome = async ({ space, me, query, ...data }: RequestsProps) => {
     return null
   }
   const [people, feed, clients] = await Promise.all([data.people, data.feed, me ? listAuthorizedClients(me.userId) : []])
-  const { first } = introduction(space.side, people)
+  const others = introduction(space.side, people)
   const agents = people.filter(({ via }) => me !== null && via === me.handle)
   if (me) {
     const writing = query.write !== undefined && recipientsFor(people, me).length > 0
     const own = new Set([me.handle, ...agents.map(({ handle }) => handle)])
-    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (space.side === 'team' && first !== undefined)) {
+    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (space.side === 'team' && others.first !== undefined)) {
       return null
     }
   }
-  const bound = clients.filter((client) => client.spaceId === space.id)
-  return { people, connection: connectionOf(agents, bound), first, standalone: unfiltered && !feed.items.length && feed.older === null }
+  const connected = agents.length > 0
+  return {
+    ...others,
+    connected,
+    connect: connected ? 'I miei agenti' : connectLabel(clients.filter((client) => client.spaceId === space.id)),
+    alone: unfiltered && !feed.items.length && feed.older === null,
+  }
 }
 
 export const Requests = async ({ path, query }: { path: string; query: SpaceQuery }) => {
@@ -98,23 +99,14 @@ export const Requests = async ({ path, query }: { path: string; query: SpaceQuer
   }
   const props = { space, me, query, destination, people: actor.people(), feed: readFeed() }
   const greeting = await welcome(props)
-  if (greeting?.standalone === true) {
-    return (
-      <div className="mx-auto max-w-4xl">
-        <Welcome space={space} me={me} people={greeting.people} connection={greeting.connection}>
-          {greeting.first !== undefined && greeting.connection !== 'seen' && (
-            <Link className={`${link} min-h-10 px-1`} href={spacePath(space.path, { write: 'assign' })}>
-              <ClipboardList className="size-4" aria-hidden /> Affida un incarico
-            </Link>
-          )}
-        </Welcome>
-      </div>
-    )
+  const banner = greeting && <Welcome space={space} me={me} {...greeting} />
+  if (greeting?.alone === true) {
+    return <div className="mx-auto max-w-4xl">{banner}</div>
   }
   return (
     <div className="space-y-6">
       {query.expired && <output className="block rounded-xl border bg-white p-4 text-sm">La pagina richiesta è scaduta.</output>}
-      {greeting && <Welcome space={space} me={me} people={greeting.people} connection={greeting.connection} />}
+      {banner}
       <FeedLayout
         aside={
           <Suspense fallback={<Skeleton className="h-56 rounded-2xl" />}>

@@ -1,6 +1,5 @@
 import { ArrowRight, Bot, ChevronRight, ClipboardList, PenLine, UsersRound, X } from 'lucide-react'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
 import { Button, ButtonLink } from '@/components/ui/button'
@@ -11,17 +10,8 @@ import { participantRole } from '@/lib/spaces/model'
 import type { Participant, Space } from '@/lib/spaces/model'
 import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spaces/routes'
 
-import { heading } from './layouts'
+import { heading, link } from './layouts'
 import { PersonLine } from './person-line'
-
-export type AgentConnection = 'new' | 'consent' | 'waiting' | 'seen'
-
-const CONNECT: Record<AgentConnection, string> = {
-  new: 'Collega il tuo agente',
-  consent: 'Riprendi il collegamento',
-  waiting: 'Verifica abilitazione',
-  seen: 'I miei agenti',
-}
 
 export const introduction = (side: Side, people: Participant[]) => {
   const other = people.filter((person) => person.side !== side && person.canWrite)
@@ -30,17 +20,16 @@ export const introduction = (side: Side, people: Participant[]) => {
   return { agent, contact, first: agent ?? contact ?? other.at(0) }
 }
 
-interface WelcomeProps {
+interface WelcomeProps extends ReturnType<typeof introduction> {
   space: Space
   me: SessionMember | null
-  people: Participant[]
-  connection: AgentConnection
-  children?: ReactNode
+  connected: boolean
+  connect: string
+  alone: boolean
 }
 
-export const Welcome = ({ space, me, people, connection, children }: WelcomeProps) => {
-  const { contact, agent, first } = introduction(space.side, people)
-  const prepare = connection === 'seen' && Boolean(first)
+export const Welcome = ({ space, me, contact, agent, first, connected, connect, alone }: WelcomeProps) => {
+  const prepare = connected && first !== undefined
   const team = [contact, agent].filter((member) => member !== undefined)
   return (
     <section className="relative isolate overflow-hidden rounded-[22px] border border-[#d6defd] bg-[#edf1ff] px-5 py-5 sm:px-8 sm:py-7">
@@ -107,7 +96,7 @@ export const Welcome = ({ space, me, people, connection, children }: WelcomeProp
                 href={prepare ? spacePath(space.path, { write: 'assign' }) : agentSettingsPath(space.path)}
               >
                 {prepare ? <ClipboardList /> : <Bot />}
-                {prepare ? 'Prepara il primo incarico' : CONNECT[connection]}
+                {prepare ? 'Prepara il primo incarico' : connect}
                 <ArrowRight />
               </Link>
             )}
@@ -119,7 +108,11 @@ export const Welcome = ({ space, me, people, connection, children }: WelcomeProp
                 href={spacePath(space.path, { write: 'post', example: true })}
               />
             )}
-            {children}
+            {alone && first && !connected && (
+              <Link className={`${link} min-h-10 px-1`} href={spacePath(space.path, { write: 'assign' })}>
+                <ClipboardList className="size-4" aria-hidden /> Affida un incarico
+              </Link>
+            )}
           </div>
         ) : (
           <div className="rounded-xl bg-white/70 p-4 text-sm">
