@@ -16,7 +16,7 @@ import { spaceEntry } from '@/lib/channels/routes'
 import { channelAccess } from '@/lib/channels/visibility'
 import { mayConnect } from '@/lib/connections/choice'
 import { listAuthorizedClients } from '@/lib/connections/clients'
-import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
+import { scopeLabel } from '@/lib/connections/scopes'
 import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
 import { listIdentitiesOf } from '@/lib/mcp/identity'
@@ -158,9 +158,9 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
     notFound()
   }
   const shared = space && isShared(space) ? space : undefined
-  const clients = allClients.filter((c) => !space || c.spaceId === space.id)
+  const clients = allClients.filter((c) => !space || c.organizationId === space.id)
   const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
-  const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
+  const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.clientName)]))
   const contacts = identities.filter((identity) => identity.contacted)
   const latest = contacts.find((i) => clients.some((c) => c.live && c.clientId === i.clientId))
 
@@ -188,17 +188,15 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                 <li key={client.clientId} className="flex min-w-0 flex-col p-3">
                   <div className="flex min-w-0 items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <p className="truncate text-sm font-medium">{clientName(client.name)}</p>
+                      <p className="truncate text-sm font-medium">{clientName(client.clientName)}</p>
                       <p className="text-sm wrap-anywhere">
-                        {client.spaceName}
-                        {client.purpose ? ` · ${client.purpose}` : ''}
+                        {client.space.name}
+                        {client.connectionPurpose ? ` · ${client.connectionPurpose}` : ''}
                       </p>
                       {!client.enabled && <p className="text-xs text-amber-900">In attesa di abilitazione dal referente</p>}
 
                       {!contact && <p className="text-muted-foreground text-xs">Primo contatto da verificare</p>}
-                      <p className="text-muted-foreground text-xs">
-                        {client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}
-                      </p>
+                      <p className="text-muted-foreground text-xs">{client.canWrite ? 'Lettura e scrittura' : 'Solo lettura'}</p>
                       <details className="group text-muted-foreground text-xs">
                         <summary className="hover:text-foreground focus-visible:outline-ring inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm pr-2 focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
                           <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
@@ -207,20 +205,20 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                         <p>Autorizzata il {formatDate(client.authorizedAt)}</p>
                         <ul className="mt-1 list-disc pl-4">
                           {client.scopes.map((scope) => (
-                            <li key={scope}>{scopeLabel(scope, isShared(client.spaceId))}</li>
+                            <li key={scope}>{scopeLabel(scope, isShared(client.organizationId))}</li>
                           ))}
                         </ul>
                       </details>
                     </div>
                     <ConfirmAction
                       label="Revoca"
-                      name={clientName(client.name)}
+                      name={clientName(client.clientName)}
                       title="Revocare l’accesso?"
                       consequence="L’applicazione e i suoi agenti perderanno l’accesso. I loro invii programmati verranno annullati."
                       action={revokeClient.bind(null, client.clientId)}
                     />
                   </div>
-                  {isShared(client.spaceId) && client.live && contact && <ReceiptCheck agent={contact.agentName} client={client} />}
+                  {isShared(client.organizationId) && client.live && contact && <ReceiptCheck agent={contact.agentName} client={client} />}
                 </li>
               )
             })}

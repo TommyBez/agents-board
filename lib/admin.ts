@@ -1,5 +1,5 @@
 import 'server-only'
-import { desc, eq, sql } from 'drizzle-orm'
+import { desc, eq, getTableColumns, sql } from 'drizzle-orm'
 
 import { suspended } from '@/lib/accounts/membership'
 import { adminEmail } from '@/lib/accounts/status'
@@ -18,15 +18,7 @@ end`
 
 export const listInvites = async () =>
   await db
-    .select({
-      id: invite.id,
-      email: invite.email,
-      status: inviteStatus,
-      createdAt: invite.createdAt,
-      expiresAt: invite.expiresAt,
-      usedAt: invite.usedAt,
-      sentAt: invite.sentAt,
-    })
+    .select({ ...getTableColumns(invite), status: inviteStatus })
     .from(invite)
     .orderBy(desc(invite.createdAt))
     .limit(500)
@@ -34,12 +26,9 @@ export const listInvites = async () =>
 export const listMembers = async () =>
   await db
     .select({
-      id: user.id,
-      email: user.email,
-      name: user.name,
+      ...getTableColumns(user),
       isAdmin: sql<boolean>`lower(${user.email}) = ${adminEmail()}`,
       suspended,
-      createdAt: user.createdAt,
       handle: profile.handle,
     })
     .from(user)

@@ -1,7 +1,7 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 
-import { and, desc, eq, gt, isNotNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, gt, isNotNull, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
@@ -87,15 +87,12 @@ export const inviteToSpace = async (
 const invitationsTo = async (userId: string, condition: SQL | undefined) =>
   await db
     .select({
-      id: invitation.id,
+      ...getTableColumns(invitation),
       name: organization.name,
       path: organization.slug,
       purpose: organization.purpose,
       inviter: personName,
-      canConnect: invitation.canConnect,
       accepted: sql<boolean>`${invitation.status} = 'accepted'`,
-      side: invitation.side,
-      expiresAt: invitation.expiresAt,
     })
     .from(invitation)
     .innerJoin(organization, ofActiveSpace)
@@ -118,24 +115,18 @@ export const invitationFor = async (token: string, userId: string) => {
 export const acceptInvitation = async (userId: string, id: string): Promise<string> =>
   await db.transaction(async (tx) => {
     const [match] = await tx
-      .select({
-        usable: sql<boolean>`${usable}`,
-        status: invitation.status,
-        acceptedBy: invitation.acceptedBy,
-        side: invitation.side,
-        canConnect: invitation.canConnect,
-        space: { id: organization.id, path: organization.slug, lead: organization.clientLeadId },
-      })
+      .select({ usable: sql<boolean>`${usable}`, invite: invitation, space: organization })
       .from(invitation)
       .innerJoin(organization, ofActiveSpace)
       .innerJoin(user, ownAddress)
       .where(and(eq(invitation.id, id), eq(user.id, userId), activeAccount))
       .for('update')
     demand(match !== undefined, unavailable)
-    const { space, side, canConnect } = match
+    const { space, invite } = match
+    const { side, canConnect } = invite
     const spaces = await spacesOf(tx, userId)
-    if (match.status === 'accepted' && match.acceptedBy === userId && spaces.has(space.id)) {
-      return space.path
+    if (invite.status === 'accepted' && invite.acceptedBy === userId && spaces.has(space.id)) {
+      return space.slug
     }
     demand(match.usable && (side !== 'team' || spaces.has(INTERNAL)), unavailable)
     const { rowCount } = await tx
@@ -144,8 +135,8 @@ export const acceptInvitation = async (userId: string, id: string): Promise<stri
       .onConflictDoNothing()
     demand(rowCount === 1, unavailable)
     await tx.update(invitation).set({ status: 'accepted', acceptedBy: userId }).where(eq(invitation.id, id))
-    if (side === 'client' && space.lead === null) {
+    if (side === 'client' && space.clientLeadId === null) {
       await tx.update(organization).set({ clientLeadId: userId }).where(eq(organization.id, space.id))
     }
-    return space.path
+    return space.slug
   })

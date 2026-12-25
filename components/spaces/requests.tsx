@@ -75,7 +75,7 @@ const welcome = async ({ space, viewer, query, ...data }: RequestsProps) => {
       return null
     }
   }
-  const bound = clients.filter((client) => client.spaceId === space.id)
+  const bound = clients.filter((client) => client.organizationId === space.id)
   return { people, connection: connectionOf(agents, bound), first, standalone: unfiltered && !feed.items.length && feed.older === null }
 }
 
