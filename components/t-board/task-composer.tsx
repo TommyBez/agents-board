@@ -3,7 +3,6 @@
 import { Textarea } from '@ui-sdk/react/textarea'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
-import { useRouter } from 'next/navigation'
 import { useMemo, useRef, useState } from 'react'
 
 import { toastWithAction, useSubmission } from '@/components/ui/action-form'
@@ -27,9 +26,8 @@ import { fieldsOf } from './choice'
 import type { Controlled } from './choice'
 import { AssigneeSelect, ChannelSelect } from './directory-choice'
 import { MentionButton, MentionMenu } from './mention-menu'
-import { closeNavigation } from './sidebar-nav'
 import { ChannelTasks, FieldInputs, NeedsInput, taskList } from './task-fields'
-import { useView } from './thread-link'
+import { useLeaveDialog, useView } from './thread-link'
 import { useChannel } from './workspace-data'
 
 interface PlanDraft {
@@ -115,7 +113,7 @@ const differsFromSeed = ({ seed, channel, steps: [step, ...others] }: PlanDraft)
   step.project !== (seed.project ?? '')
 
 const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, onReopen }: TaskComposerDialogProps) => {
-  const router = useRouter()
+  const leaveTo = useLeaveDialog()
   const view = useView()
   const current = useChannel()
   const { handleClose } = useDialogState()
@@ -136,12 +134,8 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
       }
       return result
     },
-    (result) => {
-      handleClose()
-      closeNavigation()
-      if (result.id !== undefined) {
-        router.push(threadIn(here ? view : channelTasksPath(channel), result.id), { scroll: false })
-      }
+    ({ id }) => {
+      leaveTo(id === undefined ? undefined : threadIn(here ? view : channelTasksPath(channel), id), false)()
     }
   )
   const update = (patch: Partial<PlanDraft>) => {

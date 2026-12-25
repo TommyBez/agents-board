@@ -23,11 +23,13 @@ export const useView = () => {
 export const useLeaveDialog = () => {
   const { handleClose } = useDialogState()
   const router = useRouter()
-  return (href: string, scroll = true) =>
+  return (href: string | undefined, scroll = true) =>
     () => {
       handleClose()
       closeNavigation()
-      router.push(href, { scroll })
+      if (href !== undefined) {
+        router.push(href, { scroll })
+      }
     }
 }
 

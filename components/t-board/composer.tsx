@@ -19,7 +19,7 @@ import { startTransition, Suspense, useMemo, useOptimistic, useRef, useState, us
 import { toastWithAction } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Modal, useDialogState } from '@/components/ui/dialog'
+import { Modal } from '@/components/ui/dialog'
 import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
 import { MessageBody } from '@/components/ui/message-body'
@@ -40,9 +40,8 @@ import { MentionButton, MentionMenu } from './mention-menu'
 import type { Field } from './mention-menu'
 import { MESSAGE_ROW } from './row-layout'
 import type { MessagePlace } from './row-layout'
-import { closeNavigation } from './sidebar-nav'
 import { ComposerSkeleton } from './skeletons'
-import { useView } from './thread-link'
+import { useLeaveDialog, useView } from './thread-link'
 import { signalTyping } from './typing'
 import { useChannel, useDirectory, useScheduledFiles, useViewer } from './workspace-data'
 
@@ -76,8 +75,7 @@ export const ReplyComposer = ({ channel, re, field, onPosted }: { channel: strin
 )
 
 export const DirectMessageDialog = ({ actor, here = false }: { actor: WorkspaceActor; here?: boolean }) => {
-  const { handleClose } = useDialogState()
-  const router = useRouter()
+  const leaveTo = useLeaveDialog()
   const view = useView()
   const composer = useDraft({ channel: useChannel(), to: actor.handle })
   return (
@@ -104,11 +102,7 @@ export const DirectMessageDialog = ({ actor, here = false }: { actor: WorkspaceA
           <DirectMessageField
             composer={composer}
             onSent={(id) => {
-              handleClose()
-              closeNavigation()
-              if (id !== undefined) {
-                router.push(threadIn(here ? view : channelPath(composer.channel), id), { scroll: false })
-              }
+              leaveTo(id === undefined ? undefined : threadIn(here ? view : channelPath(composer.channel), id), false)()
             }}
           />
         </Suspense>
