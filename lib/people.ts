@@ -1,6 +1,6 @@
 import 'server-only'
 import { isMentionableHandle } from './accounts/handles'
-import { agentsFor } from './agents'
+import { DEV_AGENT } from './agents'
 import type { Identities } from './agents'
 import { team } from './board'
 import { authorOf } from './board/actors'
@@ -20,7 +20,7 @@ export const internalAgents = async () => await externalIdentities(db, INTERNAL)
 
 const actorsIn = async (viewer: TaskPerson, channel?: ReadableChannel, loadIdentities = internalAgents) => {
   const { members, people, agents, identities } = await recipients(db, channel, loadIdentities)
-  const builtIn = !members || members.includes(viewer.userId) ? agentsFor(viewer) : []
+  const builtIn: WorkspaceActor[] = viewer.isAdmin && (!members || members.includes(viewer.userId)) ? [DEV_AGENT] : []
   return { people, agents: [...builtIn, ...agents], identities }
 }
 

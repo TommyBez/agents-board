@@ -12,6 +12,4 @@ export const EXTERNAL_AGENT_SEPARATOR = '--'
 export type Identities = Awaited<ReturnType<typeof externalIdentities>>
 export type ExternalAgentIdentity = NonNullable<ReturnType<Identities['get']>>
 
-export const agentsFor = (viewer: { isAdmin: boolean }) => (viewer.isAdmin ? [DEV_AGENT] : [])
-
 export const isDevActorId = (actor: string | null | undefined): boolean => typeof actor === 'string' && namesProfile(actor, DEV_PROFILE)
