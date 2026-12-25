@@ -36,25 +36,13 @@ interface SectionProps<Row> {
   children: (row: Row) => ReactNode
 }
 
-const Rows = async <Row,>({ rows, empty, children }: Pick<SectionProps<Row>, 'rows' | 'empty' | 'children'>) => {
-  const loaded = await rows
-  if (loaded.length === 0) {
-    return <p className="border-border text-muted-foreground rounded-md border border-dashed px-4 py-6 text-center text-sm">{empty}</p>
-  }
-  return (
-    <ul className="divide-border border-border flex flex-col divide-y rounded-md border">
-      {loaded.map((row): ReactNode => children(row))}
-    </ul>
-  )
-}
-
-const Section = <Row,>({ id, title, anchor, counted = true, before, ...list }: SectionProps<Row>) => (
+const Section = <Row,>({ id, title, anchor, rows, counted = true, before, empty, children }: SectionProps<Row>) => (
   <section id={anchor} aria-labelledby={id} className="flex flex-col gap-3">
     <h2 id={id} className="text-lg font-semibold">
       {title}{' '}
       {counted && (
         <Suspense fallback={null}>
-          {list.rows.then(({ length }) => (
+          {rows.then(({ length }) => (
             <span className="text-muted-foreground font-normal">({length})</span>
           ))}
         </Suspense>
@@ -62,7 +50,15 @@ const Section = <Row,>({ id, title, anchor, counted = true, before, ...list }: S
     </h2>
     {before}
     <Suspense fallback={<ListSkeleton />}>
-      <Rows {...list} />
+      {rows.then((loaded) =>
+        loaded.length ? (
+          <ul className="divide-border border-border flex flex-col divide-y rounded-md border">
+            {loaded.map((row): ReactNode => children(row))}
+          </ul>
+        ) : (
+          <p className="border-border text-muted-foreground rounded-md border border-dashed px-4 py-6 text-center text-sm">{empty}</p>
+        )
+      )}
     </Suspense>
   </section>
 )
