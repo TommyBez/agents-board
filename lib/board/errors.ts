@@ -1,12 +1,6 @@
 import type { BoardError, TasksInChunksError } from '@vercel/board'
 
-const isBoardError = (error: unknown): error is BoardError =>
-  typeof error === 'object' &&
-  error !== null &&
-  'name' in error &&
-  error.name === 'BoardError' &&
-  'code' in error &&
-  typeof error.code === 'string'
+const isBoardError = (error: unknown): error is BoardError => error instanceof Error && error.name === 'BoardError'
 
 export const asBoardError = (error: unknown): BoardError | null => (isBoardError(error) ? error : null)
 
