@@ -1,6 +1,4 @@
 import 'server-only'
-import { createHmac } from 'node:crypto'
-
 import type { Board, HeldTask, MessageView } from '@vercel/board'
 import { mentionedActors } from '@vercel/board/schemas'
 
@@ -14,6 +12,7 @@ import { channelAccess, readableChannel } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { devActor } from '@/lib/dev-agent/identity'
+import { keyedDigest } from '@/lib/digest'
 import { listMentionable, withExactMentions } from '@/lib/people'
 import { ensure } from '@/lib/refusals'
 import type { RefusalCode } from '@/lib/refusals'
@@ -68,13 +67,7 @@ const changed = async (actor: TaskActor, before: MessageView, after: MessageView
 const ownerBoard = (actor: TaskActor, root: TaskRoot): Board =>
   !actsInPerson(actor) && actorHandle(root.task.by) === actor.profile ? actor.board : team
 
-export const claimToken = (actor: TaskViewer): string => {
-  const secret = process.env.BETTER_AUTH_SECRET ?? ''
-  if (!secret) {
-    throw new Error('Missing BETTER_AUTH_SECRET')
-  }
-  return createHmac('sha256', secret).update(`t-board-claim\n${actor.profile}`).digest('base64url')
-}
+export const claimToken = (actor: TaskViewer): string => keyedDigest(`t-board-claim\n${actor.profile}`).digest('base64url')
 
 export const checkAssignee = (directory: ReadonlySet<string> | null, assignee: string | null) => {
   ensure(assignee === null || directory?.has(assignee) === true, 'invalid_assignee', assignee ?? undefined)

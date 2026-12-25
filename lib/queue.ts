@@ -1,12 +1,10 @@
 import 'server-only'
-import { createHmac } from 'node:crypto'
-
 import { Queue } from '@vercel/queue'
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
 
 import { APP_URL } from '@/lib/app-url'
 import { boardDeployment } from '@/lib/board/connection'
-import { digestOf } from '@/lib/digest'
+import { digestOf, keyedDigest } from '@/lib/digest'
 
 export const BOARD_EVENT_TOPIC = 't-board-event'
 export const SPACE_REMINDER_TOPIC = 't-board-space-reminder'
@@ -61,13 +59,7 @@ export const workspaceId = () => {
   ])
 }
 
-const keyFor = (purpose: string) => {
-  const secret = process.env.BETTER_AUTH_SECRET ?? ''
-  if (!secret) {
-    throw new Error('Missing encryption key')
-  }
-  return createHmac('sha256', secret).update(`t-board:${purpose}`).digest('hex')
-}
+const keyFor = (purpose: string) => keyedDigest(`t-board:${purpose}`).digest('hex')
 
 export const seal = async (purpose: string, data: string) => await symmetricEncrypt({ key: keyFor(purpose), data })
 
