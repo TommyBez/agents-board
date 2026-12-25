@@ -77,9 +77,6 @@ export const ChannelPeople = async ({ channel }: { channel: Promise<string> }) =
   const count = people.length + agents.length
   const bots = agents.slice(0, 18 - Math.min(9, people.length))
   const members = [...bots, ...people.slice(0, 18 - bots.length)]
-  if (!members.length) {
-    return null
-  }
   return (
     <section className="space-y-3 border-t pt-5">
       <h2>
