@@ -31,7 +31,7 @@ const checkSharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => 
   demand(!corrections.length, 'invalid_request', `For this shared space, correct ${tool.name}: ${corrections.join(' ')}`)
 }
 
-const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: ServerContext) => {
+const handlerFor = (tool: Tool, tools: readonly Tool[]) => async (args: CallInput, ctx: ServerContext) => {
   let hideDetail = false
   try {
     const connection = await activeConnection(ctx)
@@ -69,7 +69,7 @@ export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
     server.registerTool(
       tool.name,
       { inputSchema, scopeChallenge: tool.write === true ? requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) : undefined },
-      async (args, ctx) => await call(tool, tools, args, ctx)
+      handlerFor(tool, tools)
     )
   }
   server.server.use('tools/list', async (request, ctx, next) => {
