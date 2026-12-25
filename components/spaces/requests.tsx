@@ -33,8 +33,8 @@ interface RequestsProps {
   query: SpaceQuery
 }
 
-const recipientsFor = (people: Participant[], me: SessionMember) =>
-  people.filter(({ canWrite, handle }) => canWrite && handle !== me.handle)
+const recipientsFor = (people: Participant[], me: SessionMember | null) =>
+  people.filter(({ canWrite, handle }) => canWrite && handle !== me?.handle)
 
 const connectLabel = (clients: { enabled: boolean }[]): string => {
   if (clients.some((client) => client.enabled)) {
@@ -53,8 +53,8 @@ const welcome = async ({ space, me, query, ...data }: RequestsProps) => {
   const agents = people.filter(({ via }) => me !== null && via === me.handle)
   if (me) {
     const writing = query.write !== undefined && recipientsFor(people, me).length > 0
-    const own = new Set([me.handle, ...agents.map(({ handle }) => handle)])
-    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (space.side === 'team' && others.first !== undefined)) {
+    const wrote = feed.items.some(({ author }) => [me, ...agents].some(({ handle }) => handle === author.handle))
+    if (writing || wrote || (space.side === 'team' && others.first !== undefined)) {
       return null
     }
   }
@@ -102,7 +102,7 @@ export const Requests = async ({ path, query }: { path: string; query: SpaceQuer
           {greeting ? <h2 className={subheading}>In arrivo</h2> : <h1 className={heading}>In arrivo</h1>}
           {me && !query.write && (
             <Suspense fallback={<SkeletonLines className="flex gap-2" lines={['h-9 w-24 rounded-lg', 'h-9 w-44 rounded-lg']} />}>
-              <WriteLinks {...props} me={me} />
+              <WriteLinks {...props} />
             </Suspense>
           )}
         </div>
@@ -139,7 +139,7 @@ const NewRequest = async ({ space, me, query, destination, mode, ...data }: Requ
   )
 }
 
-const WriteLinks = async ({ me, destination, people }: RequestsProps & { me: SessionMember }) => {
+const WriteLinks = async ({ me, destination, people }: RequestsProps) => {
   if (!recipientsFor(await people, me).length) {
     return null
   }
