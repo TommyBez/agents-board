@@ -55,8 +55,6 @@ const seedFor = (mode: TaskBoardMode, { scope, project }: TaskFilters, tasks: Ch
   assignee: seedAssignee(mode, viewer),
 })
 
-const spansLanes = (tasks: ChatTask[]) => new Set(tasks.map((task) => laneFor(task.state).id)).size > 1
-
 const usePerspective = () => ({ viewer: useViewer().handle, today: useDates().today ?? '' })
 
 const KANBAN_WIDTH = 896
@@ -101,7 +99,8 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
   const tasks = page.items.filter((task) => belongsTo(task, mode, viewer) && (!filters.scope || task.channel === filters.scope))
   const projects = projectsOf(tasks)
   const visible = tasks.filter((task) => matchesFilters(task, filters, perspective)).toSorted(compareTasks)
-  const layout = preferred ?? (!personal && fits && spansLanes(visible) ? 'kanban' : 'list')
+  const lanes = new Set(visible.map((task) => laneFor(task.state).id))
+  const layout = preferred ?? (!personal && fits && lanes.size > 1 ? 'kanban' : 'list')
   const Results = layout === 'list' ? TaskRows : Kanban
   const nothing = personal ? 'Sei in pari' : 'Nessun task'
   return (

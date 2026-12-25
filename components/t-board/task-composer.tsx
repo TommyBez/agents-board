@@ -161,10 +161,10 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
   )
   const update = (patch: Partial<PlanDraft>) => {
     dismiss()
-    keep({ ...draft, ...(patch.steps ? { clientId: undefined } : {}), ...patch })
+    keep({ ...draft, clientId: patch.steps ? undefined : draft.clientId, ...patch })
   }
   const change = (patch: Partial<PlanStep>) => {
-    update({ steps: steps.map((item, index) => (index === active ? { ...item, ...patch } : item)) })
+    update({ steps: steps.with(active, { ...step, ...patch }) })
   }
   const add = () => {
     const [{ key: last, project }] = steps.slice(-1)
@@ -182,11 +182,10 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
         action: {
           label: 'Annulla',
           onAction: () => {
-            if (drafts.read(key)) {
-              return
+            if (!drafts.read(key)) {
+              drafts.save(key, draft)
+              onReopen(seed)
             }
-            drafts.save(key, draft)
-            onReopen(seed)
           },
         },
       })
@@ -248,7 +247,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
                   onChange={(text) => {
                     change({ text })
                   }}
-                  index={multi ? active + 1 : 0}
+                  label={multi ? `Passaggio ${active + 1}` : 'Cosa c’è da fare?'}
                 />
                 <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
                   {(items) => (
@@ -340,18 +339,18 @@ const StepText = ({
   channel,
   value,
   onChange,
-  index,
+  label,
 }: {
   channel: string
   value: string
   onChange: (value: string) => void
-  index: number
+  label: string
 }) => {
   const menu = useMemo(() => createTriggerMenuController(), [])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   return (
     <div className="label">
-      <label htmlFor="step-text">{index ? `Passaggio ${index}` : 'Cosa c’è da fare?'}</label>
+      <label htmlFor="step-text">{label}</label>
       <div className="relative">
         <MentionMenu channel={channel} controller={menu}>
           <TriggerMenuInput

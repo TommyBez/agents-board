@@ -43,11 +43,11 @@ const kindOf = ({ unreadTask, reasons }: Row) =>
 export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
   const [pending, start] = useTransition()
   const { fullDate, shortDate } = useDates()
-  const [shown, apply] = useOptimistic({ unread: isUnread(row), snoozed: row.snoozed, gone: false }, (state, change: InboxChange) =>
-    changedRow(state, change, view)
+  const [{ unread, snoozed, gone }, apply] = useOptimistic(
+    { unread: isUnread(row), snoozed: row.snoozed, gone: false },
+    (state, change: InboxChange) => changedRow(state, change, view)
   )
   const { author } = row.last
-  const { unread, snoozed } = shown
   const kind = kindOf(row)
   const change = (input: InboxChange) => () => {
     if (input.action === 'unread') {
@@ -70,7 +70,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
       }
     })
   }
-  if (shown.gone) {
+  if (gone) {
     return null
   }
   return (
