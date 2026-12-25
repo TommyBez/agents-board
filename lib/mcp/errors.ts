@@ -62,11 +62,11 @@ const MESSAGES: Record<string, string> = {
 
 export const notFound = (what: string) => `${what} not found, or not readable by the person you act for.`
 
-export const FIELD_ISSUES: Record<FieldKey, string> = {
+export const FIELD_ISSUES: Record<string, string> = {
   priority: 'Choose urgent, high, normal or low.',
   due: 'Use YYYY-MM-DD.',
   project: `Use a project name of 1–${MAX_PROJECT} characters with no pipe, control or surrounding spaces.`,
-}
+} satisfies Record<FieldKey, string>
 
 type Wording = string | ((subject?: string) => string | undefined)
 
@@ -103,7 +103,7 @@ const REFUSALS: Record<Exclude<RefusalCode, BoardCode>, Refusal> & Partial<Recor
     'owner_unavailable',
     'No active human owner in this channel. The task is unchanged. Choose a contact from list_people and use reply.',
   ],
-  invalid_field: ['invalid_request', (key) => Object.entries(FIELD_ISSUES).find(([field]) => field === key)?.[1]],
+  invalid_field: ['invalid_request', (key = '') => FIELD_ISSUES[key]],
   fields_changed: ['task_changed', 'The planning fields changed. Read the task again before editing them.'],
   decision_stale: ['task_changed', 'The task or its decision changed. Read the thread again and check the current decision version.'],
   request_not_held: ['claim_not_held', 'Claim the task first, then ask for the decision.'],
@@ -145,15 +145,13 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
   }
   const board = asBoardError(error)
   if (board) {
-    const detail = [board.message, board.hint]
-      .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
-      .join(' ')
-      .slice(0, 300)
+    const { code, status, hint = '', retryAfter = 0 } = board
+    const parts = [board.message, hint].filter((part) => part.trim())
     return {
-      code: board.code,
-      message: messages[board.code] ?? MESSAGES[board.code] ?? `The board answered ${board.status} ${board.code}.`,
-      detail: detail === '' ? undefined : detail,
-      retryAfterSeconds: board.retryAfter !== undefined && board.retryAfter > 0 ? board.retryAfter : undefined,
+      code,
+      message: messages[code] ?? MESSAGES[code] ?? `The board answered ${status} ${code}.`,
+      detail: parts.join(' ').slice(0, 300) || undefined,
+      retryAfterSeconds: retryAfter || undefined,
     }
   }
   console.error('[t-board] MCP tool failed:', databaseFailure(error))
