@@ -1,10 +1,9 @@
 'use client'
 
 import { requestAdminAccessAction, submitInviteRequest } from '@/app/request-invite/actions'
-import { EMAIL_INPUT, FormError, OptionalTextArea, SubmitButton, TextField, TextLink } from '@/components/account/form-ui'
+import { EMAIL_INPUT, FormError, OptionalTextArea, SignInLink, SubmitButton, TextField } from '@/components/account/form-ui'
 import { useSubmission } from '@/components/ui/action-form'
 import { ADMIN_ACCESS_TTL_MS, HONEYPOT, INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-limits'
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { durationInItalian } from '@/lib/dates'
 
 const Honeypot = () => (
@@ -22,7 +21,7 @@ export const RequestInviteForm = () => {
       <output className="flex flex-col gap-3 text-sm leading-relaxed">
         <span>Richiesta ricevuta.</span>
         <span className="text-muted-foreground">
-          In caso di approvazione riceverai l’invito via email. <TextLink href={ACCOUNT_PATHS.signIn}>Accedi</TextLink>
+          In caso di approvazione riceverai l’invito via email. <SignInLink />
         </span>
       </output>
     )

@@ -32,6 +32,8 @@ export const SubmitButton = ({ pending, label, working = 'Invio…' }: { pending
 
 export const TextLink = (link: ComponentProps<typeof Link>) => <Link {...link} className={LINK_CLASS} />
 
+export const SignInLink = () => <TextLink href={ACCOUNT_PATHS.signIn}>Accedi</TextLink>
+
 export const AuthCard = ({
   title,
   subtitle,

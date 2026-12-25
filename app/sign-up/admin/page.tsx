@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
-import { AuthCard, TextLink } from '@/components/account/form-ui'
+import { AuthCard, SignInLink } from '@/components/account/form-ui'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { AdminAccessRequestForm } from '@/components/onboarding/request-invite-form'
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { enter, getSessionUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Accesso amministratore — T-Board' }
@@ -16,7 +15,7 @@ export default function AdminAccessPage() {
         {getSessionUser().then(async (me) => (me ? await enter(me) : <AdminAccessRequestForm />))}
       </Suspense>
       <p className="text-muted-foreground text-sm">
-        Hai già creato l’account? <TextLink href={ACCOUNT_PATHS.signIn}>Accedi</TextLink>
+        Hai già creato l’account? <SignInLink />
       </p>
     </AuthCard>
   )

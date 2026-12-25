@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 
 import { AuthForm } from '@/components/account/auth-form'
-import { AuthCard, InvalidInvite, PRIMARY_BUTTON, TextLink } from '@/components/account/form-ui'
+import { AuthCard, InvalidInvite, PRIMARY_BUTTON, SignInLink, TextLink } from '@/components/account/form-ui'
 import { SignOutButton } from '@/components/account/sign-out-button'
 import { isSpaceToken } from '@/lib/accounts/invitation-token'
 import { findInvitation } from '@/lib/accounts/invitations'
@@ -50,7 +50,7 @@ export default async function SignUpPage({ searchParams }: PageProps<'/sign-up'>
           Non hai un invito? <TextLink href={ACCOUNT_PATHS.requestInvite}>Richiedilo qui</TextLink>. Ti scriveremo quando sarà approvato.
         </p>
         <p>
-          Hai già un account? <TextLink href={ACCOUNT_PATHS.signIn}>Accedi</TextLink>
+          Hai già un account? <SignInLink />
         </p>
         <p className="text-muted-foreground">
           Sei l’amministratore? <TextLink href={ACCOUNT_PATHS.adminAccess}>Ricevi il link di accesso</TextLink>
