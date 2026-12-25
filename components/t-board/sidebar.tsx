@@ -48,7 +48,16 @@ export const Sidebar = () => (
           {key === 'posta' && (
             <RegionError>
               <Suspense fallback={null}>
-                <UnreadBadge />
+                {unread().then(
+                  ({ count, more }) =>
+                    count > 0 && (
+                      <span className="bg-primary ml-auto min-w-5 rounded-md px-1.5 text-center text-xs leading-5 font-semibold text-white">
+                        {count}
+                        {more && '+'}
+                        <span className="sr-only"> non letti</span>
+                      </span>
+                    )
+                )}
               </Suspense>
             </RegionError>
           )}
@@ -107,37 +116,18 @@ const ChannelList = async () => {
       <span className="truncate">{item.path}</span>
       <RegionError>
         <Suspense fallback={null}>
-          <UnreadDot channel={item.path} />
+          {unread().then(
+            ({ channels: waiting }) =>
+              waiting.includes(item.path) && (
+                <span data-unread className="bg-primary ml-auto size-1.5 shrink-0 rounded-full">
+                  <span className="sr-only">Da leggere</span>
+                </span>
+              )
+          )}
         </Suspense>
       </RegionError>
     </NavLink>
   ))
-}
-
-const UnreadDot = async ({ channel }: { channel: string }) => {
-  const { channels } = await unread()
-  if (!channels.includes(channel)) {
-    return null
-  }
-  return (
-    <span data-unread className="bg-primary ml-auto size-1.5 shrink-0 rounded-full">
-      <span className="sr-only">Da leggere</span>
-    </span>
-  )
-}
-
-const UnreadBadge = async () => {
-  const summary = await unread()
-  if (!summary.count) {
-    return null
-  }
-  return (
-    <span className="bg-primary ml-auto min-w-5 rounded-md px-1.5 text-center text-xs leading-5 font-semibold text-white">
-      {summary.count}
-      {summary.more && '+'}
-      <span className="sr-only"> non letti</span>
-    </span>
-  )
 }
 
 const PeopleSection = ({ agents }: { agents: boolean }) => {
