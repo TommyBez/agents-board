@@ -127,9 +127,7 @@ export const FormDialog = ({ title, children, submit, cancel = 'Annulla', danger
   )
 }
 
-type ConfirmDialogProps = Omit<FormDialogProps, 'submit' | 'danger' | 'disabled'> & { confirm: string }
-
-export const ConfirmDialog = ({ confirm, children, ...dialog }: ConfirmDialogProps) => (
+export const ConfirmDialog = ({ confirm, children, ...dialog }: Omit<FormDialogProps, 'submit' | 'danger'> & { confirm: string }) => (
   <FormDialog {...dialog} submit={confirm} danger>
     <p className="text-secondary-foreground text-sm">{children}</p>
   </FormDialog>
