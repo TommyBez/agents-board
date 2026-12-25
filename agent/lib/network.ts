@@ -2,9 +2,7 @@ import type { GitHubLeaseBroker, GitHubLeaseRule } from 'eve/extensions/git'
 import type { SandboxNetworkPolicy, SandboxNetworkRule, SandboxSession } from 'eve/sandbox'
 import type { VercelSandboxSession } from 'eve/sandbox/vercel'
 
-const allow: Readonly<Record<string, readonly SandboxNetworkRule[]>> = { '*': [] }
-
-export const baseNetworkPolicy = { allow } satisfies SandboxNetworkPolicy
+export const baseNetworkPolicy = { allow: { '*': [] } } satisfies SandboxNetworkPolicy
 
 const isVercelSandbox = (sandbox: SandboxSession): sandbox is VercelSandboxSession => 'setNetworkPolicy' in sandbox
 
@@ -15,7 +13,7 @@ export const brokerGitHubLease: GitHubLeaseBroker = async (sandbox, rules) => {
   if (!isVercelSandbox(sandbox)) {
     throw new Error('GitHub access needs a Vercel sandbox.')
   }
-  const leased: Record<string, readonly SandboxNetworkRule[]> = { ...allow }
+  const leased: Record<string, readonly SandboxNetworkRule[]> = { ...baseNetworkPolicy.allow }
   for (const [host, hostRules] of Object.entries(rules ?? {})) {
     if (!hostRules.every(hasExactMatchers)) {
       throw new Error(`Ambiguous GitHub network rule for ${host}.`)
