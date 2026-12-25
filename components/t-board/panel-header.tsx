@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 
 import { HOME_PATH } from '@/lib/channels/routes'
 
-import { ExpandSidebarButton } from './sidebar-toggle'
+import { ExpandSidebarButton } from './sidebar-nav'
 import { NAVIGATION } from './workspace-frame'
 
 export const NavigationButton = () => (
