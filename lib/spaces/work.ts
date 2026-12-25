@@ -99,14 +99,14 @@ export const promoteRequest = async (actor: HumanActor, input: { message: string
   demand(promoted.labeled, 'Incarico creato. Verifica responsabile e risultato nel thread prima di continuare.')
 }
 
-export const requestAt = async (actor: HumanActor, id: string, epoch: number): Promise<TaskRoot> => {
-  const root = taskRootOf(await conversationAt(actor, id))
+export const requestAt = async (actor: HumanActor, { task, epoch }: { task: string; epoch: number }): Promise<TaskRoot> => {
+  const root = taskRootOf(await conversationAt(actor, task))
   demand(root.task.epoch === epoch, stale)
   return root
 }
 
-export const handOver = async (actor: HumanActor, root: TaskRoot, input: { to: string; reason: string; expected: string | null }) => {
-  const text = await sharedText(actor.shared.space, `Cambio di responsabile · ${input.reason}`, input.to)
+export const handOver = async (actor: HumanActor, root: TaskRoot, input: { to: string; note: string; expected: string | null }) => {
+  const text = await sharedText(actor.shared.space, `Cambio di responsabile · ${input.note}`, input.to)
   await assignTask(actor, root, input.to, input.expected)
   await actor.board.reply(root.id, { text, noSync: true })
 }

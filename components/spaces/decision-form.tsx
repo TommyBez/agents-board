@@ -29,7 +29,7 @@ export const DecisionForm = ({ space, id, version }: { space: string; id: string
     )
   }
   return (
-    <ActionForm action={sendDecision.bind(null, { space, decision: id, version })} className="space-y-3">
+    <ActionForm action={sendDecision.bind(null, { space, decision: id }, version)} className="space-y-3">
       <fieldset className="space-y-2">
         <legend className="sr-only">La tua decisione</legend>
         {Object.keys(CHOICES)

@@ -145,20 +145,20 @@ export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
       {task.reason !== null && <p className="bg-sidebar rounded-lg p-3 text-sm whitespace-pre-line">{task.reason}</p>}
       <div className="flex flex-wrap gap-2 empty:hidden">
         {can.claim && (
-          <ActionForm action={workOnRequest.bind(null, { ...target, step: 'take' })}>
+          <ActionForm action={workOnRequest.bind(null, target, 'take')}>
             <Button icon={Hand} label="Prendi in carico" type="submit" className="primary" />
           </ActionForm>
         )}
         {can.held && (
           <>
-            <ActionButton action={workOnRequest.bind(null, { ...target, step: 'renew' })} label="Rinnova" />
-            <ActionButton action={workOnRequest.bind(null, { ...target, step: 'release' })} label="Rimetti in coda" />
+            <ActionButton action={workOnRequest.bind(null, target, 'renew')} label="Rinnova" />
+            <ActionButton action={workOnRequest.bind(null, target, 'release')} label="Rimetti in coda" />
           </>
         )}
-        {can.reopen && <ActionButton action={workOnRequest.bind(null, { ...target, step: 'retry' })} label="Riprova" />}
+        {can.reopen && <ActionButton action={workOnRequest.bind(null, target, 'retry')} label="Riprova" />}
       </div>
       {can.held && (
-        <ActionForm action={settleRequest.bind(null, { ...target, outcome: 'deliver' })} className="bg-sidebar space-y-3 rounded-xl p-4">
+        <ActionForm action={settleRequest.bind(null, target, 'deliver')} className="bg-sidebar space-y-3 rounded-xl p-4">
           <TextArea
             label="Risultato finale"
             name="note"
@@ -175,18 +175,18 @@ export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
       {can.ask && (
         <DecisionRequest
           key={previous?.id ?? 'ask'}
-          action={askDecision.bind(null, { ...target, replaces: history[0]?.version })}
+          action={askDecision.bind(null, target, history[0]?.version)}
           client={space.name}
           previous={previous}
         />
       )}
       {can.assign && (
-        <Operation label="Riassegna" action={reassignRequest.bind(null, { ...target, expected: task.assignee })}>
+        <Operation label="Riassegna" action={reassignRequest.bind(null, target, task.assignee)}>
           <Receiver people={people} client={space.name} />
         </Operation>
       )}
-      {can.held && <Operation label="Segnala impedimento" action={settleRequest.bind(null, { ...target, outcome: 'fail' })} />}
-      {can.cancel && <Operation label="Annulla incarico" action={settleRequest.bind(null, { ...target, outcome: 'cancel' })} danger />}
+      {can.held && <Operation label="Segnala impedimento" action={settleRequest.bind(null, target, 'fail')} />}
+      {can.cancel && <Operation label="Annulla incarico" action={settleRequest.bind(null, target, 'cancel')} danger />}
     </div>
   )
 }

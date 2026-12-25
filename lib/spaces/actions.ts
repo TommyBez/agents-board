@@ -11,7 +11,6 @@ import { runAction } from '@/lib/run-action'
 import type { Gates } from '@/lib/run-action'
 import type { SessionMember } from '@/lib/session'
 import { cancelTask, claimTask, completeTask, failTask, releaseTask, renewTask, retryTask } from '@/lib/tasks/commands'
-import type { TaskRoot } from '@/lib/tasks/policy'
 import { UserError } from '@/lib/user-error'
 
 import { humanActor } from './actor'
@@ -65,17 +64,6 @@ const participantAction = async <Values extends { space: string }>(
   input: unknown,
   operation: (actor: HumanActor, values: Values) => Promise<Notice>
 ) => await spaceAction(schema, input, async (me, values) => await operation(await humanActor(me, values.space), values))
-
-const requestAction = async <Values extends RequestTarget>(
-  schema: z.ZodType<Values>,
-  input: unknown,
-  operation: (actor: HumanActor, root: TaskRoot, values: Values) => Promise<Notice>
-) =>
-  await participantAction(
-    schema,
-    input,
-    async (actor, values) => await operation(actor, await requestAt(actor, values.task, values.epoch), values)
-  )
 
 const withFields = (target: object, form: FormData) => ({ ...Object.fromEntries(form), ...target })
 
@@ -225,10 +213,10 @@ const STEPS = {
 }
 const stepSchema = requestSchema.extend({ step: z.enum(['take', 'renew', 'release', 'retry']) })
 
-export const workOnRequest = async (input: z.infer<typeof stepSchema>): Promise<ActionResult> =>
-  await requestAction(stepSchema, input, async (actor, root, { step }) => {
-    const { run, notice } = STEPS[step]
-    await run(actor, root)
+export const workOnRequest = async (target: RequestTarget, step: keyof typeof STEPS): Promise<ActionResult> =>
+  await participantAction(stepSchema, { ...target, step }, async (actor, values) => {
+    const { run, notice } = STEPS[values.step]
+    await run(actor, await requestAt(actor, values))
     return notice
   })
 
@@ -241,35 +229,33 @@ const OUTCOMES = {
   fail: { run: failTask, notice: 'Impedimento registrato.' },
   cancel: { run: cancelTask, notice: 'Incarico annullato.' },
 }
-const outcomeSchema = requestSchema.extend({ outcome: z.enum(['deliver', 'fail', 'cancel']) })
-const settlementSchema = outcomeSchema.extend({ note })
+const outcomeSchema = requestSchema.extend({ outcome: z.enum(['deliver', 'fail', 'cancel']), note })
 
-export const settleRequest = async (target: z.infer<typeof outcomeSchema>, form: FormData): Promise<ActionResult> =>
-  await requestAction(settlementSchema, withFields(target, form), async (actor, root, { outcome, note: explanation }) => {
-    const { run, notice } = OUTCOMES[outcome]
-    await run(actor, root, explanation)
+export const settleRequest = async (target: RequestTarget, outcome: keyof typeof OUTCOMES, form: FormData): Promise<ActionResult> =>
+  await participantAction(outcomeSchema, withFields({ ...target, outcome }, form), async (actor, values) => {
+    const { run, notice } = OUTCOMES[values.outcome]
+    await run(actor, await requestAt(actor, values), values.note)
     return notice
   })
 
-const assignedSchema = requestSchema.extend({ expected: z.string().nullable() })
-const handOverSchema = assignedSchema.extend({ note, to: text.min(1, 'Scegli chi deve occuparsene.') })
+const handOverSchema = requestSchema.extend({ expected: z.string().nullable(), note, to: text.min(1, 'Scegli chi deve occuparsene.') })
 
-export const reassignRequest = async (target: z.infer<typeof assignedSchema>, form: FormData): Promise<ActionResult> =>
-  await requestAction(handOverSchema, withFields(target, form), async (actor, root, { note: reason, to, expected }) => {
-    await handOver(actor, root, { to, reason, expected })
+export const reassignRequest = async (target: RequestTarget, expected: string | null, form: FormData): Promise<ActionResult> =>
+  await participantAction(handOverSchema, withFields({ ...target, expected }, form), async (actor, values) => {
+    await handOver(actor, await requestAt(actor, values), values)
     return 'Responsabile aggiornato.'
   })
 
-const proposalSchema = requestSchema.extend({ replaces: z.number().optional() })
-const questionSchema = proposalSchema.extend({
+const questionSchema = requestSchema.extend({
+  replaces: z.number().optional(),
   question: text,
   consequence: text,
   side: z.enum(SIDES, 'Indica a chi spetta la decisione.'),
 })
 
-export const askDecision = async (target: z.infer<typeof proposalSchema>, form: FormData): Promise<ActionResult> =>
-  await requestAction(questionSchema, withFields(target, form), async (actor, root, values) => {
-    const { decision, notified } = await requestDecision(actor, root, values)
+export const askDecision = async (target: RequestTarget, replaces: number | undefined, form: FormData): Promise<ActionResult> =>
+  await participantAction(questionSchema, withFields({ ...target, replaces }, form), async (actor, values) => {
+    const { decision, notified } = await requestDecision(actor, await requestAt(actor, values), values)
     const suspended =
       decision.handle === null
         ? 'Lavoro sospeso. Il gestore deve indicare un referente prima di riproporre la domanda.'
@@ -285,14 +271,13 @@ const DECISION_NOTICE = {
 }
 
 const decisionSchema = spaceSchema.extend({ decision: z.string() })
-const versionSchema = decisionSchema.extend({ version: z.number() })
-const answerSchema = versionSchema.extend({ choice: text, detail: text })
+const answerSchema = decisionSchema.extend({ version: z.number(), choice: text, detail: text })
 
-export const sendDecision = async (target: z.infer<typeof versionSchema>, form: FormData): Promise<ActionResult> =>
+export const sendDecision = async (target: z.infer<typeof decisionSchema>, version: number, form: FormData): Promise<ActionResult> =>
   await participantAction(
     answerSchema,
-    withFields(target, form),
-    async (actor, { decision, version, choice, detail }) => DECISION_NOTICE[await answerDecision(actor, decision, version, choice, detail)]
+    withFields({ ...target, version }, form),
+    async (actor, values) => DECISION_NOTICE[await answerDecision(actor, values.decision, values.version, values.choice, values.detail)]
   )
 
 export const retryDecisionDelivery = async (input: z.infer<typeof decisionSchema>): Promise<ActionResult> =>
