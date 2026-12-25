@@ -1,11 +1,10 @@
 import 'server-only'
-import { and, desc, eq, exists, getTableColumns, isNull, sql } from 'drizzle-orm'
-import type { SQL } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, isNull, sql } from 'drizzle-orm'
 
 import { DEV_AGENT, EXTERNAL_AGENT_SEPARATOR, MAX_PROFILE, SYSTEM_HANDLE } from '@/lib/agents'
 import { cancelSchedules } from '@/lib/board/schedules'
 import { ensureBoardActor } from '@/lib/bootstrap'
-import { contacted, grantedConnection, identityUses } from '@/lib/connections/live'
+import { connectionThat, contacted, grantedConnection, identityUses } from '@/lib/connections/live'
 import { CLEARED_CHECK } from '@/lib/connections/receipt'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
@@ -41,9 +40,6 @@ const agentIdentityName = (name: string, userHandle: string) => {
   const agentPart = agentName.slice(0, MAX_PROFILE - 3 - suffix.length - handlePart.length).replace(/-+$/u, '')
   return { agentName, profile: `${agentPart}${EXTERNAL_AGENT_SEPARATOR}${handlePart}-${suffix}` }
 }
-
-const connectionThat = (condition: SQL | undefined) =>
-  sql<boolean>`${exists(db.select({ clientId: grantedConnection.clientId }).from(grantedConnection).where(condition))}`
 
 export const upsertAgentIdentity = async (input: {
   userId: string

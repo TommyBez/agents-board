@@ -1,4 +1,5 @@
-import { and, eq, getTableColumns, sql } from 'drizzle-orm'
+import { and, eq, exists, getTableColumns, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import { QueryBuilder } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 
@@ -46,6 +47,12 @@ export const grantedConnection = new QueryBuilder()
   .innerJoin(oauthConsent, connectionConsent)
   .as('granted_connection')
 
+export const connectionThat = (condition: SQL | undefined) =>
+  sql<boolean>`${exists(new QueryBuilder().select({ clientId: grantedConnection.clientId }).from(grantedConnection).where(condition))}`
+
+export const liveThrough = (userId: string, clientId: string) =>
+  and(grantedConnection.live, eq(grantedConnection.userId, userId), eq(grantedConnection.clientId, clientId))
+
 type ConnectionColumns = Record<'userId' | 'clientId' | 'organizationId', AnyPgColumn>
 
 export const identityUses = ({ userId, clientId, organizationId }: ConnectionColumns) =>
@@ -59,6 +66,6 @@ export const liveConnection = async (db: Database, userId: string, clientId: str
   const granted = await db
     .select({ clientName, scopes, consentId, authorizedAt, space })
     .from(grantedConnection)
-    .where(and(grantedConnection.live, eq(grantedConnection.userId, userId), eq(grantedConnection.clientId, clientId)))
+    .where(liveThrough(userId, clientId))
   return granted.at(0)
 }

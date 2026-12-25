@@ -1,7 +1,7 @@
-import { and, eq, exists, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import { QueryBuilder } from 'drizzle-orm/pg-core'
 
-import { grantedConnection } from '../connections/live'
+import { connectionThat, grantedConnection, liveThrough } from '../connections/live'
 import type { Database } from '../db/database'
 import { archivedChannel, channelMember, privateChannel, spaceChannel } from '../db/schema'
 import { activeMembership } from '../spaces/membership'
@@ -42,22 +42,10 @@ export const channelMembership = new QueryBuilder()
   )
   .as('channel_membership')
 
-const connectedThrough = (db: Database, userId: string, { organizationId, clientId }: AccessScope) =>
+const connectedThrough = (userId: string, { organizationId, clientId }: AccessScope) =>
   clientId === undefined
     ? undefined
-    : exists(
-        db
-          .select({ clientId: grantedConnection.clientId })
-          .from(grantedConnection)
-          .where(
-            and(
-              grantedConnection.live,
-              eq(grantedConnection.userId, userId),
-              eq(grantedConnection.organizationId, organizationId),
-              eq(grantedConnection.clientId, clientId)
-            )
-          )
-      )
+    : connectionThat(and(liveThrough(userId, clientId), eq(grantedConnection.organizationId, organizationId)))
 
 const visiblePaths = async (db: Database, userId: string, scope: AccessScope, path?: string) =>
   await db
@@ -68,7 +56,7 @@ const visiblePaths = async (db: Database, userId: string, scope: AccessScope, pa
         eq(channelMembership.userId, userId),
         eq(channelMembership.organizationId, scope.organizationId),
         path === undefined ? undefined : eq(channelMembership.path, path),
-        connectedThrough(db, userId, scope)
+        connectedThrough(userId, scope)
       )
     )
 
