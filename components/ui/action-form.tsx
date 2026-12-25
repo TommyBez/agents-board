@@ -18,17 +18,17 @@ export type FormAction = (form: FormData) => Promise<ActionResult>
 
 const CONNECTION_LOST = 'Connessione interrotta. Verifica gli aggiornamenti prima di riprovare.'
 
-export const attempt = async (call: () => Promise<ActionResult>): Promise<ActionResult> => {
+export const attempt = async (result: Promise<ActionResult>): Promise<ActionResult> => {
   try {
-    return await call()
+    return await result
   } catch (error) {
     unstable_rethrow(error)
     return { ok: false, error: CONNECTION_LOST }
   }
 }
 
-export const attemptOrToast = async (call: () => Promise<ActionResult>, done?: string): Promise<boolean> => {
-  const { ok, error } = await attempt(call)
+export const attemptOrToast = async (result: Promise<ActionResult>, done?: string): Promise<boolean> => {
+  const { ok, error } = await attempt(result)
   const message = ok ? done : error
   if (message !== undefined) {
     toast(message)
@@ -43,7 +43,7 @@ export const toastWithAction = (message: string, label: string, onAction: () => 
 export const useSubmission = (action: FormAction, onSuccess?: (result: ActionDone) => void) => {
   const [dismissed, setDismissed] = useState<ActionResult | null>(null)
   const [state, formAction, pending] = useActionState(async (_: ActionResult | null, form: FormData): Promise<ActionResult> => {
-    const result = await attempt(async () => await action(form))
+    const result = await attempt(action(form))
     if (result.ok) {
       if (result.warning !== undefined) {
         toast(result.warning)

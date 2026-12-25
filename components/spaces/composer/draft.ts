@@ -82,7 +82,7 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
       const sent = { ...draft, clientId: draft.clientId ?? crypto.randomUUID() }
       setDraft(sent)
       drafts.remove(key(target))
-      const result = await attempt(async () => await action({ ...sent, to: target }))
+      const result = await attempt(action({ ...sent, to: target }))
       if (!result.ok) {
         drafts.save(key(target), sent)
       }

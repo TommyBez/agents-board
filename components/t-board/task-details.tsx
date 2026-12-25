@@ -38,7 +38,7 @@ const useTaskOperations = ({ task, tasks }: Pick<TaskDetailsProps, 'task' | 'tas
   const [dialog, show] = useOpenDialog()
   const run = (call: () => Promise<ActionResult>, done?: string) => () => {
     start(async () => {
-      await attemptOrToast(call, done)
+      await attemptOrToast(call(), done)
     })
   }
   const work = (action: 'claim' | 'renew' | 'release' | 'unblock', done?: string) =>

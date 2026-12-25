@@ -16,7 +16,7 @@ export const useFollowing = <Shown extends boolean | null | undefined>(followed:
   const change = (action: 'follow' | 'unfollow', notice?: string) => () => {
     start(async () => {
       show(action === 'follow')
-      await attemptOrToast(async () => await updateInbox({ ...target, action }), notice)
+      await attemptOrToast(updateInbox({ ...target, action }), notice)
     })
   }
   return { pending, following, change }

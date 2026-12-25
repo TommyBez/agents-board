@@ -108,7 +108,7 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
   const react = (emoji: string) => () => {
     startTransition(async () => {
       toggle(emoji)
-      await attemptOrToast(async () => await toggleReaction({ id, emoji, remove: mine.has(emoji) }))
+      await attemptOrToast(toggleReaction({ id, emoji, remove: mine.has(emoji) }))
     })
   }
   return (
@@ -271,7 +271,7 @@ export const useSaveToInbox = (id: string) => {
   const [pending, start] = useTransition()
   const handleSave = () => {
     start(async () => {
-      if (await attemptOrToast(async () => await updateInbox({ id, action: 'add' }))) {
+      if (await attemptOrToast(updateInbox({ id, action: 'add' }))) {
         toastWithAction('Salvato in posta', 'Apri', () => {
           router.push(INBOX_PATHS.all)
         })

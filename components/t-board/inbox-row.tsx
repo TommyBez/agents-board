@@ -53,10 +53,10 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
     }
     start(async () => {
       apply(input)
-      if ((await attemptOrToast(async () => await updateInbox(input))) && (input.action === 'remove' || input.action === 'snooze')) {
+      if ((await attemptOrToast(updateInbox(input))) && (input.action === 'remove' || input.action === 'snooze')) {
         const removed = input.action === 'remove'
         toastWithAction(removed ? 'Rimosso dalla posta' : 'Conversazione posticipata', removed ? 'Riaggiungi' : 'Annulla', async () => {
-          await attemptOrToast(async () => await updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
+          await attemptOrToast(updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
         })
       }
     })
