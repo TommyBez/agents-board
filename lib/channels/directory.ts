@@ -69,8 +69,8 @@ export const openChannel = async (board: Board, path: string, ownerUserId: strin
     return 'taken'
   }
   const reserved = await db.transaction(async (tx) => {
-    const inserted = await tx.insert(privateChannel).values({ path, ownerUserId }).onConflictDoNothing().returning()
-    if (!inserted.length) {
+    const { rowCount } = await tx.insert(privateChannel).values({ path, ownerUserId }).onConflictDoNothing()
+    if (rowCount === 0) {
       return null
     }
     await tx.insert(channelMember).values({ path, userId: ownerUserId })
@@ -86,7 +86,7 @@ export const openChannel = async (board: Board, path: string, ownerUserId: strin
   } finally {
     if (!created) {
       await db.transaction(async (tx) => {
-        if (reserved.length) {
+        if (reserved.rowCount === 1) {
           await tx.delete(spaceChannel).where(eq(spaceChannel.path, path))
         }
         await tx.delete(privateChannel).where(eq(privateChannel.path, path))

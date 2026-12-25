@@ -63,8 +63,8 @@ const changeMembership = async (
 
 export const addChannelMember = async (input: MemberInput): Promise<ActionResult> =>
   await changeMembership(input, async (_, userId, handle) => {
-    const inserted = await db.insert(channelMember).values({ path: input.channel, userId }).onConflictDoNothing().returning()
-    demand(inserted.length > 0, `${handle} è già nel canale.`)
+    const { rowCount } = await db.insert(channelMember).values({ path: input.channel, userId }).onConflictDoNothing()
+    demand(rowCount === 1, `${handle} è già nel canale.`)
     return { ok: true }
   })
 
@@ -103,8 +103,8 @@ export const archiveChannel = async ({ channel }: { channel: string }): Promise<
 export const restoreChannel = async ({ channel }: { channel: string }): Promise<ActionResult> =>
   await runAction('administrator', async () => {
     demand(isInternalChannel(channel), NOT_FOUND)
-    const restored = await db.delete(archivedChannel).where(eq(archivedChannel.path, channel)).returning()
+    const { rowCount } = await db.delete(archivedChannel).where(eq(archivedChannel.path, channel))
     revalidatePath('/', 'layout')
-    demand(restored.length > 0, 'Questo canale non è archiviato.')
+    demand(rowCount === 1, 'Questo canale non è archiviato.')
     return { ok: true }
   })
