@@ -1,5 +1,6 @@
 import 'server-only'
 import { and, desc, eq, getTableColumns, ne, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { personName, suspended } from '@/lib/accounts/membership'
@@ -34,7 +35,7 @@ import type { Space } from './model'
 const missing = 'Spazio non disponibile.'
 
 export const createSpace = async (
-  viewer: Pick<SessionMember, 'userId' | 'isAdmin'>,
+  viewer: SessionMember,
   { name, purpose, example, email }: Record<'name' | 'purpose' | 'example' | 'email', string>
 ) => {
   demand(viewer.isAdmin, missing)
@@ -66,13 +67,9 @@ const lockSpace = async (tx: Tx, userId: string, path: string) => {
   return space
 }
 
-const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: string) => {
-  const conditions = and(
-    eq(spaceConnection.organizationId, spaceId),
-    userId === undefined ? undefined : eq(spaceConnection.userId, userId),
-    clientId === undefined ? undefined : eq(spaceConnection.clientId, clientId)
-  )
-  await revokeGrants(tx, await tx.update(spaceConnection).set({ enabled: false }).where(conditions).returning())
+const withdraw = async (tx: Tx, spaceId: string, which?: SQL) => {
+  const connections = and(eq(spaceConnection.organizationId, spaceId), which)
+  await revokeGrants(tx, await tx.update(spaceConnection).set({ enabled: false }).where(connections).returning())
 }
 
 export const changeStatus = async (userId: string, path: string, next: Exclude<Space['status'], 'draft'>) => {
@@ -113,10 +110,11 @@ export const revokeInvitation = async (userId: string, path: string, id: string)
 }
 
 export const setConnection = async (userId: string, path: string, target: string, clientId: string, enabled: boolean) => {
+  const connection = and(eq(spaceConnection.userId, target), eq(spaceConnection.clientId, clientId))
   await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
     if (!enabled) {
-      await withdraw(tx, space.id, target, clientId)
+      await withdraw(tx, space.id, connection)
       return
     }
     const mayConnect = and(eq(member.userId, target), eq(member.organizationId, space.id), eq(member.canConnect, true))
@@ -124,7 +122,7 @@ export const setConnection = async (userId: string, path: string, target: string
     await tx
       .update(spaceConnection)
       .set({ enabled: true })
-      .where(and(eq(spaceConnection.userId, target), eq(spaceConnection.clientId, clientId), eq(spaceConnection.organizationId, space.id)))
+      .where(and(eq(spaceConnection.organizationId, space.id), connection))
   })
 }
 
@@ -154,7 +152,7 @@ export const setCanConnect = async (userId: string, path: string, target: string
   await db.transaction(async (tx) => {
     const { space, entry } = await lockMember(tx, userId, path, target)
     if (!allowed) {
-      await withdraw(tx, space.id, target)
+      await withdraw(tx, space.id, eq(spaceConnection.userId, target))
     }
     await tx.update(member).set({ canConnect: allowed }).where(eq(member.id, entry.id))
   })
@@ -163,7 +161,7 @@ export const setCanConnect = async (userId: string, path: string, target: string
 export const removeMember = async (userId: string, path: string, target: string) => {
   await db.transaction(async (tx) => {
     const { space, entry } = await lockMember(tx, userId, path, target)
-    await withdraw(tx, space.id, target)
+    await withdraw(tx, space.id, eq(spaceConnection.userId, target))
     if (space.lead === target) {
       await tx.update(organization).set({ clientLeadId: null }).where(eq(organization.id, space.id))
     }
