@@ -22,6 +22,5 @@ export const findAdministrator = async (db: Database): Promise<{ id: string; han
     .from(user)
     .innerJoin(profile, eq(profile.userId, user.id))
     .where(and(eq(sql`lower(${user.email})`, adminEmail()), activeAccount))
-    .limit(1)
   return administrator ?? null
 }

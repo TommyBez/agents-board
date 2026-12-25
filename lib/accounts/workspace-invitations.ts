@@ -30,7 +30,6 @@ export const findWorkspaceInvitation = async (token: string) => {
     .from(invite)
     .leftJoin(profile, eq(profile.userId, invite.invitedBy))
     .where(and(eq(invite.tokenHash, digestOf(token)), usable))
-    .limit(1)
   return found.at(0) ?? null
 }
 
@@ -98,7 +97,6 @@ export const resendInvite = async (inviteId: string, admin: SessionMember): Prom
       .select({ email: invite.email, requestId: invite.requestId })
       .from(invite)
       .where(and(eq(invite.id, inviteId), isNull(invite.usedAt)))
-      .limit(1)
     demand(previous !== undefined, 'Invito non trovato o già usato.')
     return previous
   }, admin)

@@ -16,7 +16,6 @@ export const suggestedName = async (userId: string): Promise<string> => {
     .from(invite)
     .innerJoin(inviteRequest, eq(invite.requestId, inviteRequest.id))
     .where(eq(invite.usedByUserId, userId))
-    .limit(1)
   return request?.name ?? ''
 }
 

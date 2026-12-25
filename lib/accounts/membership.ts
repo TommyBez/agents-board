@@ -27,7 +27,6 @@ export const readAccount = async (userId: string): Promise<Account | null> => {
     .leftJoin(profile, eq(profile.userId, user.id))
     .leftJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, INTERNAL)))
     .where(eq(user.id, userId))
-    .limit(1)
   if (row === undefined) {
     return null
   }
@@ -41,7 +40,6 @@ export const accountByEmail = async (reader: Database, email: string): Promise<{
     .select({ id: user.id, suspended })
     .from(user)
     .where(eq(sql`lower(${user.email})`, email))
-    .limit(1)
   return account ?? null
 }
 
