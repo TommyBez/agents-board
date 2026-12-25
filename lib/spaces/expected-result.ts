@@ -1,6 +1,5 @@
+import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { ensure } from '@/lib/refusals'
-
-import { MAX_TASK_TEXT } from '../board/limits'
 
 const LABEL = 'risultato'
 const SEPARATOR = '\n\nRisultato atteso · '

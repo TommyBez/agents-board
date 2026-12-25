@@ -5,8 +5,6 @@ import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { personName, suspended } from '@/lib/accounts/membership'
 import { auth } from '@/lib/auth'
 import { team } from '@/lib/board'
-import { scopedBoard } from '@/lib/board/scope'
-import { channelAccess } from '@/lib/channels/visibility'
 import { connectionClient, connectionConsent, contacted, grantsWrite, usableConsent } from '@/lib/connections/live'
 import { revokeGrants } from '@/lib/connections/revoke'
 import { db } from '@/lib/db'
@@ -88,9 +86,8 @@ export const changeStatus = async (userId: string, path: string, next: Exclude<S
   const space = await managedSpace(userId, path)
   demand(space, missing)
   if (next === 'archived' && space.status === 'active') {
-    const board = scopedBoard(await channelAccess(db, userId, { organizationId: space.id }), 't-board')
-    const open = await board.tasks.list({ channel: path, state: 'open', limit: 1 })
-    demand(open.tasks.length === 0, 'Prima concludi o annulla gli incarichi aperti.')
+    const { tasks } = await team.tasks.list({ channel: path, state: 'open', limit: 1 })
+    demand(tasks.length === 0, 'Prima concludi o annulla gli incarichi aperti.')
   }
   if (space.status === 'draft' && next === 'active') {
     const channel = await team.createChannel(path)
