@@ -20,10 +20,7 @@ export const sendEmail = async ({ to, subject, template }: EmailMessage, idempot
   const html = await render(template)
   const text = toPlainText(html)
   const resend = new Resend(process.env.RESEND_API_KEY)
-  const { error } = await resend.emails.send(
-    { from: process.env.EMAIL_FROM ?? DEFAULT_FROM, to, subject, html, text },
-    idempotencyKey === undefined ? undefined : { idempotencyKey }
-  )
+  const { error } = await resend.emails.send({ from: process.env.EMAIL_FROM ?? DEFAULT_FROM, to, subject, html, text }, { idempotencyKey })
   if (error) {
     throw new Error(`Invio email non riuscito: ${error.name}`)
   }
