@@ -4,10 +4,8 @@ import { redirect } from 'next/navigation'
 import { AuthCard } from '@/components/account/form-ui'
 import { ContinueAuthorization } from '@/components/onboarding/continue-authorization'
 import { OnboardingForm } from '@/components/onboarding/onboarding-form'
-import { readAuthorization } from '@/lib/accounts/authorization'
-import { nextStep } from '@/lib/accounts/entry'
 import { suggestedName } from '@/lib/accounts/profiles'
-import { getSessionUser } from '@/lib/session'
+import { getSessionUser, nextStep, readAuthorization } from '@/lib/session'
 
 import { completeOnboarding } from './actions'
 

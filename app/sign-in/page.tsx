@@ -2,9 +2,7 @@ import type { Metadata } from 'next'
 
 import { AuthForm } from '@/components/account/auth-form'
 import { AuthCard } from '@/components/account/form-ui'
-import { readAuthorization } from '@/lib/accounts/authorization'
-import { enter } from '@/lib/accounts/entry'
-import { getSessionUser } from '@/lib/session'
+import { enter, getSessionUser, readAuthorization } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Accedi — T-Board' }
 

@@ -14,11 +14,10 @@ export const suspended = sql<boolean>`${not(activeAccount)}`
 export const personName = sql<string>`concat(${profile.firstName}, ' ', ${profile.lastName})`
 export const profileColumns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName }
 
-export type Member = { userId: string; isAdmin: boolean; internal: boolean } & (
+export type Account = { userId: string; email: string; isAdmin: boolean; suspended: boolean; internal: boolean } & (
   | ({ onboarded: true } & Pick<typeof profile.$inferSelect, keyof typeof profileColumns>)
   | { onboarded: false; handle: null; firstName: null; lastName: null }
 )
-export type Account = Member & { email: string; suspended: boolean }
 
 export const readAccount = async (userId: string): Promise<Account | null> => {
   const [row] = await db

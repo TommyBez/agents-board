@@ -4,9 +4,8 @@ import { Suspense } from 'react'
 import { AuthCard, TextLink } from '@/components/account/form-ui'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { AdminAccessRequestForm } from '@/components/onboarding/request-invite-form'
-import { enter } from '@/lib/accounts/entry'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
-import { getSessionUser } from '@/lib/session'
+import { enter, getSessionUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Accesso amministratore — T-Board' }
 

@@ -3,9 +3,6 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
-import { readAuthorization } from '@/lib/accounts/authorization'
-import type { PageParams } from '@/lib/accounts/authorization'
-import { enter } from '@/lib/accounts/entry'
 import { normalizeHandle } from '@/lib/accounts/handles'
 import { handleIssue, readAccount } from '@/lib/accounts/membership'
 import { parseName } from '@/lib/accounts/profile'
@@ -15,6 +12,8 @@ import type { ActionResult } from '@/lib/action-result'
 import { ensureBoardActor } from '@/lib/bootstrap'
 import { field } from '@/lib/form-data'
 import { runAction } from '@/lib/run-action'
+import { enter, readAuthorization } from '@/lib/session'
+import type { PageParams } from '@/lib/session'
 import { refuse } from '@/lib/user-error'
 
 export const completeOnboarding = async (params: PageParams, formData: FormData): Promise<ActionResult> =>

@@ -4,11 +4,9 @@ import { Suspense } from 'react'
 import { clientName } from '@/components/account/client-name'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
-import { readAuthorization } from '@/lib/accounts/authorization'
-import { enter } from '@/lib/accounts/entry'
 import { fullName } from '@/lib/accounts/profile'
 import { connectionChoice, getOAuthClientInfo } from '@/lib/connections/consent'
-import { getSessionUser } from '@/lib/session'
+import { enter, getSessionUser, readAuthorization } from '@/lib/session'
 
 import { ConsentForm } from './consent-form'
 
