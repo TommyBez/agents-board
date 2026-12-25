@@ -33,31 +33,26 @@ const watchState = ({ readable, suspended, lastError }: Watch) => {
   return lastError === null ? 'Attiva' : 'Consegna fallita'
 }
 
-const watchedChannel = ({ filters: { channel, thread_id }, readable }: Watch) => {
+const watchedChannel = ({ filters: { channel, thread_id: thread }, readable }: Watch) => {
   if (!readable) {
     return { target: 'Canale non accessibile', href: null }
   }
   if (channel === undefined) {
     return { target: 'Tutti i canali accessibili', href: null }
   }
-  return { target: channelTitle(channel), href: thread_id === undefined ? channelPath(channel) : threadPath(channel, thread_id) }
+  return { target: channelTitle(channel), thread, href: thread === undefined ? channelPath(channel) : threadPath(channel, thread) }
 }
 
 export const agentWatches = async (userId: string) => {
   const watches = await listWatches(userId)
-  return watches.map((watch) => {
-    const { target, href } = watchedChannel(watch)
-    return {
-      id: watch.id,
-      clientId: watch.clientId,
-      organizationId: watch.owner.organizationId,
-      target,
-      scope: watch.name === TASK_CHANGED ? taskScope(watch.filters) : messageScope(watch.filters),
-      href,
-      thread: href === null ? undefined : watch.filters.thread_id,
-      last: watch.last,
-      expires: watch.expires,
-      state: watchState(watch),
-    }
-  })
+  return watches.map((watch) => ({
+    ...watchedChannel(watch),
+    id: watch.id,
+    clientId: watch.clientId,
+    organizationId: watch.owner.organizationId,
+    scope: watch.name === TASK_CHANGED ? taskScope(watch.filters) : messageScope(watch.filters),
+    last: watch.last,
+    expires: watch.expires,
+    state: watchState(watch),
+  }))
 }

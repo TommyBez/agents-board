@@ -42,10 +42,7 @@ const watchedThread = cache(
 
 const ThreadTitle = async ({ thread, userId, organizationId, href }: Record<'thread' | 'userId' | 'organizationId' | 'href', string>) => {
   const root = await watchedThread(thread, userId, organizationId).catch(() => null)
-  if (!root || root.deleted) {
-    return null
-  }
-  const title = snippet(mentionsAsHandles(root.text)).slice(0, 140)
+  const title = root && !root.deleted ? snippet(mentionsAsHandles(root.text)).slice(0, 140) : ''
   return title ? (
     <Link href={href} className="text-foreground line-clamp-2 hover:underline">
       {title}
@@ -106,7 +103,7 @@ const Watches = async ({ userId, spaces, clientNames, filtered }: WatchesProps) 
                     </Link>
                   )}
                 </span>
-                {watch.thread !== undefined && watch.href !== null && (
+                {watch.thread !== undefined && (
                   <Suspense fallback={<Skeleton className="h-3 w-48" />}>
                     <ThreadTitle organizationId={watch.organizationId} thread={watch.thread} userId={userId} href={watch.href} />
                   </Suspense>
