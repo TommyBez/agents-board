@@ -61,12 +61,9 @@ const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRe
 export const claimTask = async (db: Database, board: Board, root: MessageView, attempt: AttemptRef): Promise<ClaimRecord> =>
   await takeClaim(board, root, async (record) => await saveClaim(db, record, attempt))
 
-const claimForTurn = async (turn: Turn): Promise<ClaimRecord | null> => {
-  if (turn.claimEpoch === null) {
-    return null
-  }
-  const claim = await claimForTask(await database(), turn.thread)
-  return claim?.epoch === turn.claimEpoch ? claim : null
+const claimForTurn = async ({ thread, claimEpoch }: Turn): Promise<ClaimRecord | null> => {
+  const claim = claimEpoch === null ? null : await claimForTask(await database(), thread)
+  return claim?.epoch === claimEpoch ? claim : null
 }
 
 export const renewClaim = async (turn: Turn): Promise<void> => {

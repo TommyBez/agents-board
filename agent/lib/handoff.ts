@@ -87,11 +87,9 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
     return await failedAttempt(db, record, { error, threadVerified: true, releasedEpoch })
   }
 
-  try {
-    await finishDelivery(db, record, { status: 'delivered' })
-  } catch (error) {
+  await finishDelivery(db, record, { status: 'delivered' }).catch((error: unknown) => {
     console.error(`[dev-agent] could not record accepted delivery ${record.id}:`, failureMessage(error))
-  }
+  })
   return { status: 'started' }
 }
 
