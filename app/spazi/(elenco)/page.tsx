@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { AuthCard, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
+import { AuthCard, EMAIL_INPUT, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 import { Frame } from '@/components/spaces/frame'
 import { FrameHeader } from '@/components/spaces/header'
 import { SPACE_ROW, body, heading, link, Panel, subheading } from '@/components/spaces/layouts'
@@ -12,7 +12,6 @@ import { Empty, Rows } from '@/components/spaces/rows'
 import { RequestListSkeleton } from '@/components/spaces/skeletons'
 import { ActionForm } from '@/components/ui/action-form'
 import { TextArea } from '@/components/ui/text-area'
-import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { invitePath } from '@/lib/accounts/routes'
 import { spaceEntry } from '@/lib/channels/routes'
 import { formatDate } from '@/lib/dates'
@@ -118,7 +117,7 @@ const NewSpace = ({ owner }: { owner: string }) => (
         />
         <label className="label">
           Email del primo contatto (facoltativa)
-          <Input name="email" type="email" className={FIELD_CLASS} placeholder="nome@azienda.it" maxLength={EMAIL_MAX_LENGTH} />
+          <Input className={FIELD_CLASS} placeholder="nome@azienda.it" {...EMAIL_INPUT} required={false} />
         </label>
         <TextArea label="Primo messaggio suggerito" name="example" rows={3} defaultValue={DEFAULT_EXAMPLE} maxLength={MAX_EXAMPLE} />
         <button type="submit" className={PRIMARY_BUTTON}>
