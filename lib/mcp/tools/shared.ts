@@ -10,7 +10,7 @@ import { cursorSchema, idempotentMessageId } from '@/lib/inputs'
 import { ASSIGNEE_LABEL, invalidFieldLabels, MAX_PROJECT, validProject } from '@/lib/tasks/labels'
 
 import type { Caller } from '../context'
-import { FIELD_ISSUES } from '../tasks/refusals'
+import { FIELD_ISSUES } from '../errors'
 
 export const cursorField = cursorSchema.optional()
 export const channelField = z.string().min(1).max(MAX_CHANNEL).describe('Channel name without "#", e.g. "generale".')

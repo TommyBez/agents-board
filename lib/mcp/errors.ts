@@ -1,11 +1,14 @@
 import 'server-only'
 import { MAX_PROFILE } from '@/lib/agents'
 import { asBoardError } from '@/lib/board/errors'
+import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { databaseFailure } from '@/lib/db/failure'
 import { MentionError } from '@/lib/mentions'
 import { RefusalError } from '@/lib/refusals'
-
-import { REFUSALS } from './tasks/refusals'
+import type { RefusalCode } from '@/lib/refusals'
+import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
+import { MAX_PROJECT } from '@/lib/tasks/labels'
+import type { FieldKey } from '@/lib/tasks/labels'
 
 const RATE_LIMITED = 'Rate limited: wait a little and try again.'
 
@@ -55,6 +58,64 @@ const MESSAGES: Record<string, string> = {
   unavailable: 'The board is busy: try again.',
 }
 
+export const notFound = (what: string) => `${what} not found, or not readable by the person you act for.`
+
+export const FIELD_ISSUES: Record<FieldKey, string> = {
+  priority: 'Choose urgent, high, normal or low.',
+  due: 'Use YYYY-MM-DD.',
+  project: `Use a project name of 1–${MAX_PROJECT} characters with no pipe, control or surrounding spaces.`,
+}
+
+type Wording = string | ((subject?: string) => string | undefined)
+
+const REFUSALS: Record<RefusalCode, [code: string, wording?: Wording]> = {
+  not_found: ['not_found', (id) => notFound(`Message "${id}"`)],
+  channel_unavailable: ['not_found', 'Channel unavailable.'],
+  not_a_task: ['not_a_task', (id) => `Message ${id} is not a task: create_task can make a thread one.`],
+  not_a_root: ['invalid_request', 'Use the ID of an existing thread root.'],
+  already_a_task: ['already_a_task'],
+  dev_admin_only: ['dev_task', 'This task is assigned to the built-in dev agent: only the administrator can change it.'],
+  dev_needs_admin: ['dev_task', 'Dev can only work on tasks created by the administrator.'],
+  dev_assigned: ['task_assigned', 'This task is assigned to the built-in dev agent.'],
+  task_assigned: ['task_assigned', (assignee) => `This task is assigned to @${assignee}.`],
+  claim_assigned: ['task_assigned', 'You cannot claim work assigned to someone else.'],
+  assignee_changed: ['assignee_changed', 'This task has a different assignee. Read it again before reassigning.'],
+  invalid_assignee: [
+    'invalid_assignee',
+    (handle) => `No active person or write-enabled external agent with handle "${handle}" in this channel (see list_people).`,
+  ],
+  task_not_owned: ['task_not_owned'],
+  task_claimed: ['task_claimed'],
+  task_waiting: ['task_waiting'],
+  task_blocked: ['task_blocked'],
+  task_finished: ['task_finished'],
+  task_not_failed: ['task_not_failed', 'Only failed tasks can be reopened.'],
+  invalid_needs: ['invalid_needs'],
+  need_is_reply: ['invalid_needs', 'Pass the root id of the task, not a reply.'],
+  need_in_other_channel: ['invalid_needs', (id) => `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`],
+  duplicate_key: ['invalid_needs', 'Each key must be unique within the plan.'],
+  stale_epoch: ['claim_lost', 'This lease is over. Read the thread before doing anything with a newer claim.'],
+  claim_not_held: [
+    'claim_not_held',
+    'You hold no live claim on this task under this identity: claim it first (with the same "as"), or check its state with read_thread.',
+  ],
+  answer_stale: ['task_changed', 'Task changed. Read the thread again before answering.'],
+  not_blocked: ['task_changed', 'The task is no longer blocked. Check the existing replies.'],
+  owner_unavailable: [
+    'owner_unavailable',
+    'No active human owner in this channel. The task is unchanged. Choose a contact from list_people and use reply.',
+  ],
+  invalid_field: ['invalid_request', (key) => Object.entries(FIELD_ISSUES).find(([field]) => field === key)?.[1]],
+  fields_changed: ['task_changed', 'The planning fields changed. Read the task again before editing them.'],
+  decision_stale: ['task_changed', 'The task or its decision changed. Read the thread again and check the current decision version.'],
+  request_not_held: ['claim_not_held', 'Claim the task first, then ask for the decision.'],
+  question_invalid: [
+    'invalid_request',
+    `State the question in reason and its effect in consequence, each up to ${MAX_DECISION_TEXT} characters.`,
+  ],
+  assignment_too_long: ['invalid_request', `Shorten text and expectedResult: together they must fit in ${MAX_TASK_TEXT} characters.`],
+}
+
 export class ToolError extends Error {
   readonly code: string
 
@@ -75,8 +136,6 @@ export const demand: (condition: boolean | object | null | undefined, code: stri
   }
 }
 
-export const notFound = (what: string) => `${what} not found, or not readable by the person you act for.`
-
 interface ToolFailure {
   code: string
   message: string
@@ -89,8 +148,9 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
     return { code: error.code, message: error.message }
   }
   if (error instanceof RefusalError) {
-    const { code, message } = REFUSALS[error.code]
-    return { code, message: message?.(error.subject) ?? messages[code] ?? MESSAGES[code] }
+    const [code, wording] = REFUSALS[error.code]
+    const message = typeof wording === 'function' ? wording(error.subject) : wording
+    return { code, message: message ?? messages[code] ?? MESSAGES[code] }
   }
   if (error instanceof MentionError) {
     return error.reason === 'channel'
@@ -102,16 +162,15 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
   }
   const board = asBoardError(error)
   if (board) {
-    const message = messages[board.code] ?? MESSAGES[board.code] ?? `The board answered ${board.status} ${board.code}.`
     const detail = [board.message, board.hint]
       .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
       .join(' ')
       .slice(0, 300)
     return {
       code: board.code,
-      message,
-      ...(detail ? { detail } : {}),
-      ...(board.retryAfter !== undefined && board.retryAfter > 0 ? { retryAfterSeconds: board.retryAfter } : {}),
+      message: messages[board.code] ?? MESSAGES[board.code] ?? `The board answered ${board.status} ${board.code}.`,
+      detail: detail === '' ? undefined : detail,
+      retryAfterSeconds: board.retryAfter !== undefined && board.retryAfter > 0 ? board.retryAfter : undefined,
     }
   }
   console.error('[t-board] MCP tool failed:', databaseFailure(error))
