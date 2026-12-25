@@ -78,7 +78,7 @@ export const removeChannelMember = async (input: MemberInput): Promise<ActionRes
     if (member.userId === userId) {
       return leave(stopped)
     }
-    return stopped ? { ok: true } : { ok: true, warning: 'Accesso rimosso. Alcuni messaggi programmati potrebbero ancora partire.' }
+    return { ok: true, warning: stopped ? undefined : 'Accesso rimosso. Alcuni messaggi programmati potrebbero ancora partire.' }
   })
 
 const stopSchedules = async (channel: string, userId?: string): Promise<boolean> => {
