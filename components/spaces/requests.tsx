@@ -11,10 +11,10 @@ import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
 import { listAuthorizedClients } from '@/lib/connections/clients'
 import { MAX_CURSOR } from '@/lib/inputs'
 import type { SessionMember } from '@/lib/session'
-import { activity, visibleIn } from '@/lib/spaces/feed'
+import { activity, FEED_FILTERS } from '@/lib/spaces/feed'
 import type { Participant, Space } from '@/lib/spaces/model'
 import { accessPath, feedFields, FILTERS, SEARCH_PARAM, spacePath } from '@/lib/spaces/routes'
-import type { FeedView, Filter, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
+import type { FeedView, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
 import { RequestComposer } from './composer/request'
@@ -32,17 +32,6 @@ interface RequestsProps {
   destination: (update?: SpaceLink) => string
   query: SpaceQuery
 }
-
-const FILTER_NAMES: Record<Filter, string> = {
-  all: 'Tutto',
-  decision: 'Da decidere',
-  ready: 'Da prendere',
-  mine: 'Il mio lavoro',
-  results: 'Risultati',
-  projects: 'Progetti',
-}
-
-const PERSONAL = new Set<Filter>(['decision', 'mine'])
 
 const recipientsFor = (people: Participant[], me: SessionMember) =>
   people.filter(({ canWrite, handle }) => canWrite && handle !== me.handle)
@@ -191,14 +180,14 @@ const Toolbar = ({ space, me, query, feed, destination }: RequestsProps) => {
         </form>
       </search>
       <nav className="flex flex-wrap gap-1" aria-label="Filtri richieste">
-        {FILTERS.filter((f) => me !== null || !PERSONAL.has(f)).map((f) => (
+        {FILTERS.filter((f) => me !== null || FEED_FILTERS[f].personal !== true).map((f) => (
           <Link
             key={f}
             aria-current={f === filter ? 'page' : undefined}
             href={destination({ filter: f, before: '', project: '' })}
             className="text-secondary-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-primary flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[13px] font-medium"
           >
-            {FILTER_NAMES[f]}
+            {FEED_FILTERS[f].name}
             {f === 'decision' && (
               <Suspense fallback={null}>
                 <DecisionCount feed={feed} />
@@ -252,7 +241,7 @@ const emptyText = ({ search, filter }: FeedView, preview: boolean, unreachable: 
 const List = async ({ space, me, query, destination, ...data }: RequestsProps) => {
   const [people, feed] = await Promise.all([data.people, data.feed])
   const { before } = query.filters
-  const items = feed.items.filter(visibleIn[query.filters.filter])
+  const items = feed.items.filter(FEED_FILTERS[query.filters.filter].shows)
   const unreachable = me !== null && !recipientsFor(people, me).length
   return (
     <>

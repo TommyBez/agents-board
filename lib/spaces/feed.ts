@@ -123,13 +123,13 @@ export const activity = async (
 
 export type FeedItem = Awaited<ReturnType<typeof activity>>['items'][number]
 
-export const visibleIn: Record<Filter, (row: FeedItem) => boolean> = {
-  all: () => true,
-  decision: (row) => row.decides,
-  ready: (row) => row.state === 'ready',
-  results: (row) => row.state === 'completed',
-  mine: (row) => row.mine,
-  projects: (row) => row.project !== '',
+export const FEED_FILTERS: Record<Filter, { name: string; personal?: boolean; shows: (row: FeedItem) => boolean }> = {
+  all: { name: 'Tutto', shows: () => true },
+  decision: { name: 'Da decidere', personal: true, shows: (row) => row.decides },
+  ready: { name: 'Da prendere', shows: (row) => row.state === 'ready' },
+  mine: { name: 'Il mio lavoro', personal: true, shows: (row) => row.mine },
+  results: { name: 'Risultati', shows: (row) => row.state === 'completed' },
+  projects: { name: 'Progetti', shows: (row) => row.project !== '' },
 }
 
 const priority = (row: FeedItem) => {
