@@ -35,7 +35,7 @@ interface RequestsProps {
 const recipientsFor = (people: Participant[], me: SessionMember | null) =>
   people.filter(({ canWrite, handle }) => canWrite && handle !== me?.handle)
 
-const connectLabel = (clients: { enabled: boolean }[]): string => {
+const connectLabel = (clients: { enabled: boolean }[]) => {
   if (clients.some((client) => client.enabled)) {
     return 'Riprendi il collegamento'
   }
@@ -69,13 +69,13 @@ const welcome = async ({ space, me, query, ...data }: RequestsProps) => {
 export const Requests = async ({ path, query }: { path: string; query: SpaceQuery }) => {
   const { space, actor, me } = await spaceSession(path, query.preview, '')
   const { filters } = query
-  const destination = (update: SpaceLink = {}) => spacePath(path, { preview: me === null, ...filters, ...update })
+  const destination = (update?: SpaceLink) => spacePath(path, { preview: me === null, ...filters, ...update })
   const recover = () => redirect(destination({ before: '', expired: true }))
   if (filters.before.length > MAX_CURSOR) {
     recover()
   }
-  const readFeed = async () => (await orNull(activity(actor, filters, me), filters.before ? [400, ...STALE_PAGE] : [])) ?? recover()
-  const props = { space, me, query, destination, people: actor.people(), feed: readFeed() }
+  const feed = orNull(activity(actor, filters, me), filters.before ? [400, ...STALE_PAGE] : []).then((page) => page ?? recover())
+  const props = { space, me, query, destination, people: actor.people(), feed }
   const greeting = await welcome(props)
   const banner = greeting && <Welcome space={space} me={me} {...greeting} />
   if (greeting?.alone === true) {
