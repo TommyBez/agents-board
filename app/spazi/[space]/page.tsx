@@ -1,63 +1,24 @@
-import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { Requests } from '@/components/spaces/requests'
 import { FeedSkeleton } from '@/components/spaces/skeletons'
-import { asBoardError, isStalePage } from '@/lib/board/errors'
-import { MAX_CURSOR } from '@/lib/inputs'
-import { activity } from '@/lib/spaces/feed'
-import { parseSpaceQuery, sharedThreadPath, spacePath } from '@/lib/spaces/routes'
-import type { SpaceQuery, SpaceLink } from '@/lib/spaces/routes'
 
 import { SpacePreview } from './preview'
-import { spaceSession } from './space'
+import { spaceRoute } from './space'
 
 export const metadata = { title: 'Richieste — T-Board' }
 
-export default function RequestsPage({ params, searchParams }: PageProps<'/spazi/[space]'>) {
-  const route = Promise.all([params, searchParams]).then(([{ space }, query]) => ({ path: space, query: parseSpaceQuery(query) }))
+export default function RequestsPage(props: PageProps<'/spazi/[space]'>) {
   return (
     <>
-      <Suspense fallback={null}>{route.then(({ path, query }) => query.preview && <SpacePreview path={path} thread="" />)}</Suspense>
+      <SpacePreview {...props} />
       <Suspense fallback={<FeedSkeleton />}>
-        {route.then(({ path, query }) => (
+        {spaceRoute(props).then(({ path, query }) => (
           <Suspense key={JSON.stringify([query.preview, query.filters])} fallback={<FeedSkeleton />}>
-            <RequestsSection path={path} query={query} />
+            <Requests path={path} query={query} />
           </Suspense>
         ))}
       </Suspense>
     </>
-  )
-}
-
-const RequestsSection = async ({ path, query }: { path: string; query: SpaceQuery }) => {
-  const { preview, filters } = query
-  const { space, actor, me } = await spaceSession(path, preview, '')
-  const view = { preview: me === null, ...filters }
-  const destination = (update: SpaceLink = {}) => spacePath(path, { ...view, ...update })
-  const recover = () => redirect(destination({ before: '', expired: true }))
-  if (filters.before.length > MAX_CURSOR) {
-    recover()
-  }
-  const readFeed = async () => {
-    try {
-      return await activity(actor, filters, me)
-    } catch (error) {
-      if (filters.before && (isStalePage(error) || asBoardError(error)?.status === 400)) {
-        return recover()
-      }
-      throw error
-    }
-  }
-  return (
-    <Requests
-      space={space}
-      me={me}
-      people={actor.people()}
-      feed={readFeed()}
-      destination={destination}
-      threadPath={(id) => sharedThreadPath(path, id, view)}
-      query={query}
-    />
   )
 }

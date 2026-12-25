@@ -4,14 +4,12 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
+import { spaceSession } from '@/app/spazi/[space]/space'
 import { Skeleton } from '@/components/skeleton'
 import { handleOf } from '@/lib/board/actors'
 import { actorLabel } from '@/lib/mentions'
-import type { SessionMember } from '@/lib/session'
-import type { HumanActor } from '@/lib/spaces/actor'
 import { agentMentions, nameDirectory } from '@/lib/spaces/directory'
 import { discussionChannels } from '@/lib/spaces/discussions'
-import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
 import type { SpaceQuery } from '@/lib/spaces/routes'
 import { sharedThread } from '@/lib/spaces/thread'
@@ -26,32 +24,14 @@ import { MarkSeen } from './mark-seen'
 import { RequestPanel } from './request-panel'
 import { ConversationSkeleton } from './skeletons'
 
-type Session = () => Promise<{ space: Space; actor: HumanActor; me: SessionMember | null }>
-
 interface ThreadPanelProps {
   path: string
   id: string
   query: SpaceQuery
-  session: Session
 }
 
-const InternalDiscussion = async ({ actor, thread }: { actor: HumanActor; thread: string }) => {
-  const channels = await discussionChannels(actor)
-  return <InternalComposer channels={channels} thread={thread} space={actor.shared.space.path} writer={actor.profile} />
-}
-
-const ShareLink = async ({ path, id, session }: Omit<ThreadPanelProps, 'query'>) => {
-  const { me } = await session()
-  return me && <CopyLink path={sharedThreadPath(path, id)} />
-}
-
-const Title = async ({ session }: Pick<ThreadPanelProps, 'session'>) => {
-  const { space } = await session()
-  return <h1 className="sr-only">Richiesta in {space.name}</h1>
-}
-
-export const ThreadPanel = (props: ThreadPanelProps) => {
-  const { path, query } = props
+export const ThreadPanel = ({ path, id, query }: ThreadPanelProps) => {
+  const session = spaceSession(path, query.preview, id)
   return (
     <ThreadColumn>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -59,22 +39,22 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
           <ArrowLeft size={17} />
           Richieste
         </Link>
-        <Suspense fallback={null}>
-          <ShareLink {...props} />
-        </Suspense>
+        <Suspense fallback={null}>{session.then(({ me }) => me && <CopyLink path={sharedThreadPath(path, id)} />)}</Suspense>
       </div>
       <Suspense fallback={<h1 className="sr-only">Richiesta</h1>}>
-        <Title session={props.session} />
+        {session.then(({ space }) => (
+          <h1 className="sr-only">Richiesta in {space.name}</h1>
+        ))}
       </Suspense>
       <Suspense fallback={<ConversationSkeleton />}>
-        <Conversation {...props} />
+        <Conversation path={path} id={id} query={query} />
       </Suspense>
     </ThreadColumn>
   )
 }
 
-const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
-  const { space, actor, me } = await session()
+const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
+  const { space, actor, me } = await spaceSession(path, query.preview, id)
   const [thread, people, identities] = await Promise.all([sharedThread(actor, me, id, query.after), actor.people(), actor.identities()])
   if (!thread) {
     notFound()
@@ -137,7 +117,9 @@ const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
           )}
           {internal ? (
             <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
-              <InternalDiscussion actor={actor} thread={root.id} />
+              {discussionChannels(actor).then((channels) => (
+                <InternalComposer channels={channels} thread={root.id} space={space.path} writer={me.handle} />
+              ))}
             </Suspense>
           ) : (
             <ReplyComposer

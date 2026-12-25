@@ -1,16 +1,19 @@
 import { ArrowRight, ChevronRight, ClipboardList, PenLine, Search, X } from 'lucide-react'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
+import { spaceSession } from '@/app/spazi/[space]/space'
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { Button, ButtonLink } from '@/components/ui/button'
+import { asBoardError, isStalePage } from '@/lib/board/errors'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
 import { listAuthorizedClients } from '@/lib/connections/clients'
+import { MAX_CURSOR } from '@/lib/inputs'
 import type { SessionMember } from '@/lib/session'
-import { visibleIn } from '@/lib/spaces/feed'
-import type { activity } from '@/lib/spaces/feed'
+import { activity, visibleIn } from '@/lib/spaces/feed'
 import type { Participant, Space } from '@/lib/spaces/model'
-import { accessPath, feedFields, FILTERS, SEARCH_PARAM, spacePath } from '@/lib/spaces/routes'
+import { accessPath, feedFields, FILTERS, SEARCH_PARAM, sharedThreadPath, spacePath } from '@/lib/spaces/routes'
 import type { Filter, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
@@ -29,7 +32,6 @@ interface RequestsProps {
   people: Promise<Participant[]>
   feed: ReturnType<typeof activity>
   destination: (update?: SpaceLink) => string
-  threadPath: (id: string) => string
   query: SpaceQuery
 }
 
@@ -77,8 +79,25 @@ const welcome = async ({ space, me, query, ...data }: RequestsProps) => {
   return { people, connection: connectionOf(agents, bound), first, standalone: unfiltered && !feed.items.length && feed.older === null }
 }
 
-export const Requests = async (props: RequestsProps) => {
-  const { space, me, query } = props
+export const Requests = async ({ path, query }: { path: string; query: SpaceQuery }) => {
+  const { space, actor, me } = await spaceSession(path, query.preview, '')
+  const { filters } = query
+  const destination = (update: SpaceLink = {}) => spacePath(path, { preview: me === null, ...filters, ...update })
+  const recover = () => redirect(destination({ before: '', expired: true }))
+  if (filters.before.length > MAX_CURSOR) {
+    recover()
+  }
+  const readFeed = async () => {
+    try {
+      return await activity(actor, filters, me)
+    } catch (error) {
+      if (filters.before && (isStalePage(error) || asBoardError(error)?.status === 400)) {
+        return recover()
+      }
+      throw error
+    }
+  }
+  const props = { space, me, query, destination, people: actor.people(), feed: readFeed() }
   const greeting = await welcome(props)
   if (greeting?.standalone === true) {
     return (
@@ -100,7 +119,7 @@ export const Requests = async (props: RequestsProps) => {
       <FeedLayout
         aside={
           <Suspense fallback={<Skeleton className="h-56 rounded-2xl" />}>
-            <Contacts {...props} />
+            <Lookup {...props} />
           </Suspense>
         }
       >
@@ -279,7 +298,7 @@ const emptyText = ({
   return filter === 'all' && unreachable ? 'Nessun destinatario disponibile.' : 'Nessuna richiesta.'
 }
 
-const List = async ({ space, me, query, destination, threadPath, ...data }: RequestsProps) => {
+const List = async ({ space, me, query, destination, ...data }: RequestsProps) => {
   const [people, feed] = await Promise.all([data.people, data.feed])
   const { search, before, filter } = query.filters
   const items = feed.items.filter((item) => visibleIn(item, filter))
@@ -287,7 +306,7 @@ const List = async ({ space, me, query, destination, threadPath, ...data }: Requ
   return (
     <>
       {items.length > 0 ? (
-        <Rows items={items} href={(item) => threadPath(item.id)} />
+        <Rows items={items} href={({ id }) => sharedThreadPath(space.path, id, { preview: me === null, ...query.filters })} />
       ) : (
         <Empty>
           {emptyText({ search, filter, preview: me === null, unreachable })}
@@ -315,5 +334,3 @@ const List = async ({ space, me, query, destination, threadPath, ...data }: Requ
     </>
   )
 }
-
-const Contacts = async ({ space, me, people }: RequestsProps) => <Lookup space={space} me={me} people={await people} />
