@@ -3,7 +3,7 @@ import { z } from 'zod/mini'
 import { PRIORITIES } from './labels'
 import { TASK_STATES } from './state'
 
-const author = z.object({
+export const author = z.object({
   handle: z.string(),
   name: z.string(),
   kind: z.enum(['human', 'agent', 'external-agent']),

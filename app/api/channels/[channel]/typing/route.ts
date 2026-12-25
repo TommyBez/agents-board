@@ -1,9 +1,9 @@
+import type { TypingActor } from '@/components/t-board/typing'
 import { admit, channelRoute } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
 import { typingView } from '@/lib/board/typing'
 import { TYPING_LEASE_SECONDS, TYPING_THREAD_HEADER } from '@/lib/messages/typing'
-import type { TypingActor } from '@/lib/messages/typing'
 import { knownAuthors } from '@/lib/people'
 import { getSessionMember } from '@/lib/session'
 

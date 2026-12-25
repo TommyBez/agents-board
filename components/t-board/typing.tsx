@@ -2,18 +2,11 @@ import { useEffect, useState } from 'react'
 import { z } from 'zod/mini'
 
 import { TYPING_REPEAT_MS, TYPING_THREAD_HEADER, TYPING_TIMEOUT_MS } from '@/lib/messages/typing'
-import type { TypingActor } from '@/lib/messages/typing'
+import { author } from '@/lib/tasks/page'
 
-const typingActors: z.ZodMiniType<TypingActor[]> = z.array(
-  z.object({
-    handle: z.string(),
-    name: z.string(),
-    kind: z.enum(['human', 'agent', 'external-agent']),
-    via: z.optional(z.string()),
-    thread: z.string(),
-    status: z.nullable(z.string()),
-  })
-)
+const typingActors = z.array(z.extend(author, { thread: z.string(), status: z.nullable(z.string()) }))
+
+export type TypingActor = z.infer<typeof typingActors>[number]
 
 const NOBODY: TypingActor[] = []
 

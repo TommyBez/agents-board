@@ -21,7 +21,6 @@ import { editMessage, toggleReaction } from '@/lib/messages/actions'
 import type { ChatMessage, ChatThread } from '@/lib/messages/queries'
 import { reactionDisplay, REACTIONS, toggledReaction } from '@/lib/messages/reactions'
 import { snippet } from '@/lib/messages/snippet'
-import type { TypingActor } from '@/lib/messages/typing'
 import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -33,6 +32,7 @@ import { TaskChip } from './task-card'
 import { ConvertToTaskDialog } from './task-dialogs'
 import { ThreadLink } from './thread-link'
 import { TypingStatus } from './typing'
+import type { TypingActor } from './typing'
 import { copyLink, Options } from './ui'
 
 interface Reader {
