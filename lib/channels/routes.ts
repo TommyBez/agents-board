@@ -27,12 +27,8 @@ export const SCHEDULES_NOTICE_PATH = linkTo(HOME_PATH, { [NOTICE.param]: NOTICE.
 
 export const channelTasksPath = (channel: string): string => `${channelPath(channel)}/task`
 
-export const projectPath = (project: string, channel = HOME_CHANNEL): string => {
-  if (!isInternalChannel(channel)) {
-    return spacePath(channel, { project })
-  }
-  return `${PROJECTS_PATH}/${encodeURIComponent(project)}`
-}
+export const projectPath = (project: string, channel = HOME_CHANNEL): string =>
+  isInternalChannel(channel) ? `${PROJECTS_PATH}/${encodeURIComponent(project)}` : spacePath(channel, { project })
 
 export const personPath = (handle: string): string => `${PEOPLE}/${encodeURIComponent(handle)}`
 
@@ -53,20 +49,12 @@ export const threadIn = (view: string, id: string, { find, unread, all, pages }:
     [THREAD_QUERY.all]: all,
   })
 
-export const threadPath = (channel: string, thread: string): string => {
-  if (!isInternalChannel(channel)) {
-    return sharedThreadPath(channel, thread)
-  }
-  return threadIn(channelPath(channel), thread)
-}
+export const threadPath = (channel: string, thread: string): string =>
+  isInternalChannel(channel) ? threadIn(channelPath(channel), thread) : sharedThreadPath(channel, thread)
 
 type Query = Record<string, string | string[] | undefined>
 
-const first = (query: Query, key: string): string | undefined => {
-  const value = query[key]
-  const text = (Array.isArray(value) ? value[0] : value) ?? ''
-  return text === '' ? undefined : text
-}
+const first = (query: Query, key: string): string | undefined => ([query[key]].flat()[0] ?? '') || undefined
 
 export const hasSchedulesNotice = (query: Query): boolean => first(query, NOTICE.param) === NOTICE.schedules
 

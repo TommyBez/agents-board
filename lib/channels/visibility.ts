@@ -96,17 +96,9 @@ export interface ChannelAccess {
 }
 
 export const channelAccess = async (db: Database, userId: string, scope: AccessScope): Promise<ChannelAccess> => {
-  const memberOf = new Set<string>()
-  const allowed = new Set<string>()
-  for (const { path, visibility } of await visiblePaths(db, userId, scope)) {
-    if (!isReadable(visibility)) {
-      continue
-    }
-    allowed.add(path)
-    if (visibility === 'private') {
-      memberOf.add(path)
-    }
-  }
+  const rows = await visiblePaths(db, userId, scope)
+  const allowed = new Set(rows.flatMap(({ path, visibility }) => (isReadable(visibility) ? path : [])))
+  const memberOf = new Set(rows.flatMap(({ path, visibility }) => (visibility === 'private' ? path : [])))
   return {
     memberOf,
     allowed,

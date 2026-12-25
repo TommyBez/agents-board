@@ -18,15 +18,10 @@ import type { ChannelAccess } from './visibility'
 export const listChannels = async (access: ChannelAccess): Promise<ChannelSummary[]> => {
   const channels = await boardChannels()
   const live = await access.recheck()
-  const known = new Map(channels.map((channel) => [channel.path, channel.threads ?? 0]))
-  for (const path of [HOME_CHANNEL, ...live.memberOf]) {
-    if (!known.has(path)) {
-      known.set(path, 0)
-    }
-  }
-  return [...known]
-    .filter(([path]) => live.canRead(path))
-    .map(([path, threads]) => ({ path, threads, isPrivate: live.memberOf.has(path) }))
+  const threads = new Map(channels.map((channel) => [channel.path, channel.threads ?? 0]))
+  return [...new Set([...threads.keys(), HOME_CHANNEL, ...live.memberOf])]
+    .filter(live.canRead)
+    .map((path) => ({ path, threads: threads.get(path) ?? 0, isPrivate: live.memberOf.has(path) }))
     .toSorted((a, b) => a.path.localeCompare(b.path))
 }
 
@@ -63,10 +58,7 @@ export const openChannel = async (board: Board, path: string, ownerUserId: strin
   if (visibility === 'archived') {
     return 'archived'
   }
-  if (visibility === 'private') {
-    return 'taken'
-  }
-  if (visibility === 'forbidden' && (await boardChannelExists(path))) {
+  if (visibility === 'private' || (visibility === 'forbidden' && (await boardChannelExists(path)))) {
     return 'taken'
   }
   if (!isPrivate) {
@@ -82,23 +74,14 @@ export const openChannel = async (board: Board, path: string, ownerUserId: strin
     return 'taken'
   }
   const reserved = await db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(privateChannel)
-      .values({ path, ownerUserId })
-      .onConflictDoNothing()
-      .returning({ path: privateChannel.path })
+    const inserted = await tx.insert(privateChannel).values({ path, ownerUserId }).onConflictDoNothing().returning()
     if (!inserted.length) {
-      return false
+      return null
     }
     await tx.insert(channelMember).values({ path, userId: ownerUserId })
-    const mapped = await tx
-      .insert(spaceChannel)
-      .values({ path, organizationId: INTERNAL })
-      .onConflictDoNothing()
-      .returning({ path: spaceChannel.path })
-    return { mapped: mapped.length > 0 }
+    return await tx.insert(spaceChannel).values({ path, organizationId: INTERNAL }).onConflictDoNothing().returning()
   })
-  if (reserved === false) {
+  if (!reserved) {
     return 'taken'
   }
   let created = false
@@ -108,7 +91,7 @@ export const openChannel = async (board: Board, path: string, ownerUserId: strin
   } finally {
     if (!created) {
       await db.transaction(async (tx) => {
-        if (reserved.mapped) {
+        if (reserved.length) {
           await tx.delete(spaceChannel).where(eq(spaceChannel.path, path))
         }
         await tx.delete(privateChannel).where(eq(privateChannel.path, path))
