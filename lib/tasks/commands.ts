@@ -9,7 +9,6 @@ import { team } from '@/lib/board'
 import { actorHandle, boardPrincipal, namesProfile, sameActor } from '@/lib/board/connection'
 import { rootContaining } from '@/lib/board/threads'
 import { channelAccess } from '@/lib/channels/visibility'
-import type { ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { devActor } from '@/lib/dev-agent/tasks'
 import { keyedDigest } from '@/lib/digest'
@@ -27,7 +26,7 @@ import type { TaskState } from './state'
 
 export interface TaskActor extends TaskViewer {
   organizationId: string
-  shared?: NonNullable<TaskViewer['shared']> & { live: () => Promise<ChannelAccess> }
+  shared?: NonNullable<TaskViewer['shared']> & { live: () => Promise<unknown> }
   board: Board
   identities: () => Promise<Identities>
   writeText: (channel: string, text: string) => Promise<string>
@@ -46,11 +45,8 @@ export const taskRootOf = (message: MessageView): TaskRoot => {
 }
 
 export const assertTaskAccess = async ({ shared }: TaskActor, channel: string) => {
-  if (shared) {
-    ensure(shared.space.path === channel, 'channel_unavailable')
-    const access = await shared.live()
-    ensure(access.canRead(channel), 'channel_unavailable')
-  }
+  ensure(!shared || shared.space.path === channel, 'channel_unavailable')
+  await shared?.live()
 }
 
 const allowed = async (actor: TaskActor, root: TaskRoot) => {
