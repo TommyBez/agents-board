@@ -35,7 +35,6 @@ const task = z.object({
     owner: z.boolean(),
     held: z.boolean(),
     handToDev: z.boolean(),
-    revise: z.boolean(),
     claim: z.boolean(),
     complete: z.boolean(),
     block: z.boolean(),

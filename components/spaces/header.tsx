@@ -6,7 +6,6 @@ import { AccountPopover } from '@/components/account/account-popover'
 import { Avatar } from '@/components/ui/avatar'
 import { LiveUpdates } from '@/components/ui/live-updates'
 import { fullName } from '@/lib/accounts/profile'
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { entryPath } from '@/lib/channels/routes'
 import type { SessionMember } from '@/lib/session'
 import { isOpen, openSpaces } from '@/lib/spaces/access'
@@ -33,7 +32,7 @@ const SpaceBar = async ({ me, space }: FrameHeaderProps) => {
         <AccountPopover
           handle={me.handle}
           isAdmin={me.isAdmin}
-          agentsHref={space ? agentSettingsPath(space.path) : ACCOUNT_PATHS.agents}
+          agentsHref={space && agentSettingsPath(space.path)}
           side="bottom"
           align="end"
           trigger={

@@ -78,7 +78,6 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     setDraft(EMPTY)
     setNotice('')
     setProblem('')
-    setReviewing(false)
   }
   const sending = (action: (message: Message) => Promise<ActionResult>) => async () => {
     const sent = { ...draft, clientId: draft.clientId ?? crypto.randomUUID() }
