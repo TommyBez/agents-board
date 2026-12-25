@@ -6,12 +6,11 @@ import type { Database } from '../../lib/db/database'
 import { failureMessage } from '../../lib/db/failure'
 import { beginDelivery, deliveryKey, finishDelivery, isCurrentAttempt, MAX_ATTEMPTS, openDispatches } from '../../lib/dev-agent/records'
 import type { ClaimRecord, DeliveryAttempt } from '../../lib/dev-agent/records'
-import { freshAdminFacts, hasAdmin } from './admin'
+import { freshAdminFacts } from './admin'
 import { boardClient, devClient } from './board'
 import { claimTask, releaseClaim, ReleasedClaimError } from './claims'
 import { database } from './db'
 import { adminAuth } from './session'
-import type { Turn } from './session'
 import { diagnosticId } from './turn'
 import { prepareDispatch, workContext } from './work'
 
@@ -50,7 +49,7 @@ const failedAttempt = async (
 
 const start = async (db: Database, team: Board, record: DeliveryAttempt, to: ScheduleToFn): Promise<HandoffResult> => {
   const facts = await freshAdminFacts()
-  if (!hasAdmin(facts)) {
+  if (!facts) {
     const reason = 'administrator or board identity unavailable'
     await finishDelivery(db, record, { status: 'deferred', note: reason })
     return { status: 'unavailable', reason }
@@ -75,26 +74,20 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
   }
 
   let claimed: ClaimRecord | null = null
-  let turn: Turn
   try {
     if (work.task === 'claim') {
       claimed = await claimTask(db, await devClient(), work.root, record)
     }
-    turn = {
-      thread: work.root.id,
-      channel: work.root.channel,
-      dispatch: { id: record.id, attempt: record.attempt },
-      claimEpoch: claimed?.epoch ?? null,
-    }
-    if (!(await isCurrentAttempt(db, turn.dispatch))) {
+    if (!(await isCurrentAttempt(db, record))) {
       if (claimed) {
         await releaseClaim(db, claimed)
       }
       return { status: 'skipped', reason: 'dispatch withdrawn' }
     }
-    const session = work.task === 'held' ? { ...turn, claimEpoch: work.epoch } : turn
-    await to(board, { thread: turn.thread }).send(work.trigger.text, {
-      auth: adminAuth(facts, session),
+    const { id: thread, channel } = work.root
+    const claimEpoch = work.task === 'held' ? work.epoch : (claimed?.epoch ?? null)
+    await to(board, { thread }).send(work.trigger.text, {
+      auth: adminAuth(facts, { dispatch: record.id, attempt: record.attempt, channel, thread, claimEpoch }),
       idempotencyKey: deliveryKey(record),
       context: workContext(work, facts),
     })

@@ -7,8 +7,8 @@ import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../
 import type { DeliveryAttempt } from '../../lib/dev-agent/records'
 import { devTaskOf } from '../../lib/dev-agent/tasks'
 import { currentTask, isOpen } from '../../lib/tasks/state'
-import { isAdminAuthor } from './admin'
-import type { ActiveAdmin } from './admin'
+import { roleOf } from './admin'
+import type { AdminFacts } from './admin'
 
 type Work = {
   status: 'ready'
@@ -22,7 +22,7 @@ type Decision =
   | { status: 'deferred'; note: string; boardWillWakeIt: boolean }
   | { status: 'failed'; error: unknown }
 
-const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, facts: ActiveAdmin): Decision => {
+const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, facts: AdminFacts): Decision => {
   const task = devTaskOf(currentTask(root), facts)
   if (root.deleted || !task) {
     return { status: 'refused', note: 'not a task the administrator gave Dev' }
@@ -44,7 +44,7 @@ const replyWork = async (
   root: MessageView,
   trigger: MessageView,
   resumesTask: boolean,
-  facts: ActiveAdmin
+  facts: AdminFacts
 ): Promise<Decision> => {
   const task = devTaskOf(root, facts)
   if (task?.state === 'claimed') {
@@ -69,7 +69,7 @@ const authorizedWork = async (
   root: MessageView,
   trigger: MessageView,
   record: DeliveryAttempt,
-  facts: ActiveAdmin
+  facts: AdminFacts
 ): Promise<Decision> => {
   const task = devTaskOf(root, facts)
   if (task?.state !== 'blocked' || (record.taskEpoch !== null && record.taskEpoch !== task.epoch)) {
@@ -90,13 +90,13 @@ const messageWork = async (
   team: Board,
   { root, replies }: { root: MessageView; replies: MessageView[] },
   record: DeliveryAttempt,
-  facts: ActiveAdmin
+  facts: AdminFacts
 ): Promise<Decision> => {
   const trigger = root.id === record.messageId ? root : replies.find((message) => message.id === record.messageId)
   if (!trigger || trigger.deleted) {
     return { status: 'refused', note: 'message not found' }
   }
-  if (!isAdminAuthor(trigger.by, facts)) {
+  if (roleOf(trigger.by, facts) !== 'administrator') {
     return { status: 'refused', note: 'not written by the administrator' }
   }
   if (!mentionsDev(trigger.text) && !(await isThreadAuthorized(db, record))) {
@@ -105,7 +105,7 @@ const messageWork = async (
   return await authorizedWork(db, team, root, trigger, record, facts)
 }
 
-export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision> => {
+export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt, facts: AdminFacts): Promise<Decision> => {
   if (isExpired(record)) {
     return { status: 'expired', note: 'expired' }
   }
@@ -132,7 +132,7 @@ export const prepareDispatch = async (db: Database, team: Board, record: Deliver
   return await messageWork(db, team, { root, replies }, record, facts)
 }
 
-export const workContext = (work: Work, facts: ActiveAdmin): string[] => {
+export const workContext = (work: Work, facts: AdminFacts): string[] => {
   const where = `nel canale #${work.root.channel}, thread ${work.root.id}`
   if (work.task === 'claim' && work.trigger.id === work.root.id) {
     return [

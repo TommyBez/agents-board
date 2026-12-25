@@ -27,7 +27,7 @@ const LEFTOVER: Record<Outcome, (diagnostic: string) => Settlement> = {
 
 export const finishTurn = async (turn: Turn, outcome: Outcome): Promise<void> => {
   await hideActivity(turn)
-  const diagnostic = diagnosticId(turn.dispatch.id)
+  const diagnostic = diagnosticId(turn.dispatch)
   const settlement = LEFTOVER[outcome](diagnostic)
   try {
     if ((await settle(turn, settlement)) && settlement.action === 'fail') {

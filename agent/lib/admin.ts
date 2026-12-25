@@ -1,3 +1,5 @@
+import type { MessageView } from '@vercel/board'
+
 import { findAdministrator } from '../../lib/accounts/status'
 import { DEV_PROFILE } from '../../lib/agents'
 import { boardPrincipal, isProfileAuthor } from '../../lib/board/connection'
@@ -6,21 +8,8 @@ import { ADMIN_FACTS_TTL_MS } from '../../lib/dev-agent/timing'
 import { boardClient } from './board'
 import { database } from './db'
 
-export interface AdminFacts {
-  readonly adminUserId: string | null
-  readonly adminHandle: string | null
-  readonly appPrincipal: string | null
-}
-
-export type ActiveAdmin = { [K in keyof AdminFacts]: string }
-
-export const hasAdmin = (facts: AdminFacts): facts is ActiveAdmin =>
-  facts.adminUserId !== null && facts.adminHandle !== null && facts.appPrincipal !== null
-
-let cached: { at: number; facts: Promise<AdminFacts> } | null = null
-
-const load = async (): Promise<AdminFacts> => {
-  const [admin, app] = await Promise.all([
+const load = async () => {
+  const [admin, appPrincipal] = await Promise.all([
     database()
       .then(findAdministrator)
       .catch((error: unknown) => {
@@ -34,28 +23,29 @@ const load = async (): Promise<AdminFacts> => {
         return null
       }),
   ])
-  return { adminUserId: admin?.id ?? null, adminHandle: admin?.handle ?? null, appPrincipal: app }
+  return admin && appPrincipal !== null ? { adminUserId: admin.id, adminHandle: admin.handle, appPrincipal } : null
 }
 
-const forgetWithoutAdmin = async (facts: Promise<AdminFacts>): Promise<void> => {
-  const value = await facts
-  if (!hasAdmin(value) && cached?.facts === facts) {
+export type AdminFacts = NonNullable<Awaited<ReturnType<typeof load>>>
+
+let cached: { at: number; facts: Promise<AdminFacts | null> } | null = null
+
+export const freshAdminFacts = async (): Promise<AdminFacts | null> => {
+  const lookup = { at: Date.now(), facts: load() }
+  cached = lookup
+  const facts = await lookup.facts
+  if (!facts && cached === lookup) {
     cached = null
   }
+  return facts
 }
 
-export const freshAdminFacts = async (): Promise<AdminFacts> => {
-  const facts = load()
-  cached = { at: Date.now(), facts }
-  void forgetWithoutAdmin(facts)
-  return await facts
-}
-
-export const adminFacts = async (): Promise<AdminFacts> =>
+export const adminFacts = async (): Promise<AdminFacts | null> =>
   cached && Date.now() - cached.at < ADMIN_FACTS_TTL_MS ? await cached.facts : await freshAdminFacts()
 
-export const isAdminAuthor = (author: { principal: string; profile: string | null }, facts: AdminFacts): boolean =>
-  isProfileAuthor(author, facts.appPrincipal, facts.adminHandle)
-
-export const isDevAuthor = (author: { principal: string; profile: string | null }, facts: AdminFacts): boolean =>
-  isProfileAuthor(author, facts.appPrincipal, DEV_PROFILE)
+export const roleOf = (author: MessageView['by'], facts: AdminFacts) => {
+  if (isProfileAuthor(author, facts.appPrincipal, facts.adminHandle)) {
+    return 'administrator'
+  }
+  return isProfileAuthor(author, facts.appPrincipal, DEV_PROFILE) ? 'dev' : 'other'
+}

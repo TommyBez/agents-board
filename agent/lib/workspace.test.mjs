@@ -35,7 +35,7 @@ after(async () => {
 
 const work = await team.as('admin').post('generale', '@dev sistema il listino')
 const facts = await adminFacts()
-const turn = { thread: work.id, channel: 'generale', dispatch: { id: 'd1', attempt: 'a1' }, claimEpoch: null }
+const turn = { dispatch: 'd1', attempt: 'a1', channel: 'generale', thread: work.id, claimEpoch: null }
 let calls = 0
 const run = async (tool, input = {}, current = adminAuth(facts, turn)) => {
   const { default: definition } = await import(`../tools/board__${tool}.ts`)
