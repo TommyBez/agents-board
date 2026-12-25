@@ -1,103 +1,110 @@
 import 'server-only'
-import { Hash, Search, Users } from 'lucide-react'
+import { Hash, LockKeyhole, Plus, Search } from 'lucide-react'
 import { Suspense } from 'react'
 
-import { actors, directory } from '@/app/(interno)/workspace'
+import { channelMembers, channelTasks, directory, followed } from '@/app/(interno)/workspace'
 import { Skeleton } from '@/components/skeleton'
 import { RegionError } from '@/components/ui/region-error'
-import { boardDeployment } from '@/lib/board/connection'
+import { isFinished } from '@/lib/tasks/state'
 
-import { ChannelTabs, ChannelTaskButton } from './channel-tabs'
+import { ArchiveChannelButton } from './archive-channel-button'
+import { ChannelMembers } from './channel-members'
+import { ChannelTabs } from './channel-tabs'
+import { FollowChannelButton } from './follow-channel-button'
 import { NavigationButton } from './panel-header'
-import { PeopleButton } from './people-dialog'
-import { ArchiveChannelAction, ChannelMembersAction, FollowChannelAction } from './routes/channel-actions'
-import { ChannelIcon } from './routes/channel-icon'
-import { TaskCount } from './routes/task-count'
 import { SearchButton } from './search'
 import { ChannelActionsSkeleton, ChannelTabsSkeleton } from './skeletons'
+import { NewTaskButton } from './task-composer'
 
-export const ChannelHeader = ({ channel }: { channel: Promise<string> }) => (
+interface ChannelProps {
+  channel: Promise<string>
+}
+
+export const ChannelHeader = ({ channel }: ChannelProps) => (
   <header className="@container shrink-0 border-b">
     <div className="panel-header border-none">
       <NavigationButton />
       <h1 className="panel-title flex min-w-0 items-center gap-1.5">
-        <Suspense fallback={<Hash className="text-muted-foreground size-5 shrink-0" />}>
-          {channel.then((name) => (
-            <ChannelIcon channel={name} />
-          ))}
+        <Suspense fallback={<PublicIcon />}>
+          <ChannelIcon channel={channel} />
         </Suspense>
         <Suspense fallback={<Skeleton className="h-5 w-36" />}>
-          {channel.then((name) => (
-            <span className="truncate">{name}</span>
-          ))}
+          <span className="truncate">{channel}</span>
         </Suspense>
       </h1>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
-        <Suspense fallback={<Skeleton className="mx-1 size-8 rounded-lg" />}>
-          {channel.then((name) => (
-            <SearchButton
-              scope={name}
-              channel={name}
-              actors={actors()}
-              directory={directory()}
-              className="icon-btn"
-              title="Cerca nel canale"
-              aria-label="Cerca nel canale"
-            >
-              <Search />
-            </SearchButton>
-          ))}
-        </Suspense>
+        <SearchButton scoped className="icon-btn" title="Cerca nel canale" aria-label="Cerca nel canale">
+          <Search />
+        </SearchButton>
         <RegionError label="le azioni del canale">
           <Suspense fallback={null}>
-            {channel.then((name) => (
-              <ChannelMembersAction channel={name} />
-            ))}
+            <MembersAction channel={channel} />
           </Suspense>
           <Suspense fallback={<ChannelActionsSkeleton />}>
-            {channel.then((name) => (
-              <FollowChannelAction channel={name} />
-            ))}
+            <FollowAction channel={channel} />
           </Suspense>
           <Suspense fallback={null}>
-            {channel.then((name) => (
-              <ArchiveChannelAction channel={name} />
-            ))}
+            <ArchiveAction channel={channel} />
           </Suspense>
         </RegionError>
-        <Suspense fallback={<Skeleton className="ml-1.5 h-9 w-10 rounded-lg @md:ml-3 @md:w-28" />}>
-          {channel.then((name) => (
-            <ChannelTaskButton channel={name} directory={directory()} />
-          ))}
-        </Suspense>
+        <NewTaskButton className="button primary ml-1.5 px-2.5 @md:ml-3 @md:px-3" aria-label="Nuovo task" title="Nuovo task">
+          <Plus />
+          <span className="hidden @md:inline">Nuovo task</span>
+        </NewTaskButton>
       </div>
     </div>
     <Suspense fallback={<ChannelTabsSkeleton />}>
-      {channel.then((name) => (
-        <ChannelTabs
-          channel={name}
-          taskCount={
-            <RegionError>
-              <Suspense fallback={null}>
-                <TaskCount channel={name} />
-              </Suspense>
-            </RegionError>
-          }
-          people={
-            <PeopleButton
-              people={{ scope: 'channel' }}
-              channel={name}
-              directory={directory()}
-              scheduledFiles={boardDeployment().scheduledFiles}
-              aria-label="Persone e agenti nel canale"
-              title="Persone e agenti nel canale"
-              className="icon-btn"
-            >
-              <Users />
-            </PeopleButton>
-          }
-        />
-      ))}
+      <ChannelTabs
+        taskCount={
+          <RegionError>
+            <Suspense fallback={null}>
+              <TaskCount channel={channel} />
+            </Suspense>
+          </RegionError>
+        }
+      />
     </Suspense>
   </header>
 )
+
+const PublicIcon = () => <Hash className="text-muted-foreground size-5 shrink-0" />
+
+const ChannelIcon = async ({ channel }: ChannelProps) => {
+  const [path, { channels }] = await Promise.all([channel, directory()])
+  return channels.find((item) => item.path === path)?.isPrivate === true ? (
+    <LockKeyhole className="text-muted-foreground size-[18px] shrink-0" aria-label="Privato" />
+  ) : (
+    <PublicIcon />
+  )
+}
+
+const MembersAction = async ({ channel }: ChannelProps) => {
+  const path = await channel
+  const members = await channelMembers(path)
+  return members.isPrivate && <ChannelMembers channel={path} data={members} />
+}
+
+const FollowAction = async ({ channel }: ChannelProps) => {
+  const [path, channels] = await Promise.all([channel, followed()])
+  return <FollowChannelButton channel={path} followed={channels.includes(path)} />
+}
+
+const ArchiveAction = async ({ channel }: ChannelProps) => {
+  const path = await channel
+  const { viewerMayArchive } = await channelMembers(path)
+  return viewerMayArchive && <ArchiveChannelButton channel={path} />
+}
+
+const TaskCount = async ({ channel }: ChannelProps) => {
+  const tasks = await channelTasks(await channel)
+  const count = tasks.items.filter((task) => !isFinished(task.state)).length
+  if (!count) {
+    return null
+  }
+  return (
+    <span className="bg-secondary text-secondary-foreground rounded-md px-1.5 text-xs leading-5 font-medium tabular-nums">
+      {count}
+      {tasks.next !== null && '+'}
+    </span>
+  )
+}

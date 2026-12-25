@@ -1,9 +1,10 @@
-import { Menu, X } from 'lucide-react'
+import { Menu } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
-import { PAGES } from './destinations'
+import { HOME_PATH } from '@/lib/channels/routes'
+
 import { ExpandSidebarButton } from './sidebar-toggle'
 import { NAVIGATION } from './workspace-frame'
 
@@ -32,10 +33,18 @@ export const PanelHeader = ({ title, icon: Icon, lead, children }: PanelHeaderPr
   </header>
 )
 
-export const PageHeader = ({ page }: { page: keyof typeof PAGES }) => <PanelHeader {...PAGES[page]} />
+export const MessagePage = ({ children }: { children: ReactNode }) => (
+  <main className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:p-6">
+    <NavigationButton />
+    {children}
+  </main>
+)
 
-export const CloseLink = ({ href }: { href: string }) => (
-  <Link href={href} replace scroll={false} className="icon-btn" aria-label="Chiudi conversazione" title="Chiudi (Esc)">
-    <X className="size-[18px]" />
-  </Link>
+export const MissingPage = ({ children }: { children: string }) => (
+  <MessagePage>
+    <p>{children}</p>
+    <Link href={HOME_PATH} className="text-primary font-medium hover:underline">
+      Torna a #generale
+    </Link>
+  </MessagePage>
 )

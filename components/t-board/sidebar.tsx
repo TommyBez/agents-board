@@ -12,13 +12,13 @@ import { Button } from '@/components/ui/button'
 import { LiveUpdates } from '@/components/ui/live-updates'
 import { RegionError } from '@/components/ui/region-error'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
-import { boardDeployment } from '@/lib/board/connection'
 import { channelPath, HOME_PATH, personPath } from '@/lib/channels/routes'
 import { SPACES } from '@/lib/spaces/routes'
 
 import { DESTINATIONS } from './destinations'
 import { NewChannelButton } from './new-channel'
-import { SidebarCommands, SidebarPeopleButton } from './sidebar-commands'
+import { PeopleButton } from './people-dialog'
+import { SidebarCommands } from './sidebar-commands'
 import { NavLink, SidebarLink } from './sidebar-nav'
 import { CollapseSidebarButton } from './sidebar-toggle'
 import { AccountSkeleton, ChannelsSkeleton, PeopleSkeleton } from './skeletons'
@@ -40,7 +40,7 @@ export const Sidebar = () => (
           Spazi <ArrowLeftRight size={14} aria-hidden />
         </span>
       </Link>
-      <SidebarCommands actors={actors()} directory={directory()} />
+      <SidebarCommands />
       {DESTINATIONS.map(({ key, title, icon: Icon, href }) => (
         <NavLink key={key} href={href} className="nav-item font-medium">
           <Icon />
@@ -132,10 +132,8 @@ const PeopleSection = ({ agents }: { agents: boolean }) => {
   return (
     <section aria-label={title}>
       <h2 className="mb-1">
-        <SidebarPeopleButton
-          people={{ scope: agents ? 'agents' : 'people', actors: actors() }}
-          directory={directory()}
-          scheduledFiles={boardDeployment().scheduledFiles}
+        <PeopleButton
+          scope={agents ? 'agents' : 'people'}
           className="eyebrow hover:bg-sidebar-accent hover:text-foreground flex min-h-8 w-full items-center gap-2 rounded-md pr-3 pl-2.5"
           title={agents ? 'Tutti gli agenti' : 'Tutte le persone'}
         >
@@ -144,7 +142,7 @@ const PeopleSection = ({ agents }: { agents: boolean }) => {
             <PeopleCount agents={agents} />
           </Suspense>
           <ChevronRight className="ml-auto size-3.5" aria-hidden />
-        </SidebarPeopleButton>
+        </PeopleButton>
       </h2>
       <Suspense fallback={<PeopleSkeleton />}>
         <PeopleLinks agents={agents} />

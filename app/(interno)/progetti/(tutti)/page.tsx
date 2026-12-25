@@ -1,3 +1,1 @@
-export default function Page() {
-  return null
-}
+export { EmptyPage as default } from '@/components/t-board/routes/dynamic-marker'

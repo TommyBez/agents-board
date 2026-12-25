@@ -6,25 +6,26 @@ import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { MAX_STREAM_PAGES } from '@/lib/board/limits'
 import { pagedPath } from '@/lib/channels/routes'
-import type { ChatThread, Directory, NamedActor, Page } from '@/lib/types'
+import type { ChatThread, Page } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { DayBreak, useLocalDay } from './dates'
 import { Empty } from './empty'
 import { FeedMessage } from './message-item'
+import { useView } from './thread-link'
 import { useTyping } from './typing'
 import { useStickToBottom } from './use-stick-to-bottom'
+import { useViewer } from './workspace-data'
 
 interface ChannelMessagesProps {
   channel: string
   page: Page<ChatThread>
   pages: number
-  directory: Promise<Directory>
-  base: string
-  viewer: NamedActor
 }
 
-export const ChannelMessages = ({ channel, page, pages, directory, base, viewer }: ChannelMessagesProps) => {
+export const ChannelMessages = ({ channel, page, pages }: ChannelMessagesProps) => {
+  const view = useView()
+  const viewer = useViewer()
   const today = useLocalDay()
   const typing = useTyping(channel)
   const threads = useMemo(() => page.items.toSorted((a, b) => a.root.createdAt.localeCompare(b.root.createdAt)), [page.items])
@@ -81,7 +82,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
         <div className={cn('flex min-h-full flex-col py-3', !threads.length && 'justify-center')}>
           {page.next !== null && pages < MAX_STREAM_PAGES && (
             <Link
-              href={pagedPath(base, pages + 1)}
+              href={pagedPath(view, pages + 1)}
               replace
               scroll={false}
               prefetch={false}
@@ -98,7 +99,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
           {threads.map((row, index) => (
             <Fragment key={row.root.id}>
               <DayBreak at={row.root.createdAt} previous={threads[index - 1]?.root.createdAt} />
-              <FeedMessage summary={row} typing={typing} directory={directory} base={base} pages={pages} />
+              <FeedMessage summary={row} typing={typing} pages={pages} />
             </Fragment>
           ))}
         </div>

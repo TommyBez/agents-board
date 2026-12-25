@@ -4,7 +4,7 @@ import { Command, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, Co
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { Hash, LockKeyhole, MessageSquare, Plus, Search as SearchIcon, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { Suspense, use, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
 import { z } from 'zod/mini'
 
@@ -18,9 +18,8 @@ import { linkTo } from '@/lib/links'
 import { rankActors } from '@/lib/mentions'
 import type { SearchPage } from '@/lib/messages/search'
 import { snippet } from '@/lib/messages/snippet'
-import type { Directory, WorkspaceActor } from '@/lib/types'
 
-import { DirectoryChannelSelect } from './channel-select'
+import { ChannelSelect } from './channel-select'
 import { useDates } from './dates'
 import { DESTINATIONS } from './destinations'
 import { plural } from './format'
@@ -29,6 +28,7 @@ import type { Paged } from './paged'
 import { closeNavigation } from './sidebar-nav'
 import { ResultsSkeleton } from './skeletons'
 import { useTaskComposer } from './task-composer'
+import { useChannel, useDirectory } from './workspace-data'
 
 const SEARCH_DELAY = 230
 
@@ -53,17 +53,11 @@ const searching = (text: string, scope: string): Searched => ({
   list: paged((after) => linkTo('/api/search', { q: text, channel: scope, after }), searchPage),
 })
 
-interface SearchDialogProps {
-  scope: string
-  actors: Promise<WorkspaceActor[]>
-  directory: Promise<Directory>
-  onNewTask: () => void
-}
-
-const SearchDialog = ({ scope: initialScope, actors, directory, onNewTask }: SearchDialogProps) => {
+const SearchDialog = ({ scoped, onNewTask }: { scoped: boolean; onNewTask: () => void }) => {
   const { open, handleClose } = useDialogState()
   const router = useRouter()
-  const [scope, setScope] = useState(initialScope)
+  const channel = useChannel()
+  const [scope, setScope] = useState(scoped ? channel : '')
   const [query, setQuery] = useState('')
   const [searched, setSearched] = useState<Searched | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -117,8 +111,8 @@ const SearchDialog = ({ scope: initialScope, actors, directory, onNewTask }: Sea
             } else if (value.startsWith('@')) {
               router.push(personPath(value.slice(1)))
             } else if (value.startsWith('/')) {
-              const [channel, id] = value.slice(1).split('/')
-              router.push(threadIn(channelPath(channel), id, { find: q }), { scroll: false })
+              const [where, id] = value.slice(1).split('/')
+              router.push(threadIn(channelPath(where), id, { find: q }), { scroll: false })
             } else {
               const match = DESTINATIONS.find((page) => page.key === value)
               if (match) {
@@ -139,8 +133,7 @@ const SearchDialog = ({ scope: initialScope, actors, directory, onNewTask }: Sea
             <Button icon={X} onClick={handleClose} aria-label="Chiudi ricerca" />
           </div>
           <div className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-1">
-            <DirectoryChannelSelect
-              directory={directory}
+            <ChannelSelect
               label="Dove cercare"
               all="Tutti i canali"
               value={scope}
@@ -179,7 +172,7 @@ const SearchDialog = ({ scope: initialScope, actors, directory, onNewTask }: Sea
               </CommandGroup>
             )}
             <Suspense fallback={null}>
-              <Suggestions actors={actors} directory={directory} query={q} filter={filter} actions={actions.length} />
+              <Suggestions query={q} filter={filter} actions={actions.length} />
             </Suspense>
           </CommandList>
         </Command>
@@ -189,18 +182,16 @@ const SearchDialog = ({ scope: initialScope, actors, directory, onNewTask }: Sea
 }
 
 interface SuggestionsProps {
-  actors: Promise<WorkspaceActor[]>
-  directory: Promise<Directory>
   query: string
   filter: string
   actions: number
 }
 
-const Suggestions = ({ actors, directory, query, filter, actions }: SuggestionsProps) => {
-  const channels = use(directory)
-    .channels.filter((item) => item.path.includes(filter))
-    .slice(0, 5)
-  const people = filter || query === '@' ? rankActors(use(actors), filter, query.startsWith('@') ? undefined : 5) : []
+const Suggestions = ({ query, filter, actions }: SuggestionsProps) => {
+  const known = useDirectory()
+  const { agents, people: everyone } = known.everyone
+  const channels = known.channels.filter((item) => item.path.includes(filter)).slice(0, 5)
+  const people = filter || query === '@' ? rankActors([...agents, ...everyone], filter, query.startsWith('@') ? undefined : 5) : []
   return (
     <>
       {channels.length > 0 && (
@@ -287,32 +278,23 @@ const Matches = ({ text, list, onChange }: MatchesProps) => {
   )
 }
 
-interface SearchOwner {
-  scope: string
-  channel: string
-  actors: Promise<WorkspaceActor[]>
-  directory: Promise<Directory>
-}
-
-export const useSearch = ({ scope, channel, actors, directory }: SearchOwner) => {
+export const useSearch = (scoped = false) => {
   const dialog = useDialog()
-  const composer = useTaskComposer(directory)
+  const [composer, compose] = useTaskComposer()
   const create = () => {
-    composer.create({ channel })
+    compose()
   }
   const dialogs = (
     <>
-      {dialog.show(<SearchDialog scope={scope} actors={actors} directory={directory} onNewTask={create} />)}
-      {composer.element}
+      {dialog.show(<SearchDialog scoped={scoped} onNewTask={create} />)}
+      {composer}
     </>
   )
   return { search: dialog.handleShow, create, dialogs }
 }
 
-type SearchButtonProps = SearchOwner & ComponentProps<'button'>
-
-export const SearchButton = ({ scope, channel, actors, directory, ...button }: SearchButtonProps) => {
-  const { search, dialogs } = useSearch({ scope, channel, actors, directory })
+export const SearchButton = ({ scoped, ...button }: ComponentProps<'button'> & { scoped?: boolean }) => {
+  const { search, dialogs } = useSearch(scoped)
   return (
     <>
       <button type="button" aria-haspopup="dialog" {...button} onClick={search} />

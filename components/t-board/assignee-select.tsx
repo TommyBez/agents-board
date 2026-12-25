@@ -1,16 +1,15 @@
 import { UserRound } from 'lucide-react'
-import { Suspense, use } from 'react'
+import { Suspense } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
 import { DEV_PROFILE } from '@/lib/agents'
 import { actorLabel, peopleIn } from '@/lib/mentions'
-import type { Directory } from '@/lib/types'
 
 import { Choice } from './choice'
 import type { ChoiceItem } from './choice'
+import { useDirectory } from './workspace-data'
 
 interface AssigneeSelectProps {
-  directory: Promise<Directory>
   channel: string
   value: string | null
   onChange: (value: string | null) => void
@@ -25,8 +24,8 @@ export const AssigneeSelect = (props: AssigneeSelectProps) => (
   </Suspense>
 )
 
-const Assignees = ({ directory, channel, value, onChange, allowDev = true }: AssigneeSelectProps) => {
-  const known = use(directory)
+const Assignees = ({ channel, value, onChange, allowDev = true }: AssigneeSelectProps) => {
+  const known = useDirectory()
   const { viewer } = known
   const { people, agents: all } = peopleIn(known, channel)
   const agents = all.filter((a) => a.canWrite !== false && (a.handle !== DEV_PROFILE || allowDev))

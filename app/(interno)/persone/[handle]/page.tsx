@@ -1,5 +1,1 @@
-import { DynamicMarker } from '@/components/t-board/routes/dynamic-marker'
-
-export default function Page() {
-  return <DynamicMarker />
-}
+export { DynamicMarker as default } from '@/components/t-board/routes/dynamic-marker'

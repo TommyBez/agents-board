@@ -1,8 +1,7 @@
 import 'server-only'
 import { Suspense } from 'react'
 
-import { channelThreads, directory, viewerActor } from '@/app/(interno)/workspace'
-import { channelPath } from '@/lib/channels/routes'
+import { channelThreads } from '@/app/(interno)/workspace'
 
 import { ChannelMessages } from '../channel-messages'
 import { MessagesSkeleton } from '../skeletons'
@@ -14,13 +13,11 @@ interface Feed {
 
 export const FeedStream = ({ feed }: { feed: Promise<Feed> }) => (
   <Suspense fallback={<MessagesSkeleton place="feed" className="min-h-0 flex-1 overflow-hidden" />}>
-    {feed.then((value) => (
-      <StreamSection {...value} />
-    ))}
+    <Messages feed={feed} />
   </Suspense>
 )
 
-const StreamSection = async ({ channel, pages }: Feed) => {
-  const [page, viewer] = await Promise.all([channelThreads(channel, pages), viewerActor()])
-  return <ChannelMessages channel={channel} page={page} pages={pages} directory={directory()} base={channelPath(channel)} viewer={viewer} />
+const Messages = async ({ feed }: { feed: Promise<Feed> }) => {
+  const { channel, pages } = await feed
+  return <ChannelMessages channel={channel} page={await channelThreads(channel, pages)} pages={pages} />
 }

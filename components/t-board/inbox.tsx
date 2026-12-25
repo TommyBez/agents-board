@@ -1,10 +1,11 @@
+import 'server-only'
 import { AlarmClock, CheckCheck, Search } from 'lucide-react'
 import { Suspense } from 'react'
+import type { ReactNode } from 'react'
 
-import { HOME_CHANNEL } from '@/lib/channels/policy'
+import { inbox } from '@/app/(interno)/workspace'
 import { INBOX_LIMIT } from '@/lib/inbox/model'
-import type { InboxRow as Row, InboxView } from '@/lib/inbox/model'
-import type { Directory, WorkspaceActor } from '@/lib/types'
+import type { InboxView } from '@/lib/inbox/model'
 
 import { PAGES } from './destinations'
 import { Empty } from './empty'
@@ -14,16 +15,13 @@ import { InboxTabsShell } from './inbox-tabs-shell'
 import { PanelHeader } from './panel-header'
 import { ROW_LIST } from './row-layout'
 import { SearchButton } from './search'
+import { InboxSkeleton } from './skeletons'
+import { ViewMain } from './view-frame'
 
-interface InboxHeaderProps {
-  actors: Promise<WorkspaceActor[]>
-  directory: Promise<Directory>
-}
-
-export const InboxHeader = ({ actors, directory }: InboxHeaderProps) => (
+export const InboxHeader = () => (
   <>
     <PanelHeader {...PAGES.posta}>
-      <SearchButton scope="" channel={HOME_CHANNEL} actors={actors} directory={directory} className="icon-btn ml-auto" aria-label="Cerca">
+      <SearchButton className="icon-btn ml-auto" aria-label="Cerca">
         <Search />
       </SearchButton>
     </PanelHeader>
@@ -41,21 +39,38 @@ const EMPTY_TITLES: Record<InboxView, string> = {
   snoozed: 'Nessuna conversazione posticipata',
 }
 
-export const Inbox = ({ view, rows, more }: { view: InboxView; rows: Row[]; more: boolean }) => (
-  <div className="scroll-pane">
-    <div className="mx-auto max-w-[980px] px-4 py-5 sm:px-7">
-      {rows.length > 0 ? (
-        <div className={ROW_LIST}>
-          {rows.map((row) => (
-            <InboxRow key={row.id} row={row} view={view} />
-          ))}
-        </div>
-      ) : (
-        <div className="pt-[12vh]">
-          <Empty icon={view === 'snoozed' ? AlarmClock : CheckCheck} title={EMPTY_TITLES[view]} />
-        </div>
-      )}
-      {more && <p className="subtle pt-4 text-center">Mostrate le {INBOX_LIMIT} conversazioni più recenti</p>}
+const Inbox = async ({ view }: { view: InboxView }) => {
+  const { items, more } = await inbox(view)
+  return (
+    <div className="scroll-pane">
+      <div className="mx-auto max-w-[980px] px-4 py-5 sm:px-7">
+        {items.length > 0 ? (
+          <div className={ROW_LIST}>
+            {items.map((row) => (
+              <InboxRow key={row.id} row={row} view={view} />
+            ))}
+          </div>
+        ) : (
+          <div className="pt-[12vh]">
+            <Empty icon={view === 'snoozed' ? AlarmClock : CheckCheck} title={EMPTY_TITLES[view]} />
+          </div>
+        )}
+        {more && <p className="subtle pt-4 text-center">Mostrate le {INBOX_LIMIT} conversazioni più recenti</p>}
+      </div>
     </div>
-  </div>
-)
+  )
+}
+
+export const inboxFolder = (view: InboxView) => {
+  const InboxFolder = ({ children }: { children: ReactNode }) => (
+    <>
+      <ViewMain>
+        <Suspense fallback={<InboxSkeleton />}>
+          <Inbox view={view} />
+        </Suspense>
+      </ViewMain>
+      {children}
+    </>
+  )
+  return InboxFolder
+}

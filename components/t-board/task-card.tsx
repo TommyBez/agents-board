@@ -1,7 +1,6 @@
 import { ChevronRight, Flag, GitBranch, MessageSquare, UserRound } from 'lucide-react'
 
 import { Avatar } from '@/components/ui/avatar'
-import { threadIn } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
 import { needsReview } from '@/lib/tasks/state'
@@ -63,13 +62,12 @@ export const TaskMeta = ({ task, className }: { task: ChatTask; className?: stri
 
 interface TaskCardProps {
   task: ChatTask
-  base: string
   row?: boolean
   showChannel?: boolean
   showProject?: boolean
 }
 
-const TaskCardText = ({ task, row, showChannel, showProject }: Required<Omit<TaskCardProps, 'base'>>) => {
+const TaskCardText = ({ task, row, showChannel, showProject }: Required<TaskCardProps>) => {
   const info = task.blocked?.reason ?? task.reason ?? task.result
   return (
     <div className="min-w-0 flex-1">
@@ -101,10 +99,9 @@ const TaskCardText = ({ task, row, showChannel, showProject }: Required<Omit<Tas
   )
 }
 
-export const TaskCard = ({ task, base, row = false, showChannel = true, showProject = true }: TaskCardProps) => (
+export const TaskCard = ({ task, row = false, showChannel = true, showProject = true }: TaskCardProps) => (
   <ThreadLink
     id={task.id}
-    href={threadIn(base, task.id)}
     className={cn(
       'w-full min-w-0 text-left',
       row
@@ -131,15 +128,15 @@ export const TaskCard = ({ task, base, row = false, showChannel = true, showProj
 interface TaskChipProps {
   root: ChatMessage
   task: NonNullable<ChatMessage['task']>
-  href: string
+  pages: number
 }
 
-export const TaskChip = ({ root, task, href }: TaskChipProps) => {
+export const TaskChip = ({ root, task, pages }: TaskChipProps) => {
   const { assignee } = task
   return (
     <ThreadLink
       id={root.id}
-      href={href}
+      jump={{ pages }}
       className={cn(
         'bg-card inline-flex min-w-0 items-center gap-2 rounded-lg border px-1.5 py-1 text-[13px] font-medium',
         'text-secondary-foreground hover:border-primary/40 hover:text-primary'

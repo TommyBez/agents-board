@@ -5,15 +5,14 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { channelTasksPath } from '@/lib/channels/routes'
 import { compareTasks, concerns, mine, projectsOf } from '@/lib/tasks/overview'
 import type { TasksPage } from '@/lib/tasks/queries'
 import { LANES, laneFor } from '@/lib/tasks/state'
-import type { ChatTask, Directory, WorkspaceActor } from '@/lib/types'
+import type { ChatTask, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-import { DirectoryChannelSelect } from './channel-select'
+import { ChannelSelect } from './channel-select'
 import { useDates } from './dates'
 import { Empty } from './empty'
 import { KANBAN, KANBAN_LANE, KANBAN_WIDTH, ROW_LIST } from './row-layout'
@@ -27,6 +26,7 @@ import type { StatusFilter, TaskFilters } from './task-filters'
 import { ProjectCards, ProjectStatus } from './task-progress'
 import type { ProjectOverview } from './task-progress'
 import { useWideEnough } from './use-wide-enough'
+import { useViewer } from './workspace-data'
 
 export type TaskBoardMode =
   | { kind: 'channel'; channel: string }
@@ -50,7 +50,7 @@ const seedAssignee = (mode: TaskBoardMode, viewer: string) => {
 }
 
 const seedFor = (mode: TaskBoardMode, { scope, project }: TaskFilters, tasks: ChatTask[], viewer: string): TaskSeed => ({
-  channel: mode.kind === 'channel' ? mode.channel : scope || tasks[0]?.channel || HOME_CHANNEL,
+  channel: scope || tasks[0]?.channel,
   project: mode.kind === 'project' ? mode.project : project || undefined,
   assignee: seedAssignee(mode, viewer),
 })
@@ -62,14 +62,11 @@ const spansLanes = (tasks: ChatTask[]) => new Set(tasks.map((task) => laneFor(ta
 
 interface TaskBoardProps {
   mode: TaskBoardMode
-  base: string
   tasks: TasksPage
-  viewer: string
-  actors: Promise<WorkspaceActor[]>
-  directory: Promise<Directory>
 }
 
-export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }: TaskBoardProps) => {
+export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
+  const { handle: viewer } = useViewer()
   const { today: localDay } = useDates()
   const today = localDay ?? ''
   const inChannel = mode.kind === 'channel'
@@ -116,8 +113,6 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
           layout={layout}
           onLayout={setPreferred}
           hidden={{ channel: inChannel, person: mode.kind === 'person', project: mode.kind === 'project' }}
-          directory={directory}
-          actors={actors}
           related={involvedIn(tasks)}
           projects={projects.map(({ name }) => name)}
         />
@@ -125,8 +120,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
         {page.channelRequired === true && (
           <div className="flex flex-wrap items-center gap-3">
             <p className="subtle">Canale richiesto</p>
-            <DirectoryChannelSelect
-              directory={directory}
+            <ChannelSelect
               compact
               className="min-w-40"
               label="Scegli un canale"
@@ -138,7 +132,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
           </div>
         )}
         {page.channelRequired !== true && visible.length > 0 && (
-          <TaskResults layout={layout} tasks={visible} base={base} showChannel={!inChannel} showProject={mode.kind !== 'project'} />
+          <TaskResults layout={layout} tasks={visible} showChannel={!inChannel} showProject={mode.kind !== 'project'} />
         )}
         {page.channelRequired !== true && !visible.length && (
           <NoTasks
@@ -146,8 +140,6 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
             filteredOut={tasks.length > 0 || more}
             onReset={isFiltering(filters) && tasks.length > 0 ? reset : undefined}
             seed={seedFor(mode, filters, tasks, viewer)}
-            directory={directory}
-            base={base}
             tasks={inChannel ? page : undefined}
           />
         )}
@@ -224,8 +216,6 @@ interface NoTasksProps {
   filteredOut: boolean
   onReset?: () => void
   seed: TaskSeed
-  directory: Promise<Directory>
-  base: string
   tasks?: TasksPage
 }
 
@@ -250,7 +240,6 @@ const NoTasks = ({ title, filteredOut, onReset, ...newTask }: NoTasksProps) => (
 
 interface TaskResultsProps {
   tasks: ChatTask[]
-  base: string
   showChannel: boolean
   showProject: boolean
 }
@@ -258,15 +247,15 @@ interface TaskResultsProps {
 const TaskResults = ({ layout, ...results }: TaskResultsProps & { layout: TaskLayout }) =>
   layout === 'list' ? <TaskRows {...results} /> : <Kanban {...results} />
 
-const TaskRows = ({ tasks, base, showChannel, showProject }: TaskResultsProps) => (
+const TaskRows = ({ tasks, showChannel, showProject }: TaskResultsProps) => (
   <div className={ROW_LIST}>
     {tasks.map((task) => (
-      <TaskCard task={task} key={task.id} base={base} row showChannel={showChannel} showProject={showProject} />
+      <TaskCard task={task} key={task.id} row showChannel={showChannel} showProject={showProject} />
     ))}
   </div>
 )
 
-const Kanban = ({ tasks, base, showChannel, showProject }: TaskResultsProps) => (
+const Kanban = ({ tasks, showChannel, showProject }: TaskResultsProps) => (
   <div className={KANBAN}>
     {LANES.map(({ id, name, tone }) => {
       const items = tasks.filter((task) => laneFor(task.state).id === id)
@@ -278,7 +267,7 @@ const Kanban = ({ tasks, base, showChannel, showProject }: TaskResultsProps) => 
             <span className="text-muted-foreground ml-auto text-[12px] font-medium tabular-nums">{items.length}</span>
           </h2>
           {items.length ? (
-            items.map((task) => <TaskCard key={task.id} task={task} base={base} showChannel={showChannel} showProject={showProject} />)
+            items.map((task) => <TaskCard key={task.id} task={task} showChannel={showChannel} showProject={showProject} />)
           ) : (
             <p className="text-muted-foreground rounded-xl border border-dashed py-5 text-center text-xs">Nessun task</p>
           )}

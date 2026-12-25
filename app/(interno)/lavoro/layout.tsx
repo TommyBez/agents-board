@@ -1,22 +1,17 @@
 import type { Metadata } from 'next'
-import { Suspense } from 'react'
-import type { ReactNode } from 'react'
 
-import { WorkHeader } from '@/components/t-board/routes/task-headers'
-import { TasksSection } from '@/components/t-board/routes/tasks-section'
-import { TaskBoardSkeleton } from '@/components/t-board/skeletons'
-import { ViewGrid, ViewMain } from '@/components/t-board/view-frame'
+import { TasksHeader } from '@/components/t-board/routes/task-headers'
+import { TasksView } from '@/components/t-board/routes/tasks-section'
+import { ViewGrid } from '@/components/t-board/view-frame'
+
+import { viewerActor } from '../workspace'
 
 export const metadata: Metadata = { title: 'Il mio lavoro — T-Board' }
 
-export default function WorkLayout({ children }: { children: ReactNode }) {
+export default function WorkLayout({ children }: LayoutProps<'/lavoro'>) {
   return (
-    <ViewGrid header={<WorkHeader />}>
-      <ViewMain>
-        <Suspense fallback={<TaskBoardSkeleton />}>
-          <TasksSection mode={{ kind: 'mine' }} />
-        </Suspense>
-      </ViewMain>
+    <ViewGrid header={<TasksHeader page="lavoro" seed={viewerActor().then(({ handle }) => ({ assignee: handle }))} />}>
+      <TasksView mode={{ kind: 'mine' }} />
       {children}
     </ViewGrid>
   )

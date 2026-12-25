@@ -3,14 +3,7 @@ import { Suspense } from 'react'
 import { FeedStream } from '@/components/t-board/routes/stream-section'
 import { hasSchedulesNotice, parsePages } from '@/lib/channels/routes'
 
-type Query = Record<string, string | string[] | undefined>
-
-interface FeedPageProps {
-  params: Promise<{ channel: string }>
-  searchParams: Promise<Query>
-}
-
-export default function FeedPage({ params, searchParams }: FeedPageProps) {
+export default function FeedPage({ params, searchParams }: PageProps<'/c/[channel]'>) {
   return (
     <>
       <Suspense fallback={null}>{searchParams.then((query) => hasSchedulesNotice(query) && <SchedulesNotice />)}</Suspense>

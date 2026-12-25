@@ -1,20 +1,20 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
-import type { ReactNode } from 'react'
 
-import { PageHeader } from '@/components/t-board/panel-header'
-import { ScheduledSection } from '@/components/t-board/routes/scheduled-section'
+import { PAGES } from '@/components/t-board/destinations'
+import { PanelHeader } from '@/components/t-board/panel-header'
+import { Scheduled } from '@/components/t-board/scheduled'
 import { ScheduledSkeleton } from '@/components/t-board/skeletons'
 import { ViewGrid, ViewMain } from '@/components/t-board/view-frame'
 
 export const metadata: Metadata = { title: 'Programmati — T-Board' }
 
-export default function ScheduledLayout({ children }: { children: ReactNode }) {
+export default function ScheduledLayout({ children }: LayoutProps<'/programmati'>) {
   return (
-    <ViewGrid header={<PageHeader page="programmati" />}>
+    <ViewGrid header={<PanelHeader {...PAGES.programmati} />}>
       <ViewMain>
         <Suspense fallback={<ScheduledSkeleton />}>
-          <ScheduledSection />
+          <Scheduled />
         </Suspense>
       </ViewMain>
       {children}

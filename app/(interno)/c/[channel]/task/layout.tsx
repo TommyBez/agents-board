@@ -1,25 +1,9 @@
-import { Suspense } from 'react'
-import type { ReactNode } from 'react'
+import { TasksView } from '@/components/t-board/routes/tasks-section'
 
-import { TasksSection } from '@/components/t-board/routes/tasks-section'
-import { TaskBoardSkeleton } from '@/components/t-board/skeletons'
-import { ViewMain } from '@/components/t-board/view-frame'
-
-interface ChannelTasksLayoutProps {
-  params: Promise<{ channel: string }>
-  children: ReactNode
-}
-
-export default function ChannelTasksLayout({ params, children }: ChannelTasksLayoutProps) {
+export default function ChannelTasksLayout({ params, children }: LayoutProps<'/c/[channel]/task'>) {
   return (
     <>
-      <ViewMain>
-        <Suspense fallback={<TaskBoardSkeleton />}>
-          {params.then(({ channel }) => (
-            <TasksSection mode={{ kind: 'channel', channel }} />
-          ))}
-        </Suspense>
-      </ViewMain>
+      <TasksView mode={params.then(({ channel }) => ({ kind: 'channel', channel }))} />
       {children}
     </>
   )

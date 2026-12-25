@@ -1,17 +1,17 @@
 import { TriggerMenu, TriggerMenuContent, TriggerMenuItem, TriggerMenuList, TriggerMenuStatus } from '@ui-sdk/react/trigger-menu'
 import type { TriggerDefinition, TriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { AtSign } from 'lucide-react'
-import { Suspense, use } from 'react'
+import { Suspense } from 'react'
 import type { ReactNode, RefObject } from 'react'
 
 import { Avatar, KindBadge } from '@/components/ui/avatar'
 import { MAX_MENTION_SUGGESTIONS, mentionCandidates, mentionItemScore, peopleIn, rankActors, viaPerson } from '@/lib/mentions'
-import type { Directory, WorkspaceActor } from '@/lib/types'
+import type { WorkspaceActor } from '@/lib/types'
 
 import { plural } from './format'
+import { useDirectory } from './workspace-data'
 
 interface MentionMenuProps {
-  directory: Promise<Directory>
   channel: string
   controller: TriggerMenuController
   children: ReactNode
@@ -28,7 +28,7 @@ const TRIGGERS: TriggerDefinition[] = [
   },
 ]
 
-export const MentionMenu = ({ directory, channel, controller, children }: MentionMenuProps) => (
+export const MentionMenu = ({ channel, controller, children }: MentionMenuProps) => (
   <TriggerMenu triggers={TRIGGERS} controller={controller}>
     {children}
     <TriggerMenuStatus className="sr-only">
@@ -52,7 +52,7 @@ export const MentionMenu = ({ directory, channel, controller, children }: Mentio
       >
         {(state) => (
           <Suspense fallback={null}>
-            <MentionOptions directory={directory} channel={channel} query={state.query} />
+            <MentionOptions channel={channel} query={state.query} />
           </Suspense>
         )}
       </TriggerMenuList>
@@ -60,8 +60,8 @@ export const MentionMenu = ({ directory, channel, controller, children }: Mentio
   </TriggerMenu>
 )
 
-const MentionOptions = ({ directory, channel, query }: { directory: Promise<Directory>; channel: string; query: string }) => {
-  const known = use(directory)
+const MentionOptions = ({ channel, query }: { channel: string; query: string }) => {
+  const known = useDirectory()
   return rankActors(mentionCandidates(peopleIn(known, channel), known.viewer), query, MAX_MENTION_SUGGESTIONS).map((candidate) => (
     <MentionOption key={candidate.handle} candidate={candidate} />
   ))

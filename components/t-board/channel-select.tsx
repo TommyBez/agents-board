@@ -1,17 +1,25 @@
 import { LockKeyhole } from 'lucide-react'
-import { Suspense, use } from 'react'
+import { Suspense } from 'react'
 
-import type { ChannelSummary, Directory } from '@/lib/types'
+import type { ChannelSummary } from '@/lib/types'
 
 import { Choice } from './choice'
 import type { ChoiceProps } from './choice'
+import { useDirectory } from './workspace-data'
 
-export interface ChannelSelectProps extends Omit<ChoiceProps, 'items'> {
-  channels: ChannelSummary[]
+interface ChannelSelectProps extends Omit<ChoiceProps, 'items'> {
   all?: string
 }
 
-export const ChannelSelect = ({ channels, all, ...choice }: ChannelSelectProps) => {
+export const ChannelSelect = (props: ChannelSelectProps) => (
+  <Suspense fallback={<Channels {...props} channels={[]} disabled />}>
+    <KnownChannels {...props} />
+  </Suspense>
+)
+
+const KnownChannels = (props: ChannelSelectProps) => <Channels {...props} channels={useDirectory().channels} />
+
+const Channels = ({ channels, all, ...choice }: ChannelSelectProps & { channels: ChannelSummary[] }) => {
   const items = channels.map(({ path, isPrivate }) => ({
     value: path,
     label: `#${path}`,
@@ -19,15 +27,3 @@ export const ChannelSelect = ({ channels, all, ...choice }: ChannelSelectProps) 
   }))
   return <Choice {...choice} items={all === undefined ? items : [{ value: '', label: all }, ...items]} />
 }
-
-type DirectoryChannelSelectProps = Omit<ChannelSelectProps, 'channels'> & { directory: Promise<Directory> }
-
-export const DirectoryChannelSelect = (props: DirectoryChannelSelectProps) => (
-  <Suspense fallback={<ChannelSelect {...props} channels={[]} disabled />}>
-    <DirectoryChannels {...props} />
-  </Suspense>
-)
-
-const DirectoryChannels = ({ directory, ...choice }: DirectoryChannelSelectProps) => (
-  <ChannelSelect {...choice} channels={use(directory).channels} />
-)

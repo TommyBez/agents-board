@@ -1,24 +1,21 @@
-import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
 import type { TextareaHTMLAttributes } from 'react'
 
 import { FormDialog } from '@/components/ui/dialog'
 import type { FormDialogProps } from '@/components/ui/dialog'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
-import { threadIn } from '@/lib/channels/routes'
 import { snippet } from '@/lib/messages/snippet'
 import { assignTask, cancelTask, convertToTask, setTaskNeeds, taskWork, updateTaskFields } from '@/lib/tasks/actions'
 import type { TaskFields } from '@/lib/tasks/labels'
-import type { ChatMessage, ChatTask, Directory } from '@/lib/types'
+import type { ChatMessage, ChatTask } from '@/lib/types'
 
 import { AssigneeSelect } from './assignee-select'
 import { ChannelTasks, FieldInputs, NeedsInput } from './task-fields'
 import type { TaskList } from './task-fields'
+import { useViewer } from './workspace-data'
 
 interface TaskDialogProps {
   task: ChatTask
-  directory: Promise<Directory>
-  viewer: string
   tasks: TaskList
 }
 
@@ -60,12 +57,12 @@ const Note = ({ label, hint, onChange, ...field }: NoteProps) => (
   </label>
 )
 
-const AssignDialog = ({ task, directory }: TaskDialogProps) => {
+const AssignDialog = ({ task }: TaskDialogProps) => {
   const current = task.assignee?.handle ?? null
   const [assignee, setAssignee] = useState(current)
   return (
     <TaskForm task={task} edit="assign" action={async () => await assignTask({ id: task.id, assignee, expected: current })}>
-      <AssigneeSelect directory={directory} channel={task.channel} value={assignee} onChange={setAssignee} allowDev={task.can.handToDev} />
+      <AssigneeSelect channel={task.channel} value={assignee} onChange={setAssignee} allowDev={task.can.handToDev} />
     </TaskForm>
   )
 }
@@ -111,7 +108,8 @@ const NeedsDialog = ({ task, tasks }: TaskDialogProps) => {
   )
 }
 
-const BlockDialog = ({ task, viewer }: TaskDialogProps) => {
+const BlockDialog = ({ task }: TaskDialogProps) => {
+  const viewer = useViewer()
   const [text, setText] = useState('')
   const [askOwner, setAskOwner] = useState(false)
   const owner = task.creator.via ?? task.creator.handle
@@ -123,7 +121,7 @@ const BlockDialog = ({ task, viewer }: TaskDialogProps) => {
       action={async () => await taskWork({ id: task.id, epoch: task.epoch, action: 'block', text, askOwner })}
     >
       <Note label="Cosa serve per procedere?" required value={text} onChange={setText} />
-      {owner !== viewer && (
+      {owner !== viewer.handle && (
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -206,42 +204,25 @@ export const TASK_EDITS: Record<TaskEdit | 'answer', { title: string; submit?: s
 
 export type OpenEdit = { task: ChatTask } & ({ edit: TaskEdit; tasks: TaskList } | { edit: 'answer'; question: string })
 
-export const TaskEditDialog = ({ editing, ...reader }: Pick<TaskDialogProps, 'directory' | 'viewer'> & { editing: OpenEdit }) => {
+export const TaskEditDialog = (editing: OpenEdit) => {
   if (editing.edit === 'answer') {
     return <AnswerDialog {...editing} />
   }
   const Dialog = DIALOGS[editing.edit]
-  return <Dialog {...reader} {...editing} />
+  return <Dialog {...editing} />
 }
 
-interface ConvertToTaskDialogProps {
-  message: ChatMessage
-  directory: Promise<Directory>
-  base?: string
-}
-
-export const ConvertToTaskDialog = ({ message, directory, base }: ConvertToTaskDialogProps) => {
-  const router = useRouter()
+export const ConvertToTaskDialog = ({ message, onSuccess }: { message: ChatMessage; onSuccess?: () => void }) => {
   const [assignee, setAssignee] = useState<string | null>(null)
   return (
     <FormDialog
       title="Trasforma in task"
       submit="Crea task"
       action={async () => await convertToTask({ id: message.id, assignee })}
-      onSuccess={() => {
-        if (base !== undefined) {
-          router.push(threadIn(base, message.id), { scroll: false })
-        }
-      }}
+      onSuccess={onSuccess}
     >
       <p className="bg-muted line-clamp-5 rounded-xl p-3 text-sm wrap-anywhere">{snippet(message.text)}</p>
-      <AssigneeSelect
-        directory={directory}
-        channel={message.channel}
-        value={assignee}
-        onChange={setAssignee}
-        allowDev={message.viewerMayHandToDev}
-      />
+      <AssigneeSelect channel={message.channel} value={assignee} onChange={setAssignee} allowDev={message.viewerMayHandToDev} />
     </FormDialog>
   )
 }

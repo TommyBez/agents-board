@@ -1,14 +1,14 @@
+import 'server-only'
 import { ArrowRight, ChevronRight, CircleCheckBig, Plus, Users } from 'lucide-react'
 import Link from 'next/link'
 
+import { channelTasks, directory } from '@/app/(interno)/workspace'
 import { Avatar } from '@/components/ui/avatar'
-import { channelPath, channelTasksPath, personPath, threadIn } from '@/lib/channels/routes'
-import type { PeopleResponse } from '@/lib/mentions'
+import { channelTasksPath, personPath } from '@/lib/channels/routes'
+import { peopleIn } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
 import { compareTasks, progressOf } from '@/lib/tasks/overview'
-import type { TasksPage } from '@/lib/tasks/queries'
 import { isFinished, needsReview } from '@/lib/tasks/state'
-import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { PeopleButton } from './people-dialog'
@@ -17,15 +17,9 @@ import { NewTaskButton } from './task-composer'
 import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
 
-interface ChannelSummaryProps {
-  channel: string
-  tasks: TasksPage
-  directory: Promise<Directory>
-}
-
-export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProps) => {
-  const base = channelPath(channel)
-  const create = { seed: { channel }, directory, base, tasks }
+export const ChannelSummary = async ({ channel }: { channel: Promise<string> }) => {
+  const path = await channel
+  const tasks = await channelTasks(path)
   const { items } = tasks
   const open = items.filter((task) => !isFinished(task.state)).toSorted(compareTasks)
   const { done: completed, total, progress } = progressOf(items)
@@ -48,7 +42,6 @@ export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProp
         {[...new Set([...issues, ...open])].slice(0, 4).map((task) => (
           <ThreadLink
             id={task.id}
-            href={threadIn(base, task.id)}
             className={cn(
               'flex w-full min-w-0 flex-col gap-2 rounded-xl border bg-white p-3 text-left',
               'hover:border-primary/35 shadow-[0_1px_2px_#30375208]'
@@ -66,7 +59,7 @@ export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProp
         ))}
       </div>
       <Link
-        href={channelTasksPath(channel)}
+        href={channelTasksPath(path)}
         scroll={false}
         className="text-primary mt-4 flex items-center gap-1 text-[13px] font-medium hover:underline"
       >
@@ -76,7 +69,7 @@ export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProp
   ) : (
     <div className="border-input rounded-xl border border-dashed p-4">
       <p className="subtle">Nessun task nel canale.</p>
-      <NewTaskButton {...create} className="text-primary mt-3 flex items-center gap-1 text-sm font-medium">
+      <NewTaskButton tasks={tasks} className="text-primary mt-3 flex items-center gap-1 text-sm font-medium">
         <Plus size={14} />
         Crea task
       </NewTaskButton>
@@ -84,15 +77,8 @@ export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProp
   )
 }
 
-interface ChannelPeopleProps {
-  channel: string
-  people: PeopleResponse
-  directory: Promise<Directory>
-  scheduledFiles: boolean
-}
-
-export const ChannelPeople = ({ channel, people: { people, agents }, directory, scheduledFiles }: ChannelPeopleProps) => {
-  const dialog = { people: { scope: 'channel' } as const, channel, directory, scheduledFiles }
+export const ChannelPeople = async ({ channel }: { channel: Promise<string> }) => {
+  const { people, agents } = peopleIn(await directory(), await channel)
   const count = people.length + agents.length
   const bots = agents.slice(0, 18 - Math.min(9, people.length))
   const members = [...bots, ...people.slice(0, 18 - bots.length)]
@@ -103,7 +89,7 @@ export const ChannelPeople = ({ channel, people: { people, agents }, directory, 
     <section className="space-y-3 border-t pt-5">
       <h2>
         <PeopleButton
-          {...dialog}
+          scope="channel"
           className="hover:text-primary flex min-h-8 w-full items-center gap-2 pr-2 text-[14px] font-semibold"
           aria-label={`Persone e agenti nel canale ${count}`}
         >
@@ -130,7 +116,7 @@ export const ChannelPeople = ({ channel, people: { people, agents }, directory, 
         ))}
         {count > members.length && (
           <PeopleButton
-            {...dialog}
+            scope="channel"
             className="bg-secondary text-secondary-foreground hover:bg-accent hover:text-primary rounded-md px-1.5 text-xs font-medium"
             aria-label={`+${count - members.length} · Mostra tutti i partecipanti`}
           >

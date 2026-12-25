@@ -2,77 +2,64 @@
 
 import { ListPlus, MessageSquarePlus, Search } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { Suspense, use, useState } from 'react'
+import { Suspense, useState } from 'react'
 import type { ComponentProps } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Modal, useDialog, useDialogState } from '@/components/ui/dialog'
+import { Modal, useDialog, useDialogState, useOpenDialog } from '@/components/ui/dialog'
 import { personPath } from '@/lib/channels/routes'
 import { peopleIn, rankActors } from '@/lib/mentions'
-import type { Directory, WorkspaceActor } from '@/lib/types'
+import type { WorkspaceActor } from '@/lib/types'
 
 import { DirectMessageDialog } from './composer'
 import { closeNavigation } from './sidebar-nav'
 import { PeopleSkeleton } from './skeletons'
 import { useTaskComposer } from './task-composer'
+import { useChannel, useDirectory } from './workspace-data'
 
-export type PeopleScope = { scope: 'channel' } | { scope: 'agents' | 'people'; actors: Promise<WorkspaceActor[]> }
+type Scope = 'channel' | 'agents' | 'people'
 
-interface PeopleButtonProps extends ComponentProps<'button'> {
-  people: PeopleScope
-  channel: string
-  directory: Promise<Directory>
-  scheduledFiles: boolean
-}
-
-export const PeopleButton = ({ people, channel, directory, scheduledFiles, ...button }: PeopleButtonProps) => {
+export const PeopleButton = ({ scope, ...button }: ComponentProps<'button'> & { scope: Scope }) => {
   const dialog = useDialog()
-  const writing = useDialog()
-  const [recipient, setRecipient] = useState<WorkspaceActor | null>(null)
-  const composer = useTaskComposer(directory)
+  const [writing, write] = useOpenDialog()
+  const [composer, compose] = useTaskComposer()
   return (
     <>
       <button type="button" aria-haspopup="dialog" {...button} onClick={dialog.handleShow} />
       {dialog.show(
         <PeopleDialog
-          people={people}
-          channel={channel}
-          directory={directory}
+          scope={scope}
           onWrite={(actor) => {
             dialog.handleClose()
-            setRecipient(actor)
-            writing.handleShow()
+            write(<DirectMessageDialog actor={actor} />)
           }}
           onAssign={(assignee) => {
             dialog.handleClose()
-            composer.create({ channel, assignee })
+            compose({ assignee })
           }}
         />
       )}
-      {writing.show(
-        recipient && <DirectMessageDialog actor={recipient} channel={channel} directory={directory} scheduledFiles={scheduledFiles} />
-      )}
-      {composer.element}
+      {writing}
+      {composer}
     </>
   )
 }
 
 interface PeopleDialogProps {
-  people: PeopleScope
-  channel: string
-  directory: Promise<Directory>
+  scope: Scope
   onWrite: (actor: WorkspaceActor) => void
   onAssign: (handle: string) => void
 }
 
 const SCOPE_TITLES = { agents: 'Agenti', people: 'Persone' }
 
-const PeopleDialog = ({ people, channel, ...list }: PeopleDialogProps) => {
+const PeopleDialog = (list: PeopleDialogProps) => {
   const { handleClose } = useDialogState()
   const router = useRouter()
+  const channel = useChannel()
   const [query, setQuery] = useState('')
-  const title = people.scope === 'channel' ? `In #${channel}` : SCOPE_TITLES[people.scope]
+  const title = list.scope === 'channel' ? `In #${channel}` : SCOPE_TITLES[list.scope]
   const search = { query, onQuery: setQuery }
   return (
     <Modal title={title} className="max-h-[min(82dvh,670px)] max-w-[500px]">
@@ -89,7 +76,6 @@ const PeopleDialog = ({ people, channel, ...list }: PeopleDialogProps) => {
         <PeopleResults
           {...list}
           {...search}
-          people={people}
           channel={channel}
           title={title}
           onView={(actor) => {
@@ -141,18 +127,15 @@ const SearchRow = ({ query, onQuery, first, count, onView }: SearchRowProps) => 
 )
 
 interface PeopleResultsProps extends PeopleDialogProps, SearchRowProps {
+  channel: string
   title: string
   onView: (actor: WorkspaceActor) => void
 }
 
-const PeopleResults = ({ people, channel, directory, query, onQuery, title, onView, onWrite, onAssign }: PeopleResultsProps) => {
-  const known = use(directory)
-  const everyone = people.scope === 'channel' ? null : use(people.actors)
-  const members = peopleIn(known, channel)
-  const actors: WorkspaceActor[] = everyone
-    ? everyone.filter((actor) => (actor.kind === 'human') === (people.scope === 'people'))
-    : [...members.people, ...members.agents]
-  const results = rankActors(actors, query)
+const PeopleResults = ({ scope, channel, query, onQuery, title, onView, onWrite, onAssign }: PeopleResultsProps) => {
+  const known = useDirectory()
+  const { people, agents } = peopleIn(known, channel)
+  const results = rankActors(scope === 'channel' ? [...people, ...agents] : known.everyone[scope], query)
   return (
     <>
       <SearchRow query={query} onQuery={onQuery} first={results[0]} count={results.length} onView={onView} />

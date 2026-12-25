@@ -3,7 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { toast } from '@ui-sdk/react/toast'
 import { BookmarkPlus, Copy, Ellipsis, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { startTransition, useId, useOptimistic, useState, useTransition } from 'react'
 import type { ReactNode } from 'react'
 
@@ -21,7 +21,7 @@ import { editMessage, toggleReaction } from '@/lib/messages/actions'
 import { reactionDisplay, REACTIONS, toggledReaction } from '@/lib/messages/reactions'
 import { snippet } from '@/lib/messages/snippet'
 import type { TypingActor } from '@/lib/messages/typing'
-import type { ChatMessage, ChatThread, Directory } from '@/lib/types'
+import type { ChatMessage, ChatThread } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'
@@ -30,40 +30,34 @@ import { MESSAGE_ROW } from './row-layout'
 import type { MessagePlace } from './row-layout'
 import { TaskChip } from './task-card'
 import { ConvertToTaskDialog } from './task-dialogs'
-import { ThreadLink } from './thread-link'
+import { ThreadLink, useOpenThread, useView } from './thread-link'
 import { TypingStatus } from './typing'
 import { copyLink, Options } from './ui'
 
-interface Reader {
-  directory: Promise<Directory>
-}
-
-interface FeedMessageProps extends Reader {
+interface FeedMessageProps {
   summary: ChatThread
   typing: TypingActor[]
-  base: string
   pages: number
 }
 
-export const FeedMessage = ({ summary, typing, pages, ...reader }: FeedMessageProps) => {
+export const FeedMessage = ({ summary, typing, pages }: FeedMessageProps) => {
   const router = useRouter()
+  const view = useView()
   const { root, replies } = summary
-  const href = threadIn(reader.base, root.id, { pages })
-  const open = usePathname() === threadIn(reader.base, root.id)
+  const open = useOpenThread() === root.id
   return (
     <MessageRow
-      {...reader}
       message={root}
       place="feed"
       highlight={open}
       onReply={() => {
-        router.push(href, { scroll: false })
+        router.push(threadIn(view, root.id, { pages }), { scroll: false })
       }}
     >
       {(replies > 0 || root.task) && (
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          {root.task && <TaskChip root={root} task={root.task} href={href} />}
-          {replies > 0 && <RepliesLink summary={summary} href={href} />}
+          {root.task && <TaskChip root={root} task={root.task} pages={pages} />}
+          {replies > 0 && <RepliesLink summary={summary} pages={pages} />}
         </div>
       )}
       {!open && <TypingStatus items={typing} thread={root.id} />}
@@ -71,7 +65,7 @@ export const FeedMessage = ({ summary, typing, pages, ...reader }: FeedMessagePr
   )
 }
 
-interface ThreadMessageProps extends Reader {
+interface ThreadMessageProps {
   message: ChatMessage
   highlight: boolean
   match?: string
@@ -90,17 +84,16 @@ const HOVER_TOOLBAR = [
   'group-has-aria-expanded:pointer-events-auto group-has-aria-expanded:opacity-100',
 ]
 
-interface MessageRowProps extends Reader {
+interface MessageRowProps {
   message: ChatMessage
   place: MessagePlace
   highlight: boolean
   match?: string
-  base?: string
   onReply?: () => void
   children?: ReactNode
 }
 
-const MessageRow = ({ message, place, highlight, match, base, onReply, children, directory }: MessageRowProps) => {
+const MessageRow = ({ message, place, highlight, match, onReply, children }: MessageRowProps) => {
   const { time, fullDate } = useDates()
   const { pending, save: saveToInbox } = useSaveToInbox()
   const editing = useDialog()
@@ -279,7 +272,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
         {children}
       </div>
       {editing.show(<EditMessageDialog message={message} />)}
-      {converting.show(<ConvertToTaskDialog message={message} directory={directory} base={base} />)}
+      {converting.show(<ConvertToTaskDialog message={message} onSuccess={onReply} />)}
     </article>
   )
 }
@@ -295,13 +288,13 @@ const useReactions = (id: string, reactions: ChatMessage['reactions']) => {
   return { shown, toggle }
 }
 
-const RepliesLink = ({ summary, href }: { summary: ChatThread; href: string }) => {
+const RepliesLink = ({ summary, pages }: { summary: ChatThread; pages: number }) => {
   const { shortDate } = useDates()
   const { root, last, replies } = summary
   return (
     <ThreadLink
       id={root.id}
-      href={href}
+      jump={{ pages }}
       className="text-primary inline-flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-2 text-[13px] hover:underline"
     >
       {last ? <Avatar {...last.author} size="xs" /> : <MessageSquare size={14} />}

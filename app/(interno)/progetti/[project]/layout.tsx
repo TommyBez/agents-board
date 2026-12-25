@@ -1,43 +1,26 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { Suspense } from 'react'
-import type { ReactNode } from 'react'
 
 import { ProjectHeader } from '@/components/t-board/routes/task-headers'
-import { TasksSection } from '@/components/t-board/routes/tasks-section'
-import { TaskBoardSkeleton } from '@/components/t-board/skeletons'
-import { ViewGrid, ViewMain } from '@/components/t-board/view-frame'
+import { TasksView } from '@/components/t-board/routes/tasks-section'
+import { ViewGrid } from '@/components/t-board/view-frame'
 import { validProject } from '@/lib/tasks/labels'
 
 import { decodedParam } from '../../workspace'
 
-interface ProjectLayoutProps {
-  params: Promise<{ project: string }>
-  children: ReactNode
-}
-
-export const generateMetadata = async ({ params }: Pick<ProjectLayoutProps, 'params'>): Promise<Metadata> => {
+export const generateMetadata = async ({ params }: LayoutProps<'/progetti/[project]'>): Promise<Metadata> => {
   const { project } = await params
   return { title: `${project} — T-Board` }
 }
 
-export default function ProjectLayout({ params, children }: ProjectLayoutProps) {
+export default function ProjectLayout({ params, children }: LayoutProps<'/progetti/[project]'>) {
   const project = params.then((value) => {
     const name = decodedParam(value.project)
-    if (!validProject(name)) {
-      notFound()
-    }
-    return name
+    return validProject(name) ? name : notFound()
   })
   return (
     <ViewGrid header={<ProjectHeader project={project} />}>
-      <ViewMain>
-        <Suspense fallback={<TaskBoardSkeleton />}>
-          {project.then((name) => (
-            <TasksSection mode={{ kind: 'project', project: name }} />
-          ))}
-        </Suspense>
-      </ViewMain>
+      <TasksView mode={project.then((name) => ({ kind: 'project', project: name }))} />
       {children}
     </ViewGrid>
   )

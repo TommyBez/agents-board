@@ -1,15 +1,16 @@
 import { Columns3, List, Search, SlidersHorizontal, X } from 'lucide-react'
-import { Suspense, use } from 'react'
+import { Suspense } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
 import { nameVia } from '@/lib/mentions'
-import type { Directory, WorkspaceActor } from '@/lib/types'
+import type { WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-import { DirectoryChannelSelect } from './channel-select'
+import { ChannelSelect } from './channel-select'
 import { Choice } from './choice'
 import { isFiltering, STATUS_FILTERS, UNASSIGNED } from './task-filters'
 import type { TaskFilters } from './task-filters'
+import { useDirectory } from './workspace-data'
 
 export type TaskLayout = 'list' | 'kanban'
 
@@ -18,8 +19,6 @@ interface MoreFiltersProps {
   onChange: (patch: Partial<TaskFilters>) => void
   onReset: () => void
   hidden: { channel: boolean; person: boolean; project: boolean }
-  directory: Promise<Directory>
-  actors: Promise<WorkspaceActor[]>
   related: Set<string>
   projects: string[]
 }
@@ -109,15 +108,14 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
   )
 }
 
-const MoreFilters = ({ filters, onChange, onReset, hidden, directory, actors, related, projects }: MoreFiltersProps) => {
+const MoreFilters = ({ filters, onChange, onReset, hidden, related, projects }: MoreFiltersProps) => {
   const setPerson = (person: string) => {
     onChange({ person })
   }
   return (
     <div className="flex flex-wrap gap-2">
       {!hidden.channel && (
-        <DirectoryChannelSelect
-          directory={directory}
+        <ChannelSelect
           compact
           className="min-w-40 flex-1"
           label="Filtra per canale"
@@ -130,7 +128,7 @@ const MoreFilters = ({ filters, onChange, onReset, hidden, directory, actors, re
       )}
       {!hidden.person && (
         <Suspense fallback={<PersonFilter people={[]} value={filters.person} onChange={setPerson} disabled />}>
-          <RelatedPeople actors={actors} related={related} value={filters.person} onChange={setPerson} />
+          <RelatedPeople related={related} value={filters.person} onChange={setPerson} />
         </Suspense>
       )}
       {!hidden.project && (
@@ -160,9 +158,10 @@ interface PersonFilterProps {
   onChange: (value: string) => void
 }
 
-const RelatedPeople = ({ actors, related, ...filter }: PersonFilterProps & { actors: Promise<WorkspaceActor[]>; related: Set<string> }) => (
-  <PersonFilter {...filter} people={use(actors).filter((actor) => related.has(actor.handle))} />
-)
+const RelatedPeople = ({ related, ...filter }: PersonFilterProps & { related: Set<string> }) => {
+  const { agents, people } = useDirectory().everyone
+  return <PersonFilter {...filter} people={[...agents, ...people].filter((actor) => related.has(actor.handle))} />
+}
 
 const PersonFilter = ({ people, value, onChange, disabled }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) => (
   <Choice

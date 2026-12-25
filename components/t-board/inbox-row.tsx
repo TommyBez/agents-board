@@ -7,7 +7,6 @@ import { useOptimistic, useTransition } from 'react'
 import { attemptOrToast } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { INBOX_PATHS, threadIn } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { changedRow, isUnread } from '@/lib/inbox/model'
 import type { InboxChange, InboxRow as Row, InboxView } from '@/lib/inbox/model'
@@ -81,11 +80,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
     >
       <ThreadLink
         id={row.id}
-        href={threadIn(
-          INBOX_PATHS[view],
-          row.id,
-          row.unreadFrom !== null && row.id === row.thread ? { unread: row.unreadFrom } : undefined
-        )}
+        jump={row.unreadFrom !== null && row.id === row.thread ? { unread: row.unreadFrom } : undefined}
         className="flex min-w-0 flex-1 items-start gap-3 text-left"
       >
         <span className="relative mt-0.5 flex">

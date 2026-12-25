@@ -10,7 +10,7 @@ import type { ComponentProps, SubmitEvent } from 'react'
 
 import { useSubmission } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
-import { Modal, useDialog, useDialogState } from '@/components/ui/dialog'
+import { Modal, useDialogState, useOpenDialog } from '@/components/ui/dialog'
 import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
@@ -22,17 +22,18 @@ import { MAX_ATOMIC_PLAN as MAX_PLAN, MAX_NEEDS } from '@/lib/tasks/limits'
 import { withoutStep } from '@/lib/tasks/plan-step'
 import type { PlanStep } from '@/lib/tasks/plan-step'
 import type { TasksPage } from '@/lib/tasks/queries'
-import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { AssigneeSelect } from './assignee-select'
-import { DirectoryChannelSelect } from './channel-select'
+import { ChannelSelect } from './channel-select'
 import { MentionButton, MentionMenu } from './mention-menu'
 import { closeNavigation } from './sidebar-nav'
 import { ChannelTasks, FieldInputs, NeedsInput, taskList } from './task-fields'
-import type { TaskList } from './task-fields'
+import { useView } from './thread-link'
+import { useChannel } from './workspace-data'
 
 interface PlanDraft {
+  seed: ChannelSeed
   channel: string
   steps: PlanStep[]
   active: number
@@ -42,61 +43,42 @@ interface PlanDraft {
 const drafts = draftsFor<PlanDraft>(() => false)
 
 export interface TaskSeed {
-  channel: string
+  channel?: string
   project?: string
   assignee?: string
 }
 
-interface Composing {
-  seed: TaskSeed
-  draft: PlanDraft
-  tasks: TaskList
+interface ChannelSeed extends TaskSeed {
+  channel: string
 }
 
-const draftKey = (seed: TaskSeed) => JSON.stringify([seed.channel, seed.project, seed.assignee])
+const draftKey = ({ channel, project, assignee }: ChannelSeed) => JSON.stringify([channel, project, assignee])
 
-const composing = (seed: TaskSeed, known?: TasksPage | Promise<TasksPage>): Composing => {
-  const draft = drafts.read(draftKey(seed)) ?? {
+const draftFrom = (seed: ChannelSeed): PlanDraft =>
+  drafts.read(draftKey(seed)) ?? {
+    seed,
     channel: seed.channel,
     active: 0,
     steps: [{ ...DEFAULT_FIELDS, key: 's1', text: '', needs: [], project: seed.project ?? '', assignee: seed.assignee ?? null }],
   }
-  return { seed, draft, tasks: draft.channel === seed.channel ? taskList(seed.channel, known) : taskList(draft.channel) }
-}
 
-export const useTaskComposer = (directory: Promise<Directory>, base?: string) => {
-  const dialog = useDialog()
-  const [composer, setComposer] = useState<Composing | null>(null)
-  const create = (seed: TaskSeed, known?: TasksPage | Promise<TasksPage>) => {
-    setComposer(composing(seed, known))
-    dialog.handleShow()
+export const useTaskComposer = (here = false) => {
+  const [element, open] = useOpenDialog()
+  const compose = (seed: TaskSeed = {}, tasks?: TasksPage) => {
+    open(<TaskComposerDialog seed={seed} tasks={tasks} here={here} onReopen={compose} />)
   }
-  const element = dialog.show(
-    composer && (
-      <TaskComposerDialog
-        {...composer}
-        directory={directory}
-        base={base}
-        onReopen={() => {
-          create(composer.seed)
-        }}
-      />
-    )
-  )
-  return { create, element }
+  return [element, compose] as const
 }
 
 interface NewTaskButtonProps extends ComponentProps<'button'> {
-  seed: TaskSeed | Promise<TaskSeed>
-  directory: Promise<Directory>
-  base?: string
-  tasks?: TasksPage | Promise<TasksPage>
+  seed?: TaskSeed | Promise<TaskSeed>
+  tasks?: TasksPage
 }
 
-export const NewTaskButton = ({ seed, directory, base, tasks, ...button }: NewTaskButtonProps) => {
-  const composer = useTaskComposer(directory, base)
+export const NewTaskButton = ({ seed, tasks, ...button }: NewTaskButtonProps) => {
+  const [composer, compose] = useTaskComposer(true)
   const open = async () => {
-    composer.create(await seed, tasks)
+    compose(await seed, tasks)
   }
   return (
     <>
@@ -108,15 +90,16 @@ export const NewTaskButton = ({ seed, directory, base, tasks, ...button }: NewTa
           void open()
         }}
       />
-      {composer.element}
+      {composer}
     </>
   )
 }
 
-interface TaskComposerDialogProps extends Composing {
-  directory: Promise<Directory>
-  base?: string
-  onReopen: () => void
+interface TaskComposerDialogProps {
+  seed: TaskSeed
+  tasks?: TasksPage
+  here: boolean
+  onReopen: (seed: TaskSeed) => void
 }
 
 const stepOwner = ({ assignee, needs }: PlanStep) => {
@@ -126,7 +109,7 @@ const stepOwner = ({ assignee, needs }: PlanStep) => {
   return needs.length ? 'Dopo le dipendenze' : 'Indipendente'
 }
 
-const differsFromSeed = ({ channel, steps, active }: PlanDraft, seed: TaskSeed) => {
+const differsFromSeed = ({ seed, channel, steps, active }: PlanDraft) => {
   const step = steps[active]
   return (
     steps.length > 1 ||
@@ -140,16 +123,18 @@ const differsFromSeed = ({ channel, steps, active }: PlanDraft, seed: TaskSeed) 
   )
 }
 
-const TaskComposerDialog = ({ seed, draft: initial, tasks, directory, base, onReopen }: TaskComposerDialogProps) => {
+const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, onReopen }: TaskComposerDialogProps) => {
   const router = useRouter()
+  const view = useView()
+  const current = useChannel()
   const { handleClose } = useDialogState()
+  const [draft, setDraft] = useState(() => draftFrom({ ...rest, channel: chosen ?? current }))
+  const { seed, channel, steps, active } = draft
   const key = draftKey(seed)
-  const [draft, setDraft] = useState(initial)
-  const [list, setList] = useState(tasks)
-  const { channel, steps, active } = draft
+  const [list, setList] = useState(() => taskList(channel, channel === seed.channel ? tasks : undefined))
   const step = steps[active]
   const multi = steps.length > 1
-  const hasDraft = differsFromSeed(draft, seed)
+  const hasDraft = differsFromSeed(draft)
   const tooMany = steps.findIndex((item) => item.needs.length > MAX_NEEDS)
 
   const keep = (next: PlanDraft) => {
@@ -170,7 +155,7 @@ const TaskComposerDialog = ({ seed, draft: initial, tasks, directory, base, onRe
       handleClose()
       closeNavigation()
       if (result.id !== undefined) {
-        router.push(threadIn(base ?? channelTasksPath(channel), result.id), { scroll: false })
+        router.push(threadIn(here ? view : channelTasksPath(channel), result.id), { scroll: false })
       }
     }
   )
@@ -207,7 +192,7 @@ const TaskComposerDialog = ({ seed, draft: initial, tasks, directory, base, onRe
               return
             }
             drafts.save(key, draft)
-            onReopen()
+            onReopen(seed)
           },
         },
       })
@@ -231,8 +216,7 @@ const TaskComposerDialog = ({ seed, draft: initial, tasks, directory, base, onRe
         <div className="scroll-pane">
           <fieldset disabled={pending} className="min-w-0 space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">
-              <DirectoryChannelSelect
-                directory={directory}
+              <ChannelSelect
                 label="Canale"
                 value={channel}
                 compact
@@ -273,7 +257,6 @@ const TaskComposerDialog = ({ seed, draft: initial, tasks, directory, base, onRe
               )}
               <div className="min-w-0 space-y-4" key={step.key}>
                 <StepText
-                  directory={directory}
                   channel={channel}
                   value={step.text}
                   onChange={(text) => {
@@ -286,7 +269,6 @@ const TaskComposerDialog = ({ seed, draft: initial, tasks, directory, base, onRe
                     <>
                       <div className="grid gap-3.5 min-[460px]:grid-cols-2">
                         <AssigneeSelect
-                          directory={directory}
                           channel={channel}
                           value={step.assignee}
                           onChange={(assignee) => {
@@ -369,13 +351,11 @@ const PlanSteps = ({ steps, active, onSelect }: PlanStepsProps) => (
 )
 
 const StepText = ({
-  directory,
   channel,
   value,
   onChange,
   index,
 }: {
-  directory: Promise<Directory>
   channel: string
   value: string
   onChange: (value: string) => void
@@ -387,7 +367,7 @@ const StepText = ({
     <div className="label">
       <label htmlFor="step-text">{index ? `Passaggio ${index}` : 'Cosa c’è da fare?'}</label>
       <div className="relative">
-        <MentionMenu directory={directory} channel={channel} controller={menu}>
+        <MentionMenu channel={channel} controller={menu}>
           <TriggerMenuInput
             render={<Textarea />}
             ref={inputRef}

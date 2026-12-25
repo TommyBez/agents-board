@@ -5,23 +5,23 @@ import { useEffect, useState, useTransition } from 'react'
 
 import { attemptOrToast } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
-import { useDialog } from '@/components/ui/dialog'
+import { useOpenDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
-import { projectPath, threadIn } from '@/lib/channels/routes'
+import { projectPath } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
 import { retryTask, taskWork } from '@/lib/tasks/actions'
 import type { TasksPage } from '@/lib/tasks/queries'
 import { AWAITING_APPROVAL } from '@/lib/tasks/state'
-import type { ChatTask, Directory, ThreadData } from '@/lib/types'
+import type { ChatTask, ThreadData } from '@/lib/types'
 
 import { useDates } from './dates'
 import { TaskActions } from './task-actions'
 import type { ClaimChange } from './task-actions'
 import { TaskMeta, TaskPerson } from './task-card'
 import { TASK_EDITS, TaskEditDialog } from './task-dialogs'
-import type { OpenEdit, TaskEdit } from './task-dialogs'
+import type { TaskEdit } from './task-dialogs'
 import { taskList } from './task-fields'
 import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
@@ -29,32 +29,24 @@ import { Options } from './ui'
 
 interface TaskDetailsProps {
   task: ChatTask
-  base: string
   dependencies: ThreadData['dependencies']
-  directory: Promise<Directory>
   tasks: Promise<TasksPage>
-  viewer: string
   onAnswer: () => void
 }
 
-export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer, onAnswer }: TaskDetailsProps) => {
+export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetailsProps) => {
   const [pending, start] = useTransition()
   const run = (call: () => Promise<ActionResult>, done?: string) => {
     start(async () => {
       await attemptOrToast(call, done)
     })
   }
-  const [editing, setEditing] = useState<OpenEdit | null>(null)
-  const dialog = useDialog()
-  const show = (edit: OpenEdit) => {
-    setEditing(edit)
-    dialog.handleShow()
-  }
+  const [dialog, show] = useOpenDialog()
   const open = (edit: TaskEdit) => {
-    show({ edit, task, tasks: taskList(task.channel, tasks) })
+    show(<TaskEditDialog edit={edit} task={task} tasks={taskList(task.channel, tasks)} />)
   }
   const answer = (question: string) => {
-    show({ edit: 'answer', task, question })
+    show(<TaskEditDialog edit="answer" task={task} question={question} />)
   }
   const { can } = task
   const change = (action: ClaimChange) => {
@@ -148,7 +140,7 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
         {task.creator.via !== undefined && ` ${viaPerson(task.creator.via)}`}
       </p>
       {task.claimUntil !== null && <Lease until={task.claimUntil} />}
-      {dependencies.length > 0 && <TaskDependencies dependencies={dependencies} base={base} />}
+      {dependencies.length > 0 && <TaskDependencies dependencies={dependencies} />}
       {task.blocked && <BlockedNotice blocked={task.blocked} onAnswer={can.answerInThread ? onAnswer : undefined} />}
       {task.result !== null && (
         <div className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
@@ -169,19 +161,18 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
           }}
         />
       )}
-      {dialog.show(editing && <TaskEditDialog editing={editing} directory={directory} viewer={viewer} />)}
+      {dialog}
     </section>
   )
 }
 
-const TaskDependencies = ({ dependencies, base }: Pick<TaskDetailsProps, 'dependencies' | 'base'>) => (
+const TaskDependencies = ({ dependencies }: Pick<TaskDetailsProps, 'dependencies'>) => (
   <div className="space-y-1.5">
     <h3 className="eyebrow">Dipende da</h3>
     {dependencies.map((item) => (
       <ThreadLink
         key={item.id}
         id={item.id}
-        href={threadIn(base, item.id)}
         className="hover:border-primary/35 block w-full min-w-0 rounded-lg border bg-white p-2 text-left"
       >
         <span className="flex items-center gap-2">

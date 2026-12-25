@@ -14,7 +14,7 @@ import { toast } from '@ui-sdk/react/toast'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowUp, Bold, CalendarClock, Clock3, Code2, FileText, Italic, LoaderCircle, Paperclip, ShieldCheck, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { startTransition, Suspense, use, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
+import { startTransition, Suspense, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
 import type { RefObject } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
@@ -30,10 +30,10 @@ import { sendMessage } from '@/lib/messages/actions'
 import { fileProblem, MAX_FILES_SIZE } from '@/lib/messages/attachments'
 import { REPEATS, scheduleProblem } from '@/lib/messages/repeats'
 import type { Repeat } from '@/lib/messages/repeats'
-import type { Directory, NamedActor, WorkspaceActor } from '@/lib/types'
+import type { WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-import { DirectoryChannelSelect } from './channel-select'
+import { ChannelSelect } from './channel-select'
 import { Choice } from './choice'
 import { localInput, tomorrow } from './format'
 import { MentionButton, MentionMenu } from './mention-menu'
@@ -41,7 +41,9 @@ import { MESSAGE_ROW } from './row-layout'
 import type { MessagePlace } from './row-layout'
 import { closeNavigation } from './sidebar-nav'
 import { ComposerSkeleton } from './skeletons'
+import { useView } from './thread-link'
 import { signalTyping } from './typing'
+import { useChannel, useDirectory, useScheduledFiles, useViewer } from './workspace-data'
 
 interface Draft {
   text: string
@@ -60,55 +62,29 @@ const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length &&
 
 type Field = RefObject<HTMLTextAreaElement | null>
 
-interface Writer {
-  directory: Promise<Directory>
-  scheduledFiles: boolean
-}
-
-interface Echo {
-  place: MessagePlace
-  author: NamedActor | Promise<NamedActor>
-}
-
-interface ChannelComposerProps extends Writer {
-  channel: string
-  viewer: Promise<NamedActor>
-}
-
-export const ChannelComposer = ({ channel, viewer, ...writer }: ChannelComposerProps) => {
+export const ChannelComposer = ({ channel }: { channel: string }) => {
   const composer = useDraft({ channel })
   const field = useRef<HTMLTextAreaElement>(null)
-  return (
-    <MessageField
-      {...writer}
-      composer={composer}
-      field={field}
-      placeholder={`Scrivi in #${composer.channel}…`}
-      className="sm:px-6"
-      echo={{ place: 'feed', author: viewer }}
-    />
-  )
+  return <MessageField composer={composer} field={field} placeholder={`Scrivi in #${composer.channel}…`} className="sm:px-6" echo="feed" />
 }
 
-interface ReplyComposerProps extends Writer {
+interface ReplyComposerProps {
   channel: string
   thread: string
   field: Field
-  viewer: NamedActor
   onPosted: () => void
 }
 
-export const ReplyComposer = ({ channel, thread, field, viewer, onPosted, ...writer }: ReplyComposerProps) => {
+export const ReplyComposer = ({ channel, thread, field, onPosted }: ReplyComposerProps) => {
   const composer = useDraft({ channel, re: thread })
   const { noSync, at } = composer.draft
   return (
     <MessageField
-      {...writer}
       composer={composer}
       field={field}
       placeholder="Rispondi nella conversazione…"
       className="sm:px-4"
-      echo={{ place: 'thread', author: viewer }}
+      echo="thread"
       onType={(text) => {
         if (!noSync && (at ?? '') === '' && text.trim()) {
           signalTyping(channel, thread)
@@ -119,22 +95,16 @@ export const ReplyComposer = ({ channel, thread, field, viewer, onPosted, ...wri
   )
 }
 
-interface DirectMessageDialogProps extends Writer {
-  actor: WorkspaceActor
-  channel: string
-  base?: string
-}
-
-export const DirectMessageDialog = ({ actor, channel, base, ...writer }: DirectMessageDialogProps) => {
+export const DirectMessageDialog = ({ actor, here = false }: { actor: WorkspaceActor; here?: boolean }) => {
   const { handleClose } = useDialogState()
   const router = useRouter()
-  const composer = useDraft({ channel, to: actor.handle })
+  const view = useView()
+  const composer = useDraft({ channel: useChannel(), to: actor.handle })
   return (
     <Modal title="Nuovo messaggio" busy={composer.pending} className="max-w-[570px]">
       <div className="scroll-pane">
         <div className="space-y-3 px-4 pt-4 pb-1 sm:px-5">
-          <DirectoryChannelSelect
-            directory={writer.directory}
+          <ChannelSelect
             label="Canale"
             showLabel
             value={composer.channel}
@@ -152,14 +122,13 @@ export const DirectMessageDialog = ({ actor, channel, base, ...writer }: DirectM
         </div>
         <Suspense fallback={<ComposerSkeleton />}>
           <DirectMessageField
-            {...writer}
             recipient={actor.handle}
             composer={composer}
             onSent={(id, scheduled) => {
               handleClose()
               closeNavigation()
               if (id !== undefined && !scheduled) {
-                router.push(threadIn(base ?? channelPath(composer.channel), id), { scroll: false })
+                router.push(threadIn(here ? view : channelPath(composer.channel), id), { scroll: false })
               }
             }}
           />
@@ -169,15 +138,15 @@ export const DirectMessageDialog = ({ actor, channel, base, ...writer }: DirectM
   )
 }
 
-interface DirectMessageFieldProps extends Writer {
+interface DirectMessageFieldProps {
   recipient: string
   composer: Composer
   onSent: (id: string | undefined, scheduled: boolean) => void
 }
 
-const DirectMessageField = ({ recipient, composer, onSent, ...writer }: DirectMessageFieldProps) => {
+const DirectMessageField = ({ recipient, composer, onSent }: DirectMessageFieldProps) => {
   const field = useRef<HTMLTextAreaElement>(null)
-  const people = peopleIn(use(writer.directory), composer.channel)
+  const people = peopleIn(useDirectory(), composer.channel)
   const available = [...people.people, ...people.agents].some(({ handle }) => handle === recipient)
   return (
     <>
@@ -187,7 +156,6 @@ const DirectMessageField = ({ recipient, composer, onSent, ...writer }: DirectMe
         </div>
       )}
       <MessageField
-        {...writer}
         composer={composer}
         field={field}
         placeholder={`Scrivi in #${composer.channel}…`}
@@ -235,8 +203,6 @@ const useDraft = ({ channel, re, to }: { channel: string; re?: string; to?: stri
 }
 
 const MessageField = ({
-  directory,
-  scheduledFiles,
   composer,
   field,
   placeholder,
@@ -247,19 +213,20 @@ const MessageField = ({
   onType,
   onSending,
   onSent,
-}: Writer & {
+}: {
   composer: Composer
   field: Field
   placeholder: string
   className: string
   autoFocus?: boolean
   available?: boolean
-  echo?: Echo
+  echo?: MessagePlace
   onType?: (text: string) => void
   onSending?: () => void
   onSent?: (id: string | undefined, scheduled: boolean) => void
 }) => {
   const router = useRouter()
+  const scheduledFiles = useScheduledFiles()
   const { key, draft, channel, re, to, change, error, setError, pending, start } = composer
   const [sending, addSending] = useOptimistic<Sending[], Sending>([], (list, message) => [...list, message])
   const { text, files, noSync, at, every } = draft
@@ -360,7 +327,7 @@ const MessageField = ({
     <>
       {echo && sending.length > 0 && (
         <Suspense fallback={null}>
-          <SendingRows messages={sending} {...echo} />
+          <SendingRows messages={sending} place={echo} />
         </Suspense>
       )}
       <form
@@ -411,7 +378,7 @@ const MessageField = ({
                 </FileInputItem>
               </FileInputList>
             )}
-            <MentionMenu directory={directory} channel={channel} controller={menu}>
+            <MentionMenu channel={channel} controller={menu}>
               <TriggerMenuInput
                 render={<Textarea />}
                 ref={field}
@@ -595,8 +562,8 @@ interface Sending {
   files: string[]
 }
 
-const SendingRows = ({ messages, place, author }: Echo & { messages: Sending[] }) => {
-  const actor = 'then' in author ? use(author) : author
+const SendingRows = ({ messages, place }: { messages: Sending[]; place: MessagePlace }) => {
+  const actor = useViewer()
   return (
     <div className="max-h-[40dvh] shrink-0 overflow-y-auto">
       {messages.map(({ clientId, text, files }) => (

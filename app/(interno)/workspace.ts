@@ -31,14 +31,21 @@ export const workspaceSession = cache(async () => {
   return { member, access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
 })
 
+type Session = Awaited<ReturnType<typeof workspaceSession>>
+
+const loader = <Args extends unknown[], Result>(load: (session: Session, ...args: Args) => Promise<Result>) =>
+  cache(async (...args: Args) => await load(await workspaceSession(), ...args))
+
 export const viewerActor = cache(async (): Promise<NamedActor> => {
   const { member } = await workspaceSession()
   return { handle: member.handle, name: fullName(member.firstName, member.lastName), kind: 'human' }
 })
 
-export const actors = cache(async () => {
-  const { member } = await workspaceSession()
-  return await listActors(member)
+export const actors = loader(async ({ member }) => await listActors(member))
+
+export const person = cache(async (handle: string) => {
+  const everyone = await actors()
+  return everyone.find((actor) => actor.handle === handle) ?? notFound()
 })
 
 export const channelSession = cache(async (channel: string) => {
@@ -69,47 +76,28 @@ export const channelTasks = cache(async (channel: string) => {
   return await taskList(member, access, { channel })
 })
 
-export const workspaceTasks = cache(async (project: string) => {
-  const { member, access } = await workspaceSession()
-  return await taskList(member, access, { project: project || undefined })
-})
+export const workspaceTasks = loader(
+  async ({ member, access }, project: string) => await taskList(member, access, { project: project || undefined })
+)
 
-export const followed = cache(async () => {
-  const { member, access } = await workspaceSession()
-  return await followedChannels(member.handle, access)
-})
+export const followed = loader(async ({ member, access }) => await followedChannels(member.handle, access))
 
-export const directory = cache(async () => {
-  const { member, access } = await workspaceSession()
-  return await channelDirectory(member, access)
-})
+export const directory = loader(async ({ member, access }) => await channelDirectory(member, access))
 
-export const unread = cache(async () => {
-  const { member, access } = await workspaceSession()
-  return await unreadSummary(member, access)
-})
+export const unread = loader(async ({ member, access }) => await unreadSummary(member, access))
 
 export const threadUnread = cache(async (id: string) => {
   const summary = await unread()
   return summary.ids.includes(id) || summary.more
 })
 
-export const inbox = cache(async (view: InboxView) => {
-  const { member, access } = await workspaceSession()
-  return await inboxRows(member, access, view)
-})
+export const inbox = loader(async ({ member, access }, view: InboxView) => await inboxRows(member, access, view))
 
-export const schedules = cache(async () => {
-  const { member, access } = await workspaceSession()
-  return await listSchedules(access, member.handle)
-})
+export const schedules = loader(async ({ member, access }) => await listSchedules(access, member.handle))
 
-export const thread = cache(async (id: string, all: boolean, reveal: string) => {
-  const { member, access } = await workspaceSession()
-  return await readThread(id, member, access, { all, reveal: reveal || undefined })
-})
+export const thread = loader(
+  async ({ member, access }, id: string, all: boolean, reveal: string) =>
+    await readThread(id, member, access, { all, reveal: reveal || undefined })
+)
 
-export const threadFollowing = cache(async (id: string) => {
-  const { member, access } = await workspaceSession()
-  return await threadFollowed(member, access, id)
-})
+export const threadFollowing = loader(async ({ member, access }, id: string) => await threadFollowed(member, access, id))

@@ -15,30 +15,27 @@ import type { ThreadJump } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { inspectTaskBrief } from '@/lib/mcp/briefs'
 import type { TasksPage } from '@/lib/tasks/queries'
-import type { Directory, NamedActor, ThreadData } from '@/lib/types'
+import type { ThreadData } from '@/lib/types'
 
 import { ReplyComposer } from './composer'
 import { DayBreak } from './dates'
 import { plural } from './format'
 import { revealMessage, ThreadMessage, useSaveToInbox } from './message-item'
-import { CloseLink } from './panel-header'
 import { TaskDetails } from './task-details'
 import { ThreadFind, useThreadFind } from './thread-find'
+import { CloseLink, useView } from './thread-link'
 import { TypingStatus, useTyping } from './typing'
 import { copyLink, copyWithNotice, Options } from './ui'
 import { useStickToBottom } from './use-stick-to-bottom'
+import { useViewer } from './workspace-data'
 
 interface ThreadPanelProps {
-  base: string
   id: string
   data: ThreadData
   jump: ThreadJump
   following: Promise<boolean | null>
   channelFollowed: Promise<boolean>
-  directory: Promise<Directory>
   tasks: Promise<TasksPage>
-  viewer: NamedActor
-  scheduledFiles: boolean
 }
 
 const repliesLabel = ({ earlier, replies }: ThreadData) => {
@@ -48,12 +45,11 @@ const repliesLabel = ({ earlier, replies }: ThreadData) => {
   return replies.length ? plural(replies.length, 'risposta', 'risposte') : 'Nessuna risposta'
 }
 
-export const ThreadPanel = (props: ThreadPanelProps) => {
-  const { base, id, data, jump, following, channelFollowed, directory, tasks, viewer, scheduledFiles } = props
+export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks }: ThreadPanelProps) => {
   const router = useRouter()
-  const closeHref = pagedPath(base, jump.pages)
+  const view = useView()
   const close = () => {
-    router.replace(closeHref, { scroll: false })
+    router.replace(pagedPath(view, jump.pages), { scroll: false })
   }
   const { root } = data
   const panel = useRef<HTMLDivElement>(null)
@@ -82,8 +78,15 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
   const search = (query: string | null) => {
     find.update(query)
     if (query !== null && data.earlier) {
-      router.replace(threadIn(base, id, { ...jump, all: true }), { scroll: false })
+      router.replace(threadIn(view, id, { ...jump, all: true }), { scroll: false })
     }
+  }
+  const menu = {
+    id,
+    data,
+    onFind: () => {
+      search('')
+    },
   }
   useShortcut(
     'escape',
@@ -127,43 +130,16 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
             <ExternalLink className="size-3 shrink-0" />
           </Link>
         </h2>
-        <ThreadMenuBoundary
-          id={id}
-          data={data}
-          viewer={viewer.handle}
-          onFind={() => {
-            search('')
-          }}
-        >
-          <Suspense
-            fallback={
-              <ThreadMenu
-                id={id}
-                data={data}
-                viewer={viewer.handle}
-                onFind={() => {
-                  search('')
-                }}
-              />
-            }
-          >
-            <FollowedThreadMenu
-              id={id}
-              data={data}
-              viewer={viewer.handle}
-              onFind={() => {
-                search('')
-              }}
-              following={following}
-              channelFollowed={channelFollowed}
-            />
+        <ThreadMenuBoundary {...menu}>
+          <Suspense fallback={<ThreadMenu {...menu} />}>
+            <FollowedThreadMenu {...menu} following={following} channelFollowed={channelFollowed} />
           </Suspense>
         </ThreadMenuBoundary>
-        <CloseLink href={closeHref} />
+        <CloseLink pages={jump.pages} />
       </div>
       <ThreadFind find={find} more={data.earlier} />
       <div className="scroll-pane py-2" ref={stick.ref} onScroll={stick.handleScroll}>
-        <ThreadMessage message={root} highlight={find.found?.id === root.id} match={find.term} directory={directory} />
+        <ThreadMessage message={root} highlight={find.found?.id === root.id} match={find.term} />
         {data.source && (
           <div className="bg-sidebar mx-5 my-2 rounded-lg p-3 text-sm">
             <p className="text-muted-foreground mb-1">Discussione interna. Nessun contenuto viene copiato.</p>
@@ -173,15 +149,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
           </div>
         )}
         {data.task && (
-          <TaskDetails
-            task={data.task}
-            base={base}
-            dependencies={data.dependencies}
-            directory={directory}
-            tasks={tasks}
-            viewer={viewer.handle}
-            onAnswer={() => composer.current?.focus()}
-          />
+          <TaskDetails task={data.task} dependencies={data.dependencies} tasks={tasks} onAnswer={() => composer.current?.focus()} />
         )}
         <div className="mx-5 mt-1 flex items-center gap-3 py-2">
           <h3 className="text-muted-foreground shrink-0 text-[12px] font-medium">{repliesLabel(data)}</h3>
@@ -201,7 +169,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
           )}
         </div>
         {data.earlier && (
-          <Link href={threadIn(base, id, { ...jump, all: true })} replace scroll={false} className="button small mx-auto my-2 flex w-fit">
+          <Link href={threadIn(view, id, { ...jump, all: true })} replace scroll={false} className="button small mx-auto my-2 flex w-fit">
             Mostra le risposte precedenti
           </Link>
         )}
@@ -215,14 +183,14 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
                 <span className="bg-primary/30 h-px flex-1" />
               </div>
             )}
-            <ThreadMessage message={reply} highlight={target === reply.id} match={find.term} directory={directory} />
+            <ThreadMessage message={reply} highlight={target === reply.id} match={find.term} />
           </Fragment>
         ))}
         {data.truncated && (
           <div className="mx-5 my-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[13px]">
             <span className="subtle">Mostrate le prime {MAX_THREAD_REPLIES.toLocaleString('it')} risposte</span>
             <Link
-              href={threadIn(base, root.id, { pages: jump.pages })}
+              href={threadIn(view, root.id, { pages: jump.pages })}
               replace
               scroll={false}
               className="text-primary font-medium hover:underline"
@@ -240,9 +208,6 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
         channel={root.channel}
         thread={root.id}
         field={composer}
-        viewer={viewer}
-        directory={directory}
-        scheduledFiles={scheduledFiles}
         onPosted={() => {
           stick.follow()
         }}
@@ -265,8 +230,9 @@ interface FollowedThreadMenuProps extends Omit<ThreadMenuProps, 'following' | 'm
   channelFollowed: Promise<boolean>
 }
 
-const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: ThreadMenuProps) => {
+const ThreadMenu = ({ id, data, onFind, following: resolved, muted }: ThreadMenuProps) => {
   const { root, task } = data
+  const viewer = useViewer()
   const saving = useSaveToInbox()
   const [changing, start] = useTransition()
   const pending = saving.pending || changing
@@ -283,7 +249,7 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
       return
     }
     const { assignee } = task
-    const mine = assignee?.kind === 'external-agent' && assignee.via === viewer
+    const mine = assignee?.kind === 'external-agent' && assignee.via === viewer.handle
     void copyWithNotice(inspectTaskBrief(task.id, mine ? assignee.name : undefined), 'Contesto copiato', 'Copia non riuscita.')
   }
   return (
@@ -344,7 +310,6 @@ const FollowedThreadMenu = ({ following, channelFollowed, ...props }: FollowedTh
 interface ThreadMenuProps {
   id: string
   data: ThreadData
-  viewer: string
   onFind: () => void
   following?: boolean | null
   muted?: boolean

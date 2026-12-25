@@ -12,3 +12,5 @@ export const DynamicMarker = () => (
     <Connection />
   </Suspense>
 )
+
+export const EmptyPage = () => null
