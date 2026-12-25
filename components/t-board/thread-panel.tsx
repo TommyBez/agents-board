@@ -33,8 +33,7 @@ interface ThreadPanelProps {
   id: string
   data: ThreadData
   jump: ThreadJump
-  following: Promise<boolean | null>
-  channelFollowed: Promise<boolean>
+  follows: Promise<[thread: boolean | null, channel: boolean]>
   tasks: Promise<TasksPage>
 }
 
@@ -45,7 +44,7 @@ const repliesLabel = ({ earlier, replies }: ThreadData) => {
   return replies.length ? plural(replies.length, 'risposta', 'risposte') : 'Nessuna risposta'
 }
 
-export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks }: ThreadPanelProps) => {
+export const ThreadPanel = ({ id, data, jump, follows, tasks }: ThreadPanelProps) => {
   const router = useRouter()
   const view = useView()
   const close = () => {
@@ -112,7 +111,7 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
         </h2>
         <ThreadMenuBoundary {...menu}>
           <Suspense fallback={<ThreadMenu {...menu} />}>
-            <ThreadMenu {...menu} following={following} channelFollowed={channelFollowed} />
+            <ThreadMenu {...menu} follows={follows} />
           </Suspense>
         </ThreadMenuBoundary>
         <CloseLink pages={jump.pages} />
@@ -196,18 +195,18 @@ const returnFocus = (id: string) => {
   ;[...links].find((link) => link.checkVisibility())?.focus()
 }
 
-interface ThreadMenuProps extends Partial<Pick<ThreadPanelProps, 'following' | 'channelFollowed'>> {
+interface ThreadMenuProps extends Partial<Pick<ThreadPanelProps, 'follows'>> {
   id: string
   data: ThreadData
   onFind: () => void
 }
 
-const ThreadMenu = ({ id, data, onFind, following: followed, channelFollowed }: ThreadMenuProps) => {
+const ThreadMenu = ({ id, data, onFind, follows }: ThreadMenuProps) => {
   const { root, task } = data
   const viewer = useViewer()
   const saving = useSaveToInbox(root.id)
-  const { pending: changing, following, change } = useFollowing(followed && use(followed), { id: root.id })
-  const inFollowedChannel = channelFollowed && use(channelFollowed)
+  const [followed, inFollowedChannel] = follows ? use(follows) : []
+  const { pending: changing, following, change } = useFollowing(followed, { id: root.id })
   const pending = saving.pending || changing
   return (
     <>

@@ -54,8 +54,7 @@ const Thread = async ({ id, jump, markRead }: { id: string; jump: ThreadJump; ma
         data={data}
         jump={jump}
         tasks={channelTasks(root.channel)}
-        following={threadFollowing(root.id)}
-        channelFollowed={followed().then((channels) => channels.includes(root.channel))}
+        follows={Promise.all([threadFollowing(root.id), followed().then((channels) => channels.includes(root.channel))])}
       />
       {markRead === true && <MarkRead id={id} unread={unread().then(({ ids, more }) => ids.includes(id) || more)} />}
     </>
