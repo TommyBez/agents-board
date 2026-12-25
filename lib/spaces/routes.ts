@@ -36,29 +36,28 @@ export type WriteMode = keyof typeof WRITE
 
 type Query = Readonly<Record<string, unknown>>
 
-const field = (query: Query, name: keyof typeof PARAMS): string => {
-  const value = query[PARAMS[name]]
-  return typeof value === 'string' ? value.trim() : ''
-}
-
 export const parseSpaceQuery = (query: Query) => {
-  const search = field(query, 'search').slice(0, MAX_SEARCH_TEXT)
-  const project = field(query, 'project')
+  const field = (name: keyof typeof PARAMS) => {
+    const value = query[PARAMS[name]]
+    return typeof value === 'string' ? value.trim() : ''
+  }
+  const search = field('search').slice(0, MAX_SEARCH_TEXT)
+  const project = field('project')
   return {
-    preview: field(query, 'preview') === ON,
+    preview: field('preview') === ON,
     filters: {
       search: search.length < MIN_CHANNEL_SEARCH_TEXT ? '' : search,
-      before: field(query, 'before'),
+      before: field('before'),
       project: validProject(project) ? project : '',
-      filter: FILTERS.find((filter) => filter === field(query, 'filter')) ?? 'all',
+      filter: FILTERS.find((filter) => filter === field('filter')) ?? 'all',
     },
-    write: (['post', 'assign'] as const).find((mode) => WRITE[mode] === field(query, 'write')),
-    to: field(query, 'to'),
-    example: field(query, 'example') === ON,
-    expired: field(query, 'expired') === EXPIRED,
-    after: field(query, 'after') || undefined,
-    internal: field(query, 'internal') === ON,
-    fromInside: field(query, 'fromInside') === ON,
+    write: (['post', 'assign'] as const).find((mode) => WRITE[mode] === field('write')),
+    to: field('to'),
+    example: field('example') === ON,
+    expired: field('expired') === EXPIRED,
+    after: field('after') || undefined,
+    internal: field('internal') === ON,
+    fromInside: field('fromInside') === ON,
   }
 }
 
