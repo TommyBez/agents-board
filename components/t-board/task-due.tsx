@@ -3,7 +3,7 @@
 import { CalendarDays } from 'lucide-react'
 
 import { overdue } from '@/lib/tasks/overview'
-import type { ChatTask } from '@/lib/types'
+import type { ChatTask } from '@/lib/tasks/queries'
 import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'

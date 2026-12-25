@@ -13,7 +13,7 @@ import type { PeopleResponse } from './mentions'
 import { externalIdentities, recipients } from './recipients'
 import { INTERNAL } from './spaces/model'
 import type { TaskPerson } from './tasks/policy'
-import type { ChatAuthor, WorkspaceActor } from './types'
+import type { WorkspaceActor } from './types'
 
 export const internalAgents = async () => await externalIdentities(db, INTERNAL)
 
@@ -31,7 +31,7 @@ export const listActors = async (viewer: TaskPerson): Promise<WorkspaceActor[]> 
 export const knownAuthors = async (viewer: TaskPerson) => {
   const { people, agents, identities } = await actorsIn(viewer)
   const listed = new Map([...agents, ...people].map(({ handle, name }) => [handle, name]))
-  const authorNamed = (handle: string): ChatAuthor => {
+  const authorNamed = (handle: string) => {
     const author = authorOf(handle, identities)
     const name = listed.get(handle)
     return { ...author, name: name ?? (author.kind === 'human' ? `@${handle}` : author.name), listed: name !== undefined }

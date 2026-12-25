@@ -1,6 +1,5 @@
-import type { ChatTask } from '@/lib/types'
-
 import { PRIORITIES } from './labels'
+import type { ChatTask } from './queries'
 import { isFinished, laneFor, needsReview } from './state'
 import type { TaskState } from './state'
 

@@ -11,10 +11,9 @@ import { readableRoot } from '@/lib/board/threads'
 import { INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { knownAuthors } from '@/lib/people'
-import type { ChatTask } from '@/lib/types'
+import type { Page } from '@/lib/types'
 
 import { fieldFilter } from './labels'
-import type { TasksPage } from './page'
 import { isTaskRoot, taskCapabilities } from './policy'
 import type { TaskPerson } from './policy'
 import { dashboardPage } from './queue'
@@ -63,7 +62,13 @@ export const taskContext = async (member: TaskPerson, access: ChannelAccess, mes
   return { ...authors, principal, visible, viewer: { ...INTERNAL_SCOPE, profile: member.handle, person: member } }
 }
 
-export const projectTask = (message: MessageView, context: TaskContext, replies: number): ChatTask | null => {
+export type ChatTask = NonNullable<ReturnType<typeof projectTask>>
+
+export interface TasksPage extends Page<ChatTask> {
+  channelRequired?: boolean
+}
+
+export const projectTask = (message: MessageView, context: TaskContext, replies: number) => {
   const snapshot = message.deleted ? null : taskSnapshot(message)
   if (!snapshot) {
     return null
@@ -87,7 +92,7 @@ export const taskPage = async (
   member: TaskPerson,
   access: ChannelAccess,
   { channel, after, project, limit = TASK_PAGE }: { channel?: string; after?: string; project?: string; limit?: number }
-): Promise<TasksPage> => {
+) => {
   const page = await dashboardPage(scopedBoard(access, member.handle, false, channel), {
     channel,
     after,

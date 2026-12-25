@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { nameVia } from '@/lib/mentions'
 import { concerns } from '@/lib/tasks/overview'
-import type { ChatTask } from '@/lib/types'
+import type { ChatTask } from '@/lib/tasks/queries'
 import { cn } from '@/lib/utils'
 
 import { actorItem, Choice, fieldsOf } from './choice'

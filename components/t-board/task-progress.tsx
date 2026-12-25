@@ -4,7 +4,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { projectPath } from '@/lib/channels/routes'
 import { progressOf } from '@/lib/tasks/overview'
 import type { projectsOf } from '@/lib/tasks/overview'
-import type { ChatTask } from '@/lib/types'
+import type { ChatTask } from '@/lib/tasks/queries'
 import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'

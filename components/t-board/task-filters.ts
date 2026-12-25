@@ -1,7 +1,7 @@
 import { concerns, needsDecision, overdue } from '@/lib/tasks/overview'
+import type { ChatTask } from '@/lib/tasks/queries'
 import { isFinished, laneFor, TASK_STATE } from '@/lib/tasks/state'
 import type { TaskState } from '@/lib/tasks/state'
-import type { ChatTask } from '@/lib/types'
 
 interface Perspective {
   viewer: string

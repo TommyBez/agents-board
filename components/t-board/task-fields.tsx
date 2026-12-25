@@ -25,6 +25,7 @@ import {
 import { CalendarDays, ChevronLeft, ChevronRight, Flag, X } from 'lucide-react'
 import { Suspense, useId } from 'react'
 import type { ReactNode } from 'react'
+import { z } from 'zod/mini'
 
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -33,9 +34,8 @@ import { snippet } from '@/lib/messages/snippet'
 import { MAX_PROJECT, PRIORITIES } from '@/lib/tasks/labels'
 import type { TaskFields } from '@/lib/tasks/labels'
 import { MAX_NEEDS } from '@/lib/tasks/limits'
-import { tasksPage } from '@/lib/tasks/page'
-import type { TasksPage } from '@/lib/tasks/page'
-import type { ChatTask } from '@/lib/types'
+import type { TasksPage } from '@/lib/tasks/queries'
+import { TASK_STATES } from '@/lib/tasks/state'
 import { cn } from '@/lib/utils'
 
 import { Choice, CHOICE_POPUP, CHOICE_ROW, fieldsOf } from './choice'
@@ -45,7 +45,7 @@ import { paged, Pages } from './paged'
 import type { Paged } from './paged'
 import { PRIORITY } from './task-card'
 
-export const FieldInputs = ({ tasks, ...fields }: Controlled<TaskFields> & { tasks: ChatTask[] }) => {
+export const FieldInputs = ({ tasks, ...fields }: Controlled<TaskFields> & { tasks: { project: string }[] }) => {
   const field = fieldsOf(fields)
   const { value: project, onChange: setProject } = field('project')
   const projects = [...new Set(tasks.map((task) => task.project).filter(Boolean))]
@@ -191,7 +191,14 @@ const DueDate = ({ value, onChange }: Controlled<string>) => {
   )
 }
 
-export type TaskList = Paged<TasksPage>
+const tasksPage = z.object({
+  items: z.array(z.object({ id: z.string(), text: z.string(), project: z.string(), state: z.enum(TASK_STATES) })),
+  next: z.nullable(z.string()),
+})
+
+type ListedTasks = z.infer<typeof tasksPage>
+
+export type TaskList = Paged<ListedTasks>
 
 export const taskList = (channel: string, first?: TasksPage | Promise<TasksPage>): TaskList =>
   paged((after) => linkTo('/api/tasks', { channel, dopo: after }), tasksPage, first)
@@ -200,7 +207,7 @@ interface ChannelTasksProps {
   list: TaskList
   onChange: (list: TaskList) => void
   label?: string
-  children: (tasks: ChatTask[], loaded: boolean) => ReactNode
+  children: (tasks: ListedTasks['items'], loaded: boolean) => ReactNode
 }
 
 export const ChannelTasks = ({ list, onChange, label = 'Carica altri', children }: ChannelTasksProps) => (

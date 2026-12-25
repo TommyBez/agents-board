@@ -1,8 +1,10 @@
-import type { TasksPage } from './tasks/page'
+export interface NamedActor {
+  handle: string
+  name: string
+  kind: 'human' | 'agent' | 'external-agent'
+  via?: string
+}
 
-export type ChatTask = TasksPage['items'][number]
-export type ChatAuthor = ChatTask['creator']
-export type NamedActor = Omit<ChatAuthor, 'listed'>
 export type AuthorKind = NamedActor['kind']
 
 export interface WorkspaceActor extends NamedActor {

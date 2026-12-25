@@ -8,7 +8,7 @@ import { MAX_TASK_RESULT } from '@/lib/board/limits'
 import type { ChatMessage } from '@/lib/messages/queries'
 import { snippet } from '@/lib/messages/snippet'
 import { assignTask, cancelTask, convertToTask, setTaskNeeds, taskWork, updateTaskFields } from '@/lib/tasks/actions'
-import type { ChatTask } from '@/lib/types'
+import type { ChatTask } from '@/lib/tasks/queries'
 
 import { AssigneeSelect } from './directory-choice'
 import { ChannelTasks, FieldInputs, NeedsInput } from './task-fields'
