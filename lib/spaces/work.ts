@@ -53,11 +53,9 @@ export const postToSpace = async (actor: HumanActor, { clientId, text, files, to
   const { board, shared } = actor
   checkContent(text, files)
   const root = thread === undefined ? null : await conversationAt(actor, thread)
-  const body = await sharedText(shared.space, text, to)
-  const attachments = await uploadFiles(board, files)
-  await shared.live()
   const id = `space-${spaceMessageId(actor, root ? 'reply' : 'post', clientId, root?.id)}`
-  const message = { id, text: body, attachments, noSync: true }
+  const message = { id, text: await sharedText(shared.space, text, to), attachments: await uploadFiles(board, files), noSync: true }
+  await shared.live()
   const sent = await (root ? board.reply(root.id, message) : board.post(shared.space.path, message))
   return await posted(actor, root?.id ?? sent.id)
 }
