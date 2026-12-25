@@ -4,29 +4,26 @@ import type { ScheduleToFn } from 'eve/schedules'
 
 import type { Database } from '../../lib/db/database'
 import { failureMessage } from '../../lib/db/failure'
-import { beginDelivery, deliveryKey, finishDelivery, isCurrentAttempt, MAX_ATTEMPTS, openDispatches } from '../../lib/dev-agent/records'
+import { beginDelivery, deliveryKey, finishDelivery, isCurrentAttempt, openDispatches } from '../../lib/dev-agent/records'
 import type { ClaimRecord, DeliveryAttempt } from '../../lib/dev-agent/records'
-import { freshAdminFacts, hasAdmin } from './admin'
+import { freshAdminFacts } from './admin'
 import { boardClient, devClient } from './board'
 import { claimTask, releaseClaim, ReleasedClaimError } from './claims'
 import { database } from './db'
 import { adminAuth } from './session'
-import type { Turn } from './session'
 import { diagnosticId } from './turn'
 import { prepareDispatch, workContext } from './work'
+import type { Decision } from './work'
 
 const board = boardChannel()
-const RECOVERY_PAGE_SIZE = 50
-const RECOVERY_PAGES = 10
+const MAX_ATTEMPTS = 3
 
 type HandoffResult = { status: 'started' } | { status: 'skipped' | 'unavailable'; reason: string }
 
 const failedAttempt = async (
   db: Database,
   record: DeliveryAttempt,
-  threadVerified: boolean,
-  error: unknown,
-  releasedEpoch?: number
+  { error, threadVerified, releasedEpoch }: { error: unknown; threadVerified: boolean; releasedEpoch?: number }
 ): Promise<HandoffResult> => {
   const stage = threadVerified ? 'delivery failed' : 'board error'
   const diagnostic = diagnosticId(record.id)
@@ -42,7 +39,7 @@ const failedAttempt = async (
         noSync: true,
       })
     } catch (error_) {
-      console.warn('[dev-agent] could not post the failure note:', error_ instanceof Error ? error_.message : error_)
+      console.warn('[dev-agent] could not post the failure note:', failureMessage(error_))
     }
   }
   return { status: 'unavailable', reason: stage }
@@ -50,20 +47,19 @@ const failedAttempt = async (
 
 const start = async (db: Database, team: Board, record: DeliveryAttempt, to: ScheduleToFn): Promise<HandoffResult> => {
   const facts = await freshAdminFacts()
-  if (!hasAdmin(facts)) {
+  if (!facts) {
     const reason = 'administrator or board identity unavailable'
     await finishDelivery(db, record, { status: 'deferred', note: reason })
     return { status: 'unavailable', reason }
   }
 
-  let work
-  try {
-    work = await prepareDispatch(db, team, record, facts)
-  } catch (error) {
-    return await failedAttempt(db, record, false, error)
-  }
+  const work = await prepareDispatch({ db, team, record, facts }).catch((error: unknown): Decision => ({
+    status: 'failed',
+    error,
+    threadVerified: false,
+  }))
   if (work.status === 'failed') {
-    return await failedAttempt(db, record, true, work.error)
+    return await failedAttempt(db, record, work)
   }
   if (work.status !== 'ready') {
     await finishDelivery(db, record, work)
@@ -75,33 +71,27 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
   }
 
   let claimed: ClaimRecord | null = null
-  let turn: Turn
   try {
     if (work.task === 'claim') {
       claimed = await claimTask(db, await devClient(), work.root, record)
     }
-    turn = {
-      thread: work.root.id,
-      channel: work.root.channel,
-      dispatch: { id: record.id, attempt: record.attempt },
-      claimEpoch: claimed?.epoch ?? null,
-    }
-    if (!(await isCurrentAttempt(db, turn.dispatch))) {
+    if (!(await isCurrentAttempt(db, record))) {
       if (claimed) {
         await releaseClaim(db, claimed)
       }
       return { status: 'skipped', reason: 'dispatch withdrawn' }
     }
-    const session = work.task === 'held' ? { ...turn, claimEpoch: work.epoch } : turn
-    await to(board, { thread: turn.thread }).send(work.trigger.text, {
-      auth: adminAuth(facts, session),
+    const { id: thread, channel } = work.root
+    const claimEpoch = work.task === 'held' ? work.epoch : (claimed?.epoch ?? null)
+    await to(board, { thread }).send(work.trigger.text, {
+      auth: adminAuth(facts, { dispatch: record.id, attempt: record.attempt, channel, thread, claimEpoch }),
       idempotencyKey: deliveryKey(record),
-      context: workContext(work, facts),
+      context: [workContext(work, facts)],
     })
   } catch (error) {
     const alreadyReleased = error instanceof ReleasedClaimError ? error.epoch : undefined
     const releasedEpoch = claimed ? await releaseClaim(db, claimed) : alreadyReleased
-    return await failedAttempt(db, record, true, error, releasedEpoch)
+    return await failedAttempt(db, record, { error, threadVerified: true, releasedEpoch })
   }
 
   try {
@@ -129,24 +119,8 @@ export const deliver = async (to: ScheduleToFn, id: string): Promise<HandoffResu
   }
 }
 
-const recoverPages = async (
-  db: Database,
-  to: ScheduleToFn,
-  pagesLeft: number,
-  after?: { createdAt: string; id: string }
-): Promise<{ tried: number; started: number }> => {
-  const records = await openDispatches(db, { limit: RECOVERY_PAGE_SIZE, after })
-  const results = await Array.fromAsync(records, async ({ id }) => await deliver(to, id))
-  const tried = results.length
-  const started = results.filter(({ status }) => status === 'started').length
-  if (records.length < RECOVERY_PAGE_SIZE || pagesLeft === 1) {
-    return { tried, started }
-  }
-  const later = await recoverPages(db, to, pagesLeft - 1, records.at(-1))
-  return { tried: tried + later.tried, started: started + later.started }
-}
-
 export const recoverOpenDispatches = async (to: ScheduleToFn) => {
-  const db = await database()
-  return await recoverPages(db, to, RECOVERY_PAGES)
+  const open = await openDispatches(await database())
+  const results = await Array.fromAsync(open, async ({ id }) => await deliver(to, id))
+  return { tried: results.length, started: results.filter(({ status }) => status === 'started').length }
 }

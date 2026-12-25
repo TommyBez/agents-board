@@ -5,7 +5,8 @@ import { DEV_PROFILE } from '../../lib/agents.ts'
 import { ACTIVITY_REPEAT_MS } from '../../lib/dev-agent/timing.ts'
 import { MAX_STATUS } from '../../lib/messages/typing.ts'
 import { testWorkspace } from '../../lib/testing/workspace.mjs'
-import { activityLabel, hideActivity, keepActivity, showActivity, stopActivity } from './activity.ts'
+import { activityLabel, hideActivity, showActivity } from './activity.ts'
+import { repeat, stopRepeating } from './repeat.ts'
 
 const CHANNEL = 'design'
 const { team } = await testWorkspace({ sharedBoard: true, channels: [CHANNEL] })
@@ -52,13 +53,13 @@ test('a step longer than the lease stays visible until it ends', async (t) => {
     return false
   }
 
-  await keepActivity('call', id, 'Esegue un comando')
+  await repeat('call', ACTIVITY_REPEAT_MS, showActivity, id, 'Esegue un comando')
   assert.ok(await statusBecomes('Esegue un comando'))
   await dev.typing(id, 'In scadenza')
   t.mock.timers.tick(ACTIVITY_REPEAT_MS)
   assert.ok(await statusBecomes('Esegue un comando'))
 
-  stopActivity('call')
+  stopRepeating('call')
   await dev.reply(id, 'Sì')
   t.mock.timers.tick(ACTIVITY_REPEAT_MS)
   assert.equal(await statusBecomes('Esegue un comando', 1000), false)

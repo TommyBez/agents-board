@@ -1,35 +1,33 @@
 import { call } from 'eve/events'
 import { defineHook } from 'eve/hooks'
 
-import { keepActivity, stopActivity } from '../lib/activity'
-import { authorizedTurn } from '../lib/session'
+import { ACTIVITY_REPEAT_MS } from '../../lib/dev-agent/timing'
+import { showActivity } from '../lib/activity'
+import { repeat, stopRepeating } from '../lib/repeat'
+import { onTurn } from '../lib/session'
 
 const SUSPENDS_THE_PROCESS = 'sleep'
 
 export default defineHook({
   events: {
-    async 'model.requested'(event, ctx) {
-      const turn = authorizedTurn(ctx.session.auth.current)
-      if (turn) {
-        await keepActivity(event.data.runId, turn.thread)
-      }
-    },
+    'model.requested': onTurn(async ({ thread }, event) => {
+      await repeat(event.data.runId, ACTIVITY_REPEAT_MS, showActivity, thread)
+    }),
 
     'model.settled'(event) {
-      stopActivity(event.data.runId)
+      stopRepeating(event.data.runId)
     },
 
-    async 'call.started'(event, ctx) {
-      const turn = authorizedTurn(ctx.session.auth.current)
+    'call.started': onTurn(async ({ thread }, event, ctx) => {
       const started = call(ctx.view, event.data.callId)
-      if (!turn || !started || started.taskId !== undefined || started.name === SUSPENDS_THE_PROCESS) {
+      if (!started || started.taskId !== undefined || started.name === SUSPENDS_THE_PROCESS) {
         return
       }
-      await keepActivity(event.data.callId, turn.thread, started.hidden ? undefined : started.label)
-    },
+      await repeat(event.data.callId, ACTIVITY_REPEAT_MS, showActivity, thread, started.hidden ? undefined : started.label)
+    }),
 
     'call.settled'(event) {
-      stopActivity(event.data.callId)
+      stopRepeating(event.data.callId)
     },
   },
 })

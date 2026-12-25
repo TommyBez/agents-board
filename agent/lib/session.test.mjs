@@ -9,7 +9,8 @@ const facts = { adminUserId: 'u_admin', adminHandle: 'tommaso', appPrincipal: ap
 const turn = {
   thread: '42',
   channel: 'generale',
-  dispatch: { id: '00000000-0000-4000-8000-000000000001', attempt: '2026-01-02 12:34:56.123456+00' },
+  dispatch: '00000000-0000-4000-8000-000000000001',
+  attempt: '2026-01-02 12:34:56.123456+00',
   claimEpoch: 7,
 }
 
@@ -25,9 +26,10 @@ test('the handoff preserves the precise delivery attempt and any held claim', ()
 
 test('only the current administrator can act through a T-Board handoff', () => {
   const caller = adminAuth(facts, turn)
-  for (const changed of [{ adminUserId: 'u_mara' }, { adminHandle: 'mara' }, { adminUserId: null }, { appPrincipal: null }]) {
+  for (const changed of [{ adminUserId: 'u_mara' }, { adminHandle: 'mara' }, { appPrincipal: preview }]) {
     assert.equal(isAdminCaller(caller, { ...facts, ...changed }), false)
   }
+  assert.equal(isAdminCaller(caller, null), false)
   for (const changed of [{ handle: 'mara' }, { userId: 'u_mara' }]) {
     assert.equal(isAdminCaller({ ...caller, attributes: { ...caller.attributes, ...changed } }, facts), false)
   }

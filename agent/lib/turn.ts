@@ -2,35 +2,28 @@ import { failureMessage } from '../../lib/db/failure'
 import { AWAITING_APPROVAL } from '../../lib/tasks/state'
 import { hideActivity } from './activity'
 import { settle } from './claims'
-import type { Settlement } from './claims'
 import type { Turn } from './session'
 
 export const diagnosticId = (id: string): string => `dev-${id.slice(0, 8)}`
 
-type Outcome = 'paused' | 'completed' | 'failed' | 'cancelled'
-
-const failed = (diagnostic: string): Settlement => ({
-  action: 'fail',
-  text: `Dev non è riuscito a finire il lavoro. Codice diagnostico: ${diagnostic}.`,
-})
-
-const LEFTOVER: Record<Outcome, (diagnostic: string) => Settlement> = {
-  paused: () => ({ action: 'block', kind: AWAITING_APPROVAL, text: "In attesa dell'approvazione dell'amministratore nel thread." }),
-  completed: () => ({
-    action: 'block',
-    kind: 'needs_input',
-    text: 'Dev si è fermato senza chiudere il task: rispondi nel thread per farlo continuare.',
-  }),
-  failed,
-  cancelled: failed,
+const HOLDS = {
+  paused: { kind: AWAITING_APPROVAL, reason: "In attesa dell'approvazione dell'amministratore nel thread." },
+  completed: { kind: 'needs_input', reason: 'Dev si è fermato senza chiudere il task: rispondi nel thread per farlo continuare.' },
+  failed: null,
+  cancelled: null,
 }
 
-export const finishTurn = async (turn: Turn, outcome: Outcome): Promise<void> => {
+export const finishTurn = async (turn: Turn, outcome: keyof typeof HOLDS): Promise<void> => {
   await hideActivity(turn)
-  const diagnostic = diagnosticId(turn.dispatch.id)
-  const settlement = LEFTOVER[outcome](diagnostic)
+  const diagnostic = diagnosticId(turn.dispatch)
+  const hold = HOLDS[outcome]
   try {
-    if ((await settle(turn, settlement)) && settlement.action === 'fail') {
+    const settled = await settle(turn, async (task) =>
+      hold
+        ? await task.block(hold.reason, { kind: hold.kind })
+        : await task.fail(`Dev non è riuscito a finire il lavoro. Codice diagnostico: ${diagnostic}.`)
+    )
+    if (settled && !hold) {
       console.error(`[dev-agent] ${diagnostic} turn ${outcome} in thread ${turn.thread}: task failed`)
     }
   } catch (error) {
