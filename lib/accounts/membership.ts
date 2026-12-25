@@ -7,7 +7,6 @@ import { member, profile, user } from '@/lib/db/schema'
 import { INTERNAL } from '@/lib/spaces/identity'
 
 import { personHandleIssue } from './handles'
-import type { HandleIssue } from './handles'
 import { activeAccount, isAdministrator } from './status'
 
 export const suspended = sql<boolean>`${not(activeAccount)}`
@@ -48,17 +47,11 @@ export const accountByEmail = async (reader: Database, email: string): Promise<{
 }
 
 export const personId = async (handle: string): Promise<string | null> => {
-  if (personHandleIssue(handle)) {
-    return null
-  }
   const [person] = await db.select({ id: profile.userId }).from(profile).where(eq(profile.handle, handle)).limit(1)
   return person?.id ?? null
 }
 
-export const handleIssue = async (handle: string): Promise<HandleIssue | null> => {
-  const issue = personHandleIssue(handle)
-  if (issue) {
-    return issue
-  }
-  return (await personId(handle)) === null ? null : 'taken'
-}
+export const HANDLE_TAKEN = 'Questo identificativo è già in uso. Scegline un altro.'
+
+export const handleIssue = async (handle: string): Promise<string | null> =>
+  personHandleIssue(handle) ?? ((await personId(handle)) === null ? null : HANDLE_TAKEN)
