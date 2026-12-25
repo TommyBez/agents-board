@@ -34,13 +34,11 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
   const [notice, setNotice] = useState('')
   const [problem, setProblem] = useState('')
 
-  const save = (next: Draft) => {
+  const change = (changes: Partial<Draft>) => {
+    const next = { ...draft, ...changes, clientId: undefined }
+    setNotice('')
     setDraft(next)
     drafts.save(key(target), next)
-  }
-  const change = (changes: Partial<Draft>) => {
-    setNotice('')
-    save({ ...draft, ...changes, clientId: undefined })
   }
   const field = (name: 'text' | 'expected' | 'project' | 'due') => ({
     value: draft[name],
