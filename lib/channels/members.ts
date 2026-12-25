@@ -4,11 +4,12 @@ import { asc, eq } from 'drizzle-orm'
 import { fullName } from '@/lib/accounts/profile'
 import { db } from '@/lib/db'
 import { channelMember, privateChannel, profile } from '@/lib/db/schema'
-import type { ChannelMembersView } from '@/lib/types'
 
 import { mayArchiveChannel, memberRemovalRefusal } from './policy'
 
-export const getChannelMembers = async (path: string, viewer: { userId: string; isAdmin: boolean }): Promise<ChannelMembersView> => {
+export type ChannelMembersView = Awaited<ReturnType<typeof getChannelMembers>>
+
+export const getChannelMembers = async (path: string, viewer: { userId: string; isAdmin: boolean }) => {
   const viewerMayArchive = mayArchiveChannel(viewer, path)
   const [channel] = await db
     .select({ ownerUserId: privateChannel.ownerUserId, ownerHandle: profile.handle })

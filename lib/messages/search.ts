@@ -5,12 +5,6 @@ import { asBoardError } from '@/lib/board/errors'
 import { MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { listChannels } from '@/lib/channels/directory'
 import type { ChannelAccess } from '@/lib/channels/visibility'
-import type { Page } from '@/lib/types'
-
-export interface SearchPage extends Page<{ id: string; channel: string; text: string; author: string; replies: number; at: string }> {
-  channelRequired?: boolean
-  partial?: boolean
-}
 
 export const validSearchScope = (input: { channel?: string; before?: string; channelsFrom?: string; text?: string }): boolean =>
   input.channelsFrom === undefined

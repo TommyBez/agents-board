@@ -9,7 +9,8 @@ import { Avatar } from '@/components/ui/avatar'
 import { ConfirmDialog, DialogButton, Modal, useDialog } from '@/components/ui/dialog'
 import { ErrorNote } from '@/components/ui/error-note'
 import { addChannelMember, removeChannelMember } from '@/lib/channels/actions'
-import type { ChannelMembersView, NamedActor, WorkspaceActor } from '@/lib/types'
+import type { ChannelMembersView } from '@/lib/channels/members'
+import type { NamedActor, WorkspaceActor } from '@/lib/types'
 
 import { Choice } from './choice'
 

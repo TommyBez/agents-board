@@ -6,7 +6,7 @@ import { channelPath, channelTasksPath, personPath, threadIn } from '@/lib/chann
 import type { PeopleResponse } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
 import { compareTasks, progressOf } from '@/lib/tasks/overview'
-import type { TasksPage } from '@/lib/tasks/queries'
+import type { TasksPage } from '@/lib/tasks/page'
 import { isFinished, needsReview } from '@/lib/tasks/state'
 import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'

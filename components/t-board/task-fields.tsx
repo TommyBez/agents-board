@@ -33,7 +33,8 @@ import { snippet } from '@/lib/messages/snippet'
 import { MAX_PROJECT, PRIORITIES } from '@/lib/tasks/labels'
 import type { TaskFields } from '@/lib/tasks/labels'
 import { MAX_NEEDS } from '@/lib/tasks/limits'
-import type { TasksPage } from '@/lib/tasks/queries'
+import { tasksPage } from '@/lib/tasks/page'
+import type { TasksPage } from '@/lib/tasks/page'
 import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -42,7 +43,6 @@ import { localDate, tomorrow } from './format'
 import { paged, Pages } from './paged'
 import type { Paged } from './paged'
 import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
-import { tasksPage } from './tasks-page'
 
 export const FieldInputs = ({
   fields,

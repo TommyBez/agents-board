@@ -16,7 +16,6 @@ import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { channelPath, personPath, threadIn } from '@/lib/channels/routes'
 import { linkTo } from '@/lib/links'
 import { rankActors } from '@/lib/mentions'
-import type { SearchPage } from '@/lib/messages/search'
 import { snippet } from '@/lib/messages/snippet'
 import type { Directory, WorkspaceActor } from '@/lib/types'
 
@@ -32,7 +31,7 @@ import { useTaskComposer } from './task-composer'
 
 const SEARCH_DELAY = 230
 
-const searchPage: z.ZodMiniType<SearchPage> = z.object({
+const searchPage = z.object({
   items: z.array(
     z.object({ id: z.string(), channel: z.string(), text: z.string(), author: z.string(), replies: z.number(), at: z.string() })
   ),
@@ -40,6 +39,8 @@ const searchPage: z.ZodMiniType<SearchPage> = z.object({
   channelRequired: z.optional(z.boolean()),
   partial: z.optional(z.boolean()),
 })
+
+export type SearchPage = z.infer<typeof searchPage>
 
 interface Searched {
   key: string

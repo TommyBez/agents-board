@@ -15,7 +15,7 @@ import type { ThreadJump } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { inspectTaskBrief } from '@/lib/mcp/briefs'
 import type { ThreadData } from '@/lib/messages/queries'
-import type { TasksPage } from '@/lib/tasks/queries'
+import type { TasksPage } from '@/lib/tasks/page'
 import type { Directory, NamedActor } from '@/lib/types'
 
 import { ReplyComposer } from './composer'

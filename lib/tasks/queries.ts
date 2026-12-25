@@ -10,10 +10,11 @@ import { scopedBoard } from '@/lib/board/scope'
 import { INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { knownAuthors } from '@/lib/people'
-import type { ChatTask, Page } from '@/lib/types'
+import type { ChatTask } from '@/lib/types'
 
 import { dependencyRoots } from './dependencies'
 import { fieldFilter } from './labels'
+import type { TasksPage } from './page'
 import { taskCapabilities } from './policy'
 import type { TaskPerson } from './policy'
 import { dashboardPage } from './queue'
@@ -21,10 +22,6 @@ import { taskSnapshot } from './snapshot'
 
 const TASK_LIMIT = 500
 const TASK_PAGE = 100
-
-export interface TasksPage extends Page<ChatTask> {
-  channelRequired?: boolean
-}
 
 export type TaskContext = Awaited<ReturnType<typeof taskContext>>
 

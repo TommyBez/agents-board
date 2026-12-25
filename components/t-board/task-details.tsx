@@ -13,7 +13,7 @@ import { viaPerson } from '@/lib/mentions'
 import type { ThreadData } from '@/lib/messages/queries'
 import { snippet } from '@/lib/messages/snippet'
 import { retryTask, taskWork } from '@/lib/tasks/actions'
-import type { TasksPage } from '@/lib/tasks/queries'
+import type { TasksPage } from '@/lib/tasks/page'
 import { AWAITING_APPROVAL } from '@/lib/tasks/state'
 import type { ChatTask, Directory } from '@/lib/types'
 

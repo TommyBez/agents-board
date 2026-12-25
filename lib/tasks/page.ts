@@ -1,9 +1,7 @@
 import { z } from 'zod/mini'
 
-import { PRIORITIES } from '@/lib/tasks/labels'
-import type { TasksPage } from '@/lib/tasks/queries'
-import { TASK_STATES } from '@/lib/tasks/state'
-import type { ChatTask } from '@/lib/types'
+import { PRIORITIES } from './labels'
+import { TASK_STATES } from './state'
 
 const author = z.object({
   handle: z.string(),
@@ -13,7 +11,7 @@ const author = z.object({
   listed: z.boolean(),
 })
 
-const task: z.ZodMiniType<ChatTask> = z.object({
+const task = z.object({
   id: z.string(),
   channel: z.string(),
   text: z.string(),
@@ -52,8 +50,10 @@ const task: z.ZodMiniType<ChatTask> = z.object({
   }),
 })
 
-export const tasksPage: z.ZodMiniType<TasksPage> = z.object({
+export const tasksPage = z.object({
   items: z.array(task),
   next: z.nullable(z.string()),
   channelRequired: z.optional(z.boolean()),
 })
+
+export type TasksPage = z.infer<typeof tasksPage>
