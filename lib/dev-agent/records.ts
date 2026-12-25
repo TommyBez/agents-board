@@ -70,22 +70,23 @@ export const beginDelivery = async (db: Database, id: string): Promise<DeliveryA
   return started ?? null
 }
 
-type Outcome =
-  | { status: 'deferred'; note: string }
-  | { status: 'pending' | 'failed'; note?: string; releasedEpoch?: number }
-  | { status: 'delivered' | 'refused' | 'expired'; note?: string }
+interface Outcome {
+  status: Exclude<DispatchRecord['status'], 'delivering'> | 'deferred'
+  note?: string
+  releasedEpoch?: number
+}
 
 export const finishDelivery = async (db: Database, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> => {
-  const deferred = outcome.status === 'deferred'
-  const released = 'releasedEpoch' in outcome ? outcome.releasedEpoch : undefined
+  const { status, note = null, releasedEpoch } = outcome
+  const deferred = status === 'deferred'
   try {
     const { rowCount } = await db
       .update(devAgentDispatch)
       .set({
-        status: deferred ? 'pending' : outcome.status,
-        note: outcome.note ?? null,
-        key: released !== undefined && attempt.kind === 'task' ? taskKey(attempt.messageId, released) : undefined,
-        taskEpoch: released,
+        status: deferred ? 'pending' : status,
+        note,
+        key: releasedEpoch !== undefined && attempt.kind === 'task' ? taskKey(attempt.messageId, releasedEpoch) : undefined,
+        taskEpoch: releasedEpoch,
         attempts: deferred ? sql`${devAgentDispatch.attempts} - 1` : undefined,
       })
       .where(currentAttempt(attempt))
