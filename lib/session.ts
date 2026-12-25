@@ -33,7 +33,7 @@ export const readAuthorization = async (page: PageParams) => {
 
 interface Arrival {
   authorization?: string | null
-  target?: ReturnTarget | null
+  target?: ReturnTarget
 }
 
 type NextStep = { kind: 'onboarding'; href: string; space: Space | null } | { kind: 'enter'; href: string }
@@ -80,7 +80,7 @@ export const getSessionMember = async (): Promise<SessionMember | null> => {
   return user?.onboarded === true ? user : null
 }
 
-export const requireOnboardedUser = async (target?: ReturnTarget | null): Promise<SessionMember> => {
+export const requireOnboardedUser = async (target?: ReturnTarget): Promise<SessionMember> => {
   const user = await getSessionUser()
   return user?.onboarded === true ? user : await enter(user, { target })
 }

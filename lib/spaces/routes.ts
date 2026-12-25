@@ -92,7 +92,7 @@ export const onboardingPath = (space: string): string => linkTo(ACCOUNT_PATHS.on
 
 export const agentSettingsPath = (space: string): string => linkTo(ACCOUNT_PATHS.agents, { [RETURN_PARAM]: space })
 
-export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown; agents?: boolean } = {}) => {
+export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown; agents?: boolean }) => {
   if (typeof space !== 'string' || !SHARED_PATH.test(space)) {
     return null
   }
@@ -103,7 +103,7 @@ export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown;
   return agents === true ? back(agentSettingsPath(space), { [AGENTS_PARAM]: true }) : back(spacePath(space))
 }
 
-export type ReturnTarget = NonNullable<ReturnType<typeof returnTo>>
+export type ReturnTarget = ReturnType<typeof returnTo>
 
 export const spaceReturn = (params: Record<string, unknown>) =>
   returnTo(params[RETURN_PARAM], { thread: params[CONVERSATION], agents: params[AGENTS_PARAM] === ON })
