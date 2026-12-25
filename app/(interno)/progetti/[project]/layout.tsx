@@ -6,8 +6,6 @@ import { TasksView } from '@/components/t-board/routes/tasks-section'
 import { ViewGrid } from '@/components/t-board/view-frame'
 import { validProject } from '@/lib/tasks/labels'
 
-import { decodedParam } from '../../workspace'
-
 export const generateMetadata = async ({ params }: LayoutProps<'/progetti/[project]'>): Promise<Metadata> => {
   const { project } = await params
   return { title: `${project} — T-Board` }
@@ -15,7 +13,7 @@ export const generateMetadata = async ({ params }: LayoutProps<'/progetti/[proje
 
 export default function ProjectLayout({ params, children }: LayoutProps<'/progetti/[project]'>) {
   const project = params.then((value) => {
-    const name = decodedParam(value.project)
+    const name = decodeURIComponent(value.project)
     return validProject(name) ? name : notFound()
   })
   return (

@@ -1,7 +1,7 @@
 import 'server-only'
 import { Suspense } from 'react'
 
-import { channelTasks, decodedParam, followed, thread, threadFollowing, unread } from '@/app/(interno)/workspace'
+import { channelTasks, followed, thread, threadFollowing, unread } from '@/app/(interno)/workspace'
 import { ErrorNote } from '@/components/ui/error-note'
 import { parseJump } from '@/lib/channels/routes'
 import type { ThreadJump } from '@/lib/channels/routes'
@@ -21,7 +21,7 @@ export const ThreadPage = ({ params, searchParams, markRead = false }: ThreadPag
   >
     <Suspense fallback={<ThreadSkeleton />}>
       {Promise.all([params, searchParams]).then(([{ id: param }, query]) => {
-        const id = decodedParam(param)
+        const id = decodeURIComponent(param)
         const jump = parseJump(query)
         return (
           <Suspense fallback={<ThreadSkeleton close={<CloseLink pages={jump.pages} />} />}>

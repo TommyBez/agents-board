@@ -16,14 +16,6 @@ import { requireInternalUser } from '@/lib/session'
 import { taskList } from '@/lib/tasks/queries'
 import type { NamedActor } from '@/lib/types'
 
-export const decodedParam = (value: string) => {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return notFound()
-  }
-}
-
 export const workspaceSession = cache(async () => {
   const member = await requireInternalUser()
   return { member, access: await internalAccess(member.userId) }
@@ -46,11 +38,6 @@ export const viewerActor = loader(({ member }): NamedActor => ({
 }))
 
 export const actors = loader(async ({ member }) => await listActors(member))
-
-export const person = cache(async (handle: string) => {
-  const everyone = await actors()
-  return everyone.find((actor) => actor.handle === handle) ?? notFound()
-})
 
 export const channelThreads = channelLoader(async ({ member }, channel, pages: number) => {
   if (channel === HOME_CHANNEL) {
