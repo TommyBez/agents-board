@@ -5,7 +5,7 @@ import { APP_URL } from '@/lib/app-url'
 import { team } from '@/lib/board'
 import { boardPrincipal, profileActor } from '@/lib/board/connection'
 import { projectPath } from '@/lib/channels/routes'
-import { assignTask, cancelTask, reopenTask, setNeeds, unblockTask } from '@/lib/tasks/commands'
+import { assignTask, cancelTask, retryTask, setNeeds, unblockTask } from '@/lib/tasks/commands'
 import { fieldFilter, PRIORITIES, validProject } from '@/lib/tasks/labels'
 import { progressOf, projectsOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
@@ -156,7 +156,7 @@ export const taskTools = {
     input: { id: taskIdField },
     write: true,
     capabilities: ['reopen'],
-    run: async ({ id }, caller) => await changeTask(caller, id, reopenTask),
+    run: async ({ id }, caller) => await changeTask(caller, id, retryTask, { failedOnly: true }),
   }),
 
   list_projects: defineTool({

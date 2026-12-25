@@ -174,19 +174,10 @@ export const cancelTask = async (actor: TaskActor, root: TaskRoot, reason: strin
   return await changed(actor, root, await ownerBoard(actor, root).tasks.cancel(root.id, reason))
 }
 
-export const reopenTask = async (actor: TaskActor, root: TaskRoot) => {
+export const retryTask = async (actor: TaskActor, root: TaskRoot, { failedOnly = false } = {}) => {
   const can = await allowed(actor, root)
-  ensure(can.reopen, root.task.state === 'failed' ? 'dev_needs_admin' : 'task_not_failed')
-  return await reopen(actor, root, can)
-}
-
-export const retryTask = async (actor: TaskActor, root: TaskRoot) => {
-  const can = await allowed(actor, root)
+  ensure(!failedOnly || root.task.state === 'failed', 'task_not_failed')
   ensure(can.reopen || can.redispatch, isDevTask(root) && !can.handToDev ? 'dev_needs_admin' : 'task_not_failed')
-  return await reopen(actor, root, can)
-}
-
-const reopen = async (actor: TaskActor, root: TaskRoot, can: TaskCapabilities) => {
   if (isDevTask(root)) {
     return await handToDev(actor, root, can)
   }
