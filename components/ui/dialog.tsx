@@ -1,6 +1,6 @@
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { X } from 'lucide-react'
-import { createContext, use, useCallback, useLayoutEffect, useMemo, useReducer, useState } from 'react'
+import { createContext, use, useCallback, useId, useLayoutEffect, useMemo, useReducer, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
@@ -21,6 +21,7 @@ const DialogContext = createContext({
 export const useDialogState = () => use(DialogContext)
 
 export const useDialog = () => {
+  const id = useId()
   const [dialog, change] = useReducer(({ key }, open: boolean) => ({ key: open ? key + 1 : key, open }), { key: 0, open: false })
   const handleClose = useCallback(() => {
     change(false)
@@ -35,7 +36,7 @@ export const useDialog = () => {
     },
     show: (element: ReactNode) =>
       dialog.key > 0 && (
-        <DialogContext key={dialog.key} value={state}>
+        <DialogContext key={`${id}${dialog.key}`} value={state}>
           {element}
         </DialogContext>
       ),
