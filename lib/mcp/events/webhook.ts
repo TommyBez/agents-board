@@ -160,7 +160,7 @@ export const webhookDelivery = (transport: WebhookTransport = postPublic): Exper
     context.signal.throwIfAborted()
     const challenge = randomBytes(32).toString('base64url')
     const { response, failure } = await signedPost(target, { type: 'verification', challenge }, randomUUID(), transport, context.signal)
-    const answer = response?.ok === true && (await response.json().catch(() => null))
+    const answer: unknown = response?.ok === true && (await response.json().catch(() => null))
     const { success } = z.object({ challenge: z.literal(challenge) }).safeParse(answer)
     return success ? { verified: true } : { verified: false, reason: failure ?? 'challenge_failed' }
   },
