@@ -19,7 +19,7 @@ const load = async () => {
     boardClient()
       .then(async (team) => (team ? await boardPrincipal(team) : null))
       .catch((error: unknown) => {
-        console.error('[dev-agent] board identity lookup failed:', error instanceof Error ? error.message : error)
+        console.error('[dev-agent] board identity lookup failed:', failureMessage(error))
         return null
       }),
   ])

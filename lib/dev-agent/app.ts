@@ -53,7 +53,7 @@ export const devMessagePosted = async (author: DevAuthor, message: MessageView):
     }
     const record = await createDispatch(db, { ...thread, kind: 'message', messageId: message.id })
     if (record) {
-      runAfterResponse(nudgeDevAgent(record.id))
+      runAfterResponse(nudgeDevAgent(record))
     }
   } catch (error) {
     console.error('[t-board] dev agent authorization failed:', failureMessage(error))
@@ -79,10 +79,10 @@ export const authorizeDevTask = async (adminUserId: string, root: MessageView & 
     return
   }
   if (root.task.state === 'ready') {
-    runAfterResponse(nudgeDevAgent(record.id))
+    runAfterResponse(nudgeDevAgent(record))
   }
   if (root.task.state === 'waiting') {
-    runAfterResponse(checkReadiness(root.id, root.task.epoch, record.id))
+    runAfterResponse(checkReadiness(root.id, root.task.epoch, record))
   }
 }
 
@@ -90,12 +90,12 @@ export const withdrawDevTask = async (taskId: string, note: string): Promise<voi
   await withdrawTaskDispatches(db, taskId, note)
 }
 
-const checkReadiness = async (taskId: string, epoch: number, dispatchId: string) => {
+const checkReadiness = async (taskId: string, epoch: number, dispatch: Nudge) => {
   try {
     const { message } = await team.thread(taskId, { limit: 1 })
     const { task } = message
     if (task?.state === 'ready' && task.epoch === epoch && isDevActorId(task.for)) {
-      await nudgeDevAgent(dispatchId)
+      await nudgeDevAgent(dispatch)
     }
   } catch (error) {
     console.warn('[t-board] could not check pending Dev task:', failureMessage(error))
@@ -105,7 +105,7 @@ const checkReadiness = async (taskId: string, epoch: number, dispatchId: string)
 const nudgePendingTasks = async (channel: string): Promise<void> => {
   try {
     const records = await pendingTaskDispatches(db, channel)
-    await Promise.all(records.map(async (record) => await nudgeDevAgent(record.id)))
+    await Promise.all(records.map(nudgeDevAgent))
   } catch (error) {
     console.error('[t-board] dev agent nudge failed:', failureMessage(error))
   }
@@ -139,8 +139,8 @@ export const wakeAuthorizedDev = async (event: BoardEventView) => {
     }
     match = { epoch: task.epoch }
   }
-  const ids = await pendingForEvent(db, channel, re ?? id, match)
-  const results = await Promise.all(ids.map(nudgeDevAgent))
+  const pending = await pendingForEvent(db, channel, re ?? id, match)
+  const results = await Promise.all(pending.map(nudgeDevAgent))
   if (results.includes(false)) {
     throw new Error('Eve did not accept the dispatch')
   }
@@ -154,12 +154,12 @@ const authHeaders = async (): Promise<Record<string, string>> => {
   return { authorization: `Bearer ${token}`, 'x-vercel-trusted-oidc-idp-token': token }
 }
 
-const nudgeDevAgent = async (id: string): Promise<boolean> => {
+const nudgeDevAgent = async ({ id }: Nudge): Promise<boolean> => {
   try {
     const response = await fetch(dispatchUrl(), {
       method: 'POST',
       headers: { ...(await authHeaders()), 'content-type': 'application/json' },
-      body: JSON.stringify({ id } satisfies Nudge),
+      body: JSON.stringify({ id }),
       signal: AbortSignal.timeout(NUDGE_TIMEOUT_MS),
       redirect: 'manual',
       cache: 'no-store',

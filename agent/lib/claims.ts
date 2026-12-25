@@ -98,7 +98,7 @@ export const settleClaim = async (db: Database, board: Board, claim: ClaimRecord
     const root = currentTask(message)
     const { task } = root
     if (task?.epoch !== claim.epoch || !isDevActorId(task.for) || task.state !== 'ready') {
-      await dropClaim(db, claim.taskId, claim.epoch)
+      await dropClaim(db, claim)
       return false
     }
     const recorded = await claimForTask(db, claim.taskId)
@@ -108,7 +108,7 @@ export const settleClaim = async (db: Database, board: Board, claim: ClaimRecord
     current = await takeClaim(board, root, async (record) => await replaceExpiredClaim(db, claim, record))
     await settlement(board.tasks.held(claim.taskId, current))
   }
-  await dropClaim(db, current.taskId, current.epoch)
+  await dropClaim(db, current)
   return true
 }
 
@@ -127,7 +127,7 @@ export const releaseClaim = async (db: Database, claim: ClaimRecord): Promise<nu
     console.warn('[dev-agent] claim release failed:', failureMessage(error))
   }
   try {
-    await dropClaim(db, claim.taskId, claim.epoch)
+    await dropClaim(db, claim)
   } catch (error) {
     console.warn('[dev-agent] claim record cleanup failed:', failureMessage(error))
   }
