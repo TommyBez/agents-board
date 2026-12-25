@@ -21,18 +21,17 @@ export const listAuthorizedClients = async (userId: string) =>
   await db.select().from(grantedConnection).where(eq(grantedConnection.userId, userId)).orderBy(desc(grantedConnection.authorizedAt))
 
 export const connectionChoice = async (userId: string, clientId: string) => {
-  const { organizationId: id, enabled, purpose } = spaceConnection
   const [spaces, clients] = await Promise.all([
     spacesOf(db, userId),
     db
-      .select({ name: oauthClient.name, existing: { id, enabled, purpose } })
+      .select({ name: oauthClient.name, existing: spaceConnection })
       .from(oauthClient)
       .leftJoin(spaceConnection, and(connectionClient, eq(spaceConnection.userId, userId)))
       .where(eq(oauthClient.clientId, clientId)),
   ])
   const client = clients.at(0)
   const existing = client?.existing
-  return { client, spaces: spaces.filter((s) => mayConnect(s) && (!existing || (s.id === existing.id && existing.enabled))) }
+  return { client, spaces: spaces.filter((s) => mayConnect(s) && (!existing || (s.id === existing.organizationId && existing.enabled))) }
 }
 
 export const bindConnection = async (userId: string, clientId: string, { spaceId, purpose }: ConsentChoice): Promise<boolean> => {
