@@ -63,25 +63,13 @@ const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: Se
   }
 }
 
-const annotationsOf = ({ title, write = false, readOnlyHint = !write, destructive = false, idempotent = !write }: Tool) => ({
-  title,
-  readOnlyHint,
-  destructiveHint: write && destructive,
-  idempotentHint: idempotent,
-  openWorldHint: false,
-})
-
 export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
   for (const tool of tools) {
+    const inputSchema = tool.shared ? tool.shared.input.partial().extend(tool.input.shape) : tool.input
+    const scopeChallenge = tool.write === true ? requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) : undefined
     server.registerTool(
       tool.name,
-      {
-        title: tool.title,
-        description: tool.description,
-        inputSchema: tool.shared ? tool.shared.input.partial().extend(tool.input.shape) : tool.input,
-        annotations: annotationsOf(tool),
-        scopeChallenge: tool.write === true ? requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) : undefined,
-      },
+      { inputSchema, scopeChallenge },
       async (args: Record<string, unknown>, ctx: ServerContext) => await call(tool, tools, args, ctx)
     )
   }
@@ -92,9 +80,10 @@ export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
       if (!contract) {
         return []
       }
-      const { name, title } = tool
+      const { name, title, write = false, readOnlyHint = !write, destructive = false, idempotent = !write } = tool
       const inputSchema = { ...z.toJSONSchema(contract.input, { io: 'input' }), type: 'object' as const }
-      return [{ name, title, description: contract.description ?? tool.description, inputSchema, annotations: annotationsOf(tool) }]
+      const annotations = { title, readOnlyHint, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: false }
+      return [{ name, title, description: contract.description ?? tool.description, inputSchema, annotations }]
     })
     return { ...(await next(request, ctx)), tools: offered }
   })
