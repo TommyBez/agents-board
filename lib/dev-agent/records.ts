@@ -75,30 +75,26 @@ type Outcome =
   | { status: 'pending' | 'failed'; note?: string; releasedEpoch?: number }
   | { status: 'delivered' | 'refused' | 'expired'; note?: string }
 
-const recordOutcome = async (db: Database, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> => {
+export const finishDelivery = async (db: Database, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> => {
   const deferred = outcome.status === 'deferred'
   const released = 'releasedEpoch' in outcome ? outcome.releasedEpoch : undefined
-  const { rowCount } = await db
-    .update(devAgentDispatch)
-    .set({
-      status: deferred ? 'pending' : outcome.status,
-      note: outcome.note ?? null,
-      key: released !== undefined && attempt.kind === 'task' ? taskKey(attempt.messageId, released) : undefined,
-      taskEpoch: released,
-      attempts: deferred ? sql`${devAgentDispatch.attempts} - 1` : undefined,
-    })
-    .where(currentAttempt(attempt))
-  return rowCount === 1
-}
-
-export const finishDelivery = async (db: Database, attempt: DeliveryAttempt, outcome: Outcome): Promise<boolean> => {
   try {
-    return await recordOutcome(db, attempt, outcome)
+    const { rowCount } = await db
+      .update(devAgentDispatch)
+      .set({
+        status: deferred ? 'pending' : outcome.status,
+        note: outcome.note ?? null,
+        key: released !== undefined && attempt.kind === 'task' ? taskKey(attempt.messageId, released) : undefined,
+        taskEpoch: released,
+        attempts: deferred ? sql`${devAgentDispatch.attempts} - 1` : undefined,
+      })
+      .where(currentAttempt(attempt))
+    return rowCount === 1
   } catch (error) {
     if (!isUniqueViolation(error)) {
       throw error
     }
-    await recordOutcome(db, attempt, { status: 'refused', note: 'another delivery has the task at the released epoch' })
+    await finishDelivery(db, attempt, { status: 'refused', note: 'another delivery has the task at the released epoch' })
     return false
   }
 }
