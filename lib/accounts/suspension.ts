@@ -11,16 +11,8 @@ import { MEMBER_ACTION_BUTTONS, memberAccessOptions } from './member-access'
 import type { MemberAction } from './member-access'
 import { readAccount } from './membership'
 
-const setSuspended = async (userId: string, suspended: boolean): Promise<void> => {
-  const now = new Date()
-  await db
-    .update(user)
-    .set({ suspendedAt: suspended ? now : null, updatedAt: now })
-    .where(eq(user.id, userId))
-  if (suspended) {
-    const { internalAdapter } = await auth.$context
-    await internalAdapter.deleteUserSessions(userId)
-  }
+const setSuspension = async (userId: string, suspendedAt: Date | null): Promise<void> => {
+  await db.update(user).set({ suspendedAt, updatedAt: new Date() }).where(eq(user.id, userId))
 }
 
 export const changeMemberAccess = async (userId: string, action: MemberAction): Promise<void> => {
@@ -30,7 +22,9 @@ export const changeMemberAccess = async (userId: string, action: MemberAction): 
   demand(memberAccessOptions(account.suspended).includes(action), 'Operazione non disponibile per questo account.')
 
   if (action === 'suspend') {
-    await setSuspended(userId, true)
+    await setSuspension(userId, new Date())
+    const { internalAdapter } = await auth.$context
+    await internalAdapter.deleteUserSessions(userId)
   }
   try {
     await revokeAgentAccess({ userId })
@@ -42,6 +36,6 @@ export const changeMemberAccess = async (userId: string, action: MemberAction): 
     )
   }
   if (action === 'reactivate') {
-    await setSuspended(userId, false)
+    await setSuspension(userId, null)
   }
 }
