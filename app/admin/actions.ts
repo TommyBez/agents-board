@@ -3,9 +3,9 @@
 import { refresh } from 'next/cache'
 
 import { approveRequest, inviteByEmail, rejectRequest, resendInvite, revokeInvite } from '@/lib/accounts/invitations'
-import type { MemberAction } from '@/lib/accounts/member-access'
 import type { ActionResult } from '@/lib/action-result'
 import { changeMemberAccess } from '@/lib/admin'
+import type { MemberAction } from '@/lib/admin'
 import { field } from '@/lib/form-data'
 import { runAction } from '@/lib/run-action'
 import type { SessionMember } from '@/lib/session'

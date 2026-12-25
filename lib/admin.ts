@@ -1,8 +1,6 @@
 import 'server-only'
 import { desc, eq, getTableColumns, sql } from 'drizzle-orm'
 
-import { MEMBER_ACTION_BUTTONS, memberAccessOptions } from '@/lib/accounts/member-access'
-import type { MemberAction } from '@/lib/accounts/member-access'
 import { readAccount, suspended } from '@/lib/accounts/membership'
 import { adminEmail } from '@/lib/accounts/status'
 import { auth } from '@/lib/auth'
@@ -43,10 +41,20 @@ export const listMembers = async () =>
 
 export const archivedChannels = async () =>
   await db
-    .select({ path: archivedChannel.path, archivedAt: archivedChannel.archivedAt, archivedBy: profile.handle })
+    .select({ ...getTableColumns(archivedChannel), archivedBy: profile.handle })
     .from(archivedChannel)
     .leftJoin(profile, eq(profile.userId, archivedChannel.archivedBy))
     .orderBy(desc(archivedChannel.archivedAt))
+
+export const MEMBER_ACTION_BUTTONS = {
+  suspend: { label: 'Sospendi', danger: true },
+  revoke: { label: 'Revoca accessi agenti', danger: true },
+  reactivate: { label: 'Riattiva' },
+}
+
+export type MemberAction = keyof typeof MEMBER_ACTION_BUTTONS
+
+export const memberAccessOptions = (isSuspended: boolean): MemberAction[] => (isSuspended ? ['revoke', 'reactivate'] : ['suspend'])
 
 const setSuspension = async (userId: string, suspendedAt: Date | null): Promise<void> => {
   await db.update(user).set({ suspendedAt, updatedAt: new Date() }).where(eq(user.id, userId))
