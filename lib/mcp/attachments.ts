@@ -73,11 +73,11 @@ export const readAttachment = async ({ board, rootOf }: Caller, messageId: strin
   const bytes = Buffer.from(await response.arrayBuffer())
   demand(bytes.byteLength <= MAX_DOWNLOAD_BYTES, 'attachment_too_large', `"${name}" is larger than ${formatMB(MAX_DOWNLOAD_BYTES)}.`)
   const type = response.headers.get('content-type') ?? attachment.type
-  const base = { id, name, type, size: bytes.byteLength }
-  const file =
+  const content =
     TEXT_TYPE.test(type) && isUtf8(bytes)
-      ? { ...base, encoding: 'utf8', text: new TextDecoder().decode(bytes) }
-      : { ...base, encoding: 'base64', base64: bytes.toString('base64') }
+      ? { encoding: 'utf8', text: new TextDecoder().decode(bytes) }
+      : { encoding: 'base64', base64: bytes.toString('base64') }
+  const file = { id, name, type, size: bytes.byteLength, ...content }
   demand(
     Buffer.byteLength(JSON.stringify(JSON.stringify(file))) <= MAX_RESPONSE_BYTES,
     'attachment_too_large',
