@@ -1,6 +1,4 @@
 import 'server-only'
-import { Suspense } from 'react'
-
 import { channelTasks, workspaceTasks } from '@/app/(interno)/workspace'
 
 import { TaskBoardSkeleton } from '../skeletons'
@@ -13,10 +11,8 @@ interface TasksProps {
 }
 
 export const TasksView = ({ mode }: TasksProps) => (
-  <ViewMain>
-    <Suspense fallback={<TaskBoardSkeleton />}>
-      <Tasks mode={mode} />
-    </Suspense>
+  <ViewMain fallback={<TaskBoardSkeleton />}>
+    <Tasks mode={mode} />
   </ViewMain>
 )
 

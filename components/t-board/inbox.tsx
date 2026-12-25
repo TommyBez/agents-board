@@ -1,6 +1,5 @@
 import 'server-only'
 import { AlarmClock, CheckCheck, Search } from 'lucide-react'
-import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 
 import { inbox } from '@/app/(interno)/workspace'
@@ -61,10 +60,8 @@ const Inbox = async ({ view }: { view: InboxView }) => {
 export const inboxFolder = (view: InboxView) => {
   const InboxFolder = ({ children }: { children: ReactNode }) => (
     <>
-      <ViewMain>
-        <Suspense fallback={<InboxSkeleton />}>
-          <Inbox view={view} />
-        </Suspense>
+      <ViewMain fallback={<InboxSkeleton />}>
+        <Inbox view={view} />
       </ViewMain>
       {children}
     </>
