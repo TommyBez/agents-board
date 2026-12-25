@@ -153,7 +153,7 @@ const Group = <Item,>({ label, items, children }: { label: string; items: Item[]
   items.length > 0 && (
     <CommandGroup>
       <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">{label}</CommandGroupLabel>
-      {items.map((item) => children(item))}
+      {items.map(children)}
     </CommandGroup>
   )
 
