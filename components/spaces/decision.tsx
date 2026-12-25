@@ -11,7 +11,7 @@ import { sideTitle } from '@/lib/spaces/model'
 import type { SpaceIntro } from '@/lib/spaces/model'
 
 import { DecisionForm } from './decision-form'
-import { body, Panel, subheading } from './panel'
+import { body, Panel, subheading } from './layouts'
 
 const TITLES: Record<DecisionPhase, string> = {
   preparing: 'Decisione in attesa',

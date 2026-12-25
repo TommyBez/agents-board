@@ -11,7 +11,7 @@ import type { Participant, SpaceIntro } from '@/lib/spaces/model'
 import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spaces/routes'
 import type { SpaceViewer } from '@/lib/spaces/viewer'
 
-import { heading } from './panel'
+import { heading } from './layouts'
 import { PersonLine } from './person-line'
 
 export type AgentConnection = 'new' | 'consent' | 'waiting' | 'seen'

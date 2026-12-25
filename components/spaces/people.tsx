@@ -13,8 +13,7 @@ import { remindersAvailable } from '@/lib/spaces/reminders'
 import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spaces/routes'
 import type { SpaceViewer } from '@/lib/spaces/viewer'
 
-import { DirectoryLayout, PERSON_ROW } from './layouts'
-import { body, link, Panel, subheading } from './panel'
+import { DirectoryLayout, PERSON_ROW, body, link, Panel, subheading } from './layouts'
 import { PersonLine } from './person-line'
 
 interface PeopleProps {

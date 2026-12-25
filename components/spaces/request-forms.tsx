@@ -14,7 +14,7 @@ import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
 import { sideTitle } from '@/lib/spaces/model'
 import type { Participant } from '@/lib/spaces/model'
 
-import { body } from './panel'
+import { body } from './layouts'
 import { RecipientSelect } from './recipient-select'
 
 interface Receivers {

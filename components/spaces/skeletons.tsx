@@ -6,6 +6,7 @@ import {
   CONVERSATION,
   DirectoryLayout,
   FeedLayout,
+  Panel,
   PARTICIPANT_ROW,
   PERSON_ROW,
   REQUEST_ROW,
@@ -13,7 +14,6 @@ import {
   ThreadColumn,
   TOOLBAR,
 } from './layouts'
-import { Panel } from './panel'
 
 export const RequestRowsSkeleton = () => (
   <div className="divide-y">

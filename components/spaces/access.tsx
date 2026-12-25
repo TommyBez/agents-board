@@ -14,8 +14,7 @@ import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath } from '@/lib/spaces/routes'
 
 import { InviteForm } from './invite'
-import { PARTICIPANT_ROW } from './layouts'
-import { body, link, Panel, subheading } from './panel'
+import { PARTICIPANT_ROW, body, link, Panel, subheading } from './layouts'
 import { PersonLine } from './person-line'
 
 const LIFECYCLE_TITLES: Record<Space['status'], string> = {

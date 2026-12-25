@@ -11,7 +11,7 @@ import { openSpaceDraft } from '@/lib/spaces/actions'
 import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
 import { DEFAULT_EXAMPLE } from '@/lib/spaces/model'
 
-import { body } from './panel'
+import { body } from './layouts'
 
 export const SpaceDraftForm = ({ owner }: { owner: string }) => (
   <ActionForm action={openSpaceDraft} className="flex flex-col gap-4">

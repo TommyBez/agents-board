@@ -20,7 +20,7 @@ import {
 import type { Participant, SpaceIntro } from '@/lib/spaces/model'
 import type { SharedThread } from '@/lib/spaces/thread'
 
-import { body, link } from './panel'
+import { body, link } from './layouts'
 import { DecisionRequestForm, DeliveryForm, PromotionForm, ReasonForm } from './request-forms'
 import { State } from './rows'
 
