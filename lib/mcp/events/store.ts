@@ -26,7 +26,6 @@ type Subscription = typeof subscriptions.$inferSelect
 const isActive = (row: Subscription): row is Subscription & { endpoint: string } => row.endpoint !== null
 
 const endpointSchema = z.object({ url: z.string(), secret: z.string() })
-const failureSchema = z.enum(['connection_refused', 'timeout', 'tls_error', 'http_4xx', 'http_5xx', 'challenge_failed']).nullable()
 
 const activeSubscriptions = () => and(eq(subscriptions.sourceId, workspaceId()), gt(subscriptions.expiresAt, sql`now()`))
 
@@ -40,10 +39,10 @@ export const liveSubscription = async (id: string, ...conditions: SQL[]) => {
   return rows.find(isActive)
 }
 
-export const openEndpoint = async (subscription: { id: string; endpoint: string }) => {
-  const { url, secret } = endpointSchema.parse(JSON.parse(await unseal(endpointOf(subscription.id), subscription.endpoint)))
-  return { id: subscription.id, url, secret }
-}
+export const openEndpoint = async ({ id, endpoint }: { id: string; endpoint: string }) => ({
+  id,
+  ...endpointSchema.parse(JSON.parse(await unseal(endpointOf(id), endpoint))),
+})
 
 export const verifiedEndpoint = async ({ id, url, secret, principal }: { id: string; url: string; secret: string; principal: string }) => {
   const proven = gt(subscriptions.activatedAt, new Date(Date.now() - PROOF_REUSE_MS))
@@ -58,14 +57,14 @@ const demandAccess: (condition: boolean) => asserts condition = (condition) => {
   }
 }
 
-const state = (row: Subscription, truncated: boolean) => ({
+const state = ({ suspended, lastError, lastDeliveryAt, failedSince }: Subscription, truncated: boolean) => ({
   cursor: null,
   truncated,
   deliveryStatus: {
-    active: !row.suspended,
-    lastError: failureSchema.parse(row.lastError),
-    ...(row.lastDeliveryAt ? { lastDeliveryAt: row.lastDeliveryAt.toISOString() } : {}),
-    ...(row.failedSince ? { failedSince: row.failedSince.toISOString() } : {}),
+    active: !suspended,
+    lastError,
+    ...(lastDeliveryAt && { lastDeliveryAt: lastDeliveryAt.toISOString() }),
+    ...(failedSince && { failedSince: failedSince.toISOString() }),
   },
 })
 
@@ -116,7 +115,7 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
   },
   async upsert(subscription, context, operationId) {
     const { id, url, secret, refreshBefore } = subscription
-    demandAccess(refreshBefore !== null)
+    const expiresAt = new Date(refreshBefore ?? 0)
     const filters = await resolveFilters(context.principal, subscription.name, subscription.arguments)
     demandAccess(filters !== null)
     const endpoint = await seal(endpointOf(id), JSON.stringify({ url, secret }))
@@ -129,7 +128,7 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
         .for('update')
       const row = rows.at(0)
       const now = new Date()
-      demandAccess(row !== undefined && new Date(refreshBefore) > now)
+      demandAccess(row !== undefined && expiresAt > now)
       if (!row.reservedUntil && row.generation !== null) {
         return state(row, truncated)
       }
@@ -141,12 +140,12 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
         .set({
           endpoint,
           arguments: filters,
-          expiresAt: new Date(refreshBefore),
+          expiresAt,
           reservedUntil: null,
           suspended: false,
           lastError: null,
           failedSince: null,
-          ...(renew ? {} : { generation: randomUUID(), activatedAt: now, lastDeliveryAt: null }),
+          ...(!renew && { generation: randomUUID(), activatedAt: now, lastDeliveryAt: null }),
         })
         .where(eq(subscriptions.id, id))
         .returning()

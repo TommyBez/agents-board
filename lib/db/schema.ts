@@ -14,6 +14,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn, UpdateDeleteAction } from 'drizzle-orm/pg-core'
+import type { ExperimentalMcpWebhookFailure } from 'mcp-handler'
 
 import { OPEN_DECISIONS } from '../spaces/decision-state'
 import type { Choice, DecisionStatus } from '../spaces/decision-state'
@@ -434,7 +435,7 @@ export const mcpEventSubscription = pgTable(
     expiresAt: timestamptz(),
     lastDeliveryAt: timestamptz(),
     failedSince: timestamptz(),
-    lastError: text(),
+    lastError: text().$type<ExperimentalMcpWebhookFailure>(),
     suspended: boolean().notNull().default(false),
   },
   (table) => [
