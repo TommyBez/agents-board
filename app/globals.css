@@ -85,8 +85,7 @@
 @layer components {
   /* Markdown output carries no classes, so it is styled by element and position. */
   .prose-chat {
-    @apply text-[15px] leading-[1.53] text-[#31374a];
-    overflow-wrap: anywhere;
+    @apply text-[15px] leading-[1.53] wrap-anywhere text-[#31374a];
   }
   .prose-chat p {
     white-space: pre-wrap;
@@ -205,7 +204,7 @@
     @apply text-muted-foreground;
   }
   .modal {
-    @apply fixed top-1/2 left-1/2 z-50 flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl outline-none;
+    @apply fixed top-1/2 left-1/2 z-50 flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-lg -translate-1/2 flex-col overflow-hidden rounded-2xl outline-none;
     animation: arrive 140ms ease-out;
   }
   .overlay {
@@ -221,7 +220,7 @@
     @apply truncate text-[19px] font-semibold tracking-[-.025em];
   }
   .page {
-    @apply mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-7 sm:py-7;
+    @apply mx-auto w-full max-w-[1280px] px-4 py-5 sm:p-7;
   }
   .subtle {
     @apply text-muted-foreground text-[13px] leading-5;
