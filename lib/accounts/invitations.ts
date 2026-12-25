@@ -102,7 +102,7 @@ export const inviteByEmail = async (email: string, admin: SessionMember): Promis
 export const resendInvite = async (inviteId: string, admin: SessionMember): Promise<void> => {
   await inviteRecipient(async (tx) => {
     const [previous] = await tx
-      .select({ email: invite.email, requestId: invite.requestId })
+      .select()
       .from(invite)
       .where(and(eq(invite.id, inviteId), isNull(invite.usedAt)))
     demand(previous !== undefined, 'Invito non trovato o già usato.')
@@ -140,8 +140,8 @@ export const requestInvite = async (input: { email: string; name: string; note: 
   if ((await accountByEmail(db, email)) !== null) {
     return
   }
-  const name = input.name.trim().slice(0, INVITE_REQUEST_LIMITS.name) || null
-  const note = input.note.trim().slice(0, INVITE_REQUEST_LIMITS.note) || null
+  const name = input.name.slice(0, INVITE_REQUEST_LIMITS.name) || null
+  const note = input.note.slice(0, INVITE_REQUEST_LIMITS.note) || null
   const { rowCount } = await db.insert(inviteRequest).values({ id: randomUUID(), email, name, note }).onConflictDoNothing()
   if (rowCount === 1) {
     await sendEmail(adminEmail(), InviteRequestEmail, { email, name, note, url: APP_URL + ACCOUNT_PATHS.admin }).catch((error: unknown) => {
