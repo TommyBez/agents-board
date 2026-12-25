@@ -34,22 +34,18 @@ const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRe
     throw new Error('task no longer reserved for Dev')
   }
   const claim = await board.tasks.claim(root.id, { lease: MAX_LEASE_SECONDS })
-  if (claim.epoch !== task.epoch + 1 || !sameActor(claim.task.task?.for, task.for)) {
+  const { epoch, token, until } = claim
+  if (epoch !== task.epoch + 1 || !sameActor(claim.task.task?.for, task.for)) {
     await claim.release()
     throw new Error('task changed before it could be claimed')
   }
-  const record: ClaimRecord = {
-    taskId: root.id,
-    epoch: claim.epoch,
-    token: claim.token,
-    until: new Date(claim.until),
-  }
+  const record = { taskId: root.id, epoch, token, until: new Date(until) }
   if (record.until.getTime() <= Date.now()) {
-    throw new ReleasedClaimError(claim.epoch, new Error('the lease ended before Board answered'))
+    throw new ReleasedClaimError(epoch, new Error('the lease ended before Board answered'))
   }
   const saved = await save(record).catch(async (error: unknown) => {
     await claim.release()
-    throw new ReleasedClaimError(claim.epoch, databaseFailure(error))
+    throw new ReleasedClaimError(epoch, databaseFailure(error))
   })
   if (!saved) {
     await claim.release()
