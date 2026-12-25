@@ -15,11 +15,6 @@ const eventDetails = ({ payload }: BoardEventView) =>
     Object.entries(payload).filter(([key, value]) => key !== 'text' && key !== 'token' && (value === null || typeof value !== 'object'))
   )
 
-const eventChannel = (event: BoardEventView): string | null => {
-  const channel = event.message?.channel ?? ('channel' in event.payload ? event.payload.channel : null)
-  return typeof channel === 'string' ? channel : null
-}
-
 export const activityTools = {
   wait_for_activity: defineTool({
     title: 'Wait for activity',
@@ -52,20 +47,20 @@ export const activityTools = {
           continue
         }
         ;({ cursor } = event)
-        const eventChannelName = eventChannel(event) ?? scope
-        if (eventChannelName === null || !live.canRead(eventChannelName)) {
+        const eventChannel = event.message?.channel ?? ('channel' in event.payload ? event.payload.channel : scope)
+        if (eventChannel === null || !live.canRead(eventChannel)) {
           continue
         }
         return {
           event: {
             type: event.type,
             createdAt: event.createdAt,
-            channel: eventChannelName,
+            channel: eventChannel,
             by: event.actor ? actorHandle(event.actor.handle) : undefined,
             message: event.message ? await messageView(caller, event.message) : undefined,
             details: nonEmpty(eventDetails(event)),
           },
-          after: event.cursor,
+          after: cursor,
         }
       }
       return { event: null, timedOut: true, after: cursor }
