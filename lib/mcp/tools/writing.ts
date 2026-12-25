@@ -212,11 +212,10 @@ export const writingTools = {
     write: true,
     idempotent: true,
     capabilities: ['edit'],
-    run: async ({ id, set, unset, if: condition }, caller) => {
-      const reserved = unset?.map(reservedLabelIssue).find((issue) => issue !== null)
+    run: async ({ id, ...change }, caller) => {
+      const reserved = change.unset?.map(reservedLabelIssue).find((issue) => issue !== null)
       demand(reserved === undefined, 'reserved_label', reserved)
       const root = await caller.rootOf(id)
-      const change = { set, unset, if: condition }
       await (root.id === id && isTaskRoot(root) ? labelTask(caller, root, change) : caller.board.label(id, change))
       return { ok: true, id }
     },
