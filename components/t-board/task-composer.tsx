@@ -24,6 +24,7 @@ import { withoutStep } from '@/lib/tasks/plan-step'
 import type { PlanStep } from '@/lib/tasks/plan-step'
 import { cn } from '@/lib/utils'
 
+import { fieldsOf } from './choice'
 import type { Controlled } from './choice'
 import { AssigneeSelect, ChannelSelect } from './directory-choice'
 import { MentionButton, MentionMenu } from './mention-menu'
@@ -153,6 +154,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
   const change = (patch: Partial<PlanStep>) => {
     update({ steps: steps.with(active, { ...step, ...patch }) })
   }
+  const field = fieldsOf({ value: step, onChange: change })
   const add = () => {
     const [{ key: last, project }] = steps.slice(-1)
     const next = { ...DEFAULT_FIELDS, key: `s${Number(last.slice(1)) + 1}`, text: '', assignee: null, project, needs: [last] }
@@ -219,34 +221,15 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
             <div className={cn(multi && 'grid items-start gap-5 md:grid-cols-[200px_1fr]')}>
               {multi && <PlanSteps steps={steps} active={active} onChange={update} />}
               <div className="min-w-0 space-y-4" key={step.key}>
-                <StepText
-                  channel={channel}
-                  value={step.text}
-                  onChange={(text) => {
-                    change({ text })
-                  }}
-                  label={multi ? `Passaggio ${active + 1}` : 'Cosa c’è da fare?'}
-                />
+                <StepText channel={channel} label={multi ? `Passaggio ${active + 1}` : 'Cosa c’è da fare?'} {...field('text')} />
                 <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
                   {(items) => (
                     <>
                       <div className="grid gap-3.5 min-[460px]:grid-cols-2">
-                        <AssigneeSelect
-                          channel={channel}
-                          value={step.assignee}
-                          onChange={(assignee) => {
-                            change({ assignee })
-                          }}
-                        />
+                        <AssigneeSelect channel={channel} {...field('assignee')} />
                         <FieldInputs value={step} onChange={change} tasks={items} />
                       </div>
-                      <NeedsInput
-                        choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
-                        value={step.needs}
-                        onChange={(needs) => {
-                          change({ needs })
-                        }}
-                      />
+                      <NeedsInput choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]} {...field('needs')} />
                     </>
                   )}
                 </ChannelTasks>

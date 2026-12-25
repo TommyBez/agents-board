@@ -24,6 +24,15 @@ export interface Controlled<Value> {
   onChange: (value: Value) => void
 }
 
+export const fieldsOf =
+  <Fields extends object>({ value, onChange }: Controlled<Fields>) =>
+  <Key extends keyof Fields>(key: Key): Controlled<Fields[Key]> => ({
+    value: value[key],
+    onChange: (next) => {
+      onChange({ ...value, [key]: next })
+    },
+  })
+
 export interface ChoiceItem<Value extends string = string> {
   value: Value
   label: string

@@ -38,24 +38,20 @@ import type { TasksPage } from '@/lib/tasks/page'
 import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-import { Choice, CHOICE_POPUP, CHOICE_ROW } from './choice'
+import { Choice, CHOICE_POPUP, CHOICE_ROW, fieldsOf } from './choice'
 import type { Controlled } from './choice'
 import { localDate, tomorrow } from './format'
 import { paged, Pages } from './paged'
 import type { Paged } from './paged'
 import { PRIORITY } from './task-card'
 
-export const FieldInputs = ({ value: fields, onChange, tasks }: Controlled<TaskFields> & { tasks: ChatTask[] }) => {
+export const FieldInputs = ({ tasks, ...fields }: Controlled<TaskFields> & { tasks: ChatTask[] }) => {
+  const field = fieldsOf(fields)
+  const { value: project, onChange: setProject } = field('project')
   const projects = [...new Set(tasks.map((task) => task.project).filter(Boolean))]
   return (
     <>
-      <Autocomplete
-        value={fields.project}
-        onValueChange={(project) => {
-          onChange({ ...fields, project })
-        }}
-        openOnFocus
-      >
+      <Autocomplete value={project} onValueChange={setProject} openOnFocus>
         <div className="label">
           <AutocompleteLabel>Progetto</AutocompleteLabel>
           <AutocompleteInput className="field h-10 px-3" placeholder="Nessuno" maxLength={MAX_PROJECT} />
@@ -75,22 +71,14 @@ export const FieldInputs = ({ value: fields, onChange, tasks }: Controlled<TaskF
       <Choice
         label="Priorità"
         showLabel
-        value={fields.priority}
-        onChange={(priority) => {
-          onChange({ ...fields, priority })
-        }}
+        {...field('priority')}
         items={PRIORITIES.map((value) => ({
           value,
           label: PRIORITY[value].name,
           icon: <Flag size={14} className={cn('shrink-0', PRIORITY[value].tone)} fill="currentColor" />,
         }))}
       />
-      <DueDate
-        value={fields.due}
-        onChange={(due) => {
-          onChange({ ...fields, due })
-        }}
-      />
+      <DueDate {...field('due')} />
     </>
   )
 }

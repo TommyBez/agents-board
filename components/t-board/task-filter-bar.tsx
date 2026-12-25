@@ -6,7 +6,7 @@ import { concerns } from '@/lib/tasks/overview'
 import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-import { actorItem, Choice } from './choice'
+import { actorItem, Choice, fieldsOf } from './choice'
 import type { Controlled } from './choice'
 import { ChannelSelect, DirectoryChoice } from './directory-choice'
 import type { TaskBoardMode } from './task-board'
@@ -31,6 +31,7 @@ interface TaskFilterBarProps extends Controlled<TaskFilters> {
 
 export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange, onReset, layout, onLayout }: TaskFilterBarProps) => {
   const [expanded, setExpanded] = useState(false)
+  const field = fieldsOf({ value: filters, onChange })
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @xl:flex">
@@ -52,16 +53,7 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
             }}
           />
         </label>
-        <Choice
-          label="Stato e priorità"
-          value={filters.status}
-          onChange={(status) => {
-            onChange({ ...filters, status })
-          }}
-          compact
-          className="@xl:w-[165px]"
-          items={STATUS_FILTERS}
-        />
+        <Choice label="Stato e priorità" {...field('status')} compact className="@xl:w-[165px]" items={STATUS_FILTERS} />
         <button
           type="button"
           className={cn(
@@ -114,10 +106,7 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
               compact
               className="min-w-44 flex-1"
               label="Filtra per responsabile"
-              value={filters.person}
-              onChange={(person) => {
-                onChange({ ...filters, person })
-              }}
+              {...field('person')}
               fixed={[
                 { value: '', label: 'Tutti i responsabili' },
                 { value: UNASSIGNED, label: 'Da assegnare' },
@@ -135,10 +124,7 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
               compact
               className="min-w-40 flex-1"
               label="Filtra per progetto"
-              value={filters.project}
-              onChange={(project) => {
-                onChange({ ...filters, project })
-              }}
+              {...field('project')}
               items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map(({ name }) => ({ value: name, label: name }))]}
             />
           )}
