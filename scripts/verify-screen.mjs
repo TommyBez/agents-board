@@ -5,8 +5,6 @@ import { parseArgs } from 'node:util'
 import { instant } from '@next/playwright'
 
 import { closeAll } from '../lib/testing/cleanup.mjs'
-import { testDatabase } from '../lib/testing/database.mjs'
-import { localDatabase } from '../lib/testing/local-database.mjs'
 import { buildWebApp } from '../lib/testing/web/build.mjs'
 import { openWorkspace } from '../lib/testing/web/workspace.mjs'
 import { screens } from './screens.mjs'
@@ -63,14 +61,13 @@ const settle = async (page, { route, ready }) => {
   }
 }
 
-const visit = async (page, name, { route, ready, production, origin, out }) => {
+const visit = async (page, name, { route, ready, production, origin, out, problems }) => {
   const viewport = VIEWPORTS[name]
   await page.setViewportSize(viewport)
   const open = async () => {
     await page.goto(route)
     await shown(page, 'main').waitFor()
   }
-  const problems = []
   try {
     await (production ? instant(page, open, { baseURL: origin }) : open())
     await settle(page, { route, ready })
@@ -82,7 +79,7 @@ const visit = async (page, name, { route, ready, production, origin, out }) => {
   })
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   await page.screenshot({ path: path.join(out, `${name}-${viewport.width}.png`), animations: 'disabled', fullPage: true })
-  return { overflow, problems }
+  return overflow
 }
 
 const clearOutput = async (out) => {
@@ -97,21 +94,20 @@ const clearOutput = async (out) => {
   )
 }
 
-const capture = async ({ app, db, command, report }) => {
+const capture = async ({ app, command, report }) => {
   const { seed, ready } = screens[command.scenario]
-  const seeded = await seed({ app, db })
+  const seeded = await seed(app)
   const { route = seeded.route, out } = command
   report.url = app.origin + route
   const page = await app.openPage({
     storageState: await seeded.page.context().storageState(),
     ...(command.video && { recordVideo: { dir: out } }),
   })
-  const target = { route, out, origin: app.origin, production: command.mode === 'prod', ready: command.route ? [] : ready }
-  const desktop = await visit(page, 'desktop', target)
-  const mobile = await visit(page, 'mobile', target)
+  const problems = []
+  const target = { route, out, origin: app.origin, production: command.mode === 'prod', ready: command.route ? [] : ready, problems }
+  report.overflow = { desktop: await visit(page, 'desktop', target), mobile: await visit(page, 'mobile', target) }
   report.url = page.url()
-  report.overflow = { desktop: desktop.overflow, mobile: mobile.overflow }
-  report.problems.push(...desktop.problems, ...mobile.problems)
+  report.problems.push(...problems)
 }
 
 const holds = ({ overflow, pageErrors, httpErrors, nextInsights, problems }) =>
@@ -122,10 +118,7 @@ const verify = async (command) => {
   const production = command.mode === 'prod'
   const { scenario, mode, out } = command
   const report = { scenario, mode, url: null, overflow: null, pageErrors: [], httpErrors: [], nextInsights: [], problems: [] }
-  const resources = []
-  const onClose = (close) => {
-    resources.push(close)
-  }
+  const cleanup = []
   const signal = Promise.withResolvers()
   for (const name of ['SIGINT', 'SIGTERM']) {
     process.on(name, () => {
@@ -135,20 +128,15 @@ const verify = async (command) => {
   const interruption = async () => {
     report.problems.push(`Interrupted by ${await signal.promise}`)
   }
-  const run = async () => {
+  try {
     await clearOutput(out)
     if (production) {
       await buildWebApp()
     }
-    process.env.TEST_DATABASE_URL = await localDatabase(onClose)
-    const { db, url } = await testDatabase({ onClose })
     const app = await openWorkspace({
-      db,
-      databaseUrl: url,
+      cleanup,
       members: screens[scenario].members,
       production,
-      debug: false,
-      onClose,
       report: (error) => {
         report.httpErrors.push(error)
       },
@@ -156,15 +144,12 @@ const verify = async (command) => {
       callerHandlesSignals: true,
     })
     report.pageErrors = app.errors
-    await Promise.race([interruption(), capture({ app, db, command, report })])
+    await Promise.race([interruption(), capture({ app, command, report })])
     report.nextInsights = app.insights()
-  }
-  try {
-    await run()
   } catch (error) {
     report.problems.push(error.message)
   }
-  const failures = await closeAll(resources)
+  const failures = await closeAll(cleanup)
   report.problems.push(...failures.map((error) => `Cleanup: ${error.message}`))
   const files = await readdir(out)
   const recording = files.find((file) => file.startsWith('page@'))

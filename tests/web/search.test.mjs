@@ -1,101 +1,76 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { visible, workspace } from './helpers.mjs'
+import { article, button, choose, closeWith, dialog, follow, until } from '../../lib/testing/web/page.mjs'
+import { conversation, createChannel, sidebar, workspace, write } from './helpers.mjs'
 
 const PAGE_SIZE = 25
 
-const button = (page, name) => visible(page.getByRole('button', { name, exact: true })).first()
-const focusReturnsTo = async (trigger) => {
-  await trigger.page().waitForFunction((element) => document.activeElement === element, await trigger.elementHandle())
-}
-
-const send = async (page, channel, text) => {
-  await visible(page.getByRole('textbox', { name: `Scrivi in #${channel}…` })).fill(text)
-  await button(page, 'Invia').click()
-  await visible(page.getByText(text, { exact: true }))
-    .first()
-    .waitFor()
-}
-
-const palette = (page) => {
-  const dialog = page.getByRole('dialog', { name: 'Cerca in T-Board' })
-  return {
-    dialog,
-    input: dialog.getByPlaceholder('Cerca messaggi, canali, persone…'),
-    results: dialog.getByRole('option').filter({ hasText: 'Nota cometa' }),
-  }
-}
+const isFocused = (element) => document.activeElement === element
 
 test('search pages through messages, follows its scope and opens a result', { timeout: 420_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
   const page = await app.signIn('giulia')
-  await Array.fromAsync({ length: PAGE_SIZE + 1 }, async (_, index) => {
-    await send(page, 'generale', `Nota cometa ${index + 1}`)
-  })
+  const palette = dialog(page, 'Cerca in T-Board')
+  const input = palette.getByPlaceholder('Cerca messaggi, canali, persone…')
+  const results = palette.getByRole('option').filter({ hasText: 'Nota cometa' })
+  const composer = dialog(page, 'Nuovo task')
+  await Array.fromAsync({ length: PAGE_SIZE + 1 }, async (_, index) => await write(page, `Nota cometa ${index + 1}`))
 
   await page.keyboard.press('ControlOrMeta+k')
-  const search = palette(page)
-  await search.input.fill('cometa')
-  await search.results.nth(PAGE_SIZE - 1).waitFor()
-  assert.equal(await search.results.count(), PAGE_SIZE)
-  await search.dialog.getByRole('button', { name: 'Altri risultati', exact: true }).click()
-  await search.results.nth(PAGE_SIZE).waitFor()
-  assert.equal(await search.results.count(), PAGE_SIZE + 1)
+  await input.fill('cometa')
+  await results.nth(PAGE_SIZE - 1).waitFor()
+  assert.equal(await results.count(), PAGE_SIZE)
+  await button(palette, 'Altri risultati').click()
+  await results.nth(PAGE_SIZE).waitFor()
+  assert.equal(await results.count(), PAGE_SIZE + 1)
 
-  await search.results.filter({ hasText: `Nota cometa ${PAGE_SIZE + 1}` }).hover()
-  await search.input.press('Enter')
-  await page.waitForURL((url) => /^\/c\/generale\/conversazione\/[^/]+$/u.test(url.pathname) && url.searchParams.get('cerca') === 'cometa')
-  await search.dialog.waitFor({ state: 'detached' })
-  const panel = page.getByRole('region', { name: 'Conversazione' })
-  assert.equal(await panel.getByRole('searchbox', { name: 'Cerca nella conversazione' }).inputValue(), 'cometa')
-  await panel.locator('mark').filter({ hasText: 'cometa' }).first().waitFor()
-  await visible(panel.getByText(`Nota cometa ${PAGE_SIZE + 1}`))
-    .first()
-    .waitFor()
+  await results.filter({ hasText: `Nota cometa ${PAGE_SIZE + 1}` }).hover()
+  await input.press('Enter')
+  await page.waitForURL('/c/generale/conversazione/*?cerca=cometa')
+  await palette.waitFor({ state: 'detached' })
+  const term = conversation(page).getByRole('searchbox', { name: 'Cerca nella conversazione' })
+  const found = article(conversation(page), `Nota cometa ${PAGE_SIZE + 1}`)
+  const marks = async (text) => {
+    await found.locator('mark', { hasText: text }).waitFor()
+    assert.equal(await term.inputValue(), text)
+  }
+  await marks('cometa')
+  await page.goto(page.url().replace('cometa', 'comet'))
+  await marks('comet')
 
-  await page.getByRole('button', { name: 'Nuovo canale', exact: true }).click()
-  await page.getByRole('dialog').getByLabel('Nome del canale').fill('vuoto')
-  await page.getByRole('dialog').getByRole('button', { name: 'Crea canale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/c/vuoto')
-
+  await createChannel(page, 'vuoto')
   await button(page, 'Cerca nel canale').click()
-  await search.input.fill('cometa')
-  await search.dialog.getByText('Nessun messaggio trovato.', { exact: true }).waitFor()
-  assert.equal(await search.results.count(), 0)
-  await search.dialog.getByRole('combobox', { name: 'Dove cercare' }).click()
-  await page.getByRole('option', { name: 'Tutti i canali', exact: true }).click()
-  await search.results.first().waitFor()
+  await input.fill('cometa')
+  await palette.getByText('Nessun messaggio trovato.', { exact: true }).waitFor()
+  assert.equal(await results.count(), 0)
+  await choose(palette.getByRole('combobox', { name: 'Dove cercare' }), 'Tutti i canali')
+  await results.first().waitFor()
 
-  await search.input.press('Escape')
-  assert.equal(await search.input.inputValue(), '')
-  await search.input.press('Escape')
-  await search.dialog.waitFor({ state: 'hidden' })
-  await focusReturnsTo(button(page, 'Cerca nel canale'))
+  await input.press('Escape')
+  assert.equal(await input.inputValue(), '')
+  await input.press('Escape')
+  await palette.waitFor({ state: 'hidden' })
+  await until(button(page, 'Cerca nel canale'), isFocused)
 
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
-  const composer = page.getByRole('dialog', { name: 'Nuovo task' })
   await composer.waitFor()
   await page.keyboard.press('ControlOrMeta+k')
   await page.waitForTimeout(300)
-  assert.equal(await search.dialog.count(), 0)
-  await composer.getByRole('button', { name: 'Annulla', exact: true }).click()
-  await composer.waitFor({ state: 'hidden' })
+  assert.equal(await palette.count(), 0)
+  await closeWith(composer, 'Annulla')
 
   await page.keyboard.press('ControlOrMeta+k')
-  await search.input.fill('nuovo')
-  await search.dialog.getByRole('option', { name: 'Nuovo task' }).click()
+  await input.fill('nuovo')
+  await palette.getByRole('option', { name: 'Nuovo task' }).click()
   await composer.waitFor()
   assert.match(await composer.getByRole('combobox', { name: 'Canale' }).textContent(), /vuoto/u)
-  await composer.getByRole('button', { name: 'Annulla', exact: true }).click()
+  await button(composer, 'Annulla').click()
 
-  await visible(page.getByRole('link', { name: 'In arrivo' })).click()
-  await page.waitForURL((url) => url.pathname === '/posta')
-  await button(page, 'Cerca').click()
-  await search.input.fill('cometa')
-  await search.results.first().waitFor()
-  await search.dialog.getByRole('button', { name: 'Chiudi ricerca', exact: true }).click()
-  await search.dialog.waitFor({ state: 'hidden' })
-  await focusReturnsTo(button(page, 'Cerca'))
-  assert.deepEqual(app.errors, [])
+  await follow(sidebar(page).getByRole('link', { name: 'In arrivo' }), '/posta')
+  await button(sidebar(page), 'Cerca').click()
+  await input.fill('cometa')
+  await results.first().waitFor()
+  await closeWith(palette, 'Chiudi ricerca')
+  await until(button(sidebar(page), 'Cerca'), isFocused)
 })

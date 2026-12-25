@@ -2,14 +2,16 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { connect } from '../../lib/testing/web/agent.mjs'
+import { button, closeWith, dialog, heading } from '../../lib/testing/web/page.mjs'
 import { createMember } from '../../lib/testing/workspace.mjs'
-import { db, workspace } from './helpers.mjs'
+import { workspace } from './helpers.mjs'
 
 test('agents are authorized, resume after onboarding, show in the settings and lose access', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
   const page = await app.signIn('giulia')
+  const empty = page.getByText('Collega il tuo primo agente', { exact: true })
   await page.goto('/settings/agents')
-  await page.getByText('Collega il tuo primo agente', { exact: true }).waitFor()
+  await empty.waitFor()
   await page.getByText('In attesa di autorizzazione', { exact: true }).waitFor()
   await page.getByRole('tab', { name: 'Claude Code', exact: true }).click()
   await page.getByRole('figure', { name: 'Comando per Claude Code' }).getByText('claude plugin install t-board@t-board').waitFor()
@@ -18,46 +20,38 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   const agent = await connect(app, consent, 'atlante')
   await consent.close()
   const me = await agent('whoami')
-  assert.equal(me.actingFor.handle, 'giulia')
-  assert.equal(me.canWrite, true)
+  assert.deepEqual([me.actingFor.handle, me.canWrite], ['giulia', true])
 
   await page.bringToFront()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByText('Ultimo contatto', { exact: true }).waitFor()
   const clients = page.getByRole('region', { name: 'Applicazioni autorizzate' })
   await clients.getByText('Lettura e scrittura', { exact: true }).waitFor()
-  await page
-    .getByText(/@atlante via @giulia ·/u)
-    .first()
-    .waitFor()
+  await page.getByText(/@atlante via @giulia ·/u).waitFor()
 
-  await clients.getByRole('button', { name: 'Revoca atlante', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Revocare l’accesso?' })
-  await dialog.getByRole('button', { name: 'Revoca', exact: true }).click()
-  await dialog.waitFor({ state: 'hidden' })
+  await button(clients, 'Revoca atlante').click()
+  await closeWith(dialog(page, 'Revocare l’accesso?'), 'Revoca')
   await clients.waitFor({ state: 'detached' })
-  await page.getByText('Collega il tuo primo agente', { exact: true }).waitFor()
+  await empty.waitFor()
   await assert.rejects(agent('whoami'))
 
-  await createMember(db, 'livia', { onboarded: false })
+  await createMember(app.db, 'livia', { onboarded: false })
   const livia = await app.openPage()
   const reader = await connect(app, livia, 'lettore', {
     write: false,
-    async login(signIn) {
-      await signIn.getByRole('heading', { name: 'Accedi per collegare l’agente' }).waitFor()
-      await app.enterCode(signIn, 'livia')
-      await signIn.waitForURL((url) => url.pathname === '/onboarding' && url.searchParams.has('sig'))
-      await signIn.getByLabel('Nome', { exact: true }).fill('Livia')
-      await signIn.getByLabel('Cognome', { exact: true }).fill('Belli')
-      assert.equal(await signIn.getByLabel('Identificativo').inputValue(), 'livia-belli')
-      await signIn.getByRole('button', { name: 'Continua all’autorizzazione', exact: true }).click()
+    async login() {
+      await heading(livia, 'Accedi per collegare l’agente').waitFor()
+      await app.enterCode(livia, 'livia')
+      await livia.waitForURL((url) => url.pathname === '/onboarding' && url.searchParams.has('sig'))
+      await livia.getByLabel('Nome', { exact: true }).fill('Livia')
+      await livia.getByLabel('Cognome', { exact: true }).fill('Belli')
+      assert.equal(await livia.getByLabel('Identificativo').inputValue(), 'livia-belli')
+      await button(livia, 'Continua all’autorizzazione').click()
     },
   })
   const reading = await reader('whoami')
-  assert.equal(reading.actingFor.handle, 'livia-belli')
-  assert.equal(reading.canWrite, false)
+  assert.deepEqual([reading.actingFor.handle, reading.canWrite], ['livia-belli', false])
   await livia.goto('/settings/agents')
   await livia.getByText('Solo lettura', { exact: true }).waitFor()
   await livia.getByText('Ultimo contatto', { exact: true }).waitFor()
-  assert.deepEqual(app.errors, [])
 })

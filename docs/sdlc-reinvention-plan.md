@@ -84,7 +84,7 @@ Follow every rule in [AGENTS.md](../AGENTS.md) without exception:
    pnpm verify:screen space-decision --mode=dev --out=.verify/space-decision
    pnpm verify:screen channel-tasks --mode=dev --out=.verify/channel-tasks
    pnpm verify:screen dev-publication --mode=dev --out=.verify/dev-publication
-   pnpm test:web:file tests/web/smoke.test.mjs
+   pnpm test:web:file tests/web/messaging.test.mjs
    ```
 
 2. Each `.verify/<scenario>/` directory contains: `desktop-1440.png`, `mobile-390.png`, `summary.json` (showing `overflow: { desktop: 0, mobile: 0 }`, `pageErrors: []`, `httpErrors: []`, `nextInsights: []`, `url`, `durationMs`), and `trace.zip` when `--trace` is passed or on failure.

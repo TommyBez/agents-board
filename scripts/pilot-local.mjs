@@ -2,10 +2,8 @@ import assert from 'node:assert/strict'
 import { createInterface } from 'node:readline'
 
 import { closeAll } from '../lib/testing/cleanup.mjs'
-import { testDatabase } from '../lib/testing/database.mjs'
-import { localDatabase } from '../lib/testing/local-database.mjs'
-import { openStudio, prepareRequest, seedAurora } from '../lib/testing/web/pilot.mjs'
-import { button } from '../lib/testing/web/space-fixtures.mjs'
+import { button } from '../lib/testing/web/page.mjs'
+import { prepareRequest, seedAurora } from '../lib/testing/web/pilot.mjs'
 import { openWorkspace } from '../lib/testing/web/workspace.mjs'
 
 const exit = Promise.withResolvers()
@@ -13,10 +11,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     exit.resolve()
   })
-}
-const resources = []
-const onClose = (close) => {
-  resources.push(close)
 }
 
 const revisedQuestion = 'Posso limitare le tre correzioni alle funzioni già disponibili?'
@@ -152,27 +146,16 @@ const explore = async (a) => {
   await step
 }
 
+const cleanup = []
 const runPilot = async () => {
-  process.env.TEST_DATABASE_URL = await localDatabase(onClose)
-  const { db, url } = await testDatabase({ onClose })
-  const app = await openWorkspace({
-    db,
-    databaseUrl: url,
-    members: ['giulia'],
-    production: false,
-    debug: false,
-    onClose,
-    callerHandlesSignals: true,
-  })
+  const app = await openWorkspace({ cleanup, members: ['giulia'], callerHandlesSignals: true })
   console.log('Preparo due spazi di prova con Next.js, Vercel Board, Emulate e Chromium locali…')
-  const studio = await openStudio(app)
-  const a = await seedAurora(app, db, studio)
-  const b = await prepareRequest(app, db, studio, {
+  const a = await seedAurora(app)
+  const b = await prepareRequest(app, a.studio, {
     name: 'Boreale',
     handle: 'carla',
     first: 'Carla',
     surname: 'Marini',
-    agent: 'atlante',
     objective: 'Rivedi il titolo della guida “Passi per cominciare”',
     expected: 'Un titolo più breve',
   })
@@ -213,7 +196,7 @@ try {
 } catch (error) {
   errors.push(error)
 }
-const failures = await closeAll(resources)
+const failures = await closeAll(cleanup)
 if (failures.length) {
   throw new AggregateError([...errors, ...failures], 'Chiusura del pilota incompleta')
 }

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { checkLayout, visible, workspace } from './helpers.mjs'
-
-const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
+import { button, closeWith, dialog, follow, heading, link } from '../../lib/testing/web/page.mjs'
+import { checkLayout, conversation, SECTIONS, sidebar, workspace, write } from './helpers.mjs'
 
 const coversItsBox = (panel) => {
   const { left, top, width, height } = panel.getBoundingClientRect()
@@ -12,84 +11,57 @@ const coversItsBox = (panel) => {
 }
 
 test('on a phone the sidebar is a drawer and a thread covers the list', { timeout: 240_000 }, async (t) => {
-  const app = await workspace(t, ['giulia'])
+  const app = await workspace(t)
   const page = await app.signIn('giulia', { viewport: { width: 390, height: 844 }, hasTouch: true })
-  const navigation = page.getByRole('navigation', { name: 'Navigazione' })
-  const heading = (name) => visible(page.getByRole('heading', { name, exact: true, level: 1 })).first()
-  const feed = page.getByLabel('Messaggi in #generale')
+  const navigation = sidebar(page)
+  const visit = async (name, path) => {
+    await button(page, 'Apri navigazione').click()
+    await follow(link(navigation, name), path)
+    await navigation.waitFor({ state: 'hidden' })
+    await heading(page, name).waitFor()
+  }
 
   assert.equal(await navigation.isVisible(), false)
-  await button(page, 'Apri navigazione').click()
-  await navigation.waitFor()
-  await navigation.getByRole('link', { name: 'Il mio lavoro', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/lavoro')
-  await navigation.waitFor({ state: 'hidden' })
-  await heading('Il mio lavoro').waitFor()
+  await visit('Il mio lavoro', '/lavoro')
 
   await button(page, 'Apri navigazione').click()
-  await navigation.waitFor()
-  await button(navigation, 'Chiudi navigazione').click()
-  await navigation.waitFor({ state: 'hidden' })
+  await closeWith(navigation, 'Chiudi navigazione')
 
-  await button(page, 'Apri navigazione').click()
-  await navigation.getByRole('link', { name: 'generale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/c/generale')
-  await navigation.waitFor({ state: 'hidden' })
-  await heading('generale').waitFor()
+  await visit('generale', '/c/generale')
 
   await button(page, 'Apri navigazione').click()
   await button(navigation, 'Cerca').click()
-  const search = page.getByRole('dialog', { name: 'Cerca in T-Board' }).getByPlaceholder('Cerca messaggi, canali, persone…')
+  const search = dialog(page, 'Cerca in T-Board').getByPlaceholder('Cerca messaggi, canali, persone…')
   await search.fill('Il mio')
   await search.press('Enter')
-  await page.waitForURL((url) => url.pathname === '/lavoro')
-  await heading('Il mio lavoro').waitFor()
+  await page.waitForURL('/lavoro')
+  await heading(page, 'Il mio lavoro').waitFor()
   await navigation.waitFor({ state: 'hidden' })
   assert.equal(await page.locator('#sidebar').evaluate((node) => node.matches(':popover-open')), false)
-  await button(page, 'Apri navigazione').click()
-  await navigation.getByRole('link', { name: 'generale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/c/generale')
-  await heading('generale').waitFor()
+  await visit('generale', '/c/generale')
 
-  await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill('Dal telefono')
-  await button(page, 'Invia').click()
-  const message = visible(page.getByRole('article').filter({ hasText: 'Dal telefono' })).first()
-  await message.waitFor()
+  const message = await write(page, 'Dal telefono')
   const id = await message.getAttribute('data-message-id')
-  assert.ok(id)
-  assert.equal(await visible(message.getByRole('button', { name: 'Aggiungi reazione' })).count(), 0)
+  assert.equal(await message.getByRole('button', { name: 'Aggiungi reazione' }).count(), 0)
   await button(message, 'Altre azioni').click()
   await page.getByRole('menu').getByRole('group', { name: 'Reazioni' }).waitFor()
-  await page.getByRole('menuitem', { name: 'Rispondi' }).click()
-  await page.waitForURL((url) => url.pathname === `/c/generale/conversazione/${id}`)
-  const panel = visible(page.getByRole('region', { name: 'Conversazione' }))
+  await follow(page.getByRole('menuitem', { name: 'Rispondi' }), `/c/generale/conversazione/${id}`)
+  const panel = conversation(page)
   await panel.waitFor()
   assert.deepEqual(await panel.boundingBox(), { x: 0, y: 0, width: 390, height: 844 })
   assert.equal(await panel.evaluate(coversItsBox), true, 'nothing of the list shows above the thread')
 
-  await visible(page.getByRole('link', { name: 'Chiudi conversazione' })).click()
-  await page.waitForURL((url) => url.pathname === '/c/generale')
+  await follow(link(page, 'Chiudi conversazione'), '/c/generale')
   await panel.waitFor({ state: 'hidden' })
-  await visible(feed).waitFor()
-  await heading('generale').waitFor()
+  await message.waitFor()
+  await heading(page, 'generale').waitFor()
 
-  const screens = [
-    ['/c/generale', 'generale'],
-    [`/c/generale/conversazione/${id}`, 'generale'],
-    ['/c/generale/task', 'generale'],
-    ['/posta', 'In arrivo'],
-    ['/lavoro', 'Il mio lavoro'],
-    ['/progetti', 'Progetti'],
-    ['/programmati', 'Programmati'],
-    ['/persone/giulia', /^Task di /u],
-  ]
-  await Array.fromAsync(screens, async ([path, title]) => {
+  const channel = ['/c/generale', `/c/generale/conversazione/${id}`, '/c/generale/task'].map((path) => ({ path, title: 'generale' }))
+  const own = { path: '/persone/giulia', title: /^Task di /u }
+  await Array.fromAsync([...channel, ...SECTIONS, own], async ({ path, title }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(path)
-    await visible(page.getByRole('heading', { name: title, level: 1 }))
-      .first()
-      .waitFor()
+    await heading(page, title).waitFor()
     await checkLayout(page, `mobile${path.replace(id, 'aperta').replaceAll('/', '-')}`)
   })
-  assert.deepEqual(app.errors, [])
 })
