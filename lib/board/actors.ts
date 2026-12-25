@@ -1,6 +1,6 @@
 import type { MessageView, ScheduleView } from '@vercel/board'
 
-import { DEV_AGENT, isExternalAgentHandle, SYSTEM_HANDLE } from '../agents'
+import { DEV_AGENT, EXTERNAL_AGENT_SEPARATOR, SYSTEM_HANDLE } from '../agents'
 import type { ExternalAgentIdentity, Identities } from '../agents'
 import type { AuthorKind, NamedActor } from '../types'
 import { actorHandle } from './connection'
@@ -30,5 +30,5 @@ export const authorOf = (handle: string, identities: Identities): BoardAuthor =>
   if (handle === DEV_AGENT.handle) {
     return { handle, name: DEV_AGENT.name, kind: 'agent' }
   }
-  return isExternalAgentHandle(handle) ? { handle, name: handle, kind: 'external-agent' } : { handle, kind: 'human' }
+  return handle.includes(EXTERNAL_AGENT_SEPARATOR) ? { handle, name: handle, kind: 'external-agent' } : { handle, kind: 'human' }
 }
