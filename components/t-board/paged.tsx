@@ -45,12 +45,6 @@ export const paged = <T,>(url: (after?: string) => string, schema: z.ZodMiniType
   return { url, schema, pages: [{ result }] }
 }
 
-const load = <T,>({ url, schema, pages }: Paged<T>, after: string | undefined, keep: number): Paged<T> => ({
-  url,
-  schema,
-  pages: [...pages.slice(0, keep), { after, result: fetchPage(url(after), schema) }],
-})
-
 interface PagesProps<T> {
   list: Paged<T>
   onChange: (list: Paged<T>) => void
@@ -68,7 +62,7 @@ export const Pages = <T extends Page<unknown>>({ list, onChange, label, children
   const next = last?.ok === true ? last.page.next : null
   const change = (after: string | undefined, keep: number) => {
     start(() => {
-      onChange(load(list, after, keep))
+      onChange({ ...list, pages: [...list.pages.slice(0, keep), { after, result: fetchPage(list.url(after), list.schema) }] })
     })
   }
   const retry = () => {

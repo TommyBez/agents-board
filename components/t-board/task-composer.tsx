@@ -167,15 +167,9 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
     update({ steps: steps.map((item, index) => (index === active ? { ...item, ...patch } : item)) })
   }
   const add = () => {
-    const last = steps.at(-1)
-    if (!last) {
-      return
-    }
-    const nextKey = `s${Number(last.key.slice(1)) + 1}`
-    update({
-      steps: [...steps, { ...DEFAULT_FIELDS, key: nextKey, text: '', assignee: null, project: last.project, needs: [last.key] }],
-      active: steps.length,
-    })
+    const [{ key: last, project }] = steps.slice(-1)
+    const next = { ...DEFAULT_FIELDS, key: `s${Number(last.slice(1)) + 1}`, text: '', assignee: null, project, needs: [last] }
+    update({ steps: [...steps, next], active: steps.length })
   }
   const remove = () => {
     update({ steps: withoutStep(steps, step), active: Math.max(0, active - 1) })

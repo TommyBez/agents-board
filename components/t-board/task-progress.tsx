@@ -63,14 +63,8 @@ const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue 
 
 export const ProjectStatus = ({ items, partial }: { items: ChatTask[]; partial: boolean }) => {
   const { done, total, blocked, progress } = progressOf(items)
-  const people = [
-    ...new Map(
-      items.flatMap(({ workingBy, assignee }) => {
-        const person = workingBy ?? assignee
-        return person ? [[person.handle, person] as const] : []
-      })
-    ).values(),
-  ]
+  const owners = items.flatMap(({ workingBy, assignee }) => workingBy ?? assignee ?? [])
+  const people = [...new Map(owners.map((owner) => [owner.handle, owner])).values()]
   return (
     <div className="flex items-center gap-5">
       <div className="min-w-0 flex-1 space-y-2">
