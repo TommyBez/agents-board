@@ -5,14 +5,13 @@ import { z } from 'zod'
 import { db } from '@/lib/db'
 import { oauthClient, spaceConnection } from '@/lib/db/schema'
 import { spacesOf } from '@/lib/spaces/membership'
-import { isShared } from '@/lib/spaces/model'
+import { isShared, MAX_AGENT_PURPOSE, mayConnect } from '@/lib/spaces/model'
 
-import { MAX_PURPOSE, mayConnect } from './choice'
 import { grantedConnection } from './live'
 import { CLEARED_CHECK } from './receipt'
 
 export const consentChoiceSchema = z
-  .object({ spaceId: z.string(), purpose: z.string().trim().max(MAX_PURPOSE) })
+  .object({ spaceId: z.string(), purpose: z.string().trim().max(MAX_AGENT_PURPOSE) })
   .refine(({ spaceId, purpose }) => !isShared(spaceId) || purpose)
 export type ConsentChoice = z.infer<typeof consentChoiceSchema>
 

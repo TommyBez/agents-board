@@ -4,10 +4,9 @@ import { useState } from 'react'
 
 import { FormError, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 import { authClient } from '@/lib/auth-client'
-import { MAX_PURPOSE } from '@/lib/connections/choice'
 import type { ConsentChoice } from '@/lib/connections/consent'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
-import { isShared, spaceTitle } from '@/lib/spaces/model'
+import { isShared, MAX_AGENT_PURPOSE, spaceTitle } from '@/lib/spaces/model'
 import type { SpaceOption } from '@/lib/spaces/model'
 
 export const ConsentForm = ({ scopes, choices, pinnedPurpose }: { choices: SpaceOption[]; pinnedPurpose?: string; scopes: string[] }) => {
@@ -72,7 +71,7 @@ export const ConsentForm = ({ scopes, choices, pinnedPurpose }: { choices: Space
               <input
                 id="agent-purpose"
                 required
-                maxLength={MAX_PURPOSE}
+                maxLength={MAX_AGENT_PURPOSE}
                 className={FIELD_CLASS}
                 value={purpose}
                 disabled={!!pending}

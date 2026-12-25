@@ -14,6 +14,7 @@ export const isShared = (space: string | { id: string }): boolean => (typeof spa
 
 export const MAX_SPACE_NAME = 64
 export const MAX_SPACE_PURPOSE = 240
+export const MAX_AGENT_PURPOSE = 120
 export const MAX_EXAMPLE = 500
 export const MAX_DECISION_TEXT = 500
 export const DECISION_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -47,6 +48,9 @@ export const participantRole = (person: Participant): string => {
   }
   return person.contact ? 'Referente' : 'Partecipante'
 }
+
+export const mayConnect = (space: Pick<Space, 'canConnect' | 'status' | 'manager'>): boolean =>
+  space.canConnect && (space.status === 'active' || (space.status === 'draft' && space.manager))
 
 export const acceptsAssignment = (space: Pick<Space, 'side'>, receiver: Participant, agent: boolean) =>
   receiver.canWrite && (!agent || (space.side === 'client' && receiver.side === 'team'))
