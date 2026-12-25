@@ -8,7 +8,7 @@ const REACTION_DISPLAY = {
 } as const
 
 type Reaction = keyof typeof REACTION_DISPLAY
-const isReaction = (emoji: string): emoji is Reaction => Object.hasOwn(REACTION_DISPLAY, emoji)
+export const isReaction = (emoji: string): emoji is Reaction => Object.hasOwn(REACTION_DISPLAY, emoji)
 export const REACTIONS = Object.keys(REACTION_DISPLAY).filter(isReaction)
 
 export const reactionDisplay = (emoji: string) => {
@@ -24,11 +24,8 @@ interface ReactionCount {
 }
 
 export const toggledReaction = (reactions: ReactionCount[], emoji: string): ReactionCount[] => {
-  const current = reactions.find((row) => row.emoji === emoji)
-  if (!current) {
-    return [...reactions, { emoji, count: 1, mine: true }]
-  }
-  const count = current.count + (current.mine ? -1 : 1)
-  const toggled = count > 0 ? [{ emoji, count, mine: !current.mine }] : []
-  return reactions.flatMap((row) => (row === current ? toggled : [row]))
+  const known = reactions.some((row) => row.emoji === emoji) ? reactions : [...reactions, { emoji, count: 0, mine: false }]
+  return known
+    .map((row) => (row.emoji === emoji ? { emoji, count: row.count + (row.mine ? -1 : 1), mine: !row.mine } : row))
+    .filter(({ count }) => count > 0)
 }

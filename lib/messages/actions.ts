@@ -10,7 +10,7 @@ import { scopedBoard } from '@/lib/board/scope'
 import { findMessage, rootContaining } from '@/lib/board/threads'
 import { internalAccess } from '@/lib/channels/directory'
 import { channelSchema, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
-import { REACTIONS } from '@/lib/messages/reactions'
+import { isReaction } from '@/lib/messages/reactions'
 import { REPEATS } from '@/lib/messages/repeats'
 import { ownSchedules } from '@/lib/messages/schedules'
 import { postMessage, scheduleMessage } from '@/lib/messages/send'
@@ -52,10 +52,7 @@ export const sendMessage = async (input: z.input<typeof messageSchema>): Promise
 
 export const toggleReaction = async (input: { id: string; emoji: string; remove: boolean }): Promise<ActionResult> =>
   await memberAction(async (member) => {
-    demand(
-      REACTIONS.some((emoji) => emoji === input.emoji),
-      'Reazione non supportata.'
-    )
+    demand(isReaction(input.emoji), 'Reazione non supportata.')
     demand(await rootContaining(input.id, await internalAccess(member.userId)), 'Messaggio non trovato.')
     await team.as(member.handle).react(input.id, input.emoji, { remove: input.remove })
     return { ok: true }
