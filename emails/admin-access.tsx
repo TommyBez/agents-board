@@ -16,4 +16,5 @@ export default function AdminAccessEmail({ url, expires }: { url: string; expire
   )
 }
 
+AdminAccessEmail.subject = 'Accesso amministratore a T-Board'
 AdminAccessEmail.PreviewProps = { url: 'https://t-board.example.com/sign-up?invite=example', expires: '16 dicembre 2026, 11:30' }

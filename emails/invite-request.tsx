@@ -28,6 +28,7 @@ export default function InviteRequestEmail({ name, email, note, url }: RequestPr
   )
 }
 
+InviteRequestEmail.subject = 'Nuova richiesta di invito'
 InviteRequestEmail.PreviewProps = {
   name: 'Giulia Mori',
   email: 'giulia@example.com',

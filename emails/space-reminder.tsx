@@ -20,4 +20,5 @@ export default function SpaceReminder({ url }: { url: string }) {
   )
 }
 
+SpaceReminder.subject = 'Un promemoria da T-Board'
 SpaceReminder.PreviewProps = { url: 'https://t-board.example.com/spazi' }

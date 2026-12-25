@@ -5,8 +5,8 @@ import { mcp } from '@better-auth/mcp'
 import { betterAuth } from 'better-auth'
 import { emailOTP, jwt, organization } from 'better-auth/plugins'
 
+import SignInEmail from '@/emails/sign-in'
 import { SIGN_IN_CODE } from '@/lib/accounts/credentials'
-import { signInEmail } from '@/lib/accounts/emails'
 import { readAccount } from '@/lib/accounts/membership'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { signInGate } from '@/lib/accounts/sign-in-gate'
@@ -72,7 +72,7 @@ export const auth = betterAuth({
       allowedAttempts: SIGN_IN_CODE.attempts,
       storeOTP: 'encrypted',
       async sendVerificationOTP({ email, otp }) {
-        await sendEmail(signInEmail(email, otp))
+        await sendEmail(email, SignInEmail, { code: otp })
       },
     }),
     jwt({ disableSettingJwtHeader: true }),

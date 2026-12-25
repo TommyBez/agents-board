@@ -3,7 +3,7 @@ import { Text } from 'react-email'
 import { ActionLink, Layout } from './_components/layout'
 
 interface InviteProps {
-  inviter?: string
+  inviter: string
   url: string
   expires: string
 }
@@ -16,13 +16,7 @@ export default function InviteEmail({ inviter, url, expires }: InviteProps) {
       footer="Invito personale e monouso. Se non lo aspettavi, ignora questa email."
     >
       <Text className="text-base wrap-anywhere [word-break:break-word]">
-        {inviter === undefined ? (
-          'Hai ricevuto un invito a collaborare.'
-        ) : (
-          <>
-            <strong>{inviter}</strong> ti ha invitato a collaborare.
-          </>
-        )}
+        <strong>{inviter}</strong> ti ha invitato a collaborare.
       </Text>
       <Text className="text-base">Apri l’invito entro il {expires} (ora italiana). Riceverai un codice a questo indirizzo.</Text>
       <ActionLink url={url} label="Apri l’invito" />
@@ -30,6 +24,7 @@ export default function InviteEmail({ inviter, url, expires }: InviteProps) {
   )
 }
 
+InviteEmail.subject = 'Il tuo invito a T-Board'
 InviteEmail.PreviewProps = {
   inviter: 'Giulia Mori',
   url: 'https://t-board.example.com/sign-up?invite=example',

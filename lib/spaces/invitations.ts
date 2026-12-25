@@ -4,22 +4,23 @@ import { randomUUID } from 'node:crypto'
 import { and, desc, eq, getTableColumns, gt, isNotNull, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
+import SpaceInviteEmail from '@/emails/space-invite'
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { newInvitationToken } from '@/lib/accounts/invitation-token'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
 import { accountByEmail, personName } from '@/lib/accounts/membership'
 import { fullName } from '@/lib/accounts/profile'
 import { activeAccount } from '@/lib/accounts/status'
+import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { invitation, member, organization, profile, user } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
-import { deliverInvitation } from '@/lib/email'
+import { deliverInvitation, sendEmail } from '@/lib/email'
 import type { SessionMember } from '@/lib/session'
 import { demand } from '@/lib/user-error'
 
 import { managedSpace } from './access'
-import { spaceInviteEmail } from './emails'
 import { INTERNAL } from './model'
 import type { Side } from './model'
 
@@ -78,8 +79,9 @@ export const inviteToSpace = async (
     await tx.insert(invitation).values({ id, organizationId: space.id, email, side, canConnect, inviterId: userId, expiresAt })
   })
   const inviter = fullName(firstName, lastName)
+  const expires = formatDate(expiresAt, 'dayTime')
   return await deliverInvitation(
-    spaceInviteEmail(email, { inviter, canConnect, space: space.name, purpose: space.purpose, url, expiresAt }),
+    sendEmail(email, SpaceInviteEmail, { inviter, canConnect, space: space.name, purpose: space.purpose, url, expires }),
     () => db.update(invitation).set({ sentAt: new Date() }).where(eq(invitation.id, id))
   )
 }

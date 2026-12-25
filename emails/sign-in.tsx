@@ -23,4 +23,5 @@ export default function SignInEmail({ code }: { code: string }) {
   )
 }
 
+SignInEmail.subject = 'Il tuo codice di accesso a T-Board'
 SignInEmail.PreviewProps = { code: '028416' }

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 
 import { and, eq, gt } from 'drizzle-orm'
 
+import InviteRequestEmail from '@/emails/invite-request'
 import { APP_URL } from '@/lib/app-url'
 import { HOUR } from '@/lib/dates'
 import { db } from '@/lib/db'
@@ -12,7 +13,6 @@ import type { SessionMember } from '@/lib/session'
 import { demand } from '@/lib/user-error'
 
 import { isValidEmail, normalizeEmail } from './credentials'
-import { inviteRequestNotice } from './emails'
 import { INVITE_REQUEST_LIMITS } from './invite-limits'
 import { accountByEmail } from './membership'
 import { ACCOUNT_PATHS } from './routes'
@@ -33,11 +33,9 @@ export const requestInvite = async (input: { email: string; name: string; note: 
   const note = input.note.trim().slice(0, INVITE_REQUEST_LIMITS.note) || null
   const { rowCount } = await db.insert(inviteRequest).values({ id: randomUUID(), email, name, note }).onConflictDoNothing()
   if (rowCount === 1) {
-    await sendEmail(inviteRequestNotice(adminEmail(), { email, name, note }, `${APP_URL}${ACCOUNT_PATHS.admin}`)).catch(
-      (error: unknown) => {
-        console.error('[t-board] invite request notice failed:', error instanceof Error ? error.message : error)
-      }
-    )
+    await sendEmail(adminEmail(), InviteRequestEmail, { email, name, note, url: APP_URL + ACCOUNT_PATHS.admin }).catch((error: unknown) => {
+      console.error('[t-board] invite request notice failed:', error instanceof Error ? error.message : error)
+    })
   }
 }
 

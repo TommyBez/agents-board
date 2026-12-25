@@ -3,17 +3,19 @@ import { randomUUID } from 'node:crypto'
 
 import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 
+import AdminAccessEmail from '@/emails/admin-access'
+import InviteEmail from '@/emails/invite'
+import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { invite, member, profile } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
-import { deliverInvitation } from '@/lib/email'
+import { deliverInvitation, sendEmail } from '@/lib/email'
 import type { SessionMember } from '@/lib/session'
 import { INTERNAL } from '@/lib/spaces/model'
 import { demand } from '@/lib/user-error'
 
 import { isValidEmail, normalizeEmail } from './credentials'
-import { adminAccessEmail, inviteEmail } from './emails'
 import { newInvitationToken } from './invitation-token'
 import { ADMIN_ACCESS_COOLDOWN_MS, ADMIN_ACCESS_TTL_MS, INVITE_TTL_MS, RESEND_INVITE } from './invite-limits'
 import { accountByEmail } from './membership'
@@ -65,24 +67,22 @@ const issue = async (tx: Tx, { email, requestId }: Recipient, inviter: SessionMe
     .values({ id, email, tokenHash: digest, invitedBy: inviter?.userId, requestId, expiresAt, createdAt: now })
     .onConflictDoNothing()
   demand(rowCount === 1, 'Un altro invito per questo indirizzo è appena stato creato. Ricarica la pagina.')
-  return { id, email, url, expiresAt, inviter: inviter ? fullName(inviter.firstName, inviter.lastName) : undefined }
+  return { id, email, link: { url, expires: formatDate(expiresAt, 'dayTime') } }
 }
 
-const deliver = async ({ id, email, url, expiresAt, inviter }: Awaited<ReturnType<typeof issue>>, template: typeof inviteEmail) =>
-  await deliverInvitation(template(email, url, expiresAt, inviter), () =>
-    db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, id))
-  )
+const deliver = async (id: string, sending: Promise<void>) =>
+  await deliverInvitation(sending, () => db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, id)))
 
 export const inviteRecipient = async (recipient: (tx: Tx) => Recipient | Promise<Recipient>, inviter: SessionMember): Promise<void> => {
-  const issued = await db.transaction(async (tx) => {
+  const { id, email, link } = await db.transaction(async (tx) => {
     const found = await recipient(tx)
-    const email = normalizeEmail(found.email)
-    demand(isValidEmail(email), 'Indirizzo email non valido.')
-    demand((await accountByEmail(tx, email)) === null, 'Esiste già un account con questo indirizzo email.')
-    return await issue(tx, { ...found, email }, inviter)
+    const address = normalizeEmail(found.email)
+    demand(isValidEmail(address), 'Indirizzo email non valido.')
+    demand((await accountByEmail(tx, address)) === null, 'Esiste già un account con questo indirizzo email.')
+    return await issue(tx, { ...found, email: address }, inviter)
   })
   demand(
-    await deliver(issued, inviteEmail),
+    await deliver(id, sendEmail(email, InviteEmail, { ...link, inviter: fullName(inviter.firstName, inviter.lastName) })),
     `Invito creato, ma l’email non è partita. Riprova con «${RESEND_INVITE}» nella lista degli inviti.`
   )
 }
@@ -120,6 +120,6 @@ export const requestAdminAccess = async (): Promise<void> => {
     return refused ? null : await issue(tx, { email }, null)
   })
   if (issued) {
-    await deliver(issued, adminAccessEmail)
+    await deliver(issued.id, sendEmail(email, AdminAccessEmail, issued.link))
   }
 }

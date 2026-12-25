@@ -2,7 +2,7 @@ import { Text } from 'react-email'
 
 import { ActionLink, Layout } from './_components/layout'
 
-export interface SpaceInviteProps {
+interface SpaceInviteProps {
   canConnect: boolean
   inviter: string
   space: string
@@ -31,6 +31,7 @@ export default function SpaceInviteEmail({ inviter, space, purpose, expires, url
   )
 }
 
+SpaceInviteEmail.subject = 'Un invito a collaborare su T-Board'
 SpaceInviteEmail.PreviewProps = {
   canConnect: true,
   inviter: 'Tommaso Mori',

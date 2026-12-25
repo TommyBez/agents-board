@@ -1,6 +1,7 @@
 import 'server-only'
 import { and, eq, isNull } from 'drizzle-orm'
 
+import SpaceReminder from '@/emails/space-reminder'
 import { APP_URL } from '@/lib/app-url'
 import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
@@ -15,7 +16,6 @@ import { taskSnapshot } from '@/lib/tasks/snapshot'
 import { openSpace } from './access'
 import { waitingDecision } from './decisions'
 import { participants } from './directory'
-import { reminderEmail } from './emails'
 import { activeMembership } from './membership'
 import { REMINDER_DELAY_HOURS } from './model'
 import type { Space } from './model'
@@ -103,7 +103,7 @@ export const deliverReminder = async (payload: string): Promise<void> => {
     if (standing === undefined) {
       return
     }
-    await sendEmail(reminderEmail(standing.email, APP_URL + sharedThreadPath(standing.space.path, standing.task)), id)
+    await sendEmail(standing.email, SpaceReminder, { url: APP_URL + sharedThreadPath(standing.space.path, standing.task) }, id)
     await tx.update(spaceReminder).set({ sentAt: new Date() }).where(eq(spaceReminder.id, id))
   })
 }
