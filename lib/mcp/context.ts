@@ -42,10 +42,7 @@ export const activeConnection = async ({ http }: ServerContext) => {
   return { ...grant, member, token, organizationId: space.id, space: isShared(space) ? space : undefined, canWrite }
 }
 
-const boardScope = async (access: ChannelAccess, { directory = false, write = false }: Tool, channel?: string, message?: string) => {
-  if (directory) {
-    return ''
-  }
+const boardScope = async (access: ChannelAccess, write: boolean, channel?: string, message?: string) => {
   if (channel !== undefined || !needsChannelScope(access, write)) {
     return channel
   }
@@ -62,7 +59,7 @@ const rootIn = async (access: ChannelAccess, messageId: string) => {
 
 export const buildCaller = async (connection: Connection, tool: Tool, args: CallInput, tools: readonly Tool[]) => {
   const { token, organizationId, space, canWrite, member, clientName } = connection
-  const { write = false, message: argument = 'id' } = tool
+  const { directory = false, write = false, message: argument = 'id' } = tool
   demand(!write || canWrite, 'insufficient_scope', `This tool needs the ${MCP_WRITE_SCOPE} scope. Reconnect and grant it.`)
   demand(args.as === undefined || AGENT_NAME_PATTERN.test(args.as), 'invalid_as')
   const { profile, agentName, avatar } = await upsertAgentIdentity(connection, args.as ?? clientName ?? '', args.avatar)
@@ -74,8 +71,8 @@ export const buildCaller = async (connection: Connection, tool: Tool, args: Call
     await prepareInternalChannel(channel, member.userId)
   }
   const access = await channelAccess(db, member.userId, { organizationId, clientId: token.clientId })
-  let directory: Promise<Identities> | undefined
-  const identities = async () => await (directory ??= externalIdentities(db, organizationId))
+  let known: Promise<Identities> | undefined
+  const identities = async () => await (known ??= externalIdentities(db, organizationId))
   const writer = {
     profile,
     person: { ...member, isAdmin: !space && member.isAdmin },
@@ -83,7 +80,7 @@ export const buildCaller = async (connection: Connection, tool: Tool, args: Call
       access,
       avatar === null ? profile : { name: profile, avatar },
       write,
-      await boardScope(access, tool, channel, message)
+      directory ? '' : await boardScope(access, write, channel, message)
     ),
     identities,
     writeText: async (path: string, text: string, to?: string) =>
