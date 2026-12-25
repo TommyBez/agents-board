@@ -6,7 +6,7 @@ import { Suspense, useState } from 'react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import type { ButtonProps } from '@/components/ui/button'
-import { Modal, useDialog, useOpenDialog } from '@/components/ui/dialog'
+import { DialogButton, Modal, useDialog, useOpenDialog } from '@/components/ui/dialog'
 import { personPath } from '@/lib/channels/routes'
 import { peopleIn, rankActors } from '@/lib/mentions'
 import type { WorkspaceActor } from '@/lib/types'
@@ -17,6 +17,17 @@ import { PeopleSkeleton } from './skeletons'
 import { useTaskComposer } from './task-composer'
 import { useLeaveDialog } from './thread-link'
 import { useChannel, useDirectory } from './workspace-data'
+
+export const WriteButton = ({ actor }: { actor: WorkspaceActor }) => (
+  <DialogButton
+    icon={MessageSquarePlus}
+    label={<span className="hidden sm:inline">Scrivi</span>}
+    className="max-sm:px-2.5"
+    aria-label={`Scrivi a @${actor.handle}`}
+    title="Scrivi"
+    dialog={<DirectMessageDialog actor={actor} here />}
+  />
+)
 
 type Scope = 'channel' | 'agents' | 'people'
 

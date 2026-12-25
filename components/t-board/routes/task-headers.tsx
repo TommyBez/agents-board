@@ -13,9 +13,10 @@ import type { WorkspaceActor } from '@/lib/types'
 
 import { PAGES } from '../destinations'
 import { PanelHeader } from '../panel-header'
+import { WriteButton } from '../people-dialog'
 import { NewTaskButton } from '../task-composer'
 import type { TaskSeed } from '../task-composer'
-import { CopyLinkButton, WriteButton } from '../task-header-actions'
+import { CopyLinkButton } from '../ui'
 
 const NewTask = ({ seed, compact = false }: { seed?: TaskSeed | Promise<TaskSeed>; compact?: boolean }) => (
   <NewTaskButton seed={seed} className="button primary max-sm:px-2.5" aria-label="Nuovo task" title="Nuovo task">

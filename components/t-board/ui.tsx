@@ -1,9 +1,12 @@
+'use client'
+
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { toast } from '@ui-sdk/react/toast'
-import { Ellipsis } from 'lucide-react'
+import { Ellipsis, Link2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { copyText } from '@/components/ui/copy'
 import { cn } from '@/lib/utils'
 
@@ -14,6 +17,10 @@ export const copyWithNotice = async (text: string, done: string, failed: string)
 export const copyLink = (path: string) => () => {
   void copyWithNotice(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
 }
+
+export const CopyLinkButton = ({ href, label }: { href: string; label: string }) => (
+  <Button icon={Link2} title={label} onClick={copyLink(href)} />
+)
 
 interface OptionsProps {
   icon?: LucideIcon
