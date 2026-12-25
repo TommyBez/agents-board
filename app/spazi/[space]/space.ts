@@ -7,7 +7,7 @@ import { isOpen, membership } from '@/lib/spaces/access'
 import { actorIn } from '@/lib/spaces/actor'
 import { parseSpaceQuery, returnTo } from '@/lib/spaces/routes'
 
-const CLIENT_VIEW = { side: 'client', manager: false, canConnect: false, welcomed: false, reminders: false } as const
+const CLIENT_VIEW = { side: 'client', manager: false, canConnect: false, welcomed: false } as const
 
 export interface SpacePageProps {
   params: Promise<{ space: string; thread?: string }>
