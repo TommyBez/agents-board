@@ -3,7 +3,7 @@
 import { createOTPInputController, OTPInput, OTPInputGroup, OTPInputSlot } from '@ui-sdk/react/otp-input'
 import { ArrowRight, MailCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { ACCOUNT_SUSPENDED, EMAIL_UNAVAILABLE, INVITE_REQUIRED, normalizeEmail, SIGN_IN_CODE } from '@/lib/accounts/credentials'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
@@ -26,11 +26,11 @@ const errors: Record<string, string> = {
 
 type Request = 'send' | 'verify'
 
-const useCooldown = (onElapsed: () => void) => {
+const useCooldown = () => {
+  const [error, setError] = useState<string | null>(null)
   const [retryAt, setRetryAt] = useState(0)
   const [seconds, setSeconds] = useState(0)
   const [limited, setLimited] = useState<Request | null>(null)
-  const announceElapsed = useEffectEvent(onElapsed)
 
   useEffect(() => {
     const tick = () => {
@@ -39,7 +39,7 @@ const useCooldown = (onElapsed: () => void) => {
       if (!remaining) {
         clearInterval(interval)
         setLimited(null)
-        announceElapsed()
+        setError((message) => (message === tooMany ? null : message))
       }
     }
     const interval = retryAt ? setInterval(tick, 1000) : undefined
@@ -53,7 +53,7 @@ const useCooldown = (onElapsed: () => void) => {
     setRetryAt(Date.now() + duration * 1000)
     setLimited(request)
   }
-  return { seconds, limited, wait }
+  return { error, setError, seconds, limited, wait }
 }
 
 interface AuthFormProps {
@@ -69,11 +69,8 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
   const [codeResent, setCodeResent] = useState(false)
   const [otp, setOtp] = useState('')
   const [pending, setPending] = useState<Request | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const controller = useMemo(() => createOTPInputController(), [])
-  const { seconds, limited, wait } = useCooldown(() => {
-    setError((message) => (message === tooMany ? null : message))
-  })
+  const { error, setError, seconds, limited, wait } = useCooldown()
   const busy = pending !== null
 
   const begin = (request: Request) => {
@@ -82,18 +79,15 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
     setPending(request)
     return {
       body: invite && { inviteToken: invite.token },
-      onError: ({ response }: { response: Response }) => {
+      onError: ({ response, error: failure }: { response: Response; error: { code?: string; error?: string } }) => {
         const delay = Number(response.headers.get('Retry-After'))
         if (response.status === 429 && delay > 0) {
           wait(Math.ceil(delay) + 1, request)
         }
+        const code = failure.code ?? failure.error ?? ''
+        setError(response.status === 429 ? tooMany : (errors[code] ?? 'Non è stato possibile continuare. Riprova tra poco.'))
       },
     }
-  }
-
-  const showFailure = (failure: { code?: string; status: number; error?: unknown }) => {
-    const code = failure.code ?? (typeof failure.error === 'string' ? failure.error : '')
-    setError(failure.status === 429 ? tooMany : (errors[code] ?? 'Non è stato possibile continuare. Riprova tra poco.'))
   }
 
   const sendCode = async () => {
@@ -101,9 +95,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
     const address = normalizeEmail(email)
     try {
       const { error: failure } = await authClient.emailOtp.sendVerificationOtp({ email: address, type: 'sign-in', fetchOptions })
-      if (failure) {
-        showFailure(failure)
-      } else {
+      if (!failure) {
         setEmail(address)
         setOtp('')
         setCodeSent(true)
@@ -124,11 +116,10 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
     try {
       const { data, error: failure } = await authClient.signIn.emailOtp({ email, otp, fetchOptions })
       if (failure) {
-        showFailure(failure)
         setOtp('')
         setPending(null)
         controller.focus()
-      } else if (!('redirect' in data && data.redirect === true)) {
+      } else if (!('redirect' in data)) {
         router.replace(next)
         router.refresh()
       }
