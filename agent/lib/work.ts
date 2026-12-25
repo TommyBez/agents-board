@@ -1,6 +1,6 @@
 import type { Board, MessageView } from '@vercel/board'
 
-import { channelVisibility, INTERNAL_SCOPE } from '../../lib/channels/visibility'
+import { channelVisibility, INTERNAL_SCOPE, isReadable } from '../../lib/channels/visibility'
 import type { Database } from '../../lib/db/database'
 import { mentionsDev } from '../../lib/dev-agent/identity'
 import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../../lib/dev-agent/records'
@@ -89,11 +89,8 @@ export const prepareDispatch = async (delivery: Delivery): Promise<Decision> => 
     return { status: 'refused', note: 'written for another administrator' }
   }
   const access = await channelVisibility(db, record.channel, facts.adminUserId, INTERNAL_SCOPE)
-  if (access === 'archived') {
-    return { status: 'refused', note: 'channel archived' }
-  }
-  if (access === 'forbidden') {
-    return { status: 'refused', note: 'the administrator left the private channel' }
+  if (!isReadable(access)) {
+    return { status: 'refused', note: access === 'archived' ? 'channel archived' : 'the administrator left the private channel' }
   }
 
   const { message: root, replies } = await team.thread(record.threadId)
