@@ -41,13 +41,13 @@ export const queueRoute = (handle: (payload: string, delivery: { deliveryCount: 
   })
 
 export const workspaceId = () => {
-  const { VERCEL_TARGET_ENV = '', VERCEL_GIT_COMMIT_REF = '' } = process.env
-  const environment = VERCEL_TARGET_ENV || process.env.VERCEL_ENV
-  const branch = environment === 'preview' ? VERCEL_GIT_COMMIT_REF || process.env.VERCEL_URL : undefined
+  const { VERCEL_TARGET_ENV = '', VERCEL_ENV, VERCEL_GIT_COMMIT_REF = '', VERCEL_URL, VERCEL_ORG_ID, VERCEL_PROJECT_ID } = process.env
+  const environment = VERCEL_TARGET_ENV || VERCEL_ENV
+  const branch = environment === 'preview' ? VERCEL_GIT_COMMIT_REF || VERCEL_URL : undefined
   return digestOf([
     APP_URL,
-    process.env.VERCEL_ORG_ID,
-    process.env.VERCEL_PROJECT_ID,
+    VERCEL_ORG_ID,
+    VERCEL_PROJECT_ID,
     environment,
     branch,
     process.env.BOARD_NAME?.trim().toLowerCase(),
