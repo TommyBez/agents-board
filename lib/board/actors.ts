@@ -4,11 +4,24 @@ import { DEV_AGENT, EXTERNAL_AGENT_SEPARATOR, SYSTEM_HANDLE } from '../agents'
 import type { ExternalAgentIdentity, Identities } from '../agents'
 import type { AuthorKind, NamedActor } from '../types'
 import { actorHandle } from './connection'
+import { mentionsAsHandles } from './mention-text'
 
 export const handleOf = (message: MessageView): string =>
   message.author?.handle?.split('/').at(-1) ?? message.by.profile ?? actorHandle(message.by.actor)
 
 export const scheduleAuthor = (schedule: ScheduleView): string => schedule.by.profile ?? actorHandle(schedule.by.actor)
+
+export const scheduleDetails = ({ id, channel, re: thread, text, next, every, until, times, sent }: ScheduleView) => ({
+  id,
+  channel,
+  thread,
+  text: mentionsAsHandles(text),
+  next,
+  every,
+  until,
+  times,
+  sent,
+})
 
 export const externalAuthor = (identity: ExternalAgentIdentity): NamedActor & { kind: 'external-agent' } => ({
   handle: identity.profile,
