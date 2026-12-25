@@ -5,7 +5,7 @@ import { MemberMenu } from '@/components/account/account-menu'
 import { AuthCard } from '@/components/account/form-ui'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { ProfileForm } from '@/components/onboarding/profile-form'
-import { readProfile } from '@/lib/accounts/profiles'
+import { readProfile } from '@/lib/accounts/membership'
 import { requireOnboardedUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Il tuo profilo — T-Board' }

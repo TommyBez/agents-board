@@ -2,8 +2,8 @@
 
 import { refresh } from 'next/cache'
 
+import { updateProfile } from '@/lib/accounts/membership'
 import { parseProfile } from '@/lib/accounts/profile'
-import { updateProfile } from '@/lib/accounts/profiles'
 import type { ActionResult } from '@/lib/action-result'
 import { runAction } from '@/lib/run-action'
 
