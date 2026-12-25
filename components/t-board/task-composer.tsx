@@ -34,10 +34,10 @@ import { useChannel } from './workspace-data'
 
 interface PlanDraft {
   seed: ChannelSeed
+  clientId: string
   channel: string
   steps: PlanStep[]
   active: number
-  clientId?: string
 }
 
 const drafts = draftsFor<PlanDraft>(() => false)
@@ -57,6 +57,7 @@ const draftKey = ({ channel, project, assignee }: ChannelSeed) => JSON.stringify
 const draftFrom = (seed: ChannelSeed): PlanDraft =>
   drafts.read(draftKey(seed)) ?? {
     seed,
+    clientId: crypto.randomUUID(),
     channel: seed.channel,
     active: 0,
     steps: [{ ...DEFAULT_FIELDS, key: 's1', text: '', needs: [], project: seed.project ?? '', assignee: seed.assignee ?? null }],
@@ -125,7 +126,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
   const current = useChannel()
   const { handleClose } = useDialogState()
   const [draft, setDraft] = useState(() => draftFrom({ ...rest, channel: chosen ?? current }))
-  const { seed, channel, steps, active } = draft
+  const { seed, clientId, channel, steps, active } = draft
   const key = draftKey(seed)
   const [list, setList] = useState(() => taskList(channel, channel === seed.channel ? tasks : undefined))
   const step = steps[active]
@@ -133,14 +134,8 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
   const hasDraft = differsFromSeed(draft)
   const tooMany = steps.findIndex((item) => item.needs.length > MAX_NEEDS)
 
-  const keep = (next: PlanDraft) => {
-    drafts.save(key, next)
-    setDraft(next)
-  }
   const { form, pending, error, dismiss } = useSubmission(
     async () => {
-      const clientId = draft.clientId ?? crypto.randomUUID()
-      keep({ ...draft, clientId })
       const result = await planTasks({ channel, clientId, steps })
       if (result.ok && drafts.read(key)?.clientId === clientId) {
         drafts.remove(key)
@@ -156,8 +151,10 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
     }
   )
   const update = (patch: Partial<PlanDraft>) => {
+    const next = { ...draft, clientId: patch.steps ? crypto.randomUUID() : clientId, ...patch }
     dismiss()
-    keep({ ...draft, clientId: patch.steps ? undefined : draft.clientId, ...patch })
+    drafts.save(key, next)
+    setDraft(next)
   }
   const change = (patch: Partial<PlanStep>) => {
     update({ steps: steps.with(active, { ...step, ...patch }) })
@@ -227,15 +224,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
               </button>
             </div>
             <div className={cn(multi && 'grid items-start gap-5 md:grid-cols-[200px_1fr]')}>
-              {multi && (
-                <PlanSteps
-                  steps={steps}
-                  active={active}
-                  onSelect={(index) => {
-                    update({ active: index })
-                  }}
-                />
-              )}
+              {multi && <PlanSteps steps={steps} active={active} onChange={update} />}
               <div className="min-w-0 space-y-4" key={step.key}>
                 <StepText
                   channel={channel}
@@ -300,10 +289,10 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
 interface PlanStepsProps {
   steps: PlanStep[]
   active: number
-  onSelect: (index: number) => void
+  onChange: (patch: Pick<PlanDraft, 'active'>) => void
 }
 
-const PlanSteps = ({ steps, active, onSelect }: PlanStepsProps) => (
+const PlanSteps = ({ steps, active, onChange }: PlanStepsProps) => (
   <div className="flex max-w-full gap-1 overflow-x-auto md:flex-col">
     {steps.map((item, index) => (
       <button
@@ -314,7 +303,7 @@ const PlanSteps = ({ steps, active, onSelect }: PlanStepsProps) => (
           active === index ? 'border-primary/25 bg-accent text-primary' : 'hover:bg-muted border-transparent'
         )}
         onClick={() => {
-          onSelect(index)
+          onChange({ active: index })
         }}
         aria-pressed={active === index}
       >
