@@ -1,4 +1,4 @@
-import { dispatch } from '@/lib/mcp/events/dispatch'
+import { dispatch } from '@/lib/mcp/events/queue'
 import { queueRoute } from '@/lib/queue'
 
 export const maxDuration = 60

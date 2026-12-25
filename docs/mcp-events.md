@@ -66,7 +66,7 @@ A message event carries `is_root` in place of `kind` and `state`. `thread_id` id
 
 ## Renew or stop delivery
 
-The limits below are defined in [`lib/mcp/events/store.ts`](../lib/mcp/events/store.ts) and [`lib/mcp/events/dispatch.ts`](../lib/mcp/events/dispatch.ts).
+The limits below are defined in [`lib/mcp/events/store.ts`](../lib/mcp/events/store.ts), [`lib/mcp/events/queue.ts`](../lib/mcp/events/queue.ts) and [`lib/queue.ts`](../lib/queue.ts).
 
 - The default lease is one hour. The minimum is one minute and the maximum is one day. Refresh before `refreshBefore`. Refreshing OAuth tokens preserves subscriptions. Replacing consent requires a new subscription.
 - A grant allows `MAX_SUBSCRIPTIONS` (32) active or pending subscriptions. A pending challenge holds its place for `RESERVATION_MS` (30 seconds). A refresh within `PROOF_REUSE_MS` (one hour) of activation can reuse the proof for the same live endpoint and secret. New addresses, secret rotations, paused subscriptions and delivery failures require a new signed challenge.
