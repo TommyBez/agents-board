@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 
 import { localDate } from './format'
 
@@ -59,10 +59,7 @@ const formats = (today: string | null) => {
   }
 }
 
-export const useDates = () => {
-  const today = useLocalDay()
-  return useMemo(() => formats(today), [today])
-}
+export const useDates = () => formats(useLocalDay())
 
 export const DayBreak = ({ at, previous }: { at: string; previous?: string }) => {
   const { dateKey, dayLabel } = useDates()
