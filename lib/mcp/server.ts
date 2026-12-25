@@ -36,7 +36,7 @@ const TOOLS = Object.entries({
 }).map(([name, tool]) => ({ name, ...tool }))
 
 const agent = z.string().regex(AGENT_NAME_PATTERN).optional().describe('Stable agent name for this connection.')
-const id = messageIdSchema.describe('Task or message ID in T-Board.')
+const threadArgs = z.object({ id: messageIdSchema.describe('Task or message ID in T-Board.'), as: agent })
 
 const prompt = (text: string) => ({ messages: [{ role: 'user' as const, content: { type: 'text' as const, text } }] })
 
@@ -56,9 +56,9 @@ const registerPrompts = (server: McpServer) => {
     {
       title: 'Contesto di un task',
       description: 'Recover a single handoff and predecessor outcomes without taking the task.',
-      argsSchema: z.object({ id, as: agent }),
+      argsSchema: threadArgs,
     },
-    (args) => prompt(inspectTaskBrief(args.id, args.as))
+    ({ id, as }) => prompt(inspectTaskBrief(id, as))
   )
 
   server.registerPrompt(
@@ -66,12 +66,12 @@ const registerPrompts = (server: McpServer) => {
     {
       title: 'Piano dalla conversazione',
       description: 'Draft a handoff for this conversation using only eligible recipients. No changes until requested.',
-      argsSchema: z.object({ id, as: agent }),
+      argsSchema: threadArgs,
     },
-    async (args, ctx) => {
+    async ({ id, as }, ctx) => {
       const connection = await activeConnection(ctx)
       const mayAssign = callable(taskCreationTools.create_task, connection)
-      return prompt(connection.space ? sharedHandoffBrief(args.id, mayAssign, args.as) : handoffBrief(args.id, args.as))
+      return prompt(connection.space ? sharedHandoffBrief(id, mayAssign, as) : handoffBrief(id, as))
     }
   )
 }
