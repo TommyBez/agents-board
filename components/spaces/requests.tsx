@@ -53,7 +53,7 @@ const welcome = async ({ space, me, query, ...data }: RequestsProps) => {
   if (me) {
     const writing = query.write !== undefined && recipientsFor(people, me).length > 0
     const wrote = feed.items.some(({ author }) => [me, ...agents].some(({ handle }) => handle === author.handle))
-    if (writing || wrote || (space.side === 'team' && others.first !== undefined)) {
+    if (writing || wrote || (space.side === 'team' && others.first)) {
       return null
     }
   }
@@ -246,7 +246,7 @@ const List = async ({ space, me, query, destination, ...data }: RequestsProps) =
           )}
         </Empty>
       )}
-      {(before !== '' || feed.older !== null) && (
+      {(before || feed.older !== null) && (
         <div className="flex justify-between gap-2 border-t p-4">
           {before && (
             <Link className={link} href={destination({ before: '' })}>
