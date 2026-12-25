@@ -42,6 +42,8 @@ export interface TaskActor extends TaskViewer {
   taskChanged: (change: TaskChange) => Promise<void>
 }
 
+export type TaskWriter = Pick<TaskActor, 'profile' | 'person' | 'board' | 'identities' | 'writeText'>
+
 const stateRefusal = (state: TaskState): RefusalCode =>
   state === 'claimed' || state === 'waiting' || state === 'blocked' ? `task_${state}` : 'task_finished'
 
