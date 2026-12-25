@@ -21,12 +21,7 @@ const turnSchema = z.object({
   attempt: reference,
   channel: reference,
   thread: reference,
-  claimEpoch: z
-    .string()
-    .transform(Number)
-    .pipe(z.int().min(1))
-    .optional()
-    .transform((epoch) => epoch ?? null),
+  claimEpoch: z.string().transform(Number).pipe(z.int().min(1)).nullable().default(null),
 })
 
 export type Turn = z.infer<typeof turnSchema>
