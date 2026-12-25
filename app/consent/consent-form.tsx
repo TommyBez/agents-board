@@ -26,11 +26,10 @@ export const ConsentForm = ({ scopes, choices, pinnedPurpose }: { choices: Space
     const response = await authClient.oauth2
       .consent({ accept, ...(accept && { scope: granted.join(' '), fetchOptions: { body: choice } }) })
       .catch(() => null)
-    if (response && !response.error) {
-      return
+    if (!response || response.error) {
+      setError('Non è stato possibile completare l’autorizzazione. Avvia di nuovo la connessione dall’applicazione.')
+      setPending(null)
     }
-    setError('Non è stato possibile completare l’autorizzazione. Avvia di nuovo la connessione dall’applicazione.')
-    setPending(null)
   }
 
   return (
