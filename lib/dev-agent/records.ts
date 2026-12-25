@@ -53,13 +53,11 @@ export const authorizeThread = async (db: Database, { threadId, channel, adminUs
   await db.insert(devAgentThread).values({ threadId, channel, adminUserId }).onConflictDoNothing({ target: devAgentThread.threadId })
 }
 
-export const isThreadAuthorized = async (db: Database, { threadId, channel, adminUserId }: ThreadAuthorization): Promise<boolean> => {
-  const authorized = await db.$count(
+export const isThreadAuthorized = async (db: Database, { threadId, channel, adminUserId }: ThreadAuthorization): Promise<boolean> =>
+  (await db.$count(
     devAgentThread,
     and(eq(devAgentThread.threadId, threadId), eq(devAgentThread.channel, channel), eq(devAgentThread.adminUserId, adminUserId))
-  )
-  return authorized === 1
-}
+  )) === 1
 
 export const beginDelivery = async (db: Database, id: string): Promise<DeliveryAttempt | null> => {
   const [started] = await db
