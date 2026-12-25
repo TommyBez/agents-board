@@ -13,8 +13,7 @@ import type { Space } from '@/lib/spaces/model'
 import { agentSettingsPath } from '@/lib/spaces/routes'
 
 import { TabsSkeleton, TopBar, TopBarSkeleton } from './frame'
-import { SpaceMenu } from './menus'
-import { SpaceTabs } from './tabs'
+import { SpaceMenu, SpaceTabs } from './menus'
 
 export const FrameHeader = ({ me, space }: { me: SessionMember; space?: Space }) => (
   <>
