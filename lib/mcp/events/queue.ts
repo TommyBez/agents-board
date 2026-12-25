@@ -14,7 +14,7 @@ import { BOARD_EVENT_TOPIC, seal, sendAll, unseal, workspaceId } from '@/lib/que
 
 import { MESSAGE_POSTED, noticeSchema, prefilter, TASK_CHANGED, taskChange } from './contract'
 import type { Notice } from './contract'
-import { eventsEnabled } from './source'
+import { eventsEnabled } from './policy'
 import { liveSubscriptions } from './store'
 
 const PURPOSE = 'mcp-event'
