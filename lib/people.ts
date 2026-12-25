@@ -9,15 +9,14 @@ import { resolveMentions } from './board/mention-text'
 import { INTERNAL_SCOPE, readableChannel } from './channels/visibility'
 import type { ReadableChannel } from './channels/visibility'
 import { db } from './db'
-import { listExternalAgentIdentities } from './external-agents'
 import { MentionError } from './mentions'
 import type { PeopleResponse } from './mentions'
-import { recipients } from './recipients'
+import { externalIdentities, recipients } from './recipients'
 import { INTERNAL } from './spaces/model'
 import type { TaskPerson } from './tasks/policy'
 import type { ChatAuthor, WorkspaceActor } from './types'
 
-export const internalAgents = async () => await listExternalAgentIdentities(INTERNAL)
+export const internalAgents = async () => await externalIdentities(db, INTERNAL)
 
 const actorsIn = async (viewer: TaskPerson, channel?: ReadableChannel, loadIdentities = internalAgents) => {
   const { members, people, agents, identities } = await recipients(db, channel, loadIdentities)

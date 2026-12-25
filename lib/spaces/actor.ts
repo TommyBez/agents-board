@@ -4,7 +4,7 @@ import { scopedBoard } from '@/lib/board/scope'
 import { channelAccess } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
-import { listExternalAgentIdentities } from '@/lib/external-agents'
+import { externalIdentities } from '@/lib/recipients'
 import type { TaskActor, TaskWriter } from '@/lib/tasks/commands'
 import { actsInPerson } from '@/lib/tasks/policy'
 import type { TaskPerson } from '@/lib/tasks/policy'
@@ -56,9 +56,9 @@ export const humanActor = async (user: Person, path: string): Promise<HumanActor
 export const actorIn = async (user: Person, space: Space): Promise<HumanActor> => {
   const access = await channelAccess(db, user.userId, { organizationId: space.id })
   demand(access.canRead(space.path), unavailable)
-  let directory: ReturnType<typeof listExternalAgentIdentities> | undefined
+  let directory: ReturnType<typeof externalIdentities> | undefined
   let people: Promise<Participant[]> | undefined
-  const identities = async () => await (directory ??= listExternalAgentIdentities(space.id))
+  const identities = async () => await (directory ??= externalIdentities(db, space.id))
   const writer: TaskWriter = {
     person: { userId: user.userId, handle: user.handle, isAdmin: false },
     profile: user.handle,

@@ -140,7 +140,7 @@ Follow every rule in [AGENTS.md](../AGENTS.md) without exception:
    - Migrate remaining `pool.query` / `sql.raw` callers to typed Drizzle:
      - [lib/connections/clients.ts](../lib/connections/clients.ts)
      - [lib/connections/receipt.ts](../lib/connections/receipt.ts)
-     - [lib/external-agents.ts](../lib/external-agents.ts)
+     - [lib/recipients.ts](../lib/recipients.ts)
      - [lib/mcp/identity.ts](../lib/mcp/identity.ts)
      - [lib/mcp/events/queue.ts](../lib/mcp/events/queue.ts)
      - [lib/spaces/decisions.ts](../lib/spaces/decisions.ts)

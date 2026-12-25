@@ -12,8 +12,8 @@ import { channelAccess } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
 import { db } from '@/lib/db'
-import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { withExactMentions } from '@/lib/people'
+import { externalIdentities } from '@/lib/recipients'
 import { spaceActor } from '@/lib/spaces/actor'
 import { sharedText } from '@/lib/spaces/directory'
 import { isShared } from '@/lib/spaces/model'
@@ -83,7 +83,7 @@ export const buildCaller = async (connection: Connection, tool: Tool, args: Call
   }
   const access = await channelAccess(db, member.userId, { organizationId, clientId: token.clientId })
   let directory: Promise<Identities> | undefined
-  const identities = async () => await (directory ??= listExternalAgentIdentities(organizationId))
+  const identities = async () => await (directory ??= externalIdentities(db, organizationId))
   const writer = {
     profile,
     person: { ...member, isAdmin: !space && member.isAdmin },

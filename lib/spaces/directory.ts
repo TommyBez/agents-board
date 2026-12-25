@@ -9,8 +9,8 @@ import { boardPrincipal, profileActor } from '@/lib/board/connection'
 import { resolveMentions } from '@/lib/board/mention-text'
 import { db } from '@/lib/db'
 import { profile } from '@/lib/db/schema'
-import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { MentionError, viaPerson } from '@/lib/mentions'
+import { externalIdentities } from '@/lib/recipients'
 import type { NamedActor } from '@/lib/types'
 
 import { activeMembership } from './membership'
@@ -28,7 +28,7 @@ export const agentMentions = async (identities: Identities) => {
   )
 }
 
-export const participants = async (space: Pick<Space, 'id'>, loading = listExternalAgentIdentities(space.id)): Promise<Participant[]> => {
+export const participants = async (space: Pick<Space, 'id'>, loading = externalIdentities(db, space.id)): Promise<Participant[]> => {
   const [members, identities] = await Promise.all([
     db
       .select({
