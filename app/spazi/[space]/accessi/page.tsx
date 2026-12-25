@@ -1,7 +1,7 @@
 import { ArrowRight, Bot, Eye } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { cache, Suspense } from 'react'
+import { Suspense } from 'react'
 
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { Invitations, Lifecycle, OpenWork, Participants } from '@/components/spaces/access'
@@ -16,23 +16,15 @@ import { spaceOf } from '../space'
 
 export const metadata = { title: 'Accessi allo spazio — T-Board' }
 
-type Params = Promise<{ space: string }>
-
-const managedSpace = cache(async (path: string) => {
-  const me = await requireOnboardedUser()
-  const space = await spaceOf(me.userId, path)
-  if (space?.manager !== true) {
-    notFound()
-  }
-  return { me, space }
-})
-
-const managed = async (params: Params) => {
-  const { space } = await params
-  return await managedSpace(space)
-}
-
-export default function AccessPage({ params }: { params: Params }) {
+export default function AccessPage({ params }: PageProps<'/spazi/[space]/accessi'>) {
+  const managed = params.then(async ({ space: path }) => {
+    const me = await requireOnboardedUser()
+    const space = await spaceOf(me.userId, path)
+    if (space?.manager !== true) {
+      notFound()
+    }
+    return { me, space, active: space.status === 'active' }
+  })
   return (
     <>
       <Suspense
@@ -43,13 +35,21 @@ export default function AccessPage({ params }: { params: Params }) {
           </SkeletonStatus>
         }
       >
-        <AccessHeader params={params} />
+        {managed.then(({ space, active }) => (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-primary mb-1 text-sm font-semibold">{spaceState[space.status]}</p>
+              <h1 className={heading}>{spaceTitle(space)}</h1>
+            </div>
+            {active && <ButtonLink icon={Eye} label="Vedi come il cliente" href={spacePath(space.path, { preview: true })} />}
+          </div>
+        ))}
       </Suspense>
       <AccessLayout
         aside={
           <>
             <Suspense fallback={null}>
-              <SpaceLifecycle params={params} active={false} />
+              {managed.then(({ space, active }) => !active && <Lifecycle key={space.status} space={space} />)}
             </Suspense>
             <Suspense
               fallback={
@@ -58,10 +58,12 @@ export default function AccessPage({ params }: { params: Params }) {
                 </SkeletonStatus>
               }
             >
-              <SpaceInvitations params={params} />
+              {managed.then(({ space }) => (
+                <Invitations space={space} />
+              ))}
             </Suspense>
             <Suspense fallback={null}>
-              <SpaceLifecycle params={params} active />
+              {managed.then(({ space, active }) => active && <Lifecycle key={space.status} space={space} />)}
             </Suspense>
           </>
         }
@@ -76,7 +78,23 @@ export default function AccessPage({ params }: { params: Params }) {
               </SkeletonStatus>
             }
           >
-            <Purpose params={params} />
+            {managed.then(({ space, active }) => (
+              <>
+                <p className="text-[15px] leading-relaxed">{space.purpose}</p>
+                <details>
+                  <summary className="text-secondary-foreground min-h-8 cursor-pointer text-sm font-medium">
+                    Primo messaggio suggerito
+                  </summary>
+                  <p className="bg-sidebar rounded-xl p-3 text-sm leading-relaxed">{space.example}</p>
+                </details>
+                {(active || space.status === 'draft') && (
+                  <Link className={link} href={agentSettingsPath(space.path)}>
+                    <Bot size={17} />
+                    Collega un agente del team <ArrowRight size={15} />
+                  </Link>
+                )}
+              </>
+            ))}
           </Suspense>
         </Panel>
         <Suspense
@@ -86,77 +104,27 @@ export default function AccessPage({ params }: { params: Params }) {
             </SkeletonStatus>
           }
         >
-          <SpaceParticipants params={params} />
+          {managed.then(({ space }) => (
+            <Participants space={space} />
+          ))}
         </Suspense>
         <Suspense fallback={null}>
-          <SpaceOpenWork params={params} />
+          {managed.then(
+            ({ me, space, active }) =>
+              active && (
+                <Suspense
+                  fallback={
+                    <SkeletonStatus label="Caricamento degli incarichi aperti…">
+                      <Skeleton className="h-28 rounded-2xl" />
+                    </SkeletonStatus>
+                  }
+                >
+                  <OpenWork me={me} space={space} />
+                </Suspense>
+              )
+          )}
         </Suspense>
       </AccessLayout>
     </>
-  )
-}
-
-const AccessHeader = async ({ params }: { params: Params }) => {
-  const { space } = await managed(params)
-  return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <p className="text-primary mb-1 text-sm font-semibold">{spaceState[space.status]}</p>
-        <h1 className={heading}>{spaceTitle(space)}</h1>
-      </div>
-      {space.status === 'active' && <ButtonLink icon={Eye} label="Vedi come il cliente" href={spacePath(space.path, { preview: true })} />}
-    </div>
-  )
-}
-
-const SpaceLifecycle = async ({ params, active }: { params: Params; active: boolean }) => {
-  const { space } = await managed(params)
-  return (space.status === 'active') === active && <Lifecycle key={space.status} space={space} />
-}
-
-const SpaceInvitations = async ({ params }: { params: Params }) => {
-  const { space } = await managed(params)
-  return <Invitations space={space} />
-}
-
-const Purpose = async ({ params }: { params: Params }) => {
-  const { space } = await managed(params)
-  return (
-    <>
-      <p className="text-[15px] leading-relaxed">{space.purpose}</p>
-      <details>
-        <summary className="text-secondary-foreground min-h-8 cursor-pointer text-sm font-medium">Primo messaggio suggerito</summary>
-        <p className="bg-sidebar rounded-xl p-3 text-sm leading-relaxed">{space.example}</p>
-      </details>
-      {(space.status === 'active' || space.status === 'draft') && (
-        <Link className={link} href={agentSettingsPath(space.path)}>
-          <Bot size={17} />
-          Collega un agente del team <ArrowRight size={15} />
-        </Link>
-      )}
-    </>
-  )
-}
-
-const SpaceParticipants = async ({ params }: { params: Params }) => {
-  const { space } = await managed(params)
-  return <Participants space={space} />
-}
-
-const SpaceOpenWork = async ({ params }: { params: Params }) => {
-  const { me, space } = await managed(params)
-  if (space.status !== 'active') {
-    return null
-  }
-  return (
-    <Suspense
-      fallback={
-        <SkeletonStatus label="Caricamento degli incarichi aperti…">
-          <Skeleton className="h-28 rounded-2xl" />
-        </SkeletonStatus>
-      }
-    >
-      <OpenWork me={me} space={space} />
-    </Suspense>
   )
 }
