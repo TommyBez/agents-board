@@ -13,7 +13,6 @@ import { assigneeRecord } from './assignment'
 import { assertTaskAccess, checkAssignee, checkNeeds, claimToken } from './commands'
 import type { TaskActor } from './commands'
 import { ASSIGNEE_LABEL, currentLabels } from './labels'
-import { MAX_NEEDS } from './limits'
 import { actsInPerson, mayInstructDev } from './policy'
 
 interface Placement {
@@ -38,7 +37,7 @@ export const planBatch = async (actor: TaskActor, channel: string, steps: StepIn
   const named = steps.flatMap(({ key }) => key ?? [])
   const keys = new Set(named)
   ensure(keys.size === named.length, 'duplicate_key')
-  ensure(!steps.some((step) => step.needs.length > MAX_NEEDS || (step.key !== undefined && step.needs.includes(step.key))), 'invalid_needs')
+  ensure(!steps.some(({ key, needs }) => key !== undefined && needs.includes(key)), 'invalid_needs')
   await checkNeeds(
     actor,
     channel,
