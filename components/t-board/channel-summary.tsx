@@ -12,9 +12,8 @@ import { isFinished, needsReview } from '@/lib/tasks/state'
 import { cn } from '@/lib/utils'
 
 import { PeopleButton } from './people-dialog'
-import { TaskMeta, TaskPerson } from './task-card'
+import { TaskMeta, TaskPerson, TaskStateBadge } from './task-card'
 import { NewTaskButton } from './task-composer'
-import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
 
 export const ChannelSummary = async ({ channel }: { channel: Promise<string> }) => {

@@ -3,15 +3,32 @@ import { ChevronRight, Flag, GitBranch, MessageSquare, UserRound } from 'lucide-
 import { Avatar } from '@/components/ui/avatar'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
-import { needsReview } from '@/lib/tasks/state'
+import type { Priority } from '@/lib/tasks/labels'
+import { needsReview, TASK_STATE } from '@/lib/tasks/state'
+import type { TaskState } from '@/lib/tasks/state'
 import type { ChatMessage, ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { TASK_ROW } from './row-layout'
 import { TaskDue } from './task-due'
-import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
-import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
+
+export const PRIORITY: Record<Priority, { name: string; tone: string }> = {
+  urgent: { name: 'Urgente', tone: 'text-destructive' },
+  high: { name: 'Alta', tone: 'text-amber-700' },
+  normal: { name: 'Normale', tone: 'text-muted-foreground' },
+  low: { name: 'Bassa', tone: 'text-[#7c93c2]' },
+}
+
+export const TaskStateBadge = ({ state }: { state: TaskState }) => {
+  const { name, tone } = TASK_STATE[state]
+  return (
+    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] leading-4 font-medium', tone)}>
+      <span className={cn('size-1.5 rounded-full bg-current', state === 'claimed' && 'animate-pulse')} aria-hidden />
+      {name}
+    </span>
+  )
+}
 
 export const TaskPerson = ({ task }: { task: ChatTask }) => {
   const person = task.workingBy ?? task.assignee
@@ -39,12 +56,12 @@ export const TaskPerson = ({ task }: { task: ChatTask }) => {
 export const TaskMeta = ({ task, className }: { task: ChatTask; className?: string }) => (
   <span className={cn('text-muted-foreground inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]', className)}>
     {task.priority !== 'normal' && (
-      <span className={cn('inline-flex items-center gap-1 font-medium', PRIORITY_TONES[task.priority])}>
+      <span className={cn('inline-flex items-center gap-1 font-medium', PRIORITY[task.priority].tone)}>
         <Flag size={12} fill="currentColor" />
-        {PRIORITY_NAMES[task.priority]}
+        {PRIORITY[task.priority].name}
       </span>
     )}
-    {task.due && <TaskDue task={task} due={task.due} />}
+    {task.due && <TaskDue task={task} />}
     {task.needs.length > 0 && (
       <span className="inline-flex items-center gap-1" title="Dipendenze">
         <GitBranch size={13} />

@@ -32,11 +32,10 @@ import { AWAITING_APPROVAL, RETRY_WITH_DEV } from '@/lib/tasks/state'
 import type { ChatTask, ThreadData } from '@/lib/types'
 
 import { useDates } from './dates'
-import { TaskMeta, TaskPerson } from './task-card'
+import { TaskMeta, TaskPerson, TaskStateBadge } from './task-card'
 import { TASK_EDITS } from './task-dialogs'
 import type { TaskEdit } from './task-dialogs'
 import { taskList } from './task-fields'
-import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
 import { Options } from './ui'
 

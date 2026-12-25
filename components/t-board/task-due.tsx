@@ -8,15 +8,15 @@ import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'
 
-export const TaskDue = ({ task, due }: { task: ChatTask; due: string }) => {
+export const TaskDue = ({ task }: { task: ChatTask }) => {
   const { today, dueDay } = useDates()
   return (
     <span
       className={cn('inline-flex items-center gap-1', today !== null && overdue(task, today) && 'text-destructive font-medium')}
-      title={due}
+      title={task.due}
     >
       <CalendarDays size={13} />
-      <time dateTime={due}>{dueDay(due)}</time>
+      <time dateTime={task.due}>{dueDay(task.due)}</time>
     </span>
   )
 }
