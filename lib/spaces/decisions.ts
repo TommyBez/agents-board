@@ -85,11 +85,6 @@ export const waitingDecision = async (spaceId: string, taskId: string, epoch: nu
   return rows.at(0)
 }
 
-export const currentDecision = async (spaceId: string, taskId: string): Promise<Decision | undefined> => {
-  const [row] = await decisionHistory(spaceId, taskId)
-  return row
-}
-
 const contactOf = async (spaceId: string, side: Side): Promise<string | null> => {
   const [contact] = await db
     .select({ userId: activeMembership.userId })
@@ -205,7 +200,7 @@ export const requestDecision = async (actor: SpaceActor, root: TaskRoot, input: 
   const deciderId = await contactOf(space.id, side)
   const prepared = await prepareDecision(actor, root, input, { question, consequence, side, deciderId })
   const latest = prepared.status === 'preparing' ? await openDecision(actor, prepared) : root
-  const asked = await currentDecision(space.id, root.id)
+  const [asked] = await decisionHistory(space.id, root.id)
   ensure(asked?.version === prepared.version, 'decision_stale')
   await actor.taskChanged({ before: root, after: latest })
   const announced = asked.status !== 'waiting' || (asked.version === 1 && asked.handle !== null)

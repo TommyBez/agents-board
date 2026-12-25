@@ -1,7 +1,7 @@
 import 'server-only'
 import { decisionPhase } from '@/lib/spaces/decision-state'
 import type { DecisionPhase } from '@/lib/spaces/decision-state'
-import { currentDecision } from '@/lib/spaces/decisions'
+import { decisionHistory } from '@/lib/spaces/decisions'
 import type { Decision } from '@/lib/spaces/decisions'
 
 const RENEW = 'Check the current task. If still blocked, the assignee must submit a new block_task with replaces set to this version.'
@@ -37,6 +37,6 @@ export const decisionView = (record: Decision) => {
 }
 
 export const publicDecision = async (spaceId: string, taskId: string) => {
-  const record = await currentDecision(spaceId, taskId)
-  return record ? decisionView(record) : null
+  const [record] = await decisionHistory(spaceId, taskId)
+  return record === undefined ? null : decisionView(record)
 }
