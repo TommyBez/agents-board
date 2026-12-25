@@ -1,9 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { Suspense } from 'react'
 
 import { AuthCard } from '@/components/account/form-ui'
-import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { ContinueAuthorization } from '@/components/onboarding/continue-authorization'
 import { OnboardingForm } from '@/components/onboarding/onboarding-form'
 import { readAuthorization } from '@/lib/accounts/authorization'
@@ -15,15 +13,7 @@ import { completeOnboarding } from './actions'
 
 export const metadata: Metadata = { title: 'Benvenuto — T-Board' }
 
-export default function OnboardingPage(props: PageProps<'/onboarding'>) {
-  return (
-    <Suspense fallback={<AuthCardSkeleton fields={4} />}>
-      <Onboarding {...props} />
-    </Suspense>
-  )
-}
-
-const Onboarding = async ({ searchParams }: PageProps<'/onboarding'>) => {
+export default async function OnboardingPage({ searchParams }: PageProps<'/onboarding'>) {
   const params = await searchParams
   const { state, query, target } = await readAuthorization(params)
   const me = await getSessionUser()

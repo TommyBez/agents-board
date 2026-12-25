@@ -1,24 +1,14 @@
 import type { Metadata } from 'next'
-import { Suspense } from 'react'
 
 import { AuthForm } from '@/components/account/auth-form'
 import { AuthCard } from '@/components/account/form-ui'
-import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { readAuthorization } from '@/lib/accounts/authorization'
 import { enter } from '@/lib/accounts/entry'
 import { getSessionUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Accedi — T-Board' }
 
-export default function SignInPage(props: PageProps<'/sign-in'>) {
-  return (
-    <Suspense fallback={<AuthCardSkeleton />}>
-      <SignIn {...props} />
-    </Suspense>
-  )
-}
-
-const SignIn = async ({ searchParams }: PageProps<'/sign-in'>) => {
+export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
   const { state, target } = await readAuthorization(await searchParams)
   if (state === 'invalid') {
     return (
