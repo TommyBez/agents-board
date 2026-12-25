@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { ActionButton } from '@/components/ui/action-form'
 import { formatDate } from '@/lib/dates'
 import { retryDecisionDelivery } from '@/lib/spaces/actions'
-import { decisionOutcome } from '@/lib/spaces/decision-state'
+import { CHOICES } from '@/lib/spaces/decision-state'
 import type { DecisionPhase } from '@/lib/spaces/decision-state'
 import type { Decision } from '@/lib/spaces/decisions'
 import { sideTitle } from '@/lib/spaces/model'
@@ -36,6 +36,11 @@ interface DecisionCardProps {
 }
 
 const decider = ({ handle }: Decision) => (handle === null ? 'Referente da indicare' : `@${handle}`)
+
+const outcome = ({ choice, status }: Decision) => {
+  const pending = status === 'superseded' ? 'Superata' : 'In attesa'
+  return choice ? CHOICES[choice].outcome : pending
+}
 
 export const DecisionCard = ({ space, record, phase, decides, who }: DecisionCardProps) => {
   const asked = decides && phase === 'waiting'
@@ -89,7 +94,7 @@ export const DecisionHistory = ({ history }: { history: Decision[] }) => (
         </p>
         <p>{record.consequence}</p>
         <p className={body}>
-          {decider(record)} · {decisionOutcome(record)} · {formatDate(record.decidedAt ?? record.createdAt)}
+          {decider(record)} · {outcome(record)} · {formatDate(record.decidedAt ?? record.createdAt)}
         </p>
         {record.answer !== null && record.answer !== '' && <p>{record.answer}</p>}
       </div>

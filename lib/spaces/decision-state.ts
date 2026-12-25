@@ -2,7 +2,6 @@ export const OPEN_DECISIONS = ['preparing', 'waiting', 'answered'] as const
 export const CLOSED_DECISIONS = ['revision', 'resumed', 'superseded'] as const
 export type DecisionStatus = (typeof OPEN_DECISIONS | typeof CLOSED_DECISIONS)[number]
 export type DecisionPhase = DecisionStatus | 'expired' | 'unassigned'
-export type Choice = 'accept' | 'limit' | 'revise'
 
 export const isOpenDecision = (status: DecisionStatus): boolean => OPEN_DECISIONS.some((open) => open === status)
 
@@ -16,17 +15,12 @@ export const decisionPhase = (record: { status: DecisionStatus; expiresAt: Date;
   return record.handle === null ? 'unassigned' : 'waiting'
 }
 
-export const CHOICES: Record<Choice, { option: string; posted: string; outcome: string; detail: string }> = {
+export const CHOICES = {
   accept: { option: 'Confermo la proposta', posted: 'Confermo la proposta', outcome: 'Confermata', detail: 'Nota (facoltativa)' },
   limit: { option: 'Procedi con limiti', posted: 'Procedi solo entro questi limiti', outcome: 'Con limiti', detail: 'Quali limiti?' },
   revise: { option: 'Chiedi modifiche', posted: 'Chiedo modifiche', outcome: 'Modifiche richieste', detail: 'Cosa va cambiato?' },
 }
 
-export const isChoice = (value: string): value is Choice => Object.hasOwn(CHOICES, value)
+export type Choice = keyof typeof CHOICES
 
-export const decisionOutcome = ({ choice, status }: { choice: Choice | null; status: DecisionStatus }): string => {
-  if (choice) {
-    return CHOICES[choice].outcome
-  }
-  return status === 'superseded' ? 'Superata' : 'In attesa'
-}
+export const isChoice = (value: string): value is Choice => Object.hasOwn(CHOICES, value)
