@@ -1,11 +1,10 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
-import { clientName } from '@/components/account/client-name'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
 import { fullName } from '@/lib/accounts/profile'
-import { connectionChoice } from '@/lib/connections/consent'
+import { clientName, connectionChoice } from '@/lib/connections/consent'
 import { enter, getSessionUser, readAuthorization } from '@/lib/session'
 
 import { ConsentForm } from './consent-form'

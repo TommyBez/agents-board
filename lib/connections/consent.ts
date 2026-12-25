@@ -15,6 +15,8 @@ export const consentChoiceSchema = z
   .refine(({ spaceId, purpose }) => !isShared(spaceId) || purpose)
 export type ConsentChoice = z.infer<typeof consentChoiceSchema>
 
+export const clientName = (name: string | null | undefined): string => (name ?? '').trim() || 'Applicazione senza nome'
+
 export const listAuthorizedClients = async (userId: string) =>
   await db.select().from(grantedConnection).where(eq(grantedConnection.userId, userId)).orderBy(desc(grantedConnection.authorizedAt))
 
