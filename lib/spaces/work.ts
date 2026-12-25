@@ -45,31 +45,22 @@ const conversationAt = async (actor: HumanActor, id: string) => {
   return root
 }
 
-const contents = async (actor: HumanActor, id: string, { text, files, to }: Post & { to?: string }) => {
-  const body = await sharedText(actor.shared.space, text, to)
-  const attachments = await uploadFiles(actor.board, files)
-  await actor.shared.live()
-  return { id: `space-${id}`, text: body, attachments, noSync: true }
-}
-
 const posted = async (actor: HumanActor, thread: string) => {
   await setPreferences(actor, { welcomedAt: new Date() })
   return sharedThreadPath(actor.shared.space.path, thread)
 }
 
-export const startConversation = async (actor: HumanActor, input: Post & { to: string }) => {
-  checkContent(input.text, input.files)
-  const id = spaceMessageId(actor, 'post', input.clientId)
-  const message = await actor.board.post(actor.shared.space.path, await contents(actor, id, input))
-  return await posted(actor, message.id)
-}
-
-export const replyToConversation = async (actor: HumanActor, input: Post & { thread: string; to?: string }) => {
-  checkContent(input.text, input.files)
-  const root = await conversationAt(actor, input.thread)
-  const id = spaceMessageId(actor, 'reply', input.clientId, root.id)
-  await actor.board.reply(root.id, await contents(actor, id, input))
-  return await posted(actor, root.id)
+export const postToSpace = async (actor: HumanActor, { clientId, text, files, to, thread }: Post & { thread?: string; to?: string }) => {
+  const { board, shared } = actor
+  checkContent(text, files)
+  const root = thread === undefined ? null : await conversationAt(actor, thread)
+  const body = await sharedText(shared.space, text, to)
+  const attachments = await uploadFiles(board, files)
+  await shared.live()
+  const id = `space-${spaceMessageId(actor, root ? 'reply' : 'post', clientId, root?.id)}`
+  const message = { id, text: body, attachments, noSync: true }
+  const sent = await (root ? board.reply(root.id, message) : board.post(shared.space.path, message))
+  return await posted(actor, root?.id ?? sent.id)
 }
 
 export const discussionChannels = async (actor: HumanActor) => await listChannels(await internalAccess(actor.person.userId))

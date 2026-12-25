@@ -23,16 +23,7 @@ import { appointLead, changeStatus, createSpace, removeMember, revokeInvitation,
 import { SIDES } from './model'
 import { accessPath, onboardingPath, spacePath, SPACES } from './routes'
 import { markSeen, MAX_REVISION } from './thread'
-import {
-  assignRequest,
-  discussInternally,
-  handOver,
-  promoteRequest,
-  replyToConversation,
-  requestAt,
-  setPreferences,
-  startConversation,
-} from './work'
+import { assignRequest, discussInternally, handOver, postToSpace, promoteRequest, requestAt, setPreferences } from './work'
 
 interface Done {
   notice?: string
@@ -194,7 +185,7 @@ const postSchema = writtenSchema.extend({ files: z.array(z.instanceof(File)) })
 const messageSchema = postSchema.extend({ to: recipient })
 
 export const writeMessage = async (input: z.infer<typeof messageSchema>): Promise<ActionResult> =>
-  await participantAction(messageSchema, input, async (actor, values) => arrive(await startConversation(actor, values)))
+  await participantAction(messageSchema, input, async (actor, values) => arrive(await postToSpace(actor, values)))
 
 const assignmentSchema = postSchema.extend({ to: recipient, expected: text, project: text, due: text })
 
@@ -204,7 +195,7 @@ export const writeAssignment = async (input: z.infer<typeof assignmentSchema>): 
 const replySchema = postSchema.extend({ thread: messageIdSchema, to: text.optional() })
 
 export const writeReply = async (input: z.infer<typeof replySchema>): Promise<ActionResult> =>
-  await participantAction(replySchema, input, async (actor, values) => arrive(await replyToConversation(actor, values)))
+  await participantAction(replySchema, input, async (actor, values) => arrive(await postToSpace(actor, values)))
 
 const internalSchema = writtenSchema.extend({
   thread: messageIdSchema,
