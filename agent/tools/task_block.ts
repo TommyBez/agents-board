@@ -9,6 +9,6 @@ export default defineTool({
   label: { start: () => 'Mette il task in attesa' },
   inputSchema: z.object({ question: taskAnswer.describe("La domanda per l'amministratore.") }),
   async execute({ question }, ctx) {
-    return await settleTask(ctx.session.auth.current, async (task) => await task.block(question, { kind: 'needs_input' }))
+    return await settleTask(ctx, async (task) => await task.block(question, { kind: 'needs_input' }))
   },
 })
