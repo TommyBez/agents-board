@@ -80,6 +80,7 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   const skeletons = ['Caricamento della posta…', CONVERSATION]
   await opensAtOnce(unread, { path: `/posta/da-leggere/conversazione/${id}`, title: 'In arrivo', skeletons })
   await opened.waitFor()
+  assert.equal(await unread.getAttribute('aria-current'), 'page')
 
   const space = await draft(page, 'Aurora', 'anna')
   await page.goto(space)

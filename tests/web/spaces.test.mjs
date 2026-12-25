@@ -162,7 +162,7 @@ test('a client space from the invitation to a delivered request', { timeout: 300
   await button(studio, 'Invita ancora').click()
   await address.fill('bruno@example.test')
   const first = await send(app, studio, 'bruno@example.test')
-  const invitations = studio.getByRole('listitem').filter({ hasText: 'bruno@example.test' })
+  const invitations = studio.getByRole('listitem').filter({ has: studio.getByText('bruno@example.test', { exact: true }) })
   const pending = invitations.filter({ has: button(studio, 'Revoca invito') })
   await pending.getByText('Reinvia', { exact: true }).click()
   await button(pending, 'Controlla invito').click()
