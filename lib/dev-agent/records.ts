@@ -158,10 +158,10 @@ export const saveClaim = async (db: Database, claim: ClaimRecord, attempt: Attem
     .select(
       db
         .select({
-          taskId: sql<string>`${claim.taskId}`.as('taskId'),
-          epoch: sql<number>`${claim.epoch}::int`.as('epoch'),
-          token: sql<string>`${claim.token}`.as('token'),
-          until: sql<Date>`${sql.param(claim.until, devAgentClaim.until)}::timestamptz`.as('until'),
+          taskId: devAgentDispatch.threadId,
+          epoch: sql`${claim.epoch}::int`.as('epoch'),
+          token: sql`${claim.token}`.as('token'),
+          until: sql`${sql.param(claim.until, devAgentClaim.until)}::timestamptz`.as('until'),
         })
         .from(devAgentDispatch)
         .where(and(currentAttempt(attempt), eq(devAgentDispatch.threadId, claim.taskId)))
