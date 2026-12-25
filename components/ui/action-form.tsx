@@ -65,9 +65,12 @@ export const useSubmission = (action: FormAction, onSuccess?: (result: ActionDon
     },
     form: {
       action: formAction,
-      onReset: (event: SyntheticEvent) => {
+      onReset: (event: SyntheticEvent<HTMLFormElement>) => {
         if (state?.ok === false) {
           event.preventDefault()
+          for (const consent of event.currentTarget.querySelectorAll<HTMLInputElement>('input[type=checkbox]:required')) {
+            consent.checked = false
+          }
         }
       },
     },
