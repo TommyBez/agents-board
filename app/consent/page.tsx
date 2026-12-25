@@ -65,18 +65,8 @@ const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
           Nome non verificato. Prosegui solo se hai avviato tu la connessione.
         </p>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-          {clientIdHost && (
-            <>
-              <dt className="text-muted-foreground">Identificata da</dt>
-              <dd className="font-mono break-all">{clientIdHost}</dd>
-            </>
-          )}
-          {redirectHost && (
-            <>
-              <dt className="text-muted-foreground">Tornerà a</dt>
-              <dd className="font-mono break-all">{redirectHost}</dd>
-            </>
-          )}
+          <HostRow label="Identificata da" host={clientIdHost} />
+          <HostRow label="Tornerà a" host={redirectHost} />
         </dl>
       </section>
 
@@ -98,6 +88,14 @@ const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
     </ConsentShell>
   )
 }
+
+const HostRow = ({ label, host }: Record<'label' | 'host', string>) =>
+  host && (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-mono break-all">{host}</dd>
+    </>
+  )
 
 const ConsentShell = ({ title, children }: { title: React.ReactNode; children: React.ReactNode }) => (
   <main className="bg-sidebar flex min-h-dvh items-center justify-center px-4 py-12">
