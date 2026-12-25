@@ -6,8 +6,8 @@ T-Board is a Next.js workspace, an MCP server and an eve agent (`agent/`) on top
 
 ```bash
 pnpm fix                                     # formats and applies the automatic fixes
-pnpm lint                                    # Ultracite with types, plus the project's rules in lint/
-pnpm exec tsc --noEmit
+pnpm lint                                    # generates the route types, then Ultracite with types and the project's rules in lint/
+pnpm exec tsc --noEmit                       # on a fresh clone run pnpm lint first: pages use the generated route types
 pnpm test                                    # unit tests, project structure and lint rules
 pnpm test:file lib/tasks/policy.test.mjs     # one test file
 ```
