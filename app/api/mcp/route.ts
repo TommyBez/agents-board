@@ -5,10 +5,18 @@ import { APIError } from 'better-auth/api'
 import { auth } from '@/lib/auth'
 import { MCP_RESOURCE_METADATA_URL, MCP_RESOURCE_URL } from '@/lib/connections/resource'
 import { MCP_READ_SCOPE, MCP_SCOPES } from '@/lib/connections/scopes'
+import { cors } from '@/lib/mcp/cors'
 import { checkGrant } from '@/lib/mcp/grant'
 import { mcpHandler } from '@/lib/mcp/server'
 
 export const maxDuration = 300
+
+const { withCors, preflight } = cors({
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, DPoP, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id, Mcp-Protocol-Version',
+})
 
 const invalidToken = (request: Request, description: string): Response => {
   const error = new APIError('UNAUTHORIZED', { error: 'invalid_token', error_description: description })
@@ -52,4 +60,6 @@ const authorized = requireMcpAuth(
   { resource: MCP_RESOURCE_URL, requiredScopes: [MCP_READ_SCOPE], challengeScopes: [...MCP_SCOPES] }
 )
 
-export { authorized as GET, authorized as POST, authorized as DELETE }
+const handle = async (request: Request): Promise<Response> => withCors(await authorized(request))
+
+export { handle as GET, handle as POST, handle as DELETE, preflight as OPTIONS }
