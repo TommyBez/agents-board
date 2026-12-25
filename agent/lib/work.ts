@@ -10,17 +10,24 @@ import { currentTask, isOpen } from '../../lib/tasks/state'
 import { roleOf } from './admin'
 import type { AdminFacts } from './admin'
 
+interface Delivery {
+  db: Database
+  team: Board
+  record: DeliveryAttempt
+  facts: AdminFacts
+}
+
 type Work = {
   status: 'ready'
   root: MessageView
   trigger: MessageView
 } & ({ task: 'claim' | null } | { task: 'held'; epoch: number })
 
-type Decision =
+export type Decision =
   | Work
   | { status: 'refused' | 'expired'; note: string }
   | { status: 'deferred'; note: string; boardWillWakeIt: boolean }
-  | { status: 'failed'; error: unknown }
+  | { status: 'failed'; error: unknown; threadVerified: boolean }
 
 const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, facts: AdminFacts): Decision => {
   const task = devTaskOf(currentTask(root), facts)
@@ -39,13 +46,7 @@ const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null,
   return { status: 'ready', root, trigger, task: 'claim' }
 }
 
-const replyWork = async (
-  db: Database,
-  root: MessageView,
-  trigger: MessageView,
-  resumesTask: boolean,
-  facts: AdminFacts
-): Promise<Decision> => {
+const replyWork = async ({ db, facts }: Delivery, root: MessageView, trigger: MessageView, resumesTask: boolean): Promise<Decision> => {
   const task = devTaskOf(root, facts)
   if (task?.state === 'claimed') {
     const claim = await claimForTask(db, root.id)
@@ -63,49 +64,24 @@ const replyWork = async (
   return { status: 'ready', root, trigger, task: null }
 }
 
-const authorizedWork = async (
-  db: Database,
-  team: Board,
-  root: MessageView,
-  trigger: MessageView,
-  record: DeliveryAttempt,
-  facts: AdminFacts
-): Promise<Decision> => {
+const authorizedWork = async (delivery: Delivery, root: MessageView, trigger: MessageView): Promise<Decision> => {
+  const { db, team, record, facts } = delivery
   const task = devTaskOf(root, facts)
   if (task?.state !== 'blocked' || (record.taskEpoch !== null && record.taskEpoch !== task.epoch)) {
-    return await replyWork(db, root, trigger, record.taskEpoch !== null, facts)
+    return await replyWork(delivery, root, trigger, record.taskEpoch !== null)
   }
   try {
     if (!(await bindTaskResume(db, record, task.epoch))) {
       return { status: 'refused', note: 'dispatch withdrawn' }
     }
-    return await replyWork(db, await team.tasks.unblock(root.id), trigger, true, facts)
+    return await replyWork(delivery, await team.tasks.unblock(root.id), trigger, true)
   } catch (error) {
-    return { status: 'failed', error }
+    return { status: 'failed', error, threadVerified: true }
   }
 }
 
-const messageWork = async (
-  db: Database,
-  team: Board,
-  { root, replies }: { root: MessageView; replies: MessageView[] },
-  record: DeliveryAttempt,
-  facts: AdminFacts
-): Promise<Decision> => {
-  const trigger = root.id === record.messageId ? root : replies.find((message) => message.id === record.messageId)
-  if (!trigger || trigger.deleted) {
-    return { status: 'refused', note: 'message not found' }
-  }
-  if (roleOf(trigger.by, facts) !== 'administrator') {
-    return { status: 'refused', note: 'not written by the administrator' }
-  }
-  if (!mentionsDev(trigger.text) && !(await isThreadAuthorized(db, record))) {
-    return { status: 'refused', note: 'thread not opened to Dev' }
-  }
-  return await authorizedWork(db, team, root, trigger, record, facts)
-}
-
-export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt, facts: AdminFacts): Promise<Decision> => {
+export const prepareDispatch = async (delivery: Delivery): Promise<Decision> => {
+  const { db, team, record, facts } = delivery
   if (isExpired(record)) {
     return { status: 'expired', note: 'expired' }
   }
@@ -124,21 +100,28 @@ export const prepareDispatch = async (db: Database, team: Board, record: Deliver
   if (root.id !== record.threadId || root.channel !== record.channel || root.deleted) {
     return { status: 'refused', note: 'thread moved or deleted' }
   }
-
   if (record.kind === 'task') {
     return taskWork(root, root, record.taskEpoch, facts)
   }
 
-  return await messageWork(db, team, { root, replies }, record, facts)
+  const trigger = [root, ...replies].find((message) => message.id === record.messageId)
+  if (!trigger || trigger.deleted) {
+    return { status: 'refused', note: 'message not found' }
+  }
+  if (roleOf(trigger.by, facts) !== 'administrator') {
+    return { status: 'refused', note: 'not written by the administrator' }
+  }
+  if (!mentionsDev(trigger.text) && !(await isThreadAuthorized(db, record))) {
+    return { status: 'refused', note: 'thread not opened to Dev' }
+  }
+  return await authorizedWork(delivery, root, trigger)
 }
 
-export const workContext = (work: Work, facts: AdminFacts): string[] => {
-  const where = `nel canale #${work.root.channel}, thread ${work.root.id}`
-  if (work.task === 'claim' && work.trigger.id === work.root.id) {
-    return [
-      `@${facts.adminHandle} (amministratore) ti ha assegnato il task ${work.root.id} ${where}; il suo testo è il messaggio che segue. Il task è già preso a tuo nome.`,
-    ]
+export const workContext = ({ root, trigger, task }: Work, { adminHandle }: AdminFacts): string => {
+  const where = `nel canale #${root.channel}, thread ${root.id}`
+  if (task === 'claim' && trigger.id === root.id) {
+    return `@${adminHandle} (amministratore) ti ha assegnato il task ${root.id} ${where}; il suo testo è il messaggio che segue. Il task è già preso a tuo nome.`
   }
-  const message = `Messaggio di @${facts.adminHandle} (amministratore) ${where}, messaggio ${work.trigger.id}.`
-  return [work.task ? `${message} Lavori sul task ${work.root.id}, già preso a tuo nome.` : message]
+  const message = `Messaggio di @${adminHandle} (amministratore) ${where}, messaggio ${trigger.id}.`
+  return task ? `${message} Lavori sul task ${root.id}, già preso a tuo nome.` : message
 }

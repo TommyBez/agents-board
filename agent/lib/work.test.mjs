@@ -26,8 +26,9 @@ const board = (message, ...replies) => ({ thread: () => ({ message, replies }) }
 const changedTo = (changes) => board({ ...root, task: { ...task, ...changes } })
 
 const { db } = await testDatabase()
-const dispatchStatus = async (team, record, admins = facts) => {
-  const { status } = await prepareDispatch(db, team, record, admins)
+const prepare = async (team, record, admins = facts) => await prepareDispatch({ db, team, record, facts: admins })
+const dispatchStatus = async (team, record, admins) => {
+  const { status } = await prepare(team, record, admins)
   return status
 }
 
@@ -45,12 +46,12 @@ test('expired or transferred authority stops a dispatch before any Board read', 
 
 test('only the authorized epoch of a ready task may be claimed', async () => {
   const assignment = { ...request, kind: 'task', messageId: 'm1', taskEpoch: 2 }
-  const ready = await prepareDispatch(db, changedTo({}), assignment, facts)
+  const ready = await prepare(changedTo({}), assignment)
   assert.equal(ready.status, 'ready')
   assert.equal(ready.task, 'claim')
   assert.equal(await dispatchStatus(changedTo({ state: 'waiting' }), assignment), 'deferred')
   const claimUntil = (until) => changedTo({ state: 'claimed', claim: { actor: task.for, until: new Date(until).toISOString() } })
-  const lapsed = await prepareDispatch(db, claimUntil(Date.now() - 1), assignment, facts)
+  const lapsed = await prepare(claimUntil(Date.now() - 1), assignment)
   assert.equal(lapsed.task, 'claim')
   assert.equal(await dispatchStatus(claimUntil(Date.now() + 60_000), assignment), 'refused')
   await Promise.all(
@@ -64,7 +65,7 @@ test('a mention grants authority only for the actual admin message in its origin
   const opened = { ...root, id: 'm10' }
   const mention = { ...reply, text: '@dev include examples' }
   const record = { ...request, threadId: opened.id }
-  const result = await prepareDispatch(db, board(opened, mention), record, facts)
+  const result = await prepare(board(opened, mention), record)
   assert.equal(result.status, 'ready')
   assert.equal(result.trigger.text, mention.text)
   assert.equal(result.task, null)
@@ -85,7 +86,7 @@ test('an authorized reply keeps its retry budget while an unblocked task waits o
   const rootIn = (state) => ({ ...root, task: { ...task, state } })
   const waiting = rootIn('waiting')
   const team = { ...board(rootIn('blocked'), reply), tasks: { unblock: () => waiting } }
-  const decision = await prepareDispatch(db, team, attempt, facts)
+  const decision = await prepare(team, attempt)
   assert.equal(decision.status, 'deferred')
   await finishDelivery(db, attempt, decision)
   const [pending] = await pendingTaskDispatches(db, request.channel)
@@ -94,7 +95,7 @@ test('an authorized reply keeps its retry budget while an unblocked task waits o
   assert.equal(pending.taskEpoch, task.epoch)
 
   const next = await beginDelivery(db, pending.id)
-  const ready = await prepareDispatch(db, board(root, reply), next, facts)
+  const ready = await prepare(board(root, reply), next)
   assert.equal(ready.task, 'claim')
   assert.equal(ready.trigger.text, reply.text)
   const reassigned = { ...root, task: { ...task, for: 'other+dev' } }
@@ -112,19 +113,14 @@ test('a second reply to a blocked task steers the turn that the first one resume
   const claimed = rootIn('claimed', task.epoch + 1)
   await storeClaim(db, { taskId: opened.id, epoch: task.epoch + 1, token: 'first', until: new Date(Date.now() + 300_000) })
   const readBlocked = { ...board(rootIn('blocked', task.epoch), again), tasks: { unblock: () => claimed } }
-  const { status, task: held, epoch } = await prepareDispatch(db, readBlocked, attempt, facts)
+  const { status, task: held, epoch } = await prepare(readBlocked, attempt)
   assert.deepEqual({ status, held, epoch }, { status: 'ready', held: 'held', epoch: task.epoch + 1 })
 
-  const retried = await prepareDispatch(db, board(claimed, again), { ...attempt, taskEpoch: task.epoch }, facts)
+  const retried = await prepare(board(claimed, again), { ...attempt, taskEpoch: task.epoch })
   assert.equal(retried.task, 'held')
-  const released = await prepareDispatch(db, board(rootIn('ready', task.epoch + 1), again), { ...attempt, taskEpoch: task.epoch }, facts)
+  const released = await prepare(board(rootIn('ready', task.epoch + 1), again), { ...attempt, taskEpoch: task.epoch })
   assert.equal(released.task, 'claim')
-  const blockedAgain = await prepareDispatch(
-    db,
-    board(rootIn('blocked', task.epoch + 1), again),
-    { ...attempt, taskEpoch: task.epoch },
-    facts
-  )
+  const blockedAgain = await prepare(board(rootIn('blocked', task.epoch + 1), again), { ...attempt, taskEpoch: task.epoch })
   assert.equal(blockedAgain.status, 'ready')
   assert.equal(blockedAgain.task, null)
 })
@@ -142,13 +138,12 @@ test('a reply waits while the claim of another delivery is not stored yet, and t
   const resuming = { ...record, taskEpoch: task.epoch }
   assert.equal(await dispatchStatus(claiming, record), 'deferred')
   assert.equal(await dispatchStatus(claiming, resuming), 'deferred')
-  const lost = await prepareDispatch(db, board(claimedUntil(Date.now() - 1), again), resuming, facts)
+  const lost = await prepare(board(claimedUntil(Date.now() - 1), again), resuming)
   assert.equal(lost.task, 'claim')
 })
 
 test('an authorized reply steers only the matching held claim', async () => {
-  const inspect = async (state, epoch) =>
-    await prepareDispatch(db, board({ ...root, task: { ...task, state, epoch } }, reply), request, facts)
+  const inspect = async (state, epoch) => await prepare(board({ ...root, task: { ...task, state, epoch } }, reply), request)
   await storeClaim(db, {
     taskId: root.id,
     epoch: 3,

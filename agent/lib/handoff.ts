@@ -13,6 +13,7 @@ import { database } from './db'
 import { adminAuth } from './session'
 import { diagnosticId } from './turn'
 import { prepareDispatch, workContext } from './work'
+import type { Decision } from './work'
 
 const board = boardChannel()
 const RECOVERY_PAGE_SIZE = 50
@@ -23,9 +24,7 @@ type HandoffResult = { status: 'started' } | { status: 'skipped' | 'unavailable'
 const failedAttempt = async (
   db: Database,
   record: DeliveryAttempt,
-  threadVerified: boolean,
-  error: unknown,
-  releasedEpoch?: number
+  { error, threadVerified, releasedEpoch }: { error: unknown; threadVerified: boolean; releasedEpoch?: number }
 ): Promise<HandoffResult> => {
   const stage = threadVerified ? 'delivery failed' : 'board error'
   const diagnostic = diagnosticId(record.id)
@@ -55,14 +54,13 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
     return { status: 'unavailable', reason }
   }
 
-  let work
-  try {
-    work = await prepareDispatch(db, team, record, facts)
-  } catch (error) {
-    return await failedAttempt(db, record, false, error)
-  }
+  const work = await prepareDispatch({ db, team, record, facts }).catch((error: unknown): Decision => ({
+    status: 'failed',
+    error,
+    threadVerified: false,
+  }))
   if (work.status === 'failed') {
-    return await failedAttempt(db, record, true, work.error)
+    return await failedAttempt(db, record, work)
   }
   if (work.status !== 'ready') {
     await finishDelivery(db, record, work)
@@ -89,12 +87,12 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
     await to(board, { thread }).send(work.trigger.text, {
       auth: adminAuth(facts, { dispatch: record.id, attempt: record.attempt, channel, thread, claimEpoch }),
       idempotencyKey: deliveryKey(record),
-      context: workContext(work, facts),
+      context: [workContext(work, facts)],
     })
   } catch (error) {
     const alreadyReleased = error instanceof ReleasedClaimError ? error.epoch : undefined
     const releasedEpoch = claimed ? await releaseClaim(db, claimed) : alreadyReleased
-    return await failedAttempt(db, record, true, error, releasedEpoch)
+    return await failedAttempt(db, record, { error, threadVerified: true, releasedEpoch })
   }
 
   try {
