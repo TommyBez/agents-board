@@ -63,10 +63,6 @@ export const auth = betterAuth({
     '/oauth2/client/rotate-keys',
   ],
   trustedOrigins: trustedOrigins(),
-  session: {
-    expiresIn: 60 * 60 * 24 * 7,
-    updateAge: 60 * 60 * 24,
-  },
   plugins: [
     signInGate(),
     spaces,
@@ -75,11 +71,7 @@ export const auth = betterAuth({
       expiresIn: SIGN_IN_CODE.expiresInSeconds,
       allowedAttempts: SIGN_IN_CODE.attempts,
       storeOTP: 'encrypted',
-      resendStrategy: 'rotate',
-      async sendVerificationOTP({ email, otp, type }) {
-        if (type !== 'sign-in') {
-          throw new Error('Unsupported OTP purpose')
-        }
+      async sendVerificationOTP({ email, otp }) {
         await sendEmail(signInEmail(email, otp))
       },
     }),
