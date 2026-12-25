@@ -20,7 +20,7 @@ const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
   const queue = { channel, state: 'ready' as const, label: key === undefined || key === '' ? undefined : [key] }
   const mine = await taskQueuePage(caller.board, { ...queue, limit: CLAIM_ATTEMPTS }, caller.profile)
   if (mine.tasks.length) {
-    return { roots: mine.tasks.map(({ message }) => message), ready: mine.tasks.length, exhausted: mine.next === null }
+    return { roots: mine.tasks.map(({ message }) => message), ready: mine.tasks.length, next: mine.next }
   }
 
   let ready = 0
@@ -33,14 +33,14 @@ const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
     },
     { maxItems: CLAIM_ATTEMPTS, maxPages: CLAIM_SCAN_PAGES }
   )
-  return { roots: items.slice(0, CLAIM_ATTEMPTS), ready, exhausted: next === null }
+  return { roots: items.slice(0, CLAIM_ATTEMPTS), ready, next }
 }
 
-const nothingClaimed = ({ roots, ready, exhausted }: Awaited<ReturnType<typeof candidatesFor>>) => {
+const nothingClaimed = ({ roots, ready, next }: Awaited<ReturnType<typeof candidatesFor>>) => {
   if (roots.length) {
     return 'contention'
   }
-  if (!exhausted) {
+  if (next !== null) {
     return 'scan_limit'
   }
   return ready === 0 ? 'queue_empty' : 'none_for_you'

@@ -46,23 +46,18 @@ export const scheduleTools = {
     write: true,
     message: 'thread',
     createsChannel: true,
-    run: async ({ channel, thread, text, labels, in: delay, at, every, until, times, noSync }, caller) => {
+    run: async ({ channel, thread, text, noSync, ...options }, caller) => {
       const destination = channel ?? thread
       demand(
         destination !== undefined && (channel === undefined || thread === undefined),
         'invalid_request',
         'Pass either channel or thread.'
       )
-      demand((delay ?? at ?? every) !== undefined, 'invalid_request', 'Say when: in, at or every.')
+      demand((options.in ?? options.at ?? options.every) !== undefined, 'invalid_request', 'Say when: in, at or every.')
       const where = channel === undefined ? await caller.rootOf(destination) : { channel: caller.channel(channel) }
       const schedule = await caller.board.schedule(channel ?? { re: destination }, {
+        ...options,
         text: await caller.writeText(where.channel, text),
-        labels,
-        in: delay,
-        at,
-        every,
-        until,
-        times,
         noSync: noSync === true ? true : undefined,
       })
       return { schedule: scheduleView(schedule) }
