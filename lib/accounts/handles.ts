@@ -1,12 +1,8 @@
-import { EXTERNAL_AGENT_SEPARATOR, MAX_PROFILE, RESERVED_HANDLES } from '../agents'
+import { EXTERNAL_AGENT_SEPARATOR, RESERVED_HANDLES } from '../agents'
 
 export const MAX_HANDLE_INPUT = 64
 
 export const normalizeHandle = (raw: string): string => raw.trim().toLowerCase().replace(/^@/u, '')
-
-const MENTIONABLE = new RegExp(`^[A-Za-z](?:[A-Za-z0-9-]{0,${MAX_PROFILE - 2}}[A-Za-z0-9])?$`, 'u')
-
-export const isMentionableHandle = (handle: string): boolean => MENTIONABLE.test(handle)
 
 export const PERSON_HANDLE_INPUT = {
   minLength: 2,

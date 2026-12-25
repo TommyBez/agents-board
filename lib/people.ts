@@ -1,5 +1,4 @@
 import 'server-only'
-import { isMentionableHandle } from './accounts/handles'
 import { DEV_AGENT } from './agents'
 import type { Identities } from './agents'
 import { team } from './board'
@@ -46,7 +45,7 @@ export const listMentionable = async (
   loadIdentities?: () => Promise<Identities>
 ): Promise<PeopleResponse> => {
   const { people, agents } = await actorsIn(viewer, channel, loadIdentities)
-  return { people, agents: agents.filter((agent) => isMentionableHandle(agent.handle)) }
+  return { people, agents }
 }
 
 export const withExactMentions = async (
