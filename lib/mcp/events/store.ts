@@ -25,8 +25,6 @@ type Subscription = typeof subscriptions.$inferSelect
 
 const isActive = (row: Subscription): row is Subscription & { endpoint: string } => row.endpoint !== null
 
-const endpointSchema = z.object({ url: z.string(), secret: z.string() })
-
 const activeSubscriptions = () => and(eq(subscriptions.sourceId, workspaceId()), gt(subscriptions.expiresAt, sql`now()`))
 
 export const liveSubscriptions = () => and(activeSubscriptions(), eq(subscriptions.suspended, false))
@@ -41,7 +39,7 @@ export const liveSubscription = async (id: string, ...conditions: SQL[]) => {
 
 export const openEndpoint = async ({ id, endpoint }: { id: string; endpoint: string }) => ({
   id,
-  ...endpointSchema.parse(JSON.parse(await unseal(endpointOf(id), endpoint))),
+  ...z.object({ url: z.string(), secret: z.string() }).parse(JSON.parse(await unseal(endpointOf(id), endpoint))),
 })
 
 export const verifiedEndpoint = async ({ id, url, secret, principal }: { id: string; url: string; secret: string; principal: string }) => {
@@ -71,7 +69,6 @@ const state = ({ suspended, lastError, lastDeliveryAt, failedSince }: Subscripti
 export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
   async prepare(key, context) {
     const owner = eventOwner(key.principal)
-    const sourceId = workspaceId()
     if (key.url.length > 4096) {
       throw new ProtocolError(-32_602, 'Callback URL too long')
     }
@@ -86,14 +83,11 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
       const now = new Date()
       const reservedUntil = new Date(now.getTime() + RESERVATION_MS)
       const sameGrant = eq(subscriptions.consentId, owner.consentId)
-      const expired = and(
-        or(isNull(subscriptions.expiresAt), lte(subscriptions.expiresAt, now)),
-        or(isNull(subscriptions.reservedUntil), lte(subscriptions.reservedUntil, now))
-      )
-      const replaced = and(eq(subscriptions.sourceId, sourceId), ne(subscriptions.principal, key.principal))
+      const expired = lte(sql`greatest(${subscriptions.expiresAt}, ${subscriptions.reservedUntil})`, now)
+      const replaced = and(eq(subscriptions.sourceId, owner.workspace), ne(subscriptions.principal, key.principal))
       await tx.delete(subscriptions).where(and(sameGrant, or(expired, replaced)))
-      const entries = await tx.select({ id: subscriptions.id }).from(subscriptions).where(sameGrant)
-      if (entries.length >= MAX_SUBSCRIPTIONS && !entries.some((entry) => entry.id === key.id)) {
+      const others = await tx.$count(subscriptions, and(sameGrant, ne(subscriptions.id, key.id)))
+      if (others >= MAX_SUBSCRIPTIONS) {
         throw new ProtocolError(-32_013, 'Too many subscriptions')
       }
       context.signal.throwIfAborted()
@@ -102,7 +96,7 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
         .values({
           id: key.id,
           consentId: owner.consentId,
-          sourceId,
+          sourceId: owner.workspace,
           principal: key.principal,
           name: key.name,
           arguments: key.arguments,
@@ -129,10 +123,10 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
       const row = rows.at(0)
       const now = new Date()
       demandAccess(row !== undefined && expiresAt > now)
-      if (!row.reservedUntil && row.generation !== null) {
+      if (!row.reservedUntil) {
         return state(row, truncated)
       }
-      demandAccess(row.reservedUntil !== null && row.reservedUntil > now)
+      demandAccess(row.reservedUntil > now)
       const renew = row.expiresAt !== null && row.expiresAt > now && !row.suspended
       context.signal.throwIfAborted()
       const [saved] = await tx
