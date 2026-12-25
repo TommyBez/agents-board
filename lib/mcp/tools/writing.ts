@@ -70,12 +70,12 @@ const mentionDetails = (text: string, mentions: Mentioned[] = []) => {
     resolvedTo: actor ? actorHandle(actor.handle) : null,
     candidates: actor ? undefined : candidates.map(({ handle }) => actorHandle(handle)),
   }))
-  return { mentions: nonEmpty([...exact, ...rows]) }
+  return nonEmpty([...exact, ...rows])
 }
 
 const postedMessage = async (caller: Caller, written: Written<MessageView>) => ({
   message: await messageView(caller, written),
-  ...mentionDetails(written.text, caller.space ? [] : written.mentions),
+  mentions: mentionDetails(written.text, caller.space ? [] : written.mentions),
 })
 
 const revisionField = z
@@ -156,7 +156,7 @@ export const writingTools = {
       const root = await caller.rootOf(id)
       const stored = await caller.writeText(root.channel, text)
       const result = await caller.board.edit(id, stored, { revision })
-      return { ok: true, id, ...mentionDetails(stored, result.mentions) }
+      return { ok: true, id, mentions: mentionDetails(stored, result.mentions) }
     },
   }),
 

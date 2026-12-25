@@ -16,7 +16,6 @@ import { briefingTools } from './tools/briefing'
 import { callable } from './tools/define'
 import { directoryTools } from './tools/directory'
 import { inboxTools } from './tools/inbox'
-import { projectTools } from './tools/projects'
 import { readingTools } from './tools/reading'
 import { registerTools } from './tools/register'
 import { scheduleTools } from './tools/schedules'
@@ -37,7 +36,6 @@ const TOOLS = Object.entries({
   ...writingTools,
   ...scheduleTools,
   ...taskTools,
-  ...projectTools,
 }).map(([name, tool]) => ({ name, ...tool }))
 
 export const createTBoardHandler = (transport?: WebhookTransport) => {

@@ -80,7 +80,7 @@ export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
         description: tool.description,
         inputSchema: tool.shared ? tool.shared.input.partial().extend(tool.input.shape) : tool.input,
         annotations: annotationsOf(tool),
-        ...(tool.write === true ? { scopeChallenge: requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) } : {}),
+        scopeChallenge: tool.write === true ? requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) : undefined,
       },
       async (args: Record<string, unknown>, ctx: ServerContext) => await call(tool, tools, args, ctx)
     )

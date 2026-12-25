@@ -8,7 +8,7 @@ import { MCP_READ_SCOPE } from '@/lib/connections/scopes'
 import { db } from '@/lib/db'
 
 const tokenFacts = z.object({ userId: z.string(), clientId: z.string(), scopes: z.array(z.string()), issuedAt: z.number() })
-export type TokenFacts = z.infer<typeof tokenFacts>
+type TokenFacts = z.infer<typeof tokenFacts>
 
 export const tokenOf = (authInfo: AuthInfo | undefined): TokenFacts => tokenFacts.parse(authInfo?.extra?.token)
 
@@ -34,7 +34,7 @@ export const checkGrant = async (token: TokenFacts) => {
   }
 
   const grantedAt = Math.floor(grant.authorizedAt.getTime() / 1000)
-  if (!Number.isFinite(token.issuedAt) || token.issuedAt < grantedAt) {
+  if (token.issuedAt < grantedAt) {
     return { ok: false as const, reason: 'This token was issued before the current authorization: get a new one (refresh or reconnect).' }
   }
 

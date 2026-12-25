@@ -86,8 +86,8 @@ export const readAttachment = async (caller: Caller, messageId: string, attachme
   const base = { id: attachment.id, name: attachment.name, type, size: bytes.byteLength }
   const file =
     TEXT_TYPE.test(type) && isUtf8(bytes)
-      ? { ...base, encoding: 'utf8' as const, text: new TextDecoder().decode(bytes) }
-      : { ...base, encoding: 'base64' as const, base64: Buffer.from(bytes).toString('base64') }
+      ? { ...base, encoding: 'utf8', text: new TextDecoder().decode(bytes) }
+      : { ...base, encoding: 'base64', base64: Buffer.from(bytes).toString('base64') }
   demand(
     Buffer.byteLength(JSON.stringify(JSON.stringify(file))) <= MAX_RESPONSE_BYTES,
     'attachment_too_large',

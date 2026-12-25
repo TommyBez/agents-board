@@ -39,7 +39,7 @@ const authorized = requireMcpAuth(
       userId,
       clientId,
       scopes: typeof claims.scope === 'string' ? claims.scope.split(' ').filter(Boolean) : [],
-      issuedAt: typeof claims.iat === 'number' ? claims.iat : Number.NaN,
+      issuedAt: claims.iat ?? 0,
     }
     const grant = await checkGrant(token)
     if (!grant.ok) {
@@ -50,7 +50,7 @@ const authorized = requireMcpAuth(
       token: request.headers.get('authorization')?.replace(/^(?:Bearer|DPoP)\s+/iu, '') ?? '',
       clientId,
       scopes: grant.scopes,
-      ...(typeof claims.exp === 'number' ? { expiresAt: claims.exp } : {}),
+      expiresAt: claims.exp,
       resource: new URL(MCP_RESOURCE_URL),
       resourceMetadataUrl: MCP_RESOURCE_METADATA_URL,
       extra: { token },

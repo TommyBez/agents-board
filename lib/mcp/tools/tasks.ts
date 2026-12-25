@@ -1,12 +1,15 @@
 import 'server-only'
 import { z } from 'zod'
 
+import { APP_URL } from '@/lib/app-url'
 import { team } from '@/lib/board'
 import { boardPrincipal, profileActor } from '@/lib/board/connection'
+import { projectPath } from '@/lib/channels/routes'
 import { assignTask, cancelTask, reopenTask, setNeeds, unblockTask } from '@/lib/tasks/commands'
-import { fieldFilter, PRIORITIES } from '@/lib/tasks/labels'
-import { progressOf } from '@/lib/tasks/overview'
+import { fieldFilter, PRIORITIES, validProject } from '@/lib/tasks/labels'
+import { progressOf, projectsOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
+import { taskSnapshot } from '@/lib/tasks/snapshot'
 import { TASK_STATES } from '@/lib/tasks/state'
 
 import { demand } from '../errors'
@@ -154,5 +157,40 @@ export const taskTools = {
     write: true,
     capabilities: ['reopen'],
     run: async ({ id }, caller) => await changeTask(caller, id, reopenTask),
+  }),
+
+  list_projects: defineTool({
+    title: 'Review projects and next deadlines',
+    description:
+      'Summaries of readable tasks with a project label. Use reviewIds for blocked or failed work and readyIds for candidates, then read_thread before acting. Canceled tasks do not count toward progress. When partial, counts cover this page only. Continue with after=cursor until null and combine rows by name. Use list_tasks for assignees and details.',
+    input: {
+      channel: channelField.optional(),
+      project: projectField.optional(),
+      after: cursorField,
+      limit: limitField(100, 100).describe('Tasks per page, grouped by project.'),
+    },
+    shared: {},
+    run: async ({ channel, project, after, limit }, caller) => {
+      const page = await taskQueuePage(caller.board, {
+        channel: caller.channel(channel),
+        state: 'all',
+        after,
+        limit,
+        label: fieldFilter({ project }).label ?? ['project'],
+      })
+      const live = await caller.access.recheck()
+      const tasks = page.tasks.flatMap(({ message }) => {
+        const task = message.deleted ? null : taskSnapshot(message)
+        return task && live.canRead(task.channel) && validProject(task.project) ? [task] : []
+      })
+      return {
+        projects: projectsOf(tasks).map((summary) => ({
+          ...summary,
+          url: APP_URL + projectPath(summary.name, caller.space?.path),
+        })),
+        cursor: page.next,
+        partial: after !== undefined || page.next !== null,
+      }
+    },
   }),
 }
