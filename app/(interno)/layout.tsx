@@ -8,15 +8,11 @@ import { boardDeployment } from '@/lib/board/connection'
 
 import { directory, viewerActor, workspaceSession } from './workspace'
 
-const InternalGate = async () => await workspaceSession().then(() => null)
-
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   return (
     <WorkspaceData data={{ directory: directory(), viewer: viewerActor(), scheduledFiles: boardDeployment().scheduledFiles }}>
       <WorkspaceFrame sidebar={<Sidebar />}>
-        <Suspense fallback={null}>
-          <InternalGate />
-        </Suspense>
+        <Suspense fallback={null}>{workspaceSession().then(() => null)}</Suspense>
         {children}
       </WorkspaceFrame>
     </WorkspaceData>

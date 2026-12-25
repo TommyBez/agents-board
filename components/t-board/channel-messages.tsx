@@ -17,13 +17,7 @@ import { useTyping } from './typing'
 import { useStickToBottom } from './use-stick-to-bottom'
 import { useViewer } from './workspace-data'
 
-interface ChannelMessagesProps {
-  channel: string
-  page: Page<ChatThread>
-  pages: number
-}
-
-export const ChannelMessages = ({ channel, page, pages }: ChannelMessagesProps) => {
+export const ChannelMessages = ({ channel, page, pages }: { channel: string; page: Page<ChatThread>; pages: number }) => {
   const view = useView()
   const viewer = useViewer()
   const today = useLocalDay()

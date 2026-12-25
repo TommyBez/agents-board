@@ -6,18 +6,10 @@ import { channelThreads } from '@/app/(interno)/workspace'
 import { ChannelMessages } from '../channel-messages'
 import { MessagesSkeleton } from '../skeletons'
 
-interface Feed {
-  channel: string
-  pages: number
-}
-
-export const FeedStream = ({ feed }: { feed: Promise<Feed> }) => (
+export const FeedStream = ({ feed }: { feed: Promise<{ channel: string; pages: number }> }) => (
   <Suspense fallback={<MessagesSkeleton place="feed" className="min-h-0 flex-1 overflow-hidden" />}>
-    <Messages feed={feed} />
+    {feed.then(async ({ channel, pages }) => (
+      <ChannelMessages channel={channel} page={await channelThreads(channel, pages)} pages={pages} />
+    ))}
   </Suspense>
 )
-
-const Messages = async ({ feed }: { feed: Promise<Feed> }) => {
-  const { channel, pages } = await feed
-  return <ChannelMessages channel={channel} page={await channelThreads(channel, pages)} pages={pages} />
-}

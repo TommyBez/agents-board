@@ -15,8 +15,8 @@ import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { channelPath, HOME_PATH, personPath } from '@/lib/channels/routes'
 import { SPACES } from '@/lib/spaces/routes'
 
+import { NewChannelButton } from './channel-actions'
 import { DESTINATIONS } from './destinations'
-import { NewChannelButton } from './new-channel'
 import { PeopleButton } from './people-dialog'
 import { SidebarCommands } from './sidebar-commands'
 import { NavLink, SidebarLink } from './sidebar-nav'
@@ -60,9 +60,7 @@ export const Sidebar = () => (
       <section aria-label="Canali" className="border-sidebar-border border-t pt-3">
         <div className="mb-1 flex h-7 items-center justify-between pl-2.5">
           <h2 className="eyebrow">Canali</h2>
-          <NewChannelButton className="icon-btn size-7" aria-label="Nuovo canale" title="Nuovo canale">
-            <Plus />
-          </NewChannelButton>
+          <NewChannelButton />
         </div>
         <Suspense fallback={<ChannelsSkeleton />}>
           <ChannelList />

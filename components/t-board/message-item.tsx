@@ -34,13 +34,7 @@ import { ThreadLink, useOpenThread, useView } from './thread-link'
 import { TypingStatus } from './typing'
 import { copyLink, Options } from './ui'
 
-interface FeedMessageProps {
-  summary: ChatThread
-  typing: TypingActor[]
-  pages: number
-}
-
-export const FeedMessage = ({ summary, typing, pages }: FeedMessageProps) => {
+export const FeedMessage = ({ summary, typing, pages }: { summary: ChatThread; typing: TypingActor[]; pages: number }) => {
   const router = useRouter()
   const view = useView()
   const { root, replies } = summary

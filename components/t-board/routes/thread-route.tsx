@@ -1,16 +1,14 @@
 import 'server-only'
 import { Suspense } from 'react'
 
-import { channelTasks, decodedParam, followed, thread, threadFollowing, threadUnread } from '@/app/(interno)/workspace'
+import { channelTasks, decodedParam, followed, thread, threadFollowing, unread } from '@/app/(interno)/workspace'
 import { ErrorNote } from '@/components/ui/error-note'
 import { parseJump } from '@/lib/channels/routes'
 import type { ThreadJump } from '@/lib/channels/routes'
-import { cn } from '@/lib/utils'
 
-import { MarkRead } from '../mark-read'
 import { ThreadSkeleton } from '../skeletons'
 import { CloseLink } from '../thread-link'
-import { ThreadPanel } from '../thread-panel'
+import { MarkRead, ThreadPanel } from '../thread-panel'
 
 interface ThreadPageProps extends PageProps<'/lavoro/conversazione/[id]'> {
   markRead?: boolean
@@ -19,10 +17,7 @@ interface ThreadPageProps extends PageProps<'/lavoro/conversazione/[id]'> {
 export const ThreadPage = ({ params, searchParams, markRead = false }: ThreadPageProps) => (
   <section
     aria-label="Conversazione"
-    className={cn(
-      'bg-card z-10 col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col border-l',
-      'lg:col-start-2 lg:w-[clamp(390px,35vw,590px)]'
-    )}
+    className="bg-card z-10 col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col border-l lg:col-start-2 lg:w-[clamp(390px,35vw,590px)]"
   >
     <Suspense fallback={<ThreadSkeleton />}>
       {Promise.all([params, searchParams]).then(([{ id: param }, query]) => {
@@ -40,16 +35,20 @@ export const ThreadPage = ({ params, searchParams, markRead = false }: ThreadPag
 
 export const InboxThreadPage = (props: ThreadPageProps) => <ThreadPage {...props} markRead />
 
-interface ThreadProps {
-  id: string
-  jump: ThreadJump
-  markRead: boolean
-}
-
-const Thread = async ({ id, jump, markRead }: ThreadProps) => {
+const Thread = async ({ id, jump, markRead }: { id: string; jump: ThreadJump; markRead: boolean }) => {
   const data = await thread(id, jump.all === true || jump.find !== undefined, jump.unread ?? '')
   if (!data) {
-    return <ThreadMissing />
+    return (
+      <>
+        <div className="panel-header gap-2 sm:px-4">
+          <h2 className="min-w-0 flex-1 text-[16px] font-semibold tracking-tight">Conversazione</h2>
+          <CloseLink />
+        </div>
+        <div className="p-5">
+          <ErrorNote error="Conversazione non disponibile." />
+        </div>
+      </>
+    )
   }
   const { root } = data
   return (
@@ -62,19 +61,7 @@ const Thread = async ({ id, jump, markRead }: ThreadProps) => {
         following={threadFollowing(root.id)}
         channelFollowed={followed().then((channels) => channels.includes(root.channel))}
       />
-      {markRead && <MarkRead id={id} unread={threadUnread(id)} />}
+      {markRead && <MarkRead id={id} unread={unread().then(({ ids, more }) => ids.includes(id) || more)} />}
     </>
   )
 }
-
-const ThreadMissing = () => (
-  <>
-    <div className="panel-header gap-2 sm:px-4">
-      <h2 className="min-w-0 flex-1 text-[16px] font-semibold tracking-tight">Conversazione</h2>
-      <CloseLink />
-    </div>
-    <div className="p-5">
-      <ErrorNote error="Conversazione non disponibile." />
-    </div>
-  </>
-)
