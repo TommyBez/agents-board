@@ -24,7 +24,7 @@ import { sharedThread } from '@/lib/spaces/thread'
 import { InternalComposer, ReplyComposer } from './composer/composers'
 import { CopyLink } from './copy-link'
 import { DecisionCard, DecisionHistory } from './decision'
-import { CONVERSATION, ThreadColumn, link, Panel } from './layouts'
+import { ThreadColumn, link, Panel, ROOMY } from './layouts'
 import { MarkSeen } from './mark-seen'
 import { RequestPanel } from './request-panel'
 import { ConversationSkeleton } from './skeletons'
@@ -111,7 +111,7 @@ const Conversation = async ({ path, thread: id, query }: SpaceRoute) => {
   const { state, phase } = progress
   return (
     <>
-      <Panel className={CONVERSATION}>
+      <Panel className={ROOMY}>
         <p className="text-muted-foreground mb-4 text-[13px] font-medium">Condiviso · {space.name}</p>
         <Bubble message={root} space={space} {...directory} />
         <RequestPanel space={space} thread={thread} people={people} />

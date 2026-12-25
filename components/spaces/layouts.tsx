@@ -14,8 +14,7 @@ export const Panel = ({ children, className }: { children: ReactNode; className?
 export const REQUEST_ROW = 'flex items-start gap-3 px-4 py-[18px] sm:px-6'
 export const SPACE_ROW = 'flex min-h-20 items-center gap-3 px-5 py-4'
 export const PERSON_ROW = 'p-5'
-export const PARTICIPANT_ROW = 'p-5 sm:p-6'
-export const CONVERSATION = 'p-5 sm:p-6'
+export const ROOMY = 'p-5 sm:p-6'
 export const TOOLBAR = 'border-b p-4 sm:px-5'
 export const TABS_BAR = 'mx-auto flex max-w-[1192px] items-center gap-3 px-4 sm:gap-6 sm:px-7'
 

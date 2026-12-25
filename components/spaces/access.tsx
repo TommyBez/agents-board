@@ -15,7 +15,7 @@ import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath } from '@/lib/spaces/routes'
 
 import { InviteForm } from './invite'
-import { PARTICIPANT_ROW, body, link, Panel, subheading } from './layouts'
+import { body, link, Panel, ROOMY, subheading } from './layouts'
 import { PersonLine } from './person-line'
 
 const LIFECYCLE_TITLES = { ...spaceState, draft: 'Apri la collaborazione', active: 'Gestione dello spazio' }
@@ -147,10 +147,10 @@ export const Participants = async ({ space }: { space: Space }) => {
   const { people, connections } = await roster(space)
   return (
     <Panel>
-      <h2 className={`border-b p-5 sm:p-6 ${subheading}`}>Chi partecipa</h2>
+      <h2 className={`border-b ${ROOMY} ${subheading}`}>Chi partecipa</h2>
       <ul className="divide-y">
         {people.map((person) => (
-          <li key={person.id} className={`space-y-3 ${PARTICIPANT_ROW}`}>
+          <li key={person.id} className={`space-y-3 ${ROOMY}`}>
             <PersonLine
               person={{ name: person.handle === null ? person.email : person.name, handle: person.handle ?? person.email, kind: 'human' }}
               aside={sideTitle(person.side, space.name)}
