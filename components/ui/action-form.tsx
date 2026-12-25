@@ -83,28 +83,46 @@ export interface ActionFormProps {
 }
 
 export const ActionForm = ({ action, onSuccess, confirm, className, children }: ActionFormProps) => {
-  const [asking, setAsking] = useState(false)
+  const [approved, setApproved] = useState<boolean | null>(null)
   const { form, pending, saved, error, dismiss } = useSubmission(action, (result) => {
-    setAsking(false)
+    setApproved(null)
     onSuccess?.(result)
   })
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    if (confirm !== undefined && !asking) {
+    if (confirm !== undefined && approved === null) {
       event.preventDefault()
-      setAsking(true)
+      setApproved(false)
     }
   }
   return (
     <form {...form} onSubmit={submit} onChange={dismiss} className="min-w-0 space-y-2" aria-busy={pending}>
       <fieldset disabled={pending} className={cn('min-w-0 disabled:opacity-70', className)}>
         {children}
-        {asking && confirm !== undefined && (
-          <Confirmation
-            text={confirm}
-            back={() => {
-              setAsking(false)
-            }}
-          />
+        {approved !== null && confirm !== undefined && (
+          <div className="basis-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+            <label className="flex items-start gap-2">
+              <input
+                className="mt-1 size-4 shrink-0"
+                type="checkbox"
+                required
+                checked={approved}
+                onChange={(e) => {
+                  setApproved(e.target.checked)
+                }}
+              />
+              {confirm}
+            </label>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button label="Conferma" type="submit" className="small danger" disabled={!approved} />
+              <Button
+                label="Indietro"
+                className="small"
+                onClick={() => {
+                  setApproved(null)
+                }}
+              />
+            </div>
+          </div>
         )}
       </fieldset>
       {pending && (
@@ -121,30 +139,6 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
       )}
       <ErrorNote error={error} />
     </form>
-  )
-}
-
-const Confirmation = ({ text, back }: { text: string; back: () => void }) => {
-  const [approved, setApproved] = useState(false)
-  return (
-    <div className="basis-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-      <label className="flex items-start gap-2">
-        <input
-          className="mt-1 size-4 shrink-0"
-          type="checkbox"
-          required
-          checked={approved}
-          onChange={(e) => {
-            setApproved(e.target.checked)
-          }}
-        />
-        {text}
-      </label>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button label="Conferma" type="submit" className="small danger" disabled={!approved} />
-        <Button label="Indietro" className="small" onClick={back} />
-      </div>
-    </div>
   )
 }
 
