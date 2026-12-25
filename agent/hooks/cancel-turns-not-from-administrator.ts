@@ -6,14 +6,13 @@ export default defineHook({
   events: {
     async 'turn.started'(_event, ctx) {
       const reason = await refusalFor(ctx.session.auth.current)
-      if (reason === null) {
-        return
+      if (reason !== null) {
+        console.warn('[dev-agent] cancelled a turn without handoff from the administrator', {
+          authenticator: ctx.session.auth.current?.authenticator ?? null,
+          sessionId: ctx.session.id,
+        })
+        ctx.cancel(reason)
       }
-      console.warn('[dev-agent] cancelled a turn without handoff from the administrator', {
-        authenticator: ctx.session.auth.current?.authenticator ?? null,
-        sessionId: ctx.session.id,
-      })
-      ctx.cancel(reason)
     },
   },
 })

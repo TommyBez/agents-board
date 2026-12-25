@@ -20,10 +20,9 @@ export default defineHook({
 
     'call.started': onTurn(async ({ thread }, event, ctx) => {
       const started = call(ctx.view, event.data.callId)
-      if (!started || started.taskId !== undefined || started.name === SUSPENDS_THE_PROCESS) {
-        return
+      if (started && started.taskId === undefined && started.name !== SUSPENDS_THE_PROCESS) {
+        await repeat(event.data.callId, ACTIVITY_REPEAT_MS, showActivity, thread, started.hidden ? undefined : started.label)
       }
-      await repeat(event.data.callId, ACTIVITY_REPEAT_MS, showActivity, thread, started.hidden ? undefined : started.label)
     }),
 
     'call.settled'(event) {
