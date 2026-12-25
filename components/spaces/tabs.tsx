@@ -9,33 +9,27 @@ import { accessPath, isPreview, peoplePath, spacePath } from '@/lib/spaces/route
 
 import { TABS_BAR } from './layouts'
 
-const TAB = { persone: 'people', accessi: 'access' } as const
-
-const useSpaceTab = (space: Space) => {
+export const SpaceTabs = ({ space }: { space: Space }) => {
   const segment = useSelectedLayoutSegment()
   const query = Object.fromEntries(useSearchParams())
-  const tab = segment === 'persone' || segment === 'accessi' ? TAB[segment] : 'requests'
-  const preview = tab !== 'access' && space.manager && isPreview(query)
-  return { preview, tab }
-}
-
-export const SpaceTabs = ({ space }: { space: Space }) => {
-  const { preview, tab } = useSpaceTab(space)
+  const people = segment === 'persone'
+  const access = segment === 'accessi'
+  const preview = !access && space.manager && isPreview(query)
   const active = space.status === 'active'
   return (
     <nav aria-label="Spazio" className={TABS_BAR}>
       {active && (
         <>
-          <Link className="tab" aria-current={tab === 'requests' ? 'page' : undefined} href={spacePath(space.path, { preview })}>
+          <Link className="tab" aria-current={people || access ? undefined : 'page'} href={spacePath(space.path, { preview })}>
             Richieste
           </Link>
-          <Link className="tab" aria-current={tab === 'people' ? 'page' : undefined} href={peoplePath(space.path, preview)}>
+          <Link className="tab" aria-current={people ? 'page' : undefined} href={peoplePath(space.path, preview)}>
             Persone e agenti
           </Link>
         </>
       )}
       {!preview && space.manager && (
-        <Link className="tab" aria-current={tab === 'access' ? 'page' : undefined} href={accessPath(space.path)}>
+        <Link className="tab" aria-current={access ? 'page' : undefined} href={accessPath(space.path)}>
           Accessi
         </Link>
       )}

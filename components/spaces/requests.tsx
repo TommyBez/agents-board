@@ -14,7 +14,7 @@ import type { SessionMember } from '@/lib/session'
 import { activity, visibleIn } from '@/lib/spaces/feed'
 import type { Participant, Space } from '@/lib/spaces/model'
 import { accessPath, feedFields, FILTERS, SEARCH_PARAM, sharedThreadPath, spacePath } from '@/lib/spaces/routes'
-import type { Filter, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
+import type { FeedView, Filter, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
 import { RequestComposer } from './composer/request'
@@ -277,17 +277,7 @@ const Projects = async ({ feed, destination }: Pick<RequestsProps, 'feed' | 'des
   )
 }
 
-const emptyText = ({
-  search,
-  filter,
-  preview,
-  unreachable,
-}: {
-  search: string
-  filter: Filter
-  preview: boolean
-  unreachable: boolean
-}) => {
+const emptyText = ({ search, filter }: FeedView, preview: boolean, unreachable: boolean) => {
   if (search) {
     return 'Nessun risultato in questa pagina.'
   }
@@ -299,8 +289,8 @@ const emptyText = ({
 
 const List = async ({ space, me, query, destination, ...data }: RequestsProps) => {
   const [people, feed] = await Promise.all([data.people, data.feed])
-  const { search, before, filter } = query.filters
-  const items = feed.items.filter((item) => visibleIn(item, filter))
+  const { before } = query.filters
+  const items = feed.items.filter((item) => visibleIn(item, query.filters.filter))
   const unreachable = me !== null && !recipientsFor(people, me).length
   return (
     <>
@@ -308,7 +298,7 @@ const List = async ({ space, me, query, destination, ...data }: RequestsProps) =
         <Rows items={items} href={({ id }) => sharedThreadPath(space.path, id, { preview: me === null, ...query.filters })} />
       ) : (
         <Empty>
-          {emptyText({ search, filter, preview: me === null, unreachable })}
+          {emptyText(query.filters, me === null, unreachable)}
           {unreachable && space.manager && (
             <Link className={`ml-1 ${link}`} href={accessPath(space.path)}>
               Invita una persona <ArrowRight size={14} />
