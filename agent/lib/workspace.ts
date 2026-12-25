@@ -4,9 +4,9 @@ import type { ToolContext } from 'eve/tools'
 
 import { handleOf, scheduleAuthor } from '../../lib/board/actors'
 import { mentionsAsHandles } from '../../lib/board/mention-text'
+import { isInternalChannel } from '../../lib/channels/policy'
 import { channelMembership, isReadable } from '../../lib/channels/visibility'
 import type { ReadableChannel } from '../../lib/channels/visibility'
-import { devWorksIn } from '../../lib/dev-agent/identity'
 import { idempotentMessageId } from '../../lib/inputs'
 import { currentTask } from '../../lib/tasks/state'
 import { adminFacts, roleOf } from './admin'
@@ -49,7 +49,7 @@ export const readableChannelIn = ({ channels }: Workspace, path: string): Readab
 
 export const writableChannelIn = (workspace: Workspace, path: string): ReadableChannel => {
   const channel = readableChannelIn(workspace, path)
-  if (!devWorksIn(path)) {
+  if (!isInternalChannel(path)) {
     throw new Error('Negli spazi dei clienti puoi solo leggere.')
   }
   return channel

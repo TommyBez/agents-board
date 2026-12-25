@@ -4,24 +4,22 @@ import { findAdministrator } from '../../lib/accounts/status'
 import { DEV_PROFILE } from '../../lib/agents'
 import { boardPrincipal, isProfileAuthor } from '../../lib/board/connection'
 import { failureMessage } from '../../lib/db/failure'
-import { ADMIN_FACTS_TTL_MS } from '../../lib/dev-agent/timing'
 import { boardClient } from './board'
 import { database } from './db'
 
+const FACTS_TTL_MS = 5000
+
+const failedLookup = (name: string) => (error: unknown) => {
+  console.error(`[dev-agent] ${name} lookup failed:`, failureMessage(error))
+  return null
+}
+
 const load = async () => {
   const [admin, appPrincipal] = await Promise.all([
-    database()
-      .then(findAdministrator)
-      .catch((error: unknown) => {
-        console.error('[dev-agent] admin lookup failed:', failureMessage(error))
-        return null
-      }),
+    database().then(findAdministrator).catch(failedLookup('admin')),
     boardClient()
       .then(async (team) => (team ? await boardPrincipal(team) : null))
-      .catch((error: unknown) => {
-        console.error('[dev-agent] board identity lookup failed:', failureMessage(error))
-        return null
-      }),
+      .catch(failedLookup('board identity')),
   ])
   return admin && appPrincipal !== null ? { adminUserId: admin.id, adminHandle: admin.handle, appPrincipal } : null
 }
@@ -41,7 +39,7 @@ export const freshAdminFacts = async (): Promise<AdminFacts | null> => {
 }
 
 export const adminFacts = async (): Promise<AdminFacts | null> =>
-  cached && Date.now() - cached.at < ADMIN_FACTS_TTL_MS ? await cached.facts : await freshAdminFacts()
+  cached && Date.now() - cached.at < FACTS_TTL_MS ? await cached.facts : await freshAdminFacts()
 
 export const roleOf = (author: MessageView['by'], facts: AdminFacts) => {
   if (isProfileAuthor(author, facts.appPrincipal, facts.adminHandle)) {
