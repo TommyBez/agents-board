@@ -7,3 +7,9 @@ export const demand: (condition: boolean | object | null | undefined, message: s
     throw new UserError(message)
   }
 }
+
+export const refuse = (problem: string | null): void => {
+  if (problem !== null) {
+    throw new UserError(problem)
+  }
+}

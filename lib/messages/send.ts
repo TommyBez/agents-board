@@ -11,7 +11,7 @@ import { devMessagePosted, startsDev } from '@/lib/dev-agent/app'
 import { MentionError } from '@/lib/mentions'
 import { withExactMentions } from '@/lib/people'
 import type { TaskPerson } from '@/lib/tasks/policy'
-import { demand, UserError } from '@/lib/user-error'
+import { demand, refuse, UserError } from '@/lib/user-error'
 
 import { fileProblem } from './attachments'
 import { scheduleProblem } from './repeats'
@@ -27,10 +27,7 @@ interface MessageContent {
 }
 
 export const checkContent = (text: string, files: File[]) => {
-  const problem = fileProblem(files)
-  if (problem !== null) {
-    throw new UserError(problem)
-  }
+  refuse(fileProblem(files))
   demand(text !== '' && text.length <= MAX_TEXT, `Il messaggio deve avere tra 1 e ${MAX_TEXT} caratteri.`)
 }
 
@@ -78,10 +75,7 @@ export const scheduleMessage = async (
 ) => {
   checkContent(content.text, content.files)
   const { access, channel, root, board } = await placeFor(member, target)
-  const late = scheduleProblem(when.at)
-  if (late !== null) {
-    throw new UserError(late)
-  }
+  refuse(scheduleProblem(when.at))
   demand(content.files.length === 0 || boardDeployment().scheduledFiles, 'Per programmare il messaggio, rimuovi gli allegati.')
   const text = await exactText(member, channel, content)
   demand(!(await startsDev(member, { text, re: root, channel })), 'Per avviare Dev invia subito il messaggio.')

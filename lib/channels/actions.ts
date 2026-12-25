@@ -14,7 +14,7 @@ import { archivedChannel, channelMember, privateChannel } from '@/lib/db/schema'
 import { memberAction, runAction } from '@/lib/run-action'
 import type { SessionMember } from '@/lib/session'
 import { isInternalMember } from '@/lib/spaces/access'
-import { demand, UserError } from '@/lib/user-error'
+import { demand, refuse } from '@/lib/user-error'
 
 import { openChannel } from './directory'
 import { CHANNEL_PATTERN, HOME_CHANNEL, isInternalChannel, mayArchiveChannel, memberRemovalRefusal } from './policy'
@@ -73,10 +73,7 @@ export const removeChannelMember = async (input: MemberInput): Promise<ActionRes
     const owners = db.select({ owner: privateChannel.ownerUserId }).from(privateChannel)
     const [channel] = await owners.where(eq(privateChannel.path, input.channel))
     demand(channel !== undefined, NOT_FOUND)
-    const refusal = memberRemovalRefusal(channel.owner, member.userId, userId)
-    if (refusal !== null) {
-      throw new UserError(refusal)
-    }
+    refuse(memberRemovalRefusal(channel.owner, member.userId, userId))
     await db.delete(channelMember).where(and(eq(channelMember.path, input.channel), eq(channelMember.userId, userId)))
     const stopped = await stopSchedules(input.channel, userId)
     if (member.userId === userId) {

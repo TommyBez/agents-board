@@ -15,17 +15,14 @@ import type { ActionResult } from '@/lib/action-result'
 import { ensureBoardActor } from '@/lib/bootstrap'
 import { field } from '@/lib/form-data'
 import { runAction } from '@/lib/run-action'
-import { UserError } from '@/lib/user-error'
+import { refuse } from '@/lib/user-error'
 
 export const completeOnboarding = async (params: PageParams, formData: FormData): Promise<ActionResult> =>
   await runAction('account', async (me) => {
     if (!me.onboarded) {
       const name = parseName(formData)
       const handle = normalizeHandle(field(formData, 'handle'))
-      const issue = await handleIssue(handle)
-      if (issue !== null) {
-        throw new UserError(issue)
-      }
+      refuse(await handleIssue(handle))
       if (me.internal) {
         await ensureBoardActor(handle)
       }
