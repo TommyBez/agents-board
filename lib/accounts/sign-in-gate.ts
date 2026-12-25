@@ -12,9 +12,6 @@ import { acceptWorkspaceInvitation, isInvited } from './invitations'
 import { accountByEmail, readAccount } from './membership'
 import { rateLimited } from './rate-limit'
 
-const SEND_CODE = '/email-otp/send-verification-otp'
-const SIGN_IN = '/sign-in/email-otp'
-
 const codeRequest = z.object({ type: z.literal('sign-in'), email: z.string().refine(isValidEmail) })
 const invitedRequest = z.object({ inviteToken: z.string().min(1).max(128), email: z.string().catch('') })
 
@@ -63,7 +60,7 @@ export const signInGate = () =>
     hooks: {
       before: [
         {
-          matcher: (ctx) => ctx.path === SEND_CODE,
+          matcher: (ctx) => ctx.path === '/email-otp/send-verification-otp',
           handler: createAuthMiddleware(async (ctx) => {
             const { success, data } = codeRequest.safeParse(ctx.body)
             if (!success) {
@@ -86,7 +83,7 @@ export const signInGate = () =>
           }),
         },
         {
-          matcher: (ctx) => ctx.path === SIGN_IN,
+          matcher: (ctx) => ctx.path === '/sign-in/email-otp',
           handler: createAuthMiddleware(async (ctx) => {
             const { data } = invitedRequest.safeParse(ctx.body)
             if (data) {
