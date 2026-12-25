@@ -32,7 +32,6 @@ export const ConnectAgent = ({ space, hasClients, lastContact }: { space?: Space
     {
       client: 'Codex',
       command: `codex mcp add ${server} --url ${MCP_RESOURCE_URL}`,
-      label: 'Comando per Codex',
       add: 'Aggiungi da terminale',
       authorize: 'Accedi da terminale',
       login: `codex mcp login ${server}`,
@@ -40,7 +39,6 @@ export const ConnectAgent = ({ space, hasClients, lastContact }: { space?: Space
     {
       client: 'Claude Code',
       command: space ? `claude mcp add --transport http ${server} ${MCP_RESOURCE_URL}` : INSTALL_PLUGIN,
-      label: 'Comando per Claude Code',
       add: space ? 'Aggiungi da terminale' : 'Installa il plugin da terminale',
       authorize: `In Claude Code scegli ${server}`,
       login: '/mcp',
@@ -86,7 +84,7 @@ export const ConnectAgent = ({ space, hasClients, lastContact }: { space?: Space
             {commands.map(({ client, command, label, login, add, authorize }) => (
               <TabsPanel key={client} value={client} className="mt-4 space-y-2.5">
                 <h2 className="font-semibold">1. {add}</h2>
-                <CopyField label={label} value={command} />
+                <CopyField label={label ?? `Comando per ${client}`} value={command} />
                 <h2 className="mt-4 font-semibold wrap-anywhere">2. {authorize}</h2>
                 {login !== undefined && <CopyField label={`Accesso · ${client}`} value={login} />}
               </TabsPanel>
