@@ -56,7 +56,7 @@ const answered = (id: string) => and(eq(decision.id, id), eq(decision.status, 'a
 const contactIn = (space: string | Column, side: Side | Column) =>
   and(eq(activeMembership.status, 'active'), eq(activeMembership.id, space), eq(activeMembership.side, side), activeMembership.contact)
 const currentDecider = and(contactIn(decision.organizationId, decision.side), eq(activeMembership.userId, decision.deciderId))
-const validContact = exists(db.select({ id: activeMembership.id }).from(activeMembership).where(currentDecider))
+const validContact = exists(db.select().from(activeMembership).where(currentDecider))
 
 const update = async (writer: Database, values: Partial<DecisionRow>, where: SQL | undefined) => {
   const { rowCount } = await writer.update(decision).set(values).where(where)
@@ -223,20 +223,20 @@ export const answerDecision = async (actor: HumanActor, id: string, version: num
 const isRefusal = (error: unknown) => error instanceof UserError || error instanceof RefusalError || Boolean(asBoardError(error))
 
 const outcomeOfAnotherDelivery = async (reader: Database, id: string) => {
-  const [{ status }] = await reader.select({ status: decision.status }).from(decision).where(eq(decision.id, id))
+  const [{ status }] = await reader.select().from(decision).where(eq(decision.id, id))
   return CLOSED_DECISIONS.find((closed) => closed === status) ?? 'answered'
 }
 
 const resumeWhileTheAnswerStands = async (actor: HumanActor, row: DecisionRow, root: TaskRoot) =>
   await db.transaction(async (tx) => {
     await tx
-      .select({ id: user.id })
+      .select()
       .from(organization)
       .innerJoin(user, eq(user.id, actor.person.userId))
       .where(eq(organization.id, row.organizationId))
       .for('share')
     const standing = await tx
-      .select({ id: decision.id })
+      .select()
       .from(decision)
       .where(and(answered(row.id), validContact))
       .for('update')
@@ -261,7 +261,7 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
     if (['blocked', 'canceled'].includes(root.task.state) || row.choice === 'revise' || fingerprint(root) !== row.fingerprint) {
       return await finish('superseded')
     }
-    const [saved] = await db.select({ replyId: decision.replyId }).from(decision).where(eq(decision.id, id))
+    const [saved] = await db.select().from(decision).where(eq(decision.id, id))
     const receipt = saved.replyId === null ? null : await actor.board.thread(saved.replyId, { limit: 1 })
     return await finish(receipt?.message.id === row.taskId ? 'resumed' : 'superseded')
   }
