@@ -1,9 +1,11 @@
 import { Input } from '@ui-sdk/react/input'
+import { Textarea } from '@ui-sdk/react/textarea'
 import { Check } from 'lucide-react'
 import Link from 'next/link'
-import type { ReactElement, ReactNode } from 'react'
+import type { ComponentProps, ReactElement, ReactNode } from 'react'
 
 import { Brand } from '@/components/brand'
+import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { cn } from '@/lib/utils'
@@ -12,8 +14,7 @@ import { WorkspacePreview } from './workspace-preview'
 
 export const FIELD_CLASS = 'field h-11 px-3 text-[15px] read-only:bg-muted read-only:text-muted-foreground'
 
-export const TEXTAREA_CLASS =
-  'w-full rounded-md border border-input bg-card px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20'
+export const EMAIL_INPUT = { name: 'email', type: 'email', required: true, maxLength: EMAIL_MAX_LENGTH } as const
 
 export const PRIMARY_BUTTON = 'button primary h-11 gap-2 text-[15px] font-semibold'
 
@@ -81,52 +82,55 @@ export const AuthCard = ({
   )
 }
 
-export const FieldLabel = ({ htmlFor, children, optional = false }: { htmlFor: string; children: ReactNode; optional?: boolean }) => (
+export const FieldLabel = ({ htmlFor, children }: { htmlFor: string; children: ReactNode }) => (
   <label htmlFor={htmlFor} className="text-sm font-medium">
     {children}
-    {optional && <span className="text-muted-foreground font-normal"> (facoltativo)</span>}
   </label>
+)
+
+export const TextField = ({ label, name, ...input }: ComponentProps<typeof Input> & { label: string; name: string }) => (
+  <div className="flex min-w-0 flex-col gap-1.5">
+    <FieldLabel htmlFor={name}>{label}</FieldLabel>
+    <Input id={name} name={name} className={FIELD_CLASS} {...input} />
+  </div>
+)
+
+export const OptionalTextArea = ({ label, name, ...area }: ComponentProps<typeof Textarea> & { label: string; name: string }) => (
+  <div className="flex flex-col gap-1.5">
+    <FieldLabel htmlFor={name}>
+      {label}
+      <span className="text-muted-foreground font-normal"> (facoltativo)</span>
+    </FieldLabel>
+    <Textarea
+      id={name}
+      name={name}
+      rows={3}
+      className="border-input bg-card focus:border-primary focus:ring-primary/20 w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2"
+      {...area}
+    />
+  </div>
 )
 
 export const NameFields = ({ firstName, lastName }: { firstName?: string; lastName?: string }) => (
   <>
-    <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor="firstName">Nome</FieldLabel>
-      <Input
-        id="firstName"
-        name="firstName"
-        required
-        maxLength={PROFILE_LIMITS.name}
-        autoComplete="given-name"
-        defaultValue={firstName}
-        className={FIELD_CLASS}
-      />
-    </div>
-    <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor="lastName">Cognome</FieldLabel>
-      <Input
-        id="lastName"
-        name="lastName"
-        required
-        maxLength={PROFILE_LIMITS.name}
-        autoComplete="family-name"
-        defaultValue={lastName}
-        className={FIELD_CLASS}
-      />
-    </div>
+    <TextField label="Nome" name="firstName" required maxLength={PROFILE_LIMITS.name} autoComplete="given-name" defaultValue={firstName} />
+    <TextField
+      label="Cognome"
+      name="lastName"
+      required
+      maxLength={PROFILE_LIMITS.name}
+      autoComplete="family-name"
+      defaultValue={lastName}
+    />
   </>
 )
 
-export const FormError = ({ message }: { message?: string | null }) => {
-  if (message === undefined || message === null) {
-    return null
-  }
-  return (
+export const FormError = ({ message }: { message: string | null }) =>
+  message !== null && (
     <p role="alert" className="text-destructive text-sm">
       {message}
     </p>
   )
-}
 
 export const InvalidInvite = () => (
   <AuthCard title="Invito non valido" subtitle="L’invito è scaduto, revocato o già usato.">

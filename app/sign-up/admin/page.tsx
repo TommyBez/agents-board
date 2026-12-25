@@ -3,7 +3,6 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { requestAdminAccessAction } from '@/app/request-invite/actions'
 import { AuthCard, LINK_CLASS } from '@/components/account/form-ui'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { AdminAccessRequestForm } from '@/components/onboarding/request-invite-form'
@@ -19,7 +18,7 @@ const AccessForm = async () => {
     const { href } = await nextStep(me)
     redirect(href)
   }
-  return <AdminAccessRequestForm request={requestAdminAccessAction} />
+  return <AdminAccessRequestForm />
 }
 
 export default function AdminAccessPage() {
