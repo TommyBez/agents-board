@@ -1,9 +1,11 @@
 import type { MessageView } from '@vercel/board'
 
+import { DEV_PROFILE } from '../agents'
 import { isProfileAuthor, profileActor, sameActor } from '../board/connection'
-import { devActor } from './identity'
 
 type TaskRoot = Pick<MessageView, 'task' | 'by'>
+
+export const devActor = (principal: string): string => profileActor(principal, DEV_PROFILE)
 
 export const ownsTaskInstructions = ({ task, by }: TaskRoot, principal: string, handle: string): boolean =>
   isProfileAuthor(by, principal, handle) && task?.owner === by.principal && sameActor(task.by, profileActor(principal, handle))

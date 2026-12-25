@@ -1,9 +1,10 @@
 import { findBlocks, mentionedActors } from '@vercel/board/schemas'
 
 import { normalizeHandle } from '../accounts/handles'
+import { DEV_PROFILE, isDevActorId } from '../agents'
 import { MentionError } from '../mentions'
 import type { WorkspaceActor } from '../types'
-import { actorHandle, namesProfile, profileActor } from './connection'
+import { actorHandle, profileActor } from './connection'
 
 const NAME = '[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?'
 const BARE = new RegExp(`(?<![\\w@.-])@(?<handle>${NAME}(?:/${NAME})?)(?!:\\S|[A-Za-z0-9_/-]|\\.(?=[A-Za-z0-9]))`, 'gu')
@@ -18,11 +19,11 @@ const proseOnly = (text: string): string => {
   return prose
 }
 
-export const mentionsProfile = (text: string, profile: string): boolean => {
+export const mentionsDev = (text: string): boolean => {
   const prose = proseOnly(text)
   return (
-    [...prose.matchAll(EXACT)].some(([, actor]) => namesProfile(actor, profile)) ||
-    [...prose.replaceAll(EXACT, blank).matchAll(BARE)].some(([, handle]) => handle.toLowerCase() === profile)
+    [...prose.matchAll(EXACT)].some(([, actor]) => isDevActorId(actor)) ||
+    [...prose.replaceAll(EXACT, blank).matchAll(BARE)].some(([, handle]) => handle.toLowerCase() === DEV_PROFILE)
   )
 }
 

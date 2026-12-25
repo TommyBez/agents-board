@@ -1,8 +1,8 @@
 import type { Board, MessageView } from '@vercel/board'
 
+import { mentionsDev } from '../../lib/board/mention-text'
 import { channelVisibility, INTERNAL_SCOPE, isReadable } from '../../lib/channels/visibility'
 import type { Database } from '../../lib/db/database'
-import { mentionsDev } from '../../lib/dev-agent/identity'
 import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../../lib/dev-agent/records'
 import type { DeliveryAttempt } from '../../lib/dev-agent/records'
 import { devTaskOf } from '../../lib/dev-agent/tasks'
