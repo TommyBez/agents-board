@@ -47,8 +47,8 @@ const CLAIM_PAGE = 50
 const CLAIM_ATTEMPTS = 10
 const LOST_RACES = ['task_claimed', 'task_assigned', 'task_waiting', 'task_blocked', 'task_finished']
 
-const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
-  const queue = { channel, state: 'ready' as const, label: key === undefined || key === '' ? undefined : [key] }
+const candidatesFor = async (caller: Caller, channel: string, key = '') => {
+  const queue = { channel, state: 'ready' as const, label: key ? [key] : undefined }
   const mine = await taskQueuePage(caller.board, { ...queue, limit: CLAIM_ATTEMPTS }, caller.profile)
   if (mine.tasks.length) {
     return { roots: mine.tasks.map(({ message }) => message), ready: mine.tasks.length, next: mine.next }
@@ -59,8 +59,7 @@ const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
     async (after) => {
       const page = await taskQueuePage(caller.board, { ...queue, limit: CLAIM_PAGE, after })
       ready += page.tasks.length
-      const unassigned = page.tasks.filter(({ message }) => taskAssignee(message) === null).map(({ message }) => message)
-      return { items: unassigned, next: page.next }
+      return { items: page.tasks.flatMap(({ message }) => (taskAssignee(message) === null ? [message] : [])), next: page.next }
     },
     { maxItems: CLAIM_ATTEMPTS, maxPages: CLAIM_SCAN_PAGES }
   )
@@ -77,13 +76,8 @@ const nothingClaimed = ({ roots, ready, next }: Awaited<ReturnType<typeof candid
   return ready === 0 ? 'queue_empty' : 'none_for_you'
 }
 
-const firstClaimed = async (caller: Caller, roots: MessageView[], lease: number): Promise<ClaimedTask | null> => {
-  const root = roots.at(0)
-  if (!root) {
-    return null
-  }
-  return (await orNull(claimTask(caller, root, lease), LOST_RACES)) ?? (await firstClaimed(caller, roots.slice(1), lease))
-}
+const firstClaimed = async (caller: Caller, [root, ...others]: (MessageView | undefined)[], lease: number): Promise<ClaimedTask | null> =>
+  root ? ((await orNull(claimTask(caller, root, lease), LOST_RACES)) ?? (await firstClaimed(caller, others, lease))) : null
 
 export const taskClaimTools = {
   claim_task: defineTool({
