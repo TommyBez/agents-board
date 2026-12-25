@@ -77,7 +77,7 @@ export const inboxRows = async (member: TaskPerson, access: ChannelAccess, view:
   return { items: items.map((item) => inboxItem(item, render)), more: next !== null }
 }
 
-export const unreadSummary = async (member: Pick<TaskPerson, 'handle'>, access: ChannelAccess) => {
+export const unreadSummary = async (member: TaskPerson, access: ChannelAccess) => {
   const { items, next } = await workspaceInbox(member.handle, access, 'unread', INBOX_PAGE)
   return {
     count: items.length,
@@ -93,7 +93,7 @@ export const followedChannels = async (handle: string, access: ChannelAccess): P
   return followed.flatMap(({ follows }) => follows.flatMap(({ channel }) => channel ?? [])).filter(live.canRead)
 }
 
-export const threadFollowed = async (member: Pick<TaskPerson, 'handle'>, access: ChannelAccess, id: string) => {
+export const threadFollowed = async (member: TaskPerson, access: ChannelAccess, id: string) => {
   const root = await rootContaining(id, access)
   if (!root) {
     return null
