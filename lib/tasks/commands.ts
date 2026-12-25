@@ -19,7 +19,6 @@ import { ensure } from '@/lib/refusals'
 import type { RefusalCode } from '@/lib/refusals'
 
 import { assigneeRecord } from './assignment'
-import type { AssigneeRecord } from './assignment'
 import { ASSIGNEE_LABEL, currentLabels, FIELD_KEYS, fieldLabels, invalidFieldLabels, taskFields } from './labels'
 import type { TaskFields } from './labels'
 import { DIRECT_COMPLETION_LEASE_SECONDS, MAX_LEASE_SECONDS, MAX_NEEDS } from './limits'
@@ -116,7 +115,7 @@ export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: str
   return await changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(team, actor.board, assignee)))
 }
 
-const recordAssignee = async (actor: TaskActor, root: TaskRoot, record: AssigneeRecord): Promise<MessageView> => {
+const recordAssignee = async (actor: TaskActor, root: TaskRoot, record: Awaited<ReturnType<typeof assigneeRecord>>) => {
   const label = root.labels[ASSIGNEE_LABEL] ?? null
   if (label !== record.label) {
     await actor.board.label(root.id, {

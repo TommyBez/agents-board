@@ -29,9 +29,7 @@ export const progressOf = (items: { state: TaskState }[]) => {
   return { total, done, blocked, progress: total ? Math.round((done / total) * 100) : 0 }
 }
 
-type ProjectTask = Pick<ChatTask, 'project' | 'channel' | 'state' | 'priority' | 'due' | 'id'>
-
-export const projectsOf = (tasks: ProjectTask[]) => {
+export const projectsOf = (tasks: Pick<ChatTask, 'project' | 'channel' | 'state' | 'priority' | 'due' | 'id'>[]) => {
   const names = new Set(tasks.map(({ project }) => project).filter(Boolean))
   return Array.from(names, (name) => {
     const items = tasks.filter(({ project }) => project === name)

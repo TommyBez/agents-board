@@ -50,17 +50,10 @@ export const projectTask = (message: MessageView, context: TaskContext, replies:
   }
 }
 
-interface TaskQuery {
-  channel?: string
-  after?: string
-  project?: string
-  limit?: number
-}
-
 export const taskPage = async (
   member: TaskPerson,
   access: ChannelAccess,
-  { channel, after, project, limit = TASK_PAGE }: TaskQuery
+  { channel, after, project, limit = TASK_PAGE }: { channel?: string; after?: string; project?: string; limit?: number }
 ): Promise<TasksPage> => {
   const page = await dashboardPage(scopedBoard(access, member.handle, false, channel), {
     channel,
@@ -79,7 +72,7 @@ export const taskPage = async (
 export const taskList = async (
   member: TaskPerson,
   access: ChannelAccess,
-  { channel, project }: Pick<TaskQuery, 'channel' | 'project'>
+  { channel, project }: { channel?: string; project?: string }
 ): Promise<TasksPage> => {
   try {
     return await collectPages(

@@ -50,9 +50,7 @@ export const prepareInternalChannel = async (path: string, userId: string) => {
   await registerInternalChannels(db, [path])
 }
 
-type Creation = 'created' | 'already-public' | 'taken' | 'archived'
-
-export const openChannel = async (board: Board, path: string, ownerUserId: string, isPrivate: boolean): Promise<Creation> => {
+export const openChannel = async (board: Board, path: string, ownerUserId: string, isPrivate: boolean) => {
   if (!isInternalChannel(path) || !(await isInternalMember(db, ownerUserId))) {
     return 'taken'
   }

@@ -17,13 +17,7 @@ export const reactionDisplay = (emoji: string) => {
   return { glyph, name, supported }
 }
 
-interface ReactionCount {
-  emoji: string
-  count: number
-  mine: boolean
-}
-
-export const toggledReaction = (reactions: ReactionCount[], emoji: string): ReactionCount[] => {
+export const toggledReaction = (reactions: { emoji: string; count: number; mine: boolean }[], emoji: string) => {
   const known = reactions.some((row) => row.emoji === emoji) ? reactions : [...reactions, { emoji, count: 0, mine: false }]
   return known
     .map((row) => (row.emoji === emoji ? { emoji, count: row.count + (row.mine ? -1 : 1), mine: !row.mine } : row))
