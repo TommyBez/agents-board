@@ -166,16 +166,14 @@ const prepareDecision = async (actor: SpaceActor, root: TaskRoot, input: Decisio
   })
 }
 
-const blockForDecision = async (actor: SpaceActor, root: TaskRoot, prepared: DecisionRow): Promise<TaskRoot> => {
-  ensure(root.task.epoch === prepared.epoch && holdsClaim(actor, root) && fingerprint(root) === prepared.fingerprint, 'decision_stale')
-  const blocked = await blockTask(actor, root, { reason: 'In attesa del referente.', epoch: prepared.epoch, kind: AWAITING_APPROVAL })
-  return taskRootOf(blocked.task)
-}
-
-const openDecision = async (actor: SpaceActor, prepared: DecisionRow): Promise<TaskRoot> => {
-  const found = await current(actor, prepared.taskId)
-  const root = found.task.state === 'blocked' ? found : await blockForDecision(actor, found, prepared)
-  ensure(awaits(root) && taskAssignee(root) === actor.profile && prepared.fingerprint === fingerprint(root), 'decision_stale')
+const openDecision = async (actor: SpaceActor, prepared: DecisionRow) => {
+  let root = await current(actor, prepared.taskId)
+  if (root.task.state !== 'blocked') {
+    ensure(root.task.epoch === prepared.epoch && holdsClaim(actor, root) && fingerprint(root) === prepared.fingerprint, 'decision_stale')
+    const { task } = await blockTask(actor, root, { reason: 'In attesa del referente.', epoch: prepared.epoch, kind: AWAITING_APPROVAL })
+    root = taskRootOf(task)
+  }
+  ensure(awaits(root) && taskAssignee(root) === actor.profile && fingerprint(root) === prepared.fingerprint, 'decision_stale')
   await db
     .update(decision)
     .set({ status: 'waiting', epoch: root.task.epoch })
@@ -198,11 +196,7 @@ const postProposal = async (actor: SpaceActor, root: TaskRoot, asked: Decision):
   }
 }
 
-export const requestDecision = async (
-  actor: SpaceActor,
-  root: TaskRoot,
-  input: DecisionRequest
-): Promise<{ decision: Decision; notified: boolean }> => {
+export const requestDecision = async (actor: SpaceActor, root: TaskRoot, input: DecisionRequest) => {
   const { space } = actor.shared
   const question = input.question.trim()
   const consequence = input.consequence.trim()

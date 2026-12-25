@@ -1,7 +1,6 @@
 import 'server-only'
 import { and, eq, isNull } from 'drizzle-orm'
 
-import { runAfterResponse } from '@/lib/after-response'
 import { APP_URL } from '@/lib/app-url'
 import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
@@ -75,16 +74,12 @@ export const queueReminder = async (space: Space, taskId: string) => {
   await queue.send(SPACE_REMINDER_TOPIC, envelope, { idempotencyKey: id, delaySeconds: delay, retentionSeconds: delay * 3 })
 }
 
-const attemptReminder = async (space: Space, taskId: string) => {
+export const planReminder = async (space: Space, taskId: string) => {
   try {
     await queueReminder(space, taskId)
   } catch (error) {
     console.error('[t-board] reminder delivery could not be scheduled:', databaseFailure(error))
   }
-}
-
-export const planReminder = (space: Space, taskId: string) => {
-  runAfterResponse(attemptReminder(space, taskId))
 }
 
 const unsent = (reader: Database, id: string) =>

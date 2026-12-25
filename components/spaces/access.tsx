@@ -7,6 +7,7 @@ import { formatDate } from '@/lib/dates'
 import type { SessionMember } from '@/lib/session'
 import { appointContact, removeParticipant, revokeInvite, setAgentConnection, setMayConnect, setSpaceStatus } from '@/lib/spaces/actions'
 import { actorIn } from '@/lib/spaces/actor'
+import { webName } from '@/lib/spaces/directory'
 import { openAssignments } from '@/lib/spaces/feed'
 import { firstContactEmail, roster, spaceInvitations } from '@/lib/spaces/manage'
 import { sideTitle, spaceState } from '@/lib/spaces/model'
@@ -94,7 +95,7 @@ const AgentConnection = ({ space, person, connection }: { space: Space; person: 
       <div className="min-w-0 flex-1 basis-44">
         <p className="flex items-start gap-2 font-semibold">
           <Bot size={17} aria-hidden className="mt-0.5 shrink-0" />
-          {name ?? client}
+          {name === null ? client : webName(name)}
         </p>
         <p className="text-muted-foreground mt-1">{purpose}</p>
         <p className="text-muted-foreground mt-1 text-xs">{connectionState(connection)}</p>
