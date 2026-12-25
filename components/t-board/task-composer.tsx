@@ -50,10 +50,8 @@ interface ChannelSeed extends TaskSeed {
   channel: string
 }
 
-const draftKey = ({ channel, project, assignee }: ChannelSeed) => JSON.stringify([channel, project, assignee])
-
 const draftFrom = (seed: ChannelSeed): PlanDraft =>
-  drafts.read(draftKey(seed)) ?? {
+  drafts.read(JSON.stringify(seed)) ?? {
     seed,
     clientId: crypto.randomUUID(),
     channel: seed.channel,
@@ -119,7 +117,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
   const { handleClose } = useDialogState()
   const [draft, setDraft] = useState(() => draftFrom({ ...rest, channel: chosen ?? current }))
   const { seed, clientId, channel, steps, active } = draft
-  const key = draftKey(seed)
+  const key = JSON.stringify(seed)
   const [list, setList] = useState(() => taskList(channel, channel === seed.channel ? tasks : undefined))
   const step = steps[active]
   const multi = steps.length > 1
