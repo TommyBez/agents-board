@@ -5,22 +5,13 @@ import { SYSTEM_HANDLE } from './agents'
 import { boardChannelExists, team } from './board'
 import { HOME_CHANNEL } from './channels/policy'
 
-const hot = globalThis as typeof globalThis & { seeded?: Promise<void> }
-
-const seed = async () => {
-  try {
-    if (!(await boardChannelExists(HOME_CHANNEL))) {
-      await team.as(SYSTEM_HANDLE).post(HOME_CHANNEL, { id: 'seed-welcome', text: 'Benvenuti in T-Board.' })
-    }
-  } catch (error) {
-    hot.seeded = undefined
-    throw error
-  }
-}
+let seeded = false
 
 export const ensureSeeded = async (): Promise<void> => {
-  hot.seeded ??= seed()
-  await hot.seeded
+  if (!seeded && !(await boardChannelExists(HOME_CHANNEL))) {
+    await team.as(SYSTEM_HANDLE).post(HOME_CHANNEL, { id: 'seed-welcome', text: 'Benvenuti in T-Board.' })
+  }
+  seeded = true
 }
 
 export const ensureBoardActor = async (name: string, { avatar }: { avatar?: string } = {}): Promise<void> => {

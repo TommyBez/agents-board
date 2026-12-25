@@ -26,20 +26,17 @@ const load = async () => {
 
 export type AdminFacts = NonNullable<Awaited<ReturnType<typeof load>>>
 
-let cached: { at: number; facts: Promise<AdminFacts | null> } | null = null
+let cached: { at: number; facts: AdminFacts } | null = null
 
 export const freshAdminFacts = async (): Promise<AdminFacts | null> => {
-  const lookup = { at: Date.now(), facts: load() }
-  cached = lookup
-  const facts = await lookup.facts
-  if (!facts && cached === lookup) {
-    cached = null
-  }
+  const at = Date.now()
+  const facts = await load()
+  cached = facts && { at, facts }
   return facts
 }
 
 export const adminFacts = async (): Promise<AdminFacts | null> =>
-  cached && Date.now() - cached.at < FACTS_TTL_MS ? await cached.facts : await freshAdminFacts()
+  cached && Date.now() - cached.at < FACTS_TTL_MS ? cached.facts : await freshAdminFacts()
 
 export const roleOf = (author: MessageView['by'], facts: AdminFacts) => {
   if (isProfileAuthor(author, facts.appPrincipal, facts.adminHandle)) {
