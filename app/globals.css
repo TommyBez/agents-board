@@ -199,13 +199,13 @@
     @apply z-50 min-w-48 rounded-xl p-1.5 outline-none;
   }
   .menu-item {
-    @apply hover:bg-muted data-highlighted:bg-muted flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm outline-none data-pending:opacity-50;
+    @apply hover:bg-muted data-highlighted:bg-muted flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm outline-none;
   }
   .menu-item > svg {
     @apply text-muted-foreground;
   }
   .modal {
-    @apply fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl outline-none;
+    @apply fixed top-1/2 left-1/2 z-50 flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl outline-none;
     animation: arrive 140ms ease-out;
   }
   .overlay {
