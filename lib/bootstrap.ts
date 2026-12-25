@@ -1,6 +1,4 @@
 import 'server-only'
-import type { Board } from '@vercel/board'
-
 import { SYSTEM_HANDLE } from './agents'
 import { boardChannelExists, team } from './board'
 import { HOME_CHANNEL } from './channels/policy'
@@ -17,9 +15,8 @@ export const ensureSeeded = async (): Promise<void> => {
 export const ensureBoardActor = async (name: string, { avatar }: { avatar?: string } = {}): Promise<void> => {
   const as = team.as({ name, avatar })
   const me = await as.me()
-  const {
-    actors: [known],
-  } = await team.actors({ id: [me.actor] })
+  const { actors } = await team.actors({ id: [me.actor] })
+  const known = actors.at(0)
   if (known !== undefined && (avatar === undefined || known.avatar === avatar)) {
     return
   }
@@ -30,8 +27,5 @@ export const ensureBoardActor = async (name: string, { avatar }: { avatar?: stri
   if (!anchor) {
     throw new Error(`no message in #${HOME_CHANNEL} to introduce ${name} with`)
   }
-  await recordActorWithoutPosting(as, anchor.id)
+  await as.label(anchor.id, { unset: ['t-board-actor-seen-never-set'] })
 }
-
-const recordActorWithoutPosting = async (as: Board, messageId: string) =>
-  await as.label(messageId, { unset: ['t-board-actor-seen-never-set'] })
