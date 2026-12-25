@@ -116,7 +116,6 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
   },
   async upsert(subscription, context, operationId) {
     const { id, url, secret, refreshBefore } = subscription
-    const sourceId = workspaceId()
     demandAccess(refreshBefore !== null)
     const filters = await resolveFilters(context.principal, subscription.name, subscription.arguments)
     demandAccess(filters !== null)
@@ -134,7 +133,7 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
       if (!row.reservedUntil && row.generation !== null) {
         return state(row, truncated)
       }
-      demandAccess(row.reservedUntil !== null && row.reservedUntil > now && row.sourceId === sourceId)
+      demandAccess(row.reservedUntil !== null && row.reservedUntil > now && row.sourceId === workspaceId())
       const renew = row.expiresAt !== null && row.expiresAt > now && !row.suspended
       context.signal.throwIfAborted()
       const [saved] = await tx
@@ -145,11 +144,9 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
           expiresAt: new Date(refreshBefore),
           reservedUntil: null,
           suspended: false,
-          generation: renew ? row.generation : randomUUID(),
-          activatedAt: renew ? row.activatedAt : now,
           lastError: null,
           failedSince: null,
-          lastDeliveryAt: renew ? row.lastDeliveryAt : null,
+          ...(renew ? {} : { generation: randomUUID(), activatedAt: now, lastDeliveryAt: null }),
         })
         .where(eq(subscriptions.id, id))
         .returning()
