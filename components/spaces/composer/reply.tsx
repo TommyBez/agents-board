@@ -36,7 +36,7 @@ export const ReplyComposer = ({ space, writer, thread, recipients, reviewed }: R
       audience={{ icon: UsersRound, text: `Chi legge · ${space.name} e il team` }}
       send={`Invia in ${spaceTitle(space)}`}
     >
-      <RecipientField draft={draft} label="Menziona" empty="Nessuna menzione" recipients={recipients} client={space.name} />
+      <RecipientField draft={draft} label="Menziona" empty="Nessuna menzione" people={recipients} client={space.name} />
       <TextField draft={draft} label="Risposta" rows={3} maxLength={MAX_TEXT} />
       <AttachmentPicker draft={draft} />
     </ComposerCard>

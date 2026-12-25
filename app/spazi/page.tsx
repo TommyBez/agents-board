@@ -166,16 +166,12 @@ const Spaces = async ({ searchParams }: PageProps<'/spazi'>) => {
     }
     return <Invite token={token} userId={me.userId} email={me.email} />
   }
-  if (!me) {
+  const [pending, spaces] = me ? await Promise.all([pendingInvitations(me.userId), reachableSpaces(db, me.userId)]) : [[], []]
+  if (!me || (!me.onboarded && !pending.length)) {
     const { href } = await nextStep(me)
     redirect(href)
   }
-  const [pending, spaces] = await Promise.all([pendingInvitations(me.userId), reachableSpaces(db, me.userId)])
   if (!me.onboarded) {
-    if (!pending.length) {
-      const { href } = await nextStep(me)
-      redirect(href)
-    }
     return (
       <AuthCard title="I tuoi inviti">
         <Invitations pending={pending} email={me.email} />

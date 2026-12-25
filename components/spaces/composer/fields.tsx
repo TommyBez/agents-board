@@ -1,7 +1,6 @@
 import type { ComponentProps } from 'react'
 
 import { TextArea } from '@/components/ui/text-area'
-import type { Participant } from '@/lib/spaces/model'
 
 import { RecipientSelect } from '../recipient-select'
 import type { SpaceDraft } from './draft'
@@ -13,22 +12,13 @@ export const DraftNotice = ({ draft }: { draft: SpaceDraft }) =>
     </p>
   )
 
-interface RecipientFieldProps {
-  draft: SpaceDraft
-  label: string
-  empty: string
-  recipients: Participant[]
-  client: string
-  required?: boolean
-}
-
-export const RecipientField = ({ draft, recipients, ...field }: RecipientFieldProps) => {
-  const recipient = recipients.find((person) => person.handle === draft.target)
+export const RecipientField = ({ draft, people, ...field }: { draft: SpaceDraft } & ComponentProps<typeof RecipientSelect>) => {
+  const recipient = people.find((person) => person.handle === draft.target)
   return (
     <>
       <RecipientSelect
         {...field}
-        people={recipients}
+        people={people}
         hint={recipient?.purpose}
         value={draft.target}
         onChange={(event) => {

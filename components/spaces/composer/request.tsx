@@ -96,7 +96,7 @@ export const RequestComposer = ({ space, writer, mode, to, recipients, suggestio
         draft={draft}
         label="Destinatario"
         empty="Scegli una persona o un agente"
-        recipients={recipients}
+        people={recipients}
         client={space.name}
         required
       />

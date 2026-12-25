@@ -10,6 +10,7 @@ import { spaceTitle } from '@/lib/spaces/model'
 import { isStalled } from '@/lib/spaces/request-state'
 import type { RequestProgress } from '@/lib/spaces/request-state'
 import { sharedThreadPath } from '@/lib/spaces/routes'
+import type { SpaceLink } from '@/lib/spaces/routes'
 import { TASK_STATE } from '@/lib/tasks/state'
 import { cn } from '@/lib/utils'
 
@@ -80,21 +81,19 @@ export const Empty = ({ children }: { children: React.ReactNode }) => (
 
 const HANDOVER: Partial<Record<FeedItem['state'], string>> = { completed: 'Consegna di ', blocked: 'Tocca a ' }
 
-const sharedHref = (item: FeedItem) => sharedThreadPath(item.space.path, item.id)
-
 interface RowsProps {
   items: FeedItem[]
   showSpace?: boolean
-  href?: (item: FeedItem) => string
+  place?: SpaceLink
 }
 
-export const Rows = ({ items, showSpace = false, href = sharedHref }: RowsProps) => (
+export const Rows = ({ items, showSpace = false, place }: RowsProps) => (
   <ul className="divide-y">
     {items.map((item) => {
       const { author, assignee } = item
       return (
         <li key={`${item.space.id}/${item.id}`}>
-          <Link href={href(item)} className={cn('group hover:bg-sidebar rounded-xl', REQUEST_ROW)}>
+          <Link href={sharedThreadPath(item.space.path, item.id, place)} className={cn('group hover:bg-sidebar rounded-xl', REQUEST_ROW)}>
             <div className="relative mt-0.5 hidden sm:block">
               <Avatar {...author} />
               {item.unread && <span className="bg-primary absolute -top-0.5 -left-0.5 size-2.5 rounded-full ring-2 ring-white" />}
