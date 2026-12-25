@@ -21,28 +21,18 @@ export const webName = (name: string): string => name.charAt(0).toLocaleUpperCas
 export const participants = async (space: Pick<Space, 'id'>, loading = externalIdentities(db, space.id)): Promise<Participant[]> => {
   const [members, identities] = await Promise.all([
     db
-      .select({
-        userId: profile.userId,
-        handle: profile.handle,
-        name: personName,
-        side: activeMembership.side,
-        contact: activeMembership.contact,
-      })
+      .select({ handle: profile.handle, name: personName, side: activeMembership.side, contact: activeMembership.contact })
       .from(activeMembership)
       .innerJoin(profile, eq(profile.userId, activeMembership.userId))
       .where(eq(activeMembership.id, space.id))
       .orderBy(desc(activeMembership.contact), profile.handle),
     loading,
   ])
-  const people = new Map<string, Participant>()
-  for (const { userId, handle, name, side, contact } of members) {
-    people.set(userId, { handle, name, kind: 'human', side, canWrite: true, purpose: '', contact })
-  }
-  const agents: Participant[] = []
-  for (const { userId, profile: handle, agentName, canWrite, purpose, contacted, lastSeenAt } of identities.values()) {
-    const person = people.get(userId)
+  const present: Participant[] = []
+  for (const { userHandle, profile: handle, agentName, canWrite, purpose, contacted, lastSeenAt } of identities.values()) {
+    const person = members.find((member) => member.handle === userHandle)
     if (person && contacted) {
-      agents.push({
+      present.push({
         handle,
         name: webName(agentName),
         kind: 'external-agent',
@@ -55,7 +45,10 @@ export const participants = async (space: Pick<Space, 'id'>, loading = externalI
       })
     }
   }
-  return [...agents, ...people.values()]
+  for (const { handle, name, side, contact } of members) {
+    present.push({ handle, name, kind: 'human', side, canWrite: true, purpose: '', contact })
+  }
+  return present
 }
 
 export const directoryOf = async (people: Participant[], identities: Identities) => {
