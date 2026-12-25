@@ -81,11 +81,7 @@ export const RequestComposer = ({ space, writer, mode, to, recipients, suggestio
       title={assigning ? 'Affida un incarico' : 'Scrivi un messaggio'}
       close={close}
       draft={draft}
-      action={async (message) =>
-        await (assigning
-          ? writeAssignment({ space: space.path, ...message, expected, project, due })
-          : writeMessage({ space: space.path, ...message }))
-      }
+      action={async (message) => await (assigning ? writeAssignment : writeMessage)({ space: space.path, ...message })}
       complete={recipient !== undefined && (!assigning || (expected.trim() !== '' && remaining >= 0))}
       review={assigning ? { to: recipient ? `A ${recipientLabel(recipient, space.name)}` : '', details } : undefined}
       audience={{ icon: UsersRound, text: `Chi legge · ${space.name} e il team` }}

@@ -15,8 +15,7 @@ interface Draft {
   clientId?: string
 }
 
-export interface Message extends Pick<Draft, 'text' | 'files'> {
-  clientId: string
+export interface Message extends Required<Draft> {
   to: string
 }
 
@@ -83,7 +82,7 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     const sent = { ...draft, clientId: draft.clientId ?? crypto.randomUUID() }
     setDraft(sent)
     drafts.remove(key(target))
-    const result = await attempt(async () => await action({ clientId: sent.clientId, text: sent.text, files: sent.files, to: target }))
+    const result = await attempt(async () => await action({ ...sent, to: target }))
     if (!result.ok) {
       drafts.save(key(target), sent)
     }
