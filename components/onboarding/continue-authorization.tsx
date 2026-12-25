@@ -6,15 +6,6 @@ import { useEffect, useRef, useState } from 'react'
 import { LINK_CLASS } from '@/components/account/form-ui'
 import { authClient } from '@/lib/auth-client'
 
-const continueAuthorization = async (): Promise<boolean> => {
-  try {
-    const { data, error } = await authClient.oauth2.continue({ created: true })
-    return !error && Boolean(data?.url)
-  } catch {
-    return false
-  }
-}
-
 export const ContinueAuthorization = () => {
   const [failed, setFailed] = useState(false)
   const started = useRef(false)
@@ -25,8 +16,8 @@ export const ContinueAuthorization = () => {
     }
     started.current = true
     const resume = async () => {
-      const resumed = await continueAuthorization()
-      setFailed(!resumed)
+      const result = await authClient.oauth2.continue({ created: true }).catch(() => null)
+      setFailed(result?.data?.url === undefined)
     }
     void resume()
   }, [])
