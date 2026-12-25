@@ -60,7 +60,7 @@ export const actorIn = async (user: Person, space: Space): Promise<HumanActor> =
   let people: Promise<Participant[]> | undefined
   const identities = async () => await (directory ??= externalIdentities(db, space.id))
   const writer: TaskWriter = {
-    person: { userId: user.userId, handle: user.handle, isAdmin: false },
+    person: { ...user, isAdmin: false },
     profile: user.handle,
     board: scopedBoard(access, user.handle, true, space.path),
     identities,
