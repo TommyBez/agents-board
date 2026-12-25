@@ -16,8 +16,7 @@ export const ThreadPage = ({ params, searchParams, markRead }: PageProps<'/lavor
     className="bg-card z-10 col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col border-l lg:col-start-2 lg:w-[clamp(390px,35vw,590px)]"
   >
     <Suspense fallback={<ThreadSkeleton />}>
-      {Promise.all([params, searchParams]).then(([{ id: param }, query]) => {
-        const id = decodeURIComponent(param)
+      {Promise.all([params, searchParams]).then(([{ id }, query]) => {
         const jump = parseJump(query)
         return (
           <Suspense fallback={<ThreadSkeleton close={<CloseLink pages={jump.pages} />} />}>
