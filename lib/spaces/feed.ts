@@ -73,7 +73,6 @@ export const activity = async (
     actor.people(),
   ])
   const { named, readable } = await directoryOf(people, identities)
-  const reviews = new Map(decisions.map((row) => [row.taskId, row]))
   const history = new Map(read.map((r) => [r.threadId, r.revision]))
   const latest = search === '' && before === ''
   const listed = latest && typeof older === 'string' ? [...threads, ...(await outstanding(actor, label))] : threads
@@ -90,7 +89,7 @@ export const activity = async (
     handle !== null && (handle === actor.profile || identities.get(handle)?.userId === person.userId)
   const describe = ({ message, last, replies }: ThreadSummaryView) => {
     const task = taskSnapshot(message)
-    const review = reviews.get(message.id)
+    const review = decisions.find(({ taskId }) => taskId === message.id)
     const progress = requestProgress(task, review, reader)
     const assignee = responsibleHandle(task, review, progress)
     const creator = handleOf(message)
