@@ -40,10 +40,8 @@ const responsibleHandle = (task: ReturnType<typeof taskSnapshot>, review: Decisi
   return review && undecided ? review.handle : (task?.claimedBy ?? task?.assignee ?? null)
 }
 
-const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | null, readable: (text: string) => string) => {
-  const reply = last && !last.deleted ? readable(last.text).slice(0, 120) : ''
-  return task?.result ?? task?.reason ?? reply
-}
+const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | null, readable: (text: string) => string) =>
+  task?.result ?? task?.reason ?? (last && !last.deleted ? readable(last.text).slice(0, 120) : '')
 
 const reviewedThreads = async ({ board }: HumanActor, reviews: Decision[]) => {
   const threads = await mapInBatches(reviews, 8, async ({ taskId }) => await orNull(board.thread(taskId, { limit: 1 })))
