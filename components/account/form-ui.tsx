@@ -23,6 +23,12 @@ export const SECONDARY_BUTTON =
 
 export const LINK_CLASS = 'font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring'
 
+export const TextLink = ({ href, children }: { href: string; children: string }) => (
+  <Link href={href} className={LINK_CLASS}>
+    {children}
+  </Link>
+)
+
 export const AuthCard = ({
   title,
   subtitle,
@@ -137,8 +143,6 @@ export const InvalidInvite = () => (
     <Link href={ACCOUNT_PATHS.requestInvite} className={PRIMARY_BUTTON}>
       Richiedi un nuovo invito
     </Link>
-    <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-      Ho già un account
-    </Link>
+    <TextLink href={ACCOUNT_PATHS.signIn}>Ho già un account</TextLink>
   </AuthCard>
 )

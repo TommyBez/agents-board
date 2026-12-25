@@ -1,9 +1,8 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { AuthCard, LINK_CLASS } from '@/components/account/form-ui'
+import { AuthCard, TextLink } from '@/components/account/form-ui'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { AdminAccessRequestForm } from '@/components/onboarding/request-invite-form'
 import { nextStep } from '@/lib/accounts/entry'
@@ -28,10 +27,7 @@ export default function AdminAccessPage() {
         <AccessForm />
       </Suspense>
       <p className="text-muted-foreground text-sm">
-        Hai già creato l’account?{' '}
-        <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-          Accedi
-        </Link>
+        Hai già creato l’account? <TextLink href={ACCOUNT_PATHS.signIn}>Accedi</TextLink>
       </p>
     </AuthCard>
   )

@@ -2,7 +2,6 @@
 
 import { createOTPInputController, OTPInput, OTPInputGroup, OTPInputSlot } from '@ui-sdk/react/otp-input'
 import { ArrowRight, MailCheck } from 'lucide-react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 
@@ -11,7 +10,7 @@ import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { authClient } from '@/lib/auth-client'
 import { durationInItalian } from '@/lib/dates'
 
-import { AuthCard, EMAIL_INPUT, FieldLabel, FormError, InvalidInvite, LINK_CLASS, PRIMARY_BUTTON, TextField } from './form-ui'
+import { AuthCard, EMAIL_INPUT, FieldLabel, FormError, InvalidInvite, LINK_CLASS, PRIMARY_BUTTON, TextField, TextLink } from './form-ui'
 
 const tooMany = 'Troppi tentativi. Attendi prima di riprovare.'
 const errors: Record<string, string> = {
@@ -241,10 +240,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
       ) : (
         !invite && (
           <p className="text-muted-foreground text-sm">
-            Non hai un invito?{' '}
-            <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
-              Richiedilo
-            </Link>
+            Non hai un invito? <TextLink href={ACCOUNT_PATHS.requestInvite}>Richiedilo</TextLink>
           </p>
         )
       )}

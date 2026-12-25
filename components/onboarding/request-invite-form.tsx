@@ -1,9 +1,7 @@
 'use client'
 
-import Link from 'next/link'
-
 import { requestAdminAccessAction, submitInviteRequest } from '@/app/request-invite/actions'
-import { EMAIL_INPUT, FormError, LINK_CLASS, OptionalTextArea, PRIMARY_BUTTON, TextField } from '@/components/account/form-ui'
+import { EMAIL_INPUT, FormError, OptionalTextArea, PRIMARY_BUTTON, TextField, TextLink } from '@/components/account/form-ui'
 import { useSubmission } from '@/components/ui/action-form'
 import { ADMIN_ACCESS_TTL_MS, HONEYPOT, INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-limits'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
@@ -24,10 +22,7 @@ export const RequestInviteForm = () => {
       <output className="flex flex-col gap-3 text-sm leading-relaxed">
         <span>Richiesta ricevuta.</span>
         <span className="text-muted-foreground">
-          In caso di approvazione riceverai l’invito via email.{' '}
-          <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-            Accedi
-          </Link>
+          In caso di approvazione riceverai l’invito via email. <TextLink href={ACCOUNT_PATHS.signIn}>Accedi</TextLink>
         </span>
       </output>
     )
