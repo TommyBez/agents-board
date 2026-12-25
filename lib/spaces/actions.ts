@@ -187,7 +187,7 @@ const messageSchema = postSchema.extend({ to: recipient })
 export const writeMessage = async (input: z.infer<typeof messageSchema>): Promise<ActionResult> =>
   await participantAction(messageSchema, input, async (actor, values) => arrive(await postToSpace(actor, values)))
 
-const assignmentSchema = postSchema.extend({ to: recipient, expected: text, project: text, due: text })
+const assignmentSchema = messageSchema.extend({ expected: text, project: text, due: text })
 
 export const writeAssignment = async (input: z.infer<typeof assignmentSchema>): Promise<ActionResult> =>
   await participantAction(assignmentSchema, input, async (actor, values) => arrive(await assignRequest(actor, values)))
