@@ -12,12 +12,12 @@ import { sharedThreadPath } from './routes'
 export const isOpen = (space: Space) => space.status === 'active'
 export const isReachable = (space: Space) => isOpen(space) || space.manager
 
-export const membership = async (userId: string, path: string): Promise<Space | null> => {
+export const membership = async (userId: string, path: string): Promise<Space | undefined> => {
   const [space] = await db
     .select(spaceColumns)
     .from(activeMembership)
     .where(and(eq(activeMembership.userId, userId), eq(activeMembership.path, path), ne(activeMembership.id, INTERNAL)))
-  return space ?? null
+  return space
 }
 
 export const openSpace = async (userId: string, path: string): Promise<Space | null> => {
