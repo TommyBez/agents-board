@@ -10,12 +10,7 @@ import { copyText } from '@/components/ui/copy'
 import { ConfirmDialog, DialogButton } from '@/components/ui/dialog'
 import type { ActionResult } from '@/lib/action-result'
 
-interface ConnectionStatusProps {
-  hasClients: boolean
-  lastContact: string | null
-}
-
-export const ConnectionStatus = ({ hasClients, lastContact }: ConnectionStatusProps) => {
+export const ConnectionStatus = ({ hasClients, lastContact }: { hasClients: boolean; lastContact: string | null }) => {
   const router = useRouter()
   const [refreshing, refresh] = useTransition()
   const [checked, setChecked] = useState(false)

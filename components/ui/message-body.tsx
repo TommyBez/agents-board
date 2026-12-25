@@ -27,9 +27,6 @@ export const highlighted = (text: string, match: string) =>
   splitMatches(text, match).map((part, index) => (index % 2 ? <Match key={index}>{part}</Match> : part))
 
 type HtmlContent = NonNullable<ExtraProps['node']>['children'][number]
-interface HtmlParent {
-  children: (HtmlContent | { type: 'doctype' })[]
-}
 
 const textNode = (value: string): HtmlContent => ({ type: 'text', value })
 const element = (tagName: string, children: HtmlContent[]): HtmlContent => ({ type: 'element', tagName, properties: {}, children })
@@ -45,7 +42,7 @@ const markMentions = (value: string, match: string) =>
 
 const rehypeMarks = (match: string) => {
   const mentionTags = match ? ['p', 'li', 'strong', 'em'] : ['p', 'li']
-  const markWithin = (parent: HtmlParent) => {
+  const markWithin = (parent: { children: (HtmlContent | { type: 'doctype' })[] }) => {
     for (const child of parent.children) {
       if (child.type === 'element') {
         markWithin(child)

@@ -15,7 +15,6 @@ import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/tri
 import { ArrowUp, Bold, CalendarClock, Clock3, Code2, FileText, Italic, LoaderCircle, Paperclip, ShieldCheck, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { startTransition, Suspense, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
-import type { RefObject } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -37,6 +36,7 @@ import { ChannelSelect } from './channel-select'
 import { Choice } from './choice'
 import { localInput, tomorrow } from './format'
 import { MentionButton, MentionMenu } from './mention-menu'
+import type { Field } from './mention-menu'
 import { MESSAGE_ROW } from './row-layout'
 import type { MessagePlace } from './row-layout'
 import { closeNavigation } from './sidebar-nav'
@@ -66,21 +66,12 @@ const FORMATS = [
 const EMPTY: Draft = { text: '', files: [], at: null, every: '', noSync: false }
 const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length && (draft.at ?? '') === '' && !draft.noSync)
 
-type Field = RefObject<HTMLTextAreaElement | null>
-
 export const ChannelComposer = ({ channel }: { channel: string }) => (
   <MessageField composer={useDraft({ channel })} className="sm:px-6" echo="feed" />
 )
 
-interface ReplyComposerProps {
-  channel: string
-  thread: string
-  field: Field
-  onPosted: () => void
-}
-
-export const ReplyComposer = ({ channel, thread, field, onPosted }: ReplyComposerProps) => (
-  <MessageField composer={useDraft({ channel, re: thread })} field={field} className="sm:px-4" echo="thread" onSending={onPosted} />
+export const ReplyComposer = ({ channel, re, field, onPosted }: { channel: string; re: string; field: Field; onPosted: () => void }) => (
+  <MessageField composer={useDraft({ channel, re })} field={field} className="sm:px-4" echo="thread" onSending={onPosted} />
 )
 
 export const DirectMessageDialog = ({ actor, here = false }: { actor: WorkspaceActor; here?: boolean }) => {

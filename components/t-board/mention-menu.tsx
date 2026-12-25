@@ -79,12 +79,9 @@ const MentionOptions = ({ channel, query }: { channel: string; query: string }) 
   ))
 }
 
-interface MentionButtonProps {
-  controller: TriggerMenuController
-  field: RefObject<HTMLTextAreaElement | null>
-}
+export type Field = RefObject<HTMLTextAreaElement | null>
 
-export const MentionButton = ({ controller, field }: MentionButtonProps) => (
+export const MentionButton = ({ controller, field }: { controller: TriggerMenuController; field: Field }) => (
   <button
     type="button"
     aria-label="Menziona qualcuno"

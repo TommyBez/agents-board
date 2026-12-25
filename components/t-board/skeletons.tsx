@@ -9,21 +9,13 @@ import type { MessagePlace } from './row-layout'
 const LINES = ['w-11/12', 'w-2/3', 'w-4/5', 'w-1/2', 'w-3/4']
 const lineAt = (index: number) => LINES[index % LINES.length]
 
-interface RowsProps extends Omit<ComponentProps<typeof SkeletonStatus>, 'children'>, ComponentProps<typeof SkeletonList> {}
-
-const Rows = ({ count, children, ...status }: RowsProps) => (
+const Rows = ({ count, children, ...status }: ComponentProps<typeof SkeletonList> & { className?: string; label: string }) => (
   <SkeletonStatus {...status}>
     <SkeletonList count={count}>{children}</SkeletonList>
   </SkeletonStatus>
 )
 
-interface MessagesSkeletonProps {
-  place: MessagePlace
-  count?: number
-  className?: string
-}
-
-export const MessagesSkeleton = ({ place, count = 6, className }: MessagesSkeletonProps) => (
+export const MessagesSkeleton = ({ place, count = 6, className }: { place: MessagePlace; count?: number; className?: string }) => (
   <Rows className={cn('py-3', className)} count={count} label="Caricamento dei messaggi…">
     {(index) => (
       <SkeletonRow className={MESSAGE_ROW[place]} lines={['w-32', lineAt(index), ...(index % 2 === 0 ? [lineAt(index + 1)] : [])]} />

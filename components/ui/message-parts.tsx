@@ -1,16 +1,11 @@
 import { formatFileSize } from '@ui-sdk/core/file-input'
+import type { MessageView } from '@vercel/board'
 import { Download, FileText } from 'lucide-react'
 
 import { linkTo } from '@/lib/links'
 import { reactionDisplay } from '@/lib/messages/reactions'
 
-interface MessageAttachmentsProps {
-  message: string
-  files: { id: string; name: string; size: number }[]
-  space?: string
-}
-
-export const MessageAttachments = ({ message, files, space }: MessageAttachmentsProps) =>
+export const MessageAttachments = ({ message, files, space }: { message: string; files: MessageView['attachments']; space?: string }) =>
   files.length > 0 && (
     <div className="mt-2 flex flex-wrap gap-2">
       {files.map((file) => (

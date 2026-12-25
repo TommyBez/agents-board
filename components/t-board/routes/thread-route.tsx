@@ -10,11 +10,7 @@ import { ThreadSkeleton } from '../skeletons'
 import { CloseLink } from '../thread-link'
 import { MarkRead, ThreadPanel } from '../thread-panel'
 
-interface ThreadPageProps extends PageProps<'/lavoro/conversazione/[id]'> {
-  markRead?: boolean
-}
-
-export const ThreadPage = ({ params, searchParams, markRead = false }: ThreadPageProps) => (
+export const ThreadPage = ({ params, searchParams, markRead }: PageProps<'/lavoro/conversazione/[id]'> & { markRead?: boolean }) => (
   <section
     aria-label="Conversazione"
     className="bg-card z-10 col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col border-l lg:col-start-2 lg:w-[clamp(390px,35vw,590px)]"
@@ -33,9 +29,9 @@ export const ThreadPage = ({ params, searchParams, markRead = false }: ThreadPag
   </section>
 )
 
-export const InboxThreadPage = (props: ThreadPageProps) => <ThreadPage {...props} markRead />
+export const InboxThreadPage = (props: PageProps<'/lavoro/conversazione/[id]'>) => <ThreadPage {...props} markRead />
 
-const Thread = async ({ id, jump, markRead }: { id: string; jump: ThreadJump; markRead: boolean }) => {
+const Thread = async ({ id, jump, markRead }: { id: string; jump: ThreadJump; markRead?: boolean }) => {
   const data = await thread(id, jump.all === true || jump.find !== undefined, jump.unread ?? '')
   if (!data) {
     return (
@@ -61,7 +57,7 @@ const Thread = async ({ id, jump, markRead }: { id: string; jump: ThreadJump; ma
         following={threadFollowing(root.id)}
         channelFollowed={followed().then((channels) => channels.includes(root.channel))}
       />
-      {markRead && <MarkRead id={id} unread={unread().then(({ ids, more }) => ids.includes(id) || more)} />}
+      {markRead === true && <MarkRead id={id} unread={unread().then(({ ids, more }) => ids.includes(id) || more)} />}
     </>
   )
 }

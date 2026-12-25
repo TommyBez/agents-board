@@ -15,18 +15,10 @@ export const copyLink = (path: string) => () => {
   void copyWithNotice(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
 }
 
-interface Option {
-  title: string
-  icon: LucideIcon
-  handleSelect: () => void
-  danger?: boolean
-  className?: string
-}
-
 interface OptionsProps {
   icon?: LucideIcon
   title: string
-  items: (Option | false)[]
+  items: ({ title: string; icon: LucideIcon; handleSelect: () => void; danger?: boolean; className?: string } | false)[]
   header?: ReactNode
   disabled?: boolean
 }

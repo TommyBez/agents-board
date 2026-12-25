@@ -3,14 +3,7 @@ import { Body, Button, Container, Head, Heading, Hr, Html, Img, Link, Preview, T
 
 import { APP_URL } from '../../lib/app-url'
 
-interface LayoutProps {
-  preview: string
-  title: string
-  children: ReactNode
-  footer: string
-}
-
-export const Layout = ({ preview, title, children, footer }: LayoutProps) => (
+export const Layout = ({ preview, title, children, footer }: { preview: string; title: string; children: ReactNode; footer: string }) => (
   <Html lang="it" dir="ltr">
     <Tailwind config={{ presets: [pixelBasedPreset] }}>
       <Head />

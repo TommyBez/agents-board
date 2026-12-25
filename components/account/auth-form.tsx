@@ -283,13 +283,7 @@ const CodeSlots = () => (
   </OTPInputGroup>
 )
 
-interface ResendCodeProps {
-  pending: Request | null
-  seconds: number
-  resend: () => Promise<void>
-}
-
-const ResendCode = ({ pending, seconds, resend }: ResendCodeProps) => {
+const ResendCode = ({ pending, seconds, resend }: { pending: Request | null; seconds: number; resend: () => Promise<void> }) => {
   const label = seconds ? `Invia di nuovo tra ${seconds} s` : 'Invia un nuovo codice'
   return (
     <div className="text-muted-foreground text-sm leading-relaxed">

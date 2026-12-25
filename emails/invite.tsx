@@ -2,13 +2,7 @@ import { Text } from 'react-email'
 
 import { ActionLink, Layout } from './_components/layout'
 
-interface InviteProps {
-  inviter: string
-  url: string
-  expires: string
-}
-
-export default function InviteEmail({ inviter, url, expires }: InviteProps) {
+export default function InviteEmail({ inviter, url, expires }: { inviter: string; url: string; expires: string }) {
   return (
     <Layout
       preview="Accetta l’invito per lavorare con persone e agenti su T-Board."

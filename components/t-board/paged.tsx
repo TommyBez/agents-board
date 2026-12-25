@@ -9,15 +9,10 @@ import type { Page } from '@/lib/types'
 
 type Fetched<T> = { ok: true; page: T } | { ok: false; denied: boolean }
 
-interface Loaded<T> {
-  after?: string
-  result: Promise<Fetched<T>>
-}
-
 export interface Paged<T> {
   url: (after?: string) => string
   schema: z.ZodMiniType<T>
-  pages: Loaded<T>[]
+  pages: { after?: string; result: Promise<Fetched<T>> }[]
 }
 
 const fetchPage = async <T,>(url: string, schema: z.ZodMiniType<T>): Promise<Fetched<T>> => {

@@ -81,13 +81,7 @@ export const Empty = ({ children }: { children: React.ReactNode }) => (
 
 const HANDOVER: Partial<Record<FeedItem['state'], string>> = { completed: 'Consegna di ', blocked: 'Tocca a ' }
 
-interface RowsProps {
-  items: FeedItem[]
-  showSpace?: boolean
-  place?: SpaceLink
-}
-
-export const Rows = ({ items, showSpace = false, place }: RowsProps) => (
+export const Rows = ({ items, showSpace = false, place }: { items: FeedItem[]; showSpace?: boolean; place?: SpaceLink }) => (
   <ul className="divide-y">
     {items.map((item) => (
       <li key={`${item.space.id}/${item.id}`}>

@@ -183,7 +183,7 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
       <div className="shrink-0 px-5">
         <TypingStatus items={typing} thread={root.id} />
       </div>
-      <ReplyComposer key={root.id} channel={root.channel} thread={root.id} field={composer} onPosted={stick.handleFollow} />
+      <ReplyComposer key={root.id} channel={root.channel} re={root.id} field={composer} onPosted={stick.handleFollow} />
     </div>
   )
 }

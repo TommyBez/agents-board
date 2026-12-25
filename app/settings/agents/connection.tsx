@@ -17,13 +17,7 @@ import { AwaitingConnection, ConnectionStatus, CopyField, ReceiptForm, RefreshBu
 
 const INSTALL_PLUGIN = `claude plugin marketplace add ${REPOSITORY_SLUG} && claude plugin install t-board@t-board`
 
-interface ConnectionProps {
-  space?: Space
-  hasClients: boolean
-  lastContact: string | null
-}
-
-export const ConnectAgent = ({ space, hasClients, lastContact }: ConnectionProps) => {
+export const ConnectAgent = ({ space, hasClients, lastContact }: { space?: Space; hasClients: boolean; lastContact: string | null }) => {
   const server = space ? `${MCP_SERVER_NAME}-${space.path.slice(-8)}` : MCP_SERVER_NAME
   const awaitingFirstCall = hasClients && lastContact === null
   const connectLabel = hasClients ? 'Collega un altro agente' : 'Collega il tuo primo agente'
@@ -108,12 +102,7 @@ export const ConnectAgent = ({ space, hasClients, lastContact }: ConnectionProps
   )
 }
 
-interface ReceiptCheckProps {
-  agent: string
-  client: Awaited<ReturnType<typeof listAuthorizedClients>>[number]
-}
-
-export const ReceiptCheck = ({ agent, client }: ReceiptCheckProps) => {
+export const ReceiptCheck = ({ agent, client }: { agent: string; client: Awaited<ReturnType<typeof listAuthorizedClients>>[number] }) => {
   const { state, until } = checkState(client)
   return (
     <section className="mt-3 min-w-0 space-y-2 border-t pt-3 text-[13px] leading-relaxed">

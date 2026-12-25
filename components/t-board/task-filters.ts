@@ -8,12 +8,6 @@ interface Perspective {
   today: string
 }
 
-interface StatusOption {
-  value: string
-  label: string
-  matches: (task: ChatTask, perspective: Perspective) => boolean
-}
-
 const inState = <State extends TaskState>(state: State) => ({
   value: state,
   label: TASK_STATE[state].plural,
@@ -38,7 +32,7 @@ export const STATUS_FILTERS = [
   { value: 'urgent', label: 'Urgenti', matches: (task) => task.priority === 'urgent' && !isFinished(task.state) },
   inState('failed'),
   { value: 'done', label: 'Chiusi', matches: (task) => laneFor(task.state).id === 'closed' },
-] as const satisfies readonly StatusOption[]
+] as const satisfies readonly { value: string; label: string; matches: (task: ChatTask, perspective: Perspective) => boolean }[]
 export type StatusFilter = (typeof STATUS_FILTERS)[number]['value']
 
 export const UNASSIGNED = '*'

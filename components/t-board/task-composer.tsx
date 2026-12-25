@@ -71,12 +71,7 @@ export const useTaskComposer = (here = false) => {
   return [element, compose] as const
 }
 
-interface NewTaskButtonProps extends ButtonProps {
-  seed?: TaskSeed | Promise<TaskSeed>
-  tasks?: TasksPage
-}
-
-export const NewTaskButton = ({ seed, tasks, ...button }: NewTaskButtonProps) => {
+export const NewTaskButton = ({ seed, tasks, ...button }: ButtonProps & { seed?: TaskSeed | Promise<TaskSeed>; tasks?: TasksPage }) => {
   const [composer, compose] = useTaskComposer(true)
   const open = async () => {
     compose(await seed, tasks)
@@ -284,13 +279,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
   )
 }
 
-interface PlanStepsProps {
-  steps: PlanStep[]
-  active: number
-  onChange: (patch: Pick<PlanDraft, 'active'>) => void
-}
-
-const PlanSteps = ({ steps, active, onChange }: PlanStepsProps) => (
+const PlanSteps = ({ steps, active, onChange }: { steps: PlanStep[]; active: number; onChange: (patch: { active: number }) => void }) => (
   <div className="flex max-w-full gap-1 overflow-x-auto md:flex-col">
     {steps.map((item, index) => (
       <Button

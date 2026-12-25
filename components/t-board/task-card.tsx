@@ -139,13 +139,7 @@ export const TaskCard = ({ task, row = false, showChannel, showProject }: TaskCa
   )
 }
 
-interface TaskChipProps {
-  root: ChatMessage
-  task: NonNullable<ChatMessage['task']>
-  pages: number
-}
-
-export const TaskChip = ({ root, task, pages }: TaskChipProps) => {
+export const TaskChip = ({ root, task, pages }: { root: ChatMessage; task: NonNullable<ChatMessage['task']>; pages: number }) => {
   const { assignee } = task
   return (
     <ThreadLink

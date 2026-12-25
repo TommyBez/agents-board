@@ -73,12 +73,7 @@ const useLayout = (tasks: ChatTask[], personal: boolean) => {
   return { pane, layout, setPreferred }
 }
 
-interface TaskBoardProps {
-  mode: TaskBoardMode
-  tasks: TasksPage
-}
-
-export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
+export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: TasksPage }) => {
   const perspective = usePerspective()
   const { viewer } = perspective
   const inChannel = mode.kind === 'channel'

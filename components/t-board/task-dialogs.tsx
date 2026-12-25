@@ -36,11 +36,7 @@ const TaskForm = ({ task, edit, children, ...form }: TaskFormProps) => {
   )
 }
 
-interface NoteProps extends Omit<ComponentProps<typeof TextArea>, 'onChange'> {
-  onChange: (value: string) => void
-}
-
-const Note = ({ onChange, ...field }: NoteProps) => (
+const Note = ({ onChange, ...field }: Omit<ComponentProps<typeof TextArea>, 'onChange'> & { onChange: (value: string) => void }) => (
   <TextArea
     {...field}
     className="field min-h-24 resize-y"

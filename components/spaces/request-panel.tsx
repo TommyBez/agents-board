@@ -79,13 +79,7 @@ const Assignment = ({ task, progress, owner }: AssignmentProps) => (
   </>
 )
 
-interface DecisionRequestProps {
-  action: FormAction
-  client: string
-  previous?: Decision
-}
-
-const DecisionRequest = ({ action, client, previous }: DecisionRequestProps) => (
+const DecisionRequest = ({ action, client, previous }: { action: FormAction; client: string; previous?: Decision }) => (
   <details>
     <summary className={link}>
       <CircleHelp size={15} />
@@ -117,20 +111,13 @@ const DecisionRequest = ({ action, client, previous }: DecisionRequestProps) => 
   </details>
 )
 
-interface OperationProps {
-  label: string
-  action: FormAction
-  danger?: boolean
-  children?: ReactNode
-}
-
-const Operation = ({ label, action, danger = false, children }: OperationProps) => (
+const Operation = ({ label, action, danger, children }: { label: string; action: FormAction; danger?: boolean; children?: ReactNode }) => (
   <details>
     <summary className="text-muted-foreground cursor-pointer text-sm font-medium">{label}</summary>
     <ActionForm action={action} className="mt-3 space-y-3">
       {children}
       <TextArea label="Motivo" name="note" required maxLength={MAX_TASK_RESULT} />
-      <Button label={label} type="submit" className={danger ? 'danger' : undefined} />
+      <Button label={label} type="submit" className={danger === true ? 'danger' : undefined} />
     </ActionForm>
   </details>
 )

@@ -10,13 +10,7 @@ import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
 import { isShared, spaceTitle } from '@/lib/spaces/model'
 import type { SpaceOption } from '@/lib/spaces/model'
 
-interface ConsentFormProps {
-  choices: SpaceOption[]
-  pinnedPurpose?: string
-  scopes: string[]
-}
-
-export const ConsentForm = ({ scopes, choices, pinnedPurpose }: ConsentFormProps) => {
+export const ConsentForm = ({ scopes, choices, pinnedPurpose }: { choices: SpaceOption[]; pinnedPurpose?: string; scopes: string[] }) => {
   const [spaceId, setSpaceId] = useState(choices.length === 1 ? choices[0].id : '')
   const [purpose, setPurpose] = useState(pinnedPurpose ?? '')
   const shared = !!spaceId && isShared(spaceId)
