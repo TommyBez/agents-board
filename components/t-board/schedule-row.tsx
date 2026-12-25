@@ -19,9 +19,9 @@ export const ScheduleRow = ({ id, channel, thread, text, next, everyMs, files }:
     <article className="flex gap-4 border-t py-5">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="font-semibold">
-            <time dateTime={next}>{fullDate(next)}</time>
-          </span>
+          <time className="font-semibold" dateTime={next}>
+            {fullDate(next)}
+          </time>
           {everyMs !== null && <span className="subtle">{repeatName(everyMs)}</span>}
           {thread === null ? (
             <Link className="text-primary font-medium hover:underline" href={channelPath(channel)}>
