@@ -22,12 +22,8 @@ export const REMINDER_DELAY_HOURS = 24
 export const DEFAULT_EXAMPLE = 'Puoi controllare questa bozza e indicarmi le tre correzioni principali?'
 export type Space = Awaited<ReturnType<typeof spacesOf>>[number]
 export type SpaceOption = Pick<Space, 'id' | 'name' | 'path' | 'side'>
-export const spaceTitle = (space: SpaceOption) => {
-  if (!isShared(space)) {
-    return 'Interno'
-  }
-  return space.name.toLowerCase() === INTERNAL ? `${space.name} · Condiviso` : space.name
-}
+export const spaceTitle = (space: SpaceOption) =>
+  isShared(space) && space.name.toLowerCase() === INTERNAL ? `${space.name} · Condiviso` : space.name
 export const sideTitle = (side: Side, name: string) => (side === 'team' ? 'Team' : name)
 export const spaceState = { draft: 'Bozza', active: 'Attivo', paused: 'Sospeso', archived: 'Archiviato' }
 
