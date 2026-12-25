@@ -44,7 +44,7 @@ export const dispatch = async (payload: string, attempt: number, transport: Webh
     .set({
       lastError: failure,
       failedSince: sql`coalesce(${subscriptions.failedSince}, now())`,
-      ...(exhausted ? { suspended: true } : {}),
+      suspended: exhausted,
     })
     .where(sameTarget)
   if (!exhausted && !FINAL_STATUSES.has(response?.status ?? 0)) {

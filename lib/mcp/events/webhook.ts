@@ -16,12 +16,8 @@ import { digestOf } from '@/lib/digest'
 
 import { eventOwner } from './policy'
 import { verifiedEndpoint } from './store'
+import type { openEndpoint } from './store'
 
-interface Target {
-  id: string
-  url: string
-  secret: string
-}
 export type WebhookTransport = (request: Request, verification?: boolean) => Promise<Response>
 
 export const checkChallengeLimit = async (principal: string, check = checkRateLimit) => {
@@ -124,7 +120,7 @@ const failureOf = (error: unknown): ExperimentalMcpWebhookFailure => {
 }
 
 export const signedPost = async (
-  target: Target,
+  target: Awaited<ReturnType<typeof openEndpoint>>,
   payload: object,
   deliveryId: string,
   transport: WebhookTransport,

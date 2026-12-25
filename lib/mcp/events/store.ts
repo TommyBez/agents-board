@@ -50,8 +50,10 @@ export const verifiedEndpoint = async ({ id, url, secret, principal }: { id: str
   return previous?.url === url && previous.secret === secret
 }
 
-const denied: () => never = () => {
-  throw new ProtocolError(-32_012, 'Missing authorization')
+const demandAccess: (condition: boolean) => asserts condition = (condition) => {
+  if (!condition) {
+    throw new ProtocolError(-32_012, 'Missing authorization')
+  }
 }
 
 const state = (row: Subscription, truncated: boolean) => ({
@@ -74,10 +76,12 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
     }
     const operationId = randomUUID()
     await db.transaction(async (tx) => {
-      const [consent] = await tx.select().from(oauthConsent).where(eq(oauthConsent.id, owner.consentId)).for('update')
-      if (!isCurrentConsent(owner, consent)) {
-        denied()
-      }
+      const [consent] = await tx
+        .select({ consentId: oauthConsent.id, authorizedAt: oauthConsent.updatedAt })
+        .from(oauthConsent)
+        .where(eq(oauthConsent.id, owner.consentId))
+        .for('update')
+      demandAccess(isCurrentConsent(owner, consent))
       const now = new Date()
       const reservedUntil = new Date(now.getTime() + RESERVATION_MS)
       const sameGrant = eq(subscriptions.consentId, owner.consentId)
@@ -111,13 +115,9 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
   async upsert(subscription, context, operationId) {
     const { id, url, secret, refreshBefore } = subscription
     const sourceId = workspaceId()
-    if (refreshBefore === null) {
-      return denied()
-    }
+    demandAccess(refreshBefore !== null)
     const filters = await resolveFilters(context.principal, subscription.name, subscription.arguments)
-    if (!filters) {
-      return denied()
-    }
+    demandAccess(filters !== null)
     const endpoint = await seal(endpointOf(id), JSON.stringify({ url, secret }))
     const truncated = subscription.cursor !== null || (subscription.maxAgeMs ?? 0) > 0
     return await db.transaction(async (tx) => {
@@ -128,15 +128,11 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
         .for('update')
       const row = rows.at(0)
       const now = new Date()
-      if (!row || new Date(refreshBefore) <= now) {
-        return denied()
-      }
+      demandAccess(row !== undefined && new Date(refreshBefore) > now)
       if (!row.reservedUntil && row.generation !== null) {
         return state(row, truncated)
       }
-      if (!row.reservedUntil || row.reservedUntil <= now || row.sourceId !== sourceId) {
-        return denied()
-      }
+      demandAccess(row.reservedUntil !== null && row.reservedUntil > now && row.sourceId === sourceId)
       const renew = row.expiresAt !== null && row.expiresAt > now && !row.suspended
       context.signal.throwIfAborted()
       const [saved] = await tx

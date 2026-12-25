@@ -31,7 +31,7 @@ export const listWatches = async (userId: string) => {
     .orderBy(subscriptions.activatedAt)
   const current = rows
     .map((row) => ({ ...row, owner: eventOwner(row.principal), filters: parseFilters(row.name, row.args) }))
-    .filter(({ owner, consentId, authorizedAt }) => isCurrentConsent(owner, { id: consentId, updatedAt: authorizedAt }))
+    .filter((watch) => isCurrentConsent(watch.owner, watch))
   return await Promise.all(
     current.map(async (watch) => {
       const access = await channelAccess(db, userId, watch.owner)
