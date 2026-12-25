@@ -12,7 +12,7 @@ export const needsDecision = (task: ChatTask) => task.can.owner && needsReview(t
 export const mine = (task: ChatTask, viewer: string) =>
   needsDecision(task) || [task.creator, task.assignee, task.workingBy].some((actor) => actor?.handle === viewer || actor?.via === viewer)
 
-export const overdue = (task: ChatTask, today: string) => Boolean(!isFinished(task.state) && task.due && task.due < today)
+export const overdue = ({ state, due }: ChatTask, today: string) => Boolean(!isFinished(state) && due && due < today)
 
 export const compareTasks = (a: ChatTask, b: ChatTask) =>
   Number(needsDecision(b)) - Number(needsDecision(a)) ||
@@ -28,9 +28,8 @@ export const progressOf = (items: { state: TaskState }[]) => {
   return { total, done, blocked, progress: total ? Math.round((done / total) * 100) : 0 }
 }
 
-export const projectsOf = (tasks: Pick<ChatTask, 'project' | 'channel' | 'state' | 'priority' | 'due' | 'id'>[]) => {
-  const names = new Set(tasks.map(({ project }) => project).filter(Boolean))
-  return Array.from(names, (name) => {
+export const projectsOf = (tasks: Pick<ChatTask, 'project' | 'channel' | 'state' | 'priority' | 'due' | 'id'>[]) =>
+  Array.from(new Set(tasks.map(({ project }) => project).filter(Boolean)), (name) => {
     const items = tasks.filter(({ project }) => project === name)
     const active = items.filter((task) => !isFinished(task.state))
     return {
@@ -52,4 +51,3 @@ export const projectsOf = (tasks: Pick<ChatTask, 'project' | 'channel' | 'state'
       a.progress - b.progress ||
       a.name.localeCompare(b.name, 'it')
   )
-}

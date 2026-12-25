@@ -28,10 +28,10 @@ export const invalidFieldLabels = (labels: Readonly<Record<string, string | unde
 
 export const validFields = (fields: TaskFields) => !invalidFieldLabels(fieldLabels(fields)).length
 
-export const taskFields = (labels: Record<string, string>) => ({
-  project: labels.project?.trim() ?? '',
-  priority: PRIORITIES.find((value) => value === labels.priority) ?? 'normal',
-  due: validDate(labels.due) ? labels.due : '',
+export const taskFields = ({ project, priority, due }: Record<string, string>) => ({
+  project: project?.trim() ?? '',
+  priority: PRIORITIES.find((value) => value === priority) ?? 'normal',
+  due: validDate(due) ? due : '',
 })
 
 export const fieldLabels = ({ project, priority, due }: TaskFields): Record<string, string> => ({

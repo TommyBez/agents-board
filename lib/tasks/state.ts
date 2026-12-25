@@ -7,8 +7,6 @@ export const LANES = [
   { id: 'closed', name: 'Chiusi', tone: 'bg-emerald-500' },
 ] as const
 
-type LaneId = (typeof LANES)[number]['id']
-
 export const TASK_STATE = {
   waiting: { lane: 'hold', name: 'In attesa', tone: 'bg-[#fff3d8] text-[#8d5705]' },
   ready: { lane: 'todo', name: 'Da fare', tone: 'bg-[#eef0f6] text-[#535e77]' },
@@ -17,7 +15,7 @@ export const TASK_STATE = {
   completed: { lane: 'closed', name: 'Fatto', tone: 'bg-[#dbf5e9] text-[#126948]' },
   failed: { lane: 'hold', name: 'Fallito', tone: 'bg-[#ffebe9] text-destructive' },
   canceled: { lane: 'closed', name: 'Annullato', tone: 'bg-muted text-muted-foreground line-through' },
-} satisfies Record<TaskView['state'], { lane: LaneId; name: string; tone: string }>
+} satisfies Record<TaskView['state'], { lane: (typeof LANES)[number]['id']; name: string; tone: string }>
 
 export type TaskState = keyof typeof TASK_STATE
 export const TASK_STATES = Object.keys(TASK_STATE).filter((state): state is TaskState => Object.hasOwn(TASK_STATE, state))

@@ -92,18 +92,17 @@ export const taskPage = async (
   access: ChannelAccess,
   { channel, after, project, limit = TASK_PAGE }: { channel?: string; after?: string; project?: string; limit?: number }
 ) => {
-  const page = await dashboardPage(scopedBoard(access, member.handle, false, channel), {
+  const { tasks, next } = await dashboardPage(scopedBoard(access, member.handle, false, channel), {
     channel,
     after,
     limit,
     label: fieldFilter({ project }).label,
   })
   const live = await access.recheck()
-  const rows = page.tasks.filter(({ message }) => live.canRead(message.channel))
+  const rows = tasks.filter(({ message }) => live.canRead(message.channel))
   const roots = rows.map(({ message }) => message)
   const context = await taskContext(member, live, roots)
-  const items = rows.flatMap(({ message, replies }) => projectTask(message, context, replies) ?? [])
-  return { items, next: page.next }
+  return { items: rows.flatMap(({ message, replies }) => projectTask(message, context, replies) ?? []), next }
 }
 
 export const taskList = async (
