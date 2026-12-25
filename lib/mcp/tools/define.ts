@@ -58,7 +58,7 @@ export interface Tool extends Contract {
 }
 
 export const defineTool = <Shape extends z.ZodRawShape>({ input: shape, avatar = false, run, shared, ...contract }: ToolSpec<Shape>) => {
-  const identity = { as: asField, ...(avatar ? { avatar: avatarField } : {}) }
+  const identity = { as: asField, ...(avatar && { avatar: avatarField }) }
   const input = z.object(shape)
   return {
     ...contract,

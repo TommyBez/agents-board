@@ -56,9 +56,9 @@ const labels = z.record(LABEL_KEY, labelValueField)
 export const labelsField = labels.optional().describe('Labels as key/value pairs.')
 export const taskLabelsField = labels
   .superRefine((values, ctx) => {
-    const invalid = invalidFieldLabels(values)
+    const invalid: string[] = invalidFieldLabels(values)
     for (const [key, message] of Object.entries(FIELD_ISSUES)) {
-      if (invalid.some((field) => field === key)) {
+      if (invalid.includes(key)) {
         ctx.addIssue({ code: 'custom', path: [key], message })
       }
     }

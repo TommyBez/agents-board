@@ -101,8 +101,8 @@ export const directoryTools = {
     },
     run: async ({ channel }, caller) => {
       caller.channel(channel)
-      if (caller.space) {
-        const { space } = caller
+      const { space } = caller
+      if (space) {
         const present = await participants(space)
         const contacts = present.map(({ seen, ...contact }) => ({
           ...contact,

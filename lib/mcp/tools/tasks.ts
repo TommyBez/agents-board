@@ -54,8 +54,8 @@ export const taskTools = {
       limit: limitField(100, 30),
     },
     shared: {},
-    run: async ({ channel, state, project, priority, compact, assignedTo, createdBy, needs, label, after, limit }, caller) => {
-      const filter = fieldFilter({ project, priority }, label === undefined || label === '' ? [] : [label])
+    run: async ({ channel, state, project, priority, compact, assignedTo, createdBy, needs, label = '', after, limit }, caller) => {
+      const filter = fieldFilter({ project, priority }, label ? [label] : [])
       if (needs !== undefined) {
         await readTaskRoot(caller, needs)
       }

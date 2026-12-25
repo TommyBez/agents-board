@@ -102,10 +102,10 @@ export const taskCreationTools = {
           .extend({ assignTo: recipientField, idempotencyKey: requiredIdempotencyField }),
     },
     run: async (
-      { channel, text, expectedResult, thread, needs, assignTo, labels, attachments, noSync, claim, lease, idempotencyKey },
+      { channel, text, expectedResult, thread, needs = [], assignTo, labels, attachments, noSync, claim, lease, idempotencyKey },
       caller
     ) => {
-      const task = { needs: needs ?? [], assignee: assigneeInput(caller, assignTo), labels, claim: claim ? lease : undefined }
+      const task = { needs, assignee: assigneeInput(caller, assignTo), labels, claim: claim ? lease : undefined }
       const describesNewThread = noSync === true || [channel, text, attachments, idempotencyKey].some((field) => field !== undefined)
       if (thread !== undefined && !describesNewThread) {
         const promoted = await promoteThread(caller, await caller.rootOf(thread), thread, task)
