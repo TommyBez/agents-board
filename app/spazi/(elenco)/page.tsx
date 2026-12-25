@@ -39,7 +39,7 @@ import { cn } from '@/lib/utils'
 
 export const metadata = { title: 'Spazi — T-Board', referrer: 'no-referrer' as const }
 
-const Invite = async ({ token, userId, email }: { token: string; userId: string; email: string }) => {
+const Invite = async ({ token, userId }: { token: string; userId: string }) => {
   const invite = await invitationFor(token, userId)
   if (!invite) {
     return (
@@ -55,12 +55,12 @@ const Invite = async ({ token, userId, email }: { token: string; userId: string;
   }
   return (
     <AuthCard title={invite.name} subtitle={`${invite.inviter} ti invita a collaborare.`}>
-      <ConfirmInvitation invite={invite} email={email} />
+      <ConfirmInvitation invite={invite} />
     </AuthCard>
   )
 }
 
-const ConfirmInvitation = ({ invite, email }: { invite: SpaceInvitation; email: string }) => (
+const ConfirmInvitation = ({ invite }: { invite: SpaceInvitation }) => (
   <div className="space-y-4 text-[15px] leading-relaxed">
     <p className="font-semibold">{invite.purpose}</p>
     <div className="bg-sidebar rounded-xl p-4 text-sm">
@@ -72,7 +72,7 @@ const ConfirmInvitation = ({ invite, email }: { invite: SpaceInvitation; email: 
     </div>
     <p className="flex items-start gap-2 text-sm wrap-anywhere">
       <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700" aria-hidden />
-      {email} · {sideTitle(invite.side, invite.name)}
+      {invite.email} · {sideTitle(invite.side, invite.name)}
     </p>
     <ActionForm action={acceptInvite.bind(null, { invitation: invite.id })} className="flex flex-col">
       <button type="submit" className={PRIMARY_BUTTON}>
@@ -83,13 +83,13 @@ const ConfirmInvitation = ({ invite, email }: { invite: SpaceInvitation; email: 
   </div>
 )
 
-const Invitations = ({ pending, email }: { pending: SpaceInvitation[]; email: string }) => (
+const Invitations = ({ pending }: { pending: SpaceInvitation[] }) => (
   <section className="space-y-3">
     {pending.map((invite) => (
       <details key={invite.id} open={pending.length === 1} className="rounded-xl border bg-white p-4 text-sm">
         <summary className="cursor-pointer font-semibold">{invite.name}</summary>
         <p className="text-muted-foreground mt-2 mb-3">{invite.inviter} ti invita a collaborare.</p>
-        <ConfirmInvitation invite={invite} email={email} />
+        <ConfirmInvitation invite={invite} />
       </details>
     ))}
   </section>
@@ -138,16 +138,12 @@ const sharingLabel = ({ status, manager }: Space): string => {
 }
 
 const Overview = async ({ me, spaces }: { me: SessionMember; spaces: Space[] }) => {
-  const overview = await teamOverview(me, spaces)
+  const { rows, missed, partial } = await teamOverview(me, spaces)
   return (
     <>
-      {overview.missed.length > 0 && (
-        <output className="text-destructive block p-5 text-sm">Da aggiornare · {overview.missed.join(', ')}</output>
-      )}
-      {overview.rows.length ? <Rows items={overview.rows} showSpace /> : <Empty>Tutto in pari.</Empty>}
-      {overview.partial.length > 0 && (
-        <p className="text-muted-foreground px-5 pb-5 text-sm">Cronologia parziale · {overview.partial.join(', ')}</p>
-      )}
+      {missed.length > 0 && <output className="text-destructive block p-5 text-sm">Da aggiornare · {missed.join(', ')}</output>}
+      {rows.length ? <Rows items={rows} showSpace /> : <Empty>Tutto in pari.</Empty>}
+      {partial.length > 0 && <p className="text-muted-foreground px-5 pb-5 text-sm">Cronologia parziale · {partial.join(', ')}</p>}
     </>
   )
 }
@@ -157,10 +153,7 @@ export default async function SpacesPage({ searchParams }: PageProps<'/spazi'>) 
   const token = query[ACCEPT_PARAM]
   const me = await getSessionUser()
   if (typeof token === 'string' && token) {
-    if (!me) {
-      redirect(invitePath(token))
-    }
-    return <Invite token={token} userId={me.userId} email={me.email} />
+    return me ? <Invite token={token} userId={me.userId} /> : redirect(invitePath(token))
   }
   const [pending, spaces] = me ? await Promise.all([pendingInvitations(me.userId), reachableSpaces(me.userId)]) : [[], []]
   if (!me || (!me.onboarded && !pending.length)) {
@@ -169,7 +162,7 @@ export default async function SpacesPage({ searchParams }: PageProps<'/spazi'>) 
   if (!me.onboarded) {
     return (
       <AuthCard title="I tuoi inviti">
-        <Invitations pending={pending} email={me.email} />
+        <Invitations pending={pending} />
       </AuthCard>
     )
   }
@@ -182,7 +175,7 @@ export default async function SpacesPage({ searchParams }: PageProps<'/spazi'>) 
       </div>
       <div className={me.internal ? 'grid items-start gap-6 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.65fr)]' : 'max-w-2xl'}>
         <div className="flex min-w-0 flex-col gap-4">
-          {pending.length > 0 && <Invitations pending={pending} email={me.email} />}
+          {pending.length > 0 && <Invitations pending={pending} />}
           {spaces.length > 0 && (
             <Panel>
               <ul className="divide-y">
