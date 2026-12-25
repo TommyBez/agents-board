@@ -10,7 +10,7 @@ import { spaceTitle } from '@/lib/spaces/model'
 import { sharedThreadPath } from '@/lib/spaces/routes'
 import type { SpaceLink } from '@/lib/spaces/routes'
 import { TASK_STATE } from '@/lib/tasks/state'
-import { cn, plural } from '@/lib/utils'
+import { plural } from '@/lib/utils'
 
 import { REQUEST_ROW } from './layouts'
 
@@ -60,7 +60,7 @@ export const State = (progress: RequestProgress) => {
   const { Icon } = STATES[state]
   const { tone } = STATES[phase === 'answered' && decides ? 'blocked' : state]
   return (
-    <span className={cn('inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-[12px] leading-4 font-medium', tone)}>
+    <span className={`inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-[12px] leading-4 font-medium ${tone}`}>
       <Icon size={14} className="shrink-0" />
       {stateName(progress)}
     </span>
@@ -80,7 +80,7 @@ export const Rows = ({ items, showSpace = false, place }: { items: FeedItem[]; s
   <ul className="divide-y">
     {items.map((item) => (
       <li key={`${item.space.id}/${item.id}`}>
-        <Link href={sharedThreadPath(item.space.path, item.id, place)} className={cn('group hover:bg-sidebar rounded-xl', REQUEST_ROW)}>
+        <Link href={sharedThreadPath(item.space.path, item.id, place)} className={`group hover:bg-sidebar rounded-xl ${REQUEST_ROW}`}>
           <div className="relative mt-0.5 hidden sm:block">
             <Avatar {...item.author} />
             {item.unread && <span className="bg-primary absolute -top-0.5 -left-0.5 size-2.5 rounded-full ring-2 ring-white" />}

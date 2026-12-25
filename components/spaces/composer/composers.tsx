@@ -12,7 +12,6 @@ import { spaceTitle } from '@/lib/spaces/model'
 import type { Participant, Space } from '@/lib/spaces/model'
 import type { WriteMode } from '@/lib/spaces/routes'
 import { MAX_PROJECT } from '@/lib/tasks/labels'
-import { cn } from '@/lib/utils'
 
 import { recipientLabel, RecipientSelect } from '../recipient-select'
 import { ComposerCard } from './card'
@@ -79,7 +78,7 @@ const AssignmentFields = ({ draft, remaining }: { draft: SpaceDraft; remaining: 
       {...draft.field('expected')}
     />
     {remaining < 100 && (
-      <p aria-live="polite" aria-atomic="true" className={cn('text-xs', remaining < 0 ? 'text-destructive' : 'text-muted-foreground')}>
+      <p aria-live="polite" aria-atomic="true" className={`text-xs ${remaining < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
         {remaining < 0 ? `Accorcia il testo di ${-remaining} caratteri.` : `${remaining} caratteri rimasti.`}
       </p>
     )}

@@ -15,7 +15,6 @@ import { activity, FEED_FILTERS } from '@/lib/spaces/feed'
 import type { Participant, Space } from '@/lib/spaces/model'
 import { accessPath, feedFields, FILTERS, SEARCH_PARAM, spacePath } from '@/lib/spaces/routes'
 import type { FeedView, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
-import { cn } from '@/lib/utils'
 
 import { RequestComposer } from './composer/composers'
 import { FeedLayout, TOOLBAR, heading, link, Panel, subheading } from './layouts'
@@ -154,7 +153,7 @@ const WriteLinks = async ({ me, destination, people }: RequestsProps) => {
 const Toolbar = ({ space, me, query, feed, destination }: RequestsProps) => {
   const { search, filter, project } = query.filters
   return (
-    <div className={cn('space-y-3', TOOLBAR)}>
+    <div className={`space-y-3 ${TOOLBAR}`}>
       <search>
         <form action={spacePath(space.path)} className="flex items-center gap-2">
           <label className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2">
