@@ -3,13 +3,13 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
+import type { SpaceRoute } from '@/app/spazi/[space]/space'
 import { spaceSession } from '@/app/spazi/[space]/space'
 import { Skeleton } from '@/components/skeleton'
 import { internalAccess, listChannels } from '@/lib/channels/directory'
 import { actorLabel } from '@/lib/mentions'
 import { directoryOf } from '@/lib/spaces/directory'
 import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
-import type { SpaceQuery } from '@/lib/spaces/routes'
 import { sharedThread } from '@/lib/spaces/thread'
 
 import { Bubble } from './bubble'
@@ -21,14 +21,9 @@ import { MarkSeen } from './mark-seen'
 import { RequestPanel } from './request-panel'
 import { ConversationSkeleton } from './skeletons'
 
-interface ThreadPanelProps {
-  path: string
-  id: string
-  query: SpaceQuery
-}
-
-export const ThreadPanel = ({ path, id, query }: ThreadPanelProps) => {
-  const session = spaceSession(path, query.preview, id)
+export const ThreadPanel = (route: SpaceRoute) => {
+  const { path, thread, query } = route
+  const session = spaceSession(path, query.preview, thread)
   return (
     <ThreadColumn>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -36,7 +31,7 @@ export const ThreadPanel = ({ path, id, query }: ThreadPanelProps) => {
           <ArrowLeft size={17} />
           Richieste
         </Link>
-        <Suspense fallback={null}>{session.then(({ me }) => me && <CopyLink path={sharedThreadPath(path, id)} />)}</Suspense>
+        <Suspense fallback={null}>{session.then(({ me }) => me && <CopyLink path={sharedThreadPath(path, thread)} />)}</Suspense>
       </div>
       <Suspense fallback={<h1 className="sr-only">Richiesta</h1>}>
         {session.then(({ space }) => (
@@ -44,13 +39,13 @@ export const ThreadPanel = ({ path, id, query }: ThreadPanelProps) => {
         ))}
       </Suspense>
       <Suspense fallback={<ConversationSkeleton />}>
-        <Conversation path={path} id={id} query={query} />
+        <Conversation {...route} />
       </Suspense>
     </ThreadColumn>
   )
 }
 
-const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
+const Conversation = async ({ path, thread: id, query }: SpaceRoute) => {
   const { space, actor, me } = await spaceSession(path, query.preview, id)
   const [thread, people, identities] = await Promise.all([sharedThread(actor, me, id, query.after), actor.people(), actor.identities()])
   if (!thread) {
@@ -58,7 +53,7 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
   }
   const { root, replies, history, progress, more } = thread
   const here = { preview: me === null, ...query.filters }
-  const { named, readable } = await directoryOf(people, identities)
+  const directory = await directoryOf(people, identities)
   const team = space.side === 'team'
   const internal = query.internal && team
   const [record] = history
@@ -68,18 +63,18 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
     <>
       <Panel className={CONVERSATION}>
         <p className="text-muted-foreground mb-4 text-[13px] font-medium">Condiviso · {space.name}</p>
-        <Bubble message={root} space={space} named={named} readable={readable} />
+        <Bubble message={root} space={space} {...directory} />
         <RequestPanel space={space} thread={thread} people={people} />
       </Panel>
       {phase && (blocked || phase === 'answered') && (
-        <DecisionCard {...progress} phase={phase} space={space} record={record} who={actorLabel(named(record.requestedBy))} />
+        <DecisionCard {...progress} phase={phase} space={space} record={record} who={actorLabel(directory.named(record.requestedBy))} />
       )}
       {history.some((row) => row !== record || row.status !== 'waiting' || !blocked) && <DecisionHistory history={history} />}
       {replies.length > 0 && (
         <Panel className="divide-y">
           {replies.map((message) => (
             <div className="p-5 sm:px-6" key={message.id}>
-              <Bubble message={message} space={space} named={named} readable={readable} />
+              <Bubble message={message} space={space} {...directory} />
             </div>
           ))}
           {more !== null && (

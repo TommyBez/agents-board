@@ -13,8 +13,8 @@ export default function SharedThreadPage(props: PageProps<'/spazi/[space]/conver
     <>
       <SpacePreview {...props} />
       <Suspense fallback={<ThreadSkeleton />}>
-        {spaceRoute(props).then(({ path, thread, query }) => (
-          <ThreadPanel path={path} id={thread} query={query} />
+        {spaceRoute(props).then((route) => (
+          <ThreadPanel {...route} />
         ))}
       </Suspense>
     </>
