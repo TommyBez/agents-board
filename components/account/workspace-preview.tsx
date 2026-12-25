@@ -16,13 +16,11 @@ export const WorkspacePreview = () => (
       <circle cx="502" cy="14" r="5" fill="#8da5ff" />
     </svg>
     <div className="relative m-auto flex w-[82%] max-w-[500px] flex-col gap-[clamp(36px,6.6vh,80px)] py-12">
-      <div>
-        <p className="text-[clamp(42px,4.25vw,68px)] leading-[1.035] font-semibold tracking-[-.058em] text-balance">
-          Dalla chat al
-          <br />
-          <span className="text-[#d0ff99]">lavoro di squadra.</span>
-        </p>
-      </div>
+      <p className="text-[clamp(42px,4.25vw,68px)] leading-[1.035] font-semibold tracking-[-.058em] text-balance">
+        Dalla chat al
+        <br />
+        <span className="text-[#d0ff99]">lavoro di squadra.</span>
+      </p>
 
       <div className="text-foreground relative pb-3">
         <div className="relative z-10 w-[88%] -rotate-[2.5deg] rounded-[18px] border border-white/80 bg-white p-5 shadow-[0_20px_38px_-12px_#0a1c8b70]">
