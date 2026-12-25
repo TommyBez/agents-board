@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 
 import { handleOf } from '@/lib/board/actors'
 import { readableRoot } from '@/lib/board/threads'
+import { internalAccess, listChannels } from '@/lib/channels/directory'
 import { threadPath } from '@/lib/channels/routes'
 import { db } from '@/lib/db'
 import { member, spaceDiscussion } from '@/lib/db/schema'
@@ -70,6 +71,8 @@ export const replyToConversation = async (actor: HumanActor, input: Post & { thr
   await actor.board.reply(root.id, await contents(actor, id, input))
   return await posted(actor, root.id)
 }
+
+export const discussionChannels = async (actor: HumanActor) => await listChannels(await internalAccess(actor.person.userId))
 
 export const discussInternally = async (actor: HumanActor, input: { clientId: string; thread: string; channel: string; text: string }) => {
   const { space, live } = actor.shared

@@ -145,7 +145,7 @@ Follow every rule in [AGENTS.md](../AGENTS.md) without exception:
      - [lib/mcp/events/queue.ts](../lib/mcp/events/queue.ts)
      - [lib/spaces/decisions.ts](../lib/spaces/decisions.ts)
      - [lib/spaces/directory.ts](../lib/spaces/directory.ts)
-     - [lib/spaces/discussions.ts](../lib/spaces/discussions.ts)
+     - [lib/spaces/access.ts](../lib/spaces/access.ts)
      - [lib/spaces/manage.ts](../lib/spaces/manage.ts)
      - [lib/spaces/reminders.ts](../lib/spaces/reminders.ts)
      - [lib/dev-agent/records.ts](../lib/dev-agent/records.ts) (all 17 queries)
