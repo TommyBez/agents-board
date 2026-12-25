@@ -1,5 +1,1 @@
-import { SpaceUnavailable } from '@/components/spaces/unavailable'
-
-export default function SpaceNotFound() {
-  return <SpaceUnavailable />
-}
+export { SpaceUnavailable as default } from '@/components/spaces/unavailable'
