@@ -55,14 +55,13 @@ export const createSpace = async (
 }
 
 const lockSpace = async (tx: Tx, userId: string, path: string) => {
-  const spaces = await tx
+  const [space] = await tx
     .select({ id: organization.id, status: organization.status, lead: organization.clientLeadId })
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
     .where(and(eq(organization.slug, path), eq(member.userId, userId), eq(member.role, 'owner'), ne(organization.id, INTERNAL)))
     .for('update')
-  const space = spaces.at(0)
-  demand(space, missing)
+  demand(space !== undefined, missing)
   return space
 }
 
@@ -136,13 +135,12 @@ export const setConnection = async (userId: string, path: string, target: string
 
 const lockMember = async (tx: Tx, userId: string, path: string, target: string) => {
   const space = await lockSpace(tx, userId, path)
-  const entries = await tx
+  const [entry] = await tx
     .select()
     .from(member)
     .where(and(eq(member.organizationId, space.id), eq(member.userId, target)))
     .for('update')
-  const entry = entries.at(0)
-  demand(entry && entry.role !== 'owner', missing)
+  demand(entry !== undefined && entry.role !== 'owner', missing)
   return { space, entry }
 }
 
