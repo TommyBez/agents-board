@@ -74,7 +74,7 @@ export const activity = async (
   const latest = !search && !before
   const listed = latest && typeof older === 'string' ? [...threads, ...(await outstanding(actor, label))] : threads
   const isListed = (id: string) => listed.some(({ message }) => message.id === id)
-  const unlisted = latest && !project ? decisions.filter((row) => isOpenDecision(row.status) && !isListed(row.taskId)) : []
+  const unlisted = decisions.filter((row) => latest && !project && isOpenDecision(row.status) && !isListed(row.taskId))
   const rows = new Map<string, ThreadSummaryView>()
   for (const summary of [...listed, ...(await reviewedThreads(actor, unlisted))]) {
     const { id, deleted, channel } = summary.message
