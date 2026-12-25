@@ -10,15 +10,12 @@ import { MemberMenu } from '@/components/account/member-menu'
 import { SectionsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
 import { ButtonLink } from '@/components/ui/button'
-import { APP_URL } from '@/lib/app-url'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { rootContaining } from '@/lib/board/threads'
 import { spaceEntry } from '@/lib/channels/routes'
 import { channelAccess } from '@/lib/channels/visibility'
 import { mayConnect } from '@/lib/connections/choice'
 import { listAuthorizedClients } from '@/lib/connections/clients'
-import { checkState } from '@/lib/connections/receipt'
-import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/connections/resource'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
 import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
@@ -32,7 +29,7 @@ import { spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { returnTo, RETURN_PARAM, spacePath } from '@/lib/spaces/routes'
 
-import { checkReceipt, deleteAgentIdentity, revokeClient, stopWatch } from './actions'
+import { deleteAgentIdentity, revokeClient, stopWatch } from './actions'
 import { ConfirmAction } from './agent-settings-ui'
 import { ConnectAgent, ReceiptCheck } from './connection'
 import { agentWatches } from './watches'
@@ -84,12 +81,11 @@ export default function AgentSettingsPage({ searchParams }: AgentSettingsProps) 
 interface WatchesProps {
   userId: string
   spaces: Space[]
-  clients: Awaited<ReturnType<typeof listAuthorizedClients>>
+  clientNames: ReadonlyMap<string, string>
   filtered: boolean
 }
 
-const Watches = async ({ userId, spaces, clients, filtered }: WatchesProps) => {
-  const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
+const Watches = async ({ userId, spaces, clientNames, filtered }: WatchesProps) => {
   const allWatches = await agentWatches(userId)
   const watches = allWatches.filter((watch) => !filtered || clientNames.has(watch.clientId))
   if (!watches.length) {
@@ -161,8 +157,7 @@ const SharedSpaceBar = ({ space, connected }: { space: Space; connected: boolean
 const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const query = await searchParams
   const path = query[RETURN_PARAM] ?? ''
-  const destination = returnTo(path, { agents: true })
-  const me = await requireOnboardedUser(destination)
+  const me = await requireOnboardedUser(returnTo(path, { agents: true }))
   const [spaces, allClients, allIdentities] = await Promise.all([
     reachableSpaces(db, me.userId),
     listAuthorizedClients(me.userId),
@@ -178,17 +173,13 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
   const contacts = identities.filter((identity) => identity.contacted)
   const latest = contacts.find((i) => clients.some((c) => c.live && c.clientId === i.clientId))
-  const now = new Date()
 
   return (
     <>
       {shared && <SharedSpaceBar space={shared} connected={latest !== undefined} />}
       {(!shared || mayConnect(shared)) && (
         <ConnectAgent
-          destination={shared ? spaceTitle(shared) : undefined}
-          resumeUrl={shared && destination ? APP_URL + destination.href : undefined}
-          url={MCP_RESOURCE_URL}
-          server={shared ? `${MCP_SERVER_NAME}-${shared.path.slice(-8)}` : MCP_SERVER_NAME}
+          space={shared}
           hasClients={clients.length > 0}
           lastContact={latest ? `@${latest.agentName} ${viaPerson(me.handle)} · ${formatDate(latest.lastSeenAt)}` : null}
         />
@@ -203,7 +194,6 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
           <ul className="flex flex-col divide-y rounded-md border">
             {clients.map((client) => {
               const contact = contacts.find((i) => i.clientId === client.clientId)
-              const check = checkState(client, now)
               return (
                 <li key={client.clientId} className="flex min-w-0 flex-col p-3">
                   <div className="flex min-w-0 items-start justify-between gap-3">
@@ -240,15 +230,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                       action={revokeClient.bind(null, client.clientId)}
                     />
                   </div>
-                  {isShared(client.spaceId) && client.live && contact && (
-                    <ReceiptCheck
-                      agent={contact.agentName}
-                      state={check.state}
-                      confirmed={formatDate(check.confirmedAt)}
-                      until={formatDate(check.until, 'time')}
-                      request={checkReceipt.bind(null, client.clientId)}
-                    />
-                  )}
+                  {isShared(client.spaceId) && client.live && contact && <ReceiptCheck agent={contact.agentName} client={client} />}
                 </li>
               )
             })}
@@ -257,7 +239,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
       )}
 
       <Suspense fallback={clients.length > 0 ? <SectionsSkeleton count={1} /> : null}>
-        <Watches userId={me.userId} spaces={spaces} clients={clients} filtered={Boolean(space)} />
+        <Watches userId={me.userId} spaces={spaces} clientNames={clientNames} filtered={Boolean(space)} />
       </Suspense>
       {identities.length > 0 && (
         <details className="group min-w-0">
