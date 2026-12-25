@@ -57,7 +57,6 @@ export const activity = async (
   { before = '', search = '', project = '' }: Partial<FeedView> = {},
   reader: HumanActor['person'] | null = actor.person
 ) => {
-  const { person } = actor
   const { space } = actor.shared
   const { label } = fieldFilter({ project })
   const [{ threads, older }, read, decisions, identities, people] = await Promise.all([
@@ -65,7 +64,7 @@ export const activity = async (
     db
       .select()
       .from(spaceRead)
-      .where(and(eq(spaceRead.organizationId, space.id), eq(spaceRead.userId, person.userId))),
+      .where(and(eq(spaceRead.organizationId, space.id), eq(spaceRead.userId, actor.person.userId))),
     latestDecisions(space.id),
     actor.identities(),
     actor.people(),
@@ -84,7 +83,7 @@ export const activity = async (
     }
   }
   const belongsToViewer = (handle: string | null) =>
-    handle !== null && (handle === actor.profile || identities.get(handle)?.userId === person.userId)
+    handle !== null && (handle === actor.profile || identities.get(handle)?.userId === actor.person.userId)
   const describe = ({ message, last, replies }: ThreadSummaryView) => {
     const task = taskSnapshot(message)
     const review = decisions.find(({ taskId }) => taskId === message.id)
@@ -107,7 +106,7 @@ export const activity = async (
       mine: progress.decides || belongsToViewer(assignee) || belongsToViewer(creator),
       project: task?.project ?? '',
       due: task?.due ?? '',
-      unread: !seen && (Boolean(task) || handleOf(newest) !== actor.profile),
+      unread: !seen && (task !== null || handleOf(newest) !== actor.profile),
     }
   }
   return { items: Array.from(rows.values(), describe).toSorted((a, b) => b.activity.localeCompare(a.activity)), older }

@@ -43,7 +43,7 @@ export const useSpaceDraft = (place: string[], to = '', suggestion = '') => {
     select(value: string, current: string) {
       const next = drafts.read(key(value))
       const previous = drafts.read(key(target))
-      const carried = !target && !next && previous && previous.clientId === undefined ? previous : undefined
+      const carried = !target && !next && previous?.clientId === undefined ? previous : undefined
       const restored = next ? 'Bozza ripristinata.' : ''
       if (carried) {
         drafts.remove(key(''))

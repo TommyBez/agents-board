@@ -220,7 +220,7 @@ export const answerDecision = async (actor: HumanActor, id: string, version: num
   return await deliverDecision(actor, id)
 }
 
-const isRefusal = (error: unknown) => error instanceof UserError || error instanceof RefusalError || Boolean(asBoardError(error))
+const isRefusal = (error: unknown) => error instanceof UserError || error instanceof RefusalError || asBoardError(error) !== null
 
 const outcomeOfAnotherDelivery = async (reader: Database, id: string) => {
   const [{ status }] = await reader.select().from(decision).where(eq(decision.id, id))
