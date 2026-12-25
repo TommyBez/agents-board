@@ -22,7 +22,6 @@ import { inboxTools } from './tools/inbox'
 import { readingTools } from './tools/reading'
 import { registerTools } from './tools/register'
 import { scheduleTools } from './tools/schedules'
-import { searchTools } from './tools/search'
 import { taskCreationTools } from './tools/task-creation'
 import { taskTools } from './tools/tasks'
 import { writingTools } from './tools/writing'
@@ -31,7 +30,6 @@ const TOOLS = Object.entries({
   ...briefingTools,
   ...directoryTools,
   ...readingTools,
-  ...searchTools,
   ...activityTools,
   ...inboxTools,
   ...writingTools,
