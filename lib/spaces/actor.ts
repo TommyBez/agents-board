@@ -57,17 +57,17 @@ export const actorIn = async (user: Person, space: Space) => {
   let directory: ReturnType<typeof externalIdentities> | undefined
   let people: Promise<Participant[]> | undefined
   const identities = async () => await (directory ??= externalIdentities(db, space.id))
-  const writer: TaskWriter = {
+  const writer = {
     person: { ...user, isAdmin: false },
     profile: user.handle,
     board: scopedBoard(access, user.handle, true, space.path),
     identities,
-    writeText: async (_, text) => await sharedText(space, text),
+    people: async () => await (people ??= participants(space, identities())),
+    writeText: async (_: string, text: string) => await sharedText(space, text),
   }
-  const actor = spaceActor(writer, space, async () => {
+  return spaceActor(writer, space, async () => {
     const active = await access.recheck()
     demand(active.canRead(space.path), 'Non hai più accesso a questo spazio.')
     return active
   })
-  return { ...actor, people: async () => await (people ??= participants(space, identities())) }
 }
