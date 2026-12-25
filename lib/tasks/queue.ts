@@ -8,15 +8,15 @@ import { assigneeRecord } from './assignment'
 import { ASSIGNEE_LABEL } from './labels'
 import { taskAssignee } from './policy'
 import { needsReview, TASK_STATES } from './state'
-import type { TaskState } from './state'
 
-interface Filters extends Pick<TasksQueryInput, 'channel' | 'needs' | 'by' | 'after'> {
-  state: 'all' | 'open' | TaskState
+type State = NonNullable<TasksQueryInput['state']>
+
+interface Query extends Pick<TasksQueryInput, 'channel' | 'needs' | 'by' | 'after'> {
   label?: string[]
   limit: number
 }
 
-export const taskQueuePage = async (board: Board, query: Filters, assignee?: string) => {
+export const taskQueuePage = async (board: Board, query: Query & { state: State }, assignee?: string) => {
   const record = await assigneeRecord(team, board, assignee ?? null)
   const { tasks, cursor } = await board.tasks.list({
     ...query,
@@ -29,43 +29,31 @@ export const taskQueuePage = async (board: Board, query: Filters, assignee?: str
   }
 }
 
-const DASHBOARD_STATES: Filters['state'][] = ['open', 'failed', 'completed', 'canceled']
-
-export const dashboardPage = async (board: Board, query: Omit<Filters, 'state'>) => {
+export const dashboardPage = async (board: Board, query: Query) => {
   if (query.after === undefined) {
     const all = await taskQueuePage(board, { ...query, state: 'all' })
     if (all.next === null) {
       return all
     }
   }
-  return await orderedPage(board, query, DASHBOARD_STATES)
+  return await orderedPage(board, query, ['open', 'failed', 'completed', 'canceled'])
 }
 
-export const decisionPage = async (board: Board, query: Omit<Filters, 'state'> & { by: string }) =>
+export const decisionPage = async (board: Board, query: Query & { by: string }) =>
   await orderedPage(board, query, TASK_STATES.filter(needsReview))
 
-const orderedPage = async (board: Board, query: Omit<Filters, 'state'>, states: readonly Filters['state'][]) => {
+const orderedPage = async (board: Board, query: Query, states: State[]): Promise<{ tasks: ThreadSummaryView[]; next: string | null }> => {
   const { after } = query
-  if (after === undefined) {
-    return await statesPage(board, query, states)
-  }
-  const start = states.findIndex((state) => after.startsWith(`${state}:`))
-  const cursor = after.slice(after.indexOf(':') + 1)
-  if (start === -1 || !cursor) {
+  const start = after === undefined ? 0 : states.findIndex((state) => after.startsWith(`${state}:`))
+  const cursor = after?.slice(after.indexOf(':') + 1)
+  if (start === -1 || cursor === '') {
     throw new BoardError('invalid_cursor', 'Invalid task page', 400)
   }
-  return await statesPage(board, { ...query, after: cursor }, states.slice(start))
-}
-
-const statesPage = async (
-  board: Board,
-  query: Omit<Filters, 'state'>,
-  [state, ...later]: readonly Filters['state'][]
-): Promise<{ tasks: ThreadSummaryView[]; next: string | null }> => {
-  const { tasks, next } = await taskQueuePage(board, { ...query, state })
+  const [state, ...later] = states.slice(start)
+  const { tasks, next } = await taskQueuePage(board, { ...query, after: cursor, state })
   if (next !== null || !later.length) {
     return { tasks, next: next === null ? null : `${state}:${next}` }
   }
-  const following = await statesPage(board, { ...query, after: undefined, limit: query.limit - tasks.length }, later)
+  const following = await orderedPage(board, { ...query, after: undefined, limit: query.limit - tasks.length }, later)
   return { tasks: [...tasks, ...following.tasks], next: following.next }
 }
