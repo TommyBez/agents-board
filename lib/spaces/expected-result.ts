@@ -11,8 +11,8 @@ export const MAX_ASSIGNMENT_INPUT = MAX_TASK_TEXT - SEPARATOR.length
 export const assignmentRoom = (text: string, expected: string): number => MAX_ASSIGNMENT_INPUT - text.trim().length - expected.trim().length
 
 export const assignmentText = (text: string, expected: string): string => {
-  ensure(text.trim() !== '' && expected.trim() !== '' && assignmentRoom(text, expected) >= 0, 'assignment_too_long')
-  return text.trim() + SEPARATOR + expected.trim()
+  ensure(text !== '' && expected !== '' && assignmentRoom(text, expected) >= 0, 'assignment_too_long')
+  return text + SEPARATOR + expected
 }
 
 export const expectedLabel = (expected: string): Record<string, string> => ({ [LABEL]: expected })

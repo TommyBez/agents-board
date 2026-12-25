@@ -115,14 +115,11 @@ type Proposal = Pick<DecisionRow, (typeof PROPOSED)[number]>
 const asksTheSame = (actor: SpaceActor, last: DecisionRow, proposal: Proposal) =>
   last.requestedBy === actor.profile && PROPOSED.every((field) => last[field] === proposal[field])
 
-const stillApplies = (last: DecisionRow, root: TaskRoot) => {
-  if (!isOpenDecision(last.status) || last.expiresAt <= new Date()) {
-    return false
-  }
-  const beingPrepared =
-    last.status === 'preparing' && last.fingerprint === fingerprint(root) && (last.epoch === root.task.epoch || awaits(root))
-  return beingPrepared || matches(last, root)
-}
+const stillApplies = (last: DecisionRow, root: TaskRoot) =>
+  isOpenDecision(last.status) &&
+  last.expiresAt > new Date() &&
+  last.fingerprint === fingerprint(root) &&
+  (last.status === 'preparing' ? last.epoch === root.task.epoch || awaits(root) : matches(last, root))
 
 const assertMayPropose = (actor: SpaceActor, root: TaskRoot, last: DecisionRow | undefined, { epoch, replaces }: DecisionRequest) => {
   ensure(root.task.epoch === epoch && taskAssignee(root) === actor.profile, 'decision_stale')
