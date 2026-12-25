@@ -113,8 +113,7 @@ interface AddMemberProps {
 }
 
 const AddMember = ({ members, handle, pending, form, onSelect }: AddMemberProps) => {
-  const inside = new Set(members.map((member) => member.handle))
-  const candidates = useDirectory().everyone.people.filter((person) => !inside.has(person.handle))
+  const candidates = useDirectory().everyone.people.filter((person) => !members.some((member) => member.handle === person.handle))
   if (!candidates.length) {
     return null
   }
