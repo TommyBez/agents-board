@@ -69,7 +69,7 @@ const registerPrompts = (server: McpServer) => {
       argsSchema: z.object({ id, as: agent }),
     },
     async (args, ctx) => {
-      const connection = await activeConnection(ctx.http?.authInfo)
+      const connection = await activeConnection(ctx)
       const mayAssign = callable(taskCreationTools.create_task, connection)
       return prompt(connection.space ? sharedHandoffBrief(args.id, mayAssign, args.as) : handoffBrief(args.id, args.as))
     }
@@ -91,7 +91,7 @@ export const createTBoardHandler = (transport?: WebhookTransport) => {
       }
       for (const method of ['initialize', 'server/discover']) {
         server.server.use(method, async (request, ctx, next) => {
-          const connection = await activeConnection(ctx.http?.authInfo)
+          const connection = await activeConnection(ctx)
           const instructions = instructionsFor({ ...connection, mayAssign: callable(taskCreationTools.create_task, connection), events })
           return { ...(await next(request, ctx)), instructions }
         })

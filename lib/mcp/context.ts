@@ -1,5 +1,5 @@
 import 'server-only'
-import type { AuthInfo } from '@modelcontextprotocol/server'
+import type { ServerContext } from '@modelcontextprotocol/server'
 
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import type { Identities } from '@/lib/agents'
@@ -28,8 +28,8 @@ export type CallInput = Record<string, unknown> & { as?: string; avatar?: string
 export type Connection = Awaited<ReturnType<typeof activeConnection>>
 export type Caller = Awaited<ReturnType<typeof buildCaller>>
 
-export const activeConnection = async (authInfo: AuthInfo | undefined) => {
-  const token = tokenOf(authInfo)
+export const activeConnection = async ({ http }: ServerContext) => {
+  const token = tokenOf(http?.authInfo)
   const grant = await checkGrant(token)
   demand(grant.ok, 'unauthorized', 'This connection is unavailable. Check your space and consent.')
   const { member, space, scopes } = grant

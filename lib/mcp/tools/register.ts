@@ -34,7 +34,7 @@ const checkSharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => 
 const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: ServerContext) => {
   let hideDetail = false
   try {
-    const connection = await activeConnection(ctx.http?.authInfo)
+    const connection = await activeConnection(ctx)
     const { space } = connection
     hideDetail = Boolean(space)
     const variant = variantIn(tool, connection)
@@ -73,7 +73,7 @@ export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
     )
   }
   server.server.use('tools/list', async (request, ctx, next) => {
-    const connection = await activeConnection(ctx.http?.authInfo)
+    const connection = await activeConnection(ctx)
     const offered = tools.flatMap((tool) => {
       const contract = connection.space ? variantIn(tool, connection) : tool
       if (!contract) {
