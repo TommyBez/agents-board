@@ -8,6 +8,12 @@ const openInbox = async (t) => {
   const app = await workspace(t)
   const page = await app.signIn('giulia')
   const elisa = await app.signIn('elisa')
+  const reads = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.headers()['next-action'] && /"action":"read"/u.test(request.postData() ?? '')) {
+      reads.push(request.url())
+    }
+  })
   const inbox = sidebar(page).getByRole('link', { name: /^In arrivo/u })
   const unread = inbox.filter({ hasText: /1\s*non letti/u })
   const row = article(page.getByRole('main'), 'Ci sono novità per')
@@ -15,6 +21,7 @@ const openInbox = async (t) => {
   await unread.waitFor()
   return {
     page,
+    reads,
     inbox,
     unread,
     noneUnread: inbox.filter({ hasNotText: /non letti/u }),
@@ -28,13 +35,7 @@ const openInbox = async (t) => {
 }
 
 test('the inbox counts mentions, marks a thread read once and keeps the thread across folders', { timeout: 240_000 }, async (t) => {
-  const { page, inbox, unread, noneUnread, row, markRead, markUnread, folder, opened, id } = await openInbox(t)
-  const reads = []
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && request.headers()['next-action'] && /"action":"read"/u.test(request.postData() ?? '')) {
-      reads.push(request.url())
-    }
-  })
+  const { page, reads, inbox, unread, noneUnread, row, markRead, markUnread, folder, opened, id } = await openInbox(t)
 
   await follow(inbox, '/posta')
   await follow(folder('Da leggere'), '/posta/da-leggere')
