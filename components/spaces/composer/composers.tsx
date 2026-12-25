@@ -29,15 +29,7 @@ const RecipientField = ({ draft, people, ...field }: { draft: SpaceDraft } & Com
   const recipient = people.find((person) => person.handle === draft.target)
   return (
     <>
-      <RecipientSelect
-        {...field}
-        people={people}
-        hint={recipient?.purpose}
-        value={draft.target}
-        onChange={(event) => {
-          draft.select(event.target.value, recipient?.name ?? 'nessuna menzione')
-        }}
-      />
+      <RecipientSelect {...field} people={people} hint={recipient?.purpose} {...draft.targetField(recipient?.name ?? 'nessuna menzione')} />
       <DraftNotice draft={draft} />
     </>
   )
@@ -208,14 +200,7 @@ export const InternalComposer = ({ space, writer, thread, channels }: InternalCo
     >
       <label className="label">
         Dove scrivi
-        <select
-          className="field min-h-11"
-          required
-          value={draft.target}
-          onChange={(event) => {
-            draft.select(event.target.value, channel ? `#${channel.path}` : 'nessun canale')
-          }}
-        >
+        <select className="field min-h-11" required {...draft.targetField(channel ? `#${channel.path}` : 'nessun canale')}>
           <option value="">Scegli un canale interno</option>
           {channels.map(({ path, isPrivate }) => (
             <option key={path} value={path}>

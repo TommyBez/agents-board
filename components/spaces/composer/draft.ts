@@ -11,7 +11,7 @@ const EMPTY = { text: '', files: NO_FILES, expected: '', project: '', due: '' }
 type Draft = typeof EMPTY & { clientId?: string }
 export type Message = Required<Draft> & { to: string }
 
-const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length && !draft.expected && !draft.project && !draft.due)
+const drafts = draftsFor<Draft>(({ text, files, expected, project, due }) => !(text || files.length || expected || project || due))
 
 export type SpaceDraft = ReturnType<typeof useSpaceDraft>
 
@@ -40,21 +40,24 @@ export const useSpaceDraft = (place: string[], to = '', suggestion = '') => {
         change({ [name]: event.target.value })
       },
     }),
-    select(value: string, current: string) {
-      const next = drafts.read(key(value))
-      const previous = drafts.read(key(target))
-      const carried = !target && !next && previous?.clientId === undefined ? previous : undefined
-      const restored = next ? 'Bozza ripristinata.' : ''
-      if (carried) {
-        drafts.remove(key(''))
-        drafts.save(key(value), carried)
-      }
-      const outcome = previous ? `Bozza salvata per ${current}.` : restored
-      setNotice(carried ? '' : outcome)
-      setDraft(carried ?? next ?? blank)
-      setTarget(value)
-      setProblem('')
-    },
+    targetField: (current: string) => ({
+      value: target,
+      onChange: ({ target: { value } }: ChangeEvent<HTMLSelectElement>) => {
+        const next = drafts.read(key(value))
+        const previous = drafts.read(key(target))
+        const carried = !target && !next && previous?.clientId === undefined ? previous : undefined
+        const restored = next ? 'Bozza ripristinata.' : ''
+        if (carried) {
+          drafts.remove(key(''))
+          drafts.save(key(value), carried)
+        }
+        const outcome = previous ? `Bozza salvata per ${current}.` : restored
+        setNotice(carried ? '' : outcome)
+        setDraft(carried ?? next ?? blank)
+        setTarget(value)
+        setProblem('')
+      },
+    }),
     attach(added: File[]) {
       const files = [...draft.files, ...added]
       const issue = fileProblem(files)
