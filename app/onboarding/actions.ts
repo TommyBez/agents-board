@@ -15,7 +15,6 @@ import type { ActionResult } from '@/lib/action-result'
 import { ensureBoardActor } from '@/lib/bootstrap'
 import { field } from '@/lib/form-data'
 import { runAction } from '@/lib/run-action'
-import { spaceReturn } from '@/lib/spaces/routes'
 import { UserError } from '@/lib/user-error'
 
 export const completeOnboarding = async (params: PageParams, formData: FormData): Promise<ActionResult> =>
@@ -33,13 +32,12 @@ export const completeOnboarding = async (params: PageParams, formData: FormData)
       await onboard(me.userId, handle, name)
     }
     revalidatePath('/', 'layout')
-    const authorization = await readAuthorization(params)
-    if (authorization.state === 'valid') {
+    const { state, target } = await readAuthorization(params)
+    if (state === 'valid') {
       return { ok: true }
     }
     if (field(formData, 'next') === 'agent') {
       redirect(ACCOUNT_PATHS.agents)
     }
-    const target = authorization.state === 'absent' ? spaceReturn(params) : null
     return await enter(await readAccount(me.userId), { target })
   })

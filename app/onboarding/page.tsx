@@ -10,7 +10,6 @@ import { readAuthorization } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { suggestedName } from '@/lib/accounts/profiles'
 import { getSessionUser } from '@/lib/session'
-import { spaceReturn } from '@/lib/spaces/routes'
 
 import { completeOnboarding } from './actions'
 
@@ -26,17 +25,16 @@ export default function OnboardingPage(props: PageProps<'/onboarding'>) {
 
 const Onboarding = async ({ searchParams }: PageProps<'/onboarding'>) => {
   const params = await searchParams
-  const authorization = await readAuthorization(params)
-  const target = authorization.state === 'absent' ? spaceReturn(params) : null
+  const { state, query, target } = await readAuthorization(params)
   const me = await getSessionUser()
-  if (me?.onboarded === true && authorization.state === 'valid') {
+  if (me?.onboarded === true && state === 'valid') {
     return (
       <AuthCard title="Collega un agente">
         <ContinueAuthorization />
       </AuthCard>
     )
   }
-  const step = await nextStep(me, { authorization: authorization.query, target })
+  const step = await nextStep(me, { authorization: query, target })
   if (!me || step.kind !== 'onboarding') {
     redirect(step.href)
   }
@@ -47,7 +45,7 @@ const Onboarding = async ({ searchParams }: PageProps<'/onboarding'>) => {
       title="Come vuoi presentarti?"
       subtitle={step.space ? `Profilo visibile in ${step.space.name}` : 'Profilo visibile al team'}
     >
-      {authorization.state === 'invalid' && (
+      {state === 'invalid' && (
         <output className="bg-secondary block rounded-md px-3 py-2 text-sm leading-relaxed">
           Richiesta di collegamento scaduta. Riconnetti l’agente dopo la registrazione.
         </output>
@@ -56,7 +54,7 @@ const Onboarding = async ({ searchParams }: PageProps<'/onboarding'>) => {
         email={me.email}
         shared={Boolean(step.space) || !me.internal}
         save={completeOnboarding.bind(null, params)}
-        continueAuthorization={authorization.state === 'valid'}
+        continueAuthorization={state === 'valid'}
         suggestedName={await suggestedName(me.userId)}
       />
     </AuthCard>

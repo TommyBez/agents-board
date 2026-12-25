@@ -7,7 +7,6 @@ import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { readAuthorization } from '@/lib/accounts/authorization'
 import { enter } from '@/lib/accounts/entry'
 import { getSessionUser } from '@/lib/session'
-import { spaceReturn } from '@/lib/spaces/routes'
 
 export const metadata: Metadata = { title: 'Accedi — T-Board' }
 
@@ -20,9 +19,8 @@ export default function SignInPage(props: PageProps<'/sign-in'>) {
 }
 
 const SignIn = async ({ searchParams }: PageProps<'/sign-in'>) => {
-  const params = await searchParams
-  const authorization = await readAuthorization(params)
-  if (authorization.state === 'invalid') {
+  const { state, target } = await readAuthorization(await searchParams)
+  if (state === 'invalid') {
     return (
       <AuthCard title="Richiesta scaduta">
         <p className="text-muted-foreground text-sm leading-relaxed">
@@ -32,10 +30,9 @@ const SignIn = async ({ searchParams }: PageProps<'/sign-in'>) => {
       </AuthCard>
     )
   }
-  if (authorization.state === 'valid') {
+  if (state === 'valid') {
     return <AuthForm next="/" authorizingAgent />
   }
-  const target = spaceReturn(params)
   const me = await getSessionUser()
   if (me) {
     return await enter(me, { target })
