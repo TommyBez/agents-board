@@ -115,18 +115,22 @@ const ChannelList = async () => {
       <span className="truncate">{item.path}</span>
       <RegionError>
         <Suspense fallback={null}>
-          {unread().then(
-            ({ channels: waiting }) =>
-              waiting.includes(item.path) && (
-                <span data-unread className="bg-primary ml-auto size-1.5 shrink-0 rounded-full">
-                  <span className="sr-only">Da leggere</span>
-                </span>
-              )
-          )}
+          <UnreadDot channel={item.path} />
         </Suspense>
       </RegionError>
     </NavLink>
   ))
+}
+
+const UnreadDot = async ({ channel }: { channel: string }) => {
+  const { channels } = await unread()
+  return (
+    channels.includes(channel) && (
+      <span data-unread className="bg-primary ml-auto size-1.5 shrink-0 rounded-full">
+        <span className="sr-only">Da leggere</span>
+      </span>
+    )
+  )
 }
 
 const PeopleSection = ({ agents }: { agents: boolean }) => {
