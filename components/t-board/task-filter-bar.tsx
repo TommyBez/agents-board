@@ -61,7 +61,7 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
           }}
           compact
           className="@xl:w-[165px]"
-          items={STATUS_FILTERS.map(([value, label]) => ({ value, label }))}
+          items={STATUS_FILTERS}
         />
         <button
           type="button"

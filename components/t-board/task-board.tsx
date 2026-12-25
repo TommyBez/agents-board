@@ -21,7 +21,7 @@ import { NewTaskButton } from './task-composer'
 import type { TaskSeed } from './task-composer'
 import { TaskFilterBar } from './task-filter-bar'
 import type { TaskLayout } from './task-filter-bar'
-import { isFiltering, matchesFilters, matchesStatus, NO_FILTERS } from './task-filters'
+import { isFiltering, matchesFilters, NO_FILTERS, STATUS_FILTERS } from './task-filters'
 import type { StatusFilter, TaskFilters } from './task-filters'
 import { ProjectCards, ProjectStatus } from './task-progress'
 import type { ProjectOverview } from './task-progress'
@@ -148,13 +148,6 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
   )
 }
 
-const COUNTERS = [
-  ['mine', 'Assegnati a me'],
-  ['agents', 'I miei agenti'],
-  ['decision', 'Da decidere'],
-  ['overdue', 'In ritardo'],
-] as const satisfies readonly (readonly [StatusFilter, string])[]
-
 interface BoardOverviewProps extends PersonalCountersProps {
   mode: TaskBoardMode
   projects: ProjectOverview[]
@@ -186,24 +179,26 @@ interface PersonalCountersProps {
   onChange: (status: StatusFilter) => void
 }
 
+const COUNTED = new Set<StatusFilter>(['mine', 'agents', 'decision', 'overdue'])
+
 const PersonalCounters = ({ tasks, partial, viewer, today, status, onChange }: PersonalCountersProps) => (
   <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
-    {COUNTERS.map(([key, title]) => (
+    {STATUS_FILTERS.filter(({ value }) => COUNTED.has(value)).map(({ value, label, matches }) => (
       <button
         type="button"
-        key={key}
+        key={value}
         className={cn(
           'hover:bg-muted flex flex-col gap-1 rounded-xl border p-3.5 text-left',
-          status === key && 'border-primary/40 bg-accent/70'
+          status === value && 'border-primary/40 bg-accent/70'
         )}
-        aria-pressed={status === key}
+        aria-pressed={status === value}
         onClick={() => {
-          onChange(status === key ? 'open' : key)
+          onChange(status === value ? 'open' : value)
         }}
       >
-        <span className="text-muted-foreground text-[13px]">{title}</span>
+        <span className="text-muted-foreground text-[13px]">{label}</span>
         <span className="text-[23px] leading-7 font-semibold tracking-tight tabular-nums">
-          {tasks.filter((task) => matchesStatus(task, key, { viewer, today })).length}
+          {tasks.filter((task) => matches(task, { viewer, today })).length}
           {partial && '+'}
         </span>
       </button>
