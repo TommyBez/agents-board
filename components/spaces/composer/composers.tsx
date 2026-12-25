@@ -7,7 +7,7 @@ import { MAX_TEXT } from '@/lib/board/limits'
 import { writeAssignment, writeInternally, writeMessage, writeReply } from '@/lib/spaces/actions'
 import { assignmentRoom, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
 import { spaceTitle } from '@/lib/spaces/model'
-import type { Participant, SpaceIntro } from '@/lib/spaces/model'
+import type { Participant, Space } from '@/lib/spaces/model'
 import type { WriteMode } from '@/lib/spaces/routes'
 import { MAX_PROJECT } from '@/lib/tasks/labels'
 import { cn } from '@/lib/utils'
@@ -51,7 +51,7 @@ const AssignmentFields = ({ draft, remaining }: { draft: SpaceDraft; remaining: 
 )
 
 interface RequestComposerProps {
-  space: SpaceIntro
+  space: Space
   writer: string
   mode: WriteMode
   to?: string
@@ -106,7 +106,7 @@ export const RequestComposer = ({ space, writer, mode, to, recipients, suggestio
 }
 
 interface ReplyComposerProps {
-  space: SpaceIntro
+  space: Space
   writer: string
   thread: string
   recipients: Participant[]

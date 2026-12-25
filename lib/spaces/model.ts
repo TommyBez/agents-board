@@ -22,7 +22,6 @@ export const REMINDER_DELAY_HOURS = 24
 
 export const DEFAULT_EXAMPLE = 'Puoi controllare questa bozza e indicarmi le tre correzioni principali?'
 export type Space = Awaited<ReturnType<typeof spacesOf>>[number]
-export type SpaceIntro = Pick<Space, 'id' | 'name' | 'path' | 'purpose' | 'example'>
 export type SpaceOption = Pick<Space, 'id' | 'name' | 'path' | 'side'>
 export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => {
   if (!isShared(space)) {

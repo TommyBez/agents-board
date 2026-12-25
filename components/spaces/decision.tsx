@@ -8,7 +8,7 @@ import { CHOICES } from '@/lib/spaces/decision-state'
 import type { DecisionPhase } from '@/lib/spaces/decision-state'
 import type { Decision } from '@/lib/spaces/decisions'
 import { sideTitle } from '@/lib/spaces/model'
-import type { SpaceIntro } from '@/lib/spaces/model'
+import type { Space } from '@/lib/spaces/model'
 
 import { DecisionForm } from './decision-form'
 import { body, Panel, subheading } from './layouts'
@@ -28,7 +28,7 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
 )
 
 interface DecisionCardProps {
-  space: SpaceIntro
+  space: Space
   record: Decision
   phase: DecisionPhase
   decides: boolean

@@ -12,7 +12,7 @@ import { askDecision, reassignRequest, settleRequest, turnIntoRequest, workOnReq
 import type { Decision } from '@/lib/spaces/decisions'
 import { MAX_EXPECTED_LABEL } from '@/lib/spaces/expected-result'
 import { MAX_DECISION_TEXT, SIDES, sideTitle } from '@/lib/spaces/model'
-import type { Participant, SpaceIntro } from '@/lib/spaces/model'
+import type { Participant, Space } from '@/lib/spaces/model'
 import type { SharedThread } from '@/lib/spaces/thread'
 
 import { body, link } from './layouts'
@@ -20,7 +20,7 @@ import { RecipientSelect } from './recipient-select'
 import { State } from './rows'
 
 interface RequestPanelProps {
-  space: SpaceIntro
+  space: Space
   thread: SharedThread
   people: Participant[]
 }

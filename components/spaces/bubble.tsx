@@ -9,11 +9,11 @@ import { viaPerson } from '@/lib/mentions'
 import type { directoryOf } from '@/lib/spaces/directory'
 import { expectedResult } from '@/lib/spaces/expected-result'
 import { sideTitle } from '@/lib/spaces/model'
-import type { SpaceIntro } from '@/lib/spaces/model'
+import type { Space } from '@/lib/spaces/model'
 
 interface BubbleProps extends Awaited<ReturnType<typeof directoryOf>> {
   message: MessageView
-  space: SpaceIntro
+  space: Space
 }
 
 export const Bubble = ({ message, space, named, readable }: BubbleProps) => {
