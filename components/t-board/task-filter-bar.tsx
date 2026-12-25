@@ -162,14 +162,12 @@ const RelatedPeople = ({ tasks, ...filter }: PersonFilterProps & { tasks: ChatTa
   return <PersonFilter {...filter} people={related} />
 }
 
-const PersonFilter = ({ people, value, onChange, disabled }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) => (
+const PersonFilter = ({ people, ...filter }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) => (
   <Choice
+    {...filter}
     compact
     className="min-w-44 flex-1"
     label="Filtra per responsabile"
-    value={value}
-    onChange={onChange}
-    disabled={disabled}
     items={[
       { value: '', label: 'Tutti i responsabili' },
       { value: UNASSIGNED, label: 'Da assegnare' },

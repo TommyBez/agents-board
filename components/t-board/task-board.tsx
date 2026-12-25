@@ -35,12 +35,8 @@ export type TaskBoardMode =
   | { kind: 'project'; project: string }
   | { kind: 'person'; actor: WorkspaceActor }
 
-const belongsTo = (task: ChatTask, mode: TaskBoardMode, viewer: string) => {
-  if (mode.kind === 'mine') {
-    return mine(task, viewer)
-  }
-  return mode.kind !== 'person' || concerns(task, mode.actor.handle)
-}
+const belongsTo = (task: ChatTask, mode: TaskBoardMode, viewer: string) =>
+  (mode.kind !== 'mine' || mine(task, viewer)) && (mode.kind !== 'person' || concerns(task, mode.actor.handle))
 
 const seedAssignee = (mode: TaskBoardMode, viewer: string) => {
   if (mode.kind === 'mine') {
@@ -106,16 +102,7 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
   return (
     <div className="scroll-pane @container" ref={pane}>
       <div className="page space-y-5">
-        <BoardOverview
-          mode={mode}
-          tasks={tasks}
-          projects={projects}
-          partial={more}
-          status={filters.status}
-          onChange={(status) => {
-            change({ status })
-          }}
-        />
+        <BoardOverview mode={mode} tasks={tasks} projects={projects} partial={more} status={filters.status} onChange={change} />
         <TaskFilterBar
           kind={mode.kind}
           tasks={tasks}
@@ -195,7 +182,7 @@ interface PersonalCountersProps {
   tasks: ChatTask[]
   partial: boolean
   status: StatusFilter
-  onChange: (status: StatusFilter) => void
+  onChange: (patch: Pick<TaskFilters, 'status'>) => void
 }
 
 const COUNTED = new Set<StatusFilter>(['mine', 'agents', 'decision', 'overdue'])
@@ -214,7 +201,7 @@ const PersonalCounters = ({ tasks, partial, status, onChange }: PersonalCounters
           )}
           aria-pressed={status === value}
           onClick={() => {
-            onChange(status === value ? 'open' : value)
+            onChange({ status: status === value ? 'open' : value })
           }}
         >
           <span className="text-muted-foreground text-[13px]">{label}</span>
