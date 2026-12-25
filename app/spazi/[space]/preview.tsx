@@ -10,12 +10,9 @@ import { spaceRoute, spaceSession } from './space'
 export const SpacePreview = (props: SpacePageProps) => (
   <Suspense fallback={null}>
     {spaceRoute(props).then(async ({ path, thread, query }) => {
-      if (!query.preview) {
-        return null
-      }
-      const { me } = await spaceSession(path, true, thread)
+      const session = query.preview ? await spaceSession(path, true, thread) : null
       return (
-        !me && (
+        session?.me === null && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#222c50] px-4 py-3 text-sm text-white">
             <span className="flex items-center gap-2">
               <Eye size={16} />
