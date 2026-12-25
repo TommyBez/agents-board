@@ -28,7 +28,7 @@ export const admit: Assert<[status: Status]> = orThrow((status) => new RouteErro
 export const cursorParam = (query: URLSearchParams, name = 'after'): string | undefined => {
   const value = query.get(name) ?? ''
   admit(value.length <= MAX_CURSOR, 400)
-  return value === '' ? undefined : value
+  return value || undefined
 }
 
 const sessionRoute =
