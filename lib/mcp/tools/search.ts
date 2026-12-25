@@ -22,23 +22,13 @@ const search = async (caller: Caller, query: Parameters<typeof searchThreads>[2]
     'invalid_request',
     'Use channelsFrom alone for more channels. Use channel and before for an individual channel scan.'
   )
-  const page = await searchThreads(caller.board, caller.access, query)
+  const { partial: _, ...page } = await searchThreads(caller.board, caller.access, query)
   const threads = await threadViews(caller, page.threads)
   const failed = page.failed.map(({ channel, error }) => {
     const { code, message } = toFailure(error)
     return { channel, code, message }
   })
-  return {
-    threads,
-    older: page.older,
-    scanned: page.scanned,
-    searched: page.searched,
-    failed: nonEmpty(failed),
-    moreMatches: page.moreMatches || undefined,
-    nextChannelsFrom: page.nextChannelsFrom,
-    complete: page.complete,
-    coverage: SEARCH_COVERAGE,
-  }
+  return { ...page, threads, failed: nonEmpty(failed), moreMatches: page.moreMatches || undefined, coverage: SEARCH_COVERAGE }
 }
 
 const searchInputs = {
