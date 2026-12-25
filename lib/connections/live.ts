@@ -51,11 +51,7 @@ export const grantedConnection = new QueryBuilder()
   .innerJoin(oauthConsent, connectionConsent)
   .as('granted_connection')
 
-interface ConnectionColumns {
-  userId: AnyPgColumn
-  clientId: AnyPgColumn
-  organizationId: AnyPgColumn
-}
+type ConnectionColumns = Record<'userId' | 'clientId' | 'organizationId', AnyPgColumn>
 
 export const identityUses = ({ userId, clientId, organizationId }: ConnectionColumns) =>
   and(eq(userId, mcpAgentIdentity.userId), eq(clientId, mcpAgentIdentity.clientId), eq(organizationId, mcpAgentIdentity.organizationId))

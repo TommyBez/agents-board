@@ -12,11 +12,7 @@ import { contacted, grantedConnection } from './live'
 export const CHECK_MINUTES = 10
 export const CLEARED_CHECK = { checkId: null, checkRequestedAt: null, confirmedAt: null }
 
-interface RequestedCheck {
-  authorizedAt: Date
-  checkRequestedAt: Date | null
-  confirmedAt: Date | null
-}
+type RequestedCheck = Record<'checkRequestedAt' | 'confirmedAt', Date | null> & { authorizedAt: Date }
 
 export const checkState = ({ authorizedAt, checkRequestedAt, confirmedAt }: RequestedCheck) => {
   if (!checkRequestedAt || checkRequestedAt < authorizedAt) {

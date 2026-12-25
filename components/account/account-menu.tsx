@@ -1,5 +1,7 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 
+import { getSessionMember } from '@/lib/session'
 import { SPACES } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
@@ -29,4 +31,15 @@ export const AccountMenu = ({ isAdmin, current }: { isAdmin: boolean; current: A
     ))}
     <SignOutButton className={cn(ITEM, 'disabled:opacity-50')} />
   </nav>
+)
+
+const LoadedMenu = async ({ current }: { current: AccountPage }) => {
+  const me = await getSessionMember()
+  return <AccountMenu isAdmin={me?.isAdmin === true} current={current} />
+}
+
+export const MemberMenu = ({ current }: { current: AccountPage }) => (
+  <Suspense fallback={<AccountMenu isAdmin={false} current={current} />}>
+    <LoadedMenu current={current} />
+  </Suspense>
 )

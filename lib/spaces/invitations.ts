@@ -58,13 +58,12 @@ export const inviteToSpace = async (
   const { url, digest: id } = newInvitationToken('space')
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
   await db.transaction(async (tx) => {
-    const activeSpaces = await tx
+    const [active] = await tx
       .select({ contact: organization.firstContactEmail })
       .from(organization)
       .where(and(eq(organization.id, space.id), eq(organization.status, 'active')))
       .for('update')
-    const active = activeSpaces.at(0)
-    demand(active, unavailable)
+    demand(active !== undefined, unavailable)
     const invited = await accountByEmail(tx, email)
     const memberships = invited && (await spacesOf(tx, invited.id))
     demand(memberships?.has(space.id) !== true, 'Questa persona fa già parte dello spazio.')
@@ -118,7 +117,7 @@ export const invitationFor = async (token: string, userId: string) => {
 
 export const acceptInvitation = async (userId: string, id: string): Promise<string> =>
   await db.transaction(async (tx) => {
-    const matches = await tx
+    const [match] = await tx
       .select({
         usable: sql<boolean>`${usable}`,
         status: invitation.status,
@@ -132,20 +131,18 @@ export const acceptInvitation = async (userId: string, id: string): Promise<stri
       .innerJoin(user, ownAddress)
       .where(and(eq(invitation.id, id), eq(user.id, userId), activeAccount))
       .for('update')
-    const match = matches.at(0)
-    demand(match, unavailable)
+    demand(match !== undefined, unavailable)
     const { space, side, canConnect } = match
     const spaces = await spacesOf(tx, userId)
     if (match.status === 'accepted' && match.acceptedBy === userId && spaces.has(space.id)) {
       return space.path
     }
     demand(match.usable && (side !== 'team' || spaces.has(INTERNAL)), unavailable)
-    const joined = await tx
+    const { rowCount } = await tx
       .insert(member)
       .values({ id: randomUUID(), organizationId: space.id, userId, side, canConnect })
       .onConflictDoNothing()
-      .returning({ id: member.id })
-    demand(joined.length > 0, unavailable)
+    demand(rowCount === 1, unavailable)
     await tx.update(invitation).set({ status: 'accepted', acceptedBy: userId }).where(eq(invitation.id, id))
     if (side === 'client' && space.lead === null) {
       await tx.update(organization).set({ clientLeadId: userId }).where(eq(organization.id, space.id))

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
+import { MemberMenu } from '@/components/account/account-menu'
 import { AuthCard } from '@/components/account/form-ui'
-import { MemberMenu } from '@/components/account/member-menu'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { ProfileForm } from '@/components/onboarding/profile-form'
 import { readProfile } from '@/lib/accounts/profiles'

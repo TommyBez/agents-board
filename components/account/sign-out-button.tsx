@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
-import { signOut } from '@/lib/auth-client'
+import { authClient } from '@/lib/auth-client'
 
 interface SignOutButtonProps {
   className: string
@@ -20,7 +20,7 @@ export const SignOutButton = ({ className, label = 'Esci', icon, destination = A
   const handleSignOut = async () => {
     setFailed(false)
     setIsSigningOut(true)
-    const result = await signOut().catch(() => null)
+    const result = await authClient.signOut().catch(() => null)
     if (!result || result.error) {
       setFailed(true)
       setIsSigningOut(false)

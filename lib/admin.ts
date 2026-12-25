@@ -7,18 +7,7 @@ import { db } from '@/lib/db'
 import { archivedChannel, invite, inviteRequest, profile, user } from '@/lib/db/schema'
 
 export const pendingRequests = async () =>
-  await db
-    .select({
-      id: inviteRequest.id,
-      email: inviteRequest.email,
-      name: inviteRequest.name,
-      note: inviteRequest.note,
-      createdAt: inviteRequest.createdAt,
-    })
-    .from(inviteRequest)
-    .where(eq(inviteRequest.status, 'pending'))
-    .orderBy(desc(inviteRequest.createdAt))
-    .limit(500)
+  await db.select().from(inviteRequest).where(eq(inviteRequest.status, 'pending')).orderBy(desc(inviteRequest.createdAt)).limit(500)
 
 const inviteStatus = sql<'pending' | 'used' | 'revoked' | 'expired'>`case
   when ${invite.usedAt} is not null then 'used'
