@@ -5,8 +5,9 @@ import { runAfterResponse } from '@/lib/after-response'
 import { APP_URL } from '@/lib/app-url'
 import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
+import type { Database } from '@/lib/db/database'
 import { databaseFailure } from '@/lib/db/failure'
-import { member, organization, profile, spaceReminder } from '@/lib/db/schema'
+import { member, profile, spaceReminder } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { queue, queuesAvailable, seal, SPACE_REMINDER_TOPIC, unseal, workspaceId } from '@/lib/queue'
@@ -24,11 +25,6 @@ import { sharedThreadPath } from './routes'
 
 export const MAX_REMINDER_ATTEMPTS = 9
 const delay = REMINDER_DELAY_HOURS * 60 * 60
-interface Target {
-  userId: string
-  kind: 'decision' | 'assignment'
-  stamp: string
-}
 
 const purpose = () => `space-reminder:${workspaceId()}`
 
@@ -41,24 +37,18 @@ export const setReminders = async ({ person, shared }: HumanActor, reminders: bo
     .where(and(eq(member.userId, person.userId), eq(member.organizationId, shared.space.id)))
 }
 
-const waitingFor = async (space: Space, taskId: string): Promise<Target | null> => {
+const reminderFor = async (space: Pick<Space, 'id' | 'path'>, taskId: string) => {
+  const reminder = (userId: string, kind: 'decision' | 'assignment', stamp: string) => ({
+    id: digestOf([space.id, taskId, kind, stamp, userId]),
+    userId,
+  })
   const root = await readableRoot(taskId, { canRead: (path) => path === space.path })
   const task = root && taskSnapshot(root)
-  if (!task) {
-    return null
-  }
-  if (task.state === 'blocked') {
+  if (task?.state === 'blocked') {
     const request = await waitingDecision(space.id, taskId, task.epoch)
-    if (!request || request.deciderId === null) {
-      return null
-    }
-    const contact = await openSpace(db, request.deciderId, space.path)
-    if (contact?.contact !== true || contact.side !== request.side) {
-      return null
-    }
-    return { userId: request.deciderId, kind: 'decision', stamp: request.id }
+    return request ? reminder(request.userId, 'decision', request.id) : null
   }
-  if (task.state !== 'ready' || task.assignee === null) {
+  if (task?.state !== 'ready' || task.assignee === null) {
     return null
   }
   const people = await participants(space)
@@ -70,25 +60,17 @@ const waitingFor = async (space: Space, taskId: string): Promise<Target | null> 
     .select({ id: profile.userId })
     .from(profile)
     .where(eq(profile.handle, receiver.via ?? receiver.handle))
-  return person === undefined ? null : { userId: person.id, kind: 'assignment', stamp: `${task.assignee}-${task.epoch}` }
+  return reminder(person.id, 'assignment', `${task.assignee}-${task.epoch}`)
 }
 
-const key = (spaceId: string, task: string, target: Target) => digestOf([spaceId, task, target.kind, target.stamp, target.userId])
-
 export const queueReminder = async (space: Space, taskId: string) => {
-  if (!remindersAvailable()) {
+  const reminder = remindersAvailable() ? await reminderFor(space, taskId) : null
+  const recipient = reminder && (await openSpace(db, reminder.userId, space.path))
+  if (!reminder || recipient?.reminders !== true) {
     return
   }
-  const target = await waitingFor(space, taskId)
-  if (!target) {
-    return
-  }
-  const recipientSpace = await openSpace(db, target.userId, space.path)
-  if (recipientSpace?.reminders !== true) {
-    return
-  }
-  const id = key(space.id, taskId, target)
-  await db.insert(spaceReminder).values({ id, organizationId: space.id, taskId, userId: target.userId }).onConflictDoNothing()
+  const { id, userId } = reminder
+  await db.insert(spaceReminder).values({ id, organizationId: space.id, taskId, userId }).onConflictDoNothing()
   const envelope = await seal(purpose(), id)
   await queue.send(SPACE_REMINDER_TOPIC, envelope, { idempotencyKey: id, delaySeconds: delay, retentionSeconds: delay * 3 })
 }
@@ -102,48 +84,43 @@ const attemptReminder = async (space: Space, taskId: string) => {
 }
 
 export const planReminder = (space: Space, taskId: string) => {
-  if (remindersAvailable()) {
-    runAfterResponse(attemptReminder(space, taskId))
-  }
+  runAfterResponse(attemptReminder(space, taskId))
 }
+
+const unsent = (reader: Database, id: string) =>
+  reader
+    .select({
+      created: spaceReminder.createdAt,
+      task: spaceReminder.taskId,
+      email: activeMembership.email,
+      space: { id: activeMembership.id, path: activeMembership.path },
+    })
+    .from(spaceReminder)
+    .innerJoin(
+      activeMembership,
+      and(eq(activeMembership.id, spaceReminder.organizationId), eq(activeMembership.userId, spaceReminder.userId))
+    )
+    .where(and(eq(spaceReminder.id, id), isNull(spaceReminder.sentAt), eq(activeMembership.status, 'active'), activeMembership.reminders))
 
 export const deliverReminder = async (payload: string): Promise<void> => {
   const id = await unseal(purpose(), payload).catch(() => null)
   if (id === null || !remindersAvailable()) {
     return
   }
-  const records = await db
-    .select({ task: spaceReminder.taskId, uid: spaceReminder.userId, path: organization.slug, created: spaceReminder.createdAt })
-    .from(spaceReminder)
-    .innerJoin(organization, eq(organization.id, spaceReminder.organizationId))
-    .where(and(eq(spaceReminder.id, id), isNull(spaceReminder.sentAt)))
-  const record = records.at(0)
-  if (!record || record.created.getTime() + delay * 1000 > Date.now()) {
+  const [due] = await unsent(db, id)
+  if (due === undefined || due.created.getTime() + delay * 1000 > Date.now()) {
     return
   }
-  const space = await openSpace(db, record.uid, record.path)
-  if (space?.reminders !== true) {
-    return
-  }
-  const target = await waitingFor(space, record.task)
-  if (!target || key(space.id, record.task, target) !== id) {
+  const reminder = await reminderFor(due.space, due.task)
+  if (reminder?.id !== id) {
     return
   }
   await db.transaction(async (tx) => {
-    const recipients = await tx
-      .select({ email: activeMembership.email })
-      .from(activeMembership)
-      .innerJoin(
-        spaceReminder,
-        and(eq(spaceReminder.organizationId, activeMembership.id), eq(spaceReminder.userId, activeMembership.userId))
-      )
-      .where(and(eq(spaceReminder.id, id), isNull(spaceReminder.sentAt), eq(activeMembership.status, 'active'), activeMembership.reminders))
-      .for('update', { of: spaceReminder })
-    const recipient = recipients.at(0)
-    if (!recipient) {
+    const [standing] = await unsent(tx, id).for('update', { of: spaceReminder })
+    if (standing === undefined) {
       return
     }
-    await sendEmail(reminderEmail(recipient.email, APP_URL + sharedThreadPath(record.path, record.task)), id)
+    await sendEmail(reminderEmail(standing.email, APP_URL + sharedThreadPath(standing.space.path, standing.task)), id)
     await tx.update(spaceReminder).set({ sentAt: new Date() }).where(eq(spaceReminder.id, id))
   })
 }

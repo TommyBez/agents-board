@@ -38,7 +38,7 @@ export const spaceActor = (writer: TaskWriter, space: Space, live: () => Promise
   async taskChanged({ after }) {
     const state = after.task?.state
     if (state === 'canceled') {
-      await withdrawDecisions(db, space.id, { taskId: after.id })
+      await withdrawDecisions(db, space.id, 'taskId', after.id)
     }
     if (state === 'ready' || state === 'blocked') {
       planReminder(space, after.id)

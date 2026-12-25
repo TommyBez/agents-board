@@ -183,7 +183,7 @@ export const appointLead = async (userId: string, path: string, target: string) 
   await changeMember(userId, path, target, async (tx, space, entry) => {
     demand(entry.side === 'client', missing)
     if (space.lead !== target) {
-      await withdrawDecisions(tx, space.id, { side: 'client' })
+      await withdrawDecisions(tx, space.id, 'side', 'client')
     }
     await tx.update(organization).set({ clientLeadId: target }).where(eq(organization.id, space.id))
   })
@@ -205,7 +205,7 @@ export const removeMember = async (userId: string, path: string, target: string)
       await tx.update(organization).set({ clientLeadId: null }).where(eq(organization.id, space.id))
     }
     await tx.delete(member).where(eq(member.id, entry.id))
-    await withdrawDecisions(tx, space.id, { deciderId: target })
+    await withdrawDecisions(tx, space.id, 'deciderId', target)
   })
 }
 

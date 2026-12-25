@@ -28,7 +28,7 @@ export const agentMentions = async (identities: Identities) => {
   )
 }
 
-export const participants = async (space: Space, loading = listExternalAgentIdentities(space.id)): Promise<Participant[]> => {
+export const participants = async (space: Pick<Space, 'id'>, loading = listExternalAgentIdentities(space.id)): Promise<Participant[]> => {
   const [members, identities] = await Promise.all([
     db
       .select({
