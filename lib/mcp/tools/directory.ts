@@ -18,9 +18,9 @@ import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
 import type { Caller } from '../context'
 import { demand } from '../errors'
 import { SHARED_LIMITS } from '../instructions'
+import { MCP_MAX_WAIT_SECONDS } from './activity'
 import { defineTool } from './define'
 import { channelField } from './shared'
-import { MCP_MAX_WAIT_SECONDS } from './wait'
 
 export const connectionInfo = async (caller: Caller) => {
   const { space } = caller

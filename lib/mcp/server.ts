@@ -18,7 +18,6 @@ import { activityTools } from './tools/activity'
 import { briefingTools } from './tools/briefing'
 import { callable } from './tools/define'
 import { directoryTools } from './tools/directory'
-import { inboxTools } from './tools/inbox'
 import { readingTools } from './tools/reading'
 import { registerTools } from './tools/register'
 import { scheduleTools } from './tools/schedules'
@@ -31,7 +30,6 @@ const TOOLS = Object.entries({
   ...directoryTools,
   ...readingTools,
   ...activityTools,
-  ...inboxTools,
   ...writingTools,
   ...scheduleTools,
   ...taskTools,

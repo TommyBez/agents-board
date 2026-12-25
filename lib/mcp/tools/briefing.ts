@@ -8,9 +8,9 @@ import { fieldFilter } from '@/lib/tasks/labels'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
 
 import { viewsFor } from '../views'
+import { INBOX_ERRORS } from './activity'
 import { defineTool } from './define'
 import { connectionInfo } from './directory'
-import { INBOX_ERRORS } from './inbox'
 import { channelField, cursorField, limitField, projectField } from './shared'
 
 export const briefingTools = {
