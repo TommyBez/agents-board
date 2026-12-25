@@ -32,7 +32,7 @@ export const ConnectionStatus = ({ hasClients, lastContact }: { hasClients: bool
           })
         }}
       >
-        <RefreshCw className="size-3.5" aria-hidden /> {refreshing ? 'Verifica…' : 'Aggiorna stato'}
+        <RefreshCw className="size-3.5" /> {refreshing ? 'Verifica…' : 'Aggiorna stato'}
       </Button>
     </div>
   )
@@ -83,7 +83,7 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
           className={forChat ? 'button small primary' : 'button small'}
           aria-label={forChat ? undefined : `${copied ? 'Copiato' : 'Copia'} · ${label}`}
         >
-          {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           <span className={forChat ? '' : 'hidden sm:inline'}>{copied ? 'Copiato' : copyLabel}</span>
         </Button>
         {forChat && (

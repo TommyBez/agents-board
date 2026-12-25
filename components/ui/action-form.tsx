@@ -129,13 +129,13 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
       </fieldset>
       {pending && (
         <span aria-live="polite" aria-atomic="true" className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
-          <LoaderCircle aria-hidden size={14} className="animate-spin" />
+          <LoaderCircle size={14} className="animate-spin" />
           Un momento…
         </span>
       )}
       {saved?.notice !== undefined && !pending && (
         <p aria-live="polite" aria-atomic="true" className="flex items-start gap-1.5 text-sm wrap-anywhere text-emerald-800">
-          <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <Check className="mt-0.5 size-4 shrink-0" />
           {saved.notice}
         </p>
       )}

@@ -98,7 +98,7 @@ const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
             aria-label={`Rimuovi il link ${index + 1}`}
             className="text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-ring flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-2"
           >
-            <X className="size-4" aria-hidden />
+            <X className="size-4" />
           </button>
         </div>
       ))}
@@ -110,7 +110,7 @@ const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
           }}
           className={cn(SECONDARY_BUTTON, 'self-start')}
         >
-          <Plus className="size-3.5" aria-hidden />
+          <Plus className="size-3.5" />
           Aggiungi un link
         </button>
       )}

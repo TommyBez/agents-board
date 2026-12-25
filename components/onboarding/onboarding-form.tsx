@@ -73,7 +73,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
       className="flex flex-col gap-5"
     >
       <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-sm">
-        <CheckCircle2 size={16} aria-hidden className="shrink-0 text-emerald-700" />
+        <CheckCircle2 size={16} className="shrink-0 text-emerald-700" />
         <span className="wrap-anywhere">{email} · verificata</span>
       </div>
       <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4">
@@ -122,7 +122,7 @@ const HandleField = ({ handle, issue, change }: { handle: string; issue?: string
         aria-invalid={issue === undefined ? undefined : issue !== null}
         className="h-11 min-w-0 flex-1 bg-transparent px-1 text-[15px] outline-none"
       />
-      {issue === null && <CheckCircle2 className="mr-3 shrink-0 text-emerald-700" size={17} aria-hidden />}
+      {issue === null && <CheckCircle2 className="mr-3 shrink-0 text-emerald-700" size={17} />}
     </div>
     <p id="handle-hint" className="subtle">
       Dopo il salvataggio non potrai cambiarlo.
@@ -142,7 +142,7 @@ const SubmitButtons = ({ continueAuthorization, shared }: Pick<OnboardingFormPro
     <div className="flex flex-col gap-2">
       <button type="submit" className={PRIMARY_BUTTON} disabled={pending}>
         {pending && !connecting ? 'Salvataggio…' : destination}
-        <ArrowRight aria-hidden />
+        <ArrowRight />
       </button>
       {!continueAuthorization && !shared && (
         <button
@@ -152,7 +152,7 @@ const SubmitButtons = ({ continueAuthorization, shared }: Pick<OnboardingFormPro
           value="agent"
           disabled={pending}
         >
-          <Bot aria-hidden size={18} />
+          <Bot size={18} />
           {connecting ? 'Salvataggio…' : 'Salva e collega un agente'}
         </button>
       )}

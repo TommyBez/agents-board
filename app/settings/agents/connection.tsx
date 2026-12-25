@@ -57,14 +57,14 @@ export const ConnectAgent = ({ space, hasClients, lastContact }: { space?: Space
       <details open={!hasClients} className="group/setup">
         <summary className="focus-visible:outline-ring flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded text-base font-semibold [&::-webkit-details-marker]:hidden">
           {awaitingFirstCall ? 'Configurazione' : connectLabel}
-          <ChevronDown className="size-4 shrink-0 group-open/setup:rotate-180" aria-hidden />
+          <ChevronDown className="size-4 shrink-0 group-open/setup:rotate-180" />
         </summary>
         <div className="mt-3 flex min-w-0 flex-col gap-4 text-sm leading-relaxed">
           {space && (
             <details className="group/resume rounded-lg border px-3">
               <summary className="text-primary flex min-h-10 cursor-pointer list-none items-center gap-2 font-medium [&::-webkit-details-marker]:hidden">
-                <Monitor aria-hidden className="size-4" /> Continua dal computer
-                <ChevronDown aria-hidden className="ml-auto size-4 group-open/resume:rotate-180" />
+                <Monitor className="size-4" /> Continua dal computer
+                <ChevronDown className="ml-auto size-4 group-open/resume:rotate-180" />
               </summary>
               <div className="pb-2">
                 <CopyField label="Pagina per il computer" value={APP_URL + agentSettingsPath(space.path)} />
@@ -120,7 +120,7 @@ export const ReceiptCheck = ({ agent, client }: { agent: string; client: Awaited
           {state === 'verified' && (
             <output>
               <span className="flex items-center gap-1 font-medium">
-                <Check aria-hidden className="size-4 text-emerald-700" />
+                <Check className="size-4 text-emerald-700" />
                 Ricezione verificata
               </span>
               <span className="text-muted-foreground block">{formatDate(client.confirmedAt)}</span>

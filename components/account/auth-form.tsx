@@ -193,7 +193,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
             <FormError message={error} />
             {codeResent && (
               <output className="text-primary flex items-center gap-2 text-sm">
-                <MailCheck size={16} aria-hidden />
+                <MailCheck size={16} />
                 Nuovo codice richiesto. Usa solo il più recente.
               </output>
             )}
@@ -218,7 +218,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
           </>
         )}
         <button type="submit" disabled={busy || step.waiting || step.incomplete} className={PRIMARY_BUTTON}>
-          {pending === step.request ? step.working : label} <ArrowRight aria-hidden />
+          {pending === step.request ? step.working : label} <ArrowRight />
         </button>
       </form>
       {codeSent ? (

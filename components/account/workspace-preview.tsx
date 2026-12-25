@@ -25,7 +25,7 @@ export const WorkspacePreview = () => (
       <div className="text-foreground relative pb-3">
         <div className="relative z-10 w-[88%] -rotate-[2.5deg] rounded-[18px] border border-white/80 bg-white p-5 shadow-[0_20px_38px_-12px_#0a1c8b70]">
           <div className="flex items-center gap-1 border-b pb-3 text-sm font-semibold">
-            <Hash size={15} strokeWidth={2} className="text-muted-foreground" />
+            <Hash size={15} className="text-muted-foreground" />
             lancio-app
           </div>
           <div className="mt-3.5 flex gap-3">

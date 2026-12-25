@@ -126,7 +126,7 @@ const Watches = async ({ userId, spaces, clientNames, filtered }: WatchesProps) 
 const SharedSpaceBar = ({ space, connected }: { space: Space; connected: boolean }) => (
   <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
     <Link className="text-primary inline-flex min-h-9 items-center gap-1 font-semibold hover:underline" href={spaceEntry(space)}>
-      <ArrowLeft className="size-4 shrink-0" aria-hidden /> {spaceTitle(space)}
+      <ArrowLeft className="size-4 shrink-0" /> {spaceTitle(space)}
     </Link>
     {space.status === 'draft' && <p>In attesa di attivazione</p>}
     {connected && space.status === 'active' && (
@@ -190,7 +190,7 @@ const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) =>
                       <p className="text-muted-foreground text-xs">{client.canWrite ? 'Lettura e scrittura' : 'Solo lettura'}</p>
                       <details className="group text-muted-foreground text-xs">
                         <summary className="hover:text-foreground focus-visible:outline-ring inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm pr-2 focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
-                          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+                          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
                           Dettagli e permessi
                         </summary>
                         <p>Autorizzata il {formatDate(client.authorizedAt)}</p>
@@ -223,7 +223,7 @@ const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) =>
       {identities.length > 0 && (
         <details className="group min-w-0">
           <summary className="text-muted-foreground hover:text-foreground flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
-            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" />
             Identità degli agenti ({identities.length})
           </summary>
           <ul className="mt-2 flex flex-col divide-y rounded-md border">
