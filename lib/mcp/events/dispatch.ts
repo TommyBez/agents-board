@@ -23,7 +23,7 @@ export const dispatch = async (payload: string, attempt: number, transport: Webh
   const { id, generation, subscriptionId, notice } = job
   const sameGeneration = eq(subscriptions.generation, generation)
   const stored = await liveSubscription(subscriptionId, sameGeneration)
-  if (stored?.name !== notice.name || !(await mayDeliver(stored.principal, stored.arguments, notice))) {
+  if (stored?.name !== notice.name || !(await mayDeliver(stored.principal, stored.arguments, notice.data))) {
     return
   }
   const current = await liveSubscription(subscriptionId, sameGeneration)

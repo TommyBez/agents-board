@@ -181,7 +181,7 @@ export const taskTools = {
       const live = await caller.access.recheck()
       const tasks = page.tasks.flatMap(({ message }) => {
         const task = message.deleted ? null : taskSnapshot(message)
-        return task && live.canRead(task.channel) && validProject(task.project) ? [{ ...task, project: task.project }] : []
+        return task && live.canRead(task.channel) && validProject(task.project) ? [task] : []
       })
       return {
         projects: projectsOf(tasks).map((summary) => ({

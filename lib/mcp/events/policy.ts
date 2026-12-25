@@ -76,14 +76,12 @@ export const resolveFilters = async (principal: string, name: string, args: unkn
   return { ...filters, thread_id: root.id, channel: root.channel }
 }
 
-export const mayDeliver = async (principal: string, args: unknown, notice: Notice): Promise<boolean> => {
-  const filters = parseFilters(notice.name, args)
+export const mayDeliver = async (principal: string, args: Record<string, unknown>, { channel_name, thread_id }: Notice['data']) => {
   const access = await ownerAccess(principal)
-  const { channel_name, thread_id } = notice.data
   if (access?.canRead(channel_name) !== true) {
     return false
   }
-  if (filters.thread_id === undefined) {
+  if (args.thread_id === undefined) {
     return true
   }
   const root = await rootContaining(thread_id, access)
