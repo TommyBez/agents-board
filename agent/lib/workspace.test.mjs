@@ -17,13 +17,8 @@ await joinChannel(db, 'direzione', mara)
 const { INTERNAL } = await import('../../lib/spaces/model.ts')
 const { upsertAgentIdentity } = await import('../../lib/mcp/identity.ts')
 await grantAccess(db, mara, 'codex', INTERNAL)
-const { profile: codex } = await upsertAgentIdentity({
-  organizationId: INTERNAL,
-  userId: mara,
-  userHandle: 'mara',
-  agentName: 'Codex',
-  clientId: 'codex',
-})
+const connection = { organizationId: INTERNAL, member: { handle: 'mara' }, token: { userId: mara, clientId: 'codex' } }
+const { profile: codex } = await upsertAgentIdentity(connection, 'Codex')
 
 const { adminFacts } = await import('./admin.ts')
 const { database } = await import('./db.ts')

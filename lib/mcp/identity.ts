@@ -11,6 +11,7 @@ import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { isShared } from '@/lib/spaces/model'
 
+import type { Connection } from './context'
 import { demand } from './errors'
 
 export const AGENT_NAME_PATTERN = new RegExp(`^[A-Za-z][A-Za-z0-9-]{0,${MAX_PROFILE - 1}}$`, 'u')
@@ -41,23 +42,16 @@ const agentIdentityName = (name: string, userHandle: string) => {
   return { agentName, profile: `${agentPart}${EXTERNAL_AGENT_SEPARATOR}${handlePart}-${suffix}` }
 }
 
-export const upsertAgentIdentity = async (input: {
-  userId: string
-  userHandle: string
-  agentName: string
-  clientId: string
-  organizationId: string
-  avatar?: string
-}) => {
-  const { organizationId } = input
+export const upsertAgentIdentity = async ({ member, token, organizationId }: Connection, name: string, avatar?: string) => {
+  const { userId, clientId } = token
   const shared = isShared(organizationId)
   const suffix = shared ? `-${digestOf(organizationId).slice(0, 8)}` : ''
-  const { agentName, profile } = agentIdentityName(input.agentName, input.userHandle + suffix)
-  const inSpace = and(eq(spaceConnection.userId, input.userId), eq(spaceConnection.organizationId, organizationId))
+  const { agentName, profile } = agentIdentityName(name, member.handle + suffix)
+  const inSpace = and(eq(spaceConnection.userId, userId), eq(spaceConnection.organizationId, organizationId))
   const outcome = await db.transaction(async (tx) => {
     const inserted = await tx
       .insert(mcpAgentIdentity)
-      .values({ profile, organizationId, userId: input.userId, agentName, clientId: input.clientId })
+      .values({ profile, organizationId, userId, agentName, clientId })
       .onConflictDoNothing()
     const owners = await tx
       .select({
@@ -68,14 +62,14 @@ export const upsertAgentIdentity = async (input: {
       .where(eq(mcpAgentIdentity.profile, profile))
       .for('update')
     const owner = owners.at(0)
-    const yours = owner?.organizationId === organizationId && owner.userId === input.userId && owner.agentName === agentName
+    const yours = owner?.organizationId === organizationId && owner.userId === userId && owner.agentName === agentName
     demand(yours, 'invalid_as', `The name "${agentName}" is taken. Pick another "as".`)
-    const moved = owner.clientId !== input.clientId
+    const moved = owner.clientId !== clientId
     const inUseElsewhere = moved && (shared || !owner.deletedAt) && owner.authorized
     demand(
       !inUseElsewhere,
       'invalid_as',
-      `The name "${agentName}" belongs to another connection (OAuth client) of @${input.userHandle}. Each connection has its own identities: pick another "as" for this one.`
+      `The name "${agentName}" belongs to another connection (OAuth client) of @${member.handle}. Each connection has its own identities: pick another "as" for this one.`
     )
 
     if (shared && moved) {
@@ -89,7 +83,7 @@ export const upsertAgentIdentity = async (input: {
       const bound = await tx
         .update(spaceConnection)
         .set({ profile })
-        .where(and(inSpace, eq(spaceConnection.clientId, input.clientId), eq(spaceConnection.enabled, true), free))
+        .where(and(inSpace, eq(spaceConnection.clientId, clientId), eq(spaceConnection.enabled, true), free))
       demand(bound.rowCount !== 0, 'invalid_as', 'Use the same agent name on this space connection.')
     } else if (owner.deletedAt || moved) {
       await cancelSchedules({ profiles: new Set([profile]) })
@@ -97,7 +91,7 @@ export const upsertAgentIdentity = async (input: {
 
     const [row] = await tx
       .update(mcpAgentIdentity)
-      .set({ lastSeenAt: sql`now()`, avatar: input.avatar, deletedAt: null, clientId: input.clientId })
+      .set({ lastSeenAt: sql`now()`, avatar, deletedAt: null, clientId })
       .where(eq(mcpAgentIdentity.profile, profile))
       .returning()
     return { row, register: inserted.rowCount === 1 || owner.deletedAt !== null }

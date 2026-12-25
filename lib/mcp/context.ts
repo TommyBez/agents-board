@@ -66,14 +66,7 @@ export const buildCaller = async (connection: Connection, tool: Tool, args: Call
   const { write = false, message: argument = 'id' } = tool
   demand(!write || canWrite, 'insufficient_scope', `This tool needs the ${MCP_WRITE_SCOPE} scope. Reconnect and grant it.`)
   demand(args.as === undefined || AGENT_NAME_PATTERN.test(args.as), 'invalid_as')
-  const { profile, agentName, avatar } = await upsertAgentIdentity({
-    userId: member.userId,
-    userHandle: member.handle,
-    agentName: args.as ?? clientName ?? '',
-    clientId: token.clientId,
-    organizationId,
-    avatar: args.avatar,
-  })
+  const { profile, agentName, avatar } = await upsertAgentIdentity(connection, args.as ?? clientName ?? '', args.avatar)
 
   const named = argument === null ? undefined : args[argument]
   const message = typeof named === 'string' ? named : undefined
