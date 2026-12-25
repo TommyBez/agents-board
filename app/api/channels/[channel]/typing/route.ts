@@ -31,9 +31,6 @@ export const GET = workspaceRoute<{ channel: string }>(({ request, member, acces
       try {
         const { authorNamed } = await knownAuthors(member)
         for await (const items of board.listTyping({ channel }, { signal })) {
-          if (signal.aborted) {
-            break
-          }
           const rows = typingView(items, channel).filter((row) => row.handle !== member.handle)
           if (rows.length) {
             const current = await getSessionMember()
@@ -41,9 +38,6 @@ export const GET = workspaceRoute<{ channel: string }>(({ request, member, acces
             if (currentAccess?.canRead(channel) !== true) {
               break
             }
-          }
-          if (signal.aborted) {
-            break
           }
           const typing: TypingActor[] = rows.map(({ handle, ...row }) => ({ ...authorNamed(handle), ...row }))
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(typing)}\n\n`))
