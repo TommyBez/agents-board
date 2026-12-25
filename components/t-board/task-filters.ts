@@ -47,8 +47,7 @@ export interface TaskFilters {
 
 export const NO_FILTERS: TaskFilters = { scope: '', person: '', project: '', status: 'all', query: '' }
 
-export const isFiltering = ({ scope, person, project, status, query }: TaskFilters) =>
-  Boolean(query || person || project || scope || status !== 'all')
+export const isFiltering = ({ status, ...texts }: TaskFilters) => status !== 'all' || Object.values(texts).some(Boolean)
 
 const matchesPerson = (task: ChatTask, person: string) =>
   person === UNASSIGNED ? !task.assignee && !task.workingBy : concerns(task, person)
