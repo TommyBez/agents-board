@@ -33,7 +33,7 @@ const decisionInput = blockInput
     reason: blockInput.shape.reason.max(MAX_DECISION_TEXT),
     consequence: reasonField.max(MAX_DECISION_TEXT).describe('Explain what will happen within this assignment.'),
     resourceOwner: z.enum(['client', 'team']).optional().describe('Whose resource requires approval. Defaults to the client.'),
-    replaces: z.number().int().positive().optional().describe('When revising a blocked request, pass the previous decision version.'),
+    replaces: z.int().positive().optional().describe('When revising a blocked request, pass the previous decision version.'),
   })
 
 export const taskClaimTools = {

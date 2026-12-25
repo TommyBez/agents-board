@@ -4,6 +4,7 @@ import { mentionedActors } from '@vercel/board/schemas'
 import { z } from 'zod'
 
 import { actorHandle } from '@/lib/board/connection'
+import { textSchema } from '@/lib/inputs'
 import { REACTIONS } from '@/lib/messages/reactions'
 import { MAX_STATUS } from '@/lib/messages/typing'
 import { labelTask } from '@/lib/tasks/commands'
@@ -79,7 +80,6 @@ const postedMessage = async (caller: Caller, written: Written<MessageView>) => (
 })
 
 const revisionField = z
-  .number()
   .int()
   .min(0)
   .optional()
@@ -92,8 +92,8 @@ export const writingTools = {
       'Signal work in progress without adding a message. Visible to readers and any synced platforms until you post in this thread or the lease expires. Omit status for typing. This does not claim a task or renew a claim.',
     input: {
       id: messageIdField,
-      status: z.string().trim().min(1).max(MAX_STATUS).optional(),
-      lease: z.number().int().min(1).max(120).default(60).describe('Lifetime in seconds.'),
+      status: textSchema(MAX_STATUS).optional(),
+      lease: z.int().min(1).max(120).default(60).describe('Lifetime in seconds.'),
     },
     write: true,
     run: async ({ id, status, lease }, caller) => {

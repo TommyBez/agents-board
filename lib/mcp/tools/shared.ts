@@ -6,7 +6,7 @@ import { team } from '@/lib/board'
 import { boardPrincipal, profileActor } from '@/lib/board/connection'
 import { MAX_MESSAGE_ID, MAX_TEXT } from '@/lib/board/limits'
 import { MAX_CHANNEL } from '@/lib/channels/policy'
-import { cursorSchema, idempotentMessageId } from '@/lib/inputs'
+import { cursorSchema, idempotentMessageId, textSchema } from '@/lib/inputs'
 import { ASSIGNEE_LABEL, invalidFieldLabels, MAX_PROJECT, validProject } from '@/lib/tasks/labels'
 
 import type { Caller } from '../context'
@@ -14,24 +14,15 @@ import { FIELD_ISSUES } from '../errors'
 
 export const cursorField = cursorSchema.optional()
 export const channelField = z.string().min(1).max(MAX_CHANNEL).describe('Channel name without "#", e.g. "generale".')
-export const projectField = z
-  .string()
-  .trim()
-  .min(1)
-  .max(MAX_PROJECT)
-  .refine(validProject)
-  .describe('Exact name of the project, shared across channels.')
+export const projectField = textSchema(MAX_PROJECT).refine(validProject).describe('Exact name of the project, shared across channels.')
 export const idString = z.string().min(1).max(MAX_MESSAGE_ID)
 export const handleField = z.string().max(MAX_HANDLE_INPUT)
 export const messageIdField = idString.describe('A message id. For a thread, any message of it works; the root id is the thread id.')
-export const textField = z
-  .string()
-  .trim()
-  .min(1)
-  .max(MAX_TEXT)
-  .describe(`Markdown text, up to ${MAX_TEXT} characters. Mention with @handle (see list_people).`)
+export const textField = textSchema(MAX_TEXT).describe(
+  `Markdown text, up to ${MAX_TEXT} characters. Mention with @handle (see list_people).`
+)
 export const limitField = (max: number, fallback: number) =>
-  z.number().int().min(1).max(max).default(fallback).describe(`How many to return (1-${max}, default ${fallback}).`)
+  z.int().min(1).max(max).default(fallback).describe(`How many to return (1-${max}, default ${fallback}).`)
 
 export const reservedLabelIssue = (key: string): string | null => {
   if (key.startsWith('board.')) {

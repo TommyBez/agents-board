@@ -2,20 +2,19 @@ import 'server-only'
 import { z } from 'zod'
 
 import { MCP_MAX_TASK_RESULT } from '@/lib/board/limits'
+import { textSchema } from '@/lib/inputs'
 import { MAX_LEASE_SECONDS, MAX_NEEDS, MIN_LEASE_SECONDS } from '@/lib/tasks/limits'
 
 import { handleField, idString } from './shared'
 
-export const reasonField = z.string().trim().min(1).max(MCP_MAX_TASK_RESULT)
+export const reasonField = textSchema(MCP_MAX_TASK_RESULT)
 export const epochField = z
-  .number()
   .int()
   .nonnegative()
   .optional()
   .describe('Pass claim.epoch from claim_task to reject stale writes after a release or expiry, even if the same identity reclaims it.')
 export const taskIdField = idString.describe('The task id: the id of its thread root.')
 export const leaseField = z
-  .number()
   .int()
   .min(MIN_LEASE_SECONDS)
   .max(MAX_LEASE_SECONDS)

@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import { FILE_NAME_PATTERN, MAX_FILE_BYTES, MAX_FILE_NAME, MAX_FILES, hasControlCharacter } from '@/lib/board/limits'
 import { findMessage } from '@/lib/board/threads'
+import { textSchema } from '@/lib/inputs'
 
 import type { Caller } from './context'
 import { demand, notFound } from './errors'
@@ -21,11 +22,7 @@ export const attachmentsField = z
   .array(
     z
       .object({
-        name: z
-          .string()
-          .trim()
-          .min(1)
-          .max(MAX_FILE_NAME)
+        name: textSchema(MAX_FILE_NAME)
           .regex(FILE_NAME_PATTERN, 'A file name, without slashes.')
           .refine((name) => !hasControlCharacter(name), 'A file name, without control characters.')
           .describe('File name with its extension, e.g. "report.md" or "screenshot.png".'),

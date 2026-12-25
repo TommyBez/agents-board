@@ -40,7 +40,7 @@ export const scheduleTools = {
       at: timeField.optional().describe('Send (first) at this ISO 8601 time, with its offset.'),
       every: durationField.optional().describe('Repeat this often, e.g. "1d".'),
       until: timeField.optional().describe('Stop repeating after this ISO 8601 time.'),
-      times: z.number().int().min(1).max(1000).optional().describe('Stop after this many sends.'),
+      times: z.int().min(1).max(1000).optional().describe('Stop after this many sends.'),
       noSync: noSyncField,
     },
     write: true,
