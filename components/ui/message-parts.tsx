@@ -10,11 +10,8 @@ interface MessageAttachmentsProps {
   space?: string
 }
 
-export const MessageAttachments = ({ message, files, space }: MessageAttachmentsProps) => {
-  if (!files.length) {
-    return null
-  }
-  return (
+export const MessageAttachments = ({ message, files, space }: MessageAttachmentsProps) =>
+  files.length > 0 && (
     <div className="mt-2 flex flex-wrap gap-2">
       {files.map((file) => (
         <a
@@ -35,7 +32,6 @@ export const MessageAttachments = ({ message, files, space }: MessageAttachments
       ))}
     </div>
   )
-}
 
 export const ReactionLabel = ({ emoji, count }: { emoji: string; count: number }) => (
   <>
