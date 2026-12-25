@@ -4,8 +4,7 @@ import { z } from 'zod'
 import { MAX_HANDLE_INPUT } from '../../lib/accounts/handles'
 import { MAX_TASK_TEXT } from '../../lib/board/limits'
 import { channelSchema, messageIdSchema, textSchema } from '../../lib/inputs'
-import { assigneeRecord } from '../../lib/tasks/assignment'
-import { ASSIGNEE_LABEL, fieldLabels, MAX_PROJECT, PRIORITIES, validFields } from '../../lib/tasks/labels'
+import { fieldLabels, MAX_PROJECT, PRIORITIES, validFields } from '../../lib/tasks/labels'
 import { MAX_NEEDS } from '../../lib/tasks/limits'
 import { assigneeIn, withMentions } from '../lib/recipients'
 import { openWorkspace, threadIn, writableChannelIn } from '../lib/workspace'
@@ -34,15 +33,13 @@ export default defineTool({
   async execute({ channel: path, text, assignee, needs, fields }, ctx) {
     const workspace = await openWorkspace(ctx)
     const channel = writableChannelIn(workspace, path)
-    const { dev, postId } = workspace
     await Promise.all(needs.map(async (id) => await threadIn(workspace, id)))
-    const record = await assigneeRecord(dev, dev, assignee === undefined ? null : await assigneeIn(channel, assignee))
-    const { task } = await dev.tasks.create(path, {
-      id: postId,
+    const { task } = await workspace.dev.tasks.create(path, {
+      id: workspace.postId,
+      for: assignee === undefined ? null : await assigneeIn(workspace, channel, assignee),
       text: await withMentions(workspace, channel, text),
-      for: record.for,
       needs,
-      labels: { ...(fields && fieldLabels(fields)), ...(record.label !== null && { [ASSIGNEE_LABEL]: record.label }) },
+      labels: fields && fieldLabels(fields),
       noSync: true,
     })
     return { ok: true, id: task.id }

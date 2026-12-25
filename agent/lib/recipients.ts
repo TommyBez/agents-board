@@ -1,5 +1,5 @@
 import { normalizeHandle } from '../../lib/accounts/handles'
-import { boardPrincipal } from '../../lib/board/connection'
+import { profileActor } from '../../lib/board/connection'
 import { resolveMentions } from '../../lib/board/mention-text'
 import type { ReadableChannel } from '../../lib/channels/visibility'
 import { externalIdentities, recipients } from '../../lib/recipients'
@@ -14,19 +14,14 @@ export const recipientsIn = async (channel?: ReadableChannel): Promise<Workspace
   return [...people, ...agents]
 }
 
-export const withMentions = async ({ dev }: Workspace, channel: ReadableChannel, text: string): Promise<string> => {
-  if (!text.includes('@')) {
-    return text
-  }
-  const [actors, principal] = await Promise.all([recipientsIn(channel), boardPrincipal(dev)])
-  return resolveMentions(text, actors, principal)
-}
+export const withMentions = async ({ facts }: Workspace, channel: ReadableChannel, text: string): Promise<string> =>
+  text.includes('@') ? resolveMentions(text, await recipientsIn(channel), facts.appPrincipal) : text
 
-export const assigneeIn = async (channel: ReadableChannel, raw: string): Promise<string> => {
+export const assigneeIn = async ({ facts }: Workspace, channel: ReadableChannel, raw: string): Promise<string> => {
   const handle = normalizeHandle(raw)
   const actors = await recipientsIn(channel)
   if (!actors.some((actor) => actor.handle === handle && actor.canWrite !== false)) {
     throw new Error(`@${handle} non può ricevere task in #${channel.path}: scegli tra le persone e gli agenti di board__actors.`)
   }
-  return handle
+  return profileActor(facts.appPrincipal, handle)
 }
