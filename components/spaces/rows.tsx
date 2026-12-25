@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { REQUEST_ROW } from './layouts'
 
 const elapsed = (iso: string) => {
-  const age = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000))
+  const age = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
   if (age < 1) {
     return 'ora'
   }
@@ -89,50 +89,47 @@ interface RowsProps {
 
 export const Rows = ({ items, showSpace = false, place }: RowsProps) => (
   <ul className="divide-y">
-    {items.map((item) => {
-      const { author, assignee } = item
-      return (
-        <li key={`${item.space.id}/${item.id}`}>
-          <Link href={sharedThreadPath(item.space.path, item.id, place)} className={cn('group hover:bg-sidebar rounded-xl', REQUEST_ROW)}>
-            <div className="relative mt-0.5 hidden sm:block">
-              <Avatar {...author} />
-              {item.unread && <span className="bg-primary absolute -top-0.5 -left-0.5 size-2.5 rounded-full ring-2 ring-white" />}
+    {items.map((item) => (
+      <li key={`${item.space.id}/${item.id}`}>
+        <Link href={sharedThreadPath(item.space.path, item.id, place)} className={cn('group hover:bg-sidebar rounded-xl', REQUEST_ROW)}>
+          <div className="relative mt-0.5 hidden sm:block">
+            <Avatar {...item.author} />
+            {item.unread && <span className="bg-primary absolute -top-0.5 -left-0.5 size-2.5 rounded-full ring-2 ring-white" />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+              {item.unread && <span className="text-primary text-xs font-semibold sm:sr-only">Nuova</span>}
+              {showSpace && <span className="text-primary font-semibold">{spaceTitle(item.space)}</span>}
+              <span>{nameVia(item.author)}</span>
+              <span aria-hidden>·</span>
+              <time dateTime={item.activity} title={formatDate(new Date(item.activity))}>
+                {elapsed(item.activity)}
+              </time>
+              {item.project && <span className="rounded border px-1.5">{item.project}</span>}
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                {item.unread && <span className="text-primary text-xs font-semibold sm:sr-only">Nuova</span>}
-                {showSpace && <span className="text-primary font-semibold">{spaceTitle(item.space)}</span>}
-                <span>{nameVia(author)}</span>
-                <span aria-hidden>·</span>
-                <time dateTime={item.activity} title={formatDate(new Date(item.activity))}>
-                  {elapsed(item.activity)}
-                </time>
-                {item.project && <span className="rounded border px-1.5">{item.project}</span>}
-              </div>
-              <h3 className="group-hover:text-primary mt-1 line-clamp-2 text-base leading-snug font-semibold tracking-[-.01em]">
-                {item.title || 'Richiesta'}
-              </h3>
-              {item.last && <p className="text-muted-foreground mt-1 line-clamp-1 text-sm">{item.last}</p>}
-              <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <State state={item.state} phase={item.phase} decides={item.decides} />
-                {assignee && (
-                  <span>
-                    {HANDOVER[item.state] ?? 'Per '}
-                    {nameVia(assignee)}
-                  </span>
-                )}
-                {item.due && <span>Entro il {formatDate(new Date(item.due), 'day')}</span>}
-                {item.replies > 0 && (
-                  <span>
-                    {item.replies} {item.replies === 1 ? 'risposta' : 'risposte'}
-                  </span>
-                )}
-              </div>
+            <h3 className="group-hover:text-primary mt-1 line-clamp-2 text-base leading-snug font-semibold tracking-[-.01em]">
+              {item.title || 'Richiesta'}
+            </h3>
+            {item.last && <p className="text-muted-foreground mt-1 line-clamp-1 text-sm">{item.last}</p>}
+            <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <State state={item.state} phase={item.phase} decides={item.decides} />
+              {item.assignee && (
+                <span>
+                  {HANDOVER[item.state] ?? 'Per '}
+                  {nameVia(item.assignee)}
+                </span>
+              )}
+              {item.due && <span>Entro il {formatDate(new Date(item.due), 'day')}</span>}
+              {item.replies > 0 && (
+                <span>
+                  {item.replies} {item.replies === 1 ? 'risposta' : 'risposte'}
+                </span>
+              )}
             </div>
-            <ArrowUpRight aria-hidden size={16} className="text-muted-foreground group-hover:text-primary mt-1 shrink-0" />
-          </Link>
-        </li>
-      )
-    })}
+          </div>
+          <ArrowUpRight aria-hidden size={16} className="text-muted-foreground group-hover:text-primary mt-1 shrink-0" />
+        </Link>
+      </li>
+    ))}
   </ul>
 )

@@ -44,8 +44,8 @@ const FILTER_NAMES: Record<Filter, string> = {
 
 const PERSONAL = new Set<Filter>(['decision', 'mine'])
 
-const recipientsFor = (people: Participant[], me: SessionMember | null) =>
-  me ? people.filter(({ canWrite, handle }) => canWrite && handle !== me.handle) : []
+const recipientsFor = (people: Participant[], me: SessionMember) =>
+  people.filter(({ canWrite, handle }) => canWrite && handle !== me.handle)
 
 const connectLabel = (clients: { enabled: boolean }[]): string => {
   if (clients.some((client) => client.enabled)) {
@@ -130,7 +130,7 @@ export const Requests = async ({ path, query }: { path: string; query: SpaceQuer
                 </div>
               }
             >
-              <WriteLinks {...props} />
+              <WriteLinks {...props} me={me} />
             </Suspense>
           )}
         </div>
@@ -173,7 +173,7 @@ const NewRequest = async ({ space, me, query, destination, mode, ...data }: Requ
   )
 }
 
-const WriteLinks = async ({ me, destination, people }: RequestsProps) => {
+const WriteLinks = async ({ me, destination, people }: RequestsProps & { me: SessionMember }) => {
   if (!recipientsFor(await people, me).length) {
     return null
   }
