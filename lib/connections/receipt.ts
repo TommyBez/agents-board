@@ -8,7 +8,7 @@ import { db } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
 import type { TaskActor } from '@/lib/tasks/commands'
 
-import { contacted, grantedConnection } from './live'
+import { contacted, grantedConnection, liveThrough } from './live'
 
 export const CHECK_MINUTES = 10
 export const CLEARED_CHECK = { checkId: null, checkRequestedAt: null, confirmedAt: null }
@@ -45,11 +45,7 @@ export const beginCheck = async (userId: string, clientId: string): Promise<bool
     .update(spaceConnection)
     .set({ checkId: randomUUID(), checkRequestedAt: sql`now()`, confirmedAt: null })
     .where(
-      and(
-        eq(spaceConnection.userId, userId),
-        eq(spaceConnection.clientId, clientId),
-        exists(answering(eq(grantedConnection.userId, userId), eq(grantedConnection.clientId, clientId)))
-      )
+      and(eq(spaceConnection.userId, userId), eq(spaceConnection.clientId, clientId), exists(answering(liveThrough(userId, clientId))))
     )
   return rowCount === 1
 }
