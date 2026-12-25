@@ -6,6 +6,7 @@ import type { Column, SQL } from 'drizzle-orm'
 
 import { asBoardError } from '@/lib/board/errors'
 import { readableRoot } from '@/lib/board/threads'
+import { DAY } from '@/lib/dates'
 import { db } from '@/lib/db'
 import type { Database } from '@/lib/db/database'
 import { organization, profile, spaceDecision as decision, user } from '@/lib/db/schema'
@@ -22,7 +23,7 @@ import { CHOICES, CLOSED_DECISIONS, isChoice, isOpenDecision, OPEN_DECISIONS } f
 import { expectedResult } from './expected-result'
 import { activeMembership } from './membership'
 import type { Side } from './model'
-import { DECISION_TTL_MS, MAX_DECISION_TEXT } from './model'
+import { MAX_DECISION_TEXT } from './model'
 
 type DecisionRow = typeof decision.$inferSelect
 export type Decision = DecisionRow & { handle: string | null }
@@ -90,17 +91,6 @@ export const waitingDecision = async (spaceId: string, taskId: string, epoch: nu
   return rows.at(0)
 }
 
-const contactOf = async (spaceId: string, side: Side): Promise<string | null> => {
-  const [contact] = await db
-    .select({ userId: activeMembership.userId })
-    .from(activeMembership)
-    .innerJoin(profile, eq(profile.userId, activeMembership.userId))
-    .where(contactIn(spaceId, side))
-    .orderBy(activeMembership.joinedAt)
-    .limit(1)
-  return contact?.userId ?? null
-}
-
 const current = async (actor: SpaceActor, id: string) => {
   const root = await readableRoot(id, await actor.shared.live())
   ensure(root && root.channel === actor.shared.space.path, 'decision_stale')
@@ -109,11 +99,7 @@ const current = async (actor: SpaceActor, id: string) => {
 
 type DecisionRequest = Pick<DecisionRow, 'question' | 'consequence' | 'side' | 'epoch'> & { replaces?: number }
 
-const PROPOSED = ['question', 'consequence', 'side', 'deciderId'] as const
-type Proposal = Pick<DecisionRow, (typeof PROPOSED)[number]>
-
-const asksTheSame = (actor: SpaceActor, last: DecisionRow, proposal: Proposal) =>
-  last.requestedBy === actor.profile && PROPOSED.every((field) => last[field] === proposal[field])
+const PROPOSED = ['question', 'consequence', 'side', 'deciderId', 'requestedBy'] as const
 
 const stillApplies = (last: DecisionRow, root: TaskRoot) =>
   isOpenDecision(last.status) &&
@@ -131,19 +117,25 @@ const assertMayPropose = (actor: SpaceActor, root: TaskRoot, last: DecisionRow |
   }
 }
 
-const prepareDecision = async (actor: SpaceActor, root: TaskRoot, input: DecisionRequest, proposal: Proposal): Promise<DecisionRow> => {
+const prepareDecision = async (actor: SpaceActor, root: TaskRoot, input: DecisionRequest) => {
   const { space } = actor.shared
+  const { question, consequence, side } = input
+  const [contact] = await db
+    .select({ userId: activeMembership.userId })
+    .from(activeMembership)
+    .innerJoin(profile, eq(profile.userId, activeMembership.userId))
+    .where(contactIn(space.id, side))
+    .orderBy(activeMembership.joinedAt)
+    .limit(1)
+  const proposal = { question, consequence, side, deciderId: contact?.userId ?? null, requestedBy: actor.profile }
   return await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${space.id}:${root.id}`},0))`)
-    const rows = await tx.select().from(decision).where(topic(space.id, root.id)).orderBy(desc(decision.version)).limit(1).for('update')
-    const last = rows.at(0)
-    if (last && asksTheSame(actor, last, proposal) && stillApplies(last, root)) {
+    const [last] = await tx.select().from(decision).where(topic(space.id, root.id)).orderBy(desc(decision.version)).limit(1).for('update')
+    if (last !== undefined && PROPOSED.every((field) => last[field] === proposal[field]) && stillApplies(last, root)) {
       return last
     }
     assertMayPropose(actor, root, last, input)
-    if (last && isOpenDecision(last.status)) {
-      await update(tx, { status: 'superseded' }, eq(decision.id, last.id))
-    }
+    await withdrawDecisions(tx, space.id, 'taskId', root.id)
     const [created] = await tx
       .insert(decision)
       .values({
@@ -154,9 +146,8 @@ const prepareDecision = async (actor: SpaceActor, root: TaskRoot, input: Decisio
         version: (last?.version ?? 0) + 1,
         epoch: root.task.epoch,
         fingerprint: fingerprint(root),
-        requestedBy: actor.profile,
         status: 'preparing',
-        expiresAt: new Date(Date.now() + DECISION_TTL_MS),
+        expiresAt: new Date(Date.now() + 7 * DAY),
       })
       .returning()
     return created
@@ -191,18 +182,15 @@ const postProposal = async (actor: SpaceActor, root: TaskRoot, asked: Decision):
 }
 
 export const requestDecision = async (actor: SpaceActor, root: TaskRoot, input: DecisionRequest) => {
-  const { space } = actor.shared
-  const { question, consequence, side } = input
   ensure(
-    [question, consequence].every((text) => text !== '' && text.length <= MAX_DECISION_TEXT),
+    [input.question, input.consequence].every((text) => text !== '' && text.length <= MAX_DECISION_TEXT),
     'question_invalid'
   )
   await assertTaskAccess(actor, root.channel)
-  await actor.writeText(root.channel, question)
-  const deciderId = await contactOf(space.id, side)
-  const prepared = await prepareDecision(actor, root, input, { question, consequence, side, deciderId })
+  await actor.writeText(root.channel, input.question)
+  const prepared = await prepareDecision(actor, root, input)
   const latest = prepared.status === 'preparing' ? await openDecision(actor, prepared) : root
-  const [asked] = await decisionHistory(space.id, root.id)
+  const [asked] = await decisionHistory(actor.shared.space.id, root.id)
   ensure(asked?.version === prepared.version, 'decision_stale')
   await actor.taskChanged({ before: root, after: latest })
   const announced = asked.status !== 'waiting' || (asked.version === 1 && asked.handle !== null)
@@ -215,9 +203,8 @@ export const answerDecision = async (actor: HumanActor, id: string, version: num
     (choice === 'accept' || answer !== '') && answer.length <= MAX_DECISION_TEXT,
     `Indica i limiti o le modifiche richieste, entro ${MAX_DECISION_TEXT} caratteri.`
   )
-  const rows = await db.select().from(decision).where(addressedTo(actor, id))
-  const row = rows.at(0)
-  demand(row, wrongPerson)
+  const [row] = await db.select().from(decision).where(addressedTo(actor, id))
+  demand(row !== undefined, wrongPerson)
   await actor.writeText(actor.shared.space.path, answer)
   ensure(row.version === version && row.status === 'waiting' && matches(row, await current(actor, row.taskId)), 'decision_stale')
   ensure(
