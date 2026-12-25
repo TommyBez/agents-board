@@ -15,8 +15,9 @@ import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { invitation, member, organization, profile, user } from '@/lib/db/schema'
+import type { invite } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
-import { deliverInvitation, sendEmail } from '@/lib/email'
+import { sendEmail } from '@/lib/email'
 import type { SessionMember } from '@/lib/session'
 import { demand } from '@/lib/user-error'
 
@@ -45,6 +46,17 @@ const spacesOf = async (tx: Tx, person: SQL) => {
   return new Set(rows.map((row) => row.id))
 }
 
+export const deliverInvitation = async (table: typeof invite | typeof invitation, id: string, sending: Promise<void>) => {
+  try {
+    await sending
+    await db.update(table).set({ sentAt: new Date() }).where(eq(table.id, id))
+    return true
+  } catch (error) {
+    console.error('[t-board] invitation email failed:', error instanceof Error ? error.message : error)
+    return false
+  }
+}
+
 export const inviteToSpace = async (me: SessionMember, path: string, address: string, side: Side, canConnect: boolean) => {
   const email = normalizeEmail(address)
   demand(isValidEmail(email), 'Controlla l’indirizzo email.')
@@ -69,8 +81,9 @@ export const inviteToSpace = async (me: SessionMember, path: string, address: st
   })
   const expires = formatDate(expiresAt, 'dayTime')
   return await deliverInvitation(
-    sendEmail(email, SpaceInviteEmail, { inviter: fullName(me), canConnect, space: space.name, purpose: space.purpose, url, expires }),
-    () => db.update(invitation).set({ sentAt: new Date() }).where(eq(invitation.id, id))
+    invitation,
+    id,
+    sendEmail(email, SpaceInviteEmail, { inviter: fullName(me), canConnect, space: space.name, purpose: space.purpose, url, expires })
   )
 }
 

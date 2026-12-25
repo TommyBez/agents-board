@@ -12,9 +12,9 @@ import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { invite, inviteRequest, member, profile } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
-import { deliverInvitation, sendEmail } from '@/lib/email'
+import { sendEmail } from '@/lib/email'
 import type { SessionMember } from '@/lib/session'
-import { findSpaceInvitation } from '@/lib/spaces/invitations'
+import { deliverInvitation, findSpaceInvitation } from '@/lib/spaces/invitations'
 import { INTERNAL } from '@/lib/spaces/model'
 import { demand } from '@/lib/user-error'
 
@@ -81,9 +81,6 @@ const issue = async (tx: Tx, { email, requestId }: Recipient, inviter: SessionMe
   return { id, email, link: { url, expires: formatDate(expiresAt, 'dayTime') } }
 }
 
-const deliver = async (id: string, sending: Promise<void>) =>
-  await deliverInvitation(sending, () => db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, id)))
-
 const inviteRecipient = async (recipient: (tx: Tx) => Recipient | Promise<Recipient>, inviter: SessionMember): Promise<void> => {
   const { id, email, link } = await db.transaction(async (tx) => {
     const found = await recipient(tx)
@@ -93,7 +90,7 @@ const inviteRecipient = async (recipient: (tx: Tx) => Recipient | Promise<Recipi
     return await issue(tx, { ...found, email: address }, inviter)
   })
   demand(
-    await deliver(id, sendEmail(email, InviteEmail, { ...link, inviter: fullName(inviter) })),
+    await deliverInvitation(invite, id, sendEmail(email, InviteEmail, { ...link, inviter: fullName(inviter) })),
     `Invito creato, ma l’email non è partita. Riprova con «${RESEND_INVITE}» nella lista degli inviti.`
   )
 }
@@ -131,7 +128,7 @@ export const requestAdminAccess = async (): Promise<void> => {
     return refused ? null : await issue(tx, { email }, null)
   })
   if (issued) {
-    await deliver(issued.id, sendEmail(email, AdminAccessEmail, issued.link))
+    await deliverInvitation(invite, issued.id, sendEmail(email, AdminAccessEmail, issued.link))
   }
 }
 

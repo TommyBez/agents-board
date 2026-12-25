@@ -26,14 +26,3 @@ export const sendEmail = async <Props extends object>(
     throw new Error(`Invio email non riuscito: ${error.name}`)
   }
 }
-
-export const deliverInvitation = async (sending: Promise<void>, recordSent: () => Promise<unknown>): Promise<boolean> => {
-  try {
-    await sending
-    await recordSent()
-    return true
-  } catch (error) {
-    console.error('[t-board] invitation email failed:', error instanceof Error ? error.message : error)
-    return false
-  }
-}
