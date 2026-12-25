@@ -12,10 +12,7 @@ export const memberRemovalRefusal = (owner: string, actor: string, target: strin
   if (target === owner) {
     return 'Chi ha creato il canale non può essere rimosso.'
   }
-  if (target !== actor && actor !== owner) {
-    return 'Solo chi ha creato il canale può rimuovere altre persone.'
-  }
-  return null
+  return target !== actor && actor !== owner ? 'Solo chi ha creato il canale può rimuovere altre persone.' : null
 }
 
 export const mayArchiveChannel = (viewer: { isAdmin: boolean }, channel: string): boolean => viewer.isAdmin && channel !== HOME_CHANNEL
