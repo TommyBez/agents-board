@@ -8,7 +8,8 @@ export const useStickToBottom = (initial: boolean) => {
   const following = useRef(initial)
   const held = useRef<{ pages: number; below: number } | null>(null)
   return useMemo(() => {
-    const settle = () => {
+    const settle = (follow = false) => {
+      following.current ||= follow
       if (following.current && ref.current) {
         ref.current.scrollTop = ref.current.scrollHeight
       }
@@ -18,8 +19,7 @@ export const useStickToBottom = (initial: boolean) => {
       isFollowing: () => following.current,
       settle,
       handleFollow: () => {
-        following.current = true
-        settle()
+        settle(true)
       },
       reveal: (id: string) => {
         ref.current?.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })

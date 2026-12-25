@@ -36,11 +36,7 @@ export const ChannelMessages = ({ channel, page, pages }: { channel: string; pag
   useLayoutEffect(() => {
     const arrived = latestId !== undefined && latestId !== settled.current.latestId
     settled.current = { latestId, typing, today }
-    if (arrived && mine) {
-      stick.handleFollow()
-    } else {
-      stick.settle()
-    }
+    stick.settle(arrived && mine)
     if (arrived) {
       setUnseen(!stick.isFollowing())
     }
