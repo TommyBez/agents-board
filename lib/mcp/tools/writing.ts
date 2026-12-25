@@ -11,7 +11,7 @@ import { isTaskRoot } from '@/lib/tasks/policy'
 
 import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
-import { ToolError } from '../errors'
+import { demand } from '../errors'
 import { SAME_KEY_ON_RETRY } from '../instructions'
 import { messageView, viewContext } from '../views'
 import { defineTool } from './define'
@@ -49,9 +49,7 @@ const messagePayload = async (caller: Caller, channel: string, input: z.infer<ty
   const files = await uploadAttachments(caller, input.attachments)
   if (files || caller.space) {
     const access = await caller.live()
-    if (!access.canRead(channel)) {
-      throw new ToolError('not_found', 'Channel unavailable.')
-    }
+    demand(access.canRead(channel), 'not_found', 'Channel unavailable.')
   }
   return {
     text,
@@ -220,9 +218,7 @@ export const writingTools = {
     capabilities: ['edit'],
     run: async ({ id, set, unset, if: condition }, caller) => {
       const reserved = unset?.map(reservedLabelIssue).find((issue) => issue !== null)
-      if (reserved !== undefined) {
-        throw new ToolError('reserved_label', reserved)
-      }
+      demand(reserved === undefined, 'reserved_label', reserved)
       const root = await caller.rootOf(id)
       const change = { set, unset, if: condition }
       await (root.id === id && isTaskRoot(root) ? labelTask(caller, root, change) : caller.board.label(id, change))

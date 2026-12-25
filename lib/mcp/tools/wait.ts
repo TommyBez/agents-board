@@ -2,7 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 
 import type { Caller } from '../context'
-import { ToolError } from '../errors'
+import { demand } from '../errors'
 
 export const MCP_MAX_WAIT_SECONDS = 240
 export const MCP_DEFAULT_WAIT_SECONDS = 60
@@ -18,9 +18,7 @@ export const waitInSlices = async function* waitInSlices<T>(
 ) {
   const slice = async (ms: number) => {
     const result = await wait(ms)
-    if (signal.aborted) {
-      throw new ToolError('cancelled', 'The caller cancelled the wait.')
-    }
+    demand(!signal.aborted, 'cancelled', 'The caller cancelled the wait.')
     return { result, live: await caller.live() }
   }
   const deadline = Date.now() + timeoutSeconds * 1000

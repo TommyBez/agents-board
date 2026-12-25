@@ -1,4 +1,5 @@
 import 'server-only'
+import { MAX_PROFILE } from '@/lib/agents'
 import { asBoardError } from '@/lib/board/errors'
 import { databaseFailure } from '@/lib/db/failure'
 import { MentionError } from '@/lib/mentions'
@@ -22,6 +23,7 @@ const MESSAGES: Record<string, string> = {
   invalid_cursor: 'That cursor is not valid here. Read again without it.',
   invalid_after: '"after" is not valid here.',
   invalid_profile: 'The agent name or avatar is not valid.',
+  invalid_as: `"as" must start with a letter and use up to ${MAX_PROFILE} letters, digits and hyphens.`,
   message_deleted: 'That message was deleted.',
   reserved_label: 'Labels under "board." are managed by the board: use the task tools instead.',
   invalid_needs: 'A dependency is not a readable task, is the task itself, was canceled, or would create a cycle.',
@@ -63,7 +65,17 @@ export class ToolError extends Error {
   }
 }
 
-export const notFound = (what: string) => new ToolError('not_found', `${what} not found, or not readable by the person you act for.`)
+export const demand: (condition: boolean | object | null | undefined, code: string, message?: string) => asserts condition = (
+  condition,
+  code,
+  message
+) => {
+  if (condition === false || condition === null || condition === undefined) {
+    throw new ToolError(code, message)
+  }
+}
+
+export const notFound = (what: string) => `${what} not found, or not readable by the person you act for.`
 
 interface ToolFailure {
   code: string

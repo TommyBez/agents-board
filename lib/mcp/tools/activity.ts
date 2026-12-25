@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import { actorHandle } from '@/lib/board/connection'
 
-import { ToolError } from '../errors'
+import { demand } from '../errors'
 import { messageView, viewContext } from '../views'
 import { defineTool } from './define'
 import { channelField, cursorField, messageIdField } from './shared'
@@ -50,9 +50,7 @@ export const activityTools = {
         async (ms) => await caller.board.wait({ ...filters, after: cursor }, { timeout: ms, signal })
       )
       for await (const { result: event, live } of slices) {
-        if (scope !== null && !live.canRead(scope)) {
-          throw new ToolError('not_found', `Channel "${scope}" is no longer readable by the person you act for.`)
-        }
+        demand(scope === null || live.canRead(scope), 'not_found', `Channel "${scope}" is no longer readable by the person you act for.`)
         if (!event) {
           continue
         }

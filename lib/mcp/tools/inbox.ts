@@ -6,7 +6,7 @@ import { INBOX_ACTIONS, INBOX_VIEWS } from '@/lib/inbox/model'
 import type { InboxChange } from '@/lib/inbox/model'
 import { cursorSchema } from '@/lib/inputs'
 
-import { ToolError } from '../errors'
+import { demand } from '../errors'
 import { messageView, viewContext } from '../views'
 import { defineTool } from './define'
 import { channelField, cursorField, limitField, messageIdField } from './shared'
@@ -14,7 +14,7 @@ import { waitInSlices, waitSecondsField } from './wait'
 
 export const INBOX_ERRORS = { cursor_expired: 'This inbox cursor has expired. Use read_inbox for a fresh cursor.' }
 
-const invalidSnooze = () => new ToolError('invalid_request', 'Provide a future until for snooze only.')
+const SNOOZE_RULE = 'Provide a future until for snooze only.'
 
 const changeInput = z.object({
   action: z.enum(INBOX_ACTIONS),
@@ -24,21 +24,15 @@ const changeInput = z.object({
 })
 
 const requestedChange = ({ action, id, channel, until }: z.infer<typeof changeInput>): InboxChange => {
-  if (until !== undefined && action !== 'snooze') {
-    throw invalidSnooze()
-  }
+  demand(until === undefined || action === 'snooze', 'invalid_request', SNOOZE_RULE)
   if (channel !== undefined && id === undefined && (action === 'follow' || action === 'unfollow')) {
     return { action, channel }
   }
-  if (id === undefined || channel !== undefined) {
-    throw new ToolError('invalid_request', 'Give a message id, or a channel instead for follow / unfollow.')
-  }
+  demand(id !== undefined && channel === undefined, 'invalid_request', 'Give a message id, or a channel instead for follow / unfollow.')
   if (action !== 'snooze') {
     return { action, id }
   }
-  if (until === undefined) {
-    throw invalidSnooze()
-  }
+  demand(until !== undefined, 'invalid_request', SNOOZE_RULE)
   return { action, id, until }
 }
 
@@ -76,9 +70,7 @@ export const inboxTools = {
         caller.channel(change.channel)
       }
       const outcome = await changeInbox(caller.board, change)
-      if (!outcome.ok) {
-        throw invalidSnooze()
-      }
+      demand(outcome.ok, 'invalid_request', SNOOZE_RULE)
       return { ok: true, action: change.action }
     },
   }),
@@ -101,9 +93,7 @@ export const inboxTools = {
         async (ms) => await caller.board.inbox.poll({ after: cursor, wait: Math.max(1, Math.round(ms / 1000)) }, signal)
       )
       for await (const { result: page, live } of slices) {
-        if (channel !== undefined && !live.canRead(channel)) {
-          throw new ToolError('not_found', 'Channel unavailable.')
-        }
+        demand(channel === undefined || live.canRead(channel), 'not_found', 'Channel unavailable.')
         const arrivals = page.events.flatMap((event) =>
           event.type === 'inbox.item' && (event.change === 'arrived' || event.change === 'woke') ? [event] : []
         )

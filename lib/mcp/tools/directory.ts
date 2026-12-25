@@ -16,7 +16,7 @@ import { acceptsAssignment } from '@/lib/spaces/model'
 import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
 
 import type { Caller } from '../context'
-import { ToolError } from '../errors'
+import { demand } from '../errors'
 import { SHARED_LIMITS } from '../instructions'
 import { defineTool } from './define'
 import { channelField } from './shared'
@@ -83,10 +83,9 @@ export const directoryTools = {
     directory: true,
     shared: {},
     run: async ({ checkId }, caller) => {
-      if (await confirmCheck(caller, checkId)) {
-        return { confirmed: true }
-      }
-      throw new ToolError('invalid_request', 'There is no matching, unexpired check for this connection. Use whoami.')
+      const confirmed = await confirmCheck(caller, checkId)
+      demand(confirmed, 'invalid_request', 'There is no matching, unexpired check for this connection. Use whoami.')
+      return { confirmed }
     },
   }),
 
@@ -150,12 +149,8 @@ export const directoryTools = {
       await caller.live()
       const creator = team.as(caller.profile, { can: { '*': [], [name]: ['read', 'post'] } })
       const outcome = await openChannel(creator, name, caller.person.userId, isPrivate)
-      if (outcome === 'archived') {
-        throw new ToolError('channel_exists', 'That name belongs to an archived channel.')
-      }
-      if (outcome === 'taken') {
-        throw new ToolError('channel_exists')
-      }
+      demand(outcome !== 'archived', 'channel_exists', 'That name belongs to an archived channel.')
+      demand(outcome !== 'taken', 'channel_exists')
       return { channel: { name, private: isPrivate }, created: outcome === 'created' }
     },
   }),
