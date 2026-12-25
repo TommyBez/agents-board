@@ -82,22 +82,16 @@ export const activity = async (
   const named = nameDirectory(people, identities)
   const reviews = new Map(decisions.map((row) => [row.taskId, row]))
   const history = new Map(read.map((r) => [r.threadId, r.revision]))
+  const latest = search === '' && before === ''
+  const listed = latest && typeof older === 'string' ? [...threads, ...(await outstanding(actor, label))] : threads
+  const isListed = (id: string) => listed.some(({ message }) => message.id === id)
+  const unlisted = latest && project === '' ? decisions.filter((row) => isOpenDecision(row.status) && !isListed(row.taskId)) : []
   const rows = new Map<string, ThreadSummaryView>()
-  const include = (summaries: ThreadSummaryView[]) => {
-    for (const summary of summaries) {
-      const { id, deleted, channel } = summary.message
-      if (!deleted && channel === space.path && !rows.has(id)) {
-        rows.set(id, summary)
-      }
+  for (const summary of [...listed, ...(await reviewedThreads(actor, unlisted))]) {
+    const { id, deleted, channel } = summary.message
+    if (!deleted && channel === space.path && !rows.has(id)) {
+      rows.set(id, summary)
     }
-  }
-  include(threads)
-  if (typeof older === 'string' && search === '' && before === '') {
-    include(await outstanding(actor, label))
-  }
-  if (search === '' && before === '' && project === '') {
-    const unlisted = decisions.filter((row) => !rows.has(row.taskId) && isOpenDecision(row.status))
-    include(await reviewedThreads(actor, unlisted))
   }
   const belongsToViewer = (handle: string | null) =>
     handle !== null && (handle === actor.profile || identities.get(handle)?.userId === person.userId)
