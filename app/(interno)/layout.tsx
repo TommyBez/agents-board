@@ -1,5 +1,4 @@
 import { Suspense } from 'react'
-import type { ReactNode } from 'react'
 
 import { Sidebar } from '@/components/t-board/sidebar'
 import { WorkspaceData } from '@/components/t-board/workspace-data'
@@ -9,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 import { directory, viewerActor, workspaceSession } from './workspace'
 
-export default function WorkspaceLayout({ children }: { children: ReactNode }) {
+export default function WorkspaceLayout({ children }: LayoutProps<'/'>) {
   return (
     <WorkspaceData data={{ directory: directory(), viewer: viewerActor(), scheduledFiles: boardDeployment().scheduledFiles }}>
       <div className="bg-background flex h-dvh min-h-0 overflow-hidden">
