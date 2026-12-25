@@ -1,12 +1,11 @@
 import type { Metadata } from 'next'
-import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { clientName } from '@/components/account/client-name'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
 import { readAuthorization } from '@/lib/accounts/authorization'
-import { nextStep } from '@/lib/accounts/entry'
+import { enter } from '@/lib/accounts/entry'
 import { fullName } from '@/lib/accounts/profile'
 import { getOAuthClientInfo } from '@/lib/connections/clients'
 import { connectionChoice } from '@/lib/connections/consent'
@@ -46,15 +45,11 @@ const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
   const query = new URLSearchParams(signed)
   const user = await getSessionUser()
   if (user?.onboarded !== true) {
-    const { href } = await nextStep(user, { authorization: signed })
-    redirect(href)
+    return await enter(user, { authorization: signed })
   }
 
   const clientId = query.get('client_id') ?? ''
-  const [client, { spaces, existing }] = await Promise.all([
-    clientId ? getOAuthClientInfo(clientId) : null,
-    connectionChoice(user.userId, clientId),
-  ])
+  const [client, { spaces, existing }] = await Promise.all([getOAuthClientInfo(clientId), connectionChoice(user.userId, clientId)])
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
   const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host ?? ''
   const clientIdHost = clientId.startsWith('https://') ? (URL.parse(clientId)?.host ?? '') : ''

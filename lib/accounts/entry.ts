@@ -1,4 +1,6 @@
 import 'server-only'
+import { redirect } from 'next/navigation'
+
 import { entryPath } from '@/lib/channels/routes'
 import { db } from '@/lib/db'
 import { withQuery } from '@/lib/links'
@@ -44,6 +46,11 @@ export const nextStep = async (me: Member | null, { authorization = null, target
     }
   }
   return { kind: 'onboarding', href: withQuery(ACCOUNT_PATHS.onboarding, authorization), space: null }
+}
+
+export const enter = async (me: Member | null, arrival?: Arrival): Promise<never> => {
+  const { href } = await nextStep(me, arrival)
+  redirect(href)
 }
 
 export const pathAfterInvitation = (token: string): string => (isSpaceToken(token) ? acceptPath(token) : '/')

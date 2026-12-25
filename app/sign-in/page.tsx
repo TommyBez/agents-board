@@ -1,12 +1,11 @@
 import type { Metadata } from 'next'
-import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { AuthForm } from '@/components/account/auth-form'
 import { AuthCard } from '@/components/account/form-ui'
 import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { readAuthorization } from '@/lib/accounts/authorization'
-import { nextStep } from '@/lib/accounts/entry'
+import { enter } from '@/lib/accounts/entry'
 import { getSessionUser } from '@/lib/session'
 import { spaceReturn } from '@/lib/spaces/routes'
 
@@ -39,8 +38,7 @@ const SignIn = async ({ searchParams }: PageProps<'/sign-in'>) => {
   const target = spaceReturn(params)
   const me = await getSessionUser()
   if (me) {
-    const { href } = await nextStep(me, { target })
-    redirect(href)
+    return await enter(me, { target })
   }
   return <AuthForm next={target?.href ?? '/'} />
 }

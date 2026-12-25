@@ -1,15 +1,11 @@
-import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { Brand } from '@/components/brand'
 import { SkeletonStatus } from '@/components/skeleton'
-import { nextStep } from '@/lib/accounts/entry'
+import { enter } from '@/lib/accounts/entry'
 import { getSessionUser } from '@/lib/session'
 
-const Enter = async (): Promise<never> => {
-  const { href } = await nextStep(await getSessionUser())
-  redirect(href)
-}
+const Enter = async () => await enter(await getSessionUser())
 
 export default function Home() {
   return (

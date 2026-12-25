@@ -6,7 +6,7 @@ import { AuthForm } from '@/components/account/auth-form'
 import { AuthCard, InvalidInvite, PRIMARY_BUTTON, TextLink } from '@/components/account/form-ui'
 import { SignOutButton } from '@/components/account/sign-out-button'
 import { AuthCardSkeleton } from '@/components/account/skeletons'
-import { nextStep, pathAfterInvitation } from '@/lib/accounts/entry'
+import { enter, pathAfterInvitation } from '@/lib/accounts/entry'
 import { findInvitation } from '@/lib/accounts/invitations'
 import { ACCOUNT_PATHS, INVITE_PARAM, invitePath } from '@/lib/accounts/routes'
 import { getSessionUser } from '@/lib/session'
@@ -49,8 +49,7 @@ const SignUp = async ({ searchParams }: PageProps<'/sign-up'>) => {
   }
 
   if (me) {
-    const { href } = await nextStep(me)
-    redirect(href)
+    return await enter(me)
   }
   return (
     <AuthCard title="T-Board è solo su invito">

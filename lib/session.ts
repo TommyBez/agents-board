@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { connection } from 'next/server'
 import { cache } from 'react'
 
-import { nextStep } from '@/lib/accounts/entry'
+import { enter } from '@/lib/accounts/entry'
 import { readAccount } from '@/lib/accounts/membership'
 import type { Account } from '@/lib/accounts/membership'
 import { auth } from '@/lib/auth'
@@ -26,11 +26,7 @@ export const getSessionMember = async (): Promise<SessionMember | null> => {
 
 export const requireOnboardedUser = async (target?: ReturnTarget | null): Promise<SessionMember> => {
   const user = await getSessionUser()
-  if (user?.onboarded !== true) {
-    const { href } = await nextStep(user, { target })
-    redirect(href)
-  }
-  return user
+  return user?.onboarded === true ? user : await enter(user, { target })
 }
 
 export const requireInternalUser = async (): Promise<SessionMember> => {

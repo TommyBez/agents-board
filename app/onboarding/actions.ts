@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 
 import { readAuthorization } from '@/lib/accounts/authorization'
 import type { PageParams } from '@/lib/accounts/authorization'
-import { nextStep } from '@/lib/accounts/entry'
+import { enter } from '@/lib/accounts/entry'
 import { normalizeHandle } from '@/lib/accounts/handles'
 import { handleIssue, readAccount } from '@/lib/accounts/membership'
 import { parseName } from '@/lib/accounts/profile'
@@ -41,6 +41,5 @@ export const completeOnboarding = async (params: PageParams, formData: FormData)
       redirect(ACCOUNT_PATHS.agents)
     }
     const target = authorization.state === 'absent' ? spaceReturn(params) : null
-    const { href } = await nextStep(await readAccount(me.userId), { target })
-    return redirect(href)
+    return await enter(await readAccount(me.userId), { target })
   })
