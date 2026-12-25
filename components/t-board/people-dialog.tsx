@@ -63,12 +63,10 @@ interface PeopleDialogProps {
   assignTo: (handle: string) => () => void
 }
 
-const SCOPE_TITLES = { agents: 'Agenti', people: 'Persone' }
-
 const PeopleDialog = (dialog: PeopleDialogProps) => {
   const channel = useChannel()
   const [query, setQuery] = useState('')
-  const title = dialog.scope === 'channel' ? `In #${channel}` : SCOPE_TITLES[dialog.scope]
+  const title = { channel: `In #${channel}`, agents: 'Agenti', people: 'Persone' }[dialog.scope]
   const list = { ...dialog, channel, title, query, onQuery: setQuery }
   return (
     <Modal title={title} className="max-h-[min(82dvh,670px)] max-w-[500px]">
