@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useId, useState, useTransition } from 'react'
 
 import { useSubmission } from '@/components/ui/action-form'
+import type { FormAction } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
 import { copyText } from '@/components/ui/copy'
 import { ConfirmDialog, DialogButton } from '@/components/ui/dialog'
-import type { ActionResult } from '@/lib/action-result'
 
 export const ConnectionStatus = ({ hasClients, lastContact }: { hasClients: boolean; lastContact: string | null }) => {
   const router = useRouter()
@@ -115,7 +115,7 @@ interface ConfirmActionProps {
   name: string
   title: string
   consequence: string
-  action: () => Promise<ActionResult>
+  action: FormAction
 }
 
 export const ConfirmAction = ({ label, name, title, consequence, action }: ConfirmActionProps) => (
@@ -131,7 +131,7 @@ export const ConfirmAction = ({ label, name, title, consequence, action }: Confi
   />
 )
 
-export const ReceiptForm = ({ label, request }: { label: string; request: () => Promise<ActionResult> }) => {
+export const ReceiptForm = ({ label, request }: { label: string; request: FormAction }) => {
   const { form, pending, error } = useSubmission(request)
   return (
     <>
