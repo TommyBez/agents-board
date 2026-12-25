@@ -1,20 +1,6 @@
 import type { Choice, DecisionStatus } from './decision-state'
 
-interface Rules {
-  readonly supersedesTheOpenDecision: boolean
-  readonly answersOnlyInTime: boolean
-  readonly answersOnlyToTheContact: boolean
-  readonly matchesTheBlockedTask: boolean
-  readonly confirmsTheAnswerStands: boolean
-  readonly locksTheAnswer: boolean
-  readonly stopsOnRevision: boolean
-  readonly identifiesTheReply: boolean
-  readonly closesOnlyAnswered: boolean
-  readonly recognizesAResumedTask: boolean
-  readonly boardRefusesACanceledTask: boolean
-}
-
-const rules: Rules = {
+const rules = {
   supersedesTheOpenDecision: true,
   answersOnlyInTime: true,
   answersOnlyToTheContact: true,
