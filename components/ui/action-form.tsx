@@ -13,7 +13,7 @@ import { Button } from './button'
 import type { ButtonProps } from './button'
 import { ErrorNote } from './error-note'
 
-export type ActionDone = Extract<ActionResult, { ok: true }>
+type ActionDone = Extract<ActionResult, { ok: true }>
 export type FormAction = (form: FormData) => Promise<ActionResult>
 
 const CONNECTION_LOST = 'Connessione interrotta. Verifica gli aggiornamenti prima di riprovare.'
@@ -70,7 +70,7 @@ export const useSubmission = (action: FormAction, onSuccess?: (result: ActionDon
   }
 }
 
-interface ActionFormProps {
+export interface ActionFormProps {
   action: FormAction
   onSuccess?: (result: ActionDone) => void
   confirm?: string
@@ -144,9 +144,7 @@ const Confirmation = ({ text, back }: { text: string; back: () => void }) => {
   )
 }
 
-interface ActionButtonProps extends ButtonProps, Pick<ActionFormProps, 'action' | 'confirm'> {}
-
-export const ActionButton = ({ action, confirm, ...button }: ActionButtonProps) => (
+export const ActionButton = ({ action, confirm, ...button }: ButtonProps & Pick<ActionFormProps, 'action' | 'confirm'>) => (
   <ActionForm action={action} confirm={confirm} className="space-y-2">
     <Button type="submit" {...button} />
   </ActionForm>

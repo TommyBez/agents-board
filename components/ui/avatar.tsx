@@ -1,7 +1,7 @@
 import { Avatar as AvatarFrame, AvatarFallback } from '@ui-sdk/react/avatar'
 
 import { DEV_PROFILE } from '@/lib/agents'
-import type { AuthorKind } from '@/lib/types'
+import type { AuthorKind, NamedActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const KINDS = {
@@ -35,10 +35,7 @@ const bot = (handle: string, seed: number) => {
   )
 }
 
-export interface AvatarProps {
-  handle: string
-  kind: AuthorKind
-  name: string
+export interface AvatarProps extends NamedActor {
   size?: 'xs' | 'sm' | 'md'
   className?: string
 }

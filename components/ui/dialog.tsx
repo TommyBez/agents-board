@@ -6,19 +6,14 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 import { useSubmission } from './action-form'
-import type { ActionDone, FormAction } from './action-form'
+import type { ActionFormProps } from './action-form'
 import { Button } from './button'
 import type { ButtonProps } from './button'
 import { ErrorNote } from './error-note'
 
-interface DialogState {
-  open: boolean
-  handleClose: () => void
-}
-
-const DialogContext = createContext<DialogState>({
+const DialogContext = createContext({
   open: false,
-  handleClose: () => {
+  handleClose: (): void => {
     throw new Error('No dialog to close')
   },
 })
@@ -101,15 +96,12 @@ export const Modal = ({ title, children, className, busy = false }: ModalProps) 
   )
 }
 
-export interface FormDialogProps {
+export interface FormDialogProps extends Pick<ActionFormProps, 'action' | 'children' | 'onSuccess'> {
   title: string
-  children: ReactNode
   submit: string
   cancel?: string
   danger?: boolean
   disabled?: boolean
-  action: FormAction
-  onSuccess?: (result: ActionDone) => void
 }
 
 export const FormDialog = ({ title, children, submit, cancel = 'Annulla', danger, disabled, action, onSuccess }: FormDialogProps) => {
