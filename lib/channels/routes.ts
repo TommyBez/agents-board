@@ -2,7 +2,7 @@ import { MAX_STREAM_PAGES } from '../board/limits'
 import type { InboxView } from '../inbox/model'
 import { linkTo } from '../links'
 import type { QueryValues } from '../links'
-import { INTERNAL } from '../spaces/identity'
+import { INTERNAL } from '../spaces/model'
 import { accessPath, sharedThreadPath, spacePath, SPACES } from '../spaces/routes'
 import { HOME_CHANNEL, isInternalChannel } from './policy'
 

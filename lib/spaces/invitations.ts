@@ -20,8 +20,8 @@ import { demand } from '@/lib/user-error'
 
 import { managedSpace } from './access'
 import { spaceInviteEmail } from './emails'
-import { INTERNAL } from './identity'
-import type { Side } from './identity'
+import { INTERNAL } from './model'
+import type { Side } from './model'
 
 const unavailable = 'L’invito non è più disponibile. Chiedi al referente un nuovo invito.'
 

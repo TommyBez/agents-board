@@ -9,7 +9,7 @@ import { invite, member, profile } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { deliverInvitation } from '@/lib/email'
 import type { SessionMember } from '@/lib/session'
-import { INTERNAL } from '@/lib/spaces/identity'
+import { INTERNAL } from '@/lib/spaces/model'
 import { demand } from '@/lib/user-error'
 
 import { isValidEmail, normalizeEmail } from './credentials'

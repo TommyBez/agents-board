@@ -10,7 +10,7 @@ import { CLEARED_CHECK } from '@/lib/connections/receipt'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
-import { isShared } from '@/lib/spaces/identity'
+import { isShared } from '@/lib/spaces/model'
 
 import { demand } from './errors'
 

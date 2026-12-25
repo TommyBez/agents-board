@@ -6,8 +6,7 @@ import Link from 'next/link'
 
 import { useDialog } from '@/components/ui/dialog'
 import { spaceEntry } from '@/lib/channels/routes'
-import { isShared } from '@/lib/spaces/identity'
-import { spaceTitle } from '@/lib/spaces/model'
+import { isShared, spaceTitle } from '@/lib/spaces/model'
 import type { SpaceOption } from '@/lib/spaces/model'
 import { SPACES } from '@/lib/spaces/routes'
 

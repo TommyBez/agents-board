@@ -11,7 +11,7 @@ import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
 import { durationInItalian } from '@/lib/dates'
 import { inviteParticipant } from '@/lib/spaces/actions'
-import type { Side } from '@/lib/spaces/identity'
+import type { Side } from '@/lib/spaces/model'
 import { sideTitle } from '@/lib/spaces/model'
 
 interface Props {

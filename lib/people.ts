@@ -13,7 +13,7 @@ import { listExternalAgentIdentities } from './external-agents'
 import { MentionError } from './mentions'
 import type { PeopleResponse } from './mentions'
 import { recipients } from './recipients'
-import { INTERNAL } from './spaces/identity'
+import { INTERNAL } from './spaces/model'
 import type { ChatAuthor, WorkspaceActor } from './types'
 
 export interface Viewer {

@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { spaceActor } from '@/lib/spaces/actor'
 import { requestDecision } from '@/lib/spaces/decisions'
-import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
+import { MAX_DECISION_TEXT } from '@/lib/spaces/model'
 import { blockTask, completeTask, failTask, releaseTask, renewTask } from '@/lib/tasks/commands'
 
 import { readTaskRoot } from '../tasks/access'

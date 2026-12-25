@@ -26,10 +26,8 @@ import { demand } from '@/lib/user-error'
 
 import { managedSpace } from './access'
 import { withdrawDecisions } from './decisions'
-import { INTERNAL, newSharedPath } from './identity'
-import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
-import { DEFAULT_EXAMPLE } from './model'
+import { DEFAULT_EXAMPLE, INTERNAL, MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE, newSharedPath } from './model'
 import type { Space } from './model'
 
 const missing = 'Spazio non disponibile.'

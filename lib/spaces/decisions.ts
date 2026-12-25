@@ -20,9 +20,9 @@ import { demand, UserError } from '@/lib/user-error'
 import type { HumanActor, SpaceActor } from './actor'
 import { CHOICES, CLOSED_DECISIONS, isChoice, isOpenDecision, OPEN_DECISIONS } from './decision-state'
 import { expectedResult } from './expected-result'
-import type { Side } from './identity'
-import { DECISION_TTL_MS, MAX_DECISION_TEXT } from './limits'
 import { activeMembership } from './membership'
+import type { Side } from './model'
+import { DECISION_TTL_MS, MAX_DECISION_TEXT } from './model'
 
 type DecisionRow = typeof decision.$inferSelect
 export type Decision = DecisionRow & { handle: string | null }

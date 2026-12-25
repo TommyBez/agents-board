@@ -4,7 +4,7 @@ import { QueryBuilder } from 'drizzle-orm/pg-core'
 import { activeAccount } from '../accounts/status'
 import type { Database } from '../db/database'
 import { member, organization, user } from '../db/schema'
-import { INTERNAL } from './identity'
+import { INTERNAL } from './model'
 
 export const isContact = sql<boolean>`(${member.role} = 'owner' or ${organization.clientLeadId} is not distinct from ${member.userId})`
 

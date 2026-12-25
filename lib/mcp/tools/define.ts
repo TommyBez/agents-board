@@ -2,8 +2,7 @@ import 'server-only'
 import type { ServerContext } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
-import type { Side } from '@/lib/spaces/identity'
-import type { Space } from '@/lib/spaces/model'
+import type { Side, Space } from '@/lib/spaces/model'
 import type { TaskCapabilities } from '@/lib/tasks/policy'
 
 import type { Caller, Connection } from '../context'

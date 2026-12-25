@@ -1,8 +1,23 @@
 import { viaPerson } from '../mentions'
 import type { WorkspaceActor } from '../types'
-import { INTERNAL, isShared } from './identity'
-import type { Side } from './identity'
 import type { spacesOf } from './membership'
+
+export const INTERNAL = 'interno'
+export const SHARED_PATH = /^s-[a-f0-9]{24}$/u
+
+export const SIDES = ['team', 'client'] as const
+export type Side = (typeof SIDES)[number]
+
+export const newSharedPath = (): string => `s-${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
+
+export const isShared = (space: string | { id: string }): boolean => (typeof space === 'string' ? space : space.id) !== INTERNAL
+
+export const MAX_SPACE_NAME = 64
+export const MAX_SPACE_PURPOSE = 240
+export const MAX_EXAMPLE = 500
+export const MAX_DECISION_TEXT = 500
+export const DECISION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+export const REMINDER_DELAY_HOURS = 24
 
 export const DEFAULT_EXAMPLE = 'Puoi controllare questa bozza e indicarmi le tre correzioni principali?'
 export type Space = Awaited<ReturnType<typeof spacesOf>>[number]

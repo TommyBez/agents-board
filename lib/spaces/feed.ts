@@ -12,7 +12,6 @@ import { spaceRead } from '@/lib/db/schema'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
-import { isFinished } from '@/lib/tasks/state'
 
 import { actorIn } from './actor'
 import type { HumanActor } from './actor'
@@ -20,7 +19,7 @@ import { isOpenDecision } from './decision-state'
 import { latestDecisions } from './decisions'
 import type { Decision } from './decisions'
 import { agentMentions, nameDirectory } from './directory'
-import { isShared } from './identity'
+import { isShared } from './model'
 import type { Space } from './model'
 import { isStalled, requestProgress } from './request-state'
 import type { RequestProgress } from './request-state'
@@ -126,7 +125,7 @@ export type FeedItem = Awaited<ReturnType<typeof activity>>['items'][number]
 
 export const openAssignments = async (actor: HumanActor) => {
   const { items } = await activity(actor)
-  return items.filter(({ state }) => state === 'failed' || (state !== 'message' && !isFinished(state)))
+  return items.filter(({ state }) => !['message', 'completed', 'canceled'].includes(state))
 }
 
 const SHOWN_IN: Record<Filter, (row: FeedItem) => boolean> = {

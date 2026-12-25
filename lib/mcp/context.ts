@@ -16,7 +16,7 @@ import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { withExactMentions } from '@/lib/people'
 import { spaceActor } from '@/lib/spaces/actor'
 import { sharedText } from '@/lib/spaces/directory'
-import { isShared } from '@/lib/spaces/identity'
+import { isShared } from '@/lib/spaces/model'
 import { internalActor } from '@/lib/tasks/internal'
 
 import { demand, notFound, ToolError } from './errors'

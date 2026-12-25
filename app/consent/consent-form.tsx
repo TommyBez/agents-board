@@ -7,8 +7,7 @@ import { authClient } from '@/lib/auth-client'
 import { MAX_PURPOSE } from '@/lib/connections/choice'
 import type { ConsentChoice } from '@/lib/connections/consent'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
-import { isShared } from '@/lib/spaces/identity'
-import { spaceTitle } from '@/lib/spaces/model'
+import { isShared, spaceTitle } from '@/lib/spaces/model'
 import type { SpaceOption } from '@/lib/spaces/model'
 
 interface ConsentFormProps {
