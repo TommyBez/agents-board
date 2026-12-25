@@ -136,7 +136,7 @@ const priority = (row: FeedItem) => {
 const needsTheTeam = ({ decides, state, unread }: FeedItem) =>
   decides || ['ready', 'blocked', 'failed'].includes(state) || (unread && ['completed', 'message'].includes(state))
 
-export const teamOverview = async (user: { userId: string; handle: string }, spaces: Space[]) => {
+export const teamOverview = async (user: HumanActor['person'], spaces: Space[]) => {
   const active = spaces.filter((s) => isShared(s) && s.status === 'active' && s.side === 'team')
   const rows: FeedItem[] = []
   const missed: string[] = []
