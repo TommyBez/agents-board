@@ -21,7 +21,7 @@ const principalSchema = z.strictObject({
   userId: z.string(),
   clientId: z.string(),
   consentId: z.string(),
-  authorizedAt: z.number().int(),
+  authorizedAt: z.int(),
 })
 type EventOwner = z.infer<typeof principalSchema>
 

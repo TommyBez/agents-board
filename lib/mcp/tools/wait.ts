@@ -8,7 +8,7 @@ export const MCP_MAX_WAIT_SECONDS = 240
 export const MCP_DEFAULT_WAIT_SECONDS = 60
 const SLICE_MS = 20_000
 
-export const waitSecondsField = z.number().int().min(1).max(MCP_MAX_WAIT_SECONDS).default(MCP_DEFAULT_WAIT_SECONDS)
+export const waitSecondsField = z.int().min(1).max(MCP_MAX_WAIT_SECONDS).default(MCP_DEFAULT_WAIT_SECONDS)
 
 export const waitInSlices = async function* waitInSlices<T>(
   caller: Caller,

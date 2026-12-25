@@ -68,7 +68,7 @@ export const defineTool = <Shape extends z.ZodRawShape>({ input: shape, avatar =
   }
 }
 
-type Audience = Pick<Connection, 'space' | 'canWrite'>
+export type Audience = Pick<Connection, 'space' | 'canWrite'>
 
 const permitted = ({ write }: Contract, { canWrite }: Audience): boolean => write !== true || canWrite
 

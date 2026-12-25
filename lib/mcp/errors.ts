@@ -136,14 +136,7 @@ export const demand: (condition: boolean | object | null | undefined, code: stri
   }
 }
 
-interface ToolFailure {
-  code: string
-  message: string
-  detail?: string
-  retryAfterSeconds?: number
-}
-
-export const toFailure = (error: unknown, messages: Record<string, string> = {}): ToolFailure => {
+export const toFailure = (error: unknown, messages: Record<string, string> = {}) => {
   if (error instanceof ToolError) {
     return { code: error.code, message: error.message }
   }

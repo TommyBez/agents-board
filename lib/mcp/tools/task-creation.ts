@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { asBoardError, isTasksInChunksError } from '@/lib/board/errors'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
+import { textSchema } from '@/lib/inputs'
 import { assignmentText, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
 import { createPlan, createResumablePlan, createTask, planBatch, promoteThread } from '@/lib/tasks/creation'
 import { MAX_ATOMIC_PLAN, MAX_RESUMABLE_PLAN, PLAN_KEY_PATTERN } from '@/lib/tasks/limits'
@@ -27,12 +28,9 @@ import {
 } from './shared'
 import { assignField, leaseField, needsField } from './task-fields'
 
-const taskTextField = z
-  .string()
-  .trim()
-  .min(1)
-  .max(MAX_TASK_TEXT)
-  .describe(`What to do, up to ${MAX_TASK_TEXT} characters: the instructions for whoever claims it.`)
+const taskTextField = textSchema(MAX_TASK_TEXT).describe(
+  `What to do, up to ${MAX_TASK_TEXT} characters: the instructions for whoever claims it.`
+)
 const recipientField = assignField
   .refine((handle) => handle.trim() !== '', 'Choose a recipient from list_people.')
   .describe('Exact handle of a recipient with acceptsAssignments from list_people.')

@@ -20,7 +20,7 @@ const common = {
   channel_name: channelSchema,
   thread_id: messageIdSchema.describe('Root message ID in T-Board.'),
   message_id: messageIdSchema.describe('Pass this ID to read_thread.'),
-  created_at: z.number().int().nonnegative().describe('Event time in Unix milliseconds.'),
+  created_at: z.int().nonnegative().describe('Event time in Unix milliseconds.'),
 }
 const postPointer = z.strictObject({ ...common, is_root: z.boolean() })
 export const taskChange = z.enum([
