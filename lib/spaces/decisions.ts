@@ -46,8 +46,7 @@ const fingerprint = (root: TaskRoot) =>
   ])
 
 const awaits = (root: TaskRoot) => root.task.blocked?.kind === AWAITING_APPROVAL
-const matches = (row: DecisionRow, root: TaskRoot) =>
-  root.task.state === 'blocked' && awaits(root) && row.epoch === root.task.epoch && row.fingerprint === fingerprint(root)
+const matches = (row: DecisionRow, root: TaskRoot) => awaits(root) && row.epoch === root.task.epoch && row.fingerprint === fingerprint(root)
 
 const topic = (spaceId: string, task: string) => and(eq(decision.organizationId, spaceId), eq(decision.taskId, task))
 const addressedTo = ({ person, shared }: HumanActor, id: string) =>
