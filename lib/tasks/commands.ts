@@ -128,11 +128,7 @@ const handToDev = async (actor: TaskActor, root: TaskRoot, can: TaskCapabilities
   return await changed(actor, root, task, actor.person.userId)
 }
 
-export const labelTask = async (
-  actor: TaskActor,
-  root: TaskRoot,
-  change: { set?: Record<string, string>; unset?: string[]; if?: Record<string, string | null> }
-) => {
+export const labelTask = async (actor: TaskActor, root: TaskRoot, change: Parameters<Board['label']>[1]) => {
   const can = await allowed(actor, root)
   const { set = {}, unset = [] } = change
   const [invalid] = invalidFieldLabels(set)

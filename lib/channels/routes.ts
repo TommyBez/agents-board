@@ -8,10 +8,7 @@ import { HOME_CHANNEL, isInternalChannel } from './policy'
 
 export const THREAD_SEGMENT = 'conversazione'
 const THREAD_QUERY = { find: 'cerca', unread: 'da-leggere', all: 'tutte', pages: 'pagine' } as const
-export const INBOX_PATHS = { all: '/posta', unread: '/posta/da-leggere', snoozed: '/posta/posticipate' } as const satisfies Record<
-  InboxView,
-  string
->
+export const INBOX_PATHS: Record<InboxView, string> = { all: '/posta', unread: '/posta/da-leggere', snoozed: '/posta/posticipate' }
 export const WORK_PATH = '/lavoro'
 export const PROJECTS_PATH = '/progetti'
 export const SCHEDULED_PATH = '/programmati'
@@ -32,12 +29,7 @@ export const projectPath = (project: string, channel = HOME_CHANNEL): string =>
 
 export const personPath = (handle: string): string => `${PEOPLE}/${encodeURIComponent(handle)}`
 
-export interface ThreadJump {
-  find?: string
-  unread?: string
-  all?: boolean
-  pages?: number
-}
+export type ThreadJump = Partial<ReturnType<typeof parseJump>>
 
 export const pagedPath = (view: string, pages = 1, jump: QueryValues = {}): string =>
   linkTo(view, { ...jump, [THREAD_QUERY.pages]: pages > 1 && pages })
@@ -63,7 +55,7 @@ export const parsePages = (query: Query): number => {
   return Number.isInteger(pages) ? Math.min(Math.max(pages, 1), MAX_STREAM_PAGES) : 1
 }
 
-export const parseJump = (query: Query): ThreadJump => {
+export const parseJump = (query: Query) => {
   const all = first(query, THREAD_QUERY.all) === '1'
   const pages = parsePages(query)
   return {

@@ -95,13 +95,9 @@ export const onboardingPath = (space: string): string => linkTo(ACCOUNT_PATHS.on
 
 export const agentSettingsPath = (space: string): string => linkTo(ACCOUNT_PATHS.agents, { [RETURN_PARAM]: space })
 
-export interface ReturnTarget {
-  space: string
-  href: string
-  query: string
-}
+export type ReturnTarget = NonNullable<ReturnType<typeof returnTo>>
 
-export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown; agents?: boolean } = {}): ReturnTarget | null => {
+export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown; agents?: boolean } = {}) => {
   if (typeof space !== 'string' || !SHARED_PATH.test(space)) {
     return null
   }

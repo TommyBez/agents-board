@@ -6,11 +6,7 @@ export const ASSIGNEE_LABEL = 'assegnato'
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const
 export type Priority = (typeof PRIORITIES)[number]
 
-export interface TaskFields {
-  project: string
-  priority: Priority
-  due: string
-}
+export type TaskFields = ReturnType<typeof taskFields>
 
 export const DEFAULT_FIELDS: TaskFields = { project: '', priority: 'normal', due: '' }
 export const MAX_PROJECT = 60
@@ -35,7 +31,7 @@ export const invalidFieldLabels = (labels: Readonly<Record<string, string | unde
 export const validFields = (fields: TaskFields) =>
   validProject(fields.project) && PRIORITIES.includes(fields.priority) && invalidFieldLabels(fieldLabels(fields)).length === 0
 
-export const taskFields = (labels: Record<string, string>): TaskFields => ({
+export const taskFields = (labels: Record<string, string>) => ({
   project: labels.project?.trim() ?? '',
   priority: PRIORITIES.find((value) => value === labels.priority) ?? 'normal',
   due: validDate(labels.due) ? labels.due : '',

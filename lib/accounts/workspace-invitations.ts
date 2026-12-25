@@ -48,10 +48,7 @@ export const acceptWorkspaceInvitation = async (token: string, account: { userId
     return true
   })
 
-interface Recipient {
-  email: string
-  requestId?: string | null
-}
+type Recipient = Pick<typeof invite.$inferInsert, 'email' | 'requestId'>
 
 const issue = async (tx: Tx, { email, requestId }: Recipient, inviter: SessionMember | null) => {
   const { url, digest } = newInvitationToken('workspace')
