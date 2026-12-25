@@ -4,18 +4,15 @@ import type { Board, ChannelView } from '@vercel/board'
 import { local } from '@vercel/board/backend-local'
 
 import { actorHandle, BOARD_CACHE, boardDeployment, sharedBoardOptions } from './board/connection'
-import { collectPages, pages } from './board/pages'
+import { collectPages } from './board/pages'
 import { BOARD_PATH, boardWatchers } from './board/watch'
 
 const hot = globalThis as typeof globalThis & { [BOARD_CACHE]?: Board }
 
 const connect = (): Board => {
-  const deployment = boardDeployment()
-  const watchers = deployment.watchers ? { basePath: BOARD_PATH, watch: boardWatchers } : {}
-  if (deployment.mode === 'local') {
-    return board({ backend: local(), ...watchers })
-  }
-  return board({ ...sharedBoardOptions(), ...watchers })
+  const { mode, watchers } = boardDeployment()
+  const target = mode === 'local' ? { backend: local() } : sharedBoardOptions()
+  return board({ ...target, ...(watchers && { basePath: BOARD_PATH, watch: boardWatchers }) })
 }
 
 export const team = hot[BOARD_CACHE] ?? connect()
@@ -24,17 +21,11 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 export const actorNameMap = async (): Promise<Map<string, string>> => {
-  const names = new Map<string, string>()
-  const all = pages(async (after) => {
+  const { items } = await collectPages(async (after) => {
     const page = await team.actors({ after, limit: 500 })
     return { items: page.actors, cursor: page.next }
   })
-  for await (const { items: actors } of all) {
-    for (const actor of actors) {
-      names.set(actor.id, actorHandle(actor.handle))
-    }
-  }
-  return names
+  return new Map(items.map(({ id, handle }) => [id, actorHandle(handle)]))
 }
 
 export const boardChannels = async (prefix?: string): Promise<ChannelView[]> => {
