@@ -6,6 +6,8 @@ import { db } from '@/lib/db'
 import { MAX_CURSOR } from '@/lib/inputs'
 import { getSessionUser } from '@/lib/session'
 import { openSpace } from '@/lib/spaces/access'
+import { orThrow } from '@/lib/user-error'
+import type { Assert } from '@/lib/user-error'
 
 const HEADERS = { 'Cache-Control': 'private, no-store' }
 
@@ -21,11 +23,7 @@ class RouteError extends Error {
   }
 }
 
-export const admit: (condition: boolean | object | null | undefined, status: Status) => asserts condition = (condition, status) => {
-  if (condition === false || condition === null || condition === undefined) {
-    throw new RouteError(status)
-  }
-}
+export const admit: Assert<[status: Status]> = orThrow((status) => new RouteError(status))
 
 export const cursorParam = (query: URLSearchParams, name = 'after'): string | undefined => {
   const value = query.get(name) ?? ''

@@ -2,7 +2,8 @@ import { asBoardError } from './board/errors'
 import { MAX_TASK_TEXT } from './board/limits'
 import { MentionError } from './mentions'
 import { MAX_DECISION_TEXT } from './spaces/model'
-import { UserError } from './user-error'
+import { orThrow, UserError } from './user-error'
+import type { Assert } from './user-error'
 
 const BOARD_ERRORS = {
   invalid_needs: 'Dipendenza non valida. Controlla il canale e verifica che non si crei un ciclo.',
@@ -69,15 +70,7 @@ export class RefusalError extends Error {
   }
 }
 
-export const ensure: (condition: boolean | object | null | undefined, code: RefusalCode, subject?: string) => asserts condition = (
-  condition,
-  code,
-  subject
-) => {
-  if (condition === false || condition === null || condition === undefined) {
-    throw new RefusalError(code, subject)
-  }
-}
+export const ensure: Assert<[code: RefusalCode, subject?: string]> = orThrow((code, subject) => new RefusalError(code, subject))
 
 const isKnownBoardCode = (code: string): code is BoardCode => Object.hasOwn(BOARD_ERRORS, code)
 

@@ -9,6 +9,8 @@ import type { BoardCode, RefusalCode } from '@/lib/refusals'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/model'
 import { MAX_PROJECT } from '@/lib/tasks/labels'
 import type { FieldKey } from '@/lib/tasks/labels'
+import { orThrow } from '@/lib/user-error'
+import type { Assert } from '@/lib/user-error'
 
 const RATE_LIMITED = 'Rate limited: wait a little and try again.'
 
@@ -122,15 +124,7 @@ export class ToolError extends Error {
   }
 }
 
-export const demand: (condition: boolean | object | null | undefined, code: string, message?: string) => asserts condition = (
-  condition,
-  code,
-  message
-) => {
-  if (condition === false || condition === null || condition === undefined) {
-    throw new ToolError(code, message)
-  }
-}
+export const demand: Assert<[code: string, message?: string]> = orThrow((code, message) => new ToolError(code, message))
 
 export const toFailure = (error: unknown, messages: Record<string, string> = {}) => {
   if (error instanceof ToolError) {
