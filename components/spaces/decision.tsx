@@ -9,6 +9,7 @@ import type { DecisionPhase } from '@/lib/spaces/decision-state'
 import type { Decision } from '@/lib/spaces/decisions'
 import { sideTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
+import type { RequestProgress } from '@/lib/spaces/request-state'
 
 import { DecisionForm } from './decision-form'
 import { body, Panel, subheading } from './layouts'
@@ -27,11 +28,10 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
   </div>
 )
 
-interface DecisionCardProps {
+interface DecisionCardProps extends RequestProgress {
   space: Space
   record: Decision
   phase: DecisionPhase
-  decides: boolean
   who: string
 }
 
@@ -42,7 +42,7 @@ const outcome = ({ choice, status }: Decision) => {
   return choice ? CHOICES[choice].outcome : pending
 }
 
-export const DecisionCard = ({ space, record, phase, decides, who }: DecisionCardProps) => {
+export const DecisionCard = ({ space, record, phase, stalled, decides, who }: DecisionCardProps) => {
   const asked = decides && phase === 'waiting'
   return (
     <Panel className="space-y-4 border-amber-200 bg-amber-50/60 p-5 sm:p-6">
@@ -63,9 +63,7 @@ export const DecisionCard = ({ space, record, phase, decides, who }: DecisionCar
         <Fact name="Visibile a">{space.name} e il team</Fact>
         <Fact name="Entro il">{formatDate(record.expiresAt)}</Fact>
       </dl>
-      {(phase === 'expired' || phase === 'unassigned' || phase === 'superseded') && (
-        <p className={body}>Incarico sospeso fino alla nuova proposta.</p>
-      )}
+      {stalled && <p className={body}>Incarico sospeso fino alla nuova proposta.</p>}
       {phase === 'answered' && (
         <>
           <p className={body}>Risposta salvata. Consegna non confermata.</p>

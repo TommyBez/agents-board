@@ -8,8 +8,6 @@ export const requestProgress = (task: { state: TaskState } | null, decision: Dec
   const state: TaskState | 'message' = task?.state ?? 'message'
   const phase = decision ? decisionPhase(decision) : null
   const open = phase === 'answered' || (state === 'blocked' && phase === 'waiting')
-  return { state, phase, decides: open && decision?.deciderId === me?.userId }
+  const stalled = state === 'blocked' && (phase === null || phase === 'expired' || phase === 'unassigned' || phase === 'superseded')
+  return { state, phase, stalled, decides: open && decision?.deciderId === me?.userId }
 }
-
-export const isStalled = ({ state, phase }: RequestProgress): boolean =>
-  state === 'blocked' && (phase === null || phase === 'expired' || phase === 'unassigned' || phase === 'superseded')

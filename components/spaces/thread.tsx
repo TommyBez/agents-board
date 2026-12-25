@@ -56,14 +56,14 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
   if (!thread) {
     notFound()
   }
-  const { root, task, replies, history, progress, more } = thread
+  const { root, replies, history, progress, more } = thread
   const here = { preview: me === null, ...query.filters }
   const { named, readable } = await directoryOf(people, identities)
   const team = space.side === 'team'
   const internal = query.internal && team
   const [record] = history
-  const { phase, decides } = progress
-  const blocked = task?.state === 'blocked'
+  const { phase } = progress
+  const blocked = progress.state === 'blocked'
   return (
     <>
       <Panel className={CONVERSATION}>
@@ -72,7 +72,7 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
         <RequestPanel space={space} thread={thread} people={people} />
       </Panel>
       {phase && (blocked || phase === 'answered') && (
-        <DecisionCard space={space} record={record} phase={phase} decides={decides} who={actorLabel(named(record.requestedBy))} />
+        <DecisionCard {...progress} phase={phase} space={space} record={record} who={actorLabel(named(record.requestedBy))} />
       )}
       {(history.length > 1 || (history.length === 1 && (record.status !== 'waiting' || !blocked))) && <DecisionHistory history={history} />}
       {replies.length > 0 && (

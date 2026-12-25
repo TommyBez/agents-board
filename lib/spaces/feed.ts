@@ -20,7 +20,7 @@ import type { Decision } from './decisions'
 import { directoryOf } from './directory'
 import { isShared } from './model'
 import type { Space } from './model'
-import { isStalled, requestProgress } from './request-state'
+import { requestProgress } from './request-state'
 import type { RequestProgress } from './request-state'
 import type { FeedView, Filter } from './routes'
 import { threadRevision } from './thread'
@@ -131,7 +131,7 @@ const priority = (row: FeedItem) => {
   if (row.decides) {
     return 0
   }
-  if (isStalled(row) || row.state === 'failed') {
+  if (row.stalled || row.state === 'failed') {
     return 1
   }
   return row.state === 'completed' ? 3 : 2

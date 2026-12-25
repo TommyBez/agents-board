@@ -6,7 +6,6 @@ import { formatDate } from '@/lib/dates'
 import { nameVia } from '@/lib/mentions'
 import type { FeedItem } from '@/lib/spaces/feed'
 import { spaceTitle } from '@/lib/spaces/model'
-import { isStalled } from '@/lib/spaces/request-state'
 import type { RequestProgress } from '@/lib/spaces/request-state'
 import { sharedThreadPath } from '@/lib/spaces/routes'
 import type { SpaceLink } from '@/lib/spaces/routes'
@@ -43,9 +42,8 @@ const STATES = {
   canceled: { ...TASK_STATE.canceled, Icon: CirclePause },
 }
 
-const stateName = (progress: RequestProgress) => {
-  const { state, phase, decides } = progress
-  if (isStalled(progress)) {
+const stateName = ({ state, phase, stalled, decides }: RequestProgress) => {
+  if (stalled) {
     return 'Da rivedere'
   }
   if (phase === 'answered') {
