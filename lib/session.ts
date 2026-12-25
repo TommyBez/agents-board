@@ -31,16 +31,10 @@ export const requireOnboardedUser = async (target?: ReturnTarget | null): Promis
 
 export const requireInternalUser = async (): Promise<SessionMember> => {
   const user = await requireOnboardedUser()
-  if (!user.internal) {
-    redirect('/')
-  }
-  return user
+  return user.internal ? user : redirect('/')
 }
 
 export const requireAdminUser = async (): Promise<SessionMember> => {
   const user = await requireOnboardedUser()
-  if (!user.isAdmin) {
-    notFound()
-  }
-  return user
+  return user.isAdmin ? user : notFound()
 }
