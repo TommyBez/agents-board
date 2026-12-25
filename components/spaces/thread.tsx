@@ -5,12 +5,12 @@ import { Suspense } from 'react'
 
 import { spaceSession } from '@/app/spazi/[space]/space'
 import { Skeleton } from '@/components/skeleton'
+import { internalAccess, listChannels } from '@/lib/channels/directory'
 import { actorLabel } from '@/lib/mentions'
 import { directoryOf } from '@/lib/spaces/directory'
 import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
 import type { SpaceQuery } from '@/lib/spaces/routes'
 import { sharedThread } from '@/lib/spaces/thread'
-import { discussionChannels } from '@/lib/spaces/work'
 
 import { Bubble } from './bubble'
 import { InternalComposer, ReplyComposer } from './composer/composers'
@@ -102,9 +102,11 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
           )}
           {internal ? (
             <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
-              {discussionChannels(actor).then((channels) => (
-                <InternalComposer channels={channels} thread={root.id} space={space.path} writer={me.handle} />
-              ))}
+              {internalAccess(me.userId)
+                .then(listChannels)
+                .then((channels) => (
+                  <InternalComposer channels={channels} thread={root.id} space={space.path} writer={me.handle} />
+                ))}
             </Suspense>
           ) : (
             <ReplyComposer

@@ -4,7 +4,6 @@ import { and, eq } from 'drizzle-orm'
 import { handleOf } from '@/lib/board/actors'
 import { mentionsDev } from '@/lib/board/mention-text'
 import { readableRoot } from '@/lib/board/threads'
-import { internalAccess, listChannels } from '@/lib/channels/directory'
 import { threadPath } from '@/lib/channels/routes'
 import { db } from '@/lib/db'
 import { member, spaceDiscussion } from '@/lib/db/schema'
@@ -62,8 +61,6 @@ export const postToSpace = async (actor: HumanActor, { clientId, text, files, to
   const sent = await (root ? board.reply(root.id, message) : board.post(shared.space.path, message))
   return await posted(actor, root?.id ?? sent.id)
 }
-
-export const discussionChannels = async (actor: HumanActor) => await listChannels(await internalAccess(actor.person.userId))
 
 export const discussInternally = async (actor: HumanActor, input: { clientId: string; thread: string; channel: string; text: string }) => {
   const { space, live } = actor.shared
