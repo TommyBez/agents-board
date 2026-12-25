@@ -55,11 +55,9 @@ export const messageRenderer = async (viewer: TaskPerson) => {
 
 export const threadSummary = ({ message, replies, last }: ThreadSummaryView, search: string) => {
   const lower = search.toLocaleLowerCase('it')
-  const lastText = last && !last.deleted ? mentionsAsHandles(last.text) : ''
-  const source = last && lastText.toLocaleLowerCase('it').includes(lower) ? last : message
+  const source = last && !last.deleted && mentionsAsHandles(last.text).toLocaleLowerCase('it').includes(lower) ? last : message
   const body = source.deleted ? '' : mentionsAsHandles(source.text)
-  const position = body.toLocaleLowerCase('it').indexOf(lower)
-  const offset = Math.max(0, position - 48)
+  const offset = Math.max(0, body.toLocaleLowerCase('it').indexOf(lower) - 48)
   return {
     id: message.id,
     channel: message.channel,
