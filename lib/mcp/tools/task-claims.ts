@@ -1,5 +1,5 @@
 import 'server-only'
-import type { ClaimedTask, MessageView } from '@vercel/board'
+import type { ClaimedTask, ThreadSummaryView } from '@vercel/board'
 import { z } from 'zod'
 
 import { orNull } from '@/lib/board/errors'
@@ -51,7 +51,7 @@ const candidatesFor = async (caller: Caller, channel: string, key = '') => {
   const queue = { channel, state: 'ready' as const, label: key ? [key] : undefined }
   const mine = await taskQueuePage(caller.board, { ...queue, limit: CLAIM_ATTEMPTS }, caller.profile)
   if (mine.tasks.length) {
-    return { roots: mine.tasks.map(({ message }) => message), ready: mine.tasks.length, next: mine.next }
+    return { ...mine, ready: mine.tasks.length }
   }
 
   let ready = 0
@@ -59,15 +59,15 @@ const candidatesFor = async (caller: Caller, channel: string, key = '') => {
     async (after) => {
       const page = await taskQueuePage(caller.board, { ...queue, limit: CLAIM_PAGE, after })
       ready += page.tasks.length
-      return { items: page.tasks.flatMap(({ message }) => (taskAssignee(message) === null ? [message] : [])), next: page.next }
+      return { items: page.tasks.filter(({ message }) => taskAssignee(message) === null), next: page.next }
     },
     { maxItems: CLAIM_ATTEMPTS, maxPages: CLAIM_SCAN_PAGES }
   )
-  return { roots: items.slice(0, CLAIM_ATTEMPTS), ready, next }
+  return { tasks: items.slice(0, CLAIM_ATTEMPTS), ready, next }
 }
 
-const nothingClaimed = ({ roots, ready, next }: Awaited<ReturnType<typeof candidatesFor>>) => {
-  if (roots.length) {
+const nothingClaimed = ({ tasks, ready, next }: Awaited<ReturnType<typeof candidatesFor>>) => {
+  if (tasks.length) {
     return 'contention'
   }
   if (next !== null) {
@@ -76,8 +76,8 @@ const nothingClaimed = ({ roots, ready, next }: Awaited<ReturnType<typeof candid
   return ready === 0 ? 'queue_empty' : 'none_for_you'
 }
 
-const firstClaimed = async (caller: Caller, [root, ...others]: (MessageView | undefined)[], lease: number): Promise<ClaimedTask | null> =>
-  root ? ((await orNull(claimTask(caller, root, lease), LOST_RACES)) ?? (await firstClaimed(caller, others, lease))) : null
+const claimFirst = async (caller: Caller, [row, ...rest]: (ThreadSummaryView | undefined)[], lease: number): Promise<ClaimedTask | null> =>
+  row ? ((await orNull(claimTask(caller, row.message, lease), LOST_RACES)) ?? (await claimFirst(caller, rest, lease))) : null
 
 export const taskClaimTools = {
   claim_task: defineTool({
@@ -103,7 +103,7 @@ export const taskClaimTools = {
       }
       demand(channel !== undefined, 'invalid_request', 'Pass a task id or a channel.')
       const candidates = await candidatesFor(caller, caller.channel(channel), label)
-      const claim = await firstClaimed(caller, candidates.roots, lease)
+      const claim = await claimFirst(caller, candidates.tasks, lease)
       return claim
         ? await taken(claim)
         : { claimed: false, task: null, reason: nothingClaimed(candidates), readyLookedAt: candidates.ready }
