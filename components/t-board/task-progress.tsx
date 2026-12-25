@@ -17,10 +17,7 @@ export const ProjectCards = ({ projects }: { projects: ReturnType<typeof project
       {projects.map(({ name, total, done, progress, blocked, nextDue }) => (
         <IntentLink
           key={name}
-          className={cn(
-            'bg-card block min-w-0 space-y-3 rounded-xl border p-4 text-left shadow-[0_1px_3px_#16214308]',
-            'hover:border-primary/35 hover:bg-accent/20'
-          )}
+          className="bg-card hover:border-primary/35 hover:bg-accent/20 block min-w-0 space-y-3 rounded-xl border p-4 text-left shadow-[0_1px_3px_#16214308]"
           href={projectPath(name)}
         >
           <span className="flex items-center gap-2 text-[15px] font-semibold">

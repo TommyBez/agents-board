@@ -35,12 +35,7 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @xl:flex">
-        <label
-          className={cn(
-            'col-span-3 flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border px-2.5 @xl:h-9',
-            'focus-within:border-primary @2xl:max-w-[290px]'
-          )}
-        >
+        <label className="focus-within:border-primary col-span-3 flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border px-2.5 @xl:h-9 @2xl:max-w-[290px]">
           <Search size={15} className="text-muted-foreground shrink-0" />
           <input
             className="min-w-0 flex-1 text-[13px] outline-none focus-visible:outline-none"

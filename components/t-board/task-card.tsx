@@ -94,11 +94,7 @@ export const TaskCard = ({ task, row = false, showChannel, showProject }: TaskCa
         'w-full min-w-0 text-left',
         row
           ? [TASK_ROW, 'hover:bg-muted/70 aria-[current=true]:bg-accent/65']
-          : [
-              'bg-card flex flex-col gap-2.5 rounded-xl border p-3.5 shadow-[0_1px_2px_#30375208]',
-              'hover:border-primary/35 aria-[current=true]:border-primary/50 hover:shadow-[0_3px_8px_#3037520c] aria-[current=true]:ring-2',
-              'aria-[current=true]:ring-primary/10',
-            ]
+          : 'bg-card hover:border-primary/35 aria-[current=true]:border-primary/50 aria-[current=true]:ring-primary/10 flex flex-col gap-2.5 rounded-xl border p-3.5 shadow-[0_1px_2px_#30375208] hover:shadow-[0_3px_8px_#3037520c] aria-[current=true]:ring-2'
       )}
     >
       <div className={cn('flex min-w-0 items-center gap-2', row ? '@2xl:w-24' : 'w-full')}>
@@ -145,10 +141,7 @@ export const TaskChip = ({ root, task, pages }: { root: ChatMessage; task: NonNu
     <ThreadLink
       id={root.id}
       jump={{ pages }}
-      className={cn(
-        'bg-card inline-flex min-w-0 items-center gap-2 rounded-lg border px-1.5 py-1 text-[13px] font-medium',
-        'text-secondary-foreground hover:border-primary/40 hover:text-primary'
-      )}
+      className="bg-card text-secondary-foreground hover:border-primary/40 hover:text-primary inline-flex min-w-0 items-center gap-2 rounded-lg border px-1.5 py-1 text-[13px] font-medium"
     >
       <span className="sr-only">Apri task · {snippet(root.text).slice(0, 100)} · </span>
       <TaskStateBadge state={task.state} />
