@@ -7,11 +7,10 @@ import { db } from '@/lib/db'
 import { channelMember, privateChannel, spaceChannel } from '@/lib/db/schema'
 import { internalAgents, listMentionable } from '@/lib/people'
 import { isInternalMember } from '@/lib/spaces/access'
-import { INTERNAL } from '@/lib/spaces/model'
 import type { TaskPerson } from '@/lib/tasks/policy'
 
 import { HOME_CHANNEL, isInternalChannel } from './policy'
-import { channelAccess, channelVisibility, INTERNAL_SCOPE, registerInternalChannels } from './visibility'
+import { channelAccess, channelVisibility, INTERNAL_SCOPE, registerInternalChannel } from './visibility'
 import type { ChannelAccess } from './visibility'
 
 export const internalAccess = async (userId: string) => await channelAccess(db, userId, INTERNAL_SCOPE)
@@ -48,7 +47,7 @@ const nameState = async (path: string, userId: string) => {
 
 export const prepareInternalChannel = async (path: string, userId: string) => {
   if ((await nameState(path, userId)) === 'free') {
-    await registerInternalChannels(db, [path])
+    await registerInternalChannel(db, path)
   }
 }
 
@@ -60,7 +59,7 @@ export const openChannel = async (board: Board, path: string, ownerUserId: strin
   if (!isPrivate) {
     const opened = await board.createChannel(path)
     if (opened.created) {
-      await registerInternalChannels(db, [path])
+      await registerInternalChannel(db, path)
       return 'created'
     }
     return (await channelVisibility(db, path, ownerUserId, INTERNAL_SCOPE)) === 'public' ? 'already-public' : 'taken'
@@ -75,7 +74,7 @@ export const openChannel = async (board: Board, path: string, ownerUserId: strin
       return null
     }
     await tx.insert(channelMember).values({ path, userId: ownerUserId })
-    return await tx.insert(spaceChannel).values({ path, organizationId: INTERNAL }).onConflictDoNothing().returning()
+    return await registerInternalChannel(tx, path)
   })
   if (!reserved) {
     return 'taken'

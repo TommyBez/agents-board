@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 
-import { registerInternalChannels } from '../../lib/channels/visibility.ts'
 import { authorizeThread, beginDelivery, createDispatch, finishDelivery, pendingTaskDispatches } from '../../lib/dev-agent/records.ts'
 import { ADMIN, storeClaim } from '../../lib/testing/claims.mjs'
 import { testDatabase } from '../../lib/testing/database.mjs'
-import { archiveChannel, createMember, joinChannel, makePrivate } from '../../lib/testing/workspace.mjs'
+import { archiveChannel, createMember, joinChannel, makePrivate, registerChannels } from '../../lib/testing/workspace.mjs'
 import { prepareDispatch } from './work.ts'
 
 const facts = { adminUserId: ADMIN, adminHandle: 'anna', appPrincipal: 'team' }
@@ -34,7 +33,7 @@ const dispatchStatus = async (team, record, admins) => {
 
 before(async () => {
   await createMember(db, 'admin')
-  await registerInternalChannels(db, ['design', 'private'])
+  await registerChannels(db, ['design', 'private'])
   await authorizeThread(db, request)
 })
 

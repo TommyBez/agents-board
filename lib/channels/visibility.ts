@@ -6,7 +6,7 @@ import type { Database } from '../db/database'
 import { archivedChannel, channelMember, privateChannel, spaceChannel } from '../db/schema'
 import { activeMembership } from '../spaces/membership'
 import { INTERNAL } from '../spaces/model'
-import { CHANNEL_PATTERN, isInternalChannel } from './policy'
+import { CHANNEL_PATTERN } from './policy'
 
 type Visibility = 'public' | 'private' | 'archived' | 'forbidden'
 
@@ -60,12 +60,8 @@ const visiblePaths = async (db: Database, userId: string, scope: AccessScope, pa
       )
     )
 
-export const registerInternalChannels = async (db: Database, paths: string[]) => {
-  const rows = paths.filter(isInternalChannel).map((path) => ({ path, organizationId: INTERNAL }))
-  if (rows.length) {
-    await db.insert(spaceChannel).values(rows).onConflictDoNothing()
-  }
-}
+export const registerInternalChannel = async (db: Database, path: string) =>
+  await db.insert(spaceChannel).values({ path, organizationId: INTERNAL }).onConflictDoNothing().returning()
 
 export const channelVisibility = async (db: Database, path: string, userId: string, scope: AccessScope): Promise<Visibility> => {
   const [row] = await visiblePaths(db, userId, scope, path)
