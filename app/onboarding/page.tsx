@@ -29,14 +29,14 @@ const Onboarding = async ({ searchParams }: PageProps<'/onboarding'>) => {
   const authorization = await readAuthorization(params)
   const target = authorization.state === 'absent' ? spaceReturn(params) : null
   const me = await getSessionUser()
-  const step = await nextStep(me, { authorization: authorization.query, target })
-  if (step.kind === 'authorize') {
+  if (me?.onboarded === true && authorization.state === 'valid') {
     return (
       <AuthCard title="Collega un agente">
         <ContinueAuthorization />
       </AuthCard>
     )
   }
+  const step = await nextStep(me, { authorization: authorization.query, target })
   if (!me || step.kind !== 'onboarding') {
     redirect(step.href)
   }
