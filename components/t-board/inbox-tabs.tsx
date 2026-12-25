@@ -1,13 +1,38 @@
 'use client'
 
-import { useSelectedLayoutSegments } from 'next/navigation'
+import Link from 'next/link'
+import { Suspense } from 'react'
 
-import { THREAD_SEGMENT } from '@/lib/channels/routes'
+import { INBOX_PATHS, threadIn } from '@/lib/channels/routes'
 
-import { FOLDERS, InboxTabsShell } from './inbox-tabs-shell'
+import { useOpenThread, useView } from './thread-link'
 
-export const InboxTabs = () => {
-  const [folder, segment, id] = useSelectedLayoutSegments()
-  const current = FOLDERS.find((item) => item.segment === folder)?.view
-  return <InboxTabsShell current={current} open={segment === THREAD_SEGMENT ? id : undefined} />
-}
+const FOLDERS = [
+  { path: INBOX_PATHS.all, title: 'Tutti' },
+  { path: INBOX_PATHS.unread, title: 'Da leggere' },
+  { path: INBOX_PATHS.snoozed, title: 'Posticipati' },
+]
+
+const Folders = ({ view, open }: { view?: string; open?: string }) => (
+  <nav className="bg-muted inline-flex rounded-lg p-1" aria-label="Filtra posta">
+    {FOLDERS.map(({ path, title }) => (
+      <Link
+        key={path}
+        href={open === undefined ? path : threadIn(path, open)}
+        scroll={false}
+        className="filter-btn"
+        aria-current={path === view ? 'page' : undefined}
+      >
+        {title}
+      </Link>
+    ))}
+  </nav>
+)
+
+const CurrentFolders = () => <Folders view={useView()} open={useOpenThread()} />
+
+export const InboxTabs = () => (
+  <Suspense fallback={<Folders />}>
+    <CurrentFolders />
+  </Suspense>
+)

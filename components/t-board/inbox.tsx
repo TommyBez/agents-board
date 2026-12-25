@@ -11,7 +11,6 @@ import { PAGES } from './destinations'
 import { Empty } from './empty'
 import { InboxRow } from './inbox-row'
 import { InboxTabs } from './inbox-tabs'
-import { InboxTabsShell } from './inbox-tabs-shell'
 import { PanelHeader } from './panel-header'
 import { ROW_LIST } from './row-layout'
 import { SearchButton } from './search'
@@ -26,9 +25,7 @@ export const InboxHeader = () => (
       </SearchButton>
     </PanelHeader>
     <div className="mx-auto w-full max-w-[980px] px-4 pt-5 sm:px-7">
-      <Suspense fallback={<InboxTabsShell />}>
-        <InboxTabs />
-      </Suspense>
+      <InboxTabs />
     </div>
   </>
 )
