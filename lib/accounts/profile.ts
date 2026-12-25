@@ -1,5 +1,5 @@
 import type { profile } from '../db/schema'
-import { field } from '../form-data'
+import { field, fields } from '../form-data'
 import { demand } from '../user-error'
 
 export const PROFILE_LIMITS = { name: 60, bio: 500, links: 5, label: 40, url: 300 } as const
@@ -13,9 +13,6 @@ export const splitFullName = (name: string): PersonName => {
   const [firstName = '', ...rest] = name.trim().split(/\s+/u)
   return { firstName, lastName: rest.join(' ') }
 }
-
-const trimmedAll = (formData: FormData, key: string): string[] =>
-  formData.getAll(key).map((value) => (typeof value === 'string' ? value.trim() : ''))
 
 const isHttpUrl = (value: string): boolean => value.length <= PROFILE_LIMITS.url && /^https?:$/u.test(URL.parse(value)?.protocol ?? '')
 
@@ -35,8 +32,8 @@ export const parseProfile = (formData: FormData): ProfileFields => {
   const bio = field(formData, 'bio')
   demand(bio.length <= PROFILE_LIMITS.bio, `La bio può avere al massimo ${PROFILE_LIMITS.bio} caratteri.`)
 
-  const labels = trimmedAll(formData, 'linkLabel')
-  const urls = trimmedAll(formData, 'linkUrl')
+  const labels = fields(formData, 'linkLabel')
+  const urls = fields(formData, 'linkUrl')
   const rows = Array.from({ length: Math.max(labels.length, urls.length) }, (_, row) => ({
     label: labels[row] ?? '',
     url: urls[row] ?? '',
