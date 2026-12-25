@@ -74,14 +74,10 @@ const visiblePaths = async (db: Database, userId: string, scope: AccessScope, pa
     )
 
 export const registerInternalChannels = async (db: Database, paths: string[]) => {
-  const names = [...new Set(paths.filter(isInternalChannel))]
-  if (!names.length) {
-    return
+  const rows = paths.filter(isInternalChannel).map((path) => ({ path, organizationId: INTERNAL }))
+  if (rows.length) {
+    await db.insert(spaceChannel).values(rows).onConflictDoNothing()
   }
-  await db
-    .insert(spaceChannel)
-    .values(names.map((path) => ({ path, organizationId: INTERNAL })))
-    .onConflictDoNothing()
 }
 
 export const channelVisibility = async (db: Database, path: string, userId: string, scope: AccessScope): Promise<Visibility> => {
