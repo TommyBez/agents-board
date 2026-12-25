@@ -14,11 +14,10 @@ import type { WebhookTransport } from './webhook'
 const FINAL_STATUSES = new Set([410, 413])
 
 export const dispatch = async (payload: string, attempt: number, transport: WebhookTransport = postPublic) => {
-  const job = await decodeJob(payload)
-  if (!eventsEnabled() || job.sourceId !== workspaceId()) {
+  const { id, sourceId, subscriptionId, generation, notice } = await decodeJob(payload)
+  if (!eventsEnabled() || sourceId !== workspaceId()) {
     return
   }
-  const { id, generation, subscriptionId, notice } = job
   const sameGeneration = eq(subscriptions.generation, generation)
   const stored = await liveSubscription(subscriptionId, sameGeneration)
   if (stored?.name !== notice.name || !(await mayDeliver(stored.principal, stored.arguments, notice.data))) {
@@ -32,20 +31,13 @@ export const dispatch = async (payload: string, attempt: number, transport: Webh
   const { endpoint } = current
   const sameTarget = and(liveSubscriptions(), eq(subscriptions.id, subscriptionId), sameGeneration, eq(subscriptions.endpoint, endpoint))
   const { response, failure = 'http_4xx' } = await signedPost(target, notice, id, transport)
-  if (response?.ok === true) {
-    await db.update(subscriptions).set({ lastDeliveryAt: new Date(), lastError: null, failedSince: null }).where(sameTarget)
-    return
-  }
+  const delivered = response?.ok === true
   const exhausted = attempt >= MAX_ATTEMPTS
-  await db
-    .update(subscriptions)
-    .set({
-      lastError: failure,
-      failedSince: sql`coalesce(${subscriptions.failedSince}, now())`,
-      suspended: exhausted,
-    })
-    .where(sameTarget)
-  if (!exhausted && !FINAL_STATUSES.has(response?.status ?? 0)) {
+  const outcome = delivered
+    ? { lastDeliveryAt: new Date(), lastError: null, failedSince: null }
+    : { lastError: failure, failedSince: sql`coalesce(${subscriptions.failedSince}, now())`, suspended: exhausted }
+  await db.update(subscriptions).set(outcome).where(sameTarget)
+  if (!delivered && !exhausted && !FINAL_STATUSES.has(response?.status ?? 0)) {
     throw new Error('Event receiver unavailable')
   }
 }

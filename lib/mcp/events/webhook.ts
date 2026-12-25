@@ -21,8 +21,8 @@ import type { openEndpoint } from './store'
 export type WebhookTransport = (request: Request, verification?: boolean) => Promise<Response>
 
 export const checkChallengeLimit = async (principal: string, check = checkRateLimit) => {
-  const rule = process.env.BOARD_EVENTS_RATE_LIMIT_ID?.trim()
-  if (rule === undefined || rule === '') {
+  const rule = process.env.BOARD_EVENTS_RATE_LIMIT_ID?.trim() ?? ''
+  if (!rule) {
     return
   }
   const { workspace, resource, userId } = eventOwner(principal)
