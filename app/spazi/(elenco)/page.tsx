@@ -10,7 +10,7 @@ import { Frame } from '@/components/spaces/frame'
 import { FrameHeader } from '@/components/spaces/header'
 import { SPACE_ROW, body, heading, link, Panel, subheading } from '@/components/spaces/layouts'
 import { Empty, Rows } from '@/components/spaces/rows'
-import { RequestRowsSkeleton, SpacesSkeleton } from '@/components/spaces/skeletons'
+import { RequestRowsSkeleton } from '@/components/spaces/skeletons'
 import { ActionForm } from '@/components/ui/action-form'
 import { TextArea } from '@/components/ui/text-area'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
@@ -154,15 +154,7 @@ const Overview = async ({ me, spaces }: { me: SessionMember; spaces: Space[] }) 
   )
 }
 
-export default function SpacesPage(props: PageProps<'/spazi'>) {
-  return (
-    <Suspense fallback={<SpacesSkeleton />}>
-      <Spaces {...props} />
-    </Suspense>
-  )
-}
-
-const Spaces = async ({ searchParams }: PageProps<'/spazi'>) => {
+export default async function SpacesPage({ searchParams }: PageProps<'/spazi'>) {
   const query = await searchParams
   const token = query[ACCEPT_PARAM]
   const me = await getSessionUser()

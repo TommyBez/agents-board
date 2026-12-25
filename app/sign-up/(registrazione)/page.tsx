@@ -1,11 +1,9 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { Suspense } from 'react'
 
 import { AuthForm } from '@/components/account/auth-form'
 import { AuthCard, InvalidInvite, PRIMARY_BUTTON, TextLink } from '@/components/account/form-ui'
 import { SignOutButton } from '@/components/account/sign-out-button'
-import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { enter, pathAfterInvitation } from '@/lib/accounts/entry'
 import { findInvitation } from '@/lib/accounts/invitations'
 import { ACCOUNT_PATHS, INVITE_PARAM, invitePath } from '@/lib/accounts/routes'
@@ -13,15 +11,7 @@ import { getSessionUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Registrati — T-Board' }
 
-export default function SignUpPage(props: PageProps<'/sign-up'>) {
-  return (
-    <Suspense fallback={<AuthCardSkeleton />}>
-      <SignUp {...props} />
-    </Suspense>
-  )
-}
-
-const SignUp = async ({ searchParams }: PageProps<'/sign-up'>) => {
+export default async function SignUpPage({ searchParams }: PageProps<'/sign-up'>) {
   const me = await getSessionUser()
   const query = await searchParams
   const token = query[INVITE_PARAM]
