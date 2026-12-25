@@ -137,18 +137,14 @@ export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetails
 const TaskDependencies = ({ dependencies }: Pick<TaskDetailsProps, 'dependencies'>) => (
   <div className="space-y-1.5">
     <h3 className="eyebrow">Dipende da</h3>
-    {dependencies.map((item) => (
-      <ThreadLink
-        key={item.id}
-        id={item.id}
-        className="hover:border-primary/35 block w-full min-w-0 rounded-lg border bg-white p-2 text-left"
-      >
+    {dependencies.map(({ id, state, text, result }) => (
+      <ThreadLink key={id} id={id} className="hover:border-primary/35 block w-full min-w-0 rounded-lg border bg-white p-2 text-left">
         <span className="flex items-center gap-2">
-          <TaskStateBadge state={item.state} />
-          <span className="min-w-0 flex-1 truncate text-[13px]">{snippet(item.text)}</span>
+          <TaskStateBadge state={state} />
+          <span className="min-w-0 flex-1 truncate text-[13px]">{snippet(text)}</span>
           <ChevronRight size={14} />
         </span>
-        {item.result !== null && <span className="subtle mt-1 line-clamp-3 wrap-anywhere">{item.result}</span>}
+        {result !== null && <span className="subtle mt-1 line-clamp-3 wrap-anywhere">{result}</span>}
       </ThreadLink>
     ))}
   </div>

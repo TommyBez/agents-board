@@ -49,16 +49,10 @@ export const NO_FILTERS: TaskFilters = { scope: '', person: '', project: '', sta
 
 export const isFiltering = ({ status, ...texts }: TaskFilters) => status !== 'all' || Object.values(texts).some(Boolean)
 
-const matchesPerson = (task: ChatTask, person: string) =>
-  person === UNASSIGNED ? !task.assignee && !task.workingBy : concerns(task, person)
-
-const matchesQuery = (task: ChatTask, query: string) =>
-  [task.text, task.project, task.assignee?.handle, task.workingBy?.handle, task.result, task.blocked?.reason, task.channel].some(
-    (value) => value?.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it')) === true
-  )
-
 export const matchesFilters = (task: ChatTask, { person, project, status, query }: TaskFilters, perspective: Perspective) =>
-  (!person || matchesPerson(task, person)) &&
+  (!person || (person === UNASSIGNED ? !task.assignee && !task.workingBy : concerns(task, person))) &&
   (!project || task.project === project) &&
   STATUS_FILTERS.some(({ value, matches }) => value === status && matches(task, perspective)) &&
-  matchesQuery(task, query)
+  [task.text, task.project, task.assignee?.handle, task.workingBy?.handle, task.result, task.blocked?.reason, task.channel].some(
+    (text) => text?.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it')) === true
+  )

@@ -75,9 +75,7 @@ export const Choice = <Value extends string>({
   placeholder,
   className,
 }: ChoiceProps<Value>) => {
-  const groups = [...new Set(items.map(({ group }) => group))]
   const current = items.find((item) => item.value === value)
-  const search = items.length > 6
   const key = (item: ChoiceItem<Value>) => `option:${item.value}`
   return (
     <div className={cn('min-w-0', showLabel && 'label', className)}>
@@ -111,7 +109,7 @@ export const Choice = <Value extends string>({
           />
         </SelectTrigger>
         <SelectContent align="start" sideOffset={6} collisionPadding={10} className={CHOICE_POPUP}>
-          {search && (
+          {items.length > 6 && (
             <>
               <div className="mx-1.5 mb-1 flex shrink-0 items-center gap-2 border-b px-1.5">
                 <Search size={15} className="text-muted-foreground shrink-0" />
@@ -125,7 +123,7 @@ export const Choice = <Value extends string>({
             </>
           )}
           <SelectList className="min-h-0 overflow-y-auto overscroll-contain">
-            {groups.map((group) => {
+            {[...new Set(items.map(({ group }) => group))].map((group) => {
               const rows = items
                 .filter((item) => item.group === group)
                 .map((item) => (

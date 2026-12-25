@@ -49,10 +49,10 @@ const Note = ({ onChange, ...field }: Omit<ComponentProps<typeof TextArea>, 'onC
 )
 
 const AssignDialog = ({ task }: TaskDialogProps) => {
-  const current = task.assignee?.handle ?? null
-  const [assignee, setAssignee] = useState(current)
+  const expected = task.assignee?.handle ?? null
+  const [assignee, setAssignee] = useState(expected)
   return (
-    <TaskForm task={task} edit="assign" submit="Salva" action={async () => await assignTask({ id: task.id, assignee, expected: current })}>
+    <TaskForm task={task} edit="assign" submit="Salva" action={async () => await assignTask({ id: task.id, assignee, expected })}>
       <AssigneeSelect channel={task.channel} value={assignee} onChange={setAssignee} allowDev={task.can.handToDev} />
     </TaskForm>
   )
@@ -60,15 +60,10 @@ const AssignDialog = ({ task }: TaskDialogProps) => {
 
 const FieldsDialog = ({ task, tasks }: TaskDialogProps) => {
   const [list, setList] = useState(tasks)
-  const current = { project: task.project, priority: task.priority, due: task.due }
-  const [fields, setFields] = useState(current)
+  const expected = { project: task.project, priority: task.priority, due: task.due }
+  const [fields, setFields] = useState(expected)
   return (
-    <TaskForm
-      task={task}
-      edit="fields"
-      submit="Salva"
-      action={async () => await updateTaskFields({ id: task.id, fields, expected: current })}
-    >
+    <TaskForm task={task} edit="fields" submit="Salva" action={async () => await updateTaskFields({ id: task.id, fields, expected })}>
       <ChannelTasks list={list} onChange={setList}>
         {(items) => <FieldInputs value={fields} onChange={setFields} tasks={items} />}
       </ChannelTasks>

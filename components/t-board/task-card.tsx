@@ -135,24 +135,21 @@ export const TaskCard = ({ task, row = false, showChannel, showProject }: TaskCa
   )
 }
 
-export const TaskChip = ({ root, task, pages }: { root: ChatMessage; task: NonNullable<ChatMessage['task']>; pages: number }) => {
-  const { assignee } = task
-  return (
-    <ThreadLink
-      id={root.id}
-      jump={{ pages }}
-      className="bg-card text-secondary-foreground hover:border-primary/40 hover:text-primary inline-flex min-w-0 items-center gap-2 rounded-lg border px-1.5 py-1 text-[13px] font-medium"
-    >
-      <span className="sr-only">Apri task · {snippet(root.text).slice(0, 100)} · </span>
-      <TaskStateBadge state={task.state} />
-      {assignee?.listed === true && <Avatar {...assignee} size="xs" />}
-      <span className="min-w-0 truncate">{assignee ? assignee.name : 'Da assegnare'}</span>
-      {task.project && (
-        <span className="text-muted-foreground hidden max-w-[13em] truncate border-l pl-2 text-[12px] font-normal sm:block">
-          {task.project}
-        </span>
-      )}
-      <ChevronRight className="text-muted-foreground size-3.5 shrink-0" />
-    </ThreadLink>
-  )
-}
+export const TaskChip = ({ root, task, pages }: { root: ChatMessage; task: NonNullable<ChatMessage['task']>; pages: number }) => (
+  <ThreadLink
+    id={root.id}
+    jump={{ pages }}
+    className="bg-card text-secondary-foreground hover:border-primary/40 hover:text-primary inline-flex min-w-0 items-center gap-2 rounded-lg border px-1.5 py-1 text-[13px] font-medium"
+  >
+    <span className="sr-only">Apri task · {snippet(root.text).slice(0, 100)} · </span>
+    <TaskStateBadge state={task.state} />
+    {task.assignee?.listed === true && <Avatar {...task.assignee} size="xs" />}
+    <span className="min-w-0 truncate">{task.assignee?.name ?? 'Da assegnare'}</span>
+    {task.project && (
+      <span className="text-muted-foreground hidden max-w-[13em] truncate border-l pl-2 text-[12px] font-normal sm:block">
+        {task.project}
+      </span>
+    )}
+    <ChevronRight className="text-muted-foreground size-3.5 shrink-0" />
+  </ThreadLink>
+)

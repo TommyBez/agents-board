@@ -16,7 +16,7 @@ import { channelTasksPath, threadIn } from '@/lib/channels/routes'
 import { snippet } from '@/lib/messages/snippet'
 import { planTasks } from '@/lib/tasks/actions'
 import { DEFAULT_FIELDS } from '@/lib/tasks/labels'
-import { MAX_ATOMIC_PLAN as MAX_PLAN, MAX_NEEDS } from '@/lib/tasks/limits'
+import { MAX_ATOMIC_PLAN, MAX_NEEDS } from '@/lib/tasks/limits'
 import { withoutStep } from '@/lib/tasks/plan-step'
 import type { PlanStep } from '@/lib/tasks/plan-step'
 import type { TasksPage } from '@/lib/tasks/queries'
@@ -195,7 +195,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
               <Button
                 className="button small max-sm:min-h-[42px]"
                 onClick={add}
-                disabled={steps.length >= MAX_PLAN}
+                disabled={steps.length >= MAX_ATOMIC_PLAN}
                 aria-label="Aggiungi passaggio"
               >
                 <Plus />
