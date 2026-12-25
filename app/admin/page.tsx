@@ -52,9 +52,7 @@ const Section = <Row,>({ id, title, anchor, rows, counted = true, before, empty,
     <Suspense fallback={<ListSkeleton />}>
       {rows.then((loaded) =>
         loaded.length ? (
-          <ul className="divide-border border-border flex flex-col divide-y rounded-md border">
-            {loaded.map((row): ReactNode => children(row))}
-          </ul>
+          <ul className="divide-border border-border flex flex-col divide-y rounded-md border">{loaded.map(children)}</ul>
         ) : (
           <p className="border-border text-muted-foreground rounded-md border border-dashed px-4 py-6 text-center text-sm">{empty}</p>
         )
