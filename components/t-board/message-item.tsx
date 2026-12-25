@@ -304,8 +304,6 @@ const AuthorAvatar = ({ author }: { author: ChatMessage['author'] }) => {
       <Avatar {...author} />
     </Link>
   ) : (
-    <span className="mt-0.5 inline-flex shrink-0 self-start">
-      <Avatar {...author} />
-    </span>
+    <Avatar {...author} className="mt-0.5 self-start" />
   )
 }

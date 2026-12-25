@@ -224,9 +224,7 @@ const Spaces = async ({ searchParams }: PageProps<'/spazi'>) => {
         </div>
         {me.internal && (
           <Panel>
-            <div className="space-y-1 border-b p-5 sm:px-6">
-              <h2 className={subheading}>Da seguire</h2>
-            </div>
+            <h2 className={`border-b p-5 sm:px-6 ${subheading}`}>Da seguire</h2>
             <Suspense
               fallback={
                 <SkeletonStatus label="Caricamento delle richieste da seguire…">

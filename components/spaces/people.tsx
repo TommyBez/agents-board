@@ -95,9 +95,7 @@ export const Directory = async (props: SpacePageProps) => {
           const members = people.filter((person) => person.side === side).toSorted((a, b) => Number(b.contact) - Number(a.contact))
           return (
             <Panel key={side}>
-              <div className="border-b p-5">
-                <h2 className={subheading}>{sideTitle(side, space.name)}</h2>
-              </div>
+              <h2 className={`border-b p-5 ${subheading}`}>{sideTitle(side, space.name)}</h2>
               <ul className="divide-y">
                 {members.map((person) => (
                   <li key={person.handle} className={PERSON_ROW}>

@@ -147,9 +147,7 @@ export const Participants = async ({ space }: { space: Space }) => {
   const { people, connections } = await roster(space)
   return (
     <Panel>
-      <div className="border-b p-5 sm:p-6">
-        <h2 className={subheading}>Chi partecipa</h2>
-      </div>
+      <h2 className={`border-b p-5 sm:p-6 ${subheading}`}>Chi partecipa</h2>
       <ul className="divide-y">
         {people.map((person) => (
           <li key={person.id} className={`space-y-3 ${PARTICIPANT_ROW}`}>
