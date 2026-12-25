@@ -17,8 +17,8 @@ export const changeTask = async <Input extends unknown[]>(caller: Caller, id: st
   return { task: await freshTask(caller, id) }
 }
 
-export const assigneeInput = (caller: Caller, input: string | null | undefined): string | null => {
-  if (input === undefined || input === null || input === '') {
+export const assigneeInput = (caller: Caller, input: string | null = ''): string | null => {
+  if (input === null || input === '') {
     return null
   }
   const handle = normalizeHandle(input)

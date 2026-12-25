@@ -213,7 +213,7 @@ export const writingTools = {
     idempotent: true,
     capabilities: ['edit'],
     run: async ({ id, ...change }, caller) => {
-      const reserved = change.unset?.map(reservedLabelIssue).find((issue) => issue !== null)
+      const reserved = change.unset?.map(reservedLabelIssue).find(Boolean)
       demand(reserved === undefined, 'reserved_label', reserved)
       const root = await caller.rootOf(id)
       await (root.id === id && isTaskRoot(root) ? labelTask(caller, root, change) : caller.board.label(id, change))

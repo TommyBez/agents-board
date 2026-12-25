@@ -24,11 +24,11 @@ export const textField = textSchema(MAX_TEXT).describe(
 export const limitField = (max: number, fallback: number) =>
   z.int().min(1).max(max).default(fallback).describe(`How many to return (1-${max}, default ${fallback}).`)
 
-export const reservedLabelIssue = (key: string): string | null => {
+export const reservedLabelIssue = (key: string): string | undefined => {
   if (key.startsWith('board.')) {
     return 'Labels under "board." are managed by the board.'
   }
-  return key === ASSIGNEE_LABEL ? `Assign with assign_task (or assignTo), not the "${ASSIGNEE_LABEL}" label.` : null
+  return key === ASSIGNEE_LABEL ? `Assign with assign_task (or assignTo), not the "${ASSIGNEE_LABEL}" label.` : undefined
 }
 
 const MAX_LABEL_KEY = 64
@@ -45,7 +45,7 @@ const LABEL_KEY = z
   )
   .superRefine((key, ctx) => {
     const issue = reservedLabelIssue(key)
-    if (issue !== null) {
+    if (issue !== undefined) {
       ctx.addIssue({ code: 'custom', message: issue })
     }
   })
