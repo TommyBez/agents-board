@@ -19,12 +19,12 @@ interface AccountPopoverProps {
   align: 'start' | 'end'
 }
 
-export const AccountPopover = ({ handle, isAdmin, agentsHref, trigger, side, align }: AccountPopoverProps) => {
+export const AccountPopover = ({ handle, isAdmin, agentsHref, trigger, ...place }: AccountPopoverProps) => {
   const { popover } = useDialog()
   return (
     <Popover {...popover}>
       {trigger}
-      <PopoverContent className="menu surface w-56" side={side} align={align} sideOffset={6} aria-label="Account">
+      <PopoverContent className="menu surface w-56" {...place} sideOffset={6} aria-label="Account">
         <p className="text-muted-foreground truncate px-2.5 py-2 text-xs">@{handle}</p>
         {accountLinks(isAdmin, agentsHref).map(({ key, href, label, icon: Icon }) => (
           <Link key={key} href={href} className="menu-item">
