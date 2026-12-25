@@ -113,7 +113,6 @@ const SearchDialog = ({ scoped, onNewTask }: { scoped: boolean; onNewTask: () =>
                 setScope(next)
                 find(q, next)
               }}
-              compact
               className="w-[185px] max-w-full"
             />
           </div>

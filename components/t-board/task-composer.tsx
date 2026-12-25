@@ -181,7 +181,6 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
               <ChannelSelect
                 label="Canale"
                 value={channel}
-                compact
                 className="min-w-0 flex-1 sm:max-w-[245px]"
                 onChange={(next) => {
                   setList(taskList(next))

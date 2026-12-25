@@ -25,11 +25,7 @@ export const DirectoryChoice = ({ fixed, pendingValue, children, ...choice }: Di
   </Suspense>
 )
 
-interface ChannelSelectProps extends Omit<ChoiceProps, 'items'> {
-  all?: string
-}
-
-export const ChannelSelect = ({ all, ...choice }: ChannelSelectProps) => (
+export const ChannelSelect = ({ all, ...choice }: Omit<ChoiceProps, 'items'> & { all?: string }) => (
   <DirectoryChoice {...choice} fixed={all === undefined ? [] : [{ value: '', label: all }]}>
     {({ channels }) =>
       channels.map(({ path, isPrivate }) => ({
@@ -41,8 +37,6 @@ export const ChannelSelect = ({ all, ...choice }: ChannelSelectProps) => (
   </DirectoryChoice>
 )
 
-const ANYONE: ChoiceItem = { value: '', label: 'Chiunque', icon: <UserRound size={15} className="text-muted-foreground shrink-0" /> }
-
 interface AssigneeSelectProps extends Controlled<string | null> {
   channel: string
   allowDev?: boolean
@@ -52,7 +46,7 @@ export const AssigneeSelect = ({ channel, value, onChange, allowDev = true }: As
   <DirectoryChoice
     showLabel
     label="Assegna a"
-    fixed={[ANYONE]}
+    fixed={[{ value: '', label: 'Chiunque', icon: <UserRound size={15} className="text-muted-foreground shrink-0" /> }]}
     pendingValue=""
     value={value ?? ''}
     onChange={(next) => {

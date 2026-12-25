@@ -105,7 +105,6 @@ export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: T
           <div className="flex flex-wrap items-center gap-3">
             <p className="subtle">Canale richiesto</p>
             <ChannelSelect
-              compact
               className="min-w-40"
               label="Scegli un canale"
               value=""

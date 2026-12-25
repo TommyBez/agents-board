@@ -379,7 +379,6 @@ const ScheduleBar = ({ at, composer: { draft, pending, change } }: { at: string;
     />
     <Choice
       label="Ripetizione"
-      compact
       className="w-[165px]"
       disabled={pending}
       value={draft.every}

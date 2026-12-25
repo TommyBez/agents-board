@@ -127,6 +127,7 @@ const AddMember = ({ members, handle, pending, form, onSelect }: AddMemberProps)
     <form className="flex items-center gap-2" {...form}>
       <Choice
         label="Aggiungi persona"
+        compact={false}
         placeholder="Nome o handle"
         className="flex-1"
         items={candidates.map((person) => actorItem(person))}

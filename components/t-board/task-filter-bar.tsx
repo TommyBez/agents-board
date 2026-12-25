@@ -53,7 +53,7 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
             }}
           />
         </label>
-        <Choice label="Stato e priorità" {...field('status')} compact className="@xl:w-[165px]" items={STATUS_FILTERS} />
+        <Choice label="Stato e priorità" {...field('status')} className="@xl:w-[165px]" items={STATUS_FILTERS} />
         <Button
           className={cn(
             'button h-full px-3',
@@ -89,7 +89,6 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
         <div className="flex flex-wrap gap-2">
           {kind !== 'channel' && (
             <ChannelSelect
-              compact
               className="min-w-40 flex-1"
               label="Filtra per canale"
               all="Tutti i canali"
@@ -101,7 +100,6 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
           )}
           {kind !== 'person' && (
             <DirectoryChoice
-              compact
               className="min-w-44 flex-1"
               label="Filtra per responsabile"
               {...field('person')}
@@ -119,7 +117,6 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
           )}
           {kind !== 'project' && (
             <Choice
-              compact
               className="min-w-40 flex-1"
               label="Filtra per progetto"
               {...field('project')}

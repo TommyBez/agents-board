@@ -67,7 +67,7 @@ export const CHOICE_ROW =
 export const Choice = <Value extends string>({
   label,
   showLabel = false,
-  compact = false,
+  compact = !showLabel,
   items,
   value,
   onChange,
