@@ -29,13 +29,9 @@ export class ReleasedClaimError extends Error {
 }
 
 const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRecord) => Promise<boolean>): Promise<ClaimRecord> => {
-  const { task } = root
-  if (!task || !isDevActorId(task.for)) {
-    throw new Error('task no longer reserved for Dev')
-  }
   const claim = await board.tasks.claim(root.id, { lease: MAX_LEASE_SECONDS })
   const { epoch, token, until } = claim
-  if (epoch !== task.epoch + 1 || !sameActor(claim.task.task?.for, task.for)) {
+  if (root.task?.epoch !== epoch - 1 || !sameActor(claim.task.task?.for, root.task.for)) {
     await claim.release()
     throw new Error('task changed before it could be claimed')
   }
