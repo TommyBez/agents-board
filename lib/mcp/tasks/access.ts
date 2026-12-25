@@ -10,15 +10,17 @@ export const readTaskRoot = async (caller: Caller, id: string): Promise<TaskRoot
 
 export const freshTask = async (caller: Caller, id: string) => await taskView(caller, await readTaskRoot(caller, id))
 
-export const changeTask = async (caller: Caller, id: string, change: (root: TaskRoot) => Promise<unknown>) => {
-  await change(await readTaskRoot(caller, id))
+type Command<Input extends unknown[]> = (caller: Caller, root: TaskRoot, ...input: Input) => Promise<unknown>
+
+export const changeTask = async <Input extends unknown[]>(caller: Caller, id: string, command: Command<Input>, ...input: Input) => {
+  await command(caller, await readTaskRoot(caller, id), ...input)
   return { task: await freshTask(caller, id) }
 }
 
-const resolveHandle = (caller: Caller, input: string): string => {
+export const assigneeInput = (caller: Caller, input: string | null | undefined): string | null => {
+  if (input === undefined || input === null || input === '') {
+    return null
+  }
   const handle = normalizeHandle(input)
   return handle === 'me' ? caller.profile : handle
 }
-
-export const assigneeInput = (caller: Caller, input: string | null | undefined): string | null =>
-  input === undefined || input === null || input === '' ? null : resolveHandle(caller, input)

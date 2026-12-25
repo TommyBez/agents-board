@@ -93,7 +93,7 @@ export const taskTools = {
     capabilities: ['assign'],
     run: async ({ id, assignTo, expectedAssignee }, caller) => {
       const expected = expectedAssignee === undefined ? undefined : assigneeInput(caller, expectedAssignee)
-      return await changeTask(caller, id, async (root) => await assignTask(caller, root, assigneeInput(caller, assignTo), expected))
+      return await changeTask(caller, id, assignTask, assigneeInput(caller, assignTo), expected)
     },
   }),
 
@@ -105,7 +105,7 @@ export const taskTools = {
     write: true,
     idempotent: true,
     capabilities: ['needs'],
-    run: async ({ id, needs }, caller) => await changeTask(caller, id, async (root) => await setNeeds(caller, root, needs)),
+    run: async ({ id, needs }, caller) => await changeTask(caller, id, setNeeds, needs),
   }),
 
   cancel_task: defineTool({
@@ -116,7 +116,7 @@ export const taskTools = {
     write: true,
     destructive: true,
     capabilities: ['cancel'],
-    run: async ({ id, reason }, caller) => await changeTask(caller, id, async (root) => await cancelTask(caller, root, reason)),
+    run: async ({ id, reason }, caller) => await changeTask(caller, id, cancelTask, reason),
   }),
 
   unblock_task: defineTool({
@@ -136,7 +136,7 @@ export const taskTools = {
     run: async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
       if (answer === undefined) {
         demand((after ?? idempotencyKey) === undefined, 'invalid_request', 'Only use after and idempotencyKey with an answer.')
-        return await changeTask(caller, id, async (root) => await unblockTask(caller, root, { epoch }))
+        return await changeTask(caller, id, unblockTask, { epoch })
       }
       const complete = epoch !== undefined && after !== undefined && idempotencyKey !== undefined
       demand(complete, 'invalid_request', 'An answer requires epoch, after and idempotencyKey.')
@@ -153,6 +153,6 @@ export const taskTools = {
     input: { id: taskIdField },
     write: true,
     capabilities: ['reopen'],
-    run: async ({ id }, caller) => await changeTask(caller, id, async (root) => await reopenTask(caller, root)),
+    run: async ({ id }, caller) => await changeTask(caller, id, reopenTask),
   }),
 }

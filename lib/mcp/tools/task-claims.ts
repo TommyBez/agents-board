@@ -89,8 +89,7 @@ export const taskClaimTools = {
         'Deliver the result of the assignment you hold. Respect the current decision. Include the outcome here and post supporting files in the thread first.',
       input: (input) => input.required({ epoch: true, result: true }),
     },
-    run: async ({ id, result, epoch }, caller) =>
-      await changeTask(caller, id, async (root) => await completeTask(caller, root, result, epoch)),
+    run: async ({ id, result, epoch }, caller) => await changeTask(caller, id, completeTask, result, epoch),
   }),
 
   fail_task: defineTool({
@@ -103,7 +102,7 @@ export const taskClaimTools = {
       description: 'Report why the assignment you hold could not be completed. A person can review and reopen it.',
       input: (input) => input.required({ epoch: true }),
     },
-    run: async ({ id, reason, epoch }, caller) => await changeTask(caller, id, async (root) => await failTask(caller, root, reason, epoch)),
+    run: async ({ id, reason, epoch }, caller) => await changeTask(caller, id, failTask, reason, epoch),
   }),
 
   block_task: defineTool({
@@ -144,6 +143,6 @@ export const taskClaimTools = {
     write: true,
     capabilities: ['held'],
     shared: { input: (input) => input.required({ epoch: true }) },
-    run: async ({ id, epoch }, caller) => await changeTask(caller, id, async (root) => await releaseTask(caller, root, epoch)),
+    run: async ({ id, epoch }, caller) => await changeTask(caller, id, releaseTask, epoch),
   }),
 }
