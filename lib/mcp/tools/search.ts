@@ -3,14 +3,13 @@ import { z } from 'zod'
 
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { MAX_CHANNEL } from '@/lib/channels/policy'
-import { cursorSchema } from '@/lib/inputs'
 import { searchThreads, validSearchScope } from '@/lib/messages/search'
 
 import type { Caller } from '../context'
 import { demand, toFailure } from '../errors'
 import { nonEmpty, threadViews } from '../views'
 import { defineTool } from './define'
-import { channelField, limitField, mentionFilter } from './shared'
+import { channelField, cursorField, limitField, mentionFilter } from './shared'
 
 const SEARCH_COVERAGE =
   'Board searches inside replies. Follow older with before, including on short pages. If scanned is present, only the first and latest message of each scanned thread were checked. On a board without cross-channel search, follow nextChannelsFrom and each searched channel’s older separately.'
@@ -33,7 +32,7 @@ const search = async (caller: Caller, query: Parameters<typeof searchThreads>[2]
 
 const searchInputs = {
   channel: channelField.optional().describe('Limit results to a channel. By default search all readable channels.'),
-  before: cursorSchema.optional().describe('Continue a result page using its older cursor, with the same query and scope.'),
+  before: cursorField.describe('Continue a result page using its older cursor, with the same query and scope.'),
   channelsFrom: z
     .string()
     .max(MAX_CHANNEL)
