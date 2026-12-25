@@ -26,19 +26,13 @@ import { actsInPerson, isDevTask, isTaskRoot, mayClaim, mayManageTask, taskAssig
 import type { TaskCapabilities, TaskRoot, TaskViewer } from './policy'
 import type { TaskState } from './state'
 
-export interface TaskChange {
-  before: MessageView | null
-  after: MessageView
-  handedBy?: string
-}
-
 export interface TaskActor extends TaskViewer {
   shared?: NonNullable<TaskViewer['shared']> & { live: () => Promise<ChannelAccess> }
   board: Board
   identities: () => Promise<Identities>
   writeText: (channel: string, text: string) => Promise<string>
   assignable: (channel: string) => Promise<ReadonlySet<string> | null>
-  taskChanged: (change: TaskChange) => Promise<void>
+  taskChanged: (change: { before: MessageView | null; after: MessageView; handedBy?: string }) => Promise<void>
 }
 
 export type TaskWriter = Pick<TaskActor, 'profile' | 'person' | 'board' | 'identities' | 'writeText'>

@@ -6,9 +6,9 @@ import { boardChannelExists, boardChannels } from '@/lib/board'
 import { db } from '@/lib/db'
 import { channelMember, privateChannel, spaceChannel } from '@/lib/db/schema'
 import { internalAgents, listMentionable } from '@/lib/people'
-import type { Viewer } from '@/lib/people'
 import { isInternalMember } from '@/lib/spaces/access'
 import { INTERNAL } from '@/lib/spaces/model'
+import type { TaskPerson } from '@/lib/tasks/policy'
 
 import { HOME_CHANNEL, isInternalChannel } from './policy'
 import { channelAccess, channelVisibility, INTERNAL_SCOPE, registerInternalChannels } from './visibility'
@@ -26,7 +26,7 @@ export const listChannels = async (access: ChannelAccess) => {
     .toSorted((a, b) => a.path.localeCompare(b.path))
 }
 
-export const channelDirectory = async (viewer: Viewer & { handle: string }, access: ChannelAccess) => {
+export const channelDirectory = async (viewer: TaskPerson, access: ChannelAccess) => {
   const channels = await listChannels(access)
   const identities = internalAgents()
   const load = async () => await identities

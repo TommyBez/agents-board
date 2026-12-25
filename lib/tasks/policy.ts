@@ -25,11 +25,8 @@ export const isDevTask = (root: Pick<MessageView, 'labels' | 'task'>): boolean =
 export const mayManageTask = (person: { isAdmin: boolean }, root: Pick<MessageView, 'labels' | 'task'>): boolean =>
   person.isAdmin || !isDevTask(root)
 
-export const mayEditMessage = (
-  person: { isAdmin: boolean; handle: string },
-  message: Pick<MessageView, 'by' | 'labels' | 'task'>,
-  principal: string
-): boolean => isProfileAuthor(message.by, principal, person.handle) && mayManageTask(person, message)
+export const mayEditMessage = (person: TaskPerson, message: Pick<MessageView, 'by' | 'labels' | 'task'>, principal: string): boolean =>
+  isProfileAuthor(message.by, principal, person.handle) && mayManageTask(person, message)
 
 export interface TaskPerson {
   userId: string
@@ -72,11 +69,8 @@ export const mayRevise = (viewer: TaskViewer, root: TaskRoot): boolean => {
   return Boolean(viewer.shared) && state === 'blocked' && blocked?.kind === AWAITING_APPROVAL && taskAssignee(root) === viewer.profile
 }
 
-export const mayInstructDev = (
-  person: Pick<TaskViewer['person'], 'isAdmin' | 'handle'>,
-  message: Pick<MessageView, 'by'>,
-  principal: string
-): boolean => person.isAdmin && isProfileAuthor(message.by, principal, person.handle)
+export const mayInstructDev = (person: TaskPerson, message: Pick<MessageView, 'by'>, principal: string): boolean =>
+  person.isAdmin && isProfileAuthor(message.by, principal, person.handle)
 
 const standingOn = (root: TaskRoot, viewer: TaskViewer, identities: Identities, principal: string) => {
   const manage = mayManageTask(viewer.person, root)

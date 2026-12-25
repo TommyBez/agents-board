@@ -9,8 +9,8 @@ import { boardDeployment } from '@/lib/board/connection'
 import { isInternalChannel } from '@/lib/channels/policy'
 import { db } from '@/lib/db'
 import { failureMessage } from '@/lib/db/failure'
-import type { Viewer } from '@/lib/people'
-import type { TaskChange } from '@/lib/tasks/commands'
+import type { TaskActor } from '@/lib/tasks/commands'
+import type { TaskPerson } from '@/lib/tasks/policy'
 import { isFinished } from '@/lib/tasks/state'
 
 import { mentionsDev } from './identity'
@@ -29,12 +29,12 @@ import {
 const NUDGE_TIMEOUT_MS = 30_000
 const WAKING_CHANGES: ReadonlySet<BoardEventView['type']> = new Set(['task.ready', 'task.needs_changed', 'task.unblocked'])
 
-export const startsDev = async (author: Viewer, { channel, re, text }: Pick<MessageView, 'channel' | 're' | 'text'>): Promise<boolean> =>
+export const startsDev = async (author: TaskPerson, { channel, re, text }: Pick<MessageView, 'channel' | 're' | 'text'>) =>
   author.isAdmin &&
   isInternalChannel(channel) &&
   (mentionsDev(text) || (re !== null && (await isThreadAuthorized(db, { adminUserId: author.userId, threadId: re, channel }))))
 
-export const devMessagePosted = async (author: Viewer, message: MessageView): Promise<void> => {
+export const devMessagePosted = async (author: TaskPerson, message: MessageView): Promise<void> => {
   const thread = { adminUserId: author.userId, threadId: message.re ?? message.id, channel: message.channel }
   try {
     if (!(await startsDev(author, message))) {
@@ -52,7 +52,7 @@ export const devMessagePosted = async (author: Viewer, message: MessageView): Pr
   }
 }
 
-export const devTaskChanged = async ({ before, after, handedBy }: TaskChange): Promise<void> => {
+export const devTaskChanged: TaskActor['taskChanged'] = async ({ before, after, handedBy }) => {
   const { task } = after
   if (handedBy !== undefined && task && isDevActorId(task.for)) {
     await authorizeDevTask(handedBy, { ...after, task })

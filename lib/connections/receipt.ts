@@ -6,6 +6,7 @@ import type { SQL } from 'drizzle-orm'
 
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
+import type { TaskViewer } from '@/lib/tasks/policy'
 
 import { contacted, grantedConnection } from './live'
 
@@ -23,12 +24,6 @@ export const checkState = ({ authorizedAt, checkRequestedAt, confirmedAt }: Requ
   return { state: confirmedAt ? 'verified' : unconfirmed, until } as const
 }
 
-interface ConnectedAgent {
-  person: { userId: string }
-  organizationId: string
-  profile: string
-}
-
 const answering = (...conditions: (SQL | undefined)[]) =>
   db
     .select({ checkId: grantedConnection.checkId })
@@ -36,7 +31,7 @@ const answering = (...conditions: (SQL | undefined)[]) =>
     .innerJoin(mcpAgentIdentity, and(contacted(grantedConnection), eq(mcpAgentIdentity.profile, grantedConnection.profile)))
     .where(and(grantedConnection.live, ...conditions))
 
-const requestedOf = ({ person, organizationId, profile }: ConnectedAgent) =>
+const requestedOf = ({ person, organizationId, profile }: TaskViewer) =>
   and(
     eq(grantedConnection.userId, person.userId),
     eq(grantedConnection.organizationId, organizationId),
@@ -59,12 +54,12 @@ export const beginCheck = async (userId: string, clientId: string): Promise<bool
   return rowCount === 1
 }
 
-export const pendingCheck = async (agent: ConnectedAgent): Promise<string | null> => {
+export const pendingCheck = async (agent: TaskViewer): Promise<string | null> => {
   const [pending] = await answering(requestedOf(agent), isNull(grantedConnection.confirmedAt))
   return pending?.checkId ?? null
 }
 
-export const confirmCheck = async (agent: ConnectedAgent, checkId: string): Promise<boolean> => {
+export const confirmCheck = async (agent: TaskViewer, checkId: string): Promise<boolean> => {
   const { rowCount } = await db
     .update(spaceConnection)
     .set({ confirmedAt: sql`coalesce(${spaceConnection.confirmedAt}, now())` })

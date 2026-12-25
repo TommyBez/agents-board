@@ -14,27 +14,23 @@ import { MentionError } from './mentions'
 import type { PeopleResponse } from './mentions'
 import { recipients } from './recipients'
 import { INTERNAL } from './spaces/model'
+import type { TaskPerson } from './tasks/policy'
 import type { ChatAuthor, WorkspaceActor } from './types'
-
-export interface Viewer {
-  userId: string
-  isAdmin: boolean
-}
 
 export const internalAgents = async () => await listExternalAgentIdentities(INTERNAL)
 
-const actorsIn = async (viewer: Viewer, channel?: ReadableChannel, loadIdentities = internalAgents) => {
+const actorsIn = async (viewer: TaskPerson, channel?: ReadableChannel, loadIdentities = internalAgents) => {
   const { members, people, agents, identities } = await recipients(db, channel, loadIdentities)
   const builtIn = !members || members.includes(viewer.userId) ? agentsFor(viewer) : []
   return { people, agents: [...builtIn, ...agents], identities }
 }
 
-export const listActors = async (viewer: Viewer): Promise<WorkspaceActor[]> => {
+export const listActors = async (viewer: TaskPerson): Promise<WorkspaceActor[]> => {
   const { people, agents } = await actorsIn(viewer)
   return [...agents, ...people]
 }
 
-export const knownAuthors = async (viewer: Viewer) => {
+export const knownAuthors = async (viewer: TaskPerson) => {
   const { people, agents, identities } = await actorsIn(viewer)
   const listed = new Map([...agents, ...people].map(({ handle, name }) => [handle, name]))
   const authorNamed = (handle: string): ChatAuthor => {
@@ -46,7 +42,7 @@ export const knownAuthors = async (viewer: Viewer) => {
 }
 
 export const listMentionable = async (
-  viewer: Viewer,
+  viewer: TaskPerson,
   channel?: ReadableChannel,
   loadIdentities?: () => Promise<Identities>
 ): Promise<PeopleResponse> => {
@@ -56,7 +52,7 @@ export const listMentionable = async (
 
 export const withExactMentions = async (
   text: string,
-  viewer: Viewer,
+  viewer: TaskPerson,
   path: string,
   { to, identities = internalAgents }: { to?: string; identities?: () => Promise<Identities> } = {}
 ): Promise<string> => {

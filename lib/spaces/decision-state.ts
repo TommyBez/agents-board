@@ -6,14 +6,7 @@ export type Choice = 'accept' | 'limit' | 'revise'
 
 export const isOpenDecision = (status: DecisionStatus): boolean => OPEN_DECISIONS.some((open) => open === status)
 
-export interface DecisionRecord {
-  status: DecisionStatus
-  expiresAt: Date
-  deciderId: string | null
-  handle: string | null
-}
-
-export const decisionPhase = (record: DecisionRecord): DecisionPhase => {
+export const decisionPhase = (record: { status: DecisionStatus; expiresAt: Date; handle: string | null }): DecisionPhase => {
   if (record.status !== 'waiting') {
     return record.status
   }
