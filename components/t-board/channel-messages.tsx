@@ -6,7 +6,8 @@ import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { MAX_STREAM_PAGES } from '@/lib/board/limits'
 import { pagedPath } from '@/lib/channels/routes'
-import type { ChatThread, Directory, NamedActor, Page } from '@/lib/types'
+import type { ChatThread } from '@/lib/messages/queries'
+import type { Directory, NamedActor, Page } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { DayBreak, useLocalDay } from './dates'

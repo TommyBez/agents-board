@@ -2,8 +2,9 @@ import { AlarmClock, CheckCheck, Search } from 'lucide-react'
 import { Suspense } from 'react'
 
 import { HOME_CHANNEL } from '@/lib/channels/policy'
+import type { InboxRow as Row } from '@/lib/inbox/board'
 import { INBOX_LIMIT } from '@/lib/inbox/model'
-import type { InboxRow as Row, InboxView } from '@/lib/inbox/model'
+import type { InboxView } from '@/lib/inbox/model'
 import type { Directory, WorkspaceActor } from '@/lib/types'
 
 import { PAGES } from './destinations'

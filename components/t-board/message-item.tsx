@@ -18,10 +18,11 @@ import { INBOX_PATHS, personPath, threadIn, threadPath } from '@/lib/channels/ro
 import { updateInbox } from '@/lib/inbox/actions'
 import { viaPerson } from '@/lib/mentions'
 import { editMessage, toggleReaction } from '@/lib/messages/actions'
+import type { ChatMessage, ChatThread } from '@/lib/messages/queries'
 import { reactionDisplay, REACTIONS, toggledReaction } from '@/lib/messages/reactions'
 import { snippet } from '@/lib/messages/snippet'
 import type { TypingActor } from '@/lib/messages/typing'
-import type { ChatMessage, ChatThread, Directory } from '@/lib/types'
+import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'

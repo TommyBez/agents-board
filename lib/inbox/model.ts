@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../types'
+import type { InboxItemView } from '@vercel/board'
 
 export const INBOX_VIEWS = ['all', 'unread', 'snoozed'] as const
 export type InboxView = (typeof INBOX_VIEWS)[number]
@@ -13,27 +13,7 @@ export type InboxChange =
   | { action: Exclude<InboxAction, 'snooze'>; id: string }
   | { action: (typeof FOLLOW_ACTIONS)[number]; channel: string }
 
-export interface InboxRow {
-  id: string
-  thread: string
-  first: ChatMessage
-  last: ChatMessage
-  reasons: string[]
-  unread: number
-  unreadFrom: string | null
-  unreadTask: 'assigned' | 'ready' | null
-  snoozed: string | null
-  at: string
-}
-
-export interface UnreadSummary {
-  count: number
-  more: boolean
-  channels: string[]
-  ids: string[]
-}
-
-export const isUnread = (item: Pick<InboxRow, 'unread' | 'unreadTask'>) => item.unread > 0 || item.unreadTask !== null
+export const isUnread = (item: Pick<InboxItemView, 'unread' | 'unreadTask'>) => item.unread > 0 || item.unreadTask !== null
 
 interface InboxRowState {
   unread: boolean

@@ -9,7 +9,7 @@ import { AWAITING_APPROVAL, currentTask, isFinished, isOpen } from './state'
 
 export type TaskRoot = MessageView & { task: TaskView }
 
-export const isTaskRoot = (root: MessageView): root is TaskRoot => Boolean(root.task)
+export const isTaskRoot = (root: MessageView | null | undefined): root is TaskRoot => Boolean(root?.task)
 
 export const taskAssignee = (root: Pick<MessageView, 'labels' | 'task'>): string | null => {
   const actor = root.task?.for

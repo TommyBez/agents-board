@@ -3,9 +3,10 @@ import { ChevronRight, Flag, GitBranch, MessageSquare, UserRound } from 'lucide-
 import { Avatar } from '@/components/ui/avatar'
 import { threadIn } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
+import type { ChatMessage } from '@/lib/messages/queries'
 import { snippet } from '@/lib/messages/snippet'
 import { needsReview } from '@/lib/tasks/state'
-import type { ChatMessage, ChatTask } from '@/lib/types'
+import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { TASK_ROW } from './row-layout'

@@ -35,5 +35,5 @@ export const updateInbox = async (input: InboxChange): Promise<ActionResult> =>
     )
     const outcome = await changeInbox(scopedBoard(access, member.handle, false, channel), change)
     demand(outcome.ok, 'Scegli una data futura.')
-    return outcome
+    return { ok: true }
   })

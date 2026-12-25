@@ -16,7 +16,7 @@ import * as web from './web'
 const changeTask = async (id: string, change: (root: TaskRoot, member: SessionMember) => Promise<ActionResult>): Promise<ActionResult> =>
   await memberAction(async (member) => {
     const root = await readableRoot(id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
-    demand(root && isTaskRoot(root), 'Task non trovato.')
+    demand(isTaskRoot(root), 'Task non trovato.')
     return await change(root, member)
   })
 

@@ -21,29 +21,6 @@ export interface WorkspaceActor extends NamedActor {
   role?: string
 }
 
-export interface ChatMessage {
-  id: string
-  channel: string
-  text: string
-  re: string | null
-  createdAt: string
-  editedAt: string | null
-  author: ChatAuthor
-  reactions: { emoji: string; count: number; mine: boolean }[]
-  revision: number
-  deleted: boolean
-  attachments: { id: string; name: string; type: string; size: number }[]
-  viewerMayEdit: boolean
-  viewerMayHandToDev: boolean
-  task: { state: TaskState; assignee: ChatAuthor | null; project: string } | null
-}
-
-export interface ChatThread {
-  root: ChatMessage
-  replies: number
-  last: ChatMessage | null
-}
-
 export interface ChatTask extends TaskFields {
   id: string
   channel: string
@@ -80,16 +57,6 @@ export interface ChannelMembersView {
 export interface Page<T> {
   items: T[]
   next: string | null
-}
-
-export interface ThreadData {
-  source?: { name: string; href: string }
-  root: ChatMessage
-  replies: ChatMessage[]
-  earlier: boolean
-  truncated: boolean
-  task: ChatTask | null
-  dependencies: { id: string; text: string; state: ChatTask['state']; result: string | null }[]
 }
 
 export interface Directory {
