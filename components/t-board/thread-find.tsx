@@ -30,11 +30,8 @@ export const useThreadFind = (data: ThreadData, initial?: string) => {
   return { query, term, place, length: matches.length, found, update, handleClose, move }
 }
 
-export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFind>; more: boolean }) => {
-  if (find.query === null) {
-    return null
-  }
-  return (
+export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFind>; more: boolean }) =>
+  find.query !== null && (
     <div className="bg-muted/50 flex shrink-0 items-center gap-1 border-b px-3 py-1.5">
       <Search size={16} className="text-muted-foreground mx-1.5 shrink-0" />
       <input
@@ -69,4 +66,3 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
       <Button icon={X} title="Chiudi ricerca" onClick={find.handleClose} />
     </div>
   )
-}
