@@ -27,8 +27,7 @@ const inboxItems = async (board: Board, view: InboxView, limit: number, before?:
 export const inboxPage = async (board: Board, access: ChannelAccess, view: InboxView, limit: number, before?: string) => {
   const page = await inboxItems(board, view, limit, before)
   const live = await access.recheck()
-  const items = page.items.filter(({ first }) => live.canRead(first.channel))
-  return { items, cursor: page.cursor, older: page.older }
+  return { ...page, items: page.items.filter(({ first }) => live.canRead(first.channel)) }
 }
 
 export const workspaceInbox = async (handle: string, access: ChannelAccess, view: InboxView, limit: number, before?: string) => {
