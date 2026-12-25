@@ -112,28 +112,20 @@ export const threadFollowed = async (member: Pick<TaskPerson, 'handle'>, access:
   return false
 }
 
-type ItemAction = Exclude<InboxChange['action'], 'snooze'>
-
-const ITEM_CHANGES: Record<ItemAction, (inbox: Board['inbox'], id: string) => Promise<unknown>> = {
-  follow: async (inbox, id) => await inbox.follow({ thread: id }),
-  unfollow: async (inbox, id) => await inbox.unfollow({ thread: id }),
-  add: async (inbox, id) => await inbox.add(id),
-  remove: async (inbox, id) => await inbox.remove(id),
-  read: async (inbox, id) => await inbox.mark(id, { unread: false }),
-  unread: async (inbox, id) => await inbox.mark(id, { unread: true }),
-  unsnooze: async (inbox, id) => await inbox.snooze(id, null),
-}
-
-export const changeInbox = async (board: Board, input: InboxChange) => {
-  if (input.action === 'snooze') {
-    if (!isFuture(input.until)) {
-      return { ok: false }
-    }
-    await board.inbox.snooze(input.id, input.until)
-  } else if ('channel' in input) {
-    await board.inbox[input.action]({ channel: input.channel })
+export const changeInbox = async ({ inbox }: Board, input: InboxChange) => {
+  if (input.action === 'snooze' && !isFuture(input.until)) {
+    return { ok: false }
+  }
+  if ('channel' in input) {
+    await inbox[input.action]({ channel: input.channel })
+  } else if (input.action === 'follow' || input.action === 'unfollow') {
+    await inbox[input.action]({ thread: input.id })
+  } else if (input.action === 'add' || input.action === 'remove') {
+    await inbox[input.action](input.id)
+  } else if (input.action === 'read' || input.action === 'unread') {
+    await inbox.mark(input.id, { unread: input.action === 'unread' })
   } else {
-    await ITEM_CHANGES[input.action](board.inbox, input.id)
+    await inbox.snooze(input.id, input.action === 'snooze' ? input.until : null)
   }
   return { ok: true }
 }
