@@ -38,27 +38,24 @@ export const channelDirectory = async (viewer: TaskPerson, access: ChannelAccess
   return { viewer: viewer.handle, channels, everyone, private: Object.fromEntries(closed.map(({ path }, i) => [path, members[i]])) }
 }
 
-export const prepareInternalChannel = async (path: string, userId: string) => {
+const nameState = async (path: string, userId: string) => {
   if (!isInternalChannel(path) || !(await isInternalMember(userId))) {
-    return
+    return 'taken'
   }
-  const access = await channelVisibility(db, path, userId, INTERNAL_SCOPE)
-  if (access !== 'forbidden' || (await boardChannelExists(path))) {
-    return
+  const visibility = await channelVisibility(db, path, userId, INTERNAL_SCOPE)
+  return visibility === 'forbidden' && !(await boardChannelExists(path)) ? 'free' : visibility
+}
+
+export const prepareInternalChannel = async (path: string, userId: string) => {
+  if ((await nameState(path, userId)) === 'free') {
+    await registerInternalChannels(db, [path])
   }
-  await registerInternalChannels(db, [path])
 }
 
 export const openChannel = async (board: Board, path: string, ownerUserId: string, isPrivate: boolean) => {
-  if (!isInternalChannel(path) || !(await isInternalMember(ownerUserId))) {
-    return 'taken'
-  }
-  const visibility = await channelVisibility(db, path, ownerUserId, INTERNAL_SCOPE)
-  if (visibility === 'archived') {
-    return 'archived'
-  }
-  if (visibility === 'private' || (visibility === 'forbidden' && (await boardChannelExists(path)))) {
-    return 'taken'
+  const state = await nameState(path, ownerUserId)
+  if (state !== 'free' && state !== 'public') {
+    return state === 'archived' ? state : 'taken'
   }
   if (!isPrivate) {
     const opened = await board.createChannel(path)
