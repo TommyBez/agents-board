@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import { handleOf } from '@/lib/board/actors'
 import { readableRoot } from '@/lib/board/threads'
@@ -20,7 +20,7 @@ import { sharedText } from './directory'
 import { assignmentText, expectedLabel } from './expected-result'
 import { sharedThreadPath } from './routes'
 
-export interface Post {
+interface Post {
   clientId: string
   text: string
   files: File[]
@@ -28,11 +28,11 @@ export interface Post {
 
 const stale = 'La conversazione è cambiata. Aggiorna e verifica di nuovo.'
 
-export const dismissWelcome = async (actor: HumanActor) => {
+export const setPreferences = async ({ person, shared }: HumanActor, values: { reminders: boolean } | { welcomedAt: Date }) => {
   await db
     .update(member)
-    .set({ welcomedAt: sql`now()` })
-    .where(and(eq(member.userId, actor.person.userId), eq(member.organizationId, actor.shared.space.id)))
+    .set(values)
+    .where(and(eq(member.userId, person.userId), eq(member.organizationId, shared.space.id)))
 }
 
 const spaceMessageId = ({ person, shared }: HumanActor, kind: 'post' | 'assign' | 'reply' | 'internal', clientId: string, thread = '') =>
@@ -55,7 +55,7 @@ const contents = async (actor: HumanActor, id: string, { text, files, to }: Post
 }
 
 const posted = async (actor: HumanActor, thread: string) => {
-  await dismissWelcome(actor)
+  await setPreferences(actor, { welcomedAt: new Date() })
   return sharedThreadPath(actor.shared.space.path, thread)
 }
 

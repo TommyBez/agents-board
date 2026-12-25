@@ -6,14 +6,13 @@ import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
 import type { Database } from '@/lib/db/database'
 import { databaseFailure } from '@/lib/db/failure'
-import { member, profile, spaceReminder } from '@/lib/db/schema'
+import { profile, spaceReminder } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { queue, queuesAvailable, seal, SPACE_REMINDER_TOPIC, unseal, workspaceId } from '@/lib/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 
 import { openSpace } from './access'
-import type { HumanActor } from './actor'
 import { waitingDecision } from './decisions'
 import { participants } from './directory'
 import { reminderEmail } from './emails'
@@ -28,13 +27,6 @@ const delay = REMINDER_DELAY_HOURS * 60 * 60
 const purpose = () => `space-reminder:${workspaceId()}`
 
 export const remindersAvailable = () => queuesAvailable() && emailConfigured()
-
-export const setReminders = async ({ person, shared }: HumanActor, reminders: boolean) => {
-  await db
-    .update(member)
-    .set({ reminders })
-    .where(and(eq(member.userId, person.userId), eq(member.organizationId, shared.space.id)))
-}
 
 const reminderFor = async (space: Pick<Space, 'id' | 'path'>, taskId: string) => {
   const reminder = (userId: string, kind: 'decision' | 'assignment', stamp: string) => ({
