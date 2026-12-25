@@ -5,7 +5,6 @@ import { and, eq } from 'drizzle-orm'
 import { mapInBatches } from '@/lib/batches'
 import { handleOf } from '@/lib/board/actors'
 import { orNull } from '@/lib/board/errors'
-import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
 import { db } from '@/lib/db'
 import { spaceRead } from '@/lib/db/schema'
@@ -18,7 +17,7 @@ import type { HumanActor } from './actor'
 import { isOpenDecision } from './decision-state'
 import { latestDecisions } from './decisions'
 import type { Decision } from './decisions'
-import { agentMentions, nameDirectory } from './directory'
+import { directoryOf } from './directory'
 import { isShared } from './model'
 import type { Space } from './model'
 import { isStalled, requestProgress } from './request-state'
@@ -46,8 +45,8 @@ const responsibleHandle = (task: ReturnType<typeof taskSnapshot>, review: Decisi
   return task?.claimedBy ?? task?.assignee ?? null
 }
 
-const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | null, mentions: Map<string, string>) => {
-  const reply = last && !last.deleted ? mentionsAsHandles(last.text, mentions).slice(0, 120) : ''
+const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | null, readable: (text: string) => string) => {
+  const reply = last && !last.deleted ? readable(last.text).slice(0, 120) : ''
   return task?.result ?? task?.reason ?? reply
 }
 
@@ -76,8 +75,7 @@ export const activity = async (
     actor.identities(),
     actor.people(),
   ])
-  const mentions = await agentMentions(identities)
-  const named = nameDirectory(people, identities)
+  const { named, readable } = await directoryOf(people, identities)
   const reviews = new Map(decisions.map((row) => [row.taskId, row]))
   const history = new Map(read.map((r) => [r.threadId, r.revision]))
   const latest = search === '' && before === ''
@@ -108,8 +106,8 @@ export const activity = async (
       id: message.id,
       author: named(creator),
       assignee: assignee === null ? null : named(assignee),
-      title: mentionsAsHandles(message.text, mentions).split('\n')[0].slice(0, 200),
-      last: latestText(task, last, mentions),
+      title: readable(message.text).split('\n')[0].slice(0, 200),
+      last: latestText(task, last, readable),
       activity: decided > newest.createdAt ? decided : newest.createdAt,
       replies,
       mine: progress.decides || belongsToViewer(assignee) || belongsToViewer(creator),

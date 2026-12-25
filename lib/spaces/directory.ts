@@ -6,7 +6,7 @@ import type { Identities } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { authorOf } from '@/lib/board/actors'
 import { boardPrincipal, profileActor } from '@/lib/board/connection'
-import { resolveMentions } from '@/lib/board/mention-text'
+import { mentionsAsHandles, resolveMentions } from '@/lib/board/mention-text'
 import { db } from '@/lib/db'
 import { profile } from '@/lib/db/schema'
 import { MentionError, viaPerson } from '@/lib/mentions'
@@ -14,19 +14,9 @@ import { externalIdentities } from '@/lib/recipients'
 import type { NamedActor } from '@/lib/types'
 
 import { activeMembership } from './membership'
-import type { Participant, Space } from './model'
+import type { Participant, Side, Space } from './model'
 
 export const webName = (name: string): string => name.charAt(0).toLocaleUpperCase('it') + name.slice(1)
-
-export const agentMentions = async (identities: Identities) => {
-  const principal = await boardPrincipal(team)
-  return new Map(
-    [...identities.values()].map(({ profile: handle, agentName, userHandle }) => [
-      profileActor(principal, handle),
-      agentName + (userHandle === null ? '' : ` (${viaPerson(userHandle)})`),
-    ])
-  )
-}
 
 export const participants = async (space: Pick<Space, 'id'>, loading = externalIdentities(db, space.id)): Promise<Participant[]> => {
   const [members, identities] = await Promise.all([
@@ -68,16 +58,21 @@ export const participants = async (space: Pick<Space, 'id'>, loading = externalI
   return [...agents, ...people.values()]
 }
 
-export const nameDirectory = (people: Participant[], identities: Identities): ((handle: string) => NamedActor) => {
-  const present = new Map(people.map((person) => [person.handle, person]))
-  return (handle) => {
-    const person = present.get(handle)
-    if (person) {
-      return person
-    }
-    const author = authorOf(handle, identities)
-    const name = author.kind === 'external-agent' && author.via !== undefined ? webName(author.name) : `@${handle}`
-    return { ...author, name }
+export const directoryOf = async (people: Participant[], identities: Identities) => {
+  const principal = await boardPrincipal(team)
+  const agents = new Map(
+    [...identities.values()].map(({ profile: handle, agentName, userHandle }) => [
+      profileActor(principal, handle),
+      agentName + (userHandle === null ? '' : ` (${viaPerson(userHandle)})`),
+    ])
+  )
+  return {
+    named: (handle: string): NamedActor & { side?: Side } => {
+      const author = authorOf(handle, identities)
+      const name = author.kind === 'external-agent' && author.via !== undefined ? webName(author.name) : `@${handle}`
+      return people.find((person) => person.handle === handle) ?? { ...author, name }
+    },
+    readable: (text: string) => mentionsAsHandles(text, agents),
   }
 }
 

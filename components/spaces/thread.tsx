@@ -6,7 +6,7 @@ import { Suspense } from 'react'
 import { spaceSession } from '@/app/spazi/[space]/space'
 import { Skeleton } from '@/components/skeleton'
 import { actorLabel } from '@/lib/mentions'
-import { agentMentions, nameDirectory } from '@/lib/spaces/directory'
+import { directoryOf } from '@/lib/spaces/directory'
 import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
 import type { SpaceQuery } from '@/lib/spaces/routes'
 import { sharedThread } from '@/lib/spaces/thread'
@@ -58,10 +58,9 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
   }
   const { root, task, replies, history, progress, more } = thread
   const here = { preview: me === null, ...query.filters }
-  const named = nameDirectory(people, identities)
+  const { named, readable } = await directoryOf(people, identities)
   const team = space.side === 'team'
   const internal = query.internal && team
-  const context = { space, people, named, mentions: await agentMentions(identities) }
   const [record] = history
   const { phase, decides } = progress
   const blocked = task?.state === 'blocked'
@@ -69,7 +68,7 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
     <>
       <Panel className={CONVERSATION}>
         <p className="text-muted-foreground mb-4 text-[13px] font-medium">Condiviso · {space.name}</p>
-        <Bubble message={root} {...context} />
+        <Bubble message={root} space={space} named={named} readable={readable} />
         <RequestPanel space={space} thread={thread} people={people} />
       </Panel>
       {phase && (blocked || phase === 'answered') && (
@@ -80,7 +79,7 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
         <Panel className="divide-y">
           {replies.map((message) => (
             <div className="p-5 sm:px-6" key={message.id}>
-              <Bubble message={message} {...context} />
+              <Bubble message={message} space={space} named={named} readable={readable} />
             </div>
           ))}
           {more !== null && (

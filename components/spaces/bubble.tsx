@@ -4,26 +4,20 @@ import { Avatar } from '@/components/ui/avatar'
 import { MessageBody } from '@/components/ui/message-body'
 import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts'
 import { handleOf } from '@/lib/board/actors'
-import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { formatDate } from '@/lib/dates'
 import { viaPerson } from '@/lib/mentions'
+import type { directoryOf } from '@/lib/spaces/directory'
 import { expectedResult } from '@/lib/spaces/expected-result'
 import { sideTitle } from '@/lib/spaces/model'
-import type { Participant, SpaceIntro } from '@/lib/spaces/model'
-import type { NamedActor } from '@/lib/types'
+import type { SpaceIntro } from '@/lib/spaces/model'
 
-interface BubbleProps {
+interface BubbleProps extends Awaited<ReturnType<typeof directoryOf>> {
   message: MessageView
   space: SpaceIntro
-  people: Participant[]
-  named: (handle: string) => NamedActor
-  mentions: Map<string, string>
 }
 
-export const Bubble = ({ message, space, people, named, mentions }: BubbleProps) => {
-  const handle = handleOf(message)
-  const author = named(handle)
-  const person = people.find((participant) => participant.handle === handle)
+export const Bubble = ({ message, space, named, readable }: BubbleProps) => {
+  const author = named(handleOf(message))
   const expected = expectedResult(message)
   return (
     <article className="flex min-w-0 items-start gap-3">
@@ -32,13 +26,13 @@ export const Bubble = ({ message, space, people, named, mentions }: BubbleProps)
         <div className="text-muted-foreground mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
           <strong className="text-foreground text-[15px] font-semibold">{author.name}</strong>
           {author.via !== undefined && <span className="rounded bg-violet-50 px-1.5 text-violet-800">Agente {viaPerson(author.via)}</span>}
-          <span>{person ? sideTitle(person.side, space.name) : 'Non più attivo'}</span>
+          <span>{author.side ? sideTitle(author.side, space.name) : 'Non più attivo'}</span>
           <time dateTime={message.createdAt} className="text-xs">
             {formatDate(new Date(message.createdAt))}
           </time>
         </div>
         <div className="text-[15px] leading-relaxed">
-          <MessageBody text={mentionsAsHandles(message.text, mentions)} />
+          <MessageBody text={readable(message.text)} />
         </div>
         {expected && !expected.inBody && (
           <p className="mt-2 text-sm">
