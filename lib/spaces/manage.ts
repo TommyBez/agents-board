@@ -74,12 +74,7 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
     userId === undefined ? undefined : eq(spaceConnection.userId, userId),
     clientId === undefined ? undefined : eq(spaceConnection.clientId, clientId)
   )
-  const affected = await tx
-    .update(spaceConnection)
-    .set({ enabled: false })
-    .where(conditions)
-    .returning({ userId: spaceConnection.userId, clientId: spaceConnection.clientId })
-  await revokeGrants(tx, affected)
+  await revokeGrants(tx, await tx.update(spaceConnection).set({ enabled: false }).where(conditions).returning())
 }
 
 export const changeStatus = async (userId: string, path: string, next: Exclude<Space['status'], 'draft'>) => {
