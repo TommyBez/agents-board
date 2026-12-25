@@ -1,4 +1,5 @@
 import type { SessionAuthContext } from 'eve/context'
+import type { HookContext } from 'eve/hooks'
 import { z } from 'zod'
 
 import { profileActor, sameActor } from '../../lib/board/connection'
@@ -32,6 +33,15 @@ export type Turn = z.infer<typeof turnSchema>
 
 export const authorizedTurn = (caller: Caller): Turn | null =>
   caller?.authenticator === HANDOFF_AUTHENTICATOR ? (turnSchema.safeParse(caller.attributes).data ?? null) : null
+
+export const onTurn =
+  <Event>(handle: (turn: Turn, event: Event, ctx: HookContext) => Promise<void>) =>
+  async (event: Event, ctx: HookContext): Promise<void> => {
+    const turn = authorizedTurn(ctx.session.auth.current)
+    if (turn) {
+      await handle(turn, event, ctx)
+    }
+  }
 
 const adminActorId = (facts: AdminFacts): string => profileActor(facts.appPrincipal, facts.adminHandle)
 

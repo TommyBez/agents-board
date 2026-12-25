@@ -2,63 +2,35 @@ import { defineHook } from 'eve/hooks'
 
 import { LEASE_CHECK_MS } from '../../lib/dev-agent/timing'
 import { renewClaim } from '../lib/claims'
-import { authorizedTurn } from '../lib/session'
+import { repeat, stopRepeating } from '../lib/repeat'
+import { onTurn } from '../lib/session'
 import { finishTurn } from '../lib/turn'
 
-const renewing = new Map<string, ReturnType<typeof setInterval>>()
+const leaseOf = (callId: string): string => `lease:${callId}`
 
-const stopRenewing = (callId: string): void => {
-  const timer = renewing.get(callId)
-  if (timer) {
-    clearInterval(timer)
-  }
-  renewing.delete(callId)
-}
+const renew = onTurn(renewClaim)
 
 export default defineHook({
   events: {
-    async 'turn.started'(_event, ctx) {
-      const turn = authorizedTurn(ctx.session.auth.current)
-      if (turn) {
-        await renewClaim(turn)
-      }
-    },
+    'turn.started': renew,
 
-    async 'call.started'(event, ctx) {
-      const turn = authorizedTurn(ctx.session.auth.current)
-      if (!turn || turn.claimEpoch === null) {
-        return
+    'call.started': onTurn(async (turn, event) => {
+      if (turn.claimEpoch !== null) {
+        await repeat(leaseOf(event.data.callId), LEASE_CHECK_MS, renewClaim, turn)
       }
-      await renewClaim(turn)
-      stopRenewing(event.data.callId)
-      renewing.set(
-        event.data.callId,
-        setInterval(() => {
-          void renewClaim(turn)
-        }, LEASE_CHECK_MS)
-      )
-    },
+    }),
 
     async 'call.settled'(event, ctx) {
-      stopRenewing(event.data.callId)
-      const turn = authorizedTurn(ctx.session.auth.current)
-      if (turn) {
-        await renewClaim(turn)
-      }
+      stopRepeating(leaseOf(event.data.callId))
+      await renew(event, ctx)
     },
 
-    async 'turn.paused'(_event, ctx) {
-      const turn = authorizedTurn(ctx.session.auth.current)
-      if (turn) {
-        await finishTurn(turn, 'paused')
-      }
-    },
+    'turn.paused': onTurn(async (turn) => {
+      await finishTurn(turn, 'paused')
+    }),
 
-    async 'turn.settled'(event, ctx) {
-      const turn = authorizedTurn(ctx.session.auth.current)
-      if (turn) {
-        await finishTurn(turn, event.data.outcome)
-      }
-    },
+    'turn.settled': onTurn(async (turn, event) => {
+      await finishTurn(turn, event.data.outcome)
+    }),
   },
 })
