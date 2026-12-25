@@ -23,10 +23,10 @@ export default defineTool({
     const workspace = await openWorkspace(ctx)
     const { turn, facts, dev } = workspace
     if (channel !== undefined) {
-      const { path } = readableChannelIn(workspace, channel)
-      const { threads, older } = await dev.threads({ channel: path, before, limit })
+      readableChannelIn(workspace, channel)
+      const { threads, older } = await dev.threads({ channel, before, limit })
       return {
-        channel: path,
+        channel,
         threads: threads.map(({ message, replies, last }) => ({
           ...seenMessage(message, facts),
           task: seenTask(message),
