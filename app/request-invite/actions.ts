@@ -1,9 +1,8 @@
 'use server'
 
+import { requestAdminAccess, requestInvite } from '@/lib/accounts/invitations'
 import { HONEYPOT } from '@/lib/accounts/invite-limits'
-import { requestInvite } from '@/lib/accounts/invite-requests'
 import { rateLimited } from '@/lib/accounts/rate-limit'
-import { requestAdminAccess } from '@/lib/accounts/workspace-invitations'
 import type { ActionResult } from '@/lib/action-result'
 import { field } from '@/lib/form-data'
 import { attemptAction } from '@/lib/run-action'

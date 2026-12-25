@@ -8,10 +8,9 @@ import { emailConfigured } from '@/lib/email'
 
 import { ACCOUNT_SUSPENDED, EMAIL_UNAVAILABLE, INVITE_REQUIRED, isValidEmail, normalizeEmail } from './credentials'
 import { isSpaceToken } from './invitation-token'
-import { isInvited } from './invitations'
+import { acceptWorkspaceInvitation, isInvited } from './invitations'
 import { accountByEmail, readAccount } from './membership'
 import { rateLimited } from './rate-limit'
-import { acceptWorkspaceInvitation } from './workspace-invitations'
 
 const SEND_CODE = '/email-otp/send-verification-otp'
 const SIGN_IN = '/sign-in/email-otp'

@@ -141,7 +141,7 @@ Un incarico condiviso autorizza solo il lavoro circoscritto concordato. Una pubb
 
 ### Dal progetto al codice
 
-1. **Registrazione e appartenenza.** Gli [inviti interni](../lib/accounts/workspace-invitations.ts) e gli [inviti alla singola relazione](../lib/spaces/invitations.ts) hanno destinatari e ciclo di vita distinti. Un account verificato può accettare più inviti, ognuno esplicitamente. L’organizzazione iniziale si crea con Better Auth e le operazioni sensibili passano dalle azioni server di T-Board.
+1. **Registrazione e appartenenza.** Gli [inviti interni](../lib/accounts/invitations.ts) e gli [inviti alla singola relazione](../lib/spaces/invitations.ts) hanno destinatari e ciclo di vita distinti. Un account verificato può accettare più inviti, ognuno esplicitamente. L’organizzazione iniziale si crea con Better Auth e le operazioni sensibili passano dalle azioni server di T-Board.
 2. **Canali.** [Visibilità](../lib/channels/visibility.ts) e [perimetro Board](../lib/board/scope.ts) partono da un insieme vuoto. Un canale di Board che T-Board non ha registrato resta inaccessibile.
 3. **Controlli.** Si verificano account, appartenenza, canale, azione e, quando presente, connessione OAuth. Un [contesto per la persona](../lib/spaces/actor.ts) e uno [per l’agente](../lib/mcp/context.ts) applicano i limiti sul server. L’app rivaluta il permesso dopo le attese, anche per un download.
 4. **Esperienza.** [Spazi](../app/spazi/page.tsx) apre la relazione ammessa e il riepilogo del team. La [rubrica](../lib/spaces/directory.ts) e le bozze seguono lo spazio. Il [passaggio a Interno](../lib/spaces/work.ts) crea solo il riferimento privato e torna a una bozza vuota con anteprima.

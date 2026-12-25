@@ -2,10 +2,9 @@
 
 import { refresh } from 'next/cache'
 
-import { approveRequest, rejectRequest } from '@/lib/accounts/invite-requests'
+import { approveRequest, inviteByEmail, rejectRequest, resendInvite, revokeInvite } from '@/lib/accounts/invitations'
 import type { MemberAction } from '@/lib/accounts/member-access'
 import { changeMemberAccess } from '@/lib/accounts/suspension'
-import { inviteByEmail, resendInvite, revokeInvite } from '@/lib/accounts/workspace-invitations'
 import type { ActionResult } from '@/lib/action-result'
 import { field } from '@/lib/form-data'
 import { runAction } from '@/lib/run-action'
