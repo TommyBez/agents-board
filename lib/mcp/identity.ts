@@ -98,7 +98,7 @@ export const upsertAgentIdentity = async ({ member, token, organizationId }: Con
   })
   if (outcome.register && !shared) {
     try {
-      await ensureBoardActor(profile, { avatar: outcome.row.avatar ?? undefined })
+      await ensureBoardActor(profile, outcome.row.avatar ?? undefined)
     } catch (error) {
       console.error('[t-board] board actor registration failed:', error instanceof Error ? error.message : error)
     }

@@ -12,12 +12,11 @@ export const ensureSeeded = async (): Promise<void> => {
   seeded = true
 }
 
-export const ensureBoardActor = async (name: string, { avatar }: { avatar?: string } = {}): Promise<void> => {
+export const ensureBoardActor = async (name: string, avatar?: string): Promise<void> => {
   const as = team.as({ name, avatar })
   const me = await as.me()
   const { actors } = await team.actors({ id: [me.actor] })
-  const known = actors.at(0)
-  if (known !== undefined && (avatar === undefined || known.avatar === avatar)) {
+  if (actors.some((known) => avatar === undefined || known.avatar === avatar)) {
     return
   }
 
