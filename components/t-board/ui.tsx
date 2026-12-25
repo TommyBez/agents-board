@@ -18,8 +18,8 @@ export const copyLink = (path: string) => () => {
   void copyWithNotice(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
 }
 
-export const CopyLinkButton = ({ href, label }: { href: string; label: string }) => (
-  <Button icon={Link2} title={label} onClick={copyLink(href)} />
+export const CopyProjectLink = ({ href }: { href: string }) => (
+  <Button icon={Link2} title="Copia link al progetto" onClick={copyLink(href)} />
 )
 
 interface OptionsProps {

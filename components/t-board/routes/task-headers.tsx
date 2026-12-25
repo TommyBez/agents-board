@@ -16,7 +16,7 @@ import { PanelHeader } from '../panel-header'
 import { WriteButton } from '../people-dialog'
 import { NewTaskButton } from '../task-composer'
 import type { TaskSeed } from '../task-composer'
-import { CopyLinkButton } from '../ui'
+import { CopyProjectLink } from '../ui'
 
 const NewTask = ({ seed, compact = false }: { seed?: TaskSeed | Promise<TaskSeed>; compact?: boolean }) => (
   <NewTaskButton seed={seed} className="button primary max-sm:px-2.5" aria-label="Nuovo task" title="Nuovo task">
@@ -56,7 +56,7 @@ export const ProjectHeader = ({ project }: { project: Promise<string> }) => (
     <LateActions>
       {project.then((name) => (
         <>
-          <CopyLinkButton href={projectPath(name)} label="Copia link al progetto" />
+          <CopyProjectLink href={projectPath(name)} />
           <NewTask seed={{ project: name }} compact />
         </>
       ))}
