@@ -44,8 +44,7 @@ const connectLabel = (clients: { enabled: boolean }[]): string => {
 }
 
 const welcome = async ({ space, me, query, ...data }: RequestsProps) => {
-  const { search, before, project, filter } = query.filters
-  const unfiltered = !search && !before && !project && filter === 'all' && !query.expired
+  const unfiltered = !query.expired && feedFields(query.filters).length === 0
   if (space.welcomed || (me && !unfiltered)) {
     return null
   }
