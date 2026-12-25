@@ -38,11 +38,8 @@ const outstanding = async ({ board, shared }: HumanActor, label?: string[]) => {
 }
 
 const responsibleHandle = (task: ReturnType<typeof taskSnapshot>, review: Decision | undefined, { state, phase }: RequestProgress) => {
-  const settled = !review || review.status === 'superseded' || review.status === 'revision'
-  if (!settled && (state === 'blocked' || phase === 'answered')) {
-    return review.handle
-  }
-  return task?.claimedBy ?? task?.assignee ?? null
+  const undecided = phase === 'answered' || (state === 'blocked' && phase !== 'superseded' && phase !== 'revision')
+  return review && undecided ? review.handle : (task?.claimedBy ?? task?.assignee ?? null)
 }
 
 const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | null, readable: (text: string) => string) => {
