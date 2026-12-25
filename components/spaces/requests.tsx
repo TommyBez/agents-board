@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
+import { Button, ButtonLink, IconLink } from '@/components/ui/button'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
 import { listAuthorizedClients } from '@/lib/connections/clients'
 import { visibleIn } from '@/lib/spaces/feed'
@@ -178,14 +179,8 @@ const WriteLinks = async ({ viewer, destination, people }: RequestsProps) => {
   }
   return (
     <div className="flex flex-wrap gap-2">
-      <Link className="button" href={destination({ write: 'post' })}>
-        <PenLine />
-        Scrivi
-      </Link>
-      <Link className="button primary" href={destination({ write: 'assign' })}>
-        <ClipboardList />
-        Affida un incarico
-      </Link>
+      <ButtonLink icon={PenLine} label="Scrivi" href={destination({ write: 'post' })} />
+      <ButtonLink icon={ClipboardList} label="Affida un incarico" className="primary" href={destination({ write: 'assign' })} />
     </div>
   )
 }
@@ -213,14 +208,8 @@ const Toolbar = ({ space, viewer, query, feed, destination }: RequestsProps) => 
           {feedFields({ preview: viewer.preview, filter, project }).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
-          {search && (
-            <Link className="icon-btn" href={destination({ search: '', before: '' })} aria-label="Azzera ricerca">
-              <X />
-            </Link>
-          )}
-          <button type="submit" className="button small">
-            Cerca
-          </button>
+          {search && <IconLink icon={X} href={destination({ search: '', before: '' })} aria-label="Azzera ricerca" />}
+          <Button label="Cerca" type="submit" className="small" />
         </form>
       </search>
       <nav className="flex flex-wrap gap-1" aria-label="Filtri richieste">
@@ -266,9 +255,7 @@ const Projects = async ({ feed, destination }: Pick<RequestsProps, 'feed' | 'des
   return (
     <nav aria-label="Progetti" className="flex flex-wrap items-center gap-2">
       {Array.from(names, (name) => (
-        <Link className="button small" key={name} href={destination({ project: name, before: '' })}>
-          {name}
-        </Link>
+        <ButtonLink label={name} className="small" key={name} href={destination({ project: name, before: '' })} />
       ))}
     </nav>
   )

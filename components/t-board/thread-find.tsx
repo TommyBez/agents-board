@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
+import { IconButton } from '@/components/ui/button'
 import { MAX_SEARCH_TEXT } from '@/lib/board/limits'
 import type { ThreadData } from '@/lib/types'
 
@@ -66,41 +67,29 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
         }}
       />
       <output className="subtle shrink-0 tabular-nums">{find.term && (more ? '…' : matchPosition(find))}</output>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label="Precedente"
+      <IconButton
+        icon={ChevronUp}
         title="Precedente"
         disabled={find.length < 2}
         onClick={() => {
           find.move(-1)
         }}
-      >
-        <ChevronUp />
-      </button>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label="Successivo"
+      />
+      <IconButton
+        icon={ChevronDown}
         title="Successivo"
         disabled={find.length < 2}
         onClick={() => {
           find.move(1)
         }}
-      >
-        <ChevronDown />
-      </button>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label="Chiudi ricerca"
+      />
+      <IconButton
+        icon={X}
         title="Chiudi ricerca"
         onClick={() => {
           find.update(null)
         }}
-      >
-        <X />
-      </button>
+      />
     </div>
   )
 }

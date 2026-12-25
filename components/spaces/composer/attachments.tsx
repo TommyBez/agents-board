@@ -1,6 +1,7 @@
 import { Paperclip, X } from 'lucide-react'
 import { useId } from 'react'
 
+import { IconButton } from '@/components/ui/button'
 import { FILES_HINT } from '@/lib/messages/attachments'
 
 import type { SpaceDraft } from './draft'
@@ -39,16 +40,13 @@ export const AttachedFiles = ({ draft }: { draft: SpaceDraft }) => {
           <Paperclip size={14} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">{file.name}</span>
           {!draft.reviewing && (
-            <button
-              type="button"
-              className="icon-btn"
+            <IconButton
+              icon={X}
               aria-label={`Rimuovi ${file.name}`}
               onClick={() => {
                 draft.detach(index)
               }}
-            >
-              <X />
-            </button>
+            />
           )}
         </li>
       ))}

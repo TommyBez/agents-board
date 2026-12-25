@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import { Fragment, Suspense, use, useLayoutEffect, useOptimistic, useRef, useTransition } from 'react'
 
 import { attempt } from '@/components/ui/action-form'
+import { IconButton } from '@/components/ui/button'
 import { MAX_THREAD_REPLIES } from '@/lib/board/limits'
 import { channelPath, pagedPath, threadIn, threadPath } from '@/lib/channels/routes'
 import type { ThreadJump } from '@/lib/channels/routes'
@@ -308,17 +309,13 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
           {following ? <BellRing /> : <Bell />}
         </button>
       )}
-      <button
-        type="button"
-        className="icon-btn"
+      <IconButton
+        icon={Copy}
         title="Copia link"
-        aria-label="Copia link"
         onClick={() => {
           void copyLink(threadPath(root.channel, id))
         }}
-      >
-        <Copy />
-      </button>
+      />
       <Options
         disabled={pending}
         title="Opzioni conversazione"

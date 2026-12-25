@@ -3,6 +3,7 @@
 import { toast } from '@ui-sdk/react/toast'
 import { Trash2 } from 'lucide-react'
 
+import { IconButton } from '@/components/ui/button'
 import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
 import { cancelScheduledMessage } from '@/lib/messages/actions'
 
@@ -20,16 +21,7 @@ export const CancelScheduleButton = ({ id, next, channel, repeats }: CancelSched
   const { fullDate } = useDates()
   return (
     <>
-      <button
-        className="icon-btn"
-        type="button"
-        title="Annulla invio"
-        aria-label="Annulla invio"
-        aria-haspopup="dialog"
-        onClick={dialog.handleShow}
-      >
-        <Trash2 />
-      </button>
+      <IconButton icon={Trash2} title="Annulla invio" aria-haspopup="dialog" onClick={dialog.handleShow} />
       {dialog.key > 0 && (
         <ConfirmDialog
           key={dialog.key}

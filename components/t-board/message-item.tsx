@@ -9,6 +9,7 @@ import type { ReactNode } from 'react'
 
 import { attempt } from '@/components/ui/action-form'
 import { Avatar, KindBadge } from '@/components/ui/avatar'
+import { IconButton } from '@/components/ui/button'
 import { FormDialog, useDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
 import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts'
@@ -234,17 +235,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                   </PopoverContent>
                 </Popover>
                 {quick.map(({ title, icon: Icon, handleSelect }) => (
-                  <button
-                    key={title}
-                    type="button"
-                    className="icon-btn"
-                    title={title}
-                    aria-label={title}
-                    disabled={pending}
-                    onClick={handleSelect}
-                  >
-                    <Icon />
-                  </button>
+                  <IconButton icon={Icon} key={title} title={title} disabled={pending} onClick={handleSelect} />
                 ))}
               </div>
               <Options

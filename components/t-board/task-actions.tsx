@@ -1,5 +1,6 @@
 import { Check, Clock, Flag, Play, RotateCw } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
 import { RETRY_WITH_DEV } from '@/lib/tasks/state'
 import type { ChatTask } from '@/lib/types'
 
@@ -20,87 +21,72 @@ interface TaskActionsProps {
 export const TaskActions = ({ task: { can, blocked }, pending, onEdit, onAnswer, onChange, onRetry }: TaskActionsProps) => (
   <div className="flex flex-wrap gap-2 empty:hidden">
     {can.claim && (
-      <button
-        type="button"
-        className="button small primary"
+      <Button
+        icon={Play}
+        label="Prendi in carico"
+        className="small primary"
         disabled={pending}
         onClick={() => {
           onChange('claim')
         }}
-      >
-        <Play />
-        Prendi in carico
-      </button>
+      />
     )}
     {can.complete && (
-      <button
-        type="button"
-        className={can.held ? 'button small primary' : 'button small'}
+      <Button
+        icon={Check}
+        label="Completa"
+        className={can.held ? 'small primary' : 'small'}
         disabled={pending}
         onClick={() => {
           onEdit('complete')
         }}
-      >
-        <Check />
-        Completa
-      </button>
+      />
     )}
     {can.held && (
-      <button
-        type="button"
-        className="button small"
+      <Button
+        icon={Clock}
+        label="Rinnova"
+        className="small"
         onClick={() => {
           onChange('renew')
         }}
         disabled={pending}
-      >
-        <Clock />
-        Rinnova
-      </button>
+      />
     )}
     {can.unblock && (
       <>
         {blocked && (
-          <button
-            type="button"
-            className="button small primary"
+          <Button
+            label={ANSWER_TITLE}
+            className="small primary"
             onClick={() => {
               onAnswer(blocked.reason)
             }}
             disabled={pending}
-          >
-            {ANSWER_TITLE}
-          </button>
+          />
         )}
-        <button
-          type="button"
-          className="button small"
+        <Button
+          label="Sblocca"
+          className="small"
           onClick={() => {
             onChange('unblock')
           }}
           disabled={pending}
-        >
-          Sblocca
-        </button>
+        />
       </>
     )}
     {(can.reopen || can.redispatch) && (
-      <button type="button" className="button small" disabled={pending} onClick={onRetry}>
-        <RotateCw />
-        {can.redispatch ? RETRY_WITH_DEV : 'Riapri'}
-      </button>
+      <Button icon={RotateCw} label={can.redispatch ? RETRY_WITH_DEV : 'Riapri'} className="small" disabled={pending} onClick={onRetry} />
     )}
     {can.edit && (
-      <button
-        type="button"
-        className="button small"
+      <Button
+        icon={Flag}
+        label="Dettagli"
+        className="small"
         onClick={() => {
           onEdit('fields')
         }}
-      >
-        <Flag />
-        Dettagli
-      </button>
+      />
     )}
   </div>
 )

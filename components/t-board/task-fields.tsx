@@ -26,6 +26,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Flag, X } from 'lucide-react'
 import { Suspense, useId } from 'react'
 import type { ReactNode } from 'react'
 
+import { IconButton } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { snippet } from '@/lib/messages/snippet'
 import { MAX_PROJECT, PRIORITIES } from '@/lib/tasks/labels'
@@ -132,16 +133,14 @@ export const NeedsInput = ({
           <div key={id} className="bg-muted flex items-center gap-2 rounded-md pr-1 pl-2.5 text-[13px]">
             <span className="text-muted-foreground shrink-0">Dopo</span>
             <span className="min-w-0 flex-1 truncate">{name}</span>
-            <button
-              type="button"
-              className="icon-btn size-7"
+            <IconButton
+              icon={X}
+              className="size-7"
               aria-label={`Rimuovi dipendenza ${name}`}
               onClick={() => {
                 onChange(value.filter((key) => key !== id))
               }}
-            >
-              <X />
-            </button>
+            />
           </div>
         )
       })}

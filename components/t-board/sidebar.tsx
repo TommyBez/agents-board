@@ -8,6 +8,7 @@ import { actors, directory, unread, viewerActor, workspaceSession } from '@/app/
 import { AccountPopover } from '@/components/account/account-popover'
 import { Brand } from '@/components/brand'
 import { Avatar } from '@/components/ui/avatar'
+import { IconButton } from '@/components/ui/button'
 import { LiveUpdates } from '@/components/ui/live-updates'
 import { RegionError } from '@/components/ui/region-error'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
@@ -29,15 +30,7 @@ export const Sidebar = () => (
       <SidebarLink href={HOME_PATH} aria-label="T-Board, torna al canale generale">
         <Brand />
       </SidebarLink>
-      <button
-        className="icon-btn md:hidden"
-        type="button"
-        aria-label="Chiudi navigazione"
-        popoverTarget={NAVIGATION}
-        popoverTargetAction="hide"
-      >
-        <X />
-      </button>
+      <IconButton icon={X} className="md:hidden" aria-label="Chiudi navigazione" popoverTarget={NAVIGATION} popoverTargetAction="hide" />
       <CollapseSidebarButton />
     </SidebarHeader>
     <div className="shrink-0 px-3 pb-2">

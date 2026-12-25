@@ -5,6 +5,7 @@ import { Suspense, use, useActionState, useState } from 'react'
 
 import { submitted } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
 import { ConfirmDialog, Modal, useDialog } from '@/components/ui/dialog'
 import { ErrorNote } from '@/components/ui/error-note'
 import type { ActionResult } from '@/lib/action-result'
@@ -25,17 +26,15 @@ export const ChannelMembers = (props: ChannelMembersProps) => {
   const count = props.data.members.length
   return (
     <>
-      <button
-        type="button"
-        className="button small text-muted-foreground mr-1"
+      <Button
+        icon={Users}
+        label={count}
+        className="small text-muted-foreground mr-1"
         aria-haspopup="dialog"
         aria-label={`Membri di #${props.channel} (${count})`}
         title="Membri del canale"
         onClick={dialog.handleShow}
-      >
-        <Users />
-        {count}
-      </button>
+      />
       {dialog.key > 0 && <MemberDialog key={dialog.key} {...props} open={dialog.open} onClose={dialog.handleClose} />}
     </>
   )

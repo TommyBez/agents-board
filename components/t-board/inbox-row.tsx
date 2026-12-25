@@ -6,6 +6,7 @@ import { useOptimistic, useTransition } from 'react'
 
 import { attempt } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
+import { IconButton } from '@/components/ui/button'
 import { INBOX_PATHS, threadIn } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { changedRow, isUnread } from '@/lib/inbox/model'
@@ -173,31 +174,23 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
             <AlarmClock />
           </Options>
         ) : (
-          <button
-            type="button"
-            className="icon-btn"
+          <IconButton
+            icon={AlarmClockOff}
             disabled={pending}
-            aria-label="Riporta in posta"
             title="Riporta in posta"
             onClick={() => {
               change({ id: row.id, action: 'unsnooze' })
             }}
-          >
-            <AlarmClockOff />
-          </button>
+          />
         )}
-        <button
-          type="button"
-          className="icon-btn"
+        <IconButton
+          icon={Archive}
           disabled={pending}
           title="Rimuovi dalla posta"
-          aria-label="Rimuovi dalla posta"
           onClick={() => {
             change({ id: row.id, action: 'remove' })
           }}
-        >
-          <Archive />
-        </button>
+        />
       </div>
     </article>
   )

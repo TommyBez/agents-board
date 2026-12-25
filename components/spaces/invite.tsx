@@ -6,6 +6,7 @@ import { useState } from 'react'
 
 import { FIELD_CLASS } from '@/components/account/form-ui'
 import { ActionForm } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
 import { durationInItalian } from '@/lib/dates'
@@ -120,19 +121,13 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
         <p className="mt-2">Valido {durationInItalian(INVITE_TTL_MS)}. Sostituisce eventuali inviti precedenti a questo spazio.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className="button"
+        <Button
+          label="Modifica"
           onClick={() => {
             setReview(false)
           }}
-        >
-          Modifica
-        </button>
-        <button type="submit" className="button primary flex-1">
-          <Send />
-          Invia invito
-        </button>
+        />
+        <Button icon={Send} label="Invia invito" type="submit" className="primary flex-1" />
       </div>
     </ActionForm>
   )

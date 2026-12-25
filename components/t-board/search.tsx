@@ -9,6 +9,7 @@ import type { ComponentProps } from 'react'
 import { z } from 'zod/mini'
 
 import { Avatar } from '@/components/ui/avatar'
+import { IconButton } from '@/components/ui/button'
 import { useDialog } from '@/components/ui/dialog'
 import { highlighted } from '@/components/ui/message-body'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
@@ -146,9 +147,7 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, onClose, o
               placeholder="Cerca messaggi, canali, persone…"
               className="min-w-0 flex-1 text-[16px] outline-none focus-visible:outline-none"
             />
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Chiudi ricerca">
-              <X />
-            </button>
+            <IconButton icon={X} onClick={onClose} aria-label="Chiudi ricerca" />
           </div>
           <div className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-1">
             <DirectoryChannelSelect

@@ -2,6 +2,7 @@
 
 import { Archive } from 'lucide-react'
 
+import { IconButton } from '@/components/ui/button'
 import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
 import { archiveChannel } from '@/lib/channels/actions'
 
@@ -9,16 +10,13 @@ export const ArchiveChannelButton = ({ channel }: { channel: string }) => {
   const dialog = useDialog()
   return (
     <>
-      <button
-        type="button"
-        className="icon-btn"
+      <IconButton
+        icon={Archive}
         onClick={dialog.handleShow}
         aria-label={`Archivia #${channel}`}
         title="Archivia canale"
         aria-haspopup="dialog"
-      >
-        <Archive />
-      </button>
+      />
       {dialog.key > 0 && (
         <ConfirmDialog
           key={dialog.key}

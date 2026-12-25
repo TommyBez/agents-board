@@ -2,6 +2,7 @@ import { Archive, ArrowRight, Bot, ChevronRight, Pause, UserPlus } from 'lucide-
 import Link from 'next/link'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/dates'
 import type { SessionMember } from '@/lib/session'
 import { appointContact, removeParticipant, revokeInvite, setAgentConnection, setMayConnect, setSpaceStatus } from '@/lib/spaces/actions'
@@ -38,20 +39,14 @@ export const Lifecycle = ({ space: { status, path } }: { space: Space }) => {
             className="space-y-2"
             confirm="Sospendi per entrambe le parti accessi e notifiche. Le attività già avviate altrove possono continuare."
           >
-            <button type="submit" className="button">
-              <Pause />
-              Sospendi spazio
-            </button>
+            <Button icon={Pause} label="Sospendi spazio" type="submit" />
           </ActionForm>
           <ActionForm
             action={setSpaceStatus.bind(null, { space: path, status: 'archived' })}
             className="space-y-2"
             confirm="Chiudi lo spazio e revoca inviti e collegamenti. La cronologia resta salvata."
           >
-            <button type="submit" className="button text-destructive">
-              <Archive />
-              Archivia spazio
-            </button>
+            <Button icon={Archive} label="Archivia spazio" type="submit" className="text-destructive" />
           </ActionForm>
         </div>
       ) : (
@@ -110,9 +105,7 @@ const AgentConnection = ({ space, person, connection }: { space: Space; person: 
           className="space-y-2"
           confirm={enabled ? 'Revoca accesso e notifiche. Gli incarichi rimangono aperti.' : undefined}
         >
-          <button type="submit" className="button small">
-            {enabled ? 'Revoca agente' : 'Abilita agente'}
-          </button>
+          <Button label={enabled ? 'Revoca agente' : 'Abilita agente'} type="submit" className="small" />
         </ActionForm>
       )}
     </div>
@@ -133,9 +126,7 @@ const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
             className="space-y-2"
             confirm="Le decisioni in sospeso andranno richieste di nuovo."
           >
-            <button type="submit" className="button small">
-              Nomina referente
-            </button>
+            <Button label="Nomina referente" type="submit" className="small" />
           </ActionForm>
         )}
         <ActionForm
@@ -143,18 +134,14 @@ const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
           className="space-y-2"
           confirm={person.canConnect ? 'Revoca tutti i suoi agenti. La persona mantiene l’accesso.' : undefined}
         >
-          <button type="submit" className="button small">
-            {person.canConnect ? 'Disabilita collegamenti' : 'Consenti collegamenti'}
-          </button>
+          <Button label={person.canConnect ? 'Disabilita collegamenti' : 'Consenti collegamenti'} type="submit" className="small" />
         </ActionForm>
         <ActionForm
           action={removeParticipant.bind(null, target)}
           className="space-y-2"
           confirm="La persona e i suoi agenti perderanno l’accesso. Messaggi e incarichi resteranno nello spazio."
         >
-          <button type="submit" className="button small text-destructive">
-            Rimuovi dallo spazio
-          </button>
+          <Button label="Rimuovi dallo spazio" type="submit" className="small text-destructive" />
         </ActionForm>
       </div>
     </details>
@@ -255,9 +242,7 @@ const InvitationEntry = ({ space, invitation, expired }: { space: Space; invitat
       )}
       {pending && !expired && (
         <ActionForm action={revokeInvite.bind(null, { space: space.path, invitation: id })}>
-          <button type="submit" className="button small">
-            Revoca invito
-          </button>
+          <Button label="Revoca invito" type="submit" className="small" />
         </ActionForm>
       )}
     </li>

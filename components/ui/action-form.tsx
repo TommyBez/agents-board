@@ -10,6 +10,7 @@ import { formValues } from '@/lib/action-result'
 import type { ActionResult, FormValues } from '@/lib/action-result'
 import { cn } from '@/lib/utils'
 
+import { Button } from './button'
 import { ErrorNote } from './error-note'
 
 export type ActionDone = Extract<ActionResult, { ok: true }>
@@ -125,12 +126,8 @@ const Confirmation = ({ text, back }: { text: string; back: () => void }) => {
         {text}
       </label>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="submit" className="button small danger" disabled={!approved}>
-          Conferma
-        </button>
-        <button type="button" className="button small" onClick={back}>
-          Indietro
-        </button>
+        <Button label="Conferma" type="submit" className="small danger" disabled={!approved} />
+        <Button label="Indietro" className="small" onClick={back} />
       </div>
     </div>
   )

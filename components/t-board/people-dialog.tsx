@@ -6,6 +6,7 @@ import { Suspense, use, useState } from 'react'
 import type { ComponentProps } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
+import { IconButton } from '@/components/ui/button'
 import { Modal, useDialog } from '@/components/ui/dialog'
 import { personPath } from '@/lib/channels/routes'
 import { peopleIn, rankActors } from '@/lib/mentions'
@@ -191,30 +192,24 @@ const PeopleResults = ({ people, channel, directory, query, onQuery, title, onVi
                   </span>
                 </button>
                 {actor.handle !== known.viewer && (
-                  <button
-                    type="button"
-                    className="icon-btn size-10"
+                  <IconButton
+                    icon={MessageSquarePlus}
+                    className="size-10"
                     title={`Scrivi a @${actor.handle}`}
-                    aria-label={`Scrivi a @${actor.handle}`}
                     onClick={() => {
                       onWrite(actor)
                     }}
-                  >
-                    <MessageSquarePlus />
-                  </button>
+                  />
                 )}
                 {actor.canWrite !== false && (
-                  <button
-                    type="button"
-                    className="icon-btn size-10"
+                  <IconButton
+                    icon={ListPlus}
+                    className="size-10"
                     title={`Nuovo task per @${actor.handle}`}
-                    aria-label={`Nuovo task per @${actor.handle}`}
                     onClick={() => {
                       onAssign(actor.handle)
                     }}
-                  >
-                    <ListPlus />
-                  </button>
+                  />
                 )}
               </li>
             ))}

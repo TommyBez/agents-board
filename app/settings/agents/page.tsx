@@ -9,6 +9,7 @@ import { AuthCard } from '@/components/account/form-ui'
 import { MemberMenu } from '@/components/account/member-menu'
 import { SectionsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
+import { ButtonLink } from '@/components/ui/button'
 import { APP_URL } from '@/lib/app-url'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { rootContaining } from '@/lib/board/threads'
@@ -152,9 +153,7 @@ const SharedSpaceBar = ({ space, connected }: { space: Space; connected: boolean
     </Link>
     {space.status === 'draft' && <p>In attesa di attivazione</p>}
     {connected && space.status === 'active' && (
-      <Link className="button small primary" href={spacePath(space.path, { write: 'assign' })}>
-        Nuovo incarico
-      </Link>
+      <ButtonLink label="Nuovo incarico" className="small primary" href={spacePath(space.path, { write: 'assign' })} />
     )}
   </section>
 )

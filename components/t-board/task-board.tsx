@@ -4,6 +4,7 @@ import { CircleCheckBig, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { channelTasksPath } from '@/lib/channels/routes'
 import { compareTasks, concerns, mine, projectsOf } from '@/lib/tasks/overview'
@@ -235,9 +236,7 @@ const NoTasks = ({ title, filteredOut, onReset, ...newTask }: NoTasksProps) => (
       title={filteredOut ? 'Nessun task corrispondente' : title}
       action={
         onReset ? (
-          <button type="button" className="button" onClick={onReset}>
-            Azzera filtri
-          </button>
+          <Button label="Azzera filtri" onClick={onReset} />
         ) : (
           <NewTaskButton {...newTask} className="button primary">
             <Plus />

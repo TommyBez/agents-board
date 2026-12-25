@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 
 import { submitted } from './action-form'
 import type { ActionDone, FormAction } from './action-form'
+import { Button } from './button'
 import { ErrorNote } from './error-note'
 
 export const useDialog = () => {
@@ -101,12 +102,8 @@ export const FormDialog = ({
         </fieldset>
         <ErrorNote error={state?.ok === false ? state.error : null} />
         <div className="flex justify-end gap-2">
-          <button type="button" className="button" disabled={pending} onClick={onClose}>
-            {cancel}
-          </button>
-          <button type="submit" className={cn('button', danger ? 'danger' : 'primary')} disabled={pending || disabled}>
-            {submit}
-          </button>
+          <Button label={cancel} disabled={pending} onClick={onClose} />
+          <Button label={submit} type="submit" className={danger ? 'danger' : 'primary'} disabled={pending || disabled} />
         </div>
       </form>
     </Modal>

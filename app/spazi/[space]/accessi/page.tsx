@@ -8,6 +8,7 @@ import { Invitations, Lifecycle, OpenWork, Participants } from '@/components/spa
 import { AccessLayout } from '@/components/spaces/layouts'
 import { heading, link, Panel, subheading } from '@/components/spaces/panel'
 import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
+import { ButtonLink } from '@/components/ui/button'
 import { requireOnboardedUser } from '@/lib/session'
 import { spaceState, spaceTitle } from '@/lib/spaces/model'
 import { agentSettingsPath, spacePath } from '@/lib/spaces/routes'
@@ -104,12 +105,7 @@ const AccessHeader = async ({ params }: { params: Params }) => {
         <p className="text-primary mb-1 text-sm font-semibold">{spaceState[space.status]}</p>
         <h1 className={heading}>{spaceTitle(space)}</h1>
       </div>
-      {space.status === 'active' && (
-        <Link className="button" href={spacePath(space.path, { preview: true })}>
-          <Eye />
-          Vedi come il cliente
-        </Link>
-      )}
+      {space.status === 'active' && <ButtonLink icon={Eye} label="Vedi come il cliente" href={spacePath(space.path, { preview: true })} />}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 
 import { attempt } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { useDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
@@ -218,11 +219,7 @@ const BlockedNotice = ({ blocked, onAnswer }: BlockedNoticeProps) => (
   <div className="rounded-lg bg-[#fff1de] p-3 text-[#774813]">
     <p className="text-[12px] font-semibold">{blocked.kind === AWAITING_APPROVAL ? 'Approvazione richiesta' : 'Serve una risposta'}</p>
     <p className="mt-1 wrap-anywhere whitespace-pre-wrap">{blocked.reason}</p>
-    {onAnswer && (
-      <button type="button" className="button small mt-2" onClick={onAnswer}>
-        Rispondi a Dev
-      </button>
-    )}
+    {onAnswer && <Button label="Rispondi a Dev" className="small mt-2" onClick={onAnswer} />}
   </div>
 )
 

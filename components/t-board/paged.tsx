@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { z } from 'zod/mini'
 
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
+import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import type { Page } from '@/lib/types'
 
@@ -82,16 +83,14 @@ export const Pages = <T extends Page<unknown>>({ list, onChange, label, children
       {last && !last.ok && !last.denied && <ErrorNote error="Aggiornamento non riuscito." retry={retry} />}
       {next !== null && (
         <>
-          <button
-            type="button"
-            className="button small mx-auto my-2 flex"
+          <Button
+            label={label}
+            className="small mx-auto my-2 flex"
             onClick={() => {
               change(next, list.pages.length)
             }}
             disabled={loading}
-          >
-            {label}
-          </button>
+          />
           {loading && (
             <SkeletonStatus className="space-y-2.5 px-4 py-3">
               <Skeleton className="w-2/3" />

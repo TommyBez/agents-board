@@ -1,9 +1,9 @@
 import { ArrowRight, Eye, Send, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { Button, IconLink } from '@/components/ui/button'
 import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
 
@@ -43,11 +43,7 @@ export const ComposerCard = ({
     <section aria-label={label} className="min-w-0 rounded-2xl border bg-white p-4 shadow-[0_1px_4px_#101e440c] sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[17px] font-semibold tracking-[-.02em]">{reviewing ? 'Controlla prima di inviare' : title}</h2>
-        {close !== undefined && (
-          <Link href={close} className="icon-btn" aria-label="Chiudi compositore">
-            <X />
-          </Link>
-        )}
+        {close !== undefined && <IconLink icon={X} href={close} aria-label="Chiudi compositore" />}
       </div>
       <ActionForm action={draft.sending(action)} className="flex flex-col gap-3.5">
         {warning}
@@ -76,15 +72,12 @@ export const ComposerCard = ({
           </p>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {reviewing ? (
-              <button
-                className="button"
-                type="button"
+              <Button
+                label="Modifica"
                 onClick={() => {
                   draft.review(false)
                 }}
-              >
-                Modifica
-              </button>
+              />
             ) : (
               draft.text && (
                 <button

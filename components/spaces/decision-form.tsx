@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { sendDecision } from '@/lib/spaces/actions'
 import { CHOICES, isChoice } from '@/lib/spaces/decision-state'
 import type { Choice } from '@/lib/spaces/decision-state'
@@ -17,15 +18,12 @@ export const DecisionForm = ({ space, id, version }: { space: string; id: string
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <p>In sospeso</p>
-        <button
-          type="button"
-          className="button"
+        <Button
+          label="Rispondi ora"
           onClick={() => {
             setLater(false)
           }}
-        >
-          Rispondi ora
-        </button>
+        />
       </div>
     )
   }
@@ -81,15 +79,12 @@ export const DecisionForm = ({ space, id, version }: { space: string; id: string
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <button
-              className="button"
-              type="button"
+            <Button
+              label="Più tardi"
               onClick={() => {
                 setLater(true)
               }}
-            >
-              Più tardi
-            </button>
+            />
             <button type="submit" className="button primary min-h-10" disabled={!selected}>
               {selected === 'revise' ? 'Invia modifiche' : 'Rispondi e riprendi'} <ArrowRight />
             </button>

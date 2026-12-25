@@ -2,6 +2,7 @@
 
 import { Link2, MessageSquarePlus } from 'lucide-react'
 
+import { IconButton } from '@/components/ui/button'
 import { useDialog } from '@/components/ui/dialog'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import type { Directory, WorkspaceActor } from '@/lib/types'
@@ -10,17 +11,13 @@ import { DirectMessageDialog } from './composer'
 import { copyLink } from './ui'
 
 export const CopyLinkButton = ({ href, label }: { href: string; label: string }) => (
-  <button
-    type="button"
-    className="icon-btn"
-    aria-label={label}
+  <IconButton
+    icon={Link2}
     title={label}
     onClick={() => {
       void copyLink(href)
     }}
-  >
-    <Link2 />
-  </button>
+  />
 )
 
 interface WriteButtonProps {

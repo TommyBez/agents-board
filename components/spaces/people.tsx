@@ -2,6 +2,7 @@ import { Bot, ChevronRight, ClipboardList, MessageSquare, ShieldCheck } from 'lu
 import Link from 'next/link'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { Button, ButtonLink } from '@/components/ui/button'
 import { formatDate } from '@/lib/dates'
 import { setEmailReminders } from '@/lib/spaces/actions'
 import { SIDES } from '@/lib/spaces/identity'
@@ -41,17 +42,8 @@ export const Lookup = ({ space, viewer, people }: PeopleProps) => {
       </Link>
       {(viewer.canConnect || viewer.canManage) && (
         <div className="mt-3 space-y-2 border-t pt-3">
-          {viewer.canConnect && (
-            <Link className="button w-full" href={agentSettingsPath(space.path)}>
-              <Bot />I miei agenti
-            </Link>
-          )}
-          {viewer.canManage && (
-            <Link className="button w-full" href={accessPath(space.path)}>
-              <ShieldCheck />
-              Gestisci accessi
-            </Link>
-          )}
+          {viewer.canConnect && <ButtonLink icon={Bot} label="I miei agenti" className="w-full" href={agentSettingsPath(space.path)} />}
+          {viewer.canManage && <ButtonLink icon={ShieldCheck} label="Gestisci accessi" className="w-full" href={accessPath(space.path)} />}
         </div>
       )}
     </Panel>
@@ -119,17 +111,12 @@ export const Directory = ({ space, viewer, people }: PeopleProps) => (
     {viewer.person && (
       <div className="mt-6 flex flex-wrap items-center gap-3">
         {viewer.canConnect && (
-          <Link href={agentSettingsPath(space.path)} className="button primary">
-            <Bot />
-            Collega il tuo agente
-          </Link>
+          <ButtonLink icon={Bot} label="Collega il tuo agente" href={agentSettingsPath(space.path)} className="primary" />
         )}
         {(remindersAvailable() || viewer.reminders) && (
           <>
             <ActionForm action={setEmailReminders.bind(null, { space: space.path, enabled: !viewer.reminders })}>
-              <button type="submit" className="button">
-                {viewer.reminders ? 'Disattiva promemoria email' : 'Attiva promemoria email'}
-              </button>
+              <Button label={viewer.reminders ? 'Disattiva promemoria email' : 'Attiva promemoria email'} type="submit" />
             </ActionForm>
             <span className="text-muted-foreground text-[13px]">Un avviso dopo {REMINDER_DELAY_HOURS} ore di attesa.</span>
           </>

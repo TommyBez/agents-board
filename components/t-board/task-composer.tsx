@@ -9,6 +9,7 @@ import { useActionState, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, SubmitEvent } from 'react'
 
 import { submitted } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { Modal, useDialog } from '@/components/ui/dialog'
 import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -333,16 +334,13 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
         <div className="shrink-0 space-y-3 border-t bg-white px-5 py-4">
           <ErrorNote error={tooMany === -1 ? error : `Passaggio ${tooMany + 1} · massimo ${MAX_NEEDS} dipendenze.`} />
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <button type="button" className="button" disabled={pending} onClick={discard}>
-              {hasDraft ? 'Elimina bozza' : 'Annulla'}
-            </button>
-            <button
+            <Button label={hasDraft ? 'Elimina bozza' : 'Annulla'} disabled={pending} onClick={discard} />
+            <Button
+              label={pending ? 'Creazione…' : submitLabel}
               type="submit"
-              className="button primary"
+              className="primary"
               disabled={pending || tooMany !== -1 || steps.some((item) => !item.text.trim())}
-            >
-              {pending ? 'Creazione…' : submitLabel}
-            </button>
+            />
           </div>
         </div>
       </form>

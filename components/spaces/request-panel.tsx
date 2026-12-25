@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2, CircleHelp, Hand, Timer } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/dates'
 import { nameVia } from '@/lib/mentions'
 import {
@@ -101,31 +102,22 @@ export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
       <div className="flex flex-wrap gap-2 empty:hidden">
         {can.claim && (
           <ActionForm action={takeRequest.bind(null, target)}>
-            <button type="submit" className="button primary">
-              <Hand />
-              Prendi in carico
-            </button>
+            <Button icon={Hand} label="Prendi in carico" type="submit" className="primary" />
           </ActionForm>
         )}
         {can.held && (
           <>
             <ActionForm action={renewRequest.bind(null, target)}>
-              <button type="submit" className="button">
-                Rinnova
-              </button>
+              <Button label="Rinnova" type="submit" />
             </ActionForm>
             <ActionForm action={releaseRequest.bind(null, target)}>
-              <button type="submit" className="button">
-                Rimetti in coda
-              </button>
+              <Button label="Rimetti in coda" type="submit" />
             </ActionForm>
           </>
         )}
         {can.reopen && (
           <ActionForm action={retryRequest.bind(null, target)}>
-            <button type="submit" className="button">
-              Riprova
-            </button>
+            <Button label="Riprova" type="submit" />
           </ActionForm>
         )}
       </div>

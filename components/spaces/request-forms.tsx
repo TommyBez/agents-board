@@ -4,6 +4,7 @@ import { CheckCircle2 } from 'lucide-react'
 
 import { ActionForm } from '@/components/ui/action-form'
 import type { FormAction } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
 import { MAX_EXPECTED_LABEL } from '@/lib/spaces/expected-result'
 import { SIDES } from '@/lib/spaces/identity'
@@ -42,9 +43,7 @@ export const PromotionForm = ({ action, people, client }: Receivers & { action: 
           Risultato atteso
           <textarea name="expected" className="field" maxLength={MAX_EXPECTED_LABEL} required defaultValue={values.expected} />
         </label>
-        <button type="submit" className="button primary">
-          Affida nello stesso thread
-        </button>
+        <Button label="Affida nello stesso thread" type="submit" className="primary" />
       </>
     )}
   </ActionForm>
@@ -117,9 +116,7 @@ export const DecisionRequestForm = ({ action, client, previous }: { action: Form
             maxLength={MAX_DECISION_TEXT}
           />
         </label>
-        <button type="submit" className="button primary">
-          {previous ? 'Invia nuova proposta' : 'Sospendi e chiedi'}
-        </button>
+        <Button label={previous ? 'Invia nuova proposta' : 'Sospendi e chiedi'} type="submit" className="primary" />
       </>
     )}
   </ActionForm>
@@ -141,9 +138,7 @@ export const ReasonForm = ({ action, submit, danger = false, receivers }: Reason
           Motivo
           <textarea name="note" required maxLength={MAX_TASK_RESULT} className="field" defaultValue={values.note} />
         </label>
-        <button type="submit" className={danger ? 'button danger' : 'button'}>
-          {submit}
-        </button>
+        <Button label={submit} type="submit" className={danger ? 'danger' : undefined} />
       </>
     )}
   </ActionForm>

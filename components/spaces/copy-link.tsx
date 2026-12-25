@@ -3,6 +3,7 @@
 import { Copy } from 'lucide-react'
 import { useState } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { copyText } from '@/components/ui/copy'
 
 export const CopyLink = ({ path }: { path: string }) => {
@@ -13,16 +14,14 @@ export const CopyLink = ({ path }: { path: string }) => {
   }
   return (
     <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
-      <button
-        className="button small"
-        type="button"
+      <Button
+        icon={Copy}
+        label="Copia link"
+        className="small"
         onClick={() => {
           void copy()
         }}
-      >
-        <Copy aria-hidden />
-        Copia link
-      </button>
+      />
       <output className="wrap-anywhere select-all">{notice}</output>
     </div>
   )

@@ -1,7 +1,7 @@
 import { ArrowLeft, RefreshCw } from 'lucide-react'
-import Link from 'next/link'
 
 import { Brand } from '@/components/brand'
+import { Button, ButtonLink } from '@/components/ui/button'
 import { SPACES } from '@/lib/spaces/routes'
 
 export const SpaceUnavailable = ({ retry }: { retry?: () => void }) => (
@@ -13,15 +13,8 @@ export const SpaceUnavailable = ({ retry }: { retry?: () => void }) => (
         {retry ? 'Controlla la conversazione prima di ripetere un invio.' : 'Controlla il link e l’account attivo.'}
       </p>
       <div className="mt-6 flex flex-wrap gap-2">
-        {retry && (
-          <button type="button" className="button primary" onClick={retry}>
-            <RefreshCw />
-            Riprova
-          </button>
-        )}
-        <Link className={retry ? 'button' : 'button primary'} href={SPACES}>
-          <ArrowLeft />I miei spazi
-        </Link>
+        {retry && <Button icon={RefreshCw} label="Riprova" className="primary" onClick={retry} />}
+        <ButtonLink icon={ArrowLeft} label="I miei spazi" className={retry ? undefined : 'primary'} href={SPACES} />
       </div>
     </section>
   </main>

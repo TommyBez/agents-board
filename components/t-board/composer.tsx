@@ -18,6 +18,7 @@ import { startTransition, Suspense, use, useMemo, useOptimistic, useRef, useStat
 import type { RefObject } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
+import { IconButton } from '@/components/ui/button'
 import { Modal } from '@/components/ui/dialog'
 import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -461,9 +462,8 @@ const MessageField = ({
               <MentionButton controller={menu} field={field} />
               <span className="bg-border mx-1 hidden h-4 w-px sm:block" />
               <FormatButtons disabled={pending} onFormat={wrap} />
-              <button
-                type="button"
-                className="icon-btn"
+              <IconButton
+                icon={ShieldCheck}
                 aria-label="Solo su T-Board"
                 title="Escludi dalle sincronizzazioni esterne"
                 aria-pressed={noSync}
@@ -471,9 +471,7 @@ const MessageField = ({
                 onClick={() => {
                   change({ noSync: !noSync })
                 }}
-              >
-                <ShieldCheck />
-              </button>
+              />
               <SendControls draft={draft} pending={pending} canSend={canSend} scheduledFiles={scheduledFiles} onChange={change} />
             </div>
           </FileInputDropzone>
@@ -520,17 +518,14 @@ const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
         onChange({ every: value })
       }}
     />
-    <button
-      type="button"
-      className="icon-btn"
+    <IconButton
+      icon={X}
       aria-label="Rimuovi programmazione"
       disabled={disabled}
       onClick={() => {
         onChange({ at: null, every: '' })
       }}
-    >
-      <X />
-    </button>
+    />
   </div>
 )
 
@@ -542,12 +537,11 @@ const FORMATS = [
 
 const FormatButtons = ({ disabled, onFormat }: { disabled: boolean; onFormat: (marker: string) => void }) =>
   FORMATS.map(([marker, Icon, title]) => (
-    <button
+    <IconButton
+      icon={Icon}
       key={marker}
-      className="icon-btn hidden sm:inline-flex"
-      type="button"
+      className="hidden sm:inline-flex"
       title={title}
-      aria-label={title}
       disabled={disabled}
       onMouseDown={(e) => {
         e.preventDefault()
@@ -555,9 +549,7 @@ const FormatButtons = ({ disabled, onFormat }: { disabled: boolean; onFormat: (m
       onClick={() => {
         onFormat(marker)
       }}
-    >
-      <Icon />
-    </button>
+    />
   ))
 
 interface SendControlsProps {
@@ -575,9 +567,8 @@ const SendControls = ({ draft, pending, canSend, scheduledFiles, onChange }: Sen
   return (
     <div className="ml-auto flex items-center gap-1">
       {text.length >= MAX_TEXT - 150 && <span className="text-muted-foreground font-mono text-xs">{MAX_TEXT - text.length}</span>}
-      <button
-        type="button"
-        className="icon-btn"
+      <IconButton
+        icon={Clock3}
         title={scheduleDisabled ? 'Programmazione solo senza allegati' : 'Programma invio'}
         aria-label="Programma invio"
         aria-pressed={at !== null}
@@ -585,9 +576,7 @@ const SendControls = ({ draft, pending, canSend, scheduledFiles, onChange }: Sen
         onClick={() => {
           onChange({ at: at === null ? localInput(tomorrow()) : null, every: '' })
         }}
-      >
-        <Clock3 />
-      </button>
+      />
       <button
         type="submit"
         className="bg-primary grid size-9 place-items-center rounded-[10px] text-white enabled:hover:bg-[#2946c5] disabled:bg-[#dfe4f8] disabled:text-[#6a7fc6]"

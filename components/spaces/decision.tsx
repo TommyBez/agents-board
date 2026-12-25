@@ -1,6 +1,7 @@
 import { CircleHelp } from 'lucide-react'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/dates'
 import { retryDecisionDelivery } from '@/lib/spaces/actions'
 import { decisionOutcome } from '@/lib/spaces/decision-state'
@@ -74,9 +75,7 @@ export const DecisionCard = ({ space, record, phase, decides, who }: DecisionCar
           <p className={body}>Risposta salvata. Consegna non confermata.</p>
           {decides && (
             <ActionForm action={retryDecisionDelivery.bind(null, { space: space.path, decision: record.id })}>
-              <button type="submit" className="button">
-                Riprova consegna
-              </button>
+              <Button label="Riprova consegna" type="submit" />
             </ActionForm>
           )}
         </>
