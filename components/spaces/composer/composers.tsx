@@ -1,9 +1,11 @@
 'use client'
 
-import { LockKeyhole, UsersRound } from 'lucide-react'
+import { LockKeyhole, Paperclip, UsersRound } from 'lucide-react'
+import type { ComponentProps } from 'react'
 
 import { TextArea } from '@/components/ui/text-area'
 import { MAX_TEXT } from '@/lib/board/limits'
+import { FILES_HINT } from '@/lib/messages/attachments'
 import { writeAssignment, writeInternally, writeMessage, writeReply } from '@/lib/spaces/actions'
 import { assignmentRoom, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
 import { spaceTitle } from '@/lib/spaces/model'
@@ -12,11 +14,58 @@ import type { WriteMode } from '@/lib/spaces/routes'
 import { MAX_PROJECT } from '@/lib/tasks/labels'
 import { cn } from '@/lib/utils'
 
-import { recipientLabel } from '../recipient-select'
+import { recipientLabel, RecipientSelect } from '../recipient-select'
 import { ComposerCard } from './card'
 import { useSpaceDraft } from './draft'
 import type { SpaceDraft } from './draft'
-import { AttachmentPicker, DraftNotice, RecipientField, TextField } from './fields'
+
+const DraftNotice = ({ draft }: { draft: SpaceDraft }) =>
+  draft.notice && (
+    <p aria-live="polite" aria-atomic="true" className="text-muted-foreground text-xs leading-relaxed">
+      {draft.notice}
+    </p>
+  )
+
+const RecipientField = ({ draft, people, ...field }: { draft: SpaceDraft } & ComponentProps<typeof RecipientSelect>) => {
+  const recipient = people.find((person) => person.handle === draft.target)
+  return (
+    <>
+      <RecipientSelect
+        {...field}
+        people={people}
+        hint={recipient?.purpose}
+        value={draft.target}
+        onChange={(event) => {
+          draft.select(event.target.value, recipient?.name ?? 'nessuna menzione')
+        }}
+      />
+      <DraftNotice draft={draft} />
+    </>
+  )
+}
+
+const TextField = ({ draft, ...field }: { draft: SpaceDraft } & ComponentProps<typeof TextArea>) => (
+  <TextArea className="field min-h-24 resize-y p-3 text-[15px] leading-relaxed" required rows={4} {...draft.field('text')} {...field} />
+)
+
+const AttachmentPicker = ({ draft }: { draft: SpaceDraft }) => (
+  <div className="flex flex-wrap items-center gap-2">
+    <label className="button small focus-within:ring-primary relative cursor-pointer focus-within:ring-2">
+      <Paperclip />
+      Allega file
+      <input
+        type="file"
+        multiple
+        className="sr-only"
+        onChange={(event) => {
+          draft.attach([...(event.currentTarget.files ?? [])])
+          event.currentTarget.value = ''
+        }}
+      />
+    </label>
+    <span className="text-muted-foreground text-xs">{FILES_HINT}</span>
+  </div>
+)
 
 const AssignmentFields = ({ draft, remaining }: { draft: SpaceDraft; remaining: number }) => (
   <>

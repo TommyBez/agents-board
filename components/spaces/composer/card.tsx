@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, Send, X } from 'lucide-react'
+import { ArrowRight, Eye, Paperclip, Send, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -8,7 +8,27 @@ import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
 
 import type { Message, SpaceDraft } from './draft'
-import { AttachedFiles } from './fields'
+
+const AttachedFiles = ({ draft }: { draft: SpaceDraft }) =>
+  draft.files.length > 0 && (
+    <ul className="space-y-1">
+      {draft.files.map((file, index) => (
+        <li className="flex items-center gap-2 text-sm" key={index}>
+          <Paperclip size={14} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{file.name}</span>
+          {!draft.reviewing && (
+            <Button
+              icon={X}
+              aria-label={`Rimuovi ${file.name}`}
+              onClick={() => {
+                draft.detach(index)
+              }}
+            />
+          )}
+        </li>
+      ))}
+    </ul>
+  )
 
 interface ComposerCardProps {
   label: string
