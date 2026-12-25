@@ -14,17 +14,14 @@ export interface AdminAction {
   action: () => Promise<ActionResult>
 }
 
-const chosenAction = (actions: AdminAction[], form: FormData) => {
-  const label = form.get('action')
-  const chosen = actions.find((action) => action.label === label)
-  if (!chosen) {
-    throw new Error('Unknown admin action', { cause: label })
-  }
-  return chosen
-}
-
 export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
-  const { form, error } = useSubmission(async (data) => await chosenAction(actions, data).action())
+  const { form, error } = useSubmission(async (data) => {
+    const chosen = actions.find(({ label }) => label === data.get('action'))
+    if (!chosen) {
+      throw new Error('Unknown admin action')
+    }
+    return await chosen.action()
+  })
   return (
     <form {...form} className="inline-flex flex-col items-end gap-1">
       <span className="flex flex-wrap gap-2">

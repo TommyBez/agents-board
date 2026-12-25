@@ -64,8 +64,3 @@ export const archivedChannels = async () =>
     .from(archivedChannel)
     .leftJoin(profile, eq(profile.userId, archivedChannel.archivedBy))
     .orderBy(desc(archivedChannel.archivedAt))
-
-export type RequestRow = Awaited<ReturnType<typeof pendingRequests>>[number]
-export type InviteRow = Awaited<ReturnType<typeof listInvites>>[number]
-export type MemberRow = Awaited<ReturnType<typeof listMembers>>[number]
-export type ArchivedChannelRow = Awaited<ReturnType<typeof archivedChannels>>[number]
