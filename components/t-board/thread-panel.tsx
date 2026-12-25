@@ -135,9 +135,8 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
           <h3 className="text-muted-foreground shrink-0 text-[12px] font-medium">{repliesLabel(data)}</h3>
           <span className="bg-border h-px flex-1" />
           {data.replies.length > 0 && (
-            <button
+            <Button
               className="filter-btn"
-              type="button"
               onClick={() => {
                 find.handleClose()
                 stick.handleFollow()
@@ -145,7 +144,7 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
             >
               <ArrowDown />
               Ultima risposta
-            </button>
+            </Button>
           )}
         </div>
         {data.earlier && (

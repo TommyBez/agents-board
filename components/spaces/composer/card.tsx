@@ -59,9 +59,9 @@ export const ComposerCard = ({
         {draft.problem && (
           <p className="text-destructive flex items-center gap-2 text-sm" role="alert">
             {draft.problem}
-            <button type="button" className="underline" onClick={draft.handleDismissProblem}>
+            <Button className="underline" onClick={draft.handleDismissProblem}>
               Chiudi
-            </button>
+            </Button>
           </p>
         )}
         <AttachedFiles draft={draft} />
@@ -75,13 +75,9 @@ export const ComposerCard = ({
               <Button label="Modifica" onClick={draft.handleReview} />
             ) : (
               draft.text && (
-                <button
-                  type="button"
-                  className="text-muted-foreground mr-auto text-[13px] font-medium hover:underline"
-                  onClick={draft.handleClear}
-                >
+                <Button className="text-muted-foreground mr-auto text-[13px] font-medium hover:underline" onClick={draft.handleClear}>
                   Svuota
-                </button>
+                </Button>
               )
             )}
             {review && !reviewing ? (

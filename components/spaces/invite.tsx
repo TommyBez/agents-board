@@ -33,8 +33,7 @@ export const InviteForm = ({ space, name, email = '', side = 'client', canConnec
         <MailCheck size={18} className="shrink-0" />
         {sent}
         {!resend && (
-          <button
-            type="button"
+          <Button
             className="font-semibold underline"
             onClick={() => {
               setInvite({ ...invite, email: '' })
@@ -43,7 +42,7 @@ export const InviteForm = ({ space, name, email = '', side = 'client', canConnec
             }}
           >
             Invita ancora
-          </button>
+          </Button>
         )}
       </output>
     )

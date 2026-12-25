@@ -22,8 +22,7 @@ export const ConnectionStatus = ({ hasClients, lastContact }: { hasClients: bool
         <span className="block font-medium">{lastContact === null ? awaiting : 'Ultimo contatto'}</span>
         {lastContact !== null && <span className="text-muted-foreground block">{lastContact}</span>}
       </output>
-      <button
-        type="button"
+      <Button
         className="button small"
         disabled={refreshing}
         onClick={() => {
@@ -34,7 +33,7 @@ export const ConnectionStatus = ({ hasClients, lastContact }: { hasClients: bool
         }}
       >
         <RefreshCw className="size-3.5" aria-hidden /> {refreshing ? 'Verifica…' : 'Aggiorna stato'}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -77,8 +76,7 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
         {!forChat && content}
-        <button
-          type="button"
+        <Button
           onClick={() => {
             void copy()
           }}
@@ -87,10 +85,9 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
         >
           {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
           <span className={forChat ? '' : 'hidden sm:inline'}>{copied ? 'Copiato' : copyLabel}</span>
-        </button>
+        </Button>
         {forChat && (
-          <button
-            type="button"
+          <Button
             className="text-primary min-h-9 rounded px-1 text-[13px] font-medium hover:underline"
             aria-expanded={expanded}
             aria-controls={id}
@@ -99,7 +96,7 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
             }}
           >
             {expanded ? 'Nascondi' : 'Mostra testo'}
-          </button>
+          </Button>
         )}
       </div>
       {forChat && <div hidden={!expanded}>{content}</div>}

@@ -149,9 +149,8 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
                 {reactions.map(({ emoji, count }) => {
                   const { name, supported } = reactionDisplay(emoji)
                   return (
-                    <button
+                    <Button
                       key={emoji}
-                      type="button"
                       title={name}
                       disabled={!supported}
                       aria-label={`${name} · ${count}`}
@@ -163,7 +162,7 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
                       )}
                     >
                       <ReactionLabel emoji={emoji} count={count} />
-                    </button>
+                    </Button>
                   )
                 })}
               </div>
@@ -176,9 +175,8 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
                   </PopoverTrigger>
                   <PopoverContent className="surface z-50 flex rounded-xl p-1" side="top" sideOffset={6} aria-label="Reazioni">
                     {CHOICES.map(({ emoji, glyph, name }) => (
-                      <button
+                      <Button
                         key={emoji}
-                        type="button"
                         onClick={react(emoji)}
                         className="icon-btn size-9 text-lg"
                         title={name}
@@ -186,7 +184,7 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
                         aria-pressed={mine.has(emoji)}
                       >
                         {glyph}
-                      </button>
+                      </Button>
                     ))}
                   </PopoverContent>
                 </Popover>

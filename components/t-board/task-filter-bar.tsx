@@ -1,6 +1,7 @@
 import { Columns3, List, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useState } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { nameVia } from '@/lib/mentions'
 import { concerns } from '@/lib/tasks/overview'
 import type { ChatTask } from '@/lib/types'
@@ -54,8 +55,7 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
           />
         </label>
         <Choice label="Stato e priorità" {...field('status')} compact className="@xl:w-[165px]" items={STATUS_FILTERS} />
-        <button
-          type="button"
+        <Button
           className={cn(
             'button h-full px-3',
             (expanded || filters.person || filters.project || filters.scope) && 'border-primary/25 bg-accent text-primary'
@@ -68,11 +68,10 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
           }}
         >
           <SlidersHorizontal />
-        </button>
+        </Button>
         <div className="bg-muted ml-auto flex h-full rounded-lg p-0.5">
           {LAYOUTS.map(({ value, title, Icon }) => (
-            <button
-              type="button"
+            <Button
               key={value}
               className="filter-btn"
               title={title}
@@ -83,7 +82,7 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
               }}
             >
               <Icon />
-            </button>
+            </Button>
           ))}
         </div>
       </div>
@@ -129,10 +128,10 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
             />
           )}
           {isFiltering(filters) && (
-            <button type="button" onClick={onReset} className="filter-btn ml-auto" aria-label="Azzera filtri">
+            <Button onClick={onReset} className="filter-btn ml-auto" aria-label="Azzera filtri">
               <X />
               Azzera filtri
-            </button>
+            </Button>
           )}
         </div>
       )}

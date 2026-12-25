@@ -121,8 +121,7 @@ const People = ({ title, query, onQuery, writeTo, assignTo, results, viewer }: P
           <ul aria-label={title} className="divide-border/70 divide-y">
             {results.map((actor) => (
               <li key={actor.handle} className="flex min-w-0 items-center gap-0.5 py-1 pr-1 sm:gap-1">
-                <button
-                  type="button"
+                <Button
                   className="hover:bg-muted flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left sm:px-3"
                   title={`Task di @${actor.handle}`}
                   onClick={leaveTo(personPath(actor.handle))}
@@ -136,7 +135,7 @@ const People = ({ title, query, onQuery, writeTo, assignTo, results, viewer }: P
                       {actor.canWrite === false && ' · Sola lettura'}
                     </span>
                   </span>
-                </button>
+                </Button>
                 {actor.handle !== viewer && (
                   <Button icon={MessageSquarePlus} className="size-10" title={`Scrivi a @${actor.handle}`} onClick={writeTo(actor)} />
                 )}
