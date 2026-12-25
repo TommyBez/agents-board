@@ -20,24 +20,21 @@ export default async function SignUpPage({ searchParams }: PageProps<'/sign-up'>
   if (typeof token === 'string' && token) {
     const invite = await findInvitation(token)
     const next = isSpaceToken(token) ? acceptPath(token) : '/'
-    if (me) {
-      if (!invite || me.email === invite.email) {
-        redirect(next)
-      }
-      return (
-        <AuthCard title="Hai aperto un altro account" subtitle="L’invito è per un altro indirizzo email.">
-          <p className="text-sm wrap-anywhere">
-            Account attivo · <strong>{me.email}</strong>
-          </p>
-          <SignOutButton className={PRIMARY_BUTTON} label="Cambia account" destination={invitePath(token)} />
-          <TextLink href="/">Torna a T-Board</TextLink>
-        </AuthCard>
-      )
+    if (!me) {
+      return invite ? <AuthForm invite={{ ...invite, token }} next={next} /> : <InvalidInvite />
     }
-    if (!invite) {
-      return <InvalidInvite />
+    if (!invite || me.email === invite.email) {
+      redirect(next)
     }
-    return <AuthForm invite={{ ...invite, token }} next={next} />
+    return (
+      <AuthCard title="Hai aperto un altro account" subtitle="L’invito è per un altro indirizzo email.">
+        <p className="text-sm wrap-anywhere">
+          Account attivo · <strong>{me.email}</strong>
+        </p>
+        <SignOutButton className={PRIMARY_BUTTON} label="Cambia account" destination={invitePath(token)} />
+        <TextLink href="/">Torna a T-Board</TextLink>
+      </AuthCard>
+    )
   }
 
   if (me) {
