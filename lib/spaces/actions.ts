@@ -50,7 +50,7 @@ const checked = async <Allowed extends keyof Gates, Values>(
       const parsed = schema.safeParse(input, { error: () => 'Richiesta non valida.' })
       return parsed.success ? { ok: true, ...(await operation(me, parsed.data)) } : { ok: false, error: parsed.error.issues[0].message }
     },
-    'Operazione non confermata. Controlla lo stato e riprova.'
+    { otherwise: 'Operazione non confermata. Controlla lo stato e riprova.' }
   )
 
 const spaceAction = async <Values>(

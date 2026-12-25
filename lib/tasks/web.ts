@@ -9,8 +9,8 @@ import { readableRoot } from '@/lib/board/threads'
 import { internalAccess } from '@/lib/channels/directory'
 import { channelSchema, CLIENT_ID_PATTERN, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
 import { internalAgents, withExactMentions } from '@/lib/people'
-import { ensure, RefusalError, REFUSALS, STALE_TASK } from '@/lib/refusals'
-import type { RefusalCode } from '@/lib/refusals'
+import { ensure, STALE_TASK } from '@/lib/refusals'
+import type { RefusalCode, Wording } from '@/lib/refusals'
 import { demand } from '@/lib/user-error'
 
 import { blockTask, claimTask, completeNow, releaseTask, renewTask, unblockTask } from './commands'
@@ -33,20 +33,7 @@ export const memberActor = (member: TaskPerson): TaskActor => {
   })
 }
 
-export type Wording = Partial<Record<RefusalCode, string>>
-
 export const worded = (text: string, ...codes: RefusalCode[]): Wording => Object.fromEntries(codes.map((code) => [code, text]))
-
-export const refusedAs = async (wording: Wording, change: () => Promise<ActionResult>): Promise<ActionResult> => {
-  try {
-    return await change()
-  } catch (error) {
-    if (error instanceof RefusalError) {
-      return { ok: false, error: wording[error.code] ?? REFUSALS[error.code] }
-    }
-    throw error
-  }
-}
 
 export const done = async (change: Promise<unknown>): Promise<ActionResult> => {
   await change
@@ -78,53 +65,46 @@ export type PlanInput = z.input<typeof planSchema>
 
 const DEV_NOT_STARTED = `Attività salvate. Per avviare Dev usa «${RETRY_WITH_DEV}» appena il task è pronto.`
 
+export const PLAN_WORDING: Wording = {
+  invalid_assignee: 'Una persona o un agente non è più disponibile in questo canale.',
+  ...worded(
+    'Puoi scegliere solo altre attività dello stesso canale.',
+    'invalid_needs',
+    'not_found',
+    'not_a_task',
+    'need_is_reply',
+    'need_in_other_channel'
+  ),
+}
+
 export const planTasks = async (input: PlanInput, member: TaskPerson): Promise<ActionResult> => {
   const parsed = planSchema.safeParse(input)
   demand(parsed.success, 'Controlla testo, scadenze e dipendenze del piano.')
   const { channel, clientId, steps } = parsed.data
   const actor = memberActor(member)
-  return await refusedAs(
-    {
-      invalid_assignee: 'Una persona o un agente non è più disponibile in questo canale.',
-      ...worded(
-        'Puoi scegliere solo altre attività dello stesso canale.',
-        'invalid_needs',
-        'not_found',
-        'not_a_task',
-        'need_is_reply',
-        'need_in_other_channel'
-      ),
-    },
-    async () => {
-      const batch = await planBatch(
-        actor,
-        channel,
-        steps.map((step) => ({ ...step, labels: fieldLabels(step) }))
-      )
-      const { tasks, devStarted } = await createPlan(actor, channel, batch, `plan-${idempotentMessageId(member.userId, clientId)}`)
-      return { ok: true, id: tasks[0].id, warning: devStarted ? undefined : DEV_NOT_STARTED }
-    }
+  const batch = await planBatch(
+    actor,
+    channel,
+    steps.map((step) => ({ ...step, labels: fieldLabels(step) }))
   )
+  const { tasks, devStarted } = await createPlan(actor, channel, batch, `plan-${idempotentMessageId(member.userId, clientId)}`)
+  return { ok: true, id: tasks[0].id, warning: devStarted ? undefined : DEV_NOT_STARTED }
 }
 
 const UNAVAILABLE = 'Conversazione non disponibile o già convertita.'
 
+export const CONVERSION_WORDING: Wording = {
+  ...worded(UNAVAILABLE, 'not_a_root', 'already_a_task'),
+  invalid_assignee: 'Assegnatario non disponibile.',
+  dev_needs_admin: 'Dev può ricevere solo istruzioni scritte da te.',
+}
+
 export const convertToTask = async (input: { id: string; assignee: string | null }, member: TaskPerson): Promise<ActionResult> => {
   const original = await readableRoot(input.id, await internalAccess(member.userId))
   demand(original, UNAVAILABLE)
-  return await refusedAs(
-    {
-      ...worded(UNAVAILABLE, 'not_a_root', 'already_a_task'),
-      invalid_assignee: 'Assegnatario non disponibile.',
-      dev_needs_admin: 'Dev può ricevere solo istruzioni scritte da te.',
-    },
-    async () => {
-      const created = await promoteThread(memberActor(member), original, input.id, { needs: [], assignee: input.assignee })
-      const startWarning = created.devStarted ? undefined : DEV_NOT_STARTED
-      const warning = created.labeled ? startWarning : 'Task creato. Verifica l’assegnazione nel thread.'
-      return { ok: true, id: created.task.id, warning }
-    }
-  )
+  const created = await promoteThread(memberActor(member), original, input.id, { needs: [], assignee: input.assignee })
+  const startWarning = created.devStarted ? undefined : DEV_NOT_STARTED
+  return { ok: true, id: created.task.id, warning: created.labeled ? startWarning : 'Task creato. Verifica l’assegnazione nel thread.' }
 }
 
 export type WorkInput = { id: string; epoch: number } & (
@@ -142,7 +122,10 @@ const ANSWERED = {
   unconfirmed: 'Risposta inviata. Verifica lo stato del task e, se necessario, sbloccalo.',
 }
 
-const performWork = async (actor: TaskActor, root: TaskRoot, input: WorkInput): Promise<ActionResult> => {
+export const WORK_WORDING = worded(STALE_TASK, 'task_assigned', 'task_claimed', 'task_waiting', 'task_blocked', 'task_finished')
+
+export const workOnTask = async (actor: TaskActor, root: TaskRoot, input: WorkInput): Promise<ActionResult> => {
+  ensure(input.epoch === root.task.epoch, 'stale_epoch')
   if (input.action === 'block') {
     const reason = input.text.trim()
     demand(reason !== '' && reason.length <= MAX_TASK_RESULT, 'Indica cosa serve per procedere.')
@@ -166,9 +149,3 @@ const performWork = async (actor: TaskActor, root: TaskRoot, input: WorkInput): 
   ensure(input.action !== 'claim' || root.task.state === 'ready', 'stale_epoch')
   return await done(WORK_STEPS[input.action](actor, root))
 }
-
-export const workOnTask = async (root: TaskRoot, member: TaskPerson, input: WorkInput): Promise<ActionResult> =>
-  await refusedAs(worded(STALE_TASK, 'task_assigned', 'task_claimed', 'task_waiting', 'task_blocked', 'task_finished'), async () => {
-    ensure(input.epoch === root.task.epoch, 'stale_epoch')
-    return await performWork(memberActor(member), root, input)
-  })

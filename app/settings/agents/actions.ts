@@ -23,7 +23,7 @@ const changeAgents = async (id: string, failure: string, change: (userId: string
       revalidatePath(ACCOUNT_PATHS.agents)
       return { ok: true }
     },
-    failure
+    { otherwise: failure }
   )
 
 export const revokeClient = async (clientId: string): Promise<ActionResult> =>

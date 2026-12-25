@@ -31,7 +31,7 @@ const administer = async (
       refresh()
       return { ok: true }
     },
-    failure
+    { otherwise: failure }
   )
 
 const INVITE_FAILED = 'Operazione sugli inviti non riuscita, riprova.'

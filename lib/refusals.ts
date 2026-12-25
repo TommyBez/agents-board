@@ -85,7 +85,9 @@ export const ensure: (condition: boolean | object | null | undefined, code: Refu
 
 const isKnownBoardCode = (code: string): code is keyof typeof BOARD_ERRORS => Object.hasOwn(BOARD_ERRORS, code)
 
-export const failureWording = (error: unknown): string | null => {
+export type Wording = Partial<Record<RefusalCode | 'otherwise', string>>
+
+export const failureWording = (error: unknown, wording: Wording = {}): string | null => {
   if (error instanceof UserError) {
     return error.message
   }
@@ -93,7 +95,7 @@ export const failureWording = (error: unknown): string | null => {
     return 'Una menzione non è valida in questo spazio.'
   }
   if (error instanceof RefusalError) {
-    return REFUSALS[error.code]
+    return wording[error.code] ?? REFUSALS[error.code]
   }
   const board = asBoardError(error)
   return board && isKnownBoardCode(board.code) ? BOARD_ERRORS[board.code] : null

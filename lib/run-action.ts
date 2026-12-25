@@ -6,6 +6,7 @@ import type { Account } from './accounts/membership'
 import { ACTION_FAILED } from './action-result'
 import type { ActionResult } from './action-result'
 import { failureWording } from './refusals'
+import type { Wording } from './refusals'
 import { getSessionUser } from './session'
 import type { SessionMember } from './session'
 
@@ -27,35 +28,37 @@ const admitted: { [G in Gate]: (me: Account) => Gates[G] | string } = {
   administrator: (me) => (me.isAdmin ? onboarded(me) : 'Operazione riservata all’amministratore.'),
 }
 
-export const attemptAction = async (operation: () => Promise<ActionResult>, failure = ACTION_FAILED): Promise<ActionResult> => {
+export const attemptAction = async (operation: () => Promise<ActionResult>, wording: Wording = {}): Promise<ActionResult> => {
   try {
     return await operation()
   } catch (error) {
     unstable_rethrow(error)
-    const wording = failureWording(error)
-    if (wording === null) {
+    const known = failureWording(error, wording)
+    if (known === null) {
       console.error('[t-board] action failed:', error instanceof Error ? (error.cause ?? error) : error)
     }
-    return { ok: false, error: wording ?? failure }
+    return { ok: false, error: known ?? wording.otherwise ?? ACTION_FAILED }
   }
 }
 
 export const runAction = async <Allowed extends Gate>(
   gate: Allowed,
   operation: (me: Gates[Allowed]) => Promise<ActionResult>,
-  failure?: string
+  wording?: Wording
 ): Promise<ActionResult> =>
   await attemptAction(async () => {
     const me = await getSessionUser()
     const outcome = me ? admitted[gate](me) : 'La sessione è scaduta. Accedi di nuovo.'
     return typeof outcome === 'string' ? { ok: false, error: outcome } : await operation(outcome)
-  }, failure)
+  }, wording)
 
-export const memberAction = async (operation: (member: SessionMember) => Promise<ActionResult>): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
-    const result = await operation(member)
-    if (result.ok) {
-      refresh()
-    }
-    return result
-  })
+export const memberAction = async (
+  operation: (member: SessionMember) => Promise<ActionResult>,
+  wording?: Wording
+): Promise<ActionResult> => {
+  const result = await runAction('member', operation, wording)
+  if (result.ok) {
+    refresh()
+  }
+  return result
+}
