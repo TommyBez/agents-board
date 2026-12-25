@@ -7,7 +7,7 @@ import { oauthClient, spaceConnection } from '@/lib/db/schema'
 import { spacesOf } from '@/lib/spaces/membership'
 import { isShared, MAX_AGENT_PURPOSE, mayConnect } from '@/lib/spaces/model'
 
-import { grantedConnection } from './live'
+import { connectionClient, grantedConnection } from './live'
 import { CLEARED_CHECK } from './receipt'
 
 export const consentChoiceSchema = z
@@ -15,24 +15,22 @@ export const consentChoiceSchema = z
   .refine(({ spaceId, purpose }) => !isShared(spaceId) || purpose)
 export type ConsentChoice = z.infer<typeof consentChoiceSchema>
 
-export const getOAuthClientInfo = async (clientId: string) => {
-  const [client] = await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId))
-  return client ?? null
-}
-
 export const listAuthorizedClients = async (userId: string) =>
   await db.select().from(grantedConnection).where(eq(grantedConnection.userId, userId)).orderBy(desc(grantedConnection.authorizedAt))
 
 export const connectionChoice = async (userId: string, clientId: string) => {
-  const [spaces, connections] = await Promise.all([
+  const { organizationId: id, enabled, purpose } = spaceConnection
+  const [spaces, clients] = await Promise.all([
     spacesOf(db, userId),
     db
-      .select({ id: spaceConnection.organizationId, enabled: spaceConnection.enabled, purpose: spaceConnection.purpose })
-      .from(spaceConnection)
-      .where(and(eq(spaceConnection.userId, userId), eq(spaceConnection.clientId, clientId))),
+      .select({ name: oauthClient.name, existing: { id, enabled, purpose } })
+      .from(oauthClient)
+      .leftJoin(spaceConnection, and(connectionClient, eq(spaceConnection.userId, userId)))
+      .where(eq(oauthClient.clientId, clientId)),
   ])
-  const existing = connections.at(0)
-  return { existing, spaces: spaces.filter((s) => mayConnect(s) && (existing === undefined || (s.id === existing.id && existing.enabled))) }
+  const client = clients.at(0)
+  const existing = client?.existing
+  return { client, spaces: spaces.filter((s) => mayConnect(s) && (!existing || (s.id === existing.id && existing.enabled))) }
 }
 
 export const bindConnection = async (userId: string, clientId: string, { spaceId, purpose }: ConsentChoice): Promise<boolean> => {

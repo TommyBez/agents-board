@@ -5,7 +5,7 @@ import { clientName } from '@/components/account/client-name'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
 import { fullName } from '@/lib/accounts/profile'
-import { connectionChoice, getOAuthClientInfo } from '@/lib/connections/consent'
+import { connectionChoice } from '@/lib/connections/consent'
 import { enter, getSessionUser, readAuthorization } from '@/lib/session'
 
 import { ConsentForm } from './consent-form'
@@ -46,7 +46,7 @@ const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
   }
 
   const clientId = query.get('client_id') ?? ''
-  const [client, { spaces, existing }] = await Promise.all([getOAuthClientInfo(clientId), connectionChoice(user.userId, clientId)])
+  const { client, spaces } = await connectionChoice(user.userId, clientId)
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
   const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host ?? ''
   const clientIdHost = clientId.startsWith('https://') ? (URL.parse(clientId)?.host ?? '') : ''
@@ -78,7 +78,7 @@ const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
 
       <ConsentForm
         choices={spaces.map(({ id, name, path, side }) => ({ id, name, path, side }))}
-        pinnedPurpose={existing?.purpose}
+        pinnedPurpose={client?.existing?.purpose}
         scopes={scopes}
       />
     </ConsentShell>
