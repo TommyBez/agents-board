@@ -23,6 +23,12 @@ export const SECONDARY_BUTTON =
 
 export const LINK_CLASS = 'font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring'
 
+export const SubmitButton = ({ pending, label, working = 'Invio…' }: { pending: boolean; label: string; working?: string }) => (
+  <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
+    {pending ? working : label}
+  </button>
+)
+
 export const TextLink = ({ href, children }: { href: string; children: string }) => (
   <Link href={href} className={LINK_CLASS}>
     {children}

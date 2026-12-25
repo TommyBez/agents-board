@@ -1,7 +1,7 @@
 'use client'
 
 import { requestAdminAccessAction, submitInviteRequest } from '@/app/request-invite/actions'
-import { EMAIL_INPUT, FormError, OptionalTextArea, PRIMARY_BUTTON, TextField, TextLink } from '@/components/account/form-ui'
+import { EMAIL_INPUT, FormError, OptionalTextArea, SubmitButton, TextField, TextLink } from '@/components/account/form-ui'
 import { useSubmission } from '@/components/ui/action-form'
 import { ADMIN_ACCESS_TTL_MS, HONEYPOT, INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-limits'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
@@ -36,9 +36,7 @@ export const RequestInviteForm = () => {
       <Honeypot />
 
       <FormError message={error} />
-      <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-        {pending ? 'Invio…' : 'Richiedi un invito'}
-      </button>
+      <SubmitButton pending={pending} label="Richiedi un invito" />
     </form>
   )
 }
@@ -58,9 +56,7 @@ export const AdminAccessRequestForm = () => {
   return (
     <form {...form} className="flex flex-col gap-4">
       <Honeypot />
-      <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-        {pending ? 'Invio…' : 'Sono l’amministratore'}
-      </button>
+      <SubmitButton pending={pending} label="Sono l’amministratore" />
     </form>
   )
 }

@@ -11,8 +11,8 @@ import {
   FormError,
   NameFields,
   OptionalTextArea,
-  PRIMARY_BUTTON,
   SECONDARY_BUTTON,
+  SubmitButton,
 } from '@/components/account/form-ui'
 import { useSubmission } from '@/components/ui/action-form'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
@@ -48,9 +48,7 @@ export const ProfileForm = ({ handle, fields }: { handle: string; fields: Profil
           Profilo salvato.
         </p>
       )}
-      <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-        {pending ? 'Salvataggio…' : 'Salva profilo'}
-      </button>
+      <SubmitButton pending={pending} label="Salva profilo" working="Salvataggio…" />
     </form>
   )
 }
