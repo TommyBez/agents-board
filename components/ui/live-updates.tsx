@@ -35,16 +35,13 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
     }
     const backOff = (signal: AbortSignal) => {
       setOffline(true)
-      const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** failures)
+      pollAfter(Math.min(MAX_BACKOFF_MS, 1000 * 2 ** failures), signal)
       failures += 1
-      pollAfter(delay, signal)
     }
     const poll = async (signal: AbortSignal) => {
       try {
         const response = await fetch(linkTo('/api/activity', { space, after: cursor }), { signal, cache: 'no-store' })
-        if (signal.aborted) {
-          return
-        }
+        signal.throwIfAborted()
         if (response.status === 204) {
           pollAfter(CHANGE_PAUSE_MS, signal)
           return
@@ -57,9 +54,7 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
           return
         }
         const page = activityPage.parse(await response.json())
-        if (signal.aborted) {
-          return
-        }
+        signal.throwIfAborted()
         cursor = page.cursor ?? ''
         failures = 0
         setOffline(false)
@@ -83,15 +78,13 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
       if (document.visibilityState === 'hidden') {
         return
       }
-      if (!navigator.onLine) {
-        setOffline(true)
-        return
+      setOffline(!navigator.onLine)
+      if (navigator.onLine) {
+        failures = 0
+        controller = new AbortController()
+        sweep = setInterval(refresh, SWEEP_MS)
+        void poll(controller.signal)
       }
-      failures = 0
-      setOffline(false)
-      controller = new AbortController()
-      sweep = setInterval(refresh, SWEEP_MS)
-      void poll(controller.signal)
     }
     start()
     document.addEventListener('visibilitychange', start)
