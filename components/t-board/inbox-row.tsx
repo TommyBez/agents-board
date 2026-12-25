@@ -131,6 +131,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
         />
         {snoozed === null ? (
           <Options
+            icon={AlarmClock}
             disabled={pending}
             title="Posticipa"
             items={SNOOZES.map(({ wake, ...option }) => ({
@@ -139,9 +140,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
                 change({ id: row.id, action: 'snooze', until: wake().toISOString() })()
               },
             }))}
-          >
-            <AlarmClock />
-          </Options>
+          />
         ) : (
           <Button icon={AlarmClockOff} disabled={pending} title="Riporta in posta" onClick={change({ id: row.id, action: 'unsnooze' })} />
         )}

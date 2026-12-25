@@ -1,18 +1,4 @@
-import {
-  Ban,
-  Check,
-  ChevronRight,
-  CirclePause,
-  Clock,
-  Ellipsis,
-  Flag,
-  GitBranch,
-  Hand,
-  Pencil,
-  Play,
-  RotateCw,
-  UserRound,
-} from 'lucide-react'
+import { Ban, Check, ChevronRight, CirclePause, Clock, Flag, GitBranch, Hand, Pencil, Play, RotateCw, UserRound } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -105,9 +91,7 @@ export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetails
         )}
         {can.edit && (
           <div className="ml-auto">
-            <Options items={menu} title="Opzioni task" disabled={pending}>
-              <Ellipsis />
-            </Options>
+            <Options items={menu} title="Opzioni task" disabled={pending} />
           </div>
         )}
       </div>

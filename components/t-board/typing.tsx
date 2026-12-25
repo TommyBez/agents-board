@@ -35,25 +35,21 @@ export const signalTyping = (channel: string, thread: string) => {
 }
 
 export const useTyping = (channel: string) => {
-  const [typing, setTyping] = useState({ channel, items: NOBODY })
+  const [typing, setTyping] = useState(NOBODY)
   useEffect(() => {
     let source: EventSource | undefined
-    const show = (items: TypingActor[]) => {
-      setTyping({ channel, items })
-    }
     const connect = () => {
       source?.close()
-      source = undefined
       if (document.visibilityState === 'hidden') {
-        show(NOBODY)
+        setTyping(NOBODY)
         return
       }
       source = new EventSource(typingUrl(channel))
       source.addEventListener('message', (event: MessageEvent<string>) => {
-        show(typingActors.parse(JSON.parse(event.data)))
+        setTyping(typingActors.parse(JSON.parse(event.data)))
       })
       source.addEventListener('error', () => {
-        show(NOBODY)
+        setTyping(NOBODY)
       })
     }
     connect()
@@ -63,7 +59,7 @@ export const useTyping = (channel: string) => {
       document.removeEventListener('visibilitychange', connect)
     }
   }, [channel])
-  return typing.channel === channel ? typing.items : NOBODY
+  return typing
 }
 
 const activity = ({ kind, status }: TypingActor) => {
@@ -74,29 +70,22 @@ const activity = ({ kind, status }: TypingActor) => {
 }
 
 export const TypingStatus = ({ items, thread }: { items: TypingActor[]; thread: string }) => {
-  const here = items.filter((row) => row.thread === thread)
-  const first = here.at(0)
-  if (!first) {
-    return null
-  }
+  const others = items.filter((row) => row.thread === thread)
+  const first = others.shift()
   return (
-    <output className="text-muted-foreground mt-1 flex min-w-0 items-center gap-1.5 text-[12px]">
-      <span className="bg-primary size-1.5 shrink-0 animate-pulse rounded-full" />
-      <span className="truncate">
-        <b className="text-secondary-foreground font-medium">{first.name}</b>
-        {activity(first)}
-      </span>
-      {here.length > 1 && (
-        <span
-          className="shrink-0"
-          title={here
-            .slice(1)
-            .map((row) => `@${row.handle}`)
-            .join(', ')}
-        >
-          +{here.length - 1}
+    first && (
+      <output className="text-muted-foreground mt-1 flex min-w-0 items-center gap-1.5 text-[12px]">
+        <span className="bg-primary size-1.5 shrink-0 animate-pulse rounded-full" />
+        <span className="truncate">
+          <b className="text-secondary-foreground font-medium">{first.name}</b>
+          {activity(first)}
         </span>
-      )}
-    </output>
+        {others.length > 0 && (
+          <span className="shrink-0" title={others.map((row) => `@${row.handle}`).join(', ')}>
+            +{others.length}
+          </span>
+        )}
+      </output>
+    )
   )
 }

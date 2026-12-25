@@ -9,12 +9,8 @@ const KINDS = {
   'external-agent': { name: 'Agente esterno', tone: 'bg-[#ece7fc] text-[#6640a5]' },
 } as const
 
-export const KindBadge = ({ kind, className }: { kind: AuthorKind; className?: string }) => {
-  if (kind === 'human') {
-    return null
-  }
-  return <span className={cn(KINDS[kind].tone, className)}>{KINDS[kind].name}</span>
-}
+export const KindBadge = ({ kind, className }: { kind: AuthorKind; className?: string }) =>
+  kind !== 'human' && <span className={cn(KINDS[kind].tone, className)}>{KINDS[kind].name}</span>
 
 const swatches = [
   ['#dddffd', '#384897'],
@@ -47,13 +43,8 @@ export interface AvatarProps {
   className?: string
 }
 
-const seedOf = (handle: string) => {
-  let seed = 0
-  for (const character of handle) {
-    seed = (seed * 31 + (character.codePointAt(0) ?? 0)) % 2 ** 32
-  }
-  return seed
-}
+const seedOf = (handle: string) =>
+  Array.from(handle, (character) => character.codePointAt(0) ?? 0).reduce((seed, code) => (seed * 31 + code) % 2 ** 32, 0)
 
 export const Avatar = ({ handle, kind, name, size = 'md', className }: AvatarProps) => {
   const seed = seedOf(handle)

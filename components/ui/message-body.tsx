@@ -8,38 +8,29 @@ const MATCH_CLASS = 'text-foreground rounded-sm bg-amber-200'
 const MENTION_CLASS = 'bg-accent text-primary rounded px-0.5 font-medium'
 const MENTION = /(?<mention>(?<![\w@.-])@[\w-]+(?:\.[\w-]+)*)/gu
 
-interface Segment {
-  text: string
-  start: number
-  matches: boolean
-}
-
-const segments = (text: string, match = '') => {
-  if (!match) {
-    return [{ text, start: 0, matches: false }]
-  }
-  const found: Segment[] = []
+const splitMatches = (text: string, match = '') => {
   const lower = text.toLocaleLowerCase('it')
   const needle = match.toLocaleLowerCase('it')
+  const parts: string[] = []
   let start = 0
-  let index = lower.indexOf(needle)
+  let index = match ? lower.indexOf(needle) : -1
   while (index >= 0) {
     const end = index + match.length
-    found.push({ text: text.slice(start, index), start, matches: false }, { text: text.slice(index, end), start: index, matches: true })
+    parts.push(text.slice(start, index), text.slice(index, end))
     start = end
     index = lower.indexOf(needle, start)
   }
-  return [...found, { text: text.slice(start), start, matches: false }]
+  return [...parts, text.slice(start)]
 }
 
 export const highlighted = (text: string, match?: string): ReactNode =>
-  segments(text, match).map((segment) =>
-    segment.matches ? (
-      <mark key={segment.start} className={MATCH_CLASS}>
-        {segment.text}
+  splitMatches(text, match).map((part, index) =>
+    index % 2 ? (
+      <mark key={index} className={MATCH_CLASS}>
+        {part}
       </mark>
     ) : (
-      segment.text
+      part
     )
   )
 
@@ -57,9 +48,9 @@ const element = (tagName: string, className: string, children: HtmlContent[]): H
 })
 
 const markMatches = (value: string, match: string) =>
-  segments(value, match).map(({ text, matches }): HtmlContent => {
-    const node: HtmlContent = { type: 'text', value: text }
-    return matches ? element('mark', MATCH_CLASS, [node]) : node
+  splitMatches(value, match).map((part, index): HtmlContent => {
+    const text: HtmlContent = { type: 'text', value: part }
+    return index % 2 ? element('mark', MATCH_CLASS, [text]) : text
   })
 
 const markMentions = (value: string, match: string) =>
@@ -73,20 +64,15 @@ const SEARCHED_MENTION_TAGS = [...MENTION_TAGS, 'strong', 'em']
 
 const rehypeMarks = (match = '') => {
   const mentionTags = match ? SEARCHED_MENTION_TAGS : MENTION_TAGS
-  const markerOf = (tagName: string) => {
-    if (mentionTags.includes(tagName)) {
-      return markMentions
-    }
-    return match && tagName === 'code' ? markMatches : null
-  }
   const markWithin = (parent: HtmlParent) => {
     for (const child of parent.children) {
       if (child.type !== 'element') {
         continue
       }
       markWithin(child)
-      const mark = markerOf(child.tagName)
-      if (mark) {
+      const mentions = mentionTags.includes(child.tagName)
+      if (mentions || (match && child.tagName === 'code')) {
+        const mark = mentions ? markMentions : markMatches
         child.properties = {}
         child.children = child.children.flatMap((node) => (node.type === 'text' || node.type === 'raw' ? mark(node.value, match) : [node]))
       }

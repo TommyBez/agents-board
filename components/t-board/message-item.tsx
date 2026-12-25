@@ -1,7 +1,7 @@
 import { MenuGroup, MenuItem } from '@ui-sdk/react/menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { toast } from '@ui-sdk/react/toast'
-import { BookmarkPlus, Copy, Ellipsis, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
+import { BookmarkPlus, Copy, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { startTransition, useId, useOptimistic, useState, useTransition } from 'react'
@@ -65,17 +65,7 @@ export const FeedMessage = ({ summary, typing, pages }: FeedMessageProps) => {
   )
 }
 
-interface ThreadMessageProps {
-  message: ChatMessage
-  highlight: boolean
-  match?: string
-}
-
-export const ThreadMessage = (props: ThreadMessageProps) => <MessageRow {...props} place="thread" />
-
-export const revealMessage = (list: HTMLElement, id: string) => {
-  list.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })
-}
+const CHOICES = REACTIONS.map((emoji) => ({ emoji, ...reactionDisplay(emoji) }))
 
 const HOVER_TOOLBAR = [
   'desktop:-top-2 desktop:right-3 desktop:gap-0.5 desktop:rounded-lg desktop:border desktop:bg-white desktop:p-0.5',
@@ -93,38 +83,28 @@ interface MessageRowProps {
   children?: ReactNode
 }
 
-const MessageRow = ({ message, place, highlight, match, onReply, children }: MessageRowProps) => {
+export const MessageRow = ({ message, place, highlight, match, onReply, children }: MessageRowProps) => {
+  const { author, id, text, channel } = message
   const { time, fullDate } = useDates()
-  const { pending, save: saveToInbox } = useSaveToInbox()
+  const { pending, handleSave } = useSaveToInbox(id)
   const editing = useDialog()
   const converting = useDialog()
   const [showReactions, setShowReactions] = useState(false)
-  const { author, id, text, channel } = message
+  const [reactions, toggle] = useOptimistic(message.reactions, toggledReaction)
   const label = useId()
-  const reactions = useReactions(id, message.reactions)
-  const mine = new Set(reactions.shown.filter((row) => row.mine).map((row) => row.emoji))
-  const choices = REACTIONS.map((emoji) => ({ emoji, ...reactionDisplay(emoji) }))
+  const mine = new Set(reactions.filter((row) => row.mine).map((row) => row.emoji))
   const quick = [
     onReply && { title: 'Rispondi', icon: MessageSquare, handleSelect: onReply },
-    message.re === null &&
-      !message.task && {
-        title: 'Trasforma in task',
-        icon: ListPlus,
-        handleSelect: converting.handleShow,
-      },
-    {
-      title: 'Salva in posta',
-      icon: BookmarkPlus,
-      handleSelect: () => {
-        saveToInbox(id)
-      },
-    },
+    message.re === null && !message.task && { title: 'Trasforma in task', icon: ListPlus, handleSelect: converting.handleShow },
+    { title: 'Salva in posta', icon: BookmarkPlus, handleSelect: handleSave },
   ].filter((item) => item !== undefined && item !== false)
-  const react = (emoji: string) => {
+  const react = (emoji: string) => () => {
     setShowReactions(false)
-    reactions.toggle(emoji, mine.has(emoji))
+    startTransition(async () => {
+      toggle(emoji)
+      await attemptOrToast(async () => await toggleReaction({ id, emoji, remove: mine.has(emoji) }))
+    })
   }
-
   return (
     <article
       data-message-id={id}
@@ -171,9 +151,9 @@ const MessageRow = ({ message, place, highlight, match, onReply, children }: Mes
           <>
             <MessageBody text={text} match={match} />
             <MessageAttachments message={id} files={message.attachments} />
-            {reactions.shown.length > 0 && (
+            {reactions.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {reactions.shown.map(({ emoji, count }) => {
+                {reactions.map(({ emoji, count }) => {
                   const { name, supported } = reactionDisplay(emoji)
                   return (
                     <button
@@ -183,9 +163,7 @@ const MessageRow = ({ message, place, highlight, match, onReply, children }: Mes
                       disabled={!supported}
                       aria-label={`${name} · ${count}`}
                       aria-pressed={mine.has(emoji)}
-                      onClick={() => {
-                        react(emoji)
-                      }}
+                      onClick={react(emoji)}
                       className={cn(
                         'enabled:hover:border-primary/40 inline-flex min-h-7 items-center gap-1.5 rounded-lg border px-2 text-sm',
                         mine.has(emoji) ? 'border-primary/30 bg-accent text-primary' : 'border-border bg-muted/75 text-secondary-foreground'
@@ -204,13 +182,11 @@ const MessageRow = ({ message, place, highlight, match, onReply, children }: Mes
                     <SmilePlus />
                   </PopoverTrigger>
                   <PopoverContent className="surface z-50 flex rounded-xl p-1" side="top" sideOffset={6} aria-label="Reazioni">
-                    {choices.map(({ emoji, glyph, name }) => (
+                    {CHOICES.map(({ emoji, glyph, name }) => (
                       <button
                         key={emoji}
                         type="button"
-                        onClick={() => {
-                          react(emoji)
-                        }}
+                        onClick={react(emoji)}
                         className="icon-btn size-9 text-lg"
                         title={name}
                         aria-label={name}
@@ -230,13 +206,11 @@ const MessageRow = ({ message, place, highlight, match, onReply, children }: Mes
                 disabled={pending}
                 header={
                   <MenuGroup className="desktop:hidden mb-1.5 flex border-b pb-1.5" aria-label="Reazioni">
-                    {choices.map(({ emoji, glyph, name }) => (
+                    {CHOICES.map(({ emoji, glyph, name }) => (
                       <MenuItem
                         key={emoji}
                         value={emoji}
-                        onSelect={() => {
-                          react(emoji)
-                        }}
+                        onSelect={react(emoji)}
                         className={cn(
                           'data-highlighted:bg-muted grid size-10 place-items-center rounded-lg text-xl outline-none',
                           mine.has(emoji) && 'bg-accent ring-primary/30 ring-1'
@@ -250,22 +224,10 @@ const MessageRow = ({ message, place, highlight, match, onReply, children }: Mes
                 }
                 items={[
                   ...quick.map((item) => ({ ...item, className: 'desktop:hidden' })),
-                  {
-                    title: 'Copia link',
-                    icon: Copy,
-                    handleSelect: () => {
-                      void copyLink(threadPath(channel, id))
-                    },
-                  },
-                  message.viewerMayEdit && {
-                    title: 'Modifica messaggio',
-                    icon: Pencil,
-                    handleSelect: editing.handleShow,
-                  },
+                  { title: 'Copia link', icon: Copy, handleSelect: copyLink(threadPath(channel, id)) },
+                  message.viewerMayEdit && { title: 'Modifica messaggio', icon: Pencil, handleSelect: editing.handleShow },
                 ]}
-              >
-                <Ellipsis />
-              </Options>
+              />
             </div>
           </>
         )}
@@ -275,17 +237,6 @@ const MessageRow = ({ message, place, highlight, match, onReply, children }: Mes
       {converting.show(<ConvertToTaskDialog message={message} onSuccess={onReply} />)}
     </article>
   )
-}
-
-const useReactions = (id: string, reactions: ChatMessage['reactions']) => {
-  const [shown, toggleShown] = useOptimistic(reactions, toggledReaction)
-  const toggle = (emoji: string, remove: boolean) => {
-    startTransition(async () => {
-      toggleShown(emoji)
-      await attemptOrToast(async () => await toggleReaction({ id, emoji, remove }))
-    })
-  }
-  return { shown, toggle }
 }
 
 const RepliesLink = ({ summary, pages }: { summary: ChatThread; pages: number }) => {
@@ -332,10 +283,10 @@ const EditMessageDialog = ({ message }: { message: ChatMessage }) => {
   )
 }
 
-export const useSaveToInbox = () => {
+export const useSaveToInbox = (id: string) => {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const save = (id: string) => {
+  const handleSave = () => {
     start(async () => {
       if (await attemptOrToast(async () => await updateInbox({ id, action: 'add' }))) {
         toast('Salvato in posta', {
@@ -349,25 +300,18 @@ export const useSaveToInbox = () => {
       }
     })
   }
-  return { pending, save }
+  return { pending, handleSave }
 }
 
 const AuthorAvatar = ({ author }: { author: ChatMessage['author'] }) => {
-  if (!author.listed) {
-    return (
-      <span className="mt-0.5 inline-flex shrink-0 self-start">
-        <Avatar {...author} />
-      </span>
-    )
-  }
-  return (
-    <Link
-      href={personPath(author.handle)}
-      className="mt-0.5 inline-flex shrink-0 self-start rounded-lg"
-      aria-label={`Task di @${author.handle}`}
-      title={`Task di @${author.handle}`}
-    >
+  const title = `Task di @${author.handle}`
+  return author.listed ? (
+    <Link href={personPath(author.handle)} className="mt-0.5 inline-flex shrink-0 self-start rounded-lg" aria-label={title} title={title}>
       <Avatar {...author} />
     </Link>
+  ) : (
+    <span className="mt-0.5 inline-flex shrink-0 self-start">
+      <Avatar {...author} />
+    </span>
   )
 }

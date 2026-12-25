@@ -1,7 +1,7 @@
 'use client'
 
 import { useShortcut } from '@ui-sdk/react/shortcuts'
-import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, Ellipsis, ExternalLink, Search } from 'lucide-react'
+import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, ExternalLink, Search } from 'lucide-react'
 import { catchError } from 'next/error'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -20,7 +20,7 @@ import type { TasksPage } from '@/lib/tasks/page'
 import { ReplyComposer } from './composer'
 import { DayBreak } from './dates'
 import { plural } from './format'
-import { revealMessage, ThreadMessage, useSaveToInbox } from './message-item'
+import { MessageRow, useSaveToInbox } from './message-item'
 import { TaskDetails } from './task-details'
 import { ThreadFind, useThreadFind } from './thread-find'
 import { CloseLink, useView } from './thread-link'
@@ -53,13 +53,7 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
   }
   const { root } = data
   const panel = useRef<HTMLDivElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
-  const focused = useRef(false)
   useLayoutEffect(() => {
-    if (!focused.current) {
-      focused.current = true
-      heading.current?.focus({ preventScroll: true })
-    }
     const node = panel.current
     return () => {
       if (node?.contains(document.activeElement) === true) {
@@ -70,51 +64,38 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
     }
   }, [id])
   const stick = useStickToBottom(false)
+  const heading = useRef<HTMLHeadingElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const shown = useRef<ThreadData | null>(null)
   const find = useThreadFind(data, jump.find)
   const target = find.query === null ? (jump.unread ?? id) : find.found?.id
   const typing = useTyping(root.channel)
-  const search = (query: string | null) => {
-    find.update(query)
-    if (query !== null && data.earlier) {
-      router.replace(threadIn(view, id, { ...jump, all: true }), { scroll: false })
-    }
-  }
+  const wholeThread = threadIn(view, id, { ...jump, all: true })
   const menu = {
     id,
     data,
     onFind: () => {
-      search('')
+      find.update('')
+      if (data.earlier) {
+        router.replace(wholeThread, { scroll: false })
+      }
     },
   }
-  useShortcut(
-    'escape',
-    find.query === null
-      ? close
-      : () => {
-          find.update(null)
-        },
-    { description: 'Chiudi conversazione', allowInInput: false }
-  )
+  useShortcut('escape', find.query === null ? close : find.handleClose, { description: 'Chiudi conversazione', allowInInput: false })
   useLayoutEffect(() => {
-    const el = stick.ref.current
-    if (!el) {
-      return
-    }
-    const opening = shown.current === null
-    shown.current = data
-    if (opening) {
+    if (shown.current === null) {
+      heading.current?.focus({ preventScroll: true })
       if (target !== undefined && target !== root.id) {
-        revealMessage(el, target)
+        stick.reveal(target)
       }
     } else if (find.query === null) {
       stick.settle()
     }
+    shown.current = data
   }, [stick, data, target, root.id, find.query])
   useLayoutEffect(() => {
-    if (find.found && stick.ref.current) {
-      revealMessage(stick.ref.current, find.found.id)
+    if (find.found) {
+      stick.reveal(find.found.id)
     }
   }, [stick, find.found])
   return (
@@ -132,14 +113,14 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
         </h2>
         <ThreadMenuBoundary {...menu}>
           <Suspense fallback={<ThreadMenu {...menu} />}>
-            <FollowedThreadMenu {...menu} following={following} channelFollowed={channelFollowed} />
+            <ThreadMenu {...menu} following={following} channelFollowed={channelFollowed} />
           </Suspense>
         </ThreadMenuBoundary>
         <CloseLink pages={jump.pages} />
       </div>
       <ThreadFind find={find} more={data.earlier} />
       <div className="scroll-pane py-2" ref={stick.ref} onScroll={stick.handleScroll}>
-        <ThreadMessage message={root} highlight={find.found?.id === root.id} match={find.term} />
+        <MessageRow message={root} place="thread" highlight={find.found?.id === root.id} match={find.term} />
         {data.source && (
           <div className="bg-sidebar mx-5 my-2 rounded-lg p-3 text-sm">
             <p className="text-muted-foreground mb-1">Discussione interna. Nessun contenuto viene copiato.</p>
@@ -159,8 +140,8 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
               className="filter-btn"
               type="button"
               onClick={() => {
-                find.update(null)
-                stick.follow()
+                find.handleClose()
+                stick.handleFollow()
               }}
             >
               <ArrowDown />
@@ -169,7 +150,7 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
           )}
         </div>
         {data.earlier && (
-          <Link href={threadIn(view, id, { ...jump, all: true })} replace scroll={false} className="button small mx-auto my-2 flex w-fit">
+          <Link href={wholeThread} replace scroll={false} className="button small mx-auto my-2 flex w-fit">
             Mostra le risposte precedenti
           </Link>
         )}
@@ -183,7 +164,7 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
                 <span className="bg-primary/30 h-px flex-1" />
               </div>
             )}
-            <ThreadMessage message={reply} highlight={target === reply.id} match={find.term} />
+            <MessageRow message={reply} place="thread" highlight={target === reply.id} match={find.term} />
           </Fragment>
         ))}
         {data.truncated && (
@@ -203,15 +184,7 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
       <div className="shrink-0 px-5">
         <TypingStatus items={typing} thread={root.id} />
       </div>
-      <ReplyComposer
-        key={root.id}
-        channel={root.channel}
-        thread={root.id}
-        field={composer}
-        onPosted={() => {
-          stick.follow()
-        }}
-      />
+      <ReplyComposer key={root.id} channel={root.channel} thread={root.id} field={composer} onPosted={stick.handleFollow} />
     </div>
   )
 }
@@ -225,32 +198,25 @@ const returnFocus = (id: string) => {
   ;[...links].find((link) => link.checkVisibility())?.focus()
 }
 
-interface FollowedThreadMenuProps extends Omit<ThreadMenuProps, 'following' | 'muted'> {
-  following: Promise<boolean | null>
-  channelFollowed: Promise<boolean>
+interface ThreadMenuProps extends Partial<Pick<ThreadPanelProps, 'following' | 'channelFollowed'>> {
+  id: string
+  data: ThreadData
+  onFind: () => void
 }
 
-const ThreadMenu = ({ id, data, onFind, following: resolved, muted }: ThreadMenuProps) => {
+const ThreadMenu = ({ id, data, onFind, following: followed, channelFollowed }: ThreadMenuProps) => {
   const { root, task } = data
   const viewer = useViewer()
-  const saving = useSaveToInbox()
+  const saving = useSaveToInbox(root.id)
   const [changing, start] = useTransition()
   const pending = saving.pending || changing
-  const [following, show] = useOptimistic(resolved)
-  const followLabel = following === true ? 'Smetti di seguire la conversazione' : 'Segui conversazione'
-  const change = (action: 'follow' | 'unfollow', notice?: string) => {
+  const [following, show] = useOptimistic(followed && use(followed))
+  const inFollowedChannel = channelFollowed && use(channelFollowed)
+  const change = (action: 'follow' | 'unfollow', notice?: string) => () => {
     start(async () => {
       show(action === 'follow')
       await attemptOrToast(async () => await updateInbox({ id: root.id, action }), notice)
     })
-  }
-  const copyBrief = () => {
-    if (!task) {
-      return
-    }
-    const { assignee } = task
-    const mine = assignee?.kind === 'external-agent' && assignee.via === viewer.handle
-    void copyWithNotice(inspectTaskBrief(task.id, mine ? assignee.name : undefined), 'Contesto copiato', 'Copia non riuscita.')
   }
   return (
     <>
@@ -258,59 +224,37 @@ const ThreadMenu = ({ id, data, onFind, following: resolved, muted }: ThreadMenu
         <Button
           icon={following ? BellRing : Bell}
           aria-pressed={following}
-          title={followLabel}
+          title={following ? 'Smetti di seguire la conversazione' : 'Segui conversazione'}
           disabled={pending}
-          onClick={() => {
-            change(following ? 'unfollow' : 'follow')
-          }}
+          onClick={change(following ? 'unfollow' : 'follow')}
         />
       )}
-      <Button
-        icon={Copy}
-        title="Copia link"
-        onClick={() => {
-          void copyLink(threadPath(root.channel, id))
-        }}
-      />
+      <Button icon={Copy} title="Copia link" onClick={copyLink(threadPath(root.channel, id))} />
       <Options
         disabled={pending}
         title="Opzioni conversazione"
         items={[
           { title: 'Cerca nella conversazione', icon: Search, handleSelect: onFind },
-          !!task && { title: 'Copia contesto per agente', icon: Bot, handleSelect: copyBrief },
-          {
-            title: 'Salva in posta',
-            icon: BookmarkPlus,
+          task !== null && {
+            title: 'Copia contesto per agente',
+            icon: Bot,
             handleSelect: () => {
-              saving.save(root.id)
+              const { assignee } = task
+              const mine = assignee?.kind === 'external-agent' && assignee.via === viewer.handle
+              void copyWithNotice(inspectTaskBrief(task.id, mine ? assignee.name : undefined), 'Contesto copiato', 'Copia non riuscita.')
             },
           },
+          { title: 'Salva in posta', icon: BookmarkPlus, handleSelect: saving.handleSave },
           following === false &&
-            muted === true && {
+            inFollowedChannel === true && {
               title: 'Silenzia conversazione',
               icon: BellOff,
-              handleSelect: () => {
-                change('unfollow', 'Conversazione silenziata')
-              },
+              handleSelect: change('unfollow', 'Conversazione silenziata'),
             },
         ]}
-      >
-        <Ellipsis />
-      </Options>
+      />
     </>
   )
 }
 
 const ThreadMenuBoundary = catchError((props: ThreadMenuProps) => <ThreadMenu {...props} />)
-
-const FollowedThreadMenu = ({ following, channelFollowed, ...props }: FollowedThreadMenuProps) => (
-  <ThreadMenu {...props} following={use(following)} muted={use(channelFollowed)} />
-)
-
-interface ThreadMenuProps {
-  id: string
-  data: ThreadData
-  onFind: () => void
-  following?: boolean | null
-  muted?: boolean
-}

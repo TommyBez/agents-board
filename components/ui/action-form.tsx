@@ -85,11 +85,10 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
     onSuccess?.(result)
   })
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    if (confirm === undefined || asking) {
-      return
+    if (confirm !== undefined && !asking) {
+      event.preventDefault()
+      setAsking(true)
     }
-    event.preventDefault()
-    setAsking(true)
   }
   return (
     <form {...form} onSubmit={submit} onChange={dismiss} className="min-w-0 space-y-2" aria-busy={pending}>

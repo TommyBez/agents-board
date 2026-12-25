@@ -10,13 +10,7 @@ import { DirectMessageDialog } from './composer'
 import { copyLink } from './ui'
 
 export const CopyLinkButton = ({ href, label }: { href: string; label: string }) => (
-  <Button
-    icon={Link2}
-    title={label}
-    onClick={() => {
-      void copyLink(href)
-    }}
-  />
+  <Button icon={Link2} title={label} onClick={copyLink(href)} />
 )
 
 export const WriteButton = ({ actor }: { actor: WorkspaceActor }) => (

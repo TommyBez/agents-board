@@ -1,6 +1,6 @@
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { X } from 'lucide-react'
-import { createContext, use, useCallback, useLayoutEffect, useMemo, useState } from 'react'
+import { createContext, use, useCallback, useLayoutEffect, useMemo, useReducer, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
@@ -26,20 +26,17 @@ const DialogContext = createContext<DialogState>({
 export const useDialogState = () => use(DialogContext)
 
 export const useDialog = () => {
-  const [dialog, setDialog] = useState({ key: 0, open: false })
-  const onOpenChange = useCallback((open: boolean) => {
-    setDialog(({ key }) => ({ key: open ? key + 1 : key, open }))
-  }, [])
+  const [dialog, change] = useReducer(({ key }, open: boolean) => ({ key: open ? key + 1 : key, open }), { key: 0, open: false })
   const handleClose = useCallback(() => {
-    onOpenChange(false)
-  }, [onOpenChange])
+    change(false)
+  }, [])
   useLayoutEffect(() => handleClose, [handleClose])
   const state = useMemo(() => ({ open: dialog.open, handleClose }), [dialog.open, handleClose])
   return {
-    popover: { open: dialog.open, onOpenChange },
+    popover: { open: dialog.open, onOpenChange: change },
     handleClose,
     handleShow: () => {
-      onOpenChange(true)
+      change(true)
     },
     show: (element: ReactNode) =>
       dialog.key > 0 && (
@@ -115,16 +112,7 @@ export interface FormDialogProps {
   onSuccess?: (result: ActionDone) => void
 }
 
-export const FormDialog = ({
-  title,
-  children,
-  submit,
-  cancel = 'Annulla',
-  danger = false,
-  disabled = false,
-  action,
-  onSuccess,
-}: FormDialogProps) => {
+export const FormDialog = ({ title, children, submit, cancel = 'Annulla', danger, disabled, action, onSuccess }: FormDialogProps) => {
   const { handleClose } = useDialogState()
   const { form, pending, error } = useSubmission(action, (result) => {
     handleClose()
@@ -139,7 +127,7 @@ export const FormDialog = ({
         <ErrorNote error={error} />
         <div className="flex justify-end gap-2">
           <Button label={cancel} disabled={pending} onClick={handleClose} />
-          <Button label={submit} type="submit" className={danger ? 'danger' : 'primary'} disabled={pending || disabled} />
+          <Button label={submit} type="submit" className={danger === true ? 'danger' : 'primary'} disabled={pending || disabled} />
         </div>
       </form>
     </Modal>

@@ -31,10 +31,8 @@ export const ChannelMessages = ({ channel, page, pages }: ChannelMessagesProps) 
   const typing = useTyping(channel)
   const threads = useMemo(() => page.items.toSorted((a, b) => a.root.createdAt.localeCompare(b.root.createdAt)), [page.items])
   const stick = useStickToBottom(true)
-  const settled = useRef({ typing, today })
   const latest = threads.at(-1)?.root
   const latestId = latest?.id
-  const seen = useRef(latestId)
   const mine = latest?.author.handle === viewer.handle
   const [reading, setReading] = useState({ latestId, following: true, unseen: false })
   if (latestId !== undefined && latestId !== reading.latestId) {
@@ -42,27 +40,19 @@ export const ChannelMessages = ({ channel, page, pages }: ChannelMessagesProps) 
     setReading({ latestId, following, unseen: !following })
   }
   const bottom = () => {
-    stick.follow()
+    stick.handleFollow()
     setReading((current) => ({ ...current, following: true, unseen: false }))
   }
+  const settled = useRef({ latestId, typing, today })
   useLayoutEffect(() => {
-    if (latestId === undefined || latestId === seen.current) {
-      return
-    }
-    seen.current = latestId
-    if (mine || stick.isFollowing()) {
-      stick.follow()
-    }
-  }, [stick, latestId, mine])
-  useLayoutEffect(() => {
-    stick.settle()
-  }, [stick])
-  useLayoutEffect(() => {
-    if (settled.current.typing !== typing || settled.current.today !== today) {
-      settled.current = { typing, today }
+    const arrived = latestId !== undefined && latestId !== settled.current.latestId
+    settled.current = { latestId, typing, today }
+    if (arrived && mine) {
+      stick.handleFollow()
+    } else {
       stick.settle()
     }
-  }, [stick, typing, today])
+  }, [stick, latestId, mine, typing, today])
   useLayoutEffect(() => {
     stick.restorePosition(pages)
   }, [stick, pages])
