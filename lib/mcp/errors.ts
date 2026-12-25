@@ -2,10 +2,9 @@ import 'server-only'
 import { asBoardError } from '@/lib/board/errors'
 import { databaseFailure } from '@/lib/db/failure'
 import { MentionError } from '@/lib/mentions'
-import { SpaceRefusalError } from '@/lib/spaces/refusals'
-import { TaskRefusalError } from '@/lib/tasks/outcomes'
+import { RefusalError } from '@/lib/refusals'
 
-import { SPACE_REFUSALS, taskRefusal } from './tasks/refusals'
+import { taskRefusal } from './tasks/refusals'
 
 const RATE_LIMITED = 'Rate limited: wait a little and try again.'
 
@@ -77,12 +76,9 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
   if (error instanceof ToolError) {
     return { code: error.code, message: error.message }
   }
-  if (error instanceof TaskRefusalError) {
+  if (error instanceof RefusalError) {
     const refusal = taskRefusal(error)
     return { code: refusal.code, message: refusal.message ?? messages[refusal.code] ?? MESSAGES[refusal.code] }
-  }
-  if (error instanceof SpaceRefusalError) {
-    return SPACE_REFUSALS[error.code]
   }
   if (error instanceof MentionError) {
     return error.reason === 'channel'

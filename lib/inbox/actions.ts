@@ -1,6 +1,5 @@
 'use server'
 
-import { refresh } from 'next/cache'
 import { z } from 'zod'
 
 import type { ActionResult } from '@/lib/action-result'
@@ -9,7 +8,8 @@ import { rootContaining } from '@/lib/board/threads'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { channelSchema, messageIdSchema } from '@/lib/inputs'
-import { runAction } from '@/lib/run-action'
+import { memberAction } from '@/lib/run-action'
+import { demand } from '@/lib/user-error'
 
 import { changeInbox } from './board'
 import { FOLLOW_ACTIONS, INBOX_ACTIONS } from './model'
@@ -22,22 +22,18 @@ const changeSchema: z.ZodType<InboxChange> = z.union([
 ])
 
 export const updateInbox = async (input: InboxChange): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
+  await memberAction(async (member) => {
     const parsed = changeSchema.safeParse(input)
-    if (!parsed.success) {
-      return { ok: false, error: 'Richiesta non valida.' }
-    }
+    demand(parsed.success, 'Richiesta non valida.')
     const change = parsed.data
     const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
     const root = 'channel' in change ? null : await rootContaining(change.id, access)
     const channel = 'channel' in change ? change.channel : root?.channel
-    if (channel === undefined || !access.canRead(channel)) {
-      return { ok: false, error: 'channel' in change ? 'Canale non disponibile.' : 'Conversazione non disponibile.' }
-    }
+    demand(
+      channel !== undefined && access.canRead(channel),
+      'channel' in change ? 'Canale non disponibile.' : 'Conversazione non disponibile.'
+    )
     const outcome = await changeInbox(scopedBoard(access, member.handle, false, channel), change)
-    if (!outcome.ok) {
-      return { ok: false, error: 'Scegli una data futura.' }
-    }
-    refresh()
+    demand(outcome.ok, 'Scegli una data futura.')
     return outcome
   })

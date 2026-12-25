@@ -24,6 +24,7 @@ import {
   user,
 } from '@/lib/db/schema'
 import type { SessionMember } from '@/lib/session'
+import { demand } from '@/lib/user-error'
 
 import { managedSpace } from './access'
 import { withdrawDecisions } from './decisions'
@@ -31,7 +32,7 @@ import { webName } from './directory'
 import { INTERNAL, newSharedPath } from './identity'
 import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
-import { DEFAULT_EXAMPLE, SpaceError } from './model'
+import { DEFAULT_EXAMPLE } from './model'
 import type { Space, SpaceStatus } from './model'
 
 const missing = 'Spazio non disponibile.'
@@ -43,22 +44,17 @@ export const createSpace = async (
   example: string,
   address = ''
 ) => {
-  if (!viewer.isAdmin) {
-    throw new SpaceError(missing)
-  }
-  if (
-    !name.trim() ||
-    name.length > MAX_SPACE_NAME ||
-    !purpose.trim() ||
-    purpose.length > MAX_SPACE_PURPOSE ||
-    example.length > MAX_EXAMPLE
-  ) {
-    throw new SpaceError('Indica il nome del cliente e lo scopo della collaborazione.')
-  }
+  demand(viewer.isAdmin, missing)
+  demand(
+    name.trim() !== '' &&
+      name.length <= MAX_SPACE_NAME &&
+      purpose.trim() !== '' &&
+      purpose.length <= MAX_SPACE_PURPOSE &&
+      example.length <= MAX_EXAMPLE,
+    'Indica il nome del cliente e lo scopo della collaborazione.'
+  )
   const email = normalizeEmail(address)
-  if (email && !isValidEmail(email)) {
-    throw new SpaceError('Controlla l’indirizzo del primo contatto.')
-  }
+  demand(!email || isValidEmail(email), 'Controlla l’indirizzo del primo contatto.')
   const slug = newSharedPath()
   const space = await auth.api.createOrganization({
     body: { name: name.trim(), slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
@@ -78,9 +74,7 @@ const lockSpace = async (tx: Tx, userId: string, path: string) => {
     .where(and(eq(organization.slug, path), eq(member.userId, userId), eq(member.role, 'owner'), ne(organization.id, INTERNAL)))
     .for('update')
   const space = spaces.at(0)
-  if (!space) {
-    throw new SpaceError(missing)
-  }
+  demand(space, missing)
   return space
 }
 
@@ -100,15 +94,11 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
 
 export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>) => {
   const space = await managedSpace(db, userId, path)
-  if (!space) {
-    throw new SpaceError(missing)
-  }
+  demand(space, missing)
   if (next === 'archived' && space.status === 'active') {
     const board = scopedBoard(await channelAccess(db, userId, { organizationId: space.id }), 't-board')
     const open = await board.tasks.list({ channel: path, state: 'open', limit: 1 })
-    if (open.tasks.length) {
-      throw new SpaceError('Prima concludi o annulla gli incarichi aperti.')
-    }
+    demand(open.tasks.length === 0, 'Prima concludi o annulla gli incarichi aperti.')
   }
   if (space.status === 'draft' && next === 'active') {
     const channel = await team.createChannel(path)
@@ -119,21 +109,15 @@ export const changeStatus = async (userId: string, path: string, next: Exclude<S
       .select()
       .from(spaceChannel)
       .where(and(eq(spaceChannel.path, path), eq(spaceChannel.organizationId, space.id)))
-    if (!owned.length) {
-      throw new SpaceError('Questo canale è già in uso. Crea un nuovo spazio.')
-    }
+    demand(owned.length > 0, 'Questo canale è già in uso. Crea un nuovo spazio.')
   }
   await db.transaction(async (tx) => {
     const current = await lockSpace(tx, userId, path)
-    if (space.status !== current.status) {
-      throw new SpaceError('Lo stato è cambiato. Aggiorna la pagina.')
-    }
+    demand(space.status === current.status, 'Lo stato è cambiato. Aggiorna la pagina.')
     if (current.status === next) {
       return
     }
-    if (next !== 'active' && current.status !== 'active') {
-      throw new SpaceError('Per archiviare, verifica prima lo spazio attivo.')
-    }
+    demand(next === 'active' || current.status === 'active', 'Per archiviare, verifica prima lo spazio attivo.')
     if (next === 'archived') {
       await withdraw(tx, space.id)
       await tx
@@ -166,9 +150,7 @@ export const setConnection = async (userId: string, path: string, target: string
       .select()
       .from(member)
       .where(and(eq(member.userId, target), eq(member.organizationId, space.id), eq(member.canConnect, true)))
-    if (active.length === 0 || space.status !== 'active') {
-      throw new SpaceError('Prima abilita la persona e lo spazio.')
-    }
+    demand(active.length > 0 && space.status === 'active', 'Prima abilita la persona e lo spazio.')
     await tx
       .update(spaceConnection)
       .set({ enabled: true })
@@ -192,18 +174,14 @@ const changeMember = async (
       .where(and(eq(member.organizationId, space.id), eq(member.userId, target)))
       .for('update')
     const entry = entries.at(0)
-    if (!entry || entry.role === 'owner') {
-      throw new SpaceError(missing)
-    }
+    demand(entry && entry.role !== 'owner', missing)
     await change(tx, space, entry)
   })
 }
 
 export const appointLead = async (userId: string, path: string, target: string) => {
   await changeMember(userId, path, target, async (tx, space, entry) => {
-    if (entry.side !== 'client') {
-      throw new SpaceError(missing)
-    }
+    demand(entry.side === 'client', missing)
     if (space.lead !== target) {
       await withdrawDecisions(tx, space.id, { side: 'client' })
     }

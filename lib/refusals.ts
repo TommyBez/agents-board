@@ -1,13 +1,8 @@
 import { asBoardError } from './board/errors'
 import { MAX_TASK_TEXT } from './board/limits'
 import { MentionError } from './mentions'
-import { MessageRefusalError } from './messages/refusal'
 import { MAX_DECISION_TEXT } from './spaces/limits'
-import { SpaceError } from './spaces/model'
-import { SpaceRefusalError } from './spaces/refusals'
-import type { SpaceRefusalCode } from './spaces/refusals'
-import { TaskRefusalError } from './tasks/outcomes'
-import type { TaskRefusalCode } from './tasks/outcomes'
+import { UserError } from './user-error'
 
 const BOARD_ERRORS = {
   invalid_needs: 'Dipendenza non valida. Controlla il canale e verifica che non si crei un ciclo.',
@@ -28,7 +23,7 @@ const BOARD_ERRORS = {
 
 export const STALE_TASK = 'Il task è cambiato. Controlla chi lo ha in carico e riprova.'
 
-export const TASK_REFUSALS: Record<TaskRefusalCode, string> = {
+export const REFUSALS = {
   not_found: 'Task non trovato.',
   not_a_task: 'Task non trovato.',
   not_a_root: 'Task non trovato.',
@@ -58,29 +53,47 @@ export const TASK_REFUSALS: Record<TaskRefusalCode, string> = {
   owner_unavailable: 'Il responsabile non è più disponibile in questo canale.',
   invalid_field: 'Controlla priorità, progetto e scadenza.',
   fields_changed: BOARD_ERRORS.label_conflict,
-}
-
-const SPACE_REFUSALS: Record<SpaceRefusalCode, string> = {
   decision_stale: 'La decisione è cambiata o è scaduta. Rileggi l’incarico e verifica la versione corrente.',
-  claim_not_held: 'Prima prendi in carico la richiesta.',
+  request_not_held: 'Prima prendi in carico la richiesta.',
   question_invalid: `Indica la domanda e la conseguenza in un massimo di ${MAX_DECISION_TEXT} caratteri ciascuna.`,
   assignment_too_long: `Riduci obiettivo e risultato atteso. L’incarico completo deve stare entro ${MAX_TASK_TEXT.toLocaleString('it', { useGrouping: 'always' })} caratteri.`,
+}
+
+export type RefusalCode = keyof typeof REFUSALS
+
+export class RefusalError extends Error {
+  readonly code: RefusalCode
+  readonly subject?: string
+
+  constructor(code: RefusalCode, subject?: string) {
+    super(subject === undefined ? code : `${code}: ${subject}`)
+    this.name = 'RefusalError'
+    this.code = code
+    this.subject = subject
+  }
+}
+
+export const ensure: (condition: boolean | object | null | undefined, code: RefusalCode, subject?: string) => asserts condition = (
+  condition,
+  code,
+  subject
+) => {
+  if (condition === false || condition === null || condition === undefined) {
+    throw new RefusalError(code, subject)
+  }
 }
 
 const isKnownBoardCode = (code: string): code is keyof typeof BOARD_ERRORS => Object.hasOwn(BOARD_ERRORS, code)
 
 export const failureWording = (error: unknown): string | null => {
-  if (error instanceof MessageRefusalError || error instanceof SpaceError) {
+  if (error instanceof UserError) {
     return error.message
   }
   if (error instanceof MentionError) {
     return 'Una menzione non è valida in questo spazio.'
   }
-  if (error instanceof SpaceRefusalError) {
-    return SPACE_REFUSALS[error.code]
-  }
-  if (error instanceof TaskRefusalError) {
-    return TASK_REFUSALS[error.code]
+  if (error instanceof RefusalError) {
+    return REFUSALS[error.code]
   }
   const board = asBoardError(error)
   return board && isKnownBoardCode(board.code) ? BOARD_ERRORS[board.code] : null

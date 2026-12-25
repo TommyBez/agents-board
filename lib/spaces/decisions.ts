@@ -8,11 +8,12 @@ import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
 import type { Database } from '@/lib/db/database'
 import { organization, profile, spaceDecision as decision, user } from '@/lib/db/schema'
+import { ensure, RefusalError } from '@/lib/refusals'
 import { assertTaskAccess, blockTask, resumeTask, taskRootOf } from '@/lib/tasks/commands'
-import { TaskRefusalError } from '@/lib/tasks/outcomes'
 import { actsInPerson, holdsClaim, mayRevise, taskAssignee } from '@/lib/tasks/policy'
 import type { TaskRoot } from '@/lib/tasks/policy'
 import { AWAITING_APPROVAL } from '@/lib/tasks/state'
+import { demand, UserError } from '@/lib/user-error'
 
 import type { HumanActor, SpaceActor } from './actor'
 import { CHOICES, CLOSED_DECISIONS, isChoice, isOpenDecision, OPEN_DECISIONS } from './decision-state'
@@ -20,18 +21,11 @@ import { expectedResult } from './expected-result'
 import type { Side } from './identity'
 import { DECISION_TTL_MS, MAX_DECISION_TEXT } from './limits'
 import { activeMembership, contactOf } from './membership'
-import { SpaceError } from './model'
-import { SpaceRefusalError } from './refusals'
-import type { SpaceRefusalCode } from './refusals'
 
 type DecisionRow = typeof decision.$inferSelect
 export type Decision = DecisionRow & { handle: string | null }
 
 const wrongPerson = 'Può rispondere solo il referente indicato, con il proprio account.'
-
-const refuse: (code: SpaceRefusalCode) => never = (code) => {
-  throw new SpaceRefusalError(code)
-}
 
 const fingerprint = (root: TaskRoot) =>
   createHash('sha256')
@@ -110,9 +104,7 @@ const validContact = exists(
 
 const current = async (actor: SpaceActor, id: string) => {
   const root = await readableRoot(id, await actor.shared.live())
-  if (!root || root.channel !== actor.shared.space.path) {
-    refuse('decision_stale')
-  }
+  ensure(root && root.channel === actor.shared.space.path, 'decision_stale')
   return taskRootOf(root)
 }
 
@@ -129,9 +121,10 @@ type Proposal = DecisionRequest & { deciderId: string | null }
 const validRequest = (input: DecisionRequest): DecisionRequest => {
   const question = input.question.trim()
   const consequence = input.consequence.trim()
-  if (!question || !consequence || question.length > MAX_DECISION_TEXT || consequence.length > MAX_DECISION_TEXT) {
-    refuse('question_invalid')
-  }
+  ensure(
+    question !== '' && consequence !== '' && question.length <= MAX_DECISION_TEXT && consequence.length <= MAX_DECISION_TEXT,
+    'question_invalid'
+  )
   return { ...input, question, consequence }
 }
 
@@ -160,15 +153,11 @@ const mayReplace = (actor: SpaceActor, root: TaskRoot, last: DecisionRow | undef
   mayRevise(actor, root)
 
 const assertMayPropose = (actor: SpaceActor, root: TaskRoot, last: DecisionRow | undefined, { epoch, replaces }: Proposal) => {
-  if (root.task.epoch !== epoch || taskAssignee(root) !== actor.profile) {
-    refuse('decision_stale')
-  }
+  ensure(root.task.epoch === epoch && taskAssignee(root) === actor.profile, 'decision_stale')
   if (root.task.state === 'blocked') {
-    if (!mayReplace(actor, root, last, replaces)) {
-      refuse('decision_stale')
-    }
-  } else if (!holdsClaim(actor, root)) {
-    refuse('claim_not_held')
+    ensure(mayReplace(actor, root, last, replaces), 'decision_stale')
+  } else {
+    ensure(holdsClaim(actor, root), 'request_not_held')
   }
 }
 
@@ -208,9 +197,7 @@ const prepareDecision = async (actor: SpaceActor, root: TaskRoot, proposal: Prop
 }
 
 const blockForDecision = async (actor: SpaceActor, root: TaskRoot, prepared: DecisionRow): Promise<TaskRoot> => {
-  if (root.task.epoch !== prepared.epoch || !holdsClaim(actor, root) || fingerprint(root) !== prepared.fingerprint) {
-    refuse('decision_stale')
-  }
+  ensure(root.task.epoch === prepared.epoch && holdsClaim(actor, root) && fingerprint(root) === prepared.fingerprint, 'decision_stale')
   const blocked = await blockTask(actor, root, { reason: 'In attesa del referente.', epoch: prepared.epoch, kind: AWAITING_APPROVAL })
   return taskRootOf(blocked.task)
 }
@@ -218,9 +205,7 @@ const blockForDecision = async (actor: SpaceActor, root: TaskRoot, prepared: Dec
 const openDecision = async (actor: SpaceActor, prepared: DecisionRow): Promise<TaskRoot> => {
   const found = await current(actor, prepared.taskId)
   const root = found.task.state === 'blocked' ? found : await blockForDecision(actor, found, prepared)
-  if (!awaits(root) || taskAssignee(root) !== actor.profile || prepared.fingerprint !== fingerprint(root)) {
-    refuse('decision_stale')
-  }
+  ensure(awaits(root) && taskAssignee(root) === actor.profile && prepared.fingerprint === fingerprint(root), 'decision_stale')
   await db
     .update(decision)
     .set({ status: 'waiting', epoch: root.task.epoch, fingerprint: fingerprint(root) })
@@ -256,9 +241,7 @@ export const requestDecision = async (
   const prepared = await prepareDecision(actor, root, { ...request, deciderId })
   const latest = prepared.status === 'preparing' ? await openDecision(actor, prepared) : root
   const asked = await currentDecision(space.id, root.id)
-  if (!asked || asked.version !== prepared.version) {
-    refuse('decision_stale')
-  }
+  ensure(asked && asked.version === prepared.version, 'decision_stale')
   await actor.taskChanged({ before: root, after: latest })
   if (asked.status !== 'waiting' || (asked.version === 1 && asked.handle !== null)) {
     return { decision: asked, notified: true }
@@ -267,25 +250,20 @@ export const requestDecision = async (
 }
 
 export const answerDecision = async (actor: HumanActor, id: string, version: number, choice: string, detail: string) => {
-  if (!actsInPerson(actor) || !isChoice(choice)) {
-    throw new SpaceError(wrongPerson)
-  }
+  demand(actsInPerson(actor) && isChoice(choice), wrongPerson)
   const answer = detail.trim()
-  if ((choice !== 'accept' && !answer) || answer.length > MAX_DECISION_TEXT) {
-    throw new SpaceError(`Indica i limiti o le modifiche richieste, entro ${MAX_DECISION_TEXT} caratteri.`)
-  }
+  demand(
+    (choice === 'accept' || answer !== '') && answer.length <= MAX_DECISION_TEXT,
+    `Indica i limiti o le modifiche richieste, entro ${MAX_DECISION_TEXT} caratteri.`
+  )
   const rows = await db
     .select()
     .from(decision)
     .where(and(eq(decision.id, id), eq(decision.organizationId, actor.shared.space.id)))
   const row = rows.at(0)
-  if (!row || row.deciderId !== actor.person.userId) {
-    throw new SpaceError(wrongPerson)
-  }
+  demand(row && row.deciderId === actor.person.userId, wrongPerson)
   await actor.writeText(actor.shared.space.path, answer)
-  if (row.version !== version || row.status !== 'waiting' || !matches(row, await current(actor, row.taskId))) {
-    refuse('decision_stale')
-  }
+  ensure(row.version === version && row.status === 'waiting' && matches(row, await current(actor, row.taskId)), 'decision_stale')
   const saved = await db
     .update(decision)
     .set({ status: 'answered', answer, choice, decidedAt: new Date() })
@@ -300,14 +278,11 @@ export const answerDecision = async (actor: HumanActor, id: string, version: num
       )
     )
     .returning({ id: decision.id })
-  if (saved.length === 0) {
-    refuse('decision_stale')
-  }
+  ensure(saved.length > 0, 'decision_stale')
   return await deliverDecision(actor, id)
 }
 
-const isRefusal = (error: unknown) =>
-  error instanceof SpaceError || error instanceof SpaceRefusalError || error instanceof TaskRefusalError || Boolean(asBoardError(error))
+const isRefusal = (error: unknown) => error instanceof UserError || error instanceof RefusalError || Boolean(asBoardError(error))
 
 const outcomeOfAnotherDelivery = async (reader: Database, row: DecisionRow) => {
   const [{ status }] = await reader.select({ status: decision.status }).from(decision).where(eq(decision.id, row.id))
@@ -336,9 +311,7 @@ const resumeWhileTheAnswerStands = async (actor: HumanActor, row: DecisionRow, r
   })
 
 export const deliverDecision = async (actor: HumanActor, id: string) => {
-  if (!actsInPerson(actor)) {
-    throw new SpaceError(wrongPerson)
-  }
+  demand(actsInPerson(actor), wrongPerson)
   const [row] = await db
     .select()
     .from(decision)
@@ -351,9 +324,7 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
         validContact
       )
     )
-  if (!row?.choice) {
-    refuse('decision_stale')
-  }
+  ensure(row?.choice !== null && row?.choice !== undefined, 'decision_stale')
   const finish = async (status: (typeof CLOSED_DECISIONS)[number]) => {
     const { rowCount } = await db
       .update(decision)

@@ -7,6 +7,7 @@ import { requestAdminAccess } from '@/lib/accounts/workspace-invitations'
 import type { ActionResult } from '@/lib/action-result'
 import { field } from '@/lib/form-data'
 import { attemptAction } from '@/lib/run-action'
+import { demand } from '@/lib/user-error'
 
 const REQUEST_ERRORS = {
   busy: 'Stiamo ricevendo molte richieste. Riprova più tardi.',
@@ -18,9 +19,7 @@ export const submitInviteRequest = async (formData: FormData): Promise<ActionRes
     if (field(formData, HONEYPOT)) {
       return { ok: true }
     }
-    if (await rateLimited('inviteRequest')) {
-      return { ok: false, error: 'Troppe richieste in poco tempo. Riprova tra qualche minuto.' }
-    }
+    demand(!(await rateLimited('inviteRequest')), 'Troppe richieste in poco tempo. Riprova tra qualche minuto.')
     const outcome = await requestInvite({ email: field(formData, 'email'), name: field(formData, 'name'), note: field(formData, 'note') })
     return outcome.ok ? outcome : { ok: false, error: REQUEST_ERRORS[outcome.reason] }
   })

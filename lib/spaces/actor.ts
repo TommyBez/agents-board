@@ -7,11 +7,12 @@ import { listExternalAgentIdentities } from '@/lib/external-agents'
 import type { TaskActor, TaskChange } from '@/lib/tasks/commands'
 import { actsInPerson } from '@/lib/tasks/policy'
 import type { TaskPerson } from '@/lib/tasks/policy'
+import { demand } from '@/lib/user-error'
 
 import { openSpace } from './access'
 import { withdrawDecisions } from './decisions'
 import { participants, sharedText } from './directory'
-import { acceptsAssignment, SpaceError } from './model'
+import { acceptsAssignment } from './model'
 import type { Participant, Space } from './model'
 import { planReminder } from './reminders'
 
@@ -53,17 +54,13 @@ export const spaceActor = (writer: Writer, space: Space, live: () => Promise<Cha
 
 export const humanActor = async (user: Person, path: string): Promise<HumanActor> => {
   const space = await openSpace(db, user.userId, path)
-  if (!space) {
-    throw new SpaceError(unavailable)
-  }
+  demand(space, unavailable)
   return await actorIn(user, space)
 }
 
 export const actorIn = async (user: Person, space: Space): Promise<HumanActor> => {
   const access = await channelAccess(db, user.userId, { organizationId: space.id })
-  if (!access.canRead(space.path)) {
-    throw new SpaceError(unavailable)
-  }
+  demand(access.canRead(space.path), unavailable)
   let directory: ReturnType<typeof listExternalAgentIdentities> | undefined
   let people: Promise<Participant[]> | undefined
   const identities = async () => await (directory ??= listExternalAgentIdentities(space.id))
@@ -76,9 +73,7 @@ export const actorIn = async (user: Person, space: Space): Promise<HumanActor> =
   }
   const actor = spaceActor(writer, space, async () => {
     const active = await access.recheck()
-    if (!active.canRead(space.path)) {
-      throw new SpaceError('Non hai più accesso a questo spazio.')
-    }
+    demand(active.canRead(space.path), 'Non hai più accesso a questo spazio.')
     return active
   })
   return { ...actor, access, people: async () => await (people ??= participants(space, identities())) }

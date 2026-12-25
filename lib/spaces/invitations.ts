@@ -15,12 +15,12 @@ import type { Tx } from '@/lib/db'
 import { invitation, member, organization, profile, user } from '@/lib/db/schema'
 import { deliverInvitation } from '@/lib/email'
 import type { Outcome } from '@/lib/outcome'
+import { demand } from '@/lib/user-error'
 
 import { managedSpace } from './access'
 import { spaceInviteEmail } from './emails'
 import { INTERNAL } from './identity'
 import type { Side } from './identity'
-import { SpaceError } from './model'
 
 const unavailable = 'L’invito non è più disponibile. Chiedi al referente un nuovo invito.'
 
@@ -52,13 +52,9 @@ export const inviteToSpace = async (
   canConnect: boolean
 ): Promise<Outcome<'not_sent'>> => {
   const email = normalizeEmail(address)
-  if (!isValidEmail(email)) {
-    throw new SpaceError('Controlla l’indirizzo email.')
-  }
+  demand(isValidEmail(email), 'Controlla l’indirizzo email.')
   const space = await managedSpace(db, userId, path)
-  if (!space || space.status !== 'active') {
-    throw new SpaceError('Per invitare qualcuno, attiva prima lo spazio.')
-  }
+  demand(space && space.status === 'active', 'Per invitare qualcuno, attiva prima lo spazio.')
   const { url, digest: id } = newInvitationToken('space')
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
   const inviter = await db.transaction(async (tx) => {
@@ -68,17 +64,11 @@ export const inviteToSpace = async (
       .where(and(eq(organization.id, space.id), eq(organization.status, 'active')))
       .for('update')
     const active = activeSpaces.at(0)
-    if (!active) {
-      throw new SpaceError(unavailable)
-    }
+    demand(active, unavailable)
     const invited = await accountByEmail(tx, email)
     const memberships = invited && (await spacesOf(tx, invited.id))
-    if (memberships?.has(space.id) === true) {
-      throw new SpaceError('Questa persona fa già parte dello spazio.')
-    }
-    if (side === 'team' && memberships?.has(INTERNAL) !== true) {
-      throw new SpaceError('Prima aggiungi questa persona a Interno.')
-    }
+    demand(memberships?.has(space.id) !== true, 'Questa persona fa già parte dello spazio.')
+    demand(side !== 'team' || memberships?.has(INTERNAL) === true, 'Prima aggiungi questa persona a Interno.')
     await tx
       .update(invitation)
       .set({ status: 'canceled' })
@@ -161,25 +151,19 @@ export const acceptInvitation = async (userId: string, id: string): Promise<stri
       .where(and(eq(invitation.id, id), eq(user.id, userId), activeAccount))
       .for('update')
     const match = matches.at(0)
-    if (!match) {
-      throw new SpaceError(unavailable)
-    }
+    demand(match, unavailable)
     const { space, side, canConnect } = match
     const spaces = await spacesOf(tx, userId)
     if (match.status === 'accepted' && match.acceptedBy === userId && spaces.has(space.id)) {
       return space.path
     }
-    if (!match.usable || (side === 'team' && !spaces.has(INTERNAL))) {
-      throw new SpaceError(unavailable)
-    }
+    demand(match.usable && (side !== 'team' || spaces.has(INTERNAL)), unavailable)
     const joined = await tx
       .insert(member)
       .values({ id: randomUUID(), organizationId: space.id, userId, side, canConnect })
       .onConflictDoNothing()
       .returning({ id: member.id })
-    if (joined.length === 0) {
-      throw new SpaceError(unavailable)
-    }
+    demand(joined.length > 0, unavailable)
     await tx.update(invitation).set({ status: 'accepted', acceptedBy: userId }).where(eq(invitation.id, id))
     if (side === 'client' && space.lead === null) {
       await tx.update(organization).set({ clientLeadId: userId }).where(eq(organization.id, space.id))

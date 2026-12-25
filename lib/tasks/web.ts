@@ -2,7 +2,6 @@ import 'server-only'
 import { z } from 'zod'
 
 import { MAX_HANDLE_INPUT } from '@/lib/accounts/handles'
-import { STALE_TASK, TASK_REFUSALS } from '@/lib/action-errors'
 import type { ActionResult } from '@/lib/action-result'
 import { team } from '@/lib/board'
 import { MAX_TASK_RESULT, MAX_TASK_TEXT } from '@/lib/board/limits'
@@ -12,6 +11,9 @@ import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { channelSchema, CLIENT_ID_PATTERN, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
 import { withExactMentions } from '@/lib/people'
+import { ensure, RefusalError, REFUSALS, STALE_TASK } from '@/lib/refusals'
+import type { RefusalCode } from '@/lib/refusals'
+import { demand } from '@/lib/user-error'
 
 import {
   assignTask,
@@ -31,10 +33,7 @@ import { createPlan, planBatch, promoteThread } from './creation'
 import { internalActor } from './internal'
 import { fieldLabels, MAX_PROJECT, PRIORITIES, validFields } from './labels'
 import type { TaskFields } from './labels'
-import { MAX_ATOMIC_PLAN, MAX_LEASE_SECONDS, MAX_NEEDS, PLAN_KEY_PATTERN } from './limits'
-import { TaskRefusalError } from './outcomes'
-import type { TaskRefusalCode } from './outcomes'
-import type { PlanStep } from './plan-step'
+import { MAX_ATOMIC_PLAN, MAX_NEEDS, PLAN_KEY_PATTERN } from './limits'
 import type { TaskPerson, TaskRoot } from './policy'
 import { RETRY_WITH_DEV } from './state'
 
@@ -49,18 +48,20 @@ const memberActor = (member: TaskPerson): TaskActor => {
   })
 }
 
-type Wording = Partial<Record<TaskRefusalCode, string>>
-
-const worded = async (wording: Wording, run: () => Promise<ActionResult>): Promise<ActionResult> => {
+const refusedAs = async (wording: Partial<Record<RefusalCode, string>>, change: () => Promise<ActionResult>): Promise<ActionResult> => {
   try {
-    return await run()
+    return await change()
   } catch (error) {
-    const override = error instanceof TaskRefusalError ? wording[error.code] : undefined
-    if (override === undefined) {
-      throw error
+    if (error instanceof RefusalError) {
+      return { ok: false, error: wording[error.code] ?? REFUSALS[error.code] }
     }
-    return { ok: false, error: override }
+    throw error
   }
+}
+
+const done = async (change: Promise<unknown>): Promise<ActionResult> => {
+  await change
+  return { ok: true }
 }
 
 const planSchema = z.object({
@@ -84,22 +85,16 @@ const planSchema = z.object({
     .max(MAX_ATOMIC_PLAN),
 })
 
-export interface PlanInput {
-  channel: string
-  clientId: string
-  steps: PlanStep[]
-}
+export type PlanInput = z.input<typeof planSchema>
 
 const DEV_NOT_STARTED = `Attività salvate. Per avviare Dev usa «${RETRY_WITH_DEV}» appena il task è pronto.`
 
 export const planTasks = async (input: PlanInput, member: TaskPerson): Promise<ActionResult> => {
   const parsed = planSchema.safeParse(input)
-  if (!parsed.success) {
-    return { ok: false, error: 'Controlla testo, scadenze e dipendenze del piano.' }
-  }
+  demand(parsed.success, 'Controlla testo, scadenze e dipendenze del piano.')
   const { channel, clientId, steps } = parsed.data
   const actor = memberActor(member)
-  return await worded(
+  return await refusedAs(
     {
       invalid_assignee: 'Una persona o un agente non è più disponibile in questo canale.',
       invalid_needs: 'Puoi scegliere solo altre attività dello stesso canale.',
@@ -124,10 +119,8 @@ const UNAVAILABLE = 'Conversazione non disponibile o già convertita.'
 
 export const convertToTask = async (input: { id: string; assignee: string | null }, member: TaskPerson): Promise<ActionResult> => {
   const original = await readableRoot(input.id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
-  if (!original) {
-    return { ok: false, error: UNAVAILABLE }
-  }
-  return await worded(
+  demand(original, UNAVAILABLE)
+  return await refusedAs(
     {
       not_a_root: UNAVAILABLE,
       already_a_task: UNAVAILABLE,
@@ -145,47 +138,37 @@ export const convertToTask = async (input: { id: string; assignee: string | null
 
 export const assign = async (
   root: TaskRoot,
-  input: { assignee: string | null; expected: string | null },
+  { assignee, expected }: { assignee: string | null; expected: string | null },
   member: TaskPerson
-): Promise<ActionResult> => {
-  await assignTask(memberActor(member), root, input.assignee, input.expected)
-  return { ok: true }
-}
+): Promise<ActionResult> => await done(assignTask(memberActor(member), root, assignee, expected))
 
 export const updateFields = async (
   root: TaskRoot,
-  input: { fields: TaskFields; expected: TaskFields },
+  { fields, expected }: { fields: TaskFields; expected: TaskFields },
   member: TaskPerson
-): Promise<ActionResult> => {
-  await setFields(memberActor(member), root, input.fields, input.expected)
-  return { ok: true }
-}
+): Promise<ActionResult> => await done(setFields(memberActor(member), root, fields, expected))
 
 export const updateNeeds = async (root: TaskRoot, needs: string[], member: TaskPerson): Promise<ActionResult> => {
   const refused = 'Non puoi modificare le dipendenze di questo task.'
-  const wording = {
-    task_not_owned: refused,
-    task_claimed: refused,
-    task_finished: refused,
-    not_found: TASK_REFUSALS.invalid_needs,
-    not_a_task: TASK_REFUSALS.invalid_needs,
-  }
-  return await worded(wording, async () => {
-    await setNeeds(memberActor(member), root, needs)
-    return { ok: true }
-  })
+  return await refusedAs(
+    {
+      task_not_owned: refused,
+      task_claimed: refused,
+      task_finished: refused,
+      not_found: REFUSALS.invalid_needs,
+      not_a_task: REFUSALS.invalid_needs,
+    },
+    async () => await done(setNeeds(memberActor(member), root, needs))
+  )
 }
 
 export const cancel = async (root: TaskRoot, member: TaskPerson): Promise<ActionResult> =>
-  await worded({ task_not_owned: 'Solo chi ha creato il task può annullarlo.' }, async () => {
-    await cancelTask(memberActor(member), root, `Annullato da @${member.handle}.`)
-    return { ok: true }
-  })
+  await refusedAs(
+    { task_not_owned: 'Solo chi ha creato il task può annullarlo.' },
+    async () => await done(cancelTask(memberActor(member), root, `Annullato da @${member.handle}.`))
+  )
 
-export const retry = async (root: TaskRoot, member: TaskPerson): Promise<ActionResult> => {
-  await retryTask(memberActor(member), root)
-  return { ok: true }
-}
+export const retry = async (root: TaskRoot, member: TaskPerson): Promise<ActionResult> => await done(retryTask(memberActor(member), root))
 
 export type WorkInput = { id: string; epoch: number } & (
   | { action: 'claim' | 'release' | 'renew' | 'unblock' }
@@ -194,48 +177,25 @@ export type WorkInput = { id: string; epoch: number } & (
   | { action: 'answer'; text: string; question: string; clientId: string }
 )
 
-const WORK_WORDING: Wording = Object.fromEntries(
-  (['task_assigned', 'task_claimed', 'task_waiting', 'task_blocked', 'task_finished'] satisfies TaskRefusalCode[]).map((code) => [
-    code,
-    STALE_TASK,
-  ])
-)
-
 type StepAction = Exclude<WorkInput['action'], 'complete' | 'block' | 'answer'>
 type InputFor<Action extends WorkInput['action']> = Extract<WorkInput, { action: Action }>
 
-const WORK_STEPS: Record<StepAction, (actor: TaskActor, root: TaskRoot, epoch: number) => Promise<ActionResult>> = {
+const WORK_STEPS: Record<StepAction, (actor: TaskActor, root: TaskRoot) => Promise<unknown>> = {
   claim: async (actor, root) => {
-    if (root.task.state !== 'ready') {
-      return { ok: false, error: STALE_TASK }
-    }
-    await claimTask(actor, root, MAX_LEASE_SECONDS)
-    return { ok: true }
+    ensure(root.task.state === 'ready', 'stale_epoch')
+    await claimTask(actor, root)
   },
-  renew: async (actor, root, epoch) => {
-    await renewTask(actor, root, MAX_LEASE_SECONDS, epoch)
-    return { ok: true }
-  },
-  release: async (actor, root, epoch) => {
-    await releaseTask(actor, root, epoch)
-    return { ok: true }
-  },
-  unblock: async (actor, root, epoch) => {
-    await unblockTask(actor, root, { epoch })
-    return { ok: true }
-  },
+  renew: renewTask,
+  release: releaseTask,
+  unblock: unblockTask,
 }
 
 const blockWithReason = async (actor: TaskActor, root: TaskRoot, input: InputFor<'block'>): Promise<ActionResult> => {
   const reason = input.text.trim()
-  if (!reason || reason.length > MAX_TASK_RESULT) {
-    return { ok: false, error: 'Indica cosa serve per procedere.' }
-  }
-  const { notification } = await blockTask(actor, root, { reason, kind: 'needs_input', askOwner: input.askOwner, epoch: input.epoch })
-  if (notification && !notification.resolved) {
-    return { ok: true, warning: 'Task bloccato. Avviso non confermato, controlla la conversazione.' }
-  }
-  return { ok: true }
+  demand(reason !== '' && reason.length <= MAX_TASK_RESULT, 'Indica cosa serve per procedere.')
+  const { notification } = await blockTask(actor, root, { reason, kind: 'needs_input', askOwner: input.askOwner })
+  const warned = notification?.resolved === false
+  return { ok: true, ...(warned && { warning: 'Task bloccato. Avviso non confermato, controlla la conversazione.' }) }
 }
 
 const ANSWERED: Record<Awaited<ReturnType<typeof unblockTask>>['outcome'], ActionResult> = {
@@ -245,25 +205,19 @@ const ANSWERED: Record<Awaited<ReturnType<typeof unblockTask>>['outcome'], Actio
 }
 
 const answerQuestion = async (actor: TaskActor, root: TaskRoot, input: InputFor<'answer'>): Promise<ActionResult> => {
-  if (root.task.blocked?.reason !== input.question) {
-    return { ok: false, error: STALE_TASK }
-  }
+  ensure(root.task.blocked?.reason === input.question, 'answer_stale')
   const text = input.text.trim()
-  if (!text || text.length > MAX_TASK_RESULT || !CLIENT_ID_PATTERN.test(input.clientId)) {
-    return { ok: false, error: 'Controlla la risposta.' }
-  }
-  const answer = { id: idempotentMessageId(actor.person.userId, input.clientId), text }
-  const { outcome } = await unblockTask(actor, root, { epoch: input.epoch, answer })
+  demand(text !== '' && text.length <= MAX_TASK_RESULT && CLIENT_ID_PATTERN.test(input.clientId), 'Controlla la risposta.')
+  const { outcome } = await unblockTask(actor, root, {
+    answer: { id: idempotentMessageId(actor.person.userId, input.clientId), text },
+  })
   return ANSWERED[outcome]
 }
 
 const completeWithResult = async (actor: TaskActor, root: TaskRoot, input: InputFor<'complete'>): Promise<ActionResult> => {
   const result = input.text.trim() || `Fatto da @${actor.person.handle}.`
-  if (result.length > MAX_TASK_RESULT) {
-    return { ok: false, error: 'Accorcia il risultato.' }
-  }
-  await completeNow(actor, root, result, input.epoch)
-  return { ok: true }
+  demand(result.length <= MAX_TASK_RESULT, 'Accorcia il risultato.')
+  return await done(completeNow(actor, root, result))
 }
 
 const performWork = async (actor: TaskActor, root: TaskRoot, input: WorkInput): Promise<ActionResult> => {
@@ -276,13 +230,20 @@ const performWork = async (actor: TaskActor, root: TaskRoot, input: WorkInput): 
   if (input.action === 'complete') {
     return await completeWithResult(actor, root, input)
   }
-  return await WORK_STEPS[input.action](actor, root, input.epoch)
+  return await done(WORK_STEPS[input.action](actor, root))
 }
 
-export const workOnTask = async (root: TaskRoot, member: TaskPerson, input: WorkInput): Promise<ActionResult> => {
-  if (input.epoch !== root.task.epoch) {
-    return { ok: false, error: STALE_TASK }
-  }
-  const actor = memberActor(member)
-  return await worded(WORK_WORDING, async () => await performWork(actor, root, input))
-}
+export const workOnTask = async (root: TaskRoot, member: TaskPerson, input: WorkInput): Promise<ActionResult> =>
+  await refusedAs(
+    {
+      task_assigned: STALE_TASK,
+      task_claimed: STALE_TASK,
+      task_waiting: STALE_TASK,
+      task_blocked: STALE_TASK,
+      task_finished: STALE_TASK,
+    },
+    async () => {
+      ensure(input.epoch === root.task.epoch, 'stale_epoch')
+      return await performWork(memberActor(member), root, input)
+    }
+  )

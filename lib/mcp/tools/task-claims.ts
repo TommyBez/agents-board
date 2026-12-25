@@ -63,7 +63,7 @@ export const taskClaimTools = [
     },
     async ({ id, lease, epoch }, caller) => {
       const root = await readTaskRoot(caller, id)
-      const renewed = await renewTask(callerActor(caller), root, lease, epoch)
+      const renewed = await renewTask(callerActor(caller), root, epoch, lease)
       return { claim: claimInfo(renewed.until, root.task.epoch) }
     }
   ),

@@ -13,11 +13,11 @@ import { assignTask, taskRootOf } from '@/lib/tasks/commands'
 import { createTask, promoteThread } from '@/lib/tasks/creation'
 import { fieldLabels, validFields } from '@/lib/tasks/labels'
 import type { TaskRoot } from '@/lib/tasks/policy'
+import { demand } from '@/lib/user-error'
 
 import type { HumanActor } from './actor'
 import { sharedText } from './directory'
 import { assignmentText, expectedLabel } from './expected-result'
-import { SpaceError } from './model'
 import { sharedThreadPath } from './routes'
 
 export interface Post {
@@ -40,9 +40,7 @@ const spaceMessageId = ({ person, shared }: HumanActor, kind: 'post' | 'assign' 
 
 const conversationAt = async (actor: HumanActor, id: string) => {
   const root = await readableRoot(id, await actor.shared.live())
-  if (!root || root.channel !== actor.shared.space.path) {
-    throw new SpaceError(stale)
-  }
+  demand(root && root.channel === actor.shared.space.path, stale)
   return root
 }
 
@@ -80,12 +78,8 @@ export const discussInternally = async (actor: HumanActor, input: { clientId: st
   const { space, live } = actor.shared
   const { clientId, channel, text } = input
   const root = await conversationAt(actor, input.thread)
-  if (space.side !== 'team') {
-    throw new SpaceError(stale)
-  }
-  if (mentionsDev(text)) {
-    throw new SpaceError('Da uno spazio cliente non puoi coinvolgere Dev. Togli @dev dal messaggio.')
-  }
+  demand(space.side === 'team', stale)
+  demand(!mentionsDev(text), 'Da uno spazio cliente non puoi coinvolgere Dev. Togli @dev dal messaggio.')
   await live()
   const message = { id: spaceMessageId(actor, 'internal', clientId, root.id), text, files: [], noSync: true }
   const { id } = await postMessage(actor.person, { channel }, message)
@@ -97,9 +91,7 @@ export const assignRequest = async (actor: HumanActor, input: Post & { to: strin
   const { clientId, text, files, to, expected, project, due } = input
   checkContent(text, files)
   const fields = { project, due, priority: 'normal' as const }
-  if (!validFields(fields)) {
-    throw new SpaceError('Controlla il progetto e la scadenza.')
-  }
+  demand(validFields(fields), 'Controlla il progetto e la scadenza.')
   const { task } = await createTask(actor, actor.shared.space.path, {
     id: `space-${spaceMessageId(actor, 'assign', clientId)}`,
     needs: [],
@@ -114,20 +106,14 @@ export const assignRequest = async (actor: HumanActor, input: Post & { to: strin
 export const promoteRequest = async (actor: HumanActor, input: { message: string; revision: number; to: string; expected: string }) => {
   const { message, revision, to, expected } = input
   const original = await conversationAt(actor, message)
-  if (original.task || original.revision !== revision || handleOf(original) !== actor.profile) {
-    throw new SpaceError(stale)
-  }
+  demand(!original.task && original.revision === revision && handleOf(original) === actor.profile, stale)
   const promoted = await promoteThread(actor, original, message, { needs: [], assignee: to, labels: expectedLabel(expected) })
-  if (!promoted.labeled) {
-    throw new SpaceError('Incarico creato. Verifica responsabile e risultato nel thread prima di continuare.')
-  }
+  demand(promoted.labeled, 'Incarico creato. Verifica responsabile e risultato nel thread prima di continuare.')
 }
 
 export const requestAt = async (actor: HumanActor, id: string, epoch: number): Promise<TaskRoot> => {
   const root = taskRootOf(await conversationAt(actor, id))
-  if (root.task.epoch !== epoch) {
-    throw new SpaceError(stale)
-  }
+  demand(root.task.epoch === epoch, stale)
   return root
 }
 

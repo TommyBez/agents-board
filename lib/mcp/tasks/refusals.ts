@@ -1,10 +1,9 @@
 import 'server-only'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
+import type { RefusalCode, RefusalError } from '@/lib/refusals'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
-import type { SpaceRefusalCode } from '@/lib/spaces/refusals'
 import { FIELD_KEYS, MAX_PROJECT } from '@/lib/tasks/labels'
 import type { FieldKey } from '@/lib/tasks/labels'
-import type { TaskRefusalError, TaskRefusalCode } from '@/lib/tasks/outcomes'
 
 export const FIELD_ISSUES: Record<FieldKey, string> = {
   priority: 'Choose urgent, high, normal or low.',
@@ -20,7 +19,7 @@ const fieldIssue = (key?: string): string | undefined => {
 const DEV_TASK = 'dev_task'
 const SAME_CHANNEL = (id?: string) => `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`
 
-const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: string) => string | undefined }> = {
+const REFUSALS: Record<RefusalCode, { code: string; message?: (subject?: string) => string | undefined }> = {
   not_found: { code: 'not_found', message: (id) => `Message "${id}" not found, or not readable by the person you act for.` },
   channel_unavailable: { code: 'not_found', message: () => 'Channel unavailable.' },
   not_a_task: { code: 'not_a_task', message: (id) => `Message ${id} is not a task: create_task can make a thread one.` },
@@ -63,25 +62,22 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
   },
   invalid_field: { code: 'invalid_request', message: fieldIssue },
   fields_changed: { code: 'task_changed', message: () => 'The planning fields changed. Read the task again before editing them.' },
-}
-
-export const taskRefusal = (refusal: TaskRefusalError): { code: string; message?: string } => {
-  const { code, message } = REFUSALS[refusal.code]
-  return { code, message: message?.(refusal.subject) }
-}
-
-export const SPACE_REFUSALS: Record<SpaceRefusalCode, { code: string; message: string }> = {
   decision_stale: {
     code: 'task_changed',
-    message: 'The task or its decision changed. Read the thread again and check the current decision version.',
+    message: () => 'The task or its decision changed. Read the thread again and check the current decision version.',
   },
-  claim_not_held: { code: 'claim_not_held', message: 'Claim the task first, then ask for the decision.' },
+  request_not_held: { code: 'claim_not_held', message: () => 'Claim the task first, then ask for the decision.' },
   question_invalid: {
     code: 'invalid_request',
-    message: `State the question in reason and its effect in consequence, each up to ${MAX_DECISION_TEXT} characters.`,
+    message: () => `State the question in reason and its effect in consequence, each up to ${MAX_DECISION_TEXT} characters.`,
   },
   assignment_too_long: {
     code: 'invalid_request',
-    message: `Shorten text and expectedResult: together they must fit in ${MAX_TASK_TEXT} characters.`,
+    message: () => `Shorten text and expectedResult: together they must fit in ${MAX_TASK_TEXT} characters.`,
   },
+}
+
+export const taskRefusal = (refusal: RefusalError): { code: string; message?: string } => {
+  const { code, message } = REFUSALS[refusal.code]
+  return { code, message: message?.(refusal.subject) }
 }

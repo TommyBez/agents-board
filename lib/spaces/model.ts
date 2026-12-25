@@ -29,12 +29,6 @@ export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => {
 }
 export const sideTitle = (side: Side, name: string) => (side === 'team' ? 'Team' : name)
 export const spaceState = { draft: 'Bozza', active: 'Attivo', paused: 'Sospeso', archived: 'Archiviato' } as const
-export class SpaceError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'SpaceError'
-  }
-}
 
 export interface Participant extends WorkspaceActor {
   kind: 'human' | 'external-agent'

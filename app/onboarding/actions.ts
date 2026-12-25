@@ -16,6 +16,7 @@ import { ensureBoardActor } from '@/lib/bootstrap'
 import { field } from '@/lib/form-data'
 import { runAction } from '@/lib/run-action'
 import { spaceReturn } from '@/lib/spaces/routes'
+import { demand, UserError } from '@/lib/user-error'
 
 export const completeOnboarding = async (params: PageParams, formData: FormData): Promise<ActionResult> =>
   await runAction('account', async (me) => {
@@ -27,14 +28,12 @@ export const completeOnboarding = async (params: PageParams, formData: FormData)
       const handle = normalizeHandle(field(formData, 'handle'))
       const issue = await handleIssue(handle)
       if (issue) {
-        return { ok: false, error: HANDLE_PROBLEMS[issue] }
+        throw new UserError(HANDLE_PROBLEMS[issue])
       }
       if (me.internal) {
         await ensureBoardActor(handle)
       }
-      if (!(await onboard(me.userId, handle, name.value))) {
-        return { ok: false, error: HANDLE_PROBLEMS.taken }
-      }
+      demand(await onboard(me.userId, handle, name.value), HANDLE_PROBLEMS.taken)
     }
     revalidatePath('/', 'layout')
     const authorization = await readAuthorization(params)

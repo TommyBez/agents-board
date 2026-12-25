@@ -7,13 +7,13 @@ import { mapInBatches } from '@/lib/batches'
 import { team } from '@/lib/board'
 import { boardPrincipal } from '@/lib/board/connection'
 import { asBoardError } from '@/lib/board/errors'
+import { ensure } from '@/lib/refusals'
 
 import { assigneeRecord } from './assignment'
 import { assertTaskAccess, checkAssignee, checkNeeds, claimToken } from './commands'
 import type { TaskActor } from './commands'
 import { ASSIGNEE_LABEL } from './labels'
 import { MAX_NEEDS } from './limits'
-import { TaskRefusalError } from './outcomes'
 import { actsInPerson, mayInstructDev } from './policy'
 
 interface StepInput {
@@ -35,16 +35,10 @@ const assignment = async (writer: Board, assignee: string | null, labels?: Recor
 
 export const planBatch = async (actor: TaskActor, channel: string, steps: StepInput[]): Promise<TaskInBatch[]> => {
   const directory = await actor.assignable(channel)
-  if (!directory) {
-    throw new TaskRefusalError('channel_unavailable')
-  }
+  ensure(directory, 'channel_unavailable')
   const keys = new Set(steps.flatMap((step) => (step.key === undefined ? [] : [step.key])))
-  if (keys.size !== steps.filter((step) => step.key !== undefined).length) {
-    throw new TaskRefusalError('duplicate_key')
-  }
-  if (steps.some((step) => step.needs.length > MAX_NEEDS || (step.key !== undefined && step.needs.includes(step.key)))) {
-    throw new TaskRefusalError('invalid_needs')
-  }
+  ensure(keys.size === steps.filter((step) => step.key !== undefined).length, 'duplicate_key')
+  ensure(!steps.some((step) => step.needs.length > MAX_NEEDS || (step.key !== undefined && step.needs.includes(step.key))), 'invalid_needs')
   await checkNeeds(
     actor,
     channel,
@@ -121,9 +115,7 @@ const routing = async (actor: TaskActor, channel: string, input: NewTask) => {
   if (assignee !== null) {
     checkAssignee(directory, assignee)
   }
-  if (input.claim !== undefined && assignee !== null && assignee !== actor.profile) {
-    throw new TaskRefusalError('claim_assigned')
-  }
+  ensure(input.claim === undefined || assignee === null || assignee === actor.profile, 'claim_assigned')
   return {
     needs,
     claim: input.claim === undefined ? {} : { claim: true, lease: input.claim, token: claimToken(actor) },
@@ -155,16 +147,10 @@ export const createTask = async (
 }
 
 export const promoteThread = async (actor: TaskActor, original: MessageView, id: string, input: NewTask) => {
-  if (original.id !== id || original.deleted) {
-    throw new TaskRefusalError('not_a_root')
-  }
-  if (original.task) {
-    throw new TaskRefusalError('already_a_task')
-  }
+  ensure(original.id === id && !original.deleted, 'not_a_root')
+  ensure(!original.task, 'already_a_task')
   const route = await routing(actor, original.channel, input)
-  if (input.assignee === DEV_PROFILE && !mayInstructDev(actor.person, original, await boardPrincipal(team))) {
-    throw new TaskRefusalError('dev_needs_admin')
-  }
+  ensure(input.assignee !== DEV_PROFILE || mayInstructDev(actor.person, original, await boardPrincipal(team)), 'dev_needs_admin')
   await assertTaskAccess(actor, original.channel)
   const created = await actor.board.tasks.create({ re: original.id }, { needs: route.needs, for: route.for, ...route.claim })
   const devStarted = await tasksCreated(actor, [created.task])

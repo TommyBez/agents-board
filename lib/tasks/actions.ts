@@ -1,13 +1,12 @@
 'use server'
 
-import { refresh } from 'next/cache'
-
 import type { ActionResult } from '@/lib/action-result'
 import { readableRoot } from '@/lib/board/threads'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
-import { runAction } from '@/lib/run-action'
+import { memberAction } from '@/lib/run-action'
 import type { SessionMember } from '@/lib/session'
+import { demand } from '@/lib/user-error'
 
 import type { TaskFields } from './labels'
 import { isTaskRoot } from './policy'
@@ -15,35 +14,17 @@ import type { TaskRoot } from './policy'
 import * as web from './web'
 
 const changeTask = async (id: string, change: (root: TaskRoot, member: SessionMember) => Promise<ActionResult>): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
+  await memberAction(async (member) => {
     const root = await readableRoot(id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
-    if (!root || !isTaskRoot(root)) {
-      return { ok: false, error: 'Task non trovato.' }
-    }
-    const result = await change(root, member)
-    if (result.ok) {
-      refresh()
-    }
-    return result
+    demand(root && isTaskRoot(root), 'Task non trovato.')
+    return await change(root, member)
   })
 
 export const planTasks = async (input: web.PlanInput): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
-    const result = await web.planTasks(input, member)
-    if (result.ok) {
-      refresh()
-    }
-    return result
-  })
+  await memberAction(async (member) => await web.planTasks(input, member))
 
 export const convertToTask = async (input: { id: string; assignee: string | null }): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
-    const result = await web.convertToTask(input, member)
-    if (result.ok) {
-      refresh()
-    }
-    return result
-  })
+  await memberAction(async (member) => await web.convertToTask(input, member))
 
 export const assignTask = async (input: { id: string; assignee: string | null; expected: string | null }): Promise<ActionResult> =>
   await changeTask(input.id, async (root, member) => await web.assign(root, input, member))

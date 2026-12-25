@@ -1,5 +1,6 @@
+import { ensure } from '@/lib/refusals'
+
 import { MAX_TASK_TEXT } from '../board/limits'
-import { SpaceRefusalError } from './refusals'
 
 const LABEL = 'risultato'
 const SEPARATOR = '\n\nRisultato atteso · '
@@ -10,9 +11,7 @@ export const MAX_ASSIGNMENT_INPUT = MAX_TASK_TEXT - SEPARATOR.length
 export const assignmentRoom = (text: string, expected: string): number => MAX_ASSIGNMENT_INPUT - text.trim().length - expected.trim().length
 
 export const assignmentText = (text: string, expected: string): string => {
-  if (!text.trim() || !expected.trim() || assignmentRoom(text, expected) < 0) {
-    throw new SpaceRefusalError('assignment_too_long')
-  }
+  ensure(text.trim() !== '' && expected.trim() !== '' && assignmentRoom(text, expected) >= 0, 'assignment_too_long')
   return text.trim() + SEPARATOR + expected.trim()
 }
 

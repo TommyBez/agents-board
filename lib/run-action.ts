@@ -1,9 +1,10 @@
 import 'server-only'
+import { refresh } from 'next/cache'
 import { unstable_rethrow } from 'next/navigation'
 
-import { failureWording } from './action-errors'
 import { ACTION_FAILED } from './action-result'
 import type { ActionResult } from './action-result'
+import { failureWording } from './refusals'
 import { getSessionUser } from './session'
 import type { SessionMember, SessionUser } from './session'
 
@@ -55,3 +56,14 @@ export const runAction = async <Allowed extends Gate, Result extends ActionResul
     const outcome = me ? admitted[gate](me) : 'La sessione è scaduta. Accedi di nuovo.'
     return typeof outcome === 'string' ? { ok: false, error: outcome } : await operation(outcome)
   }, failure)
+
+export const memberAction = async <Result extends ActionResult>(
+  operation: (member: SessionMember) => Promise<Result>
+): Promise<Result | Refused> =>
+  await runAction('member', async (member) => {
+    const result = await operation(member)
+    if (result.ok) {
+      refresh()
+    }
+    return result
+  })

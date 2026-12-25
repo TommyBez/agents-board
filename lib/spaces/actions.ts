@@ -10,8 +10,8 @@ import { clientIdSchema, messageIdSchema } from '@/lib/inputs'
 import { runAction } from '@/lib/run-action'
 import type { Gates } from '@/lib/run-action'
 import { cancelTask, claimTask, completeTask, failTask, releaseTask, renewTask, retryTask } from '@/lib/tasks/commands'
-import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
 import type { TaskRoot } from '@/lib/tasks/policy'
+import { UserError } from '@/lib/user-error'
 
 import { humanActor } from './actor'
 import type { HumanActor } from './actor'
@@ -20,7 +20,6 @@ import { MAX_EXPECTED_LABEL } from './expected-result'
 import { SIDES } from './identity'
 import { acceptInvitation, inviteToSpace } from './invitations'
 import { appointLead, changeStatus, createSpace, removeMember, revokeInvitation, setCanConnect, setConnection } from './manage'
-import { SpaceError } from './model'
 import { setReminders } from './reminders'
 import { accessPath, onboardingPath, spacePath, SPACES } from './routes'
 import { markSeen, MAX_REVISION } from './thread'
@@ -142,7 +141,7 @@ export const inviteParticipant = async (input: z.infer<typeof inviteSchema>): Pr
     const { ok } = await inviteToSpace(userId, space, email, side, canConnect)
     if (!ok) {
       revalidatePath(SPACES, 'layout')
-      throw new SpaceError('Invito preparato. Invio non confermato, puoi riprovare dalla lista degli inviti.')
+      throw new UserError('Invito preparato. Invio non confermato, puoi riprovare dalla lista degli inviti.')
     }
     return { notice: `Invito inviato a ${email}.` }
   })
@@ -240,19 +239,19 @@ type RequestTarget = z.infer<typeof requestSchema>
 
 export const takeRequest = async (input: RequestTarget): Promise<ActionResult> =>
   await requestAction(requestSchema, input, async (actor, root) => {
-    await claimTask(actor, root, MAX_LEASE_SECONDS)
+    await claimTask(actor, root)
     return { notice: 'L’incarico è tuo.' }
   })
 
 export const renewRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root, { epoch }) => {
-    await renewTask(actor, root, MAX_LEASE_SECONDS, epoch)
+  await requestAction(requestSchema, input, async (actor, root) => {
+    await renewTask(actor, root)
     return { notice: 'Presa in carico rinnovata.' }
   })
 
 export const releaseRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root, { epoch }) => {
-    await releaseTask(actor, root, epoch)
+  await requestAction(requestSchema, input, async (actor, root) => {
+    await releaseTask(actor, root)
     return { notice: 'Rimesso in coda.' }
   })
 
