@@ -35,7 +35,8 @@ import { copyLink, Options } from './ui'
 export const FeedMessage = ({ summary, typing, pages }: { summary: ChatThread; typing: TypingActor[]; pages: number }) => {
   const router = useRouter()
   const view = useView()
-  const { root, replies } = summary
+  const { shortDate } = useDates()
+  const { root, last, replies } = summary
   const open = useOpenThread() === root.id
   return (
     <MessageRow
@@ -49,7 +50,22 @@ export const FeedMessage = ({ summary, typing, pages }: { summary: ChatThread; t
       {(replies > 0 || root.task) && (
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {root.task && <TaskChip root={root} task={root.task} pages={pages} />}
-          {replies > 0 && <RepliesLink summary={summary} pages={pages} />}
+          {replies > 0 && (
+            <ThreadLink
+              id={root.id}
+              jump={{ pages }}
+              className="text-primary inline-flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-2 text-[13px] hover:underline"
+            >
+              {last ? <Avatar {...last.author} size="xs" /> : <MessageSquare size={14} />}
+              <span className="shrink-0 font-semibold">{plural(replies, 'risposta', 'risposte')}</span>
+              {last && (
+                <span className="text-muted-foreground min-w-0 truncate">
+                  {last.author.name} · {snippet(last.text)}
+                </span>
+              )}
+              {last && <span className="text-muted-foreground hidden shrink-0 text-[11px] sm:inline">{shortDate(last.createdAt)}</span>}
+            </ThreadLink>
+          )}
         </div>
       )}
       {!open && <TypingStatus items={typing} thread={root.id} />}
@@ -224,27 +240,6 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
       {editing.show(<EditMessageDialog message={message} />)}
       {converting.show(<ConvertToTaskDialog message={message} onSuccess={onReply} />)}
     </article>
-  )
-}
-
-const RepliesLink = ({ summary, pages }: { summary: ChatThread; pages: number }) => {
-  const { shortDate } = useDates()
-  const { root, last, replies } = summary
-  return (
-    <ThreadLink
-      id={root.id}
-      jump={{ pages }}
-      className="text-primary inline-flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-2 text-[13px] hover:underline"
-    >
-      {last ? <Avatar {...last.author} size="xs" /> : <MessageSquare size={14} />}
-      <span className="shrink-0 font-semibold">{plural(replies, 'risposta', 'risposte')}</span>
-      {last && (
-        <span className="text-muted-foreground min-w-0 truncate">
-          {last.author.name} · {snippet(last.text)}
-        </span>
-      )}
-      {last && <span className="text-muted-foreground hidden shrink-0 text-[11px] sm:inline">{shortDate(last.createdAt)}</span>}
-    </ThreadLink>
   )
 }
 
