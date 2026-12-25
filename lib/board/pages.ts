@@ -1,33 +1,28 @@
-interface Page<Item> {
-  items: Item[]
-  cursor: string | null | undefined
-}
+import type { Page } from '../types'
 
 export const pages = async function* pages<Item>(
-  load: (cursor: string | undefined) => Promise<Page<Item>>,
-  cursor?: string
+  load: (after: string | undefined) => Promise<Page<Item>>,
+  after?: string
 ): AsyncGenerator<Page<Item>, void> {
-  const page = await load(cursor)
+  const page = await load(after)
   yield page
-  if (typeof page.cursor === 'string') {
-    yield* pages(load, page.cursor)
+  if (page.next !== null) {
+    yield* pages(load, page.next)
   }
 }
 
 export const collectPages = async <Item>(
-  load: (cursor: string | undefined, collected: number) => Promise<Page<Item>>,
+  load: (after: string | undefined, collected: number) => Promise<Page<Item>>,
   { maxItems = Infinity, maxPages = Infinity }: { maxItems?: number; maxPages?: number } = {}
-): Promise<{ items: Item[]; next: string | null }> => {
+): Promise<Page<Item>> => {
   const items: Item[] = []
-  let next: string | null = null
   let read = 0
-  for await (const page of pages(async (cursor) => await load(cursor, items.length))) {
+  for await (const page of pages(async (after) => await load(after, items.length))) {
     items.push(...page.items)
-    next = page.cursor ?? null
     read += 1
     if (items.length >= maxItems || read >= maxPages) {
-      break
+      return { items, next: page.next }
     }
   }
-  return { items, next }
+  return { items, next: null }
 }

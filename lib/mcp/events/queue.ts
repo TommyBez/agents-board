@@ -107,7 +107,7 @@ const distribute = async (notice: Notice) => {
       )
       .orderBy(subscriptions.id)
       .limit(RECIPIENT_PAGE)
-    return { items, cursor: items.length < RECIPIENT_PAGE ? null : items.at(-1)?.id }
+    return { items, next: items.length < RECIPIENT_PAGE ? null : items[RECIPIENT_PAGE - 1].id }
   })
   for await (const { items: recipients } of recipientPages) {
     if (!recipients.length) {

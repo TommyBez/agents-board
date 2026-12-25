@@ -61,7 +61,7 @@ export const workspaceInbox = async (handle: string, access: ChannelAccess, view
     })
   )
   const live = await access.recheck()
-  return { items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)), older: nextPosition(next) }
+  return { items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)), next: nextPosition(next) }
 }
 
 export type InboxRow = Awaited<ReturnType<typeof inboxRows>>['items'][number]
@@ -69,22 +69,19 @@ export type InboxRow = Awaited<ReturnType<typeof inboxRows>>['items'][number]
 export const inboxRows = async (member: TaskPerson, access: ChannelAccess, view: InboxView) => {
   const [{ items, next }, render] = await Promise.all([
     collectPages(
-      async (before, collected) => {
-        const page = await workspaceInbox(member.handle, access, view, Math.min(INBOX_PAGE, INBOX_LIMIT - collected), before)
-        return { items: page.items, cursor: page.older }
-      },
+      async (before, collected) => await workspaceInbox(member.handle, access, view, Math.min(INBOX_PAGE, INBOX_LIMIT - collected), before),
       { maxItems: INBOX_LIMIT }
     ),
     messageRenderer(member),
   ])
-  return { items: items.map((item) => inboxItem(item, render)), more: Boolean(next) }
+  return { items: items.map((item) => inboxItem(item, render)), more: next !== null }
 }
 
 export const unreadSummary = async (member: Pick<TaskPerson, 'handle'>, access: ChannelAccess) => {
-  const { items, older } = await workspaceInbox(member.handle, access, 'unread', INBOX_PAGE)
+  const { items, next } = await workspaceInbox(member.handle, access, 'unread', INBOX_PAGE)
   return {
     count: items.length,
-    more: Boolean(older),
+    more: next !== null,
     channels: [...new Set(items.map(({ first }) => first.channel))],
     ids: items.map((item) => item.message ?? item.thread),
   }
@@ -104,8 +101,8 @@ export const threadFollowed = async (member: Pick<TaskPerson, 'handle'>, access:
   const { inbox } = scopedBoard(access, member.handle, false, root.channel)
   const all = pages(async (before) => {
     const { follows, older } = await inbox.follows({ limit: 100, before })
-    const done = older === null || older === before || follows.some((row) => row.thread !== undefined && row.at < root.createdAt)
-    return { items: follows, cursor: done ? null : older }
+    const done = older === before || follows.some((row) => row.thread !== undefined && row.at < root.createdAt)
+    return { items: follows, next: done ? null : older }
   })
   for await (const { items: follows } of all) {
     if (follows.some((row) => row.thread === root.id)) {

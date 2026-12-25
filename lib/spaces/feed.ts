@@ -50,7 +50,7 @@ const outstanding = async (actor: HumanActor, label?: string[]) => {
   const filter = { channel: space.path, label }
   const { items: open } = await collectPages(async (after) => {
     const { tasks, next } = await taskQueuePage(board, { ...filter, after, state: 'open', limit: 100 })
-    return { items: tasks, cursor: next }
+    return { items: tasks, next }
   })
   const recent = await Promise.all(
     (['completed', 'failed'] as const).map(async (state) => await board.tasks.list({ ...filter, state, latest: true, limit: 50 }))

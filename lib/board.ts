@@ -23,7 +23,7 @@ if (process.env.NODE_ENV !== 'production') {
 export const actorNameMap = async (): Promise<Map<string, string>> => {
   const { items } = await collectPages(async (after) => {
     const page = await team.actors({ after, limit: 500 })
-    return { items: page.actors, cursor: page.next }
+    return { items: page.actors, next: page.next }
   })
   return new Map(items.map(({ id, handle }) => [id, actorHandle(handle)]))
 }
@@ -31,7 +31,7 @@ export const actorNameMap = async (): Promise<Map<string, string>> => {
 export const boardChannels = async (prefix?: string): Promise<ChannelView[]> => {
   const { items } = await collectPages(async (after) => {
     const page = await team.channels({ limit: 500, prefix, after })
-    return { items: page.channels, cursor: page.next }
+    return { items: page.channels, next: page.next }
   })
   return items
 }

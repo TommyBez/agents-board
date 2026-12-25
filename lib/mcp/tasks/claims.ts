@@ -51,7 +51,7 @@ const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
       })
       ready += page.tasks.length
       const unassigned = page.tasks.filter(({ message }) => taskAssignee(message) === null).map(({ message }) => message)
-      return { items: unassigned, cursor: page.next }
+      return { items: unassigned, next: page.next }
     },
     { maxItems: CLAIM_ATTEMPTS, maxPages: CLAIM_SCAN_PAGES }
   )
