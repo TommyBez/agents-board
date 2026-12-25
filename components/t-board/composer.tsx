@@ -57,16 +57,20 @@ interface Draft {
 
 const COMPOSITION_CONFIRM_MS = 50
 
+const FORMATS = [
+  ['**', Bold, 'Grassetto'],
+  ['_', Italic, 'Corsivo'],
+  ['`', Code2, 'Codice'],
+] as const
+
 const EMPTY: Draft = { text: '', files: [], at: null, every: '', noSync: false }
 const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length && (draft.at ?? '') === '' && !draft.noSync)
 
 type Field = RefObject<HTMLTextAreaElement | null>
 
-export const ChannelComposer = ({ channel }: { channel: string }) => {
-  const composer = useDraft({ channel })
-  const field = useRef<HTMLTextAreaElement>(null)
-  return <MessageField composer={composer} field={field} placeholder={`Scrivi in #${composer.channel}…`} className="sm:px-6" echo="feed" />
-}
+export const ChannelComposer = ({ channel }: { channel: string }) => (
+  <MessageField composer={useDraft({ channel })} className="sm:px-6" echo="feed" />
+)
 
 interface ReplyComposerProps {
   channel: string
@@ -75,25 +79,9 @@ interface ReplyComposerProps {
   onPosted: () => void
 }
 
-export const ReplyComposer = ({ channel, thread, field, onPosted }: ReplyComposerProps) => {
-  const composer = useDraft({ channel, re: thread })
-  const { noSync, at } = composer.draft
-  return (
-    <MessageField
-      composer={composer}
-      field={field}
-      placeholder="Rispondi nella conversazione…"
-      className="sm:px-4"
-      echo="thread"
-      onType={(text) => {
-        if (!noSync && (at ?? '') === '' && text.trim()) {
-          signalTyping(channel, thread)
-        }
-      }}
-      onSending={onPosted}
-    />
-  )
-}
+export const ReplyComposer = ({ channel, thread, field, onPosted }: ReplyComposerProps) => (
+  <MessageField composer={useDraft({ channel, re: thread })} field={field} className="sm:px-4" echo="thread" onSending={onPosted} />
+)
 
 export const DirectMessageDialog = ({ actor, here = false }: { actor: WorkspaceActor; here?: boolean }) => {
   const { handleClose } = useDialogState()
@@ -122,12 +110,11 @@ export const DirectMessageDialog = ({ actor, here = false }: { actor: WorkspaceA
         </div>
         <Suspense fallback={<ComposerSkeleton />}>
           <DirectMessageField
-            recipient={actor.handle}
             composer={composer}
-            onSent={(id, scheduled) => {
+            onSent={(id) => {
               handleClose()
               closeNavigation()
-              if (id !== undefined && !scheduled) {
+              if (id !== undefined) {
                 router.push(threadIn(here ? view : channelPath(composer.channel), id), { scroll: false })
               }
             }}
@@ -138,16 +125,9 @@ export const DirectMessageDialog = ({ actor, here = false }: { actor: WorkspaceA
   )
 }
 
-interface DirectMessageFieldProps {
-  recipient: string
-  composer: Composer
-  onSent: (id: string | undefined, scheduled: boolean) => void
-}
-
-const DirectMessageField = ({ recipient, composer, onSent }: DirectMessageFieldProps) => {
-  const field = useRef<HTMLTextAreaElement>(null)
-  const people = peopleIn(useDirectory(), composer.channel)
-  const available = [...people.people, ...people.agents].some(({ handle }) => handle === recipient)
+const DirectMessageField = ({ composer, onSent }: Pick<MessageFieldProps, 'composer' | 'onSent'>) => {
+  const { people, agents } = peopleIn(useDirectory(), composer.channel)
+  const available = [...people, ...agents].some(({ handle }) => handle === composer.to)
   return (
     <>
       {!available && (
@@ -155,15 +135,7 @@ const DirectMessageField = ({ recipient, composer, onSent }: DirectMessageFieldP
           <ErrorNote error="Destinatario non disponibile in questo canale." />
         </div>
       )}
-      <MessageField
-        composer={composer}
-        field={field}
-        placeholder={`Scrivi in #${composer.channel}…`}
-        className="px-4 sm:px-5"
-        autoFocus
-        available={available}
-        onSent={onSent}
-      />
+      <MessageField composer={composer} className="px-4 sm:px-5" available={available} onSent={onSent} />
     </>
   )
 }
@@ -173,7 +145,7 @@ type Composer = ReturnType<typeof useDraft>
 const useDraft = ({ channel, re, to }: { channel: string; re?: string; to?: string }) => {
   const key = JSON.stringify([channel, re, to])
   const [draft, setDraft] = useState(() => drafts.read(key) ?? EMPTY)
-  const [shown, show] = useOptimistic(draft)
+  const [sending, setSending] = useOptimistic<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const change = (patch: Partial<Draft>) => {
@@ -182,110 +154,64 @@ const useDraft = ({ channel, re, to }: { channel: string; re?: string; to?: stri
     setDraft(next)
     setError(null)
   }
-  return {
-    key,
-    draft: shown,
-    channel: draft.destination ?? channel,
-    re,
-    to,
-    change,
-    error,
-    setError,
-    pending,
-    start,
-    clear() {
-      setDraft(EMPTY)
-    },
-    hide() {
-      show(EMPTY)
-    },
-  }
+  const target = { key, re, to, channel: draft.destination ?? channel }
+  return { ...target, draft: sending ? EMPTY : draft, setDraft, change, sending, setSending, error, setError, pending, start }
 }
 
-const MessageField = ({
-  composer,
-  field,
-  placeholder,
-  className,
-  autoFocus = false,
-  available = true,
-  echo,
-  onType,
-  onSending,
-  onSent,
-}: {
+interface MessageFieldProps {
   composer: Composer
-  field: Field
-  placeholder: string
+  field?: Field
   className: string
-  autoFocus?: boolean
   available?: boolean
   echo?: MessagePlace
-  onType?: (text: string) => void
   onSending?: () => void
-  onSent?: (id: string | undefined, scheduled: boolean) => void
-}) => {
+  onSent?: (id?: string) => void
+}
+
+const MessageField = ({ composer, field: given, className, available = true, echo, onSending, onSent }: MessageFieldProps) => {
   const router = useRouter()
-  const scheduledFiles = useScheduledFiles()
-  const { key, draft, channel, re, to, change, error, setError, pending, start } = composer
-  const [sending, addSending] = useOptimistic<Sending[], Sending>([], (list, message) => [...list, message])
+  const { key, draft, channel, re, to, change, sending, error, setError, pending } = composer
   const { text, files, noSync, at, every } = draft
+  const own = useRef<HTMLTextAreaElement>(null)
+  const field = given ?? own
+  const placeholder = re === undefined ? `Scrivi in #${channel}…` : 'Rispondi nella conversazione…'
   const menu = useMemo(() => createTriggerMenuController(), [])
   const compositionEnd = useRef(Number.NEGATIVE_INFINITY)
   const confirmsComposition = ({ timeStamp }: { timeStamp: number }) => timeStamp - compositionEnd.current < COMPOSITION_CONFIRM_MS
-  const filesDisabled = !scheduledFiles && at !== null
+  const filesDisabled = !useScheduledFiles() && at !== null
   const canSend = !pending && available && Boolean(text.trim() || files.length)
 
-  const wrap = (marker: string) => {
+  const wrap = (marker: string) => () => {
     const textarea = field.current
-    if (!textarea) {
-      return
+    if (textarea && text.length + 2 * marker.length <= MAX_TEXT) {
+      const { selectionStart, selectionEnd } = textarea
+      change({ text: [text.slice(0, selectionStart), text.slice(selectionStart, selectionEnd), text.slice(selectionEnd)].join(marker) })
+      requestAnimationFrame(() => {
+        textarea.focus()
+        textarea.setSelectionRange(selectionStart + marker.length, selectionEnd + marker.length)
+      })
     }
-    const { selectionStart, selectionEnd } = textarea
-    const value = text.slice(0, selectionStart) + marker + text.slice(selectionStart, selectionEnd) + marker + text.slice(selectionEnd)
-    if (value.length > MAX_TEXT) {
-      return
-    }
-    change({ text: value })
-    requestAnimationFrame(() => {
-      textarea.focus()
-      textarea.setSelectionRange(selectionStart + marker.length, selectionEnd + marker.length)
-    })
   }
 
   const submit = () => {
     if (!canSend || menu.isOpen()) {
       return
     }
-    const problem = fileProblem(files)
+    const problem = fileProblem(files) ?? (at === null ? null : scheduleProblem(at))
     if (problem !== null) {
       setError(problem)
       return
     }
-    const late = at === null ? null : scheduleProblem(at)
-    if (late !== null) {
-      setError(late)
-      return
-    }
     const clientId = draft.clientId ?? crypto.randomUUID()
     change({ clientId })
-    start(async () => {
+    composer.start(async () => {
       if (echo && at === null) {
-        addSending({ clientId, text, files: files.map((file) => file.name) })
-        composer.hide()
+        composer.setSending(draft)
         onSending?.()
       }
       try {
-        const outcome = await sendMessage({
-          channel,
-          text,
-          re,
-          to,
-          clientId,
-          files,
-          noSync,
-          ...(at === null ? {} : { at: new Date(at).toISOString(), every: every || undefined }),
-        })
+        const schedule = at === null ? {} : { at: new Date(at).toISOString(), every: every || undefined }
+        const outcome = await sendMessage({ channel, text, re, to, clientId, files, noSync, ...schedule })
         if (!outcome.ok) {
           setError(outcome.error)
           return
@@ -294,8 +220,8 @@ const MessageField = ({
           drafts.remove(key)
         }
         startTransition(() => {
-          composer.clear()
-          onSent?.(outcome.id, at !== null)
+          composer.setDraft(EMPTY)
+          onSent?.(at === null ? outcome.id : undefined)
         })
         if (at === null) {
           const notice = unresolvedMentionsNotice(outcome.unresolvedMentions)
@@ -314,20 +240,17 @@ const MessageField = ({
         }
         requestAnimationFrame(() => field.current?.focus())
       } catch {
-        setError(
-          at === null
-            ? 'Connessione interrotta. Puoi riprovare l’invio.'
-            : 'Connessione interrotta. Controlla gli invii programmati prima di riprovare.'
-        )
+        const advice = at === null ? 'Puoi riprovare l’invio.' : 'Controlla gli invii programmati prima di riprovare.'
+        setError(`Connessione interrotta. ${advice}`)
       }
     })
   }
 
   return (
     <>
-      {echo && sending.length > 0 && (
+      {echo && sending && (
         <Suspense fallback={null}>
-          <SendingRows messages={sending} place={echo} />
+          <SendingRow message={sending} place={echo} />
         </Suspense>
       )}
       <form
@@ -361,7 +284,7 @@ const MessageField = ({
             pasteTarget={() => field.current}
             className="focus-within:border-ring/75 focus-within:ring-ring/10 data-dragging:border-primary data-dragging:bg-accent relative flex max-h-[50dvh] flex-col overflow-y-auto rounded-2xl border border-[#ccd1dc] bg-white shadow-[0_2px_6px_#0f1f4610] transition-[border-color,box-shadow] focus-within:ring-[3px]"
           >
-            {at !== null && <ScheduleBar at={at} every={every} disabled={pending} onChange={change} />}
+            {at !== null && <ScheduleBar at={at} composer={composer} />}
             {files.length > 0 && (
               <FileInputList className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Allegati">
                 <FileInputItem className="bg-muted flex min-w-0 items-center gap-1.5 rounded-lg border py-1 pr-1 pl-2 text-xs">
@@ -382,16 +305,18 @@ const MessageField = ({
               <TriggerMenuInput
                 render={<Textarea />}
                 ref={field}
-                data-autofocus={autoFocus ? true : undefined}
+                data-autofocus={to === undefined ? undefined : true}
                 aria-label={placeholder}
                 placeholder={placeholder}
                 value={text}
                 rows={2}
                 maxLength={MAX_TEXT}
                 readOnly={pending}
-                onChange={(event) => {
-                  change({ text: event.target.value })
-                  onType?.(event.target.value)
+                onChange={({ target: { value } }) => {
+                  change({ text: value })
+                  if (re !== undefined && !noSync && (at ?? '') === '' && value.trim()) {
+                    signalTyping(channel, re)
+                  }
                 }}
                 onCompositionEnd={(event) => {
                   compositionEnd.current = event.timeStamp
@@ -400,18 +325,15 @@ const MessageField = ({
                   if (event.nativeEvent.isComposing || confirmsComposition(event) || menu.isOpen() || event.defaultPrevented) {
                     return
                   }
-                  if ((event.metaKey || event.ctrlKey) && (event.key === 'b' || event.key === 'i')) {
+                  const command = event.metaKey || event.ctrlKey
+                  if (command && (event.key === 'b' || event.key === 'i')) {
                     event.preventDefault()
-                    wrap(event.key === 'b' ? '**' : '_')
+                    wrap(event.key === 'b' ? '**' : '_')()
                   }
-                  if (event.key !== 'Enter' || event.shiftKey) {
-                    return
+                  if (event.key === 'Enter' && !event.shiftKey && (command || !matchMedia('(pointer: coarse)').matches)) {
+                    event.preventDefault()
+                    submit()
                   }
-                  if (!event.metaKey && !event.ctrlKey && matchMedia('(pointer: coarse)').matches) {
-                    return
-                  }
-                  event.preventDefault()
-                  submit()
                 }}
                 className="[field-sizing:content] max-h-[min(26dvh,240px)] min-h-14 w-full shrink-0 resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed outline-none placeholder:text-[#858da2] focus-visible:outline-none"
               />
@@ -427,7 +349,19 @@ const MessageField = ({
               </FileInputTrigger>
               <MentionButton controller={menu} field={field} />
               <span className="bg-border mx-1 hidden h-4 w-px sm:block" />
-              <FormatButtons disabled={pending} onFormat={wrap} />
+              {FORMATS.map(([marker, Icon, title]) => (
+                <Button
+                  icon={Icon}
+                  key={marker}
+                  className="hidden sm:inline-flex"
+                  title={title}
+                  disabled={pending}
+                  onMouseDown={(event) => {
+                    event.preventDefault()
+                  }}
+                  onClick={wrap(marker)}
+                />
+              ))}
               <Button
                 icon={ShieldCheck}
                 aria-label="Solo su T-Board"
@@ -438,7 +372,7 @@ const MessageField = ({
                   change({ noSync: !noSync })
                 }}
               />
-              <SendControls draft={draft} pending={pending} canSend={canSend} scheduledFiles={scheduledFiles} onChange={change} />
+              <SendControls composer={composer} canSend={canSend} />
             </div>
           </FileInputDropzone>
         </FileInput>
@@ -452,14 +386,7 @@ const MessageField = ({
   )
 }
 
-interface ScheduleBarProps {
-  at: string
-  every: Draft['every']
-  disabled: boolean
-  onChange: (patch: Partial<Draft>) => void
-}
-
-const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
+const ScheduleBar = ({ at, composer: { draft, pending, change } }: { at: string; composer: Composer }) => (
   <div className="bg-accent/70 text-primary flex flex-wrap items-center gap-1.5 border-b px-3 py-2 text-sm">
     <CalendarClock className="size-4 shrink-0" />
     <input
@@ -467,68 +394,38 @@ const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
       type="datetime-local"
       value={at}
       required
-      disabled={disabled}
+      disabled={pending}
       className="text-foreground min-w-0 flex-1 rounded border bg-white px-2 py-1 text-[13px]"
-      onChange={(e) => {
-        onChange({ at: e.target.value })
+      onChange={(event) => {
+        change({ at: event.target.value })
       }}
     />
     <Choice
       label="Ripetizione"
       compact
       className="w-[165px]"
-      disabled={disabled}
-      value={every}
+      disabled={pending}
+      value={draft.every}
       items={[{ value: '', label: 'Una volta' }, ...REPEATS.map((repeat) => ({ value: repeat.every, label: repeat.name }))]}
-      onChange={(value) => {
-        onChange({ every: value })
+      onChange={(every) => {
+        change({ every })
       }}
     />
     <Button
       icon={X}
       aria-label="Rimuovi programmazione"
-      disabled={disabled}
+      disabled={pending}
       onClick={() => {
-        onChange({ at: null, every: '' })
+        change({ at: null, every: '' })
       }}
     />
   </div>
 )
 
-const FORMATS = [
-  ['**', Bold, 'Grassetto'],
-  ['_', Italic, 'Corsivo'],
-  ['`', Code2, 'Codice'],
-] as const
-
-const FormatButtons = ({ disabled, onFormat }: { disabled: boolean; onFormat: (marker: string) => void }) =>
-  FORMATS.map(([marker, Icon, title]) => (
-    <Button
-      icon={Icon}
-      key={marker}
-      className="hidden sm:inline-flex"
-      title={title}
-      disabled={disabled}
-      onMouseDown={(e) => {
-        e.preventDefault()
-      }}
-      onClick={() => {
-        onFormat(marker)
-      }}
-    />
-  ))
-
-interface SendControlsProps {
-  draft: Draft
-  pending: boolean
-  canSend: boolean
-  scheduledFiles: boolean
-  onChange: (patch: Partial<Draft>) => void
-}
-
-const SendControls = ({ draft, pending, canSend, scheduledFiles, onChange }: SendControlsProps) => {
+const SendControls = ({ composer: { draft, pending, change }, canSend }: { composer: Composer; canSend: boolean }) => {
   const { text, files, at } = draft
-  const scheduleDisabled = !scheduledFiles && files.length > 0
+  const scheduleDisabled = !useScheduledFiles() && files.length > 0
+  const label = at === null ? 'Invia' : 'Conferma invio programmato'
   const sendIcon = at === null ? <ArrowUp size={20} strokeWidth={2.6} /> : <CalendarClock size={18} />
   return (
     <div className="ml-auto flex items-center gap-1">
@@ -540,15 +437,15 @@ const SendControls = ({ draft, pending, canSend, scheduledFiles, onChange }: Sen
         aria-pressed={at !== null}
         disabled={pending || scheduleDisabled}
         onClick={() => {
-          onChange({ at: at === null ? localInput(tomorrow()) : null, every: '' })
+          change({ at: at === null ? localInput(tomorrow()) : null, every: '' })
         }}
       />
       <button
         type="submit"
         className="bg-primary grid size-9 place-items-center rounded-[10px] text-white enabled:hover:bg-[#2946c5] disabled:bg-[#dfe4f8] disabled:text-[#6a7fc6]"
         disabled={!canSend}
-        aria-label={at === null ? 'Invia' : 'Conferma invio programmato'}
-        title={at === null ? 'Invia' : 'Conferma invio programmato'}
+        aria-label={label}
+        title={label}
       >
         {pending ? <LoaderCircle size={17} className="animate-spin" /> : sendIcon}
       </button>
@@ -556,29 +453,21 @@ const SendControls = ({ draft, pending, canSend, scheduledFiles, onChange }: Sen
   )
 }
 
-interface Sending {
-  clientId: string
-  text: string
-  files: string[]
-}
-
-const SendingRows = ({ messages, place }: { messages: Sending[]; place: MessagePlace }) => {
+const SendingRow = ({ message: { text, files }, place }: { message: Draft; place: MessagePlace }) => {
   const actor = useViewer()
   return (
     <div className="max-h-[40dvh] shrink-0 overflow-y-auto">
-      {messages.map(({ clientId, text, files }) => (
-        <div key={clientId} aria-busy="true" className={cn(MESSAGE_ROW[place], 'opacity-60')}>
-          <Avatar {...actor} />
-          <div className="min-w-0 flex-1">
-            <p className="mb-1 flex min-h-5 items-center gap-2">
-              <span className="truncate text-[15px] leading-5 font-semibold tracking-[-.01em]">{actor.name}</span>
-              <span className="text-muted-foreground text-[12px]">Invio in corso…</span>
-            </p>
-            <MessageBody text={text} />
-            {files.length > 0 && <p className="subtle mt-1 truncate">{files.join(', ')}</p>}
-          </div>
+      <div aria-busy="true" className={cn(MESSAGE_ROW[place], 'opacity-60')}>
+        <Avatar {...actor} />
+        <div className="min-w-0 flex-1">
+          <p className="mb-1 flex min-h-5 items-center gap-2">
+            <span className="truncate text-[15px] leading-5 font-semibold tracking-[-.01em]">{actor.name}</span>
+            <span className="text-muted-foreground text-[12px]">Invio in corso…</span>
+          </p>
+          <MessageBody text={text} />
+          {files.length > 0 && <p className="subtle mt-1 truncate">{files.map((file) => file.name).join(', ')}</p>}
         </div>
-      ))}
+      </div>
     </div>
   )
 }

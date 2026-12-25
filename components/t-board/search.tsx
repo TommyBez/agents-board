@@ -3,9 +3,8 @@
 import { Command, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command'
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { Hash, LockKeyhole, MessageSquare, Plus, Search as SearchIcon, X } from 'lucide-react'
-import { useRouter } from 'next/navigation'
 import { Suspense, useEffect, useRef, useState } from 'react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactElement } from 'react'
 import { z } from 'zod/mini'
 
 import { Avatar } from '@/components/ui/avatar'
@@ -25,9 +24,9 @@ import { DESTINATIONS } from './destinations'
 import { plural } from './format'
 import { paged, Pages } from './paged'
 import type { Paged } from './paged'
-import { closeNavigation } from './sidebar-nav'
 import { ResultsSkeleton } from './skeletons'
 import { useTaskComposer } from './task-composer'
+import { useLeaveDialog } from './thread-link'
 import { useChannel, useDirectory } from './workspace-data'
 
 const SEARCH_DELAY = 230
@@ -41,25 +40,18 @@ const searchPage: z.ZodMiniType<SearchPage> = z.object({
   partial: z.optional(z.boolean()),
 })
 
-interface Searched {
-  key: string
-  text: string
-  list: Paged<SearchPage>
-}
-
-const searching = (text: string, scope: string): Searched => ({
+const searching = (text: string, scope: string) => ({
   key: `${scope}/${text}`,
-  text,
   list: paged((after) => linkTo('/api/search', { q: text, channel: scope, after }), searchPage),
 })
 
 const SearchDialog = ({ scoped, onNewTask }: { scoped: boolean; onNewTask: () => void }) => {
   const { open, handleClose } = useDialogState()
-  const router = useRouter()
+  const leaveTo = useLeaveDialog()
   const channel = useChannel()
   const [scope, setScope] = useState(scoped ? channel : '')
   const [query, setQuery] = useState('')
-  const [searched, setSearched] = useState<Searched | null>(null)
+  const [searched, setSearched] = useState<ReturnType<typeof searching> | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(
     () => () => {
@@ -69,22 +61,16 @@ const SearchDialog = ({ scoped, onNewTask }: { scoped: boolean; onNewTask: () =>
   )
   const q = query.trim()
   const filter = q.toLocaleLowerCase('it').replace(/^[@#]/u, '')
-  const actions = [...DESTINATIONS, { key: 'nuovo', title: 'Nuovo task', icon: Plus } as const].filter((action) =>
-    action.title.toLowerCase().includes(filter)
-  )
+  const actions = [
+    ...DESTINATIONS.map(({ href, ...page }) => ({ ...page, handleSelect: leaveTo(href) })),
+    { key: 'nuovo', title: 'Nuovo task', icon: Plus, handleSelect: onNewTask },
+  ].filter(({ title }) => title.toLowerCase().includes(filter))
   const find = (text: string, where: string) => {
     clearTimeout(timer.current)
     setSearched(text.length >= MIN_SEARCH_TEXT ? searching(text, where) : null)
   }
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          handleClose()
-        }
-      }}
-    >
+    <Dialog open={open} onOpenChange={handleClose}>
       <DialogBackdrop className="overlay" />
       <DialogContent className="modal surface top-[min(16dvh,130px)] max-h-[76dvh] max-w-[640px] translate-y-0">
         <DialogTitle className="sr-only">Cerca in T-Board</DialogTitle>
@@ -99,27 +85,6 @@ const SearchDialog = ({ scoped, onNewTask }: { scoped: boolean; onNewTask: () =>
             }, SEARCH_DELAY)
           }}
           className="flex min-h-0 flex-col"
-          onAction={(value) => {
-            handleClose()
-            if (value === 'nuovo') {
-              onNewTask()
-              return
-            }
-            closeNavigation()
-            if (value.startsWith('#')) {
-              router.push(channelPath(value.slice(1)))
-            } else if (value.startsWith('@')) {
-              router.push(personPath(value.slice(1)))
-            } else if (value.startsWith('/')) {
-              const [where, id] = value.slice(1).split('/')
-              router.push(threadIn(channelPath(where), id, { find: q }), { scroll: false })
-            } else {
-              const match = DESTINATIONS.find((page) => page.key === value)
-              if (match) {
-                router.push(match.href)
-              }
-            }
-          }}
         >
           <div className="flex shrink-0 items-center gap-3 border-b px-4 py-3.5">
             <SearchIcon className="text-muted-foreground size-5 shrink-0" />
@@ -160,17 +125,14 @@ const SearchDialog = ({ scoped, onNewTask }: { scoped: boolean; onNewTask: () =>
               ) : (
                 <ResultsSkeleton />
               ))}
-            {actions.length > 0 && (
-              <CommandGroup>
-                <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Azioni</CommandGroupLabel>
-                {actions.map(({ key, title, icon: Icon }) => (
-                  <CommandItem className="menu-item" key={key} value={key}>
-                    <Icon />
-                    {title}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
+            <Group label="Azioni" items={actions}>
+              {({ key, title, icon: Icon, handleSelect }) => (
+                <CommandItem className="menu-item" key={key} value={key} onSelect={handleSelect}>
+                  <Icon />
+                  {title}
+                </CommandItem>
+              )}
+            </Group>
             <Suspense fallback={null}>
               <Suggestions query={q} filter={filter} actions={actions.length} />
             </Suspense>
@@ -181,6 +143,20 @@ const SearchDialog = ({ scoped, onNewTask }: { scoped: boolean; onNewTask: () =>
   )
 }
 
+interface GroupProps<Item> {
+  label: string
+  items: Item[]
+  children: (item: Item) => ReactElement
+}
+
+const Group = <Item,>({ label, items, children }: GroupProps<Item>) =>
+  items.length > 0 && (
+    <CommandGroup>
+      <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">{label}</CommandGroupLabel>
+      {items.map((item) => children(item))}
+    </CommandGroup>
+  )
+
 interface SuggestionsProps {
   query: string
   filter: string
@@ -189,34 +165,29 @@ interface SuggestionsProps {
 
 const Suggestions = ({ query, filter, actions }: SuggestionsProps) => {
   const known = useDirectory()
+  const leaveTo = useLeaveDialog()
   const { agents, people: everyone } = known.everyone
   const channels = known.channels.filter((item) => item.path.includes(filter)).slice(0, 5)
   const people = filter || query === '@' ? rankActors([...agents, ...everyone], filter, query.startsWith('@') ? undefined : 5) : []
   return (
     <>
-      {channels.length > 0 && (
-        <CommandGroup>
-          <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Canali</CommandGroupLabel>
-          {channels.map(({ path, isPrivate }) => (
-            <CommandItem key={path} value={`#${path}`} className="menu-item">
-              {isPrivate ? <LockKeyhole /> : <Hash />}
-              {path}
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      )}
-      {people.length > 0 && (
-        <CommandGroup>
-          <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Task di persone e agenti</CommandGroupLabel>
-          {people.map((actor) => (
-            <CommandItem key={actor.handle} value={`@${actor.handle}`} className="menu-item">
-              <Avatar {...actor} size="sm" />
-              {actor.name}
-              <span className="text-muted-foreground truncate text-xs">@{actor.handle}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      )}
+      <Group label="Canali" items={channels}>
+        {({ path, isPrivate }) => (
+          <CommandItem key={path} value={`#${path}`} className="menu-item" onSelect={leaveTo(channelPath(path))}>
+            {isPrivate ? <LockKeyhole /> : <Hash />}
+            {path}
+          </CommandItem>
+        )}
+      </Group>
+      <Group label="Task di persone e agenti" items={people}>
+        {(actor) => (
+          <CommandItem key={actor.handle} value={`@${actor.handle}`} className="menu-item" onSelect={leaveTo(personPath(actor.handle))}>
+            <Avatar {...actor} size="sm" />
+            {actor.name}
+            <span className="text-muted-foreground truncate text-xs">@{actor.handle}</span>
+          </CommandItem>
+        )}
+      </Group>
       {query.length < MIN_SEARCH_TEXT && !channels.length && !people.length && !actions && (
         <p className="subtle p-3">Messaggi · minimo {MIN_SEARCH_TEXT} caratteri</p>
       )}
@@ -232,6 +203,7 @@ interface MatchesProps {
 
 const Matches = ({ text, list, onChange }: MatchesProps) => {
   const { shortDate } = useDates()
+  const leaveTo = useLeaveDialog()
   return (
     <Pages list={list} onChange={onChange} label="Altri risultati">
       {(pages, denied) => {
@@ -247,27 +219,28 @@ const Matches = ({ text, list, onChange }: MatchesProps) => {
             {pages.some((page) => page.partial === true) && (
               <p className="subtle px-3 py-1">Elenco incompleto: potrebbero mancare dei risultati.</p>
             )}
-            {rows.length > 0 && (
-              <CommandGroup>
-                <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Conversazioni</CommandGroupLabel>
-                {rows.map((row) => (
-                  <CommandItem key={row.id} value={`/${row.channel}/${row.id}`} className="menu-item items-start py-2" label={row.text}>
-                    <MessageSquare className="mt-1" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-muted-foreground flex items-center gap-2 text-xs">
-                        <strong className="text-primary font-medium">#{row.channel}</strong>
-                        <span className="truncate">@{row.author}</span>
-                        <span className="ml-auto shrink-0">{shortDate(row.at)}</span>
-                      </div>
-                      <p className="mt-1 line-clamp-2 wrap-anywhere">{highlighted(snippet(row.text), text)}</p>
-                      {row.replies > 0 && (
-                        <p className="text-muted-foreground mt-1 text-xs">{plural(row.replies, 'risposta', 'risposte')}</p>
-                      )}
+            <Group label="Conversazioni" items={rows}>
+              {(row) => (
+                <CommandItem
+                  key={row.id}
+                  value={`/${row.channel}/${row.id}`}
+                  className="menu-item items-start py-2"
+                  label={row.text}
+                  onSelect={leaveTo(threadIn(channelPath(row.channel), row.id, { find: text }), false)}
+                >
+                  <MessageSquare className="mt-1" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                      <strong className="text-primary font-medium">#{row.channel}</strong>
+                      <span className="truncate">@{row.author}</span>
+                      <span className="ml-auto shrink-0">{shortDate(row.at)}</span>
                     </div>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
+                    <p className="mt-1 line-clamp-2 wrap-anywhere">{highlighted(snippet(row.text), text)}</p>
+                    {row.replies > 0 && <p className="text-muted-foreground mt-1 text-xs">{plural(row.replies, 'risposta', 'risposte')}</p>}
+                  </div>
+                </CommandItem>
+              )}
+            </Group>
             {pages.length > 0 && !rows.length && (
               <p className="subtle p-3">Nessun messaggio trovato{(pages.at(-1)?.next ?? null) === null ? '' : ' in questa pagina'}.</p>
             )}
@@ -279,18 +252,26 @@ const Matches = ({ text, list, onChange }: MatchesProps) => {
 }
 
 export const useSearch = (scoped = false) => {
-  const dialog = useDialog()
+  const { handleShow, handleClose, show } = useDialog()
   const [composer, compose] = useTaskComposer()
   const create = () => {
     compose()
   }
   const dialogs = (
     <>
-      {dialog.show(<SearchDialog scoped={scoped} onNewTask={create} />)}
+      {show(
+        <SearchDialog
+          scoped={scoped}
+          onNewTask={() => {
+            handleClose()
+            compose()
+          }}
+        />
+      )}
       {composer}
     </>
   )
-  return { search: dialog.handleShow, create, dialogs }
+  return { search: handleShow, create, dialogs }
 }
 
 export const SearchButton = ({ scoped, ...button }: ComponentProps<'button'> & { scoped?: boolean }) => {

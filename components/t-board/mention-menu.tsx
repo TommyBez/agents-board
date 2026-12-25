@@ -6,7 +6,6 @@ import type { ReactNode, RefObject } from 'react'
 
 import { Avatar, KindBadge } from '@/components/ui/avatar'
 import { MAX_MENTION_SUGGESTIONS, mentionCandidates, mentionItemScore, peopleIn, rankActors, viaPerson } from '@/lib/mentions'
-import type { WorkspaceActor } from '@/lib/types'
 
 import { plural } from './format'
 import { useDirectory } from './workspace-data'
@@ -32,12 +31,9 @@ export const MentionMenu = ({ channel, controller, children }: MentionMenuProps)
   <TriggerMenu triggers={TRIGGERS} controller={controller}>
     {children}
     <TriggerMenuStatus className="sr-only">
-      {(state) => {
-        if (!state.open || !state.count) {
-          return ''
-        }
-        return `${plural(state.count, 'suggerimento', 'suggerimenti')}. Frecce su e giù per scegliere, Invio per inserire`
-      }}
+      {({ open, count }) =>
+        open && count ? `${plural(count, 'suggerimento', 'suggerimenti')}. Frecce su e giù per scegliere, Invio per inserire` : ''
+      }
     </TriggerMenuStatus>
     <TriggerMenuContent
       side="top"
@@ -63,32 +59,29 @@ export const MentionMenu = ({ channel, controller, children }: MentionMenuProps)
 const MentionOptions = ({ channel, query }: { channel: string; query: string }) => {
   const known = useDirectory()
   return rankActors(mentionCandidates(peopleIn(known, channel), known.viewer), query, MAX_MENTION_SUGGESTIONS).map((candidate) => (
-    <MentionOption key={candidate.handle} candidate={candidate} />
+    <TriggerMenuItem
+      key={candidate.handle}
+      value={candidate.handle}
+      label={candidate.handle}
+      keywords={[candidate.name]}
+      className="data-highlighted:bg-muted flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm"
+    >
+      <Avatar {...candidate} size="sm" />
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        <span className="truncate font-medium">
+          {candidate.name}
+          {candidate.via !== undefined && <span className="text-muted-foreground font-normal"> {viaPerson(candidate.via)}</span>}
+        </span>
+        <span className="text-muted-foreground truncate font-mono text-xs">@{candidate.handle}</span>
+      </span>
+      <KindBadge kind={candidate.kind} className="shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-medium" />
+    </TriggerMenuItem>
   ))
 }
 
-const MentionOption = ({ candidate }: { candidate: WorkspaceActor }) => (
-  <TriggerMenuItem
-    value={candidate.handle}
-    label={candidate.handle}
-    keywords={[candidate.name]}
-    className="data-highlighted:bg-muted flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm"
-  >
-    <Avatar {...candidate} size="sm" />
-    <span className="flex min-w-0 flex-1 flex-col leading-tight">
-      <span className="truncate font-medium">
-        {candidate.name}
-        {candidate.via !== undefined && <span className="text-muted-foreground font-normal"> {viaPerson(candidate.via)}</span>}
-      </span>
-      <span className="text-muted-foreground truncate font-mono text-xs">@{candidate.handle}</span>
-    </span>
-    <KindBadge kind={candidate.kind} className="shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-medium" />
-  </TriggerMenuItem>
-)
-
 interface MentionButtonProps {
   controller: TriggerMenuController
-  field: RefObject<HTMLTextAreaElement | HTMLInputElement | null>
+  field: RefObject<HTMLTextAreaElement | null>
 }
 
 export const MentionButton = ({ controller, field }: MentionButtonProps) => (
@@ -104,11 +97,9 @@ export const MentionButton = ({ controller, field }: MentionButtonProps) => (
       if (element) {
         if (document.activeElement !== element) {
           element.focus()
-          const end = element.value.length
-          element.setSelectionRange(end, end)
+          element.setSelectionRange(element.value.length, element.value.length)
         }
-        const caret = element.selectionStart ?? element.value.length
-        if (caret > 0 && !/\s/u.test(element.value[caret - 1])) {
+        if (/\S$/u.test(element.value.slice(0, element.selectionStart))) {
           controller.insert(' ')
         }
       }
