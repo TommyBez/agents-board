@@ -16,7 +16,8 @@ const { drizzle } = createRequire(import.meta.url)('drizzle-orm/node-postgres')
 before(async () => await createMember(db, 'admin'))
 const proof = (id) => ({ taskId: id, epoch: 2, token: 'old', until: new Date(0) })
 const ready = { state: 'ready', epoch: 2, for: 'team+dev' }
-const complete = { action: 'complete', text: 'Ready for review' }
+const RESULT = 'Ready for review'
+const complete = async (task) => await task.complete(RESULT)
 const lost = async () => await Promise.reject(new BoardError('claim_lost', 'lease expired', 409))
 
 test('a fresh lease is left alone, while one about to expire or already expired is due for renewal', () => {
@@ -118,7 +119,7 @@ test('settlement can reclaim the same expired reservation with or without a Boar
         },
       }
       assert.equal(await settleClaim(db, board, claim, complete), true)
-      assert.deepEqual(completed, [{ taskId: id, epoch: 3, token: 'new', text: complete.text }])
+      assert.deepEqual(completed, [{ taskId: id, epoch: 3, token: 'new', text: RESULT }])
       assert.equal(await claimForTask(db, id), null)
     })
   )
@@ -160,11 +161,13 @@ test('blocking preserves the approval reason and both blocking and failing relin
       }),
     },
   }
-  const block = { action: 'block', text: 'Publish?', kind: 'awaiting_approval' }
-  const fail = { action: 'fail', text: 'No permission' }
-  await Array.fromAsync([block, fail], async (outcome) => {
-    const claim = await storeClaim(db, proof(outcome.action))
-    assert.equal(await settleClaim(db, board, claim, outcome), true)
+  const settlements = {
+    block: async (task) => await task.block('Publish?', { kind: 'awaiting_approval' }),
+    fail: async (task) => await task.fail('No permission'),
+  }
+  await Array.fromAsync(Object.entries(settlements), async ([id, settlement]) => {
+    const claim = await storeClaim(db, proof(id))
+    assert.equal(await settleClaim(db, board, claim, settlement), true)
     assert.equal(await claimForTask(db, claim.taskId), null)
   })
   assert.deepEqual(events, [

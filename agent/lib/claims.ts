@@ -1,4 +1,4 @@
-import type { Board, MessageView } from '@vercel/board'
+import type { Board, HeldTask, MessageView } from '@vercel/board'
 
 import { isDevActorId } from '../../lib/agents'
 import { sameActor } from '../../lib/board/connection'
@@ -10,15 +10,11 @@ import type { AttemptRef, ClaimRecord } from '../../lib/dev-agent/records'
 import { LEASE_CHECK_MS } from '../../lib/dev-agent/timing'
 import { MAX_LEASE_SECONDS } from '../../lib/tasks/limits'
 import { currentTask } from '../../lib/tasks/state'
-import type { AWAITING_APPROVAL } from '../../lib/tasks/state'
 import { devClient } from './board'
 import { database } from './db'
 import type { Turn } from './session'
 
-export type Settlement =
-  | { action: 'complete'; text: string }
-  | { action: 'block'; text: string; kind: 'needs_input' | typeof AWAITING_APPROVAL }
-  | { action: 'fail'; text: string }
+export type Settlement = (task: HeldTask) => Promise<MessageView>
 
 export const claimDue = (claim: Pick<ClaimRecord, 'until'>, now = Date.now()): boolean => claim.until.getTime() - now <= LEASE_CHECK_MS
 
@@ -90,21 +86,10 @@ export const renewClaim = async (turn: Turn): Promise<void> => {
   }
 }
 
-const apply = async (board: Board, claim: ClaimRecord, settlement: Settlement): Promise<void> => {
-  const held = board.tasks.held(claim.taskId, claim)
-  if (settlement.action === 'complete') {
-    await held.complete(settlement.text)
-  } else if (settlement.action === 'block') {
-    await held.block(settlement.text, { kind: settlement.kind })
-  } else {
-    await held.fail(settlement.text)
-  }
-}
-
 export const settleClaim = async (db: Database, board: Board, claim: ClaimRecord, settlement: Settlement): Promise<boolean> => {
   let current = claim
   try {
-    await apply(board, claim, settlement)
+    await settlement(board.tasks.held(claim.taskId, claim))
   } catch (error) {
     if (asBoardError(error)?.code !== 'claim_lost') {
       throw error
@@ -112,7 +97,7 @@ export const settleClaim = async (db: Database, board: Board, claim: ClaimRecord
     const { message } = await board.thread(claim.taskId, { limit: 1 })
     const root = currentTask(message)
     const { task } = root
-    if (!task || task.epoch !== claim.epoch || !isDevActorId(task.for) || task.state !== 'ready') {
+    if (task?.epoch !== claim.epoch || !isDevActorId(task.for) || task.state !== 'ready') {
       await dropClaim(db, claim.taskId, claim.epoch)
       return false
     }
@@ -121,7 +106,7 @@ export const settleClaim = async (db: Database, board: Board, claim: ClaimRecord
       return false
     }
     current = await takeClaim(board, root, async (record) => await replaceExpiredClaim(db, claim, record))
-    await apply(board, current, settlement)
+    await settlement(board.tasks.held(claim.taskId, current))
   }
   await dropClaim(db, current.taskId, current.epoch)
   return true
