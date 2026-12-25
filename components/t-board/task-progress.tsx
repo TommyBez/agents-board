@@ -10,54 +10,49 @@ import { cn } from '@/lib/utils'
 import { useDates } from './dates'
 import { IntentLink } from './sidebar-nav'
 
-export type ProjectOverview = ReturnType<typeof projectsOf>[number]
-
-export const ProjectCards = ({ projects }: { projects: ProjectOverview[] }) => (
-  <section aria-label="Progetti" className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
-    {projects.map((project) => (
-      <ProjectCard key={project.name} project={project} />
-    ))}
-  </section>
-)
-
-const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue } }: { project: ProjectOverview }) => {
+export const ProjectCards = ({ projects }: { projects: ReturnType<typeof projectsOf> }) => {
   const { today, dueDay } = useDates()
   return (
-    <IntentLink
-      className={cn(
-        'bg-card block min-w-0 space-y-3 rounded-xl border p-4 text-left shadow-[0_1px_3px_#16214308]',
-        'hover:border-primary/35 hover:bg-accent/20'
-      )}
-      href={projectPath(name)}
-    >
-      <span className="flex items-center gap-2 text-[15px] font-semibold">
-        <Folder size={17} className="text-primary shrink-0" />
-        <span className="truncate">{name}</span>
-        <span className="text-muted-foreground ml-auto text-[13px] font-medium tabular-nums">{progress}%</span>
-      </span>
-      <span className="bg-muted block h-1.5 overflow-hidden rounded-full">
-        <span className="bg-primary block h-full rounded-full transition-[width]" style={{ width: `${progress}%` }} />
-      </span>
-      <span className="text-muted-foreground flex items-center gap-2 text-[12px]">
-        <span>
-          {done} di {total} completati
-        </span>
-        {blocked > 0 ? (
-          <span className="text-destructive ml-auto font-medium">{blocked} da verificare</span>
-        ) : (
-          nextDue && (
-            <time
-              dateTime={nextDue}
-              title="Prossima scadenza"
-              className={cn('ml-auto inline-flex items-center gap-1', nextDue < (today ?? '') && 'text-destructive font-medium')}
-            >
-              <CalendarDays size={13} />
-              {dueDay(nextDue)}
-            </time>
-          )
-        )}
-      </span>
-    </IntentLink>
+    <section aria-label="Progetti" className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
+      {projects.map(({ name, total, done, progress, blocked, nextDue }) => (
+        <IntentLink
+          key={name}
+          className={cn(
+            'bg-card block min-w-0 space-y-3 rounded-xl border p-4 text-left shadow-[0_1px_3px_#16214308]',
+            'hover:border-primary/35 hover:bg-accent/20'
+          )}
+          href={projectPath(name)}
+        >
+          <span className="flex items-center gap-2 text-[15px] font-semibold">
+            <Folder size={17} className="text-primary shrink-0" />
+            <span className="truncate">{name}</span>
+            <span className="text-muted-foreground ml-auto text-[13px] font-medium tabular-nums">{progress}%</span>
+          </span>
+          <span className="bg-muted block h-1.5 overflow-hidden rounded-full">
+            <span className="bg-primary block h-full rounded-full transition-[width]" style={{ width: `${progress}%` }} />
+          </span>
+          <span className="text-muted-foreground flex items-center gap-2 text-[12px]">
+            <span>
+              {done} di {total} completati
+            </span>
+            {blocked > 0 ? (
+              <span className="text-destructive ml-auto font-medium">{blocked} da verificare</span>
+            ) : (
+              nextDue && (
+                <time
+                  dateTime={nextDue}
+                  title="Prossima scadenza"
+                  className={cn('ml-auto inline-flex items-center gap-1', nextDue < (today ?? '') && 'text-destructive font-medium')}
+                >
+                  <CalendarDays size={13} />
+                  {dueDay(nextDue)}
+                </time>
+              )
+            )}
+          </span>
+        </IntentLink>
+      ))}
+    </section>
   )
 }
 

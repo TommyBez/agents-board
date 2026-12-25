@@ -13,7 +13,6 @@ import { ChannelSelect, DirectoryChoice } from './directory-choice'
 import type { TaskBoardMode } from './task-board'
 import { isFiltering, STATUS_FILTERS, UNASSIGNED } from './task-filters'
 import type { TaskFilters } from './task-filters'
-import type { ProjectOverview } from './task-progress'
 
 const LAYOUTS = [
   { value: 'list', title: 'Elenco', Icon: List },
@@ -24,7 +23,7 @@ export type TaskLayout = (typeof LAYOUTS)[number]['value']
 interface TaskFilterBarProps extends Controlled<TaskFilters> {
   kind: TaskBoardMode['kind']
   tasks: ChatTask[]
-  projects: ProjectOverview[]
+  projects: { name: string }[]
   onReset: () => void
   layout: TaskLayout
   onLayout: (layout: TaskLayout) => void
