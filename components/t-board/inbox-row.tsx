@@ -31,6 +31,12 @@ const REASONS = [
 
 const UNREAD_TASKS = { ready: 'Pronto per te', assigned: 'Assegnato a te' }
 
+const SNOOZES = [
+  { title: 'Tra un’ora', icon: Clock, wake: () => new Date(Date.now() + 3_600_000) },
+  { title: 'Domani alle 9', icon: CalendarDays, wake: tomorrow },
+  { title: 'Tra una settimana', icon: CalendarClock, wake: () => new Date(Date.now() + 7 * 86_400_000) },
+]
+
 const kindOf = ({ unreadTask, reasons }: Row) =>
   unreadTask ? UNREAD_TASKS[unreadTask] : REASONS.find(([key]) => reasons.includes(key))?.[1]
 
@@ -43,7 +49,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
   const { author } = row.last
   const { unread, snoozed } = shown
   const kind = kindOf(row)
-  const change = (input: InboxChange) => {
+  const change = (input: InboxChange) => () => {
     if (input.action === 'unread') {
       keptUnread.add(row.id)
     } else {
@@ -64,10 +70,6 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
       }
     })
   }
-  const snooze = (date: Date) => {
-    change({ action: 'snooze', id: row.id, until: date.toISOString() })
-  }
-  const title = unread ? 'Segna come letto' : 'Segna come da leggere'
   if (shown.gone) {
     return null
   }
@@ -120,66 +122,29 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
         </span>
       </ThreadLink>
       <div className="ml-auto flex basis-full justify-end gap-0.5 pt-1 sm:basis-auto sm:pt-0 sm:pl-2">
-        <button
-          type="button"
-          className="icon-btn"
+        <Button
+          icon={unread ? MailOpen : Mail}
           disabled={pending}
-          title={title}
-          aria-label={title}
-          onClick={() => {
-            change({ id: row.id, action: unread ? 'read' : 'unread' })
-          }}
-        >
-          {unread ? <MailOpen /> : <Mail />}
-        </button>
+          title={unread ? 'Segna come letto' : 'Segna come da leggere'}
+          onClick={change({ id: row.id, action: unread ? 'read' : 'unread' })}
+        />
         {snoozed === null ? (
           <Options
             disabled={pending}
             title="Posticipa"
-            items={[
-              {
-                title: 'Tra un’ora',
-                icon: Clock,
-                handleSelect: () => {
-                  snooze(new Date(Date.now() + 3_600_000))
-                },
+            items={SNOOZES.map(({ wake, ...option }) => ({
+              ...option,
+              handleSelect: () => {
+                change({ id: row.id, action: 'snooze', until: wake().toISOString() })()
               },
-              {
-                title: 'Domani alle 9',
-                icon: CalendarDays,
-                handleSelect: () => {
-                  snooze(tomorrow())
-                },
-              },
-              {
-                title: 'Tra una settimana',
-                icon: CalendarClock,
-                handleSelect: () => {
-                  snooze(new Date(Date.now() + 7 * 86_400_000))
-                },
-              },
-            ]}
+            }))}
           >
             <AlarmClock />
           </Options>
         ) : (
-          <Button
-            icon={AlarmClockOff}
-            disabled={pending}
-            title="Riporta in posta"
-            onClick={() => {
-              change({ id: row.id, action: 'unsnooze' })
-            }}
-          />
+          <Button icon={AlarmClockOff} disabled={pending} title="Riporta in posta" onClick={change({ id: row.id, action: 'unsnooze' })} />
         )}
-        <Button
-          icon={Archive}
-          disabled={pending}
-          title="Rimuovi dalla posta"
-          onClick={() => {
-            change({ id: row.id, action: 'remove' })
-          }}
-        />
+        <Button icon={Archive} disabled={pending} title="Rimuovi dalla posta" onClick={change({ id: row.id, action: 'remove' })} />
       </div>
     </article>
   )
