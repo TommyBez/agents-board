@@ -138,17 +138,13 @@ const NewRequest = async ({ space, me, query, destination, mode, ...data }: Requ
   )
 }
 
-const WriteLinks = async ({ me, destination, people }: RequestsProps) => {
-  if (!recipientsFor(await people, me).length) {
-    return null
-  }
-  return (
+const WriteLinks = async ({ me, destination, people }: RequestsProps) =>
+  recipientsFor(await people, me).length > 0 && (
     <div className="flex flex-wrap gap-2">
       <ButtonLink icon={PenLine} label="Scrivi" href={destination({ write: 'post' })} />
       <ButtonLink icon={ClipboardList} label="Affida un incarico" className="primary" href={destination({ write: 'assign' })} />
     </div>
   )
-}
 
 const Toolbar = ({ space, me, query, feed, destination }: RequestsProps) => {
   const { search, filter, project } = query.filters
