@@ -9,7 +9,6 @@ import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
 import { personName } from '@/lib/accounts/membership'
 import { fullName } from '@/lib/accounts/profile'
 import { activeAccount } from '@/lib/accounts/status'
-import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { invitation, member, organization, profile, user } from '@/lib/db/schema'
@@ -67,8 +66,7 @@ export const inviteToSpace = async (me: SessionMember, path: string, address: st
   demand(isValidEmail(email), 'Controlla l’indirizzo email.')
   const space = await managedSpace(me.userId, path)
   demand(space && space.status === 'active', 'Per invitare qualcuno, attiva prima lo spazio.')
-  const { url, digest: id } = newInvitationToken('space')
-  const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
+  const { digest: id, expiresAt, link } = newInvitationToken('space', INVITE_TTL_MS)
   await db.transaction(async (tx) => {
     const { rowCount } = await tx
       .update(organization)
@@ -81,11 +79,10 @@ export const inviteToSpace = async (me: SessionMember, path: string, address: st
     await cancelInvitations(tx, space.id, eq(invitation.email, email))
     await tx.insert(invitation).values({ id, organizationId: space.id, email, side, canConnect, inviterId: me.userId, expiresAt })
   })
-  const expires = formatDate(expiresAt, 'dayTime')
   return await deliverInvitation(
     invitation,
     id,
-    sendEmail(email, SpaceInviteEmail, { inviter: fullName(me), canConnect, space: space.name, purpose: space.purpose, url, expires })
+    sendEmail(email, SpaceInviteEmail, { inviter: fullName(me), canConnect, space: space.name, purpose: space.purpose, ...link })
   )
 }
 

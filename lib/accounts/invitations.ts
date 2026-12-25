@@ -7,7 +7,7 @@ import AdminAccessEmail from '@/emails/admin-access'
 import InviteEmail from '@/emails/invite'
 import InviteRequestEmail from '@/emails/invite-request'
 import { APP_URL } from '@/lib/app-url'
-import { formatDate, HOUR } from '@/lib/dates'
+import { HOUR } from '@/lib/dates'
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { invite, inviteRequest, member, profile } from '@/lib/db/schema'
@@ -65,10 +65,9 @@ export const acceptWorkspaceInvitation = async (token: string, account: { userId
 type Recipient = Pick<typeof invite.$inferInsert, 'email' | 'requestId'>
 
 const issue = async (tx: Tx, { email, requestId }: Recipient, inviter: SessionMember | null) => {
-  const { url, digest } = newInvitationToken('workspace')
+  const { digest, expiresAt, link } = newInvitationToken('workspace', inviter ? INVITE_TTL_MS : ADMIN_ACCESS_TTL_MS)
   const id = randomUUID()
   const now = new Date()
-  const expiresAt = new Date(now.getTime() + (inviter ? INVITE_TTL_MS : ADMIN_ACCESS_TTL_MS))
   await tx
     .update(invite)
     .set({ revokedAt: now })
@@ -78,7 +77,7 @@ const issue = async (tx: Tx, { email, requestId }: Recipient, inviter: SessionMe
     .values({ id, email, tokenHash: digest, invitedBy: inviter?.userId, requestId, expiresAt, createdAt: now })
     .onConflictDoNothing()
   demand(rowCount === 1, 'Un altro invito per questo indirizzo è appena stato creato. Ricarica la pagina.')
-  return { id, email, link: { url, expires: formatDate(expiresAt, 'dayTime') } }
+  return { id, email, link }
 }
 
 const inviteRecipient = async (recipient: (tx: Tx) => Recipient | Promise<Recipient>, inviter: SessionMember): Promise<void> => {
