@@ -17,7 +17,7 @@ import { accessPath, feedFields, FILTERS, SEARCH_PARAM, spacePath } from '@/lib/
 import type { FeedView, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
-import { RequestComposer } from './composer/request'
+import { RequestComposer } from './composer/composers'
 import { FeedLayout, TOOLBAR, heading, link, Panel, subheading } from './layouts'
 import { Lookup } from './people'
 import { Empty, Rows } from './rows'

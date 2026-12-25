@@ -1,10 +1,10 @@
 'use client'
 
-import { UsersRound } from 'lucide-react'
+import { LockKeyhole, UsersRound } from 'lucide-react'
 
 import { TextArea } from '@/components/ui/text-area'
 import { MAX_TEXT } from '@/lib/board/limits'
-import { writeAssignment, writeMessage } from '@/lib/spaces/actions'
+import { writeAssignment, writeInternally, writeMessage, writeReply } from '@/lib/spaces/actions'
 import { assignmentRoom, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
 import { spaceTitle } from '@/lib/spaces/model'
 import type { Participant, SpaceIntro } from '@/lib/spaces/model'
@@ -13,11 +13,10 @@ import { MAX_PROJECT } from '@/lib/tasks/labels'
 import { cn } from '@/lib/utils'
 
 import { recipientLabel } from '../recipient-select'
-import { AttachmentPicker } from './attachments'
 import { ComposerCard } from './card'
 import { useSpaceDraft } from './draft'
 import type { SpaceDraft } from './draft'
-import { RecipientField, TextField } from './fields'
+import { AttachmentPicker, DraftNotice, RecipientField, TextField } from './fields'
 
 const AssignmentFields = ({ draft, remaining }: { draft: SpaceDraft; remaining: number }) => (
   <>
@@ -106,6 +105,83 @@ export const RequestComposer = ({ space, writer, mode, to, recipients, suggestio
         <TextField draft={draft} label="Messaggio" maxLength={MAX_TEXT} />
       )}
       <AttachmentPicker draft={draft} />
+    </ComposerCard>
+  )
+}
+
+interface ReplyComposerProps {
+  space: SpaceIntro
+  writer: string
+  thread: string
+  recipients: Participant[]
+  reviewed: boolean
+}
+
+export const ReplyComposer = ({ space, writer, thread, recipients, reviewed }: ReplyComposerProps) => {
+  const draft = useSpaceDraft([writer, space.path, thread, reviewed ? 'from-inside' : 'reply'])
+  const recipient = recipients.find((person) => person.handle === draft.target)
+  return (
+    <ComposerCard
+      label="Nuova risposta"
+      title="Rispondi"
+      draft={draft}
+      action={async ({ to, ...message }) => await writeReply({ space: space.path, thread, ...message, to: to || undefined })}
+      complete
+      warning={reviewed && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Risposta condivisa con {space.name}.</p>}
+      review={reviewed ? { to: recipient ? `A ${recipientLabel(recipient, space.name)}` : 'Ai partecipanti al thread' } : undefined}
+      audience={{ icon: UsersRound, text: `Chi legge · ${space.name} e il team` }}
+      send={`Invia in ${spaceTitle(space)}`}
+    >
+      <RecipientField draft={draft} label="Menziona" empty="Nessuna menzione" people={recipients} client={space.name} />
+      <TextField draft={draft} label="Risposta" rows={3} maxLength={MAX_TEXT} />
+      <AttachmentPicker draft={draft} />
+    </ComposerCard>
+  )
+}
+
+interface InternalComposerProps {
+  space: string
+  writer: string
+  thread: string
+  channels: { path: string; isPrivate: boolean }[]
+}
+
+export const InternalComposer = ({ space, writer, thread, channels }: InternalComposerProps) => {
+  const draft = useSpaceDraft([writer, space, thread, 'internal'])
+  const channel = channels.find(({ path }) => path === draft.target)
+  const audience = channel ? `Solo Interno · #${channel.path}` : 'Solo Interno'
+  return (
+    <ComposerCard
+      label="Discussione interna"
+      title="Discuti in Interno"
+      draft={draft}
+      action={async ({ clientId, text, to }) => await writeInternally({ space, thread, clientId, text, channel: to })}
+      complete={Boolean(channel)}
+      warning={<p className="bg-sidebar rounded-lg p-3 text-sm">Solo per il team. Testo e file del cliente restano separati.</p>}
+      review={{ to: audience }}
+      audience={{ icon: LockKeyhole, text: audience }}
+      send="Invia in Interno"
+    >
+      <label className="label">
+        Dove scrivi
+        <select
+          className="field min-h-11"
+          required
+          value={draft.target}
+          onChange={(event) => {
+            draft.select(event.target.value, channel ? `#${channel.path}` : 'nessun canale')
+          }}
+        >
+          <option value="">Scegli un canale interno</option>
+          {channels.map(({ path, isPrivate }) => (
+            <option key={path} value={path}>
+              #{path} · {isPrivate ? 'Privato' : 'Tutto il team'}
+            </option>
+          ))}
+        </select>
+      </label>
+      <DraftNotice draft={draft} />
+      <TextField draft={draft} label="Messaggio" maxLength={MAX_TEXT} />
     </ComposerCard>
   )
 }

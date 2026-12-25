@@ -7,8 +7,8 @@ import { Button, ButtonLink } from '@/components/ui/button'
 import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
 
-import { AttachedFiles } from './attachments'
 import type { Message, SpaceDraft } from './draft'
+import { AttachedFiles } from './fields'
 
 interface ComposerCardProps {
   label: string
