@@ -29,16 +29,7 @@ export const ReplyComposer = ({ space, writer, thread, recipients, reviewed }: R
       label="Nuova risposta"
       title="Rispondi"
       draft={draft}
-      action={async () =>
-        await writeReply({
-          space: space.path,
-          thread,
-          clientId: draft.sendId(),
-          text: draft.text,
-          files: draft.files,
-          to: draft.target || undefined,
-        })
-      }
+      action={async ({ to, ...message }) => await writeReply({ space: space.path, thread, ...message, to: to || undefined })}
       complete
       warning={reviewed && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Risposta condivisa con {space.name}.</p>}
       review={reviewed ? { to: recipient ? `A ${recipientLabel(recipient, space.name)}` : 'Ai partecipanti al thread' } : undefined}

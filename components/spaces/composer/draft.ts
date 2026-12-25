@@ -15,6 +15,11 @@ interface Draft {
   clientId?: string
 }
 
+export interface Message extends Pick<Draft, 'text' | 'files'> {
+  clientId: string
+  to: string
+}
+
 const EMPTY: Draft = { text: '', files: [], expected: '', project: '', due: '' }
 const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length && !draft.expected && !draft.project && !draft.due)
 
@@ -70,11 +75,6 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     setProblem('')
     change({ files: draft.files.filter((_, position) => position !== index) })
   }
-  const sendId = () => {
-    const clientId = draft.clientId ?? crypto.randomUUID()
-    save({ ...draft, clientId })
-    return clientId
-  }
   const handleClear = () => {
     drafts.remove(key(target))
     setDraft(EMPTY)
@@ -82,15 +82,15 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     setProblem('')
     setReviewing(false)
   }
-  const sending = (action: () => Promise<ActionResult>) => async () => {
-    const result = attempt(action)
-    const kept = drafts.read(key(target))
+  const sending = (action: (message: Message) => Promise<ActionResult>) => async () => {
+    const sent = { ...draft, clientId: draft.clientId ?? crypto.randomUUID() }
+    setDraft(sent)
     drafts.remove(key(target))
-    const done = await result
-    if (!done.ok && kept) {
-      drafts.save(key(target), kept)
+    const result = await attempt(async () => await action({ clientId: sent.clientId, text: sent.text, files: sent.files, to: target }))
+    if (!result.ok) {
+      drafts.save(key(target), sent)
     }
-    return done
+    return result
   }
   return {
     ...draft,
@@ -102,10 +102,11 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     select,
     attach,
     detach,
-    review: setReviewing,
-    sendId,
-    handleClear,
     sending,
+    handleClear,
+    handleReview: () => {
+      setReviewing(!reviewing)
+    },
     handleDismissProblem: () => {
       setProblem('')
     },

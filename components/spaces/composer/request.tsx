@@ -63,11 +63,10 @@ interface RequestComposerProps {
 
 export const RequestComposer = ({ space, writer, mode, to, recipients, suggestion, close }: RequestComposerProps) => {
   const draft = useSpaceDraft([writer, space.path, mode], { to, suggestion })
-  const { text, files, expected, project, due } = draft
+  const { text, expected, project, due } = draft
   const assigning = mode === 'assign'
   const recipient = recipients.find((person) => person.handle === draft.target)
   const remaining = assignmentRoom(text, expected)
-  const message = () => ({ space: space.path, clientId: draft.sendId(), text, files, to: draft.target })
   const details = (
     <>
       <p>
@@ -83,7 +82,11 @@ export const RequestComposer = ({ space, writer, mode, to, recipients, suggestio
       title={assigning ? 'Affida un incarico' : 'Scrivi un messaggio'}
       close={close}
       draft={draft}
-      action={async () => await (assigning ? writeAssignment({ ...message(), expected, project, due }) : writeMessage(message()))}
+      action={async (message) =>
+        await (assigning
+          ? writeAssignment({ space: space.path, ...message, expected, project, due })
+          : writeMessage({ space: space.path, ...message }))
+      }
       complete={recipient !== undefined && (!assigning || (expected.trim() !== '' && remaining >= 0))}
       review={assigning ? { to: recipient ? `A ${recipientLabel(recipient, space.name)}` : '', details } : undefined}
       audience={{ icon: UsersRound, text: `Chi legge · ${space.name} e il team` }}
