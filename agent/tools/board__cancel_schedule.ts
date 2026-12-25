@@ -13,8 +13,7 @@ export default defineTool({
   async execute({ id }, ctx) {
     const { dev } = await openWorkspace(ctx)
     const schedules = await dev.schedules()
-    const schedule = schedules.find((item) => item.id === id)
-    if (!schedule || scheduleAuthor(schedule) !== DEV_PROFILE) {
+    if (!schedules.some((schedule) => schedule.id === id && scheduleAuthor(schedule) === DEV_PROFILE)) {
       throw new Error('Puoi annullare solo i messaggi in attesa che hai programmato tu.')
     }
     const { canceled } = await dev.cancelSchedule(id)
