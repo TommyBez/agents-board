@@ -7,10 +7,9 @@ import { team } from '@/lib/board'
 import { MAX_TASK_RESULT, MAX_TASK_TEXT } from '@/lib/board/limits'
 import { readableRoot } from '@/lib/board/threads'
 import { internalAccess } from '@/lib/channels/directory'
-import { channelSchema, CLIENT_ID_PATTERN, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
+import { channelSchema, CLIENT_ID_PATTERN, clientIdSchema, idempotentMessageId, messageIdSchema, textSchema } from '@/lib/inputs'
 import { internalAgents, withExactMentions } from '@/lib/people'
-import { ensure, STALE_TASK } from '@/lib/refusals'
-import type { RefusalCode, Wording } from '@/lib/refusals'
+import { ensure } from '@/lib/refusals'
 import { demand } from '@/lib/user-error'
 
 import { blockTask, claimTask, completeNow, releaseTask, renewTask, unblockTask } from './commands'
@@ -33,8 +32,6 @@ export const memberActor = (member: TaskPerson): TaskActor => {
   })
 }
 
-export const worded = (text: string, ...codes: RefusalCode[]): Wording => Object.fromEntries(codes.map((code) => [code, text]))
-
 export const done = async (change: Promise<unknown>): Promise<ActionResult> => {
   await change
   return { ok: true }
@@ -48,7 +45,7 @@ const planSchema = z.object({
       z
         .object({
           key: z.string().regex(PLAN_KEY_PATTERN),
-          text: z.string().trim().min(1).max(MAX_TASK_TEXT),
+          text: textSchema(MAX_TASK_TEXT),
           assignee: z.string().min(1).max(MAX_HANDLE_INPUT).nullable(),
           needs: z.array(messageIdSchema).max(MAX_NEEDS),
           priority: z.enum(PRIORITIES),
@@ -65,18 +62,6 @@ export type PlanInput = z.input<typeof planSchema>
 
 const DEV_NOT_STARTED = `Attività salvate. Per avviare Dev usa «${RETRY_WITH_DEV}» appena il task è pronto.`
 
-export const PLAN_WORDING: Wording = {
-  invalid_assignee: 'Una persona o un agente non è più disponibile in questo canale.',
-  ...worded(
-    'Puoi scegliere solo altre attività dello stesso canale.',
-    'invalid_needs',
-    'not_found',
-    'not_a_task',
-    'need_is_reply',
-    'need_in_other_channel'
-  ),
-}
-
 export const planTasks = async (input: PlanInput, member: TaskPerson): Promise<ActionResult> => {
   const parsed = planSchema.safeParse(input)
   demand(parsed.success, 'Controlla testo, scadenze e dipendenze del piano.')
@@ -91,17 +76,9 @@ export const planTasks = async (input: PlanInput, member: TaskPerson): Promise<A
   return { ok: true, id: tasks[0].id, warning: devStarted ? undefined : DEV_NOT_STARTED }
 }
 
-const UNAVAILABLE = 'Conversazione non disponibile o già convertita.'
-
-export const CONVERSION_WORDING: Wording = {
-  ...worded(UNAVAILABLE, 'not_a_root', 'already_a_task'),
-  invalid_assignee: 'Assegnatario non disponibile.',
-  dev_needs_admin: 'Dev può ricevere solo istruzioni scritte da te.',
-}
-
 export const convertToTask = async (input: { id: string; assignee: string | null }, member: TaskPerson): Promise<ActionResult> => {
   const original = await readableRoot(input.id, await internalAccess(member.userId))
-  demand(original, UNAVAILABLE)
+  ensure(original, 'not_a_root')
   const created = await promoteThread(memberActor(member), original, input.id, { needs: [], assignee: input.assignee })
   const startWarning = created.devStarted ? undefined : DEV_NOT_STARTED
   return { ok: true, id: created.task.id, warning: created.labeled ? startWarning : 'Task creato. Verifica l’assegnazione nel thread.' }
@@ -121,8 +98,6 @@ const ANSWERED = {
   changed: 'Risposta inviata. Il task è cambiato, verifica lo stato prima di sbloccarlo.',
   unconfirmed: 'Risposta inviata. Verifica lo stato del task e, se necessario, sbloccalo.',
 }
-
-export const WORK_WORDING = worded(STALE_TASK, 'task_assigned', 'task_claimed', 'task_waiting', 'task_blocked', 'task_finished')
 
 export const workOnTask = async (actor: TaskActor, root: TaskRoot, input: WorkInput): Promise<ActionResult> => {
   ensure(input.epoch === root.task.epoch, 'stale_epoch')
