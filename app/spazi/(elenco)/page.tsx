@@ -5,12 +5,11 @@ import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { AuthCard, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
-import { SkeletonStatus } from '@/components/skeleton'
 import { Frame } from '@/components/spaces/frame'
 import { FrameHeader } from '@/components/spaces/header'
 import { SPACE_ROW, body, heading, link, Panel, subheading } from '@/components/spaces/layouts'
 import { Empty, Rows } from '@/components/spaces/rows'
-import { RequestRowsSkeleton } from '@/components/spaces/skeletons'
+import { RequestListSkeleton } from '@/components/spaces/skeletons'
 import { ActionForm } from '@/components/ui/action-form'
 import { TextArea } from '@/components/ui/text-area'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
@@ -217,13 +216,7 @@ export default async function SpacesPage({ searchParams }: PageProps<'/spazi'>) 
         {me.internal && (
           <Panel>
             <h2 className={`border-b p-5 sm:px-6 ${subheading}`}>Da seguire</h2>
-            <Suspense
-              fallback={
-                <SkeletonStatus label="Caricamento delle richieste da seguire…">
-                  <RequestRowsSkeleton />
-                </SkeletonStatus>
-              }
-            >
+            <Suspense fallback={<RequestListSkeleton label="Caricamento delle richieste da seguire…" />}>
               <Overview me={me} spaces={spaces} />
             </Suspense>
           </Panel>

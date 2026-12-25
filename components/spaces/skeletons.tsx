@@ -15,7 +15,7 @@ import {
   TOOLBAR,
 } from './layouts'
 
-export const RequestRowsSkeleton = () => (
+const RequestRowsSkeleton = () => (
   <div className="divide-y">
     <SkeletonList count={4}>
       {(index) => (
@@ -27,6 +27,12 @@ export const RequestRowsSkeleton = () => (
       )}
     </SkeletonList>
   </div>
+)
+
+export const RequestListSkeleton = ({ label }: { label: string }) => (
+  <SkeletonStatus label={label}>
+    <RequestRowsSkeleton />
+  </SkeletonStatus>
 )
 
 export const FeedSkeleton = () => (

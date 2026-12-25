@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { spaceSession } from '@/app/spazi/[space]/space'
-import { Skeleton, SkeletonLines, SkeletonStatus } from '@/components/skeleton'
+import { Skeleton, SkeletonLines } from '@/components/skeleton'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { orNull, STALE_PAGE } from '@/lib/board/errors'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
@@ -21,7 +21,7 @@ import { RequestComposer } from './composer/request'
 import { FeedLayout, TOOLBAR, heading, link, Panel, subheading } from './layouts'
 import { Lookup } from './people'
 import { Empty, Rows } from './rows'
-import { RequestRowsSkeleton } from './skeletons'
+import { RequestListSkeleton } from './skeletons'
 import { introduction, Welcome } from './welcome'
 
 interface RequestsProps {
@@ -120,13 +120,7 @@ export const Requests = async ({ path, query }: { path: string; query: SpaceQuer
         </div>
         <Panel>
           <Toolbar {...props} />
-          <Suspense
-            fallback={
-              <SkeletonStatus label="Caricamento dell’elenco…">
-                <RequestRowsSkeleton />
-              </SkeletonStatus>
-            }
-          >
+          <Suspense fallback={<RequestListSkeleton label="Caricamento dell’elenco…" />}>
             <List {...props} />
           </Suspense>
         </Panel>
