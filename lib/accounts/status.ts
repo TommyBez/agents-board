@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 
 import type { Database } from '../db/database'
 import { profile, user } from '../db/schema'
@@ -14,13 +14,11 @@ export const adminEmail = (): string => {
 
 export const activeAccount = isNull(user.suspendedAt)
 
-export const isAdministrator = (email: string): boolean => normalizeEmail(email) === adminEmail()
-
 export const findAdministrator = async (db: Database): Promise<{ id: string; handle: string } | null> => {
   const [administrator] = await db
     .select({ id: user.id, handle: profile.handle })
     .from(user)
     .innerJoin(profile, eq(profile.userId, user.id))
-    .where(and(eq(sql`lower(${user.email})`, adminEmail()), activeAccount))
+    .where(and(eq(user.email, adminEmail()), activeAccount))
   return administrator ?? null
 }

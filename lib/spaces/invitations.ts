@@ -28,7 +28,7 @@ import type { Side } from './model'
 const unavailable = 'L’invito non è più disponibile. Chiedi al referente un nuovo invito.'
 
 const ofActiveSpace = and(eq(organization.id, invitation.organizationId), eq(organization.status, 'active'))
-const ownAddress = eq(sql`lower(${user.email})`, invitation.email)
+const ownAddress = eq(user.email, invitation.email)
 const usable = and(eq(invitation.status, 'pending'), gt(invitation.expiresAt, sql`now()`))
 
 export const findSpaceInvitation = async (token: string) => {
@@ -77,7 +77,7 @@ export const inviteToSpace = async (me: SessionMember, path: string, address: st
       .set({ firstContactEmail: sql`nullif(${organization.firstContactEmail}, ${email})` })
       .where(and(eq(organization.id, space.id), eq(organization.status, 'active')))
     demand(rowCount === 1, unavailable)
-    const spaces = await spacesOf(tx, eq(sql`lower(${user.email})`, email))
+    const spaces = await spacesOf(tx, eq(user.email, email))
     demand(!spaces.has(space.id), 'Questa persona fa già parte dello spazio.')
     demand(side !== 'team' || spaces.has(INTERNAL), 'Prima aggiungi questa persona a Interno.')
     await cancelInvitations(tx, space.id, eq(invitation.email, email))

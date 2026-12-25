@@ -11,7 +11,7 @@ import { demand } from '@/lib/user-error'
 import { personHandleIssue } from './handles'
 import { fullName } from './profile'
 import type { PersonName, ProfileFields } from './profile'
-import { activeAccount, isAdministrator } from './status'
+import { activeAccount, adminEmail } from './status'
 
 export const suspended = sql<boolean>`${not(activeAccount)}`
 
@@ -29,7 +29,7 @@ export const readAccount = async (userId: string) => {
     return null
   }
   const { profile: person, ...account } = row
-  const base = { userId, isAdmin: isAdministrator(account.email), ...account }
+  const base = { userId, isAdmin: account.email === adminEmail(), ...account }
   return person
     ? { ...base, onboarded: true as const, ...person }
     : { ...base, onboarded: false as const, handle: null, firstName: null, lastName: null }
@@ -38,10 +38,7 @@ export const readAccount = async (userId: string) => {
 export type Account = NonNullable<Awaited<ReturnType<typeof readAccount>>>
 
 export const accountByEmail = async (reader: Database, email: string): Promise<{ id: string; suspended: boolean } | null> => {
-  const [account] = await reader
-    .select({ id: user.id, suspended })
-    .from(user)
-    .where(eq(sql`lower(${user.email})`, email))
+  const [account] = await reader.select({ id: user.id, suspended }).from(user).where(eq(user.email, email))
   return account ?? null
 }
 

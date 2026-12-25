@@ -30,7 +30,7 @@ export const listMembers = async () =>
   await db
     .select({
       ...getTableColumns(user),
-      isAdmin: sql<boolean>`lower(${user.email}) = ${adminEmail()}`,
+      isAdmin: sql<boolean>`${user.email} = ${adminEmail()}`,
       suspended,
       handle: profile.handle,
     })

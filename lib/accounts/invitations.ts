@@ -54,7 +54,7 @@ export const acceptWorkspaceInvitation = async (token: string, account: { userId
     const { rowCount } = await tx
       .update(invite)
       .set({ usedAt: new Date(), usedByUserId: account.userId })
-      .where(and(eq(invite.tokenHash, digestOf(token)), usable, addressedTo(normalizeEmail(account.email))))
+      .where(and(eq(invite.tokenHash, digestOf(token)), usable, addressedTo(account.email)))
     if (rowCount !== 1) {
       return false
     }
