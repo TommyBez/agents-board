@@ -20,7 +20,6 @@ import { useViewer } from './workspace-data'
 
 export const ChannelMessages = ({ channel, page, pages }: { channel: string; page: Page<ChatThread>; pages: number }) => {
   const view = useView()
-  const viewer = useViewer()
   const today = useLocalDay()
   const typing = useTyping(channel)
   const threads = useMemo(() => page.items.toSorted((a, b) => a.root.createdAt.localeCompare(b.root.createdAt)), [page.items])
@@ -28,7 +27,7 @@ export const ChannelMessages = ({ channel, page, pages }: { channel: string; pag
   const [unseen, setUnseen] = useState(false)
   const latest = threads.at(-1)?.root
   const latestId = latest?.id
-  const mine = latest?.author.handle === viewer.handle
+  const mine = latest?.author.handle === useViewer().handle
   const bottom = () => {
     stick.handleFollow()
     setUnseen(false)
