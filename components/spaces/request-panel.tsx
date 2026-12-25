@@ -81,7 +81,7 @@ const Assignment = ({ task, progress, owner }: AssignmentProps) => (
 export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
   const { task, progress, can, history } = thread
   if (!task) {
-    return can.promote && <Promotion space={space} thread={thread} people={people} />
+    return thread.promote && <Promotion space={space} thread={thread} people={people} />
   }
   const owner = people.find((person) => person.handle === (task.claimedBy ?? task.assignee))
   const target = { space: space.path, task: task.id, epoch: task.epoch }
