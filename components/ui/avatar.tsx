@@ -40,11 +40,8 @@ export interface AvatarProps extends NamedActor {
   className?: string
 }
 
-const seedOf = (handle: string) =>
-  Array.from(handle, (character) => character.codePointAt(0) ?? 0).reduce((seed, code) => (seed * 31 + code) % 2 ** 32, 0)
-
 export const Avatar = ({ handle, kind, name, size = 'md', className }: AvatarProps) => {
-  const seed = seedOf(handle)
+  const seed = Array.from(handle, (character) => character.codePointAt(0) ?? 0).reduce((value, code) => (value * 31 + code) % 2 ** 32, 0)
   const [backgroundColor, color] = kind === 'agent' ? ['#ffdb8d', '#6d4800'] : swatches[seed % swatches.length]
   const [firstWord, ...otherWords] = name.replace(/^@/u, '').trim().split(/\s+/u)
   const lastWord = otherWords.at(-1)
