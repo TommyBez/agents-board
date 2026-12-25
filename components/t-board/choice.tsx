@@ -17,6 +17,8 @@ import {
 import { Check, ChevronDown, Search } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { Avatar } from '@/components/ui/avatar'
+import type { AvatarProps } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 
 export interface ChoiceItem<Value extends string = string> {
@@ -39,6 +41,12 @@ export interface ChoiceProps<Value extends string = string> {
   className?: string
 }
 
+export const actorItem = (actor: AvatarProps, label = `${actor.name} (@${actor.handle})`): ChoiceItem => ({
+  value: actor.handle,
+  label,
+  icon: <Avatar {...actor} size="xs" />,
+})
+
 export const CHOICE_POPUP =
   'surface z-50 flex w-[max(var(--anchor-width),208px)] max-w-[min(calc(100vw-24px),var(--available-width))] max-h-[min(340px,var(--available-height))] flex-col rounded-xl p-1.5 text-sm outline-none'
 export const CHOICE_ROW =
@@ -55,16 +63,7 @@ export const Choice = <Value extends string>({
   placeholder,
   className,
 }: ChoiceProps<Value>) => {
-  const groups = new Map<string, ChoiceItem<Value>[]>()
-  for (const item of items) {
-    const group = item.group ?? ''
-    const members = groups.get(group)
-    if (members) {
-      members.push(item)
-    } else {
-      groups.set(group, [item])
-    }
-  }
+  const groups = [...new Set(items.map(({ group }) => group))]
   const current = items.find((item) => item.value === value)
   const search = items.length > 6
   const key = (item: ChoiceItem<Value>) => `option:${item.value}`
@@ -114,23 +113,25 @@ export const Choice = <Value extends string>({
             </>
           )}
           <SelectList className="min-h-0 overflow-y-auto overscroll-contain">
-            {Array.from(groups, ([name, options]) => {
-              const rows = options.map((item) => (
-                <SelectItem key={key(item)} value={key(item)} label={item.label} disabled={item.disabled} className={CHOICE_ROW}>
-                  {item.icon}
-                  <span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
-                  <SelectItemIndicator className="text-primary ml-auto shrink-0">
-                    <Check size={16} strokeWidth={2.2} />
-                  </SelectItemIndicator>
-                </SelectItem>
-              ))
-              return name ? (
-                <SelectGroup key={name}>
-                  <SelectGroupLabel className="eyebrow px-2.5 pt-2 pb-1">{name}</SelectGroupLabel>
+            {groups.map((group) => {
+              const rows = items
+                .filter((item) => item.group === group)
+                .map((item) => (
+                  <SelectItem key={key(item)} value={key(item)} label={item.label} disabled={item.disabled} className={CHOICE_ROW}>
+                    {item.icon}
+                    <span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
+                    <SelectItemIndicator className="text-primary ml-auto shrink-0">
+                      <Check size={16} strokeWidth={2.2} />
+                    </SelectItemIndicator>
+                  </SelectItem>
+                ))
+              return group === undefined ? (
+                rows
+              ) : (
+                <SelectGroup key={group}>
+                  <SelectGroupLabel className="eyebrow px-2.5 pt-2 pb-1">{group}</SelectGroupLabel>
                   {rows}
                 </SelectGroup>
-              ) : (
-                rows
               )
             })}
           </SelectList>

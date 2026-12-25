@@ -1,14 +1,13 @@
 import { Columns3, List, Search, SlidersHorizontal, X } from 'lucide-react'
 import { Suspense, useState } from 'react'
 
-import { Avatar } from '@/components/ui/avatar'
 import { nameVia } from '@/lib/mentions'
 import { concerns } from '@/lib/tasks/overview'
 import type { ChatTask, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { ChannelSelect } from './channel-select'
-import { Choice } from './choice'
+import { actorItem, Choice } from './choice'
 import type { TaskBoardMode } from './task-board'
 import { isFiltering, STATUS_FILTERS, UNASSIGNED } from './task-filters'
 import type { TaskFilters } from './task-filters'
@@ -174,7 +173,7 @@ const PersonFilter = ({ people, value, onChange, disabled }: PersonFilterProps &
     items={[
       { value: '', label: 'Tutti i responsabili' },
       { value: UNASSIGNED, label: 'Da assegnare' },
-      ...people.map((actor) => ({ value: actor.handle, label: nameVia(actor), icon: <Avatar {...actor} size="xs" /> })),
+      ...people.map((actor) => actorItem(actor, nameVia(actor))),
     ]}
   />
 )
