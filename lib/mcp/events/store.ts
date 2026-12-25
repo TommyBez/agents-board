@@ -67,9 +67,10 @@ const state = ({ suspended, lastError, lastDeliveryAt, failedSince }: Subscripti
 })
 
 export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
-  async prepare(key, context) {
-    const owner = eventOwner(key.principal)
-    if (key.url.length > 4096) {
+  async prepare({ id, principal, url, name, arguments: args }, { signal }) {
+    const owner = eventOwner(principal)
+    const { consentId, workspace: sourceId } = owner
+    if (url.length > 4096) {
       throw new ProtocolError(-32_602, 'Callback URL too long')
     }
     const operationId = randomUUID()
@@ -77,48 +78,38 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
       const [consent] = await tx
         .select({ consentId: oauthConsent.id, authorizedAt: oauthConsent.updatedAt })
         .from(oauthConsent)
-        .where(eq(oauthConsent.id, owner.consentId))
+        .where(eq(oauthConsent.id, consentId))
         .for('update')
       demandAccess(isCurrentConsent(owner, consent))
       const now = new Date()
       const reservedUntil = new Date(now.getTime() + RESERVATION_MS)
-      const sameGrant = eq(subscriptions.consentId, owner.consentId)
+      const sameGrant = eq(subscriptions.consentId, consentId)
       const expired = lte(sql`greatest(${subscriptions.expiresAt}, ${subscriptions.reservedUntil})`, now)
-      const replaced = and(eq(subscriptions.sourceId, owner.workspace), ne(subscriptions.principal, key.principal))
+      const replaced = and(eq(subscriptions.sourceId, sourceId), ne(subscriptions.principal, principal))
       await tx.delete(subscriptions).where(and(sameGrant, or(expired, replaced)))
-      const others = await tx.$count(subscriptions, and(sameGrant, ne(subscriptions.id, key.id)))
+      const others = await tx.$count(subscriptions, and(sameGrant, ne(subscriptions.id, id)))
       if (others >= MAX_SUBSCRIPTIONS) {
         throw new ProtocolError(-32_013, 'Too many subscriptions')
       }
-      context.signal.throwIfAborted()
+      signal.throwIfAborted()
       await tx
         .insert(subscriptions)
-        .values({
-          id: key.id,
-          consentId: owner.consentId,
-          sourceId: owner.workspace,
-          principal: key.principal,
-          name: key.name,
-          arguments: key.arguments,
-          operationId,
-          reservedUntil,
-        })
+        .values({ id, consentId, sourceId, principal, name, arguments: args, operationId, reservedUntil })
         .onConflictDoUpdate({ target: subscriptions.id, set: { operationId, reservedUntil } })
     })
     return operationId
   },
-  async upsert(subscription, context, operationId) {
-    const { id, url, secret, refreshBefore } = subscription
+  async upsert({ id, url, secret, name, arguments: args, refreshBefore, cursor, maxAgeMs = 0 }, { principal, signal }, operationId) {
     const expiresAt = new Date(refreshBefore ?? 0)
-    const filters = await resolveFilters(context.principal, subscription.name, subscription.arguments)
+    const filters = await resolveFilters(principal, name, args)
     demandAccess(filters !== null)
     const endpoint = await seal(endpointOf(id), JSON.stringify({ url, secret }))
-    const truncated = subscription.cursor !== null || (subscription.maxAgeMs ?? 0) > 0
+    const truncated = cursor !== null || maxAgeMs > 0
     return await db.transaction(async (tx) => {
       const rows = await tx
         .select()
         .from(subscriptions)
-        .where(and(eq(subscriptions.id, id), eq(subscriptions.principal, context.principal), eq(subscriptions.operationId, operationId)))
+        .where(and(eq(subscriptions.id, id), eq(subscriptions.principal, principal), eq(subscriptions.operationId, operationId)))
         .for('update')
       const row = rows.at(0)
       const now = new Date()
@@ -128,7 +119,7 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
       }
       demandAccess(row.reservedUntil > now)
       const renew = row.expiresAt !== null && row.expiresAt > now && !row.suspended
-      context.signal.throwIfAborted()
+      signal.throwIfAborted()
       const [saved] = await tx
         .update(subscriptions)
         .set({

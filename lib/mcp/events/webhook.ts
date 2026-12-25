@@ -152,14 +152,14 @@ export const signedPost = async (
 }
 
 export const webhookDelivery = (transport: WebhookTransport = postPublic): ExperimentalMcpWebhookDelivery => ({
-  async verifyEndpoint(target, context) {
+  async verifyEndpoint(target, { principal, signal }) {
     if (await verifiedEndpoint(target)) {
       return { verified: true }
     }
-    await checkChallengeLimit(context.principal)
-    context.signal.throwIfAborted()
+    await checkChallengeLimit(principal)
+    signal.throwIfAborted()
     const challenge = randomBytes(32).toString('base64url')
-    const { response, failure } = await signedPost(target, { type: 'verification', challenge }, randomUUID(), transport, context.signal)
+    const { response, failure } = await signedPost(target, { type: 'verification', challenge }, randomUUID(), transport, signal)
     const answer: unknown = response?.ok === true && (await response.json().catch(() => null))
     const { success } = z.object({ challenge: z.literal(challenge) }).safeParse(answer)
     return success ? { verified: true } : { verified: false, reason: failure ?? 'challenge_failed' }
