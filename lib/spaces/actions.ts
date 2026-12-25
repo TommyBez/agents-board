@@ -45,7 +45,7 @@ const checked = async <Allowed extends Gate, Schema extends z.ZodType>(
   input: unknown,
   operation: (me: Gates[Allowed], values: z.output<Schema>) => Promise<Done>
 ): Promise<ActionResult> =>
-  await runAction<Allowed, ActionResult>(
+  await runAction(
     gate,
     async (me) => {
       const parsed = schema.safeParse(input, { error: () => 'Richiesta non valida.' })

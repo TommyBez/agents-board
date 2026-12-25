@@ -17,10 +17,6 @@ export interface Gates {
 }
 
 type Gate = keyof Gates
-interface Refused {
-  ok: false
-  error: string
-}
 
 const onboarded = (me: Account): SessionMember | string => (me.onboarded ? me : 'Completa prima il tuo profilo.')
 
@@ -31,10 +27,7 @@ const admitted: { [G in Gate]: (me: Account) => Gates[G] | string } = {
   administrator: (me) => (me.isAdmin ? onboarded(me) : 'Operazione riservata all’amministratore.'),
 }
 
-export const attemptAction = async <Result extends ActionResult>(
-  operation: () => Promise<Result>,
-  failure = ACTION_FAILED
-): Promise<Result | Refused> => {
+export const attemptAction = async (operation: () => Promise<ActionResult>, failure = ACTION_FAILED): Promise<ActionResult> => {
   try {
     return await operation()
   } catch (error) {
@@ -47,20 +40,18 @@ export const attemptAction = async <Result extends ActionResult>(
   }
 }
 
-export const runAction = async <Allowed extends Gate, Result extends ActionResult>(
+export const runAction = async <Allowed extends Gate>(
   gate: Allowed,
-  operation: (me: Gates[Allowed]) => Promise<Result>,
+  operation: (me: Gates[Allowed]) => Promise<ActionResult>,
   failure?: string
-): Promise<Result | Refused> =>
-  await attemptAction<Result | Refused>(async () => {
+): Promise<ActionResult> =>
+  await attemptAction(async () => {
     const me = await getSessionUser()
     const outcome = me ? admitted[gate](me) : 'La sessione è scaduta. Accedi di nuovo.'
     return typeof outcome === 'string' ? { ok: false, error: outcome } : await operation(outcome)
   }, failure)
 
-export const memberAction = async <Result extends ActionResult>(
-  operation: (member: SessionMember) => Promise<Result>
-): Promise<Result | Refused> =>
+export const memberAction = async (operation: (member: SessionMember) => Promise<ActionResult>): Promise<ActionResult> =>
   await runAction('member', async (member) => {
     const result = await operation(member)
     if (result.ok) {
