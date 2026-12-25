@@ -35,12 +35,12 @@ const capabilities = async (actor: HumanActor, root: TaskRoot, record: Decision 
 
 export type SharedThread = NonNullable<Awaited<ReturnType<typeof sharedThread>>>
 
-export const sharedThread = async (actor: HumanActor, reader: HumanActor['person'] | null, id: string, after?: string) => {
-  if (!MESSAGE_ID_PATTERN.test(id) || (after !== undefined && !MESSAGE_ID_PATTERN.test(after))) {
+export const sharedThread = async (actor: HumanActor, reader: HumanActor['person'] | null, id: string, after = id) => {
+  if (!MESSAGE_ID_PATTERN.test(id) || !MESSAGE_ID_PATTERN.test(after)) {
     return null
   }
   const [thread, history] = await Promise.all([
-    orNull(actor.board.thread(id, { after: after ?? id, limit: PAGE + 1 }), [400, 403, 404]),
+    orNull(actor.board.thread(id, { after, limit: PAGE + 1 }), [400, 403, 404]),
     decisionHistory(actor.shared.space.id, id),
   ])
   if (!thread || thread.message.deleted || thread.message.id !== id || thread.message.channel !== actor.shared.space.path) {
