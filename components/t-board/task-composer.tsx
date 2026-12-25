@@ -6,7 +6,7 @@ import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/tri
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useMemo, useRef, useState } from 'react'
-import type { ComponentProps, SubmitEvent } from 'react'
+import type { ComponentProps } from 'react'
 
 import { useSubmission } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
@@ -198,21 +198,13 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
       })
     }
   }
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    const empty = steps.findIndex((item) => !item.text.trim())
-    if (empty === -1 && tooMany === -1) {
-      return
-    }
-    event.preventDefault()
-    update({ active: empty === -1 ? tooMany : empty })
-  }
   const submitLabel = multi ? `Crea ${steps.length} task` : 'Crea task'
   const earlier = steps
     .slice(0, active)
     .map((item, index) => ({ id: item.key, text: `Passaggio ${index + 1} · ${item.text || 'Senza titolo'}` }))
   return (
     <Modal title={multi ? 'Nuovo piano' : 'Nuovo task'} busy={pending} className={multi ? 'max-w-[810px]' : 'max-w-[580px]'}>
-      <form className="flex min-h-0 flex-1 flex-col" {...form} onSubmit={submit}>
+      <form className="flex min-h-0 flex-1 flex-col" {...form}>
         <div className="scroll-pane">
           <fieldset disabled={pending} className="min-w-0 space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">
