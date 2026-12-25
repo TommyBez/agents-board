@@ -1,5 +1,5 @@
 import 'server-only'
-import { AlarmClock, CheckCheck, Search } from 'lucide-react'
+import { AlarmClock, CheckCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { inbox } from '@/app/(interno)/workspace'
@@ -19,9 +19,7 @@ import { ViewMain } from './view-frame'
 export const InboxHeader = () => (
   <>
     <PanelHeader {...PAGES.posta}>
-      <SearchButton className="icon-btn ml-auto" aria-label="Cerca">
-        <Search />
-      </SearchButton>
+      <SearchButton className="ml-auto" aria-label="Cerca" />
     </PanelHeader>
     <div className="mx-auto w-full max-w-[980px] px-4 pt-5 sm:px-7">
       <InboxTabs />

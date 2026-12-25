@@ -4,11 +4,12 @@ import { Command, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, Co
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { Hash, LockKeyhole, MessageSquare, Plus, Search as SearchIcon, X } from 'lucide-react'
 import { Suspense, useEffect, useRef, useState } from 'react'
-import type { ComponentProps, ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { z } from 'zod/mini'
 
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import type { ButtonProps } from '@/components/ui/button'
 import { useDialog, useDialogState } from '@/components/ui/dialog'
 import { highlighted } from '@/components/ui/message-body'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
@@ -144,13 +145,7 @@ const SearchDialog = ({ scoped, onNewTask }: { scoped: boolean; onNewTask: () =>
   )
 }
 
-interface GroupProps<Item> {
-  label: string
-  items: Item[]
-  children: (item: Item) => ReactElement
-}
-
-const Group = <Item,>({ label, items, children }: GroupProps<Item>) =>
+const Group = <Item,>({ label, items, children }: { label: string; items: Item[]; children: (item: Item) => ReactElement }) =>
   items.length > 0 && (
     <CommandGroup>
       <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">{label}</CommandGroupLabel>
@@ -158,13 +153,7 @@ const Group = <Item,>({ label, items, children }: GroupProps<Item>) =>
     </CommandGroup>
   )
 
-interface SuggestionsProps {
-  query: string
-  filter: string
-  actions: number
-}
-
-const Suggestions = ({ query, filter, actions }: SuggestionsProps) => {
+const Suggestions = ({ query, filter, actions }: { query: string; filter: string; actions: number }) => {
   const known = useDirectory()
   const leaveTo = useLeaveDialog()
   const { agents, people: everyone } = known.everyone
@@ -196,13 +185,7 @@ const Suggestions = ({ query, filter, actions }: SuggestionsProps) => {
   )
 }
 
-interface MatchesProps {
-  text: string
-  list: Paged<SearchPage>
-  onChange: (list: Paged<SearchPage>) => void
-}
-
-const Matches = ({ text, list, onChange }: MatchesProps) => {
+const Matches = ({ text, list, onChange }: { text: string; list: Paged<SearchPage>; onChange: (list: Paged<SearchPage>) => void }) => {
   const { shortDate } = useDates()
   const leaveTo = useLeaveDialog()
   return (
@@ -275,11 +258,11 @@ export const useSearch = (scoped = false) => {
   return { search: handleShow, create, dialogs }
 }
 
-export const SearchButton = ({ scoped, ...button }: ComponentProps<'button'> & { scoped?: boolean }) => {
+export const SearchButton = ({ scoped, ...button }: ButtonProps & { scoped?: boolean }) => {
   const { search, dialogs } = useSearch(scoped)
   return (
     <>
-      <button type="button" aria-haspopup="dialog" {...button} onClick={search} />
+      <Button icon={SearchIcon} aria-haspopup="dialog" {...button} onClick={search} />
       {dialogs}
     </>
   )

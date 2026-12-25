@@ -5,9 +5,8 @@ import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, ExternalLi
 import { catchError } from 'next/error'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Fragment, Suspense, use, useLayoutEffect, useOptimistic, useRef, useTransition } from 'react'
+import { Fragment, startTransition, Suspense, use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 
-import { attemptOrToast } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
 import { MAX_THREAD_REPLIES } from '@/lib/board/limits'
 import { channelPath, pagedPath, threadIn, threadPath } from '@/lib/channels/routes'
@@ -17,13 +16,14 @@ import { inspectTaskBrief } from '@/lib/mcp/briefs'
 import type { ThreadData } from '@/lib/messages/queries'
 import type { TasksPage } from '@/lib/tasks/page'
 
+import { useFollowing } from './channel-actions'
 import { ReplyComposer } from './composer'
 import { DayBreak } from './dates'
 import { plural } from './format'
 import { MessageRow, useSaveToInbox } from './message-item'
 import { TaskDetails } from './task-details'
 import { ThreadFind, useThreadFind } from './thread-find'
-import { CloseLink, useView } from './thread-link'
+import { CloseLink, keptUnread, useView } from './thread-link'
 import { TypingStatus, useTyping } from './typing'
 import { copyLink, copyWithNotice, Options } from './ui'
 import { useStickToBottom } from './use-stick-to-bottom'
@@ -52,17 +52,16 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
     router.replace(pagedPath(view, jump.pages), { scroll: false })
   }
   const { root } = data
-  const panel = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const node = panel.current
-    return () => {
-      if (node?.contains(document.activeElement) === true) {
+  const watchFocus = useCallback(
+    (node: HTMLDivElement) => () => {
+      if (node.contains(document.activeElement)) {
         requestAnimationFrame(() => {
           returnFocus(id)
         })
       }
-    }
-  }, [id])
+    },
+    [id]
+  )
   const stick = useStickToBottom(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
@@ -99,7 +98,7 @@ export const ThreadPanel = ({ id, data, jump, following, channelFollowed, tasks 
     }
   }, [stick, find.found])
   return (
-    <div ref={panel} className="contents">
+    <div ref={watchFocus} className="contents">
       <div className="panel-header gap-2 sm:px-4">
         <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 rounded-md text-[16px] font-semibold tracking-tight">
           {data.task ? 'Task' : 'Conversazione'}
@@ -208,16 +207,9 @@ const ThreadMenu = ({ id, data, onFind, following: followed, channelFollowed }: 
   const { root, task } = data
   const viewer = useViewer()
   const saving = useSaveToInbox(root.id)
-  const [changing, start] = useTransition()
-  const pending = saving.pending || changing
-  const [following, show] = useOptimistic(followed && use(followed))
+  const { pending: changing, following, change } = useFollowing(followed && use(followed), { id: root.id })
   const inFollowedChannel = channelFollowed && use(channelFollowed)
-  const change = (action: 'follow' | 'unfollow', notice?: string) => () => {
-    start(async () => {
-      show(action === 'follow')
-      await attemptOrToast(async () => await updateInbox({ id: root.id, action }), notice)
-    })
-  }
+  const pending = saving.pending || changing
   return (
     <>
       {typeof following === 'boolean' && (
@@ -258,3 +250,21 @@ const ThreadMenu = ({ id, data, onFind, following: followed, channelFollowed }: 
 }
 
 const ThreadMenuBoundary = catchError((props: ThreadMenuProps) => <ThreadMenu {...props} />)
+
+export const MarkRead = ({ id, unread }: { id: string; unread: Promise<boolean> }) => {
+  const handled = useRef<Promise<boolean> | null>(null)
+  const markOnOpen = useEffectEvent(async () => {
+    if (handled.current !== unread) {
+      handled.current = unread
+      if ((await unread) && !keptUnread.has(id)) {
+        startTransition(() => {
+          updateInbox({ action: 'read', id }).catch(() => null)
+        })
+      }
+    }
+  })
+  useEffect(() => {
+    markOnOpen().catch(() => null)
+  }, [])
+  return null
+}

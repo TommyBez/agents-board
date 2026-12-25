@@ -9,7 +9,6 @@ import { peopleIn } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
 import { compareTasks, progressOf } from '@/lib/tasks/overview'
 import { isFinished, needsReview } from '@/lib/tasks/state'
-import { cn } from '@/lib/utils'
 
 import { PeopleButton } from './people-dialog'
 import { TaskMeta, TaskPerson, TaskStateBadge } from './task-card'
@@ -21,19 +20,19 @@ export const ChannelSummary = async ({ channel }: { channel: Promise<string> }) 
   const tasks = await channelTasks(path)
   const { items } = tasks
   const open = items.filter((task) => !isFinished(task.state)).toSorted(compareTasks)
-  const { done: completed, total, progress } = progressOf(items)
+  const { done, total, progress } = progressOf(items)
   const issues = items.filter((item) => needsReview(item.state))
   return total ? (
     <>
       <div className="text-muted-foreground flex items-center justify-between gap-2 text-[12px] tabular-nums">
         <span className="inline-flex items-center gap-1.5">
           <CircleCheckBig size={14} />
-          {completed} di {total} completati
+          {done} di {total} completati
         </span>
         <span className="text-foreground font-semibold">{progress}%</span>
       </div>
       <div className="mt-2 mb-5 flex h-1.5 overflow-hidden rounded-full bg-[#e7eaf3]">
-        <span className="bg-[#20ae82]" style={{ width: `${(completed / total) * 100}%` }} />
+        <span className="bg-[#20ae82]" style={{ width: `${(done / total) * 100}%` }} />
         <span className="bg-[#f7b157]" style={{ width: `${(issues.length / total) * 100}%` }} />
       </div>
       {tasks.next !== null && <p className="subtle mb-3">Primi {items.length} task</p>}
@@ -41,10 +40,7 @@ export const ChannelSummary = async ({ channel }: { channel: Promise<string> }) 
         {[...new Set([...issues, ...open])].slice(0, 4).map((task) => (
           <ThreadLink
             id={task.id}
-            className={cn(
-              'flex w-full min-w-0 flex-col gap-2 rounded-xl border bg-white p-3 text-left',
-              'hover:border-primary/35 shadow-[0_1px_2px_#30375208]'
-            )}
+            className="hover:border-primary/35 flex w-full min-w-0 flex-col gap-2 rounded-xl border bg-white p-3 text-left shadow-[0_1px_2px_#30375208]"
             key={task.id}
           >
             <span className="flex w-full items-center justify-between gap-2">

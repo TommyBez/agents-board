@@ -9,8 +9,9 @@ import { useDialogState } from '@/components/ui/dialog'
 import { pagedPath, THREAD_SEGMENT, threadIn } from '@/lib/channels/routes'
 import type { ThreadJump } from '@/lib/channels/routes'
 
-import { keptUnread } from './kept-unread'
 import { closeNavigation } from './sidebar-nav'
+
+export const keptUnread = new Set<string>()
 
 export const useOpenThread = () => useParams<{ id?: string }>().id
 

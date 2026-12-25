@@ -17,9 +17,8 @@ import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'
 import { tomorrow } from './format'
-import { keptUnread } from './kept-unread'
 import { INBOX_ROW } from './row-layout'
-import { ThreadLink } from './thread-link'
+import { keptUnread, ThreadLink } from './thread-link'
 import { Options } from './ui'
 
 const REASONS = [

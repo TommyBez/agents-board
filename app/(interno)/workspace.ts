@@ -31,13 +31,19 @@ export const workspaceSession = cache(async () => {
 
 type Session = Awaited<ReturnType<typeof workspaceSession>>
 
-const loader = <Args extends unknown[], Result>(load: (session: Session, ...args: Args) => Promise<Result>) =>
+const loader = <Args extends unknown[], Result>(load: (session: Session, ...args: Args) => Result | Promise<Result>) =>
   cache(async (...args: Args) => await load(await workspaceSession(), ...args))
 
-export const viewerActor = cache(async (): Promise<NamedActor> => {
-  const { member } = await workspaceSession()
-  return { handle: member.handle, name: fullName(member.firstName, member.lastName), kind: 'human' }
-})
+const channelLoader = <Args extends unknown[], Result>(load: (session: Session, channel: string, ...args: Args) => Promise<Result>) =>
+  loader(async (session, channel: string, ...args: Args) =>
+    session.access.canRead(channel) ? await load(session, channel, ...args) : notFound()
+  )
+
+export const viewerActor = loader(({ member }): NamedActor => ({
+  handle: member.handle,
+  name: fullName(member.firstName, member.lastName),
+  kind: 'human',
+}))
 
 export const actors = loader(async ({ member }) => await listActors(member))
 
@@ -46,16 +52,7 @@ export const person = cache(async (handle: string) => {
   return everyone.find((actor) => actor.handle === handle) ?? notFound()
 })
 
-export const channelSession = cache(async (channel: string) => {
-  const session = await workspaceSession()
-  if (!session.access.canRead(channel)) {
-    notFound()
-  }
-  return session
-})
-
-export const channelThreads = cache(async (channel: string, pages: number) => {
-  const { member } = await channelSession(channel)
+export const channelThreads = channelLoader(async ({ member }, channel, pages: number) => {
   if (channel === HOME_CHANNEL) {
     await ensureSeeded().catch((error: unknown) => {
       console.error('[t-board] seed failed:', error)
@@ -64,15 +61,9 @@ export const channelThreads = cache(async (channel: string, pages: number) => {
   return await threadPage(channel, member, pages)
 })
 
-export const channelMembers = cache(async (channel: string) => {
-  const { member } = await channelSession(channel)
-  return await getChannelMembers(channel, member)
-})
+export const channelMembers = channelLoader(async ({ member }, channel) => await getChannelMembers(channel, member))
 
-export const channelTasks = cache(async (channel: string) => {
-  const { member, access } = await channelSession(channel)
-  return await taskList(member, access, { channel })
-})
+export const channelTasks = channelLoader(async ({ member, access }, channel) => await taskList(member, access, { channel }))
 
 export const workspaceTasks = loader(
   async ({ member, access }, project: string) => await taskList(member, access, { project: project || undefined })
@@ -83,11 +74,6 @@ export const followed = loader(async ({ member, access }) => await followedChann
 export const directory = loader(async ({ member, access }) => await channelDirectory(member, access))
 
 export const unread = loader(async ({ member, access }) => await unreadSummary(member, access))
-
-export const threadUnread = cache(async (id: string) => {
-  const summary = await unread()
-  return summary.ids.includes(id) || summary.more
-})
 
 export const inbox = loader(async ({ member, access }, view: InboxView) => await inboxRows(member, access, view))
 

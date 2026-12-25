@@ -4,11 +4,9 @@ import Markdown from 'react-markdown'
 import type { Components, ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
-const MATCH_CLASS = 'text-foreground rounded-sm bg-amber-200'
-const MENTION_CLASS = 'bg-accent text-primary rounded px-0.5 font-medium'
 const MENTION = /(?<mention>(?<![\w@.-])@[\w-]+(?:\.[\w-]+)*)/gu
 
-const splitMatches = (text: string, match = '') => {
+const splitMatches = (text: string, match: string) => {
   const lower = text.toLocaleLowerCase('it')
   const needle = match.toLocaleLowerCase('it')
   const parts: string[] = []
@@ -23,58 +21,42 @@ const splitMatches = (text: string, match = '') => {
   return [...parts, text.slice(start)]
 }
 
-export const highlighted = (text: string, match?: string): ReactNode =>
-  splitMatches(text, match).map((part, index) =>
-    index % 2 ? (
-      <mark key={index} className={MATCH_CLASS}>
-        {part}
-      </mark>
-    ) : (
-      part
-    )
-  )
+const Match = ({ children }: { children?: ReactNode }) => <mark className="text-foreground rounded-sm bg-amber-200">{children}</mark>
 
-type HtmlElement = NonNullable<ExtraProps['node']>
-type HtmlContent = HtmlElement['children'][number]
+export const highlighted = (text: string, match: string) =>
+  splitMatches(text, match).map((part, index) => (index % 2 ? <Match key={index}>{part}</Match> : part))
+
+type HtmlContent = NonNullable<ExtraProps['node']>['children'][number]
 interface HtmlParent {
   children: (HtmlContent | { type: 'doctype' })[]
 }
 
-const element = (tagName: string, className: string, children: HtmlContent[]): HtmlElement => ({
-  type: 'element',
-  tagName,
-  properties: { className: [className] },
-  children,
-})
+const textNode = (value: string): HtmlContent => ({ type: 'text', value })
+const element = (tagName: string, children: HtmlContent[]): HtmlContent => ({ type: 'element', tagName, properties: {}, children })
 
 const markMatches = (value: string, match: string) =>
-  splitMatches(value, match).map((part, index): HtmlContent => {
-    const text: HtmlContent = { type: 'text', value: part }
-    return index % 2 ? element('mark', MATCH_CLASS, [text]) : text
-  })
+  splitMatches(value, match).map((part, index) => (index % 2 ? element('mark', [textNode(part)]) : textNode(part)))
 
 const markMentions = (value: string, match: string) =>
   value.split(MENTION).flatMap((part, index) => {
     const marked = markMatches(part, match)
-    return index % 2 ? [element('span', MENTION_CLASS, marked)] : marked
+    return index % 2 ? [element('span', marked)] : marked
   })
 
-const MENTION_TAGS = ['p', 'li']
-const SEARCHED_MENTION_TAGS = [...MENTION_TAGS, 'strong', 'em']
-
-const rehypeMarks = (match = '') => {
-  const mentionTags = match ? SEARCHED_MENTION_TAGS : MENTION_TAGS
+const rehypeMarks = (match: string) => {
+  const mentionTags = match ? ['p', 'li', 'strong', 'em'] : ['p', 'li']
   const markWithin = (parent: HtmlParent) => {
     for (const child of parent.children) {
-      if (child.type !== 'element') {
-        continue
-      }
-      markWithin(child)
-      const mentions = mentionTags.includes(child.tagName)
-      if (mentions || (match && child.tagName === 'code')) {
-        const mark = mentions ? markMentions : markMatches
-        child.properties = {}
-        child.children = child.children.flatMap((node) => (node.type === 'text' || node.type === 'raw' ? mark(node.value, match) : [node]))
+      if (child.type === 'element') {
+        markWithin(child)
+        const mentions = mentionTags.includes(child.tagName)
+        if (mentions || (match && child.tagName === 'code')) {
+          const mark = mentions ? markMentions : markMatches
+          child.properties = {}
+          child.children = child.children.flatMap((node) =>
+            node.type === 'text' || node.type === 'raw' ? mark(node.value, match) : [node]
+          )
+        }
       }
     }
   }
@@ -103,9 +85,11 @@ const components: Components = {
   h4: Heading,
   h5: Heading,
   h6: Heading,
+  mark: Match,
+  span: ({ children }) => <span className="bg-accent text-primary rounded px-0.5 font-medium">{children}</span>,
 }
 
-const MessageText = ({ text, match }: { text: string; match?: string }) => (
+const MessageText = ({ text, match = '' }: { text: string; match?: string }) => (
   <div className="prose-chat">
     <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[[rehypeMarks, match]]} components={components}>
       {text}

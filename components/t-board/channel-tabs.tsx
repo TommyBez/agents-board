@@ -26,9 +26,7 @@ export const ChannelTabs = ({ taskCount }: { taskCount: ReactNode }) => {
         {taskCount}
       </Link>
       <div className={cn('ml-auto flex', !tasks && '@5xl:hidden')}>
-        <PeopleButton scope="channel" aria-label="Persone e agenti nel canale" title="Persone e agenti nel canale" className="icon-btn">
-          <Users />
-        </PeopleButton>
+        <PeopleButton scope="channel" icon={Users} title="Persone e agenti nel canale" />
       </div>
     </div>
   )
