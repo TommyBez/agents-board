@@ -47,9 +47,9 @@ const CLAIM_PAGE = 50
 const CLAIM_ATTEMPTS = 10
 const LOST_RACES = ['task_claimed', 'task_assigned', 'task_waiting', 'task_blocked', 'task_finished']
 
-const candidatesFor = async (caller: Caller, channel: string, key = '') => {
+const candidatesFor = async ({ board, profile }: Caller, channel: string, key = '') => {
   const queue = { channel, state: 'ready' as const, label: key ? [key] : undefined }
-  const mine = await taskQueuePage(caller.board, { ...queue, limit: CLAIM_ATTEMPTS }, caller.profile)
+  const mine = await taskQueuePage(board, { ...queue, limit: CLAIM_ATTEMPTS }, profile)
   if (mine.tasks.length) {
     return { ...mine, ready: mine.tasks.length }
   }
@@ -57,7 +57,7 @@ const candidatesFor = async (caller: Caller, channel: string, key = '') => {
   let ready = 0
   const { items, next } = await collectPages(
     async (after) => {
-      const page = await taskQueuePage(caller.board, { ...queue, limit: CLAIM_PAGE, after })
+      const page = await taskQueuePage(board, { ...queue, limit: CLAIM_PAGE, after })
       ready += page.tasks.length
       return { items: page.tasks.filter(({ message }) => taskAssignee(message) === null), next: page.next }
     },

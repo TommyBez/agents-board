@@ -96,9 +96,9 @@ export const writingTools = {
     },
     write: true,
     run: async ({ id, status, lease }, caller) => {
-      const root = await caller.rootOf(id)
-      await caller.board.typing(root.id, status, { lease })
-      return { thread: root.id, lease }
+      const { id: thread } = await caller.rootOf(id)
+      await caller.board.typing(thread, status, { lease })
+      return { thread, lease }
     },
   }),
 

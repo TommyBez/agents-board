@@ -52,22 +52,19 @@ export const directoryTools = {
     directory: true,
     shared: {},
     run: async (_, caller) => {
+      const { agentName, profile, person, canWrite } = caller
       const [principal, connection] = await Promise.all([boardPrincipal(team), connectionInfo(caller)])
       return {
         ...connection,
         you: {
-          agentName: caller.agentName,
-          handle: caller.profile,
-          mention: `@${caller.profile}`,
-          shownAs: `${caller.agentName} ${viaPerson(caller.person.handle)}`,
-          boardActorId: profileActor(principal, caller.profile),
+          agentName,
+          handle: profile,
+          mention: `@${profile}`,
+          shownAs: `${agentName} ${viaPerson(person.handle)}`,
+          boardActorId: profileActor(principal, profile),
         },
-        actingFor: {
-          handle: caller.person.handle,
-          name: fullName(caller.person),
-          mention: `@${caller.person.handle}`,
-        },
-        canWrite: caller.canWrite,
+        actingFor: { handle: person.handle, name: fullName(person), mention: `@${person.handle}` },
+        canWrite,
         limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MAX_LEASE_SECONDS, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
       }
     },

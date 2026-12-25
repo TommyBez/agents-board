@@ -11,24 +11,18 @@ import { demand, toFailure } from '../errors'
 import { variantIn } from './define'
 import type { Tool } from './define'
 
-const checkSharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
-  const hidden = Object.keys(args).filter(
-    (key) => !(key in input.shape) && args[key] !== z.safeParse(tool.input.shape[key], undefined).data
-  )
-  demand(
-    !hidden.length,
-    'invalid_request',
-    `${tool.name} does not take ${hidden.join(', ')} in a shared space. Check its inputs in tools/list.`
-  )
-  const issues = input.safeParse(args).error?.issues ?? []
+const checkSharedInput = ({ name, input }: Tool, shared: Tool['input'], args: CallInput) => {
+  const hidden = Object.keys(args).filter((key) => !(key in shared.shape) && args[key] !== z.safeParse(input.shape[key], undefined).data)
+  demand(!hidden.length, 'invalid_request', `${name} does not take ${hidden.join(', ')} in a shared space. Check its inputs in tools/list.`)
+  const issues = shared.safeParse(args).error?.issues ?? []
   const missing = issues.filter(({ path: [field] }) => args[String(field)] === undefined).map(({ path }) => path.join('.'))
   demand(
     !missing.length,
     'invalid_request',
-    `For this shared space, include ${missing.join(', ')} in ${tool.name}. Check whoami and list_people for the available recipients.`
+    `For this shared space, include ${missing.join(', ')} in ${name}. Check whoami and list_people for the available recipients.`
   )
   const corrections = issues.map(({ path, message }) => `${path.join('.')}: ${message}`)
-  demand(!corrections.length, 'invalid_request', `For this shared space, correct ${tool.name}: ${corrections.join(' ')}`)
+  demand(!corrections.length, 'invalid_request', `For this shared space, correct ${name}: ${corrections.join(' ')}`)
 }
 
 const handlerFor = (tool: Tool, tools: readonly Tool[]) => async (args: CallInput, ctx: ServerContext) => {

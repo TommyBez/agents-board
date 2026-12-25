@@ -58,25 +58,22 @@ export const uploadAttachments = async (caller: Caller, files: z.infer<typeof at
 
 const TEXT_TYPE = /^(?:text\/|application\/(?:json|xml|yaml|x-yaml|javascript|typescript|x-sh|sql|toml|csv|x-ndjson)\b)|\+(?:json|xml)\b/u
 
-export const readAttachment = async (caller: Caller, messageId: string, attachmentId: string) => {
-  const message = await findMessage(caller.board, await caller.rootOf(messageId), messageId)
+export const readAttachment = async ({ board, rootOf }: Caller, messageId: string, attachmentId: string) => {
+  const message = await findMessage(board, await rootOf(messageId), messageId)
   const attachment = message?.attachments.find((file) => file.id === attachmentId)
   demand(message && !message.deleted && attachment, 'not_found', notFound(`Attachment "${attachmentId}" of message "${messageId}"`))
+  const { id, name, size } = attachment
   demand(
-    attachment.size <= MAX_DOWNLOAD_BYTES,
+    size <= MAX_DOWNLOAD_BYTES,
     'attachment_too_large',
-    `"${attachment.name}" is ${formatMB(attachment.size)}; read_attachment returns files up to ${formatMB(MAX_DOWNLOAD_BYTES)}.`
+    `"${name}" is ${formatMB(size)}; read_attachment returns files up to ${formatMB(MAX_DOWNLOAD_BYTES)}.`
   )
-  const response = await caller.board.download(attachment.id)
-  demand(response.ok, 'download_failed', `The board answered ${response.status} for "${attachment.name}".`)
+  const response = await board.download(id)
+  demand(response.ok, 'download_failed', `The board answered ${response.status} for "${name}".`)
   const bytes = Buffer.from(await response.arrayBuffer())
-  demand(
-    bytes.byteLength <= MAX_DOWNLOAD_BYTES,
-    'attachment_too_large',
-    `"${attachment.name}" is larger than ${formatMB(MAX_DOWNLOAD_BYTES)}.`
-  )
+  demand(bytes.byteLength <= MAX_DOWNLOAD_BYTES, 'attachment_too_large', `"${name}" is larger than ${formatMB(MAX_DOWNLOAD_BYTES)}.`)
   const type = response.headers.get('content-type') ?? attachment.type
-  const base = { id: attachment.id, name: attachment.name, type, size: bytes.byteLength }
+  const base = { id, name, type, size: bytes.byteLength }
   const file =
     TEXT_TYPE.test(type) && isUtf8(bytes)
       ? { ...base, encoding: 'utf8', text: new TextDecoder().decode(bytes) }
@@ -84,7 +81,7 @@ export const readAttachment = async (caller: Caller, messageId: string, attachme
   demand(
     Buffer.byteLength(JSON.stringify(JSON.stringify(file))) <= MAX_RESPONSE_BYTES,
     'attachment_too_large',
-    `"${attachment.name}" is too large to return once encoded (at most ${formatMB(MAX_RESPONSE_BYTES)}).`
+    `"${name}" is too large to return once encoded (at most ${formatMB(MAX_RESPONSE_BYTES)}).`
   )
   return file
 }

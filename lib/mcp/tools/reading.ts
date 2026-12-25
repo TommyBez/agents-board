@@ -58,12 +58,12 @@ export const readingTools = {
     },
     shared: {},
     run: async ({ channel, after, limit }, caller) => {
-      const page = await caller.board.channel(caller.channel(channel)).messages({ after, limit })
-      const views = await viewsFor(caller, page.messages)
+      const { messages, cursor } = await caller.board.channel(caller.channel(channel)).messages({ after, limit })
+      const views = await viewsFor(caller, messages)
       return {
-        messages: page.messages.filter((message) => !message.deleted).map(views.message),
-        cursor: page.cursor,
-        more: Boolean(after) && page.messages.length >= limit,
+        messages: messages.filter((message) => !message.deleted).map(views.message),
+        cursor,
+        more: Boolean(after) && messages.length >= limit,
       }
     },
   }),
@@ -114,20 +114,20 @@ export const readingTools = {
     errors: { invalid_after: '"after" must be a message of this same thread.' },
     shared: {},
     run: async ({ id, after, limit }, caller) => {
-      const root = await caller.rootOf(id)
-      const start = after ?? root.id
+      const { id: thread, channel } = await caller.rootOf(id)
+      const start = after ?? thread
       const { message, replies, schedules = [], cursor } = await caller.board.thread(id, { after: start, limit: limit + 1 })
       const page = replies.slice(0, limit)
       const more = replies.length > limit
       const newest = page.at(-1)?.id ?? start
       const [views, active] = await Promise.all([
         viewsFor(caller, [message, ...page]),
-        after === undefined ? activeInThread(caller.board, root.channel, root.id) : [],
+        after === undefined ? activeInThread(caller.board, channel, thread) : [],
       ])
       return {
-        decision: caller.space && message.task ? await publicDecision(caller.space.id, root.id) : undefined,
+        decision: caller.space && message.task ? await publicDecision(caller.space.id, thread) : undefined,
         root: message.task ? views.task(message) : views.message(message),
-        url: APP_URL + threadPath(root.channel, root.id),
+        url: APP_URL + threadPath(channel, thread),
         dependencies: after === undefined && message.task ? views.dependencies(message) : undefined,
         active: nonEmpty(active),
         replies: page.filter((reply) => !reply.deleted).map(views.message),

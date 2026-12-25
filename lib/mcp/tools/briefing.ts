@@ -30,28 +30,26 @@ export const briefingTools = {
     errors: INBOX_ERRORS,
     shared: {},
     run: async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
+      const { board, access, profile: handle, canWrite } = caller
       const target = caller.channel(channel) ?? caller.space?.path
-      const handle = caller.profile
       const filter = { channel: target, label: fieldFilter({ project }).label }
       const queues = Promise.all([
-        taskQueuePage(caller.board, { ...filter, state: 'open', limit, after: afterAssigned }, handle),
-        taskQueuePage(caller.board, { ...filter, state: 'claimed', limit, after: afterClaims }),
-        caller.board
-          .me()
-          .then(async ({ actor }) => await decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
+        taskQueuePage(board, { ...filter, state: 'open', limit, after: afterAssigned }, handle),
+        taskQueuePage(board, { ...filter, state: 'claimed', limit, after: afterClaims }),
+        board.me().then(async ({ actor }) => await decisionPage(board, { ...filter, by: actor, limit, after: afterDecisions })),
       ])
       const [page, tasks, views, connection] = await Promise.all([
-        inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
+        inboxPage(board, access, 'unread', limit, beforeInbox),
         orNull(queues, target === undefined ? NEEDS_CHANNEL : []),
         viewsFor(caller, []),
         connectionInfo(caller),
       ])
-      const { canRead: allowed } = await caller.access.recheck()
+      const { canRead } = await access.recheck()
       const result = {
         ...connection,
         handle,
         actingFor: caller.person.handle,
-        canWrite: caller.canWrite,
+        canWrite,
         inbox: {
           items: page.items.map((raw) => {
             const { first, last, unreadFrom, snoozed, ...item } = inboxItem(raw, (message) => message)
@@ -65,7 +63,7 @@ export const briefingTools = {
         return { ...result, channelRequired: true }
       }
       const [assigned, claimed, decisions] = tasks
-      const compact = (rows: ThreadSummaryView[]) => views.compactTasks(rows.filter(({ message }) => allowed(message.channel)))
+      const compact = (rows: ThreadSummaryView[]) => views.compactTasks(rows.filter(({ message }) => canRead(message.channel)))
       return {
         ...result,
         assigned: compact(assigned.tasks),
