@@ -2,67 +2,53 @@
 
 import { refresh } from 'next/cache'
 
-import { MEMBER_ACTION_BUTTONS, RESEND_INVITE } from '@/components/admin/member-actions'
 import { approveRequest, rejectRequest } from '@/lib/accounts/invite-requests'
 import type { MemberAction } from '@/lib/accounts/member-access'
 import { changeMemberAccess } from '@/lib/accounts/suspension'
-import type { MemberAccessFailure } from '@/lib/accounts/suspension'
 import { inviteByEmail, resendInvite, revokeInvite } from '@/lib/accounts/workspace-invitations'
-import type { InviteFailure } from '@/lib/accounts/workspace-invitations'
 import type { ActionResult } from '@/lib/action-result'
 import { field } from '@/lib/form-data'
-import type { Outcome } from '@/lib/outcome'
 import { runAction } from '@/lib/run-action'
+import type { SessionMember } from '@/lib/session'
+import { UserError } from '@/lib/user-error'
 
-const REQUEST_UNAVAILABLE = 'Richiesta non trovata o già gestita.'
-
-const INVITE_FAILURES: Record<Exclude<InviteFailure, 'unavailable'>, string> = {
-  invalid_email: 'Indirizzo email non valido.',
-  account_exists: 'Esiste già un account con questo indirizzo email.',
-  concurrent_invite: 'Un altro invito per questo indirizzo è appena stato creato. Ricarica la pagina.',
-  not_sent: `Invito creato, ma l’email non è partita. Riprova con «${RESEND_INVITE}» nella lista degli inviti.`,
-}
-
-const ACCESS_FAILURES: Record<MemberAccessFailure, string> = {
-  not_found: 'Utente non trovato.',
-  administrator: 'Non puoi sospendere l’amministratore.',
-  unavailable: 'Operazione non disponibile per questo account.',
-  revoke_failed: `L’account resta sospeso. La revoca degli accessi degli agenti non è riuscita. Premi «${MEMBER_ACTION_BUTTONS.revoke.label}» per riprovare.`,
-}
-
-const settled = <Reason extends string>(outcome: Outcome<Reason>, failures: Record<Reason, string>): ActionResult => {
-  refresh()
-  return outcome.ok ? outcome : { ok: false, error: failures[outcome.reason] }
-}
-
-const found = (done: boolean): Outcome<'unavailable'> => (done ? { ok: true } : { ok: false, reason: 'unavailable' })
-
-const issueInvite = async (
-  issue: (adminId: string) => Promise<Outcome<InviteFailure>>,
-  unavailable = 'Invito non trovato o già usato.'
+const administer = async (
+  target: string,
+  change: (target: string, admin: SessionMember) => Promise<void>,
+  failure?: string
 ): Promise<ActionResult> =>
   await runAction(
     'administrator',
-    async (me) => settled(await issue(me.userId), { ...INVITE_FAILURES, unavailable }),
-    'Operazione sugli inviti non riuscita, riprova.'
+    async (me) => {
+      try {
+        await change(target, me)
+      } catch (error) {
+        if (error instanceof UserError) {
+          refresh()
+        }
+        throw error
+      }
+      refresh()
+      return { ok: true }
+    },
+    failure
   )
+
+const INVITE_FAILED = 'Operazione sugli inviti non riuscita, riprova.'
 
 export const approveInviteRequest = async (requestId: string): Promise<ActionResult> =>
-  await issueInvite(async (adminId) => await approveRequest(requestId, adminId), REQUEST_UNAVAILABLE)
+  await administer(requestId, approveRequest, INVITE_FAILED)
 
-export const rejectInviteRequest = async (requestId: string): Promise<ActionResult> =>
-  await runAction('administrator', async () => settled(found(await rejectRequest(requestId)), { unavailable: REQUEST_UNAVAILABLE }))
+export const rejectInviteRequest = async (requestId: string): Promise<ActionResult> => await administer(requestId, rejectRequest)
 
 export const sendDirectInvite = async (formData: FormData): Promise<ActionResult> =>
-  await issueInvite(async (adminId) => await inviteByEmail(field(formData, 'email'), adminId))
+  await administer(field(formData, 'email'), inviteByEmail, INVITE_FAILED)
 
-export const resendInviteAction = async (inviteId: string): Promise<ActionResult> =>
-  await issueInvite(async (adminId) => await resendInvite(inviteId, adminId))
+export const resendInviteAction = async (inviteId: string): Promise<ActionResult> => await administer(inviteId, resendInvite, INVITE_FAILED)
 
-export const revokeInviteAction = async (inviteId: string): Promise<ActionResult> =>
-  await runAction('administrator', async () =>
-    settled(found(await revokeInvite(inviteId)), { unavailable: 'Invito non trovato, già usato o già revocato.' })
-  )
+export const revokeInviteAction = async (inviteId: string): Promise<ActionResult> => await administer(inviteId, revokeInvite)
 
 export const changeAccess = async (userId: string, action: MemberAction): Promise<ActionResult> =>
-  await runAction('administrator', async () => settled(await changeMemberAccess(userId, action), ACCESS_FAILURES))
+  await administer(userId, async (target) => {
+    await changeMemberAccess(target, action)
+  })

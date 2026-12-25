@@ -9,19 +9,13 @@ import { field } from '@/lib/form-data'
 import { attemptAction } from '@/lib/run-action'
 import { demand } from '@/lib/user-error'
 
-const REQUEST_ERRORS = {
-  busy: 'Stiamo ricevendo molte richieste. Riprova più tardi.',
-  invalid_email: 'Inserisci un indirizzo email valido.',
-}
-
 export const submitInviteRequest = async (formData: FormData): Promise<ActionResult> =>
   await attemptAction(async () => {
-    if (field(formData, HONEYPOT)) {
-      return { ok: true }
+    if (!field(formData, HONEYPOT)) {
+      demand(!(await rateLimited('inviteRequest')), 'Troppe richieste in poco tempo. Riprova tra qualche minuto.')
+      await requestInvite({ email: field(formData, 'email'), name: field(formData, 'name'), note: field(formData, 'note') })
     }
-    demand(!(await rateLimited('inviteRequest')), 'Troppe richieste in poco tempo. Riprova tra qualche minuto.')
-    const outcome = await requestInvite({ email: field(formData, 'email'), name: field(formData, 'name'), note: field(formData, 'note') })
-    return outcome.ok ? outcome : { ok: false, error: REQUEST_ERRORS[outcome.reason] }
+    return { ok: true }
   })
 
 export const requestAdminAccessAction = async (formData: FormData): Promise<ActionResult> => {

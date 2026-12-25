@@ -5,13 +5,11 @@ import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { user } from '@/lib/db/schema'
 import { revokeAgentAccess } from '@/lib/mcp/revocation'
-import type { Outcome } from '@/lib/outcome'
+import { demand, UserError } from '@/lib/user-error'
 
-import { memberAccessOptions } from './member-access'
+import { MEMBER_ACTION_BUTTONS, memberAccessOptions } from './member-access'
 import type { MemberAction } from './member-access'
 import { readAccount } from './membership'
-
-export type MemberAccessFailure = 'not_found' | 'administrator' | 'unavailable' | 'revoke_failed'
 
 const setSuspended = async (userId: string, suspended: boolean): Promise<void> => {
   const now = new Date()
@@ -25,17 +23,11 @@ const setSuspended = async (userId: string, suspended: boolean): Promise<void> =
   }
 }
 
-export const changeMemberAccess = async (userId: string, action: MemberAction): Promise<Outcome<MemberAccessFailure>> => {
+export const changeMemberAccess = async (userId: string, action: MemberAction): Promise<void> => {
   const account = await readAccount(userId)
-  if (!account) {
-    return { ok: false, reason: 'not_found' }
-  }
-  if (account.isAdmin) {
-    return { ok: false, reason: 'administrator' }
-  }
-  if (!memberAccessOptions(account.suspended).includes(action)) {
-    return { ok: false, reason: 'unavailable' }
-  }
+  demand(account, 'Utente non trovato.')
+  demand(!account.isAdmin, 'Non puoi sospendere l’amministratore.')
+  demand(memberAccessOptions(account.suspended).includes(action), 'Operazione non disponibile per questo account.')
 
   if (action === 'suspend') {
     await setSuspended(userId, true)
@@ -44,10 +36,12 @@ export const changeMemberAccess = async (userId: string, action: MemberAction): 
     await revokeAgentAccess({ userId })
   } catch (error) {
     console.error('[t-board] agent access revocation failed:', error)
-    return { ok: false, reason: 'revoke_failed' }
+    throw new UserError(
+      `L’account resta sospeso. La revoca degli accessi degli agenti non è riuscita. Premi «${MEMBER_ACTION_BUTTONS.revoke.label}» per riprovare.`,
+      { cause: error }
+    )
   }
   if (action === 'reactivate') {
     await setSuspended(userId, false)
   }
-  return { ok: true }
 }

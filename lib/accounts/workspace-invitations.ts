@@ -8,92 +8,65 @@ import type { Tx } from '@/lib/db'
 import { invite, member, profile } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { deliverInvitation } from '@/lib/email'
-import type { Outcome } from '@/lib/outcome'
+import type { SessionMember } from '@/lib/session'
 import { INTERNAL } from '@/lib/spaces/identity'
+import { demand } from '@/lib/user-error'
 
 import { isValidEmail, normalizeEmail } from './credentials'
 import { adminAccessEmail, inviteEmail } from './emails'
 import { newInvitationToken } from './invitation-token'
-import { ADMIN_ACCESS_COOLDOWN_MS, ADMIN_ACCESS_TTL_MS, INVITE_TTL_MS } from './invite-limits'
+import { ADMIN_ACCESS_COOLDOWN_MS, ADMIN_ACCESS_TTL_MS, INVITE_TTL_MS, RESEND_INVITE } from './invite-limits'
 import { accountByEmail } from './membership'
 import { fullName } from './profile'
 import { adminEmail } from './status'
-
-export type InviteFailure = 'invalid_email' | 'account_exists' | 'unavailable' | 'concurrent_invite' | 'not_sent'
 
 const addressedTo = (email: string) => eq(sql`lower(${invite.email})`, email)
 const open = and(isNull(invite.usedAt), isNull(invite.revokedAt))
 const usable = and(open, gt(invite.expiresAt, sql`now()`))
 
 export const findWorkspaceInvitation = async (token: string) => {
-  const [row] = await db
-    .select({ email: invite.email, firstName: profile.firstName, lastName: profile.lastName })
+  const [found] = await db
+    .select({ email: invite.email, inviter: sql<string | null>`${profile.firstName} || ' ' || ${profile.lastName}` })
     .from(invite)
     .leftJoin(profile, eq(profile.userId, invite.invitedBy))
     .where(and(eq(invite.tokenHash, digestOf(token)), usable))
     .limit(1)
-  if (row === undefined) {
-    return null
-  }
-  return { email: row.email, inviter: row.firstName !== null && row.lastName !== null ? fullName(row.firstName, row.lastName) : null }
+  return found ?? null
 }
 
 export const acceptWorkspaceInvitation = async (token: string, account: { userId: string; email: string }): Promise<boolean> =>
   await db.transaction(async (tx) => {
-    const accepted = await tx
+    const { rowCount } = await tx
       .update(invite)
       .set({ usedAt: new Date(), usedByUserId: account.userId })
       .where(and(eq(invite.tokenHash, digestOf(token)), usable, addressedTo(normalizeEmail(account.email))))
-      .returning({ id: invite.id })
-    if (!accepted.length) {
+    if (rowCount !== 1) {
       return false
     }
     await tx.insert(member).values({ id: randomUUID(), userId: account.userId, organizationId: INTERNAL }).onConflictDoNothing()
     return true
   })
 
-class InviteRefusedError extends Error {
-  readonly reason: InviteFailure
-
-  constructor(reason: InviteFailure) {
-    super(reason)
-    this.name = 'InviteRefusedError'
-    this.reason = reason
-  }
-}
-
-interface Issue {
+interface Recipient {
   email: string
-  invitedBy: string | null
   requestId?: string | null
 }
 
-const issue = async (tx: Tx, { email, invitedBy, requestId }: Issue) => {
+const issue = async (tx: Tx, { email, requestId }: Recipient, inviter: SessionMember | null) => {
   const { url, digest } = newInvitationToken('workspace')
   const id = randomUUID()
   const now = new Date()
-  const expiresAt = new Date(now.getTime() + (invitedBy === null ? ADMIN_ACCESS_TTL_MS : INVITE_TTL_MS))
+  const expiresAt = new Date(now.getTime() + (inviter ? INVITE_TTL_MS : ADMIN_ACCESS_TTL_MS))
   await tx
     .update(invite)
     .set({ revokedAt: now })
     .where(and(addressedTo(email), open))
-  const [created] = await tx
+  const { rowCount } = await tx
     .insert(invite)
-    .values({ id, email, tokenHash: digest, invitedBy, requestId, expiresAt, createdAt: now })
+    .values({ id, email, tokenHash: digest, invitedBy: inviter?.userId, requestId, expiresAt, createdAt: now })
     .onConflictDoNothing()
-    .returning({ id: invite.id })
-  if (created === undefined) {
-    throw new InviteRefusedError('concurrent_invite')
-  }
-  const [sender] =
-    invitedBy === null
-      ? []
-      : await tx
-          .select({ firstName: profile.firstName, lastName: profile.lastName })
-          .from(profile)
-          .where(eq(profile.userId, invitedBy))
-          .limit(1)
-  return { id, email, url, expiresAt, inviter: sender === undefined ? undefined : fullName(sender.firstName, sender.lastName) }
+  demand(rowCount === 1, 'Un altro invito per questo indirizzo è appena stato creato. Ricarica la pagina.')
+  return { id, email, url, expiresAt, inviter: inviter ? fullName(inviter.firstName, inviter.lastName) : undefined }
 }
 
 const deliver = async ({ id, email, url, expiresAt, inviter }: Awaited<ReturnType<typeof issue>>, template: typeof inviteEmail) =>
@@ -101,77 +74,52 @@ const deliver = async ({ id, email, url, expiresAt, inviter }: Awaited<ReturnTyp
     db.update(invite).set({ sentAt: new Date() }).where(eq(invite.id, id))
   )
 
-interface Recipient {
-  email: string
-  requestId?: string | null
+export const inviteRecipient = async (recipient: (tx: Tx) => Recipient | Promise<Recipient>, inviter: SessionMember): Promise<void> => {
+  const issued = await db.transaction(async (tx) => {
+    const found = await recipient(tx)
+    const email = normalizeEmail(found.email)
+    demand(isValidEmail(email), 'Indirizzo email non valido.')
+    demand((await accountByEmail(tx, email)) === null, 'Esiste già un account con questo indirizzo email.')
+    return await issue(tx, { ...found, email }, inviter)
+  })
+  demand(
+    await deliver(issued, inviteEmail),
+    `Invito creato, ma l’email non è partita. Riprova con «${RESEND_INVITE}» nella lista degli inviti.`
+  )
 }
 
-export const inviteRecipient = async (
-  recipient: (tx: Tx) => Recipient | Promise<Recipient | undefined>,
-  invitedBy: string
-): Promise<Outcome<InviteFailure>> => {
-  try {
-    const issued = await db.transaction(async (tx) => {
-      const found = await recipient(tx)
-      if (!found) {
-        throw new InviteRefusedError('unavailable')
-      }
-      const email = normalizeEmail(found.email)
-      if (!isValidEmail(email)) {
-        throw new InviteRefusedError('invalid_email')
-      }
-      if ((await accountByEmail(tx, email)) !== null) {
-        throw new InviteRefusedError('account_exists')
-      }
-      return await issue(tx, { ...found, email, invitedBy })
-    })
-    return await deliver(issued, inviteEmail)
-  } catch (error) {
-    if (error instanceof InviteRefusedError) {
-      return { ok: false, reason: error.reason }
-    }
-    throw error
-  }
+export const inviteByEmail = async (email: string, admin: SessionMember): Promise<void> => {
+  await inviteRecipient(() => ({ email }), admin)
 }
 
-export const inviteByEmail = async (email: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
-  await inviteRecipient(() => ({ email }), adminUserId)
-
-export const resendInvite = async (inviteId: string, adminUserId: string): Promise<Outcome<InviteFailure>> =>
+export const resendInvite = async (inviteId: string, admin: SessionMember): Promise<void> => {
   await inviteRecipient(async (tx) => {
     const [previous] = await tx
       .select({ email: invite.email, requestId: invite.requestId })
       .from(invite)
       .where(and(eq(invite.id, inviteId), isNull(invite.usedAt)))
       .limit(1)
+    demand(previous !== undefined, 'Invito non trovato o già usato.')
     return previous
-  }, adminUserId)
+  }, admin)
+}
 
-export const revokeInvite = async (inviteId: string): Promise<boolean> => {
-  const [revoked] = await db
+export const revokeInvite = async (inviteId: string): Promise<void> => {
+  const { rowCount } = await db
     .update(invite)
     .set({ revokedAt: new Date() })
     .where(and(eq(invite.id, inviteId), open))
-    .returning({ id: invite.id })
-  return revoked !== undefined
+  demand(rowCount === 1, 'Invito non trovato, già usato o già revocato.')
 }
 
 export const requestAdminAccess = async (): Promise<void> => {
   const email = adminEmail()
   const issued = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('t-board:admin-access'))`)
-    if ((await accountByEmail(tx, email)) !== null) {
-      return null
-    }
-    const [recent] = await tx
-      .select({ id: invite.id })
-      .from(invite)
-      .where(and(addressedTo(email), isNull(invite.invitedBy), gt(invite.createdAt, new Date(Date.now() - ADMIN_ACCESS_COOLDOWN_MS))))
-      .limit(1)
-    if (recent !== undefined) {
-      return null
-    }
-    return await issue(tx, { email, invitedBy: null })
+    const recent = gt(invite.createdAt, new Date(Date.now() - ADMIN_ACCESS_COOLDOWN_MS))
+    const refused =
+      (await accountByEmail(tx, email)) !== null || (await tx.$count(invite, and(addressedTo(email), isNull(invite.invitedBy), recent))) > 0
+    return refused ? null : await issue(tx, { email }, null)
   })
   if (issued) {
     await deliver(issued, adminAccessEmail)

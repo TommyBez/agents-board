@@ -15,7 +15,7 @@ import type { Tx } from '@/lib/db'
 import { invitation, member, organization, profile, user } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { deliverInvitation } from '@/lib/email'
-import type { Outcome } from '@/lib/outcome'
+import type { SessionMember } from '@/lib/session'
 import { demand } from '@/lib/user-error'
 
 import { managedSpace } from './access'
@@ -46,19 +46,19 @@ const spacesOf = async (tx: Tx, userId: string) => {
 }
 
 export const inviteToSpace = async (
-  userId: string,
+  { userId, firstName, lastName }: SessionMember,
   path: string,
   address: string,
   side: Side,
   canConnect: boolean
-): Promise<Outcome<'not_sent'>> => {
+): Promise<boolean> => {
   const email = normalizeEmail(address)
   demand(isValidEmail(email), 'Controlla l’indirizzo email.')
   const space = await managedSpace(db, userId, path)
   demand(space && space.status === 'active', 'Per invitare qualcuno, attiva prima lo spazio.')
   const { url, digest: id } = newInvitationToken('space')
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
-  const inviter = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const activeSpaces = await tx
       .select({ contact: organization.firstContactEmail })
       .from(organization)
@@ -78,12 +78,8 @@ export const inviteToSpace = async (
       await tx.update(organization).set({ firstContactEmail: null }).where(eq(organization.id, space.id))
     }
     await tx.insert(invitation).values({ id, organizationId: space.id, email, side, canConnect, inviterId: userId, expiresAt })
-    const [sender] = await tx
-      .select({ firstName: profile.firstName, lastName: profile.lastName })
-      .from(profile)
-      .where(eq(profile.userId, userId))
-    return fullName(sender.firstName, sender.lastName)
   })
+  const inviter = fullName(firstName, lastName)
   return await deliverInvitation(
     spaceInviteEmail(email, { inviter, canConnect, space: space.name, purpose: space.purpose, url, expiresAt }),
     () => db.update(invitation).set({ sentAt: new Date() }).where(eq(invitation.id, id))
