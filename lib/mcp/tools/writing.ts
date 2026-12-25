@@ -48,7 +48,7 @@ const messageInput = z.object({
 const messagePayload = async (caller: Caller, channel: string, input: z.infer<typeof messageInput>) => {
   const text = await caller.writeText(channel, input.text, input.to)
   const files = await uploadAttachments(caller, input.attachments)
-  if (files || caller.space) {
+  if (files.length || caller.space) {
     const access = await caller.live()
     demand(access.canRead(channel), 'not_found', 'Channel unavailable.')
   }
@@ -57,7 +57,7 @@ const messagePayload = async (caller: Caller, channel: string, input: z.infer<ty
     labels: input.labels,
     id: input.idempotencyKey === undefined ? undefined : idempotentId(caller, input.idempotencyKey),
     attachments: files,
-    noSync: caller.space || input.noSync === true ? true : undefined,
+    noSync: caller.space ? true : input.noSync,
   }
 }
 

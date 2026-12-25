@@ -1,7 +1,6 @@
 import 'server-only'
 import { isUtf8 } from 'node:buffer'
 
-import type { Attachment } from '@vercel/board'
 import { z } from 'zod'
 
 import { FILE_NAME_PATTERN, MAX_FILE_BYTES, MAX_FILE_NAME, MAX_FILES, hasControlCharacter } from '@/lib/board/limits'
@@ -40,10 +39,7 @@ export const attachmentsField = z
   .optional()
   .describe(`Files to attach, sent inline: up to ${MAX_FILES}, ${formatMB(MAX_FILE_BYTES)} in all.`)
 
-export const uploadAttachments = async (caller: Caller, files: z.infer<typeof attachmentsField>): Promise<Attachment[] | undefined> => {
-  if (!files || files.length === 0) {
-    return undefined
-  }
+export const uploadAttachments = async (caller: Caller, files: z.infer<typeof attachmentsField> = []) => {
   const decoded = files.map(({ name, type, text, base64 = '' }) => {
     const compact = base64.replaceAll(/\s+/gu, '')
     demand(BASE64.test(compact) && compact.length % 4 !== 1, 'invalid_attachment', `"${name}": base64 is not valid.`)
