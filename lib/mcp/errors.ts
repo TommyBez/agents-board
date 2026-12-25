@@ -6,7 +6,7 @@ import { databaseFailure } from '@/lib/db/failure'
 import { MentionError } from '@/lib/mentions'
 import { RefusalError } from '@/lib/refusals'
 import type { RefusalCode } from '@/lib/refusals'
-import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
+import { MAX_DECISION_TEXT } from '@/lib/spaces/model'
 import { MAX_PROJECT } from '@/lib/tasks/labels'
 import type { FieldKey } from '@/lib/tasks/labels'
 

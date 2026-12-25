@@ -6,8 +6,8 @@ import type { ReadableChannel } from './channels/visibility'
 import { contacted, grantedConnection, identityUses } from './connections/live'
 import type { Database } from './db/database'
 import { channelMember, mcpAgentIdentity, profile } from './db/schema'
-import { INTERNAL } from './spaces/identity'
 import { activeMembership } from './spaces/membership'
+import { INTERNAL } from './spaces/model'
 
 export const externalIdentities = async (
   db: Database,

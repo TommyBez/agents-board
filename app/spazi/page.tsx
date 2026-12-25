@@ -25,8 +25,16 @@ import { acceptInvite, openSpaceDraft } from '@/lib/spaces/actions'
 import { teamOverview } from '@/lib/spaces/feed'
 import { invitationFor, pendingInvitations } from '@/lib/spaces/invitations'
 import type { SpaceInvitation } from '@/lib/spaces/invitations'
-import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
-import { DEFAULT_EXAMPLE, isShared, sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
+import {
+  DEFAULT_EXAMPLE,
+  isShared,
+  MAX_EXAMPLE,
+  MAX_SPACE_NAME,
+  MAX_SPACE_PURPOSE,
+  sideTitle,
+  spaceState,
+  spaceTitle,
+} from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { ACCEPT_PARAM, spacePath } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
