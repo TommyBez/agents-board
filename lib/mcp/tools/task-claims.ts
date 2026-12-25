@@ -85,17 +85,6 @@ const firstClaimed = async (caller: Caller, roots: MessageView[], lease: number)
   return (await orNull(claimTask(caller, root, lease), LOST_RACES)) ?? (await firstClaimed(caller, roots.slice(1), lease))
 }
 
-const claimNext = async (caller: Caller, input: { id?: string; channel?: string; label?: string; lease: number }) => {
-  const { id, channel, label, lease } = input
-  if (id !== undefined) {
-    return { claim: await claimTask(caller, await readTaskRoot(caller, id), lease) }
-  }
-  demand(channel !== undefined, 'invalid_request', 'Pass a task id or a channel.')
-  const candidates = await candidatesFor(caller, caller.channel(channel), label)
-  const claim = await firstClaimed(caller, candidates.roots, lease)
-  return { claim, reason: nothingClaimed(candidates), readyLookedAt: candidates.ready }
-}
-
 export const taskClaimTools = {
   claim_task: defineTool({
     title: 'Claim a task',
@@ -113,12 +102,17 @@ export const taskClaimTools = {
       description:
         'Take an assignment addressed to you by id or take the next one in this channel. Keep the claim epoch and renew before expiry. Read the current thread before working.',
     },
-    run: async (input, caller) => {
-      const { claim, ...nothing } = await claimNext(caller, input)
-      if (!claim) {
-        return { claimed: false, task: null, ...nothing }
+    run: async ({ id, channel, label, lease }, caller) => {
+      const taken = async (claim: ClaimedTask) => ({ claimed: true, task: await taskView(caller, claim.task), claim: claimInfo(claim) })
+      if (id !== undefined) {
+        return await taken(await claimTask(caller, await readTaskRoot(caller, id), lease))
       }
-      return { claimed: true, task: await taskView(caller, claim.task), claim: claimInfo(claim) }
+      demand(channel !== undefined, 'invalid_request', 'Pass a task id or a channel.')
+      const candidates = await candidatesFor(caller, caller.channel(channel), label)
+      const claim = await firstClaimed(caller, candidates.roots, lease)
+      return claim
+        ? await taken(claim)
+        : { claimed: false, task: null, reason: nothingClaimed(candidates), readyLookedAt: candidates.ready }
     },
   }),
 
