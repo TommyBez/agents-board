@@ -1,6 +1,4 @@
 import 'server-only'
-import { randomUUID } from 'node:crypto'
-
 import { and, desc, eq, exists, getTableColumns, gt, inArray, sql } from 'drizzle-orm'
 import type { Column, SQL } from 'drizzle-orm'
 
@@ -139,7 +137,6 @@ const prepareDecision = async (actor: SpaceActor, root: TaskRoot, input: Decisio
       .insert(decision)
       .values({
         ...proposal,
-        id: randomUUID(),
         organizationId: space.id,
         taskId: root.id,
         version: (last?.version ?? 0) + 1,

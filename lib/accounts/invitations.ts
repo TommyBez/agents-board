@@ -58,7 +58,7 @@ export const acceptWorkspaceInvitation = async (token: string, account: { userId
     if (rowCount !== 1) {
       return false
     }
-    await tx.insert(member).values({ id: randomUUID(), userId: account.userId, organizationId: INTERNAL }).onConflictDoNothing()
+    await tx.insert(member).values({ userId: account.userId, organizationId: INTERNAL }).onConflictDoNothing()
     return true
   })
 
@@ -142,7 +142,7 @@ export const requestInvite = async (input: { email: string; name: string; note: 
   }
   const name = input.name.slice(0, INVITE_REQUEST_LIMITS.name) || null
   const note = input.note.slice(0, INVITE_REQUEST_LIMITS.note) || null
-  const { rowCount } = await db.insert(inviteRequest).values({ id: randomUUID(), email, name, note }).onConflictDoNothing()
+  const { rowCount } = await db.insert(inviteRequest).values({ email, name, note }).onConflictDoNothing()
   if (rowCount === 1) {
     await sendEmail(adminEmail(), InviteRequestEmail, { email, name, note, url: APP_URL + ACCOUNT_PATHS.admin }).catch((error: unknown) => {
       console.error('[t-board] invite request notice failed:', error instanceof Error ? error.message : error)

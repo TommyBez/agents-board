@@ -27,7 +27,9 @@ const quoted = (values: readonly string[]) => sql.raw(values.map((value) => `'${
 const sides = quoted(SIDES)
 
 const timestamptz = () => timestamp({ withTimezone: true })
-const id = text().primaryKey()
+const id = text()
+  .primaryKey()
+  .$defaultFn(() => crypto.randomUUID())
 const createdAt = timestamptz().notNull().defaultNow()
 const authTimes = { createdAt: timestamp().notNull().defaultNow(), updatedAt: timestamp().notNull().defaultNow() }
 

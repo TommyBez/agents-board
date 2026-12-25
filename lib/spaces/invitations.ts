@@ -1,6 +1,4 @@
 import 'server-only'
-import { randomUUID } from 'node:crypto'
-
 import { and, desc, eq, getTableColumns, gt, isNotNull, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
@@ -135,7 +133,7 @@ export const acceptInvitation = async (userId: string, id: string): Promise<stri
       return space.slug
     }
     demand(match.usable && !spaces.has(space.id) && (side !== 'team' || spaces.has(INTERNAL)), unavailable)
-    await tx.insert(member).values({ id: randomUUID(), organizationId: space.id, userId, side, canConnect })
+    await tx.insert(member).values({ organizationId: space.id, userId, side, canConnect })
     await tx.update(invitation).set({ status: 'accepted', acceptedBy: userId }).where(eq(invitation.id, id))
     if (side === 'client' && space.clientLeadId === null) {
       await tx.update(organization).set({ clientLeadId: userId }).where(eq(organization.id, space.id))

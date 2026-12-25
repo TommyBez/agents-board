@@ -40,7 +40,7 @@ export const createDispatch = async (db: Database, input: NewDispatch): Promise<
   const key = input.kind === 'task' ? taskKey(input.messageId, input.taskEpoch) : `message:${input.messageId}`
   const [record] = await db
     .insert(devAgentDispatch)
-    .values({ ...input, id: crypto.randomUUID(), key })
+    .values({ ...input, key })
     .onConflictDoUpdate({ target: devAgentDispatch.key, set: { key }, setWhere: isPending })
     .returning()
   return record ?? null
