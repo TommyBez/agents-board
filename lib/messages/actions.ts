@@ -20,8 +20,6 @@ import { memberAction } from '@/lib/run-action'
 import { mayEditMessage } from '@/lib/tasks/policy'
 import { demand } from '@/lib/user-error'
 
-type SendResult = ActionResult & { unresolvedMentions?: string[] }
-
 const messageSchema = z.object({
   channel: channelSchema,
   text: z.string().trim(),
@@ -34,8 +32,8 @@ const messageSchema = z.object({
   noSync: z.boolean().optional(),
 })
 
-export const sendMessage = async (input: z.input<typeof messageSchema>): Promise<SendResult> =>
-  await memberAction(async (member): Promise<SendResult> => {
+export const sendMessage = async (input: z.input<typeof messageSchema>): Promise<ActionResult> =>
+  await memberAction(async (member) => {
     const parsed = messageSchema.safeParse(input)
     demand(parsed.success, 'Richiesta non valida.')
     const { channel, re, clientId, at, every, files, to, noSync } = parsed.data

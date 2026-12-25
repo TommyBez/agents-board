@@ -9,11 +9,7 @@ import { runAction } from '@/lib/run-action'
 
 export const saveProfile = async (formData: FormData): Promise<ActionResult> =>
   await runAction('onboarded', async (me) => {
-    const parsed = parseProfile(formData)
-    if (!parsed.ok) {
-      return parsed
-    }
-    await updateProfile(me.userId, parsed.value)
+    await updateProfile(me.userId, parseProfile(formData))
     refresh()
     return { ok: true }
   })

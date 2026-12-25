@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
-import { memberAccessOptions } from '@/lib/accounts/member-access'
+import { RESEND_INVITE } from '@/lib/accounts/invite-limits'
+import { MEMBER_ACTION_BUTTONS, memberAccessOptions } from '@/lib/accounts/member-access'
 import type { MemberAction } from '@/lib/accounts/member-access'
 import type { ActionResult } from '@/lib/action-result'
 import type { ArchivedChannelRow, InviteRow, MemberRow, RequestRow } from '@/lib/admin'
@@ -9,7 +10,6 @@ import { cn } from '@/lib/utils'
 
 import { ActionButtons } from './action-buttons'
 import type { AdminAction } from './action-buttons'
-import { MEMBER_ACTION_BUTTONS, RESEND_INVITE } from './member-actions'
 
 type ById = (id: string) => Promise<ActionResult>
 

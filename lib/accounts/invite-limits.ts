@@ -7,3 +7,4 @@ export const ADMIN_ACCESS_COOLDOWN_MS = 5 * MINUTE
 
 export const INVITE_REQUEST_LIMITS = { name: 120, note: 1000 } as const
 export const HONEYPOT = 'website'
+export const RESEND_INVITE = 'Invia di nuovo'

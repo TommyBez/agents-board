@@ -7,7 +7,6 @@ import { member, profile, user } from '@/lib/db/schema'
 import { INTERNAL } from '@/lib/spaces/identity'
 
 import { personHandleIssue } from './handles'
-import type { HandleIssue } from './handles'
 import { activeAccount, isAdministrator } from './status'
 
 export const suspended = sql<boolean>`${not(activeAccount)}`
@@ -16,21 +15,11 @@ export const activeMember = sql<boolean>`(${activeAccount} and ${profile.userId}
 export const personName = sql<string>`concat(${profile.firstName}, ' ', ${profile.lastName})`
 export const profileColumns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName }
 
-interface MemberProfile {
-  handle: string
-  firstName: string
-  lastName: string
-}
-
 export type Member = { userId: string; isAdmin: boolean; internal: boolean } & (
-  | ({ onboarded: true } & MemberProfile)
+  | ({ onboarded: true } & Pick<typeof profile.$inferSelect, keyof typeof profileColumns>)
   | { onboarded: false; handle: null; firstName: null; lastName: null }
 )
-export interface Account {
-  email: string
-  suspended: boolean
-  member: Member
-}
+export type Account = Member & { email: string; suspended: boolean }
 
 export const readAccount = async (userId: string): Promise<Account | null> => {
   const [row] = await db
@@ -43,13 +32,9 @@ export const readAccount = async (userId: string): Promise<Account | null> => {
   if (row === undefined) {
     return null
   }
-  const { email, suspended: isSuspended, internal, profile: person } = row
-  const base = { userId, isAdmin: isAdministrator(email), internal }
-  return {
-    email,
-    suspended: isSuspended,
-    member: person ? { ...base, onboarded: true, ...person } : { ...base, onboarded: false, handle: null, firstName: null, lastName: null },
-  }
+  const { profile: person, ...account } = row
+  const base = { userId, isAdmin: isAdministrator(account.email), ...account }
+  return person ? { ...base, onboarded: true, ...person } : { ...base, onboarded: false, handle: null, firstName: null, lastName: null }
 }
 
 export const accountByEmail = async (reader: Database, email: string): Promise<{ id: string; suspended: boolean } | null> => {
@@ -62,17 +47,11 @@ export const accountByEmail = async (reader: Database, email: string): Promise<{
 }
 
 export const personId = async (handle: string): Promise<string | null> => {
-  if (personHandleIssue(handle)) {
-    return null
-  }
   const [person] = await db.select({ id: profile.userId }).from(profile).where(eq(profile.handle, handle)).limit(1)
   return person?.id ?? null
 }
 
-export const handleIssue = async (handle: string): Promise<HandleIssue | null> => {
-  const issue = personHandleIssue(handle)
-  if (issue) {
-    return issue
-  }
-  return (await personId(handle)) === null ? null : 'taken'
-}
+export const HANDLE_TAKEN = 'Questo identificativo è già in uso. Scegline un altro.'
+
+export const handleIssue = async (handle: string): Promise<string | null> =>
+  personHandleIssue(handle) ?? ((await personId(handle)) === null ? null : HANDLE_TAKEN)

@@ -3,8 +3,6 @@ import type { ReactElement } from 'react'
 import { render, toPlainText } from 'react-email'
 import { Resend } from 'resend'
 
-import type { Outcome } from './outcome'
-
 export interface EmailMessage {
   to: string
   subject: string
@@ -31,13 +29,13 @@ export const sendEmail = async ({ to, subject, template }: EmailMessage, idempot
   }
 }
 
-export const deliverInvitation = async (message: EmailMessage, recordSent: () => Promise<unknown>): Promise<Outcome<'not_sent'>> => {
+export const deliverInvitation = async (message: EmailMessage, recordSent: () => Promise<unknown>): Promise<boolean> => {
   try {
     await sendEmail(message)
     await recordSent()
-    return { ok: true }
+    return true
   } catch (error) {
     console.error('[t-board] invitation email failed:', error instanceof Error ? error.message : error)
-    return { ok: false, reason: 'not_sent' }
+    return false
   }
 }

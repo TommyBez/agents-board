@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import { readAuthorization } from '@/lib/accounts/authorization'
 import type { PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
-import { HANDLE_PROBLEMS, normalizeHandle } from '@/lib/accounts/handles'
+import { normalizeHandle } from '@/lib/accounts/handles'
 import { handleIssue, readAccount } from '@/lib/accounts/membership'
 import { parseName } from '@/lib/accounts/profile'
 import { onboard } from '@/lib/accounts/profiles'
@@ -16,24 +16,21 @@ import { ensureBoardActor } from '@/lib/bootstrap'
 import { field } from '@/lib/form-data'
 import { runAction } from '@/lib/run-action'
 import { spaceReturn } from '@/lib/spaces/routes'
-import { demand, UserError } from '@/lib/user-error'
+import { UserError } from '@/lib/user-error'
 
 export const completeOnboarding = async (params: PageParams, formData: FormData): Promise<ActionResult> =>
   await runAction('account', async (me) => {
     if (!me.onboarded) {
       const name = parseName(formData)
-      if (!name.ok) {
-        return name
-      }
       const handle = normalizeHandle(field(formData, 'handle'))
       const issue = await handleIssue(handle)
-      if (issue) {
-        throw new UserError(HANDLE_PROBLEMS[issue])
+      if (issue !== null) {
+        throw new UserError(issue)
       }
       if (me.internal) {
         await ensureBoardActor(handle)
       }
-      demand(await onboard(me.userId, handle, name.value), HANDLE_PROBLEMS.taken)
+      await onboard(me.userId, handle, name)
     }
     revalidatePath('/', 'layout')
     const authorization = await readAuthorization(params)
@@ -44,7 +41,6 @@ export const completeOnboarding = async (params: PageParams, formData: FormData)
       redirect(ACCOUNT_PATHS.agents)
     }
     const target = authorization.state === 'absent' ? spaceReturn(params) : null
-    const account = await readAccount(me.userId)
-    const { href } = await nextStep(account?.member ?? null, { target })
+    const { href } = await nextStep(await readAccount(me.userId), { target })
     return redirect(href)
   })

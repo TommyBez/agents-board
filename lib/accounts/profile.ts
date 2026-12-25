@@ -1,5 +1,6 @@
 import type { ProfileLink } from '../db/schema'
 import { field } from '../form-data'
+import { demand } from '../user-error'
 
 export const PROFILE_LIMITS = { name: 60, bio: 500, links: 5, label: 40, url: 300 } as const
 
@@ -8,7 +9,6 @@ export interface PersonName {
   lastName: string
 }
 export type ProfileFields = PersonName & { bio: string | null; links: ProfileLink[] }
-type Parsed<Value> = { ok: true; value: Value } | { ok: false; error: string }
 
 export const fullName = (firstName: string, lastName: string): string => `${firstName} ${lastName}`
 
@@ -20,58 +20,36 @@ export const splitFullName = (name: string): PersonName => {
 const trimmedAll = (formData: FormData, key: string): string[] =>
   formData.getAll(key).map((value) => (typeof value === 'string' ? value.trim() : ''))
 
-export const parseName = (formData: FormData): Parsed<PersonName> => {
+const isHttpUrl = (value: string): boolean => value.length <= PROFILE_LIMITS.url && /^https?:$/u.test(URL.parse(value)?.protocol ?? '')
+
+export const parseName = (formData: FormData): PersonName => {
   const firstName = field(formData, 'firstName')
   const lastName = field(formData, 'lastName')
-  if (!firstName || !lastName) {
-    return { ok: false, error: 'Nome e cognome sono obbligatori.' }
-  }
-  if (firstName.length > PROFILE_LIMITS.name || lastName.length > PROFILE_LIMITS.name) {
-    return { ok: false, error: `Nome e cognome possono avere al massimo ${PROFILE_LIMITS.name} caratteri.` }
-  }
-  return { ok: true, value: { firstName, lastName } }
+  demand(firstName !== '' && lastName !== '', 'Nome e cognome sono obbligatori.')
+  demand(
+    firstName.length <= PROFILE_LIMITS.name && lastName.length <= PROFILE_LIMITS.name,
+    `Nome e cognome possono avere al massimo ${PROFILE_LIMITS.name} caratteri.`
+  )
+  return { firstName, lastName }
 }
 
-export const parseProfile = (formData: FormData): Parsed<ProfileFields> => {
+export const parseProfile = (formData: FormData): ProfileFields => {
   const name = parseName(formData)
-  if (!name.ok) {
-    return name
-  }
   const bio = field(formData, 'bio')
-  if (bio.length > PROFILE_LIMITS.bio) {
-    return { ok: false, error: `La bio può avere al massimo ${PROFILE_LIMITS.bio} caratteri.` }
-  }
+  demand(bio.length <= PROFILE_LIMITS.bio, `La bio può avere al massimo ${PROFILE_LIMITS.bio} caratteri.`)
 
   const labels = trimmedAll(formData, 'linkLabel')
   const urls = trimmedAll(formData, 'linkUrl')
-  const links: ProfileLink[] = []
-  for (let i = 0; i < Math.max(labels.length, urls.length); i += 1) {
-    const label = labels[i] ?? ''
-    const url = urls[i] ?? ''
-    if (!label && !url) {
-      continue
-    }
-    if (!label || !url) {
-      return { ok: false, error: 'Ogni link ha bisogno sia di un’etichetta sia di un indirizzo.' }
-    }
-    if (label.length > PROFILE_LIMITS.label) {
-      return { ok: false, error: `L’etichetta di un link può avere al massimo ${PROFILE_LIMITS.label} caratteri.` }
-    }
-    if (!isHttpUrl(url)) {
-      return { ok: false, error: `“${label}”: l’indirizzo deve iniziare con http:// o https://.` }
-    }
-    links.push({ label, url })
+  const rows = Array.from({ length: Math.max(labels.length, urls.length) }, (_, row) => ({
+    label: labels[row] ?? '',
+    url: urls[row] ?? '',
+  }))
+  const links = rows.filter(({ label, url }) => label || url)
+  for (const { label, url } of links) {
+    demand(label !== '' && url !== '', 'Ogni link ha bisogno sia di un’etichetta sia di un indirizzo.')
+    demand(label.length <= PROFILE_LIMITS.label, `L’etichetta di un link può avere al massimo ${PROFILE_LIMITS.label} caratteri.`)
+    demand(isHttpUrl(url), `“${label}”: l’indirizzo deve iniziare con http:// o https://.`)
   }
-  if (links.length > PROFILE_LIMITS.links) {
-    return { ok: false, error: `Puoi aggiungere al massimo ${PROFILE_LIMITS.links} link.` }
-  }
-  return { ok: true, value: { ...name.value, bio: bio || null, links } }
-}
-
-const isHttpUrl = (value: string): boolean => {
-  if (value.length > PROFILE_LIMITS.url) {
-    return false
-  }
-  const url = URL.parse(value)
-  return url !== null && url.hostname !== '' && (url.protocol === 'http:' || url.protocol === 'https:')
+  demand(links.length <= PROFILE_LIMITS.links, `Puoi aggiungere al massimo ${PROFILE_LIMITS.links} link.`)
+  return { ...name, bio: bio || null, links }
 }

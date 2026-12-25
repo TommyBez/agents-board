@@ -45,7 +45,7 @@ const checked = async <Allowed extends Gate, Schema extends z.ZodType>(
   input: unknown,
   operation: (me: Gates[Allowed], values: z.output<Schema>) => Promise<Done>
 ): Promise<ActionResult> =>
-  await runAction<Allowed, ActionResult>(
+  await runAction(
     gate,
     async (me) => {
       const parsed = schema.safeParse(input, { error: () => 'Richiesta non valida.' })
@@ -137,9 +137,8 @@ export const setSpaceStatus = async (input: z.infer<typeof statusSchema>): Promi
 const inviteSchema = spaceSchema.extend({ email: text, side: z.enum(SIDES), canConnect: z.boolean() })
 
 export const inviteParticipant = async (input: z.infer<typeof inviteSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', inviteSchema, input, async ({ userId }, { space, email, side, canConnect }) => {
-    const { ok } = await inviteToSpace(userId, space, email, side, canConnect)
-    if (!ok) {
+  await spaceAction('onboarded', inviteSchema, input, async (me, { space, email, side, canConnect }) => {
+    if (!(await inviteToSpace(me, space, email, side, canConnect))) {
       revalidatePath(SPACES, 'layout')
       throw new UserError('Invito preparato. Invio non confermato, puoi riprovare dalla lista degli inviti.')
     }

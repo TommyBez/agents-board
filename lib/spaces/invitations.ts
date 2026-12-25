@@ -7,7 +7,7 @@ import type { SQL } from 'drizzle-orm'
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { newInvitationToken } from '@/lib/accounts/invitation-token'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
-import { accountByEmail } from '@/lib/accounts/membership'
+import { accountByEmail, personName } from '@/lib/accounts/membership'
 import { fullName } from '@/lib/accounts/profile'
 import { activeAccount } from '@/lib/accounts/status'
 import { db } from '@/lib/db'
@@ -15,7 +15,7 @@ import type { Tx } from '@/lib/db'
 import { invitation, member, organization, profile, user } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { deliverInvitation } from '@/lib/email'
-import type { Outcome } from '@/lib/outcome'
+import type { SessionMember } from '@/lib/session'
 import { demand } from '@/lib/user-error'
 
 import { managedSpace } from './access'
@@ -30,14 +30,13 @@ const ownAddress = eq(sql`lower(${user.email})`, invitation.email)
 const usable = and(eq(invitation.status, 'pending'), gt(invitation.expiresAt, sql`now()`))
 
 export const findSpaceInvitation = async (token: string) => {
-  const records = await db
-    .select({ email: invitation.email, firstName: profile.firstName, lastName: profile.lastName })
+  const found = await db
+    .select({ email: invitation.email, inviter: personName })
     .from(invitation)
     .innerJoin(organization, ofActiveSpace)
     .innerJoin(profile, eq(profile.userId, invitation.inviterId))
     .where(and(eq(invitation.id, digestOf(token)), usable))
-  const record = records.at(0)
-  return record === undefined ? null : { email: record.email, inviter: fullName(record.firstName, record.lastName) }
+  return found.at(0) ?? null
 }
 
 const spacesOf = async (tx: Tx, userId: string) => {
@@ -46,19 +45,19 @@ const spacesOf = async (tx: Tx, userId: string) => {
 }
 
 export const inviteToSpace = async (
-  userId: string,
+  { userId, firstName, lastName }: SessionMember,
   path: string,
   address: string,
   side: Side,
   canConnect: boolean
-): Promise<Outcome<'not_sent'>> => {
+): Promise<boolean> => {
   const email = normalizeEmail(address)
   demand(isValidEmail(email), 'Controlla l’indirizzo email.')
   const space = await managedSpace(db, userId, path)
   demand(space && space.status === 'active', 'Per invitare qualcuno, attiva prima lo spazio.')
   const { url, digest: id } = newInvitationToken('space')
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
-  const inviter = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const activeSpaces = await tx
       .select({ contact: organization.firstContactEmail })
       .from(organization)
@@ -78,39 +77,22 @@ export const inviteToSpace = async (
       await tx.update(organization).set({ firstContactEmail: null }).where(eq(organization.id, space.id))
     }
     await tx.insert(invitation).values({ id, organizationId: space.id, email, side, canConnect, inviterId: userId, expiresAt })
-    const [sender] = await tx
-      .select({ firstName: profile.firstName, lastName: profile.lastName })
-      .from(profile)
-      .where(eq(profile.userId, userId))
-    return fullName(sender.firstName, sender.lastName)
   })
+  const inviter = fullName(firstName, lastName)
   return await deliverInvitation(
     spaceInviteEmail(email, { inviter, canConnect, space: space.name, purpose: space.purpose, url, expiresAt }),
     () => db.update(invitation).set({ sentAt: new Date() }).where(eq(invitation.id, id))
   )
 }
 
-export interface SpaceInvitation {
-  id: string
-  name: string
-  path: string
-  purpose: string
-  inviter: string
-  canConnect: boolean
-  accepted: boolean
-  side: Side
-  expiresAt: Date
-}
-
-const invitationsTo = async (userId: string, condition: SQL | undefined): Promise<SpaceInvitation[]> => {
-  const rows = await db
+const invitationsTo = async (userId: string, condition: SQL | undefined) =>
+  await db
     .select({
       id: invitation.id,
       name: organization.name,
       path: organization.slug,
       purpose: organization.purpose,
-      firstName: profile.firstName,
-      lastName: profile.lastName,
+      inviter: personName,
       canConnect: invitation.canConnect,
       accepted: sql<boolean>`${invitation.status} = 'accepted'`,
       side: invitation.side,
@@ -123,16 +105,15 @@ const invitationsTo = async (userId: string, condition: SQL | undefined): Promis
     .leftJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, organization.id)))
     .where(and(eq(user.id, userId), activeAccount, condition))
     .orderBy(desc(invitation.createdAt))
-  return rows.map(({ firstName, lastName, ...row }) => ({ ...row, inviter: fullName(firstName, lastName) }))
-}
 
-export const pendingInvitations = async (userId: string): Promise<SpaceInvitation[]> =>
-  await invitationsTo(userId, and(usable, isNotNull(invitation.sentAt)))
+export type SpaceInvitation = Awaited<ReturnType<typeof invitationsTo>>[number]
 
-export const invitationFor = async (token: string, userId: string): Promise<SpaceInvitation | null> => {
+export const pendingInvitations = async (userId: string) => await invitationsTo(userId, and(usable, isNotNull(invitation.sentAt)))
+
+export const invitationFor = async (token: string, userId: string) => {
   const alreadyAccepted = and(eq(invitation.status, 'accepted'), eq(invitation.acceptedBy, userId), isNotNull(member.id))
-  const [found] = await invitationsTo(userId, and(eq(invitation.id, digestOf(token)), or(usable, alreadyAccepted)))
-  return found ?? null
+  const found = await invitationsTo(userId, and(eq(invitation.id, digestOf(token)), or(usable, alreadyAccepted)))
+  return found.at(0) ?? null
 }
 
 export const acceptInvitation = async (userId: string, id: string): Promise<string> =>
