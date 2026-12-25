@@ -109,19 +109,15 @@ const stepOwner = ({ assignee, needs }: PlanStep) => {
   return needs.length ? 'Dopo le dipendenze' : 'Indipendente'
 }
 
-const differsFromSeed = ({ seed, channel, steps, active }: PlanDraft) => {
-  const step = steps[active]
-  return (
-    steps.length > 1 ||
-    !!step.text.trim() ||
-    !!step.needs.length ||
-    !!step.due ||
-    step.priority !== 'normal' ||
-    channel !== seed.channel ||
-    step.assignee !== (seed.assignee ?? null) ||
-    step.project !== (seed.project ?? '')
-  )
-}
+const differsFromSeed = ({ seed, channel, steps: [step, ...others] }: PlanDraft) =>
+  others.length > 0 ||
+  !!step.text.trim() ||
+  !!step.needs.length ||
+  !!step.due ||
+  step.priority !== 'normal' ||
+  channel !== seed.channel ||
+  step.assignee !== (seed.assignee ?? null) ||
+  step.project !== (seed.project ?? '')
 
 const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, onReopen }: TaskComposerDialogProps) => {
   const router = useRouter()
