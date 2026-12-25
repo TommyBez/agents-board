@@ -2,12 +2,7 @@ import type { GitHubLeaseBroker, GitHubLeaseRule } from 'eve/extensions/git'
 import type { SandboxNetworkPolicy, SandboxNetworkRule, SandboxSession } from 'eve/sandbox'
 import type { VercelSandboxSession } from 'eve/sandbox/vercel'
 
-const allow: Readonly<Record<string, readonly SandboxNetworkRule[]>> = {
-  '*': [],
-  'github.com': [],
-  'api.github.com': [],
-  'uploads.github.com': [],
-}
+const allow: Readonly<Record<string, readonly SandboxNetworkRule[]>> = { '*': [] }
 
 export const baseNetworkPolicy = { allow } satisfies SandboxNetworkPolicy
 
