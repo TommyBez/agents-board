@@ -44,7 +44,6 @@ export const completeOnboarding = async (params: PageParams, formData: FormData)
       redirect(ACCOUNT_PATHS.agents)
     }
     const target = authorization.state === 'absent' ? spaceReturn(params) : null
-    const account = await readAccount(me.userId)
-    const { href } = await nextStep(account?.member ?? null, { target })
+    const { href } = await nextStep(await readAccount(me.userId), { target })
     return redirect(href)
   })

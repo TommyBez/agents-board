@@ -2,14 +2,15 @@ import 'server-only'
 import { refresh } from 'next/cache'
 import { unstable_rethrow } from 'next/navigation'
 
+import type { Account } from './accounts/membership'
 import { ACTION_FAILED } from './action-result'
 import type { ActionResult } from './action-result'
 import { failureWording } from './refusals'
 import { getSessionUser } from './session'
-import type { SessionMember, SessionUser } from './session'
+import type { SessionMember } from './session'
 
 export interface Gates {
-  account: SessionUser
+  account: Account
   onboarded: SessionMember
   member: SessionMember
   administrator: SessionMember
@@ -21,9 +22,9 @@ interface Refused {
   error: string
 }
 
-const onboarded = (me: SessionUser): SessionMember | string => (me.onboarded ? me : 'Completa prima il tuo profilo.')
+const onboarded = (me: Account): SessionMember | string => (me.onboarded ? me : 'Completa prima il tuo profilo.')
 
-const admitted: { [G in Gate]: (me: SessionUser) => Gates[G] | string } = {
+const admitted: { [G in Gate]: (me: Account) => Gates[G] | string } = {
   account: (me) => me,
   onboarded,
   member: (me) => (me.onboarded && !me.internal ? 'Spazio non disponibile.' : onboarded(me)),

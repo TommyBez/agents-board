@@ -6,18 +6,17 @@ import { cache } from 'react'
 
 import { nextStep } from '@/lib/accounts/entry'
 import { readAccount } from '@/lib/accounts/membership'
-import type { Member } from '@/lib/accounts/membership'
+import type { Account } from '@/lib/accounts/membership'
 import { auth } from '@/lib/auth'
 import type { ReturnTarget } from '@/lib/spaces/routes'
 
-export type SessionUser = Member & { email: string }
-export type SessionMember = Extract<SessionUser, { onboarded: true }>
+export type SessionMember = Extract<Account, { onboarded: true }>
 
-export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+export const getSessionUser = cache(async (): Promise<Account | null> => {
   await connection()
   const session = await auth.api.getSession({ headers: await headers() })
   const account = session && (await readAccount(session.user.id))
-  return account && !account.suspended ? { ...account.member, email: account.email } : null
+  return account?.suspended === false ? account : null
 })
 
 export const getSessionMember = async (): Promise<SessionMember | null> => {

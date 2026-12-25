@@ -92,7 +92,7 @@ export const auth = betterAuth({
         page: ACCOUNT_PATHS.onboarding,
         shouldRedirect: async ({ user }) => {
           const account = await readAccount(user.id)
-          return account?.member.onboarded !== true
+          return account?.onboarded !== true
         },
       },
       scopes: OAUTH_SCOPES,

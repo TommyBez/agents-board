@@ -16,21 +16,11 @@ export const activeMember = sql<boolean>`(${activeAccount} and ${profile.userId}
 export const personName = sql<string>`concat(${profile.firstName}, ' ', ${profile.lastName})`
 export const profileColumns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName }
 
-interface MemberProfile {
-  handle: string
-  firstName: string
-  lastName: string
-}
-
 export type Member = { userId: string; isAdmin: boolean; internal: boolean } & (
-  | ({ onboarded: true } & MemberProfile)
+  | ({ onboarded: true } & Pick<typeof profile.$inferSelect, keyof typeof profileColumns>)
   | { onboarded: false; handle: null; firstName: null; lastName: null }
 )
-export interface Account {
-  email: string
-  suspended: boolean
-  member: Member
-}
+export type Account = Member & { email: string; suspended: boolean }
 
 export const readAccount = async (userId: string): Promise<Account | null> => {
   const [row] = await db
@@ -43,13 +33,9 @@ export const readAccount = async (userId: string): Promise<Account | null> => {
   if (row === undefined) {
     return null
   }
-  const { email, suspended: isSuspended, internal, profile: person } = row
-  const base = { userId, isAdmin: isAdministrator(email), internal }
-  return {
-    email,
-    suspended: isSuspended,
-    member: person ? { ...base, onboarded: true, ...person } : { ...base, onboarded: false, handle: null, firstName: null, lastName: null },
-  }
+  const { profile: person, ...account } = row
+  const base = { userId, isAdmin: isAdministrator(account.email), ...account }
+  return person ? { ...base, onboarded: true, ...person } : { ...base, onboarded: false, handle: null, firstName: null, lastName: null }
 }
 
 export const accountByEmail = async (reader: Database, email: string): Promise<{ id: string; suspended: boolean } | null> => {

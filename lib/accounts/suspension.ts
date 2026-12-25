@@ -30,7 +30,7 @@ export const changeMemberAccess = async (userId: string, action: MemberAction): 
   if (!account) {
     return { ok: false, reason: 'not_found' }
   }
-  if (account.member.isAdmin) {
+  if (account.isAdmin) {
     return { ok: false, reason: 'administrator' }
   }
   if (!memberAccessOptions(account.suspended).includes(action)) {

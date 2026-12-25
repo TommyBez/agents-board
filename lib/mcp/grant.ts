@@ -21,13 +21,14 @@ export const currentGrant = async (userId: string, clientId: string): Promise<Gr
   if (!account) {
     return { ok: false, reason: 'The account that authorized this client no longer exists.' }
   }
-  if (account.suspended) {
+  const { email: _, suspended, ...member } = account
+  if (suspended) {
     return { ok: false, reason: 'The account that authorized this client is suspended.' }
   }
   if (!connection) {
     return { ok: false, reason: 'This client is no longer authorized to use the board: connect it again.' }
   }
-  return { ok: true, member: account.member, ...connection }
+  return { ok: true, member, ...connection }
 }
 
 export const checkGrant = async (token: TokenFacts): Promise<GrantCheck> => {
