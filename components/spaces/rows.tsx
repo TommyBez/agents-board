@@ -16,17 +16,11 @@ import { REQUEST_ROW } from './layouts'
 
 const elapsed = (iso: string) => {
   const age = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
-  if (age < 1) {
-    return 'ora'
-  }
   if (age < 60) {
-    return `${age} min fa`
-  }
-  if (age < 1440) {
-    return `${Math.floor(age / 60)} h fa`
+    return age < 1 ? 'ora' : `${age} min fa`
   }
   if (age < 2880) {
-    return 'ieri'
+    return age < 1440 ? `${Math.floor(age / 60)} h fa` : 'ieri'
   }
   return formatDate(iso, 'day')
 }
