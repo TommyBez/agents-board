@@ -10,6 +10,17 @@ const isBoardError = (error: unknown): error is BoardError =>
 
 export const asBoardError = (error: unknown): BoardError | null => (isBoardError(error) ? error : null)
 
+export const orNull = async <Result>(request: Promise<Result>, missing = [404]): Promise<Result | null> => {
+  try {
+    return await request
+  } catch (error) {
+    if (missing.includes(asBoardError(error)?.status ?? 0)) {
+      return null
+    }
+    throw error
+  }
+}
+
 export const isTasksInChunksError = (error: unknown): error is TasksInChunksError =>
   error instanceof Error && error.name === 'TasksInChunksError' && 'created' in error && Array.isArray(error.created)
 

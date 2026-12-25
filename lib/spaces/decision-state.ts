@@ -1,10 +1,8 @@
-export type DecisionStatus = 'preparing' | 'waiting' | 'revision' | 'answered' | 'resumed' | 'superseded'
+export const OPEN_DECISIONS = ['preparing', 'waiting', 'answered'] as const
+export const CLOSED_DECISIONS = ['revision', 'resumed', 'superseded'] as const
+export type DecisionStatus = (typeof OPEN_DECISIONS | typeof CLOSED_DECISIONS)[number]
 export type DecisionPhase = DecisionStatus | 'expired' | 'unassigned'
 export type Choice = 'accept' | 'limit' | 'revise'
-
-export const OPEN_DECISIONS = ['preparing', 'waiting', 'answered'] as const satisfies readonly DecisionStatus[]
-
-export const CLOSED_DECISIONS = ['revision', 'resumed', 'superseded'] as const satisfies readonly DecisionStatus[]
 
 export const isOpenDecision = (status: DecisionStatus): boolean => OPEN_DECISIONS.some((open) => open === status)
 

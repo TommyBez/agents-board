@@ -5,12 +5,10 @@ import { db } from '@/lib/db'
 import { devTaskChanged } from '@/lib/dev-agent/app'
 import { listMentionable } from '@/lib/people'
 
-import type { TaskActor } from './commands'
+import type { TaskActor, TaskWriter } from './commands'
 import { actsInPerson } from './policy'
 
-type Writer = Pick<TaskActor, 'profile' | 'person' | 'board' | 'identities' | 'writeText'>
-
-export const internalActor = (writer: Writer): TaskActor => ({
+export const internalActor = (writer: TaskWriter): TaskActor => ({
   ...writer,
   organizationId: INTERNAL_SCOPE.organizationId,
   async assignable(channel) {

@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect, RedirectType } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import type { ActionResult } from '@/lib/action-result'
@@ -9,6 +9,7 @@ import { MAX_TASK_RESULT } from '@/lib/board/limits'
 import { clientIdSchema, messageIdSchema } from '@/lib/inputs'
 import { runAction } from '@/lib/run-action'
 import type { Gates } from '@/lib/run-action'
+import type { SessionMember } from '@/lib/session'
 import { cancelTask, claimTask, completeTask, failTask, releaseTask, renewTask, retryTask } from '@/lib/tasks/commands'
 import type { TaskRoot } from '@/lib/tasks/policy'
 import { UserError } from '@/lib/user-error'
@@ -37,55 +38,49 @@ import {
 interface Done {
   notice?: string
 }
-type Gate = 'account' | 'onboarded'
 
-const checked = async <Allowed extends Gate, Schema extends z.ZodType>(
+const checked = async <Allowed extends keyof Gates, Values>(
   gate: Allowed,
-  schema: Schema,
+  schema: z.ZodType<Values>,
   input: unknown,
-  operation: (me: Gates[Allowed], values: z.output<Schema>) => Promise<Done>
+  operation: (me: Gates[Allowed], values: Values) => Promise<Done>
 ): Promise<ActionResult> =>
   await runAction(
     gate,
     async (me) => {
       const parsed = schema.safeParse(input, { error: () => 'Richiesta non valida.' })
-      if (!parsed.success) {
-        return { ok: false, error: parsed.error.issues[0].message }
-      }
-      return { ok: true, ...(await operation(me, parsed.data)) }
+      return parsed.success ? { ok: true, ...(await operation(me, parsed.data)) } : { ok: false, error: parsed.error.issues[0].message }
     },
     'Operazione non confermata. Controlla lo stato e riprova.'
   )
 
-const spaceAction = async <Allowed extends Gate, Schema extends z.ZodType>(
-  gate: Allowed,
-  schema: Schema,
+const spaceAction = async <Values>(
+  schema: z.ZodType<Values>,
   input: unknown,
-  operation: (me: Gates[Allowed], values: z.output<Schema>) => Promise<Done>
-): Promise<ActionResult> =>
-  await checked(gate, schema, input, async (me, values) => {
+  operation: (me: SessionMember, values: Values) => Promise<Done>
+) =>
+  await checked('onboarded', schema, input, async (me, values) => {
     const done = await operation(me, values)
     revalidatePath(SPACES, 'layout')
     return done
   })
 
-const arrive: (path: string) => never = (path) => {
+const arrive: (path: string, type?: 'replace') => never = (path, type) => {
   revalidatePath(SPACES, 'layout')
-  redirect(path)
+  redirect(path, type)
 }
 
-const participantAction = async <Schema extends z.ZodType<{ space: string }>>(
-  schema: Schema,
+const participantAction = async <Values extends { space: string }>(
+  schema: z.ZodType<Values>,
   input: unknown,
-  operation: (actor: HumanActor, values: z.output<Schema>) => Promise<Done>
-): Promise<ActionResult> =>
-  await spaceAction('onboarded', schema, input, async (me, values) => await operation(await humanActor(me, values.space), values))
+  operation: (actor: HumanActor, values: Values) => Promise<Done>
+) => await spaceAction(schema, input, async (me, values) => await operation(await humanActor(me, values.space), values))
 
-const requestAction = async <Schema extends z.ZodType<RequestTarget>>(
-  schema: Schema,
+const requestAction = async <Values extends RequestTarget>(
+  schema: z.ZodType<Values>,
   input: unknown,
-  operation: (actor: HumanActor, root: TaskRoot, values: z.output<Schema>) => Promise<Done>
-): Promise<ActionResult> =>
+  operation: (actor: HumanActor, root: TaskRoot, values: Values) => Promise<Done>
+) =>
   await participantAction(
     schema,
     input,
@@ -97,7 +92,6 @@ const withFields = (target: object, form: FormData) => ({ ...Object.fromEntries(
 const text = z.string().trim()
 const recipient = text.min(1, 'Scegli un destinatario.')
 const spaceSchema = z.object({ space: z.string() })
-type SpaceTarget = z.infer<typeof spaceSchema>
 
 const seenSchema = spaceSchema.extend({ thread: messageIdSchema, revision: z.string().min(1).max(MAX_REVISION) })
 
@@ -114,22 +108,19 @@ const acceptSchema = z.object({ invitation: z.string() })
 export const acceptInvite = async (input: z.infer<typeof acceptSchema>): Promise<ActionResult> =>
   await checked('account', acceptSchema, input, async (me, { invitation }) => {
     const space = await acceptInvitation(me.userId, invitation)
-    revalidatePath(SPACES, 'layout')
-    redirect(me.onboarded ? spacePath(space) : onboardingPath(space), RedirectType.replace)
+    arrive(me.onboarded ? spacePath(space) : onboardingPath(space), 'replace')
   })
 
 const newSpaceSchema = z.object({ name: text, purpose: text, example: text, email: text })
 
 export const openSpaceDraft = async (form: FormData): Promise<ActionResult> =>
-  await checked('onboarded', newSpaceSchema, withFields({}, form), async (me, { name, purpose, example, email }) =>
-    arrive(accessPath(await createSpace(me, name, purpose, example, email)))
-  )
+  await spaceAction(newSpaceSchema, Object.fromEntries(form), async (me, draft) => arrive(accessPath(await createSpace(me, draft))))
 
 const statusSchema = spaceSchema.extend({ status: z.enum(['active', 'paused', 'archived']) })
 const STATUS_NOTICE = { active: 'Spazio attivo.', paused: 'Accessi sospesi.', archived: 'Spazio archiviato.' }
 
 export const setSpaceStatus = async (input: z.infer<typeof statusSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', statusSchema, input, async ({ userId }, { space, status }) => {
+  await spaceAction(statusSchema, input, async ({ userId }, { space, status }) => {
     await changeStatus(userId, space, status)
     return { notice: STATUS_NOTICE[status] }
   })
@@ -137,7 +128,7 @@ export const setSpaceStatus = async (input: z.infer<typeof statusSchema>): Promi
 const inviteSchema = spaceSchema.extend({ email: text, side: z.enum(SIDES), canConnect: z.boolean() })
 
 export const inviteParticipant = async (input: z.infer<typeof inviteSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', inviteSchema, input, async (me, { space, email, side, canConnect }) => {
+  await spaceAction(inviteSchema, input, async (me, { space, email, side, canConnect }) => {
     if (!(await inviteToSpace(me, space, email, side, canConnect))) {
       revalidatePath(SPACES, 'layout')
       throw new UserError('Invito preparato. Invio non confermato, puoi riprovare dalla lista degli inviti.')
@@ -148,7 +139,7 @@ export const inviteParticipant = async (input: z.infer<typeof inviteSchema>): Pr
 const revokeSchema = spaceSchema.extend({ invitation: z.string() })
 
 export const revokeInvite = async (input: z.infer<typeof revokeSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', revokeSchema, input, async ({ userId }, { space, invitation }) => {
+  await spaceAction(revokeSchema, input, async ({ userId }, { space, invitation }) => {
     await revokeInvitation(userId, space, invitation)
     return { notice: 'Invito revocato.' }
   })
@@ -156,7 +147,7 @@ export const revokeInvite = async (input: z.infer<typeof revokeSchema>): Promise
 const connectionSchema = spaceSchema.extend({ person: z.string(), client: z.string(), enabled: z.boolean() })
 
 export const setAgentConnection = async (input: z.infer<typeof connectionSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', connectionSchema, input, async ({ userId }, { space, person, client, enabled }) => {
+  await spaceAction(connectionSchema, input, async ({ userId }, { space, person, client, enabled }) => {
     await setConnection(userId, space, person, client, enabled)
     return { notice: enabled ? 'Collegamento abilitato.' : 'Accesso ritirato.' }
   })
@@ -165,7 +156,7 @@ const personSchema = spaceSchema.extend({ person: z.string() })
 type PersonTarget = z.infer<typeof personSchema>
 
 export const appointContact = async (input: PersonTarget): Promise<ActionResult> =>
-  await spaceAction('onboarded', personSchema, input, async ({ userId }, { space, person }) => {
+  await spaceAction(personSchema, input, async ({ userId }, { space, person }) => {
     await appointLead(userId, space, person)
     return { notice: 'Permessi aggiornati.' }
   })
@@ -173,18 +164,18 @@ export const appointContact = async (input: PersonTarget): Promise<ActionResult>
 const mayConnectSchema = personSchema.extend({ allowed: z.boolean() })
 
 export const setMayConnect = async (input: z.infer<typeof mayConnectSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', mayConnectSchema, input, async ({ userId }, { space, person, allowed }) => {
+  await spaceAction(mayConnectSchema, input, async ({ userId }, { space, person, allowed }) => {
     await setCanConnect(userId, space, person, allowed)
     return { notice: 'Permessi aggiornati.' }
   })
 
 export const removeParticipant = async (input: PersonTarget): Promise<ActionResult> =>
-  await spaceAction('onboarded', personSchema, input, async ({ userId }, { space, person }) => {
+  await spaceAction(personSchema, input, async ({ userId }, { space, person }) => {
     await removeMember(userId, space, person)
     return { notice: 'Accessi ritirati. Controlla gli incarichi ancora aperti.' }
   })
 
-export const closeWelcome = async (input: SpaceTarget): Promise<ActionResult> =>
+export const closeWelcome = async (input: z.infer<typeof spaceSchema>): Promise<ActionResult> =>
   await participantAction(spaceSchema, input, async (actor) => {
     await dismissWelcome(actor)
     return {}
@@ -236,51 +227,38 @@ export const turnIntoRequest = async (target: z.infer<typeof originalSchema>, fo
 const requestSchema = spaceSchema.extend({ task: messageIdSchema, epoch: z.number() })
 type RequestTarget = z.infer<typeof requestSchema>
 
-export const takeRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root) => {
-    await claimTask(actor, root)
-    return { notice: 'L’incarico è tuo.' }
-  })
+const STEPS = {
+  take: { run: claimTask, notice: 'L’incarico è tuo.' },
+  renew: { run: renewTask, notice: 'Presa in carico rinnovata.' },
+  release: { run: releaseTask, notice: 'Rimesso in coda.' },
+  retry: { run: retryTask, notice: 'Incarico di nuovo disponibile.' },
+}
+const stepSchema = requestSchema.extend({ step: z.enum(['take', 'renew', 'release', 'retry']) })
 
-export const renewRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root) => {
-    await renewTask(actor, root)
-    return { notice: 'Presa in carico rinnovata.' }
-  })
-
-export const releaseRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root) => {
-    await releaseTask(actor, root)
-    return { notice: 'Rimesso in coda.' }
-  })
-
-export const retryRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root) => {
-    await retryTask(actor, root)
-    return { notice: 'Incarico di nuovo disponibile.' }
+export const workOnRequest = async (input: z.infer<typeof stepSchema>): Promise<ActionResult> =>
+  await requestAction(stepSchema, input, async (actor, root, { step }) => {
+    const { run, notice } = STEPS[step]
+    await run(actor, root)
+    return { notice }
   })
 
 const note = text
   .min(1, 'Scrivi una breve motivazione o il risultato.')
   .max(MAX_TASK_RESULT, `Il testo può avere fino a ${MAX_TASK_RESULT} caratteri.`)
-const noteSchema = requestSchema.extend({ note })
 
-export const deliverResult = async (target: RequestTarget, form: FormData): Promise<ActionResult> =>
-  await requestAction(noteSchema, withFields(target, form), async (actor, root, { note: result, epoch }) => {
-    await completeTask(actor, root, result, epoch)
-    return { notice: 'Risultato consegnato.' }
-  })
+const OUTCOMES = {
+  deliver: { run: completeTask, notice: 'Risultato consegnato.' },
+  fail: { run: failTask, notice: 'Impedimento registrato.' },
+  cancel: { run: cancelTask, notice: 'Incarico annullato.' },
+}
+const outcomeSchema = requestSchema.extend({ outcome: z.enum(['deliver', 'fail', 'cancel']) })
+const settlementSchema = outcomeSchema.extend({ note })
 
-export const reportObstacle = async (target: RequestTarget, form: FormData): Promise<ActionResult> =>
-  await requestAction(noteSchema, withFields(target, form), async (actor, root, { note: reason, epoch }) => {
-    await failTask(actor, root, reason, epoch)
-    return { notice: 'Impedimento registrato.' }
-  })
-
-export const cancelRequest = async (target: RequestTarget, form: FormData): Promise<ActionResult> =>
-  await requestAction(noteSchema, withFields(target, form), async (actor, root, { note: reason }) => {
-    await cancelTask(actor, root, reason)
-    return { notice: 'Incarico annullato.' }
+export const settleRequest = async (target: z.infer<typeof outcomeSchema>, form: FormData): Promise<ActionResult> =>
+  await requestAction(settlementSchema, withFields(target, form), async (actor, root, { outcome, note: explanation }) => {
+    const { run, notice } = OUTCOMES[outcome]
+    await run(actor, root, explanation)
+    return { notice }
   })
 
 const assignedSchema = requestSchema.extend({ expected: z.string().nullable() })
@@ -302,15 +280,11 @@ const questionSchema = proposalSchema.extend({
 export const askDecision = async (target: z.infer<typeof proposalSchema>, form: FormData): Promise<ActionResult> =>
   await requestAction(questionSchema, withFields(target, form), async (actor, root, values) => {
     const { decision, notified } = await requestDecision(actor, root, values)
-    if (!notified) {
-      return { notice: 'Decisione richiesta. Avviso nel thread da verificare.' }
-    }
-    return {
-      notice:
-        decision.handle === null
-          ? 'Lavoro sospeso. Il gestore deve indicare un referente prima di riproporre la domanda.'
-          : 'Incarico sospeso fino alla decisione.',
-    }
+    const suspended =
+      decision.handle === null
+        ? 'Lavoro sospeso. Il gestore deve indicare un referente prima di riproporre la domanda.'
+        : 'Incarico sospeso fino alla decisione.'
+    return { notice: notified ? suspended : 'Decisione richiesta. Avviso nel thread da verificare.' }
   })
 
 const DECISION_NOTICE = {

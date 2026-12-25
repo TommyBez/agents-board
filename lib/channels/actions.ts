@@ -58,7 +58,7 @@ const changeMembership = async (
     const handle = normalizeHandle(input.handle)
     demand(isValidPersonHandle(handle), 'Handle non valido.')
     const targetId = await personId(handle)
-    demand(targetId !== null && (await isInternalMember(db, targetId)), `Nessuna persona con handle ${handle}.`)
+    demand(targetId !== null && (await isInternalMember(targetId)), `Nessuna persona con handle ${handle}.`)
     return await change(member, targetId, handle)
   })
 

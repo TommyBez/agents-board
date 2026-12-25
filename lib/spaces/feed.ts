@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm'
 
 import { mapInBatches } from '@/lib/batches'
 import { handleOf } from '@/lib/board/actors'
-import { asBoardError } from '@/lib/board/errors'
+import { orNull } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
 import { db } from '@/lib/db'
@@ -13,7 +13,6 @@ import { fieldFilter } from '@/lib/tasks/labels'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 import { isFinished } from '@/lib/tasks/state'
-import type { NamedActor } from '@/lib/types'
 
 import { actorIn } from './actor'
 import type { HumanActor } from './actor'
@@ -29,25 +28,8 @@ import type { FeedView, Filter } from './routes'
 import { threadRevision } from './thread'
 import type { Reader } from './viewer'
 
-export interface FeedItem extends RequestProgress {
-  id: string
-  title: string
-  last: string
-  activity: string
-  author: NamedActor
-  assignee: NamedActor | null
-  replies: number
-  mine: boolean
-  project: string
-  due: string
-  unread: boolean
-  space: Space
-}
-
-const outstanding = async (actor: HumanActor, label?: string[]) => {
-  const { board } = actor
-  const { space } = actor.shared
-  const filter = { channel: space.path, label }
+const outstanding = async ({ board, shared }: HumanActor, label?: string[]) => {
+  const filter = { channel: shared.space.path, label }
   const { items: open } = await collectPages(async (after) => {
     const { tasks, next } = await taskQueuePage(board, { ...filter, after, state: 'open', limit: 100 })
     return { items: tasks, cursor: next }
@@ -76,22 +58,10 @@ const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | n
   return task?.result ?? task?.reason ?? reply
 }
 
-const reviewedThreads = async (actor: HumanActor, reviews: Decision[]): Promise<ThreadSummaryView[]> => {
-  const threads = await mapInBatches(
-    reviews,
-    8,
-    async (review) =>
-      await actor.board.thread(review.taskId, { limit: 1 }).catch((error: unknown) => {
-        if (asBoardError(error)?.status === 404) {
-          return null
-        }
-        throw error
-      })
-  )
+const reviewedThreads = async ({ board }: HumanActor, reviews: Decision[]) => {
+  const threads = await mapInBatches(reviews, 8, async ({ taskId }) => await orNull(board.thread(taskId, { limit: 1 })))
   return threads.flatMap((thread) =>
-    thread && !thread.message.deleted && thread.message.channel === actor.shared.space.path
-      ? [{ message: thread.message, last: thread.replies.at(-1) ?? null, replies: thread.replies.length }]
-      : []
+    thread ? [{ message: thread.message, last: thread.replies.at(-1) ?? null, replies: thread.replies.length }] : []
   )
 }
 
@@ -104,13 +74,7 @@ export const activity = async (
   const { space } = actor.shared
   const { label } = fieldFilter({ project })
   const [{ threads, older }, read, decisions, identities, people] = await Promise.all([
-    actor.board.threads({
-      channel: space.path,
-      limit: 50,
-      before: before === '' ? undefined : before,
-      text: search === '' ? undefined : search,
-      label,
-    }),
+    actor.board.threads({ channel: space.path, limit: 50, before: before || undefined, text: search || undefined, label }),
     db
       .select()
       .from(spaceRead)
@@ -123,33 +87,33 @@ export const activity = async (
   const named = nameDirectory(people, identities)
   const reviews = new Map(decisions.map((row) => [row.taskId, row]))
   const history = new Map(read.map((r) => [r.threadId, r.revision]))
-  const rows = threads.filter((r) => !r.message.deleted && r.message.channel === space.path)
-  const included = new Set(rows.map((r) => r.message.id))
-  if (typeof older === 'string' && search === '' && before === '') {
-    for (const summary of await outstanding(actor, label)) {
+  const rows = new Map<string, ThreadSummaryView>()
+  const include = (summaries: ThreadSummaryView[]) => {
+    for (const summary of summaries) {
       const { id, deleted, channel } = summary.message
-      if (included.has(id) || deleted || channel !== space.path) {
-        continue
+      if (!deleted && channel === space.path && !rows.has(id)) {
+        rows.set(id, summary)
       }
-      rows.push(summary)
-      included.add(id)
     }
   }
+  include(threads)
+  if (typeof older === 'string' && search === '' && before === '') {
+    include(await outstanding(actor, label))
+  }
   if (search === '' && before === '' && project === '') {
-    const unlisted = [...reviews.values()].filter((row) => !included.has(row.taskId) && isOpenDecision(row.status))
-    rows.push(...(await reviewedThreads(actor, unlisted)))
+    const unlisted = decisions.filter((row) => !rows.has(row.taskId) && isOpenDecision(row.status))
+    include(await reviewedThreads(actor, unlisted))
   }
   const belongsToViewer = (handle: string | null) =>
     handle !== null && (handle === actor.profile || identities.get(handle)?.userId === person.userId)
-  const isUnread = (id: string, revision: string, needsReading: boolean) =>
-    viewer.person !== null && history.get(id) !== revision && needsReading
-  const describe = ({ message, last, replies }: ThreadSummaryView): FeedItem => {
+  const describe = ({ message, last, replies }: ThreadSummaryView) => {
     const task = taskSnapshot(message)
     const review = reviews.get(message.id)
     const progress = requestProgress(task?.state ?? 'message', review, viewer.person?.userId ?? null)
     const assignee = responsibleHandle(task, review, progress)
     const creator = handleOf(message)
     const newest = last ?? message
+    const seen = viewer.person === null || history.get(message.id) === threadRevision(message, last, review)
     return {
       ...progress,
       space,
@@ -163,11 +127,13 @@ export const activity = async (
       mine: progress.decides || belongsToViewer(assignee) || belongsToViewer(creator),
       project: task?.project ?? '',
       due: task?.due ?? '',
-      unread: isUnread(message.id, threadRevision(message, last, review), Boolean(task) || handleOf(newest) !== actor.profile),
+      unread: !seen && (Boolean(task) || handleOf(newest) !== actor.profile),
     }
   }
-  return { items: rows.map(describe).toSorted((a, b) => b.activity.localeCompare(a.activity)), older }
+  return { items: Array.from(rows.values(), describe).toSorted((a, b) => b.activity.localeCompare(a.activity)), older }
 }
+
+export type FeedItem = Awaited<ReturnType<typeof activity>>['items'][number]
 
 export const openAssignments = async (actor: HumanActor) => {
   const { items } = await activity(actor)
@@ -195,6 +161,9 @@ const priority = (row: FeedItem) => {
   return row.state === 'completed' ? 3 : 2
 }
 
+const needsTheTeam = ({ decides, state, unread }: FeedItem) =>
+  decides || ['ready', 'blocked', 'failed'].includes(state) || (unread && ['completed', 'message'].includes(state))
+
 export const teamOverview = async (user: { userId: string; handle: string }, spaces: Space[]) => {
   const active = spaces.filter((s) => isShared(s) && s.status === 'active' && s.side === 'team')
   const rows: FeedItem[] = []
@@ -206,16 +175,7 @@ export const teamOverview = async (user: { userId: string; handle: string }, spa
       if (typeof feed.older === 'string') {
         partial.push(space.name)
       }
-      rows.push(
-        ...feed.items.filter(
-          (row) =>
-            row.decides ||
-            row.state === 'ready' ||
-            row.state === 'blocked' ||
-            row.state === 'failed' ||
-            (row.unread && ['completed', 'message'].includes(row.state))
-        )
-      )
+      rows.push(...feed.items.filter(needsTheTeam))
     } catch (error) {
       console.error('[t-board] space feed not loaded:', error)
       missed.push(space.name)

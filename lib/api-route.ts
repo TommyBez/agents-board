@@ -88,7 +88,7 @@ const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParam
   if (path === null) {
     return { ...(await openWorkspace(member)), space: null }
   }
-  const space = await openSpace(db, member.userId, path)
+  const space = await openSpace(member.userId, path)
   const access = space && (await channelAccess(db, member.userId, { organizationId: space.id }))
   if (access?.canRead(path) !== true) {
     throw sameAsMissing()

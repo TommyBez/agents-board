@@ -33,35 +33,28 @@ import { INTERNAL, newSharedPath } from './identity'
 import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
 import { DEFAULT_EXAMPLE } from './model'
-import type { Space, SpaceStatus } from './model'
+import type { Space } from './model'
 
 const missing = 'Spazio non disponibile.'
 
 export const createSpace = async (
   viewer: Pick<SessionMember, 'userId' | 'isAdmin'>,
-  name: string,
-  purpose: string,
-  example: string,
-  address = ''
+  { name, purpose, example, email }: Record<'name' | 'purpose' | 'example' | 'email', string>
 ) => {
   demand(viewer.isAdmin, missing)
   demand(
-    name.trim() !== '' &&
-      name.length <= MAX_SPACE_NAME &&
-      purpose.trim() !== '' &&
-      purpose.length <= MAX_SPACE_PURPOSE &&
-      example.length <= MAX_EXAMPLE,
+    name !== '' && name.length <= MAX_SPACE_NAME && purpose !== '' && purpose.length <= MAX_SPACE_PURPOSE && example.length <= MAX_EXAMPLE,
     'Indica il nome del cliente e lo scopo della collaborazione.'
   )
-  const email = normalizeEmail(address)
-  demand(!email || isValidEmail(email), 'Controlla l’indirizzo del primo contatto.')
+  const firstContactEmail = normalizeEmail(email) || null
+  demand(firstContactEmail === null || isValidEmail(firstContactEmail), 'Controlla l’indirizzo del primo contatto.')
   const slug = newSharedPath()
   const space = await auth.api.createOrganization({
-    body: { name: name.trim(), slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
+    body: { name, slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
   })
   await db
     .update(organization)
-    .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE, firstContactEmail: email || null })
+    .set({ purpose, example: example || DEFAULT_EXAMPLE, firstContactEmail })
     .where(eq(organization.id, space.id))
   return slug
 }
@@ -92,8 +85,8 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
   await revokeGrants(tx, affected)
 }
 
-export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>) => {
-  const space = await managedSpace(db, userId, path)
+export const changeStatus = async (userId: string, path: string, next: Exclude<Space['status'], 'draft'>) => {
+  const space = await managedSpace(userId, path)
   demand(space, missing)
   if (next === 'archived' && space.status === 'active') {
     const board = scopedBoard(await channelAccess(db, userId, { organizationId: space.id }), 't-board')
@@ -183,7 +176,7 @@ export const appointLead = async (userId: string, path: string, target: string) 
   await changeMember(userId, path, target, async (tx, space, entry) => {
     demand(entry.side === 'client', missing)
     if (space.lead !== target) {
-      await withdrawDecisions(tx, space.id, { side: 'client' })
+      await withdrawDecisions(tx, space.id, 'side', 'client')
     }
     await tx.update(organization).set({ clientLeadId: target }).where(eq(organization.id, space.id))
   })
@@ -205,7 +198,7 @@ export const removeMember = async (userId: string, path: string, target: string)
       await tx.update(organization).set({ clientLeadId: null }).where(eq(organization.id, space.id))
     }
     await tx.delete(member).where(eq(member.id, entry.id))
-    await withdrawDecisions(tx, space.id, { deciderId: target })
+    await withdrawDecisions(tx, space.id, 'deciderId', target)
   })
 }
 

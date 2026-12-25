@@ -5,7 +5,7 @@ import { team } from '@/lib/board'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { currentTask } from '@/lib/tasks/state'
 
-import { asBoardError } from './errors'
+import { orNull } from './errors'
 import { MESSAGE_ID_PATTERN } from './limits'
 import { pages } from './pages'
 
@@ -37,19 +37,8 @@ export const readableThread = async (
   access: Pick<ChannelAccess, 'canRead'>,
   options: { after?: string; limit: number }
 ): Promise<ThreadView | null> => {
-  if (!MESSAGE_ID_PATTERN.test(id)) {
-    return null
-  }
-  let thread: ThreadView
-  try {
-    thread = await team.thread(id, options)
-  } catch (error) {
-    if (asBoardError(error)?.status === 404) {
-      return null
-    }
-    throw error
-  }
-  return access.canRead(thread.message.channel) ? { ...thread, message: currentTask(thread.message) } : null
+  const thread = MESSAGE_ID_PATTERN.test(id) ? await orNull(team.thread(id, options)) : null
+  return thread && access.canRead(thread.message.channel) ? { ...thread, message: currentTask(thread.message) } : null
 }
 
 export const rootContaining = async (id: string, access: Pick<ChannelAccess, 'canRead'>): Promise<MessageView | null> => {
