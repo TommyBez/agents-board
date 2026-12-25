@@ -73,7 +73,7 @@ export const signInGate = () =>
             if (!emailConfigured()) {
               throw APIError.from('SERVICE_UNAVAILABLE', EMAIL_UNAVAILABLE)
             }
-            if ((await rateLimited('verificationIp')) || (await rateLimited('verificationEmail', email))) {
+            if ((await rateLimited('VERIFICATION_IP_RATE_LIMIT_ID')) || (await rateLimited('VERIFICATION_EMAIL_RATE_LIMIT_ID', email))) {
               throw APIError.fromStatus('TOO_MANY_REQUESTS', { message: 'Troppi invii. Riprova tra qualche minuto.' })
             }
             const token = inviteTokenOf(ctx.body)

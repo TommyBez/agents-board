@@ -4,15 +4,8 @@ import { headers } from 'next/headers'
 
 import { digestOf } from '../digest'
 
-const RULES = {
-  verificationIp: 'VERIFICATION_IP_RATE_LIMIT_ID',
-  verificationEmail: 'VERIFICATION_EMAIL_RATE_LIMIT_ID',
-  inviteRequest: 'INVITE_REQUEST_RATE_LIMIT_ID',
-  adminAccess: 'ADMIN_ACCESS_RATE_LIMIT_ID',
-} as const
-
-export const rateLimited = async (rule: keyof typeof RULES, email?: string): Promise<boolean> => {
-  const id = (process.env[RULES[rule]] ?? '').trim()
+export const rateLimited = async (variable: `${string}_RATE_LIMIT_ID`, email?: string): Promise<boolean> => {
+  const id = (process.env[variable] ?? '').trim()
   if (!id) {
     return false
   }

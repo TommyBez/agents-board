@@ -11,7 +11,7 @@ import { demand } from '@/lib/user-error'
 export const submitInviteRequest = async (formData: FormData): Promise<ActionResult> =>
   await attemptAction(async () => {
     if (!field(formData, HONEYPOT)) {
-      demand(!(await rateLimited('inviteRequest')), 'Troppe richieste in poco tempo. Riprova tra qualche minuto.')
+      demand(!(await rateLimited('INVITE_REQUEST_RATE_LIMIT_ID')), 'Troppe richieste in poco tempo. Riprova tra qualche minuto.')
       await requestInvite({ email: field(formData, 'email'), name: field(formData, 'name'), note: field(formData, 'note') })
     }
     return { ok: true }
@@ -19,7 +19,7 @@ export const submitInviteRequest = async (formData: FormData): Promise<ActionRes
 
 export const requestAdminAccessAction = async (formData: FormData): Promise<ActionResult> => {
   await attemptAction(async () => {
-    if (!field(formData, HONEYPOT) && !(await rateLimited('adminAccess'))) {
+    if (!field(formData, HONEYPOT) && !(await rateLimited('ADMIN_ACCESS_RATE_LIMIT_ID'))) {
       await requestAdminAccess()
     }
     return { ok: true }
