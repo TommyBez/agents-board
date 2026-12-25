@@ -50,15 +50,11 @@ const ThreadTitle = async ({ thread, userId, organizationId, href }: Record<'thr
   ) : null
 }
 
-interface AgentSettingsProps {
-  searchParams: Promise<{ [RETURN_PARAM]?: string }>
-}
-
-export default function AgentSettingsPage({ searchParams }: AgentSettingsProps) {
+export default function AgentSettingsPage(props: PageProps<'/settings/agents'>) {
   return (
     <AuthCard wide title="Agenti collegati" subtitle={<MemberMenu current="agents" />}>
       <Suspense fallback={<SectionsSkeleton count={2} />}>
-        <AgentSettings searchParams={searchParams} />
+        <AgentSettings {...props} />
       </Suspense>
     </AuthCard>
   )
@@ -140,9 +136,9 @@ const SharedSpaceBar = ({ space, connected }: { space: Space; connected: boolean
   </section>
 )
 
-const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
+const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) => {
   const query = await searchParams
-  const path = query[RETURN_PARAM] ?? ''
+  const path = String(query[RETURN_PARAM] ?? '')
   const me = await requireOnboardedUser(returnTo(path, { agents: true }))
   const [spaces, allClients, allIdentities] = await Promise.all([
     reachableSpaces(me.userId),
