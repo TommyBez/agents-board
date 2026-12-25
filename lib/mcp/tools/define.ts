@@ -70,12 +70,7 @@ export const defineTool = <Shape extends z.ZodRawShape>({ input: shape, avatar =
 
 export type Audience = Pick<Connection, 'space' | 'canWrite'>
 
-const permitted = ({ write }: Contract, { canWrite }: Audience): boolean => write !== true || canWrite
+export const callable = ({ write, shared }: Omit<Tool, 'name'>, { space, canWrite }: Audience): boolean =>
+  (write !== true || canWrite) && (!space || (shared !== undefined && (!shared.side || shared.side === space.side)))
 
-export const variantIn = (tool: Omit<Tool, 'name'>, audience: Audience): Tool['shared'] => {
-  const { shared } = tool
-  return shared && permitted(tool, audience) && (!shared.side || shared.side === audience.space?.side) ? shared : undefined
-}
-
-export const callable = (tool: Omit<Tool, 'name'>, audience: Audience): boolean =>
-  audience.space ? variantIn(tool, audience) !== undefined : permitted(tool, audience)
+export const variantIn = (tool: Tool, audience: Audience): Tool['shared'] => (callable(tool, audience) ? tool.shared : undefined)
