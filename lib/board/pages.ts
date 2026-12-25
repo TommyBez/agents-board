@@ -6,7 +6,7 @@ export const pages = async function* pages<Item>(
 ): AsyncGenerator<Page<Item>, void> {
   const page = await load(after)
   yield page
-  if (page.next !== null) {
+  if (typeof page.next === 'string') {
     yield* pages(load, page.next)
   }
 }
