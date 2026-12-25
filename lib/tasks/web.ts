@@ -78,7 +78,6 @@ export const planTasks = async (input: PlanInput, member: TaskPerson): Promise<A
 
 export const convertToTask = async (input: { id: string; assignee: string | null }, member: TaskPerson): Promise<ActionResult> => {
   const original = await readableRoot(input.id, await internalAccess(member.userId))
-  ensure(original, 'not_a_root')
   const created = await promoteThread(memberActor(member), original, input.id, { needs: [], assignee: input.assignee })
   const startWarning = created.devStarted ? undefined : DEV_NOT_STARTED
   return { ok: true, id: created.task.id, warning: created.labeled ? startWarning : 'Task creato. Verifica l’assegnazione nel thread.' }

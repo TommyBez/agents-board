@@ -134,8 +134,8 @@ export const createTask = async (
   return created
 }
 
-export const promoteThread = async (actor: TaskActor, original: MessageView, id: string, input: NewTask) => {
-  ensure(original.id === id && !original.deleted, 'not_a_root')
+export const promoteThread = async (actor: TaskActor, original: MessageView | null, id: string, input: NewTask) => {
+  ensure(original?.id === id && !original.deleted, 'not_a_root')
   ensure(!original.task, 'already_a_task')
   const { labels, ...route } = await routing(actor, original.channel, input)
   ensure(input.assignee !== DEV_PROFILE || mayInstructDev(actor.person, original, await boardPrincipal(team)), 'dev_needs_admin')
