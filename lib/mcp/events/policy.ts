@@ -33,8 +33,8 @@ export const eventOwner = (principal: string): EventOwner => {
   return owner
 }
 
-export const isCurrentConsent = (owner: EventOwner, consent: { id: string; updatedAt: Date } | null | undefined): boolean =>
-  Boolean(consent && consent.id === owner.consentId && consent.updatedAt.getTime() === owner.authorizedAt)
+export const isCurrentConsent = (owner: EventOwner, consent?: { consentId: string; authorizedAt: Date }): boolean =>
+  consent?.consentId === owner.consentId && consent.authorizedAt.getTime() === owner.authorizedAt
 
 export const getPrincipal = async (auth: AuthInfo) => {
   const token = tokenOf(auth)
@@ -56,10 +56,7 @@ export const getPrincipal = async (auth: AuthInfo) => {
 const ownerAccess = async (principal: string) => {
   const owner = eventOwner(principal)
   const grant = await currentGrant(owner.userId, owner.clientId)
-  if (!grant.ok || !grant.member.onboarded || grant.space.id !== owner.organizationId) {
-    return null
-  }
-  const current = isCurrentConsent(owner, { id: grant.consentId, updatedAt: grant.authorizedAt })
+  const current = grant.ok && grant.member.onboarded && grant.space.id === owner.organizationId && isCurrentConsent(owner, grant)
   return current ? await channelAccess(db, owner.userId, owner) : null
 }
 

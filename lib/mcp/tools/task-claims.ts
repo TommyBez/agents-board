@@ -6,11 +6,10 @@ import { requestDecision } from '@/lib/spaces/decisions'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/model'
 import { blockTask, completeTask, failTask, releaseTask, renewTask } from '@/lib/tasks/commands'
 
-import { readTaskRoot } from '../tasks/access'
-import { claimInfo, claimNext } from '../tasks/claims'
+import { changeTask, freshTask, readTaskRoot } from '../tasks/access'
+import { claimNext } from '../tasks/claims'
 import { decisionView } from '../tasks/decision'
-import { changeTask, freshTask, taskResult } from '../tasks/view'
-import { viewContext } from '../views'
+import { claimInfo, taskView } from '../views'
 import { defineTool } from './define'
 import { channelField, labelFilterField } from './shared'
 import { epochField, leaseField, reasonField, taskIdField } from './task-fields'
@@ -59,8 +58,7 @@ export const taskClaimTools = {
       if (!claim) {
         return { claimed: false, task: null, ...nothing }
       }
-      const { task, until, epoch } = claim
-      return { claimed: true, task: taskResult(caller, task, await viewContext(caller, [task])), claim: claimInfo(until, epoch) }
+      return { claimed: true, task: await taskView(caller, claim.task), claim: claimInfo(claim.until, claim.epoch) }
     },
   }),
 
@@ -91,8 +89,7 @@ export const taskClaimTools = {
         'Deliver the result of the assignment you hold. Respect the current decision. Include the outcome here and post supporting files in the thread first.',
       input: (input) => input.required({ epoch: true, result: true }),
     },
-    run: async ({ id, result, epoch }, caller) =>
-      await changeTask(caller, id, async (root) => await completeTask(caller, root, result, epoch)),
+    run: async ({ id, result, epoch }, caller) => await changeTask(caller, id, completeTask, result, epoch),
   }),
 
   fail_task: defineTool({
@@ -105,7 +102,7 @@ export const taskClaimTools = {
       description: 'Report why the assignment you hold could not be completed. A person can review and reopen it.',
       input: (input) => input.required({ epoch: true }),
     },
-    run: async ({ id, reason, epoch }, caller) => await changeTask(caller, id, async (root) => await failTask(caller, root, reason, epoch)),
+    run: async ({ id, reason, epoch }, caller) => await changeTask(caller, id, failTask, reason, epoch),
   }),
 
   block_task: defineTool({
@@ -128,21 +125,14 @@ export const taskClaimTools = {
         })
         return {
           task: await freshTask(caller, id),
-          decision: { ...decisionView(decision), ...(!notified && { notificationConfirmed: false }) },
+          decision: { ...decisionView(decision), notificationConfirmed: notified ? undefined : false },
         }
       },
     },
     run: async ({ id, ...input }, caller) => {
       const { notification } = await blockTask(caller, await readTaskRoot(caller, id), input)
-      return {
-        task: await freshTask(caller, id),
-        ...(notification && {
-          notification: {
-            ...notification,
-            ...(!notification.resolved && { warning: 'Task blocked. Check the thread before retrying only the reply.' }),
-          },
-        }),
-      }
+      const warning = notification?.resolved === false ? 'Task blocked. Check the thread before retrying only the reply.' : undefined
+      return { task: await freshTask(caller, id), notification: notification && { ...notification, warning } }
     },
   }),
 
@@ -153,6 +143,6 @@ export const taskClaimTools = {
     write: true,
     capabilities: ['held'],
     shared: { input: (input) => input.required({ epoch: true }) },
-    run: async ({ id, epoch }, caller) => await changeTask(caller, id, async (root) => await releaseTask(caller, root, epoch)),
+    run: async ({ id, epoch }, caller) => await changeTask(caller, id, releaseTask, epoch),
   }),
 }

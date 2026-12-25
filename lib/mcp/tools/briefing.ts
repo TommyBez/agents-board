@@ -1,16 +1,14 @@
 import 'server-only'
-import type { ThreadSummaryView } from '@vercel/board'
+import type { MessageView } from '@vercel/board'
 
 import { handleOf } from '@/lib/board/actors'
 import { needsChannel } from '@/lib/board/errors'
-import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { inboxItem, inboxPage } from '@/lib/inbox/board'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { holdsClaim, isTaskRoot } from '@/lib/tasks/policy'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
 
-import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
-import { viewContext } from '../views'
+import { viewsFor } from '../views'
 import { defineTool } from './define'
 import { connectionInfo } from './directory'
 import { INBOX_ERRORS } from './inbox'
@@ -52,10 +50,10 @@ export const briefingTools = {
           throw error
         }
       }
-      const [page, tasks, context, connection] = await Promise.all([
+      const [page, tasks, views, connection] = await Promise.all([
         inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
         readQueues(),
-        viewContext(caller, []),
+        viewsFor(caller, []),
         connectionInfo(caller),
       ])
       const { canRead: allowed } = await caller.access.recheck()
@@ -67,8 +65,7 @@ export const briefingTools = {
         inbox: {
           items: page.items.map((raw) => {
             const { first, last, unreadFrom, snoozed, ...item } = inboxItem(raw, (message) => message)
-            const preview = last.deleted ? '' : mentionsAsHandles(last.text, context.names).slice(0, PREVIEW_LENGTH)
-            return { ...item, channel: first.channel, from: handleOf(last), preview }
+            return { ...item, channel: first.channel, from: handleOf(last), preview: views.preview(last) }
           }),
           cursor: page.cursor,
           beforeInbox: page.older,
@@ -78,15 +75,16 @@ export const briefingTools = {
         return { ...result, channelRequired: true }
       }
       const [assigned, claimed, decisions] = tasks
-      const compact = (rows: ThreadSummaryView[]) =>
-        rows.filter(({ message }) => allowed(message.channel)).flatMap((row) => compactTask(caller, row, context) ?? [])
+      const readable = ({ message }: { message: MessageView }) => allowed(message.channel)
       return {
         ...result,
-        assigned: compact(assigned.tasks),
+        assigned: views.compactTasks(assigned.tasks.filter(readable)),
         afterAssigned: assigned.next,
-        claims: compact(claimed.tasks.filter(({ message }) => isTaskRoot(message) && holdsClaim(caller, message))),
+        claims: views.compactTasks(
+          claimed.tasks.filter((row) => readable(row) && isTaskRoot(row.message) && holdsClaim(caller, row.message))
+        ),
         afterClaims: claimed.next,
-        decisions: compact(decisions.tasks),
+        decisions: views.compactTasks(decisions.tasks.filter(readable)),
         afterDecisions: decisions.next,
       }
     },

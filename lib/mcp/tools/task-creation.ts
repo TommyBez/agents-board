@@ -14,9 +14,7 @@ import type { Caller } from '../context'
 import { demand, notFound, toFailure, ToolError } from '../errors'
 import { SAME_KEY_ON_RETRY } from '../instructions'
 import { assigneeInput, readTaskRoot } from '../tasks/access'
-import { claimInfo } from '../tasks/claims'
-import { taskResult } from '../tasks/view'
-import { viewContext } from '../views'
+import { claimInfo, taskView, viewsFor } from '../views'
 import { defineTool } from './define'
 import {
   channelField,
@@ -112,7 +110,7 @@ export const taskCreationTools = {
       { channel, text, expectedResult, thread, needs, assignTo, labels, attachments, noSync, claim, lease, idempotencyKey },
       caller
     ) => {
-      const task = { needs: needs ?? [], assignee: assigneeInput(caller, assignTo), labels, ...(claim && { claim: lease }) }
+      const task = { needs: needs ?? [], assignee: assigneeInput(caller, assignTo), labels, claim: claim ? lease : undefined }
       const describesNewThread = noSync === true || [channel, text, attachments, idempotencyKey].some((field) => field !== undefined)
       let created
       let root
@@ -139,11 +137,10 @@ export const taskCreationTools = {
           'Pass either `thread` (an existing thread), or `channel` and `text` (a new one), with no files, noSync or idempotencyKey for `thread`.'
         )
       }
-      const context = await viewContext(caller, [root])
       return {
-        task: taskResult(caller, root, context),
-        ...(warning !== undefined && { warning }),
-        ...(created.claim ? { claim: claimInfo(created.claim.until, created.claim.epoch) } : {}),
+        task: await taskView(caller, root),
+        warning,
+        claim: created.claim && claimInfo(created.claim.until, created.claim.epoch),
       }
     },
   }),
@@ -190,8 +187,8 @@ export const taskCreationTools = {
         return await writeResumablePlan(caller, channel, batch, id)
       }
       const { tasks: created } = await createPlan(caller, channel, batch, id)
-      const context = await viewContext(caller, created)
-      return { complete: true, tasks: created.map((root, index) => ({ ...taskResult(caller, root, context), key: tasks[index].key })) }
+      const views = await viewsFor(caller, created)
+      return { complete: true, tasks: created.map((root, index) => ({ ...views.task(root), key: tasks[index].key })) }
     },
   }),
 }

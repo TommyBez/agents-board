@@ -13,7 +13,7 @@ import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
 import { demand } from '../errors'
 import { SAME_KEY_ON_RETRY } from '../instructions'
-import { messageView, viewContext } from '../views'
+import { messageView, nonEmpty } from '../views'
 import { defineTool } from './define'
 import {
   channelField,
@@ -55,8 +55,8 @@ const messagePayload = async (caller: Caller, channel: string, input: z.infer<ty
     text,
     labels: input.labels,
     id: input.idempotencyKey === undefined ? undefined : idempotentId(caller, input.idempotencyKey),
-    ...(files ? { attachments: files } : {}),
-    ...(caller.space || input.noSync === true ? { noSync: true } : {}),
+    attachments: files,
+    noSync: caller.space || input.noSync === true ? true : undefined,
   }
 }
 
@@ -64,20 +64,17 @@ const mentionDetails = (text: string, mentions: Mentioned[] = []) => {
   const resolved = new Set(mentions.map((mention) => mention.actor?.id))
   const exact = mentionedActors(text)
     .filter((actor) => !resolved.has(actor))
-    .map((actor) => ({
-      written: `@${actorHandle(actor)}`,
-      resolvedTo: actorHandle(actor),
-    }))
-  const rows = mentions.map((mention) => ({
-    written: mention.written,
-    resolvedTo: mention.actor ? actorHandle(mention.actor.handle) : null,
-    ...(mention.actor ? {} : { candidates: mention.candidates.map((candidate) => actorHandle(candidate.handle)) }),
+    .map((actor) => ({ written: `@${actorHandle(actor)}`, resolvedTo: actorHandle(actor) }))
+  const rows = mentions.map(({ written, actor, candidates }) => ({
+    written,
+    resolvedTo: actor ? actorHandle(actor.handle) : null,
+    candidates: actor ? undefined : candidates.map(({ handle }) => actorHandle(handle)),
   }))
-  return exact.length || rows.length ? { mentions: [...exact, ...rows] } : {}
+  return { mentions: nonEmpty([...exact, ...rows]) }
 }
 
 const postedMessage = async (caller: Caller, written: Written<MessageView>) => ({
-  message: messageView(written, await viewContext(caller, [written])),
+  message: await messageView(caller, written),
   ...mentionDetails(written.text, caller.space ? [] : written.mentions),
 })
 

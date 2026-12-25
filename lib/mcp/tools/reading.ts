@@ -6,12 +6,10 @@ import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
 import { activeInThread } from '@/lib/board/typing'
 import { threadPath } from '@/lib/channels/routes'
 import { newestFirst } from '@/lib/messages/search'
-import { dependencyOutcomes } from '@/lib/tasks/dependencies'
 
 import { formatMB, MAX_DOWNLOAD_BYTES, readAttachment } from '../attachments'
 import { publicDecision } from '../tasks/decision'
-import { taskResult } from '../tasks/view'
-import { messageView, threadSummaryView, viewContext } from '../views'
+import { nonEmpty, threadViews, viewsFor } from '../views'
 import { defineTool } from './define'
 import { channelField, cursorField, handleField, idString, limitField, mentionFilter, messageIdField, labelFilterField } from './shared'
 
@@ -28,9 +26,9 @@ export const readingTools = {
     shared: {},
     run: async ({ channel, after, limit }, caller) => {
       const page = await caller.board.channel(caller.channel(channel)).messages({ after, limit })
-      const context = await viewContext(caller, page.messages)
+      const views = await viewsFor(caller, page.messages)
       return {
-        messages: page.messages.filter((message) => !message.deleted).map((message) => messageView(message, context)),
+        messages: page.messages.filter((message) => !message.deleted).map(views.message),
         cursor: page.cursor,
         more: Boolean(after) && page.messages.length >= limit,
       }
@@ -59,25 +57,15 @@ export const readingTools = {
       const byMention = mentions !== undefined && mentions !== ''
       const page = await caller.board.threads({
         channel: caller.channel(channel),
-        ...(byLabel ? { label: [label] } : {}),
-        ...(byMention ? { mentions: await mentionFilter(mentions) } : {}),
+        label: byLabel ? [label] : undefined,
+        mentions: byMention ? await mentionFilter(mentions) : undefined,
         text,
         before,
         limit,
       })
-      const context = await viewContext(
-        caller,
-        page.threads.flatMap((summary) => [summary.message, summary.last])
-      )
-      if (byLabel && !byMention && text === undefined && typeof page.older !== 'string') {
-        const threads = [...page.threads].toSorted(newestFirst)
-        return { threads: threads.map((summary) => threadSummaryView(summary, context)), truncated: threads.length >= limit }
-      }
-      return {
-        threads: page.threads.map((summary) => threadSummaryView(summary, context)),
-        older: page.older ?? null,
-        ...(page.scanned === undefined ? {} : { scanned: page.scanned }),
-      }
+      const labelOnly = byLabel && !byMention && text === undefined && typeof page.older !== 'string'
+      const threads = await threadViews(caller, labelOnly ? page.threads.toSorted(newestFirst) : page.threads)
+      return labelOnly ? { threads, truncated: threads.length >= limit } : { threads, older: page.older ?? null, scanned: page.scanned }
     },
   }),
 
@@ -100,25 +88,22 @@ export const readingTools = {
       const thread = await caller.board.thread(id, { after: start, limit: limit + 1 })
       const page = thread.replies.slice(0, limit)
       const more = thread.replies.length > limit
-      const [context, active] = await Promise.all([
-        viewContext(caller, [thread.message, ...page]),
+      const [views, active] = await Promise.all([
+        viewsFor(caller, [thread.message, ...page]),
         after === undefined ? activeInThread(caller.board, root.channel, root.id) : [],
       ])
-      const visible = page.filter((reply) => !reply.deleted)
       return {
-        ...(caller.space && thread.message.task ? { decision: await publicDecision(caller.space.id, root.id) } : {}),
-        root: thread.message.task ? taskResult(caller, thread.message, context) : messageView(thread.message, context),
+        decision: caller.space && thread.message.task ? await publicDecision(caller.space.id, root.id) : undefined,
+        root: thread.message.task ? views.task(thread.message) : views.message(thread.message),
         url: APP_URL + threadPath(root.channel, root.id),
-        ...(after === undefined && thread.message.task
-          ? { dependencies: dependencyOutcomes(thread.message, context.visibleNeeds, context.names) }
-          : {}),
-        ...(active.length ? { active } : {}),
-        replies: visible.map((reply) => messageView(reply, context)),
+        dependencies: after === undefined && thread.message.task ? views.dependencies(thread.message) : undefined,
+        active: nonEmpty(active),
+        replies: page.filter((reply) => !reply.deleted).map(views.message),
         nextAfter: more ? (page.at(-1)?.id ?? null) : null,
         complete: !more,
-        ...(more ? {} : { newestReply: page.at(-1)?.id ?? start }),
+        newestReply: more ? undefined : (page.at(-1)?.id ?? start),
         waitCursor: thread.cursor,
-        ...(thread.schedules && thread.schedules.length > 0 ? { pendingSchedules: thread.schedules.length } : {}),
+        pendingSchedules: nonEmpty(thread.schedules ?? [])?.length,
       }
     },
   }),
