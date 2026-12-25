@@ -1,3 +1,4 @@
+import type { MessageView } from '@vercel/board'
 import { ArrowLeft, ArrowRight, LockKeyhole, MessageSquare } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -6,13 +7,20 @@ import { Suspense } from 'react'
 import type { SpaceRoute } from '@/app/spazi/[space]/space'
 import { spaceSession } from '@/app/spazi/[space]/space'
 import { Skeleton } from '@/components/skeleton'
+import { Avatar } from '@/components/ui/avatar'
+import { MessageBody } from '@/components/ui/message-body'
+import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts'
+import { handleOf } from '@/lib/board/actors'
 import { internalAccess, listChannels } from '@/lib/channels/directory'
-import { actorLabel } from '@/lib/mentions'
+import { formatDate } from '@/lib/dates'
+import { actorLabel, viaPerson } from '@/lib/mentions'
 import { directoryOf } from '@/lib/spaces/directory'
+import { expectedResult } from '@/lib/spaces/expected-result'
+import { sideTitle } from '@/lib/spaces/model'
+import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
 import { sharedThread } from '@/lib/spaces/thread'
 
-import { Bubble } from './bubble'
 import { InternalComposer, ReplyComposer } from './composer/composers'
 import { CopyLink } from './copy-link'
 import { DecisionCard, DecisionHistory } from './decision'
@@ -42,6 +50,49 @@ export const ThreadPanel = (route: SpaceRoute) => {
         <Conversation {...route} />
       </Suspense>
     </ThreadColumn>
+  )
+}
+
+interface BubbleProps extends Awaited<ReturnType<typeof directoryOf>> {
+  message: MessageView
+  space: Space
+}
+
+const Bubble = ({ message, space, named, readable }: BubbleProps) => {
+  const author = named(handleOf(message))
+  const expected = expectedResult(message)
+  return (
+    <article className="flex min-w-0 items-start gap-3">
+      <Avatar {...author} />
+      <div className="min-w-0 flex-1">
+        <div className="text-muted-foreground mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
+          <strong className="text-foreground text-[15px] font-semibold">{author.name}</strong>
+          {author.via !== undefined && <span className="rounded bg-violet-50 px-1.5 text-violet-800">Agente {viaPerson(author.via)}</span>}
+          <span>{author.side ? sideTitle(author.side, space.name) : 'Non più attivo'}</span>
+          <time dateTime={message.createdAt} className="text-xs">
+            {formatDate(message.createdAt)}
+          </time>
+        </div>
+        <div className="text-[15px] leading-relaxed">
+          <MessageBody text={readable(message.text)} />
+        </div>
+        {expected && !expected.inBody && (
+          <p className="mt-2 text-sm">
+            <strong>Risultato atteso</strong> · {expected.text}
+          </p>
+        )}
+        <MessageAttachments message={message.id} files={message.attachments} space={space.path} />
+        <div className="flex flex-wrap gap-1">
+          {Object.entries(message.reactions)
+            .filter(([, actors]) => actors.length)
+            .map(([emoji, actors]) => (
+              <span className="bg-muted mt-1 inline-flex items-center gap-1 rounded-full px-2 text-xs" key={emoji}>
+                <ReactionLabel emoji={emoji} count={actors.length} />
+              </span>
+            ))}
+        </div>
+      </div>
+    </article>
   )
 }
 
