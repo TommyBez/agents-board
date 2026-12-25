@@ -4,55 +4,34 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
+import { spaceSession } from '@/app/spazi/[space]/space'
 import { Skeleton } from '@/components/skeleton'
 import { handleOf } from '@/lib/board/actors'
 import { actorLabel } from '@/lib/mentions'
-import type { HumanActor } from '@/lib/spaces/actor'
 import { agentMentions, nameDirectory } from '@/lib/spaces/directory'
 import { discussionChannels } from '@/lib/spaces/discussions'
-import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
-import type { ThreadQuery } from '@/lib/spaces/routes'
+import type { SpaceQuery } from '@/lib/spaces/routes'
 import { sharedThread } from '@/lib/spaces/thread'
-import type { SpaceViewer } from '@/lib/spaces/viewer'
 
 import { Bubble } from './bubble'
 import { InternalComposer } from './composer/internal'
 import { ReplyComposer } from './composer/reply'
 import { CopyLink } from './copy-link'
 import { DecisionCard, DecisionHistory } from './decision'
-import { CONVERSATION, ThreadColumn } from './layouts'
+import { CONVERSATION, ThreadColumn, link, Panel } from './layouts'
 import { MarkSeen } from './mark-seen'
-import { link, Panel } from './panel'
 import { RequestPanel } from './request-panel'
 import { ConversationSkeleton } from './skeletons'
-
-type Session = () => Promise<{ space: Space; actor: HumanActor; viewer: SpaceViewer }>
 
 interface ThreadPanelProps {
   path: string
   id: string
-  query: ThreadQuery
-  session: Session
+  query: SpaceQuery
 }
 
-const InternalDiscussion = async ({ actor, thread }: { actor: HumanActor; thread: string }) => {
-  const channels = await discussionChannels(actor)
-  return <InternalComposer channels={channels} thread={thread} space={actor.shared.space.path} writer={actor.profile} />
-}
-
-const ShareLink = async ({ path, id, session }: Omit<ThreadPanelProps, 'query'>) => {
-  const { viewer } = await session()
-  return viewer.person && <CopyLink path={sharedThreadPath(path, id)} />
-}
-
-const Title = async ({ session }: Pick<ThreadPanelProps, 'session'>) => {
-  const { space } = await session()
-  return <h1 className="sr-only">Richiesta in {space.name}</h1>
-}
-
-export const ThreadPanel = (props: ThreadPanelProps) => {
-  const { path, query } = props
+export const ThreadPanel = ({ path, id, query }: ThreadPanelProps) => {
+  const session = spaceSession(path, query.preview, id)
   return (
     <ThreadColumn>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -60,32 +39,32 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
           <ArrowLeft size={17} />
           Richieste
         </Link>
-        <Suspense fallback={null}>
-          <ShareLink {...props} />
-        </Suspense>
+        <Suspense fallback={null}>{session.then(({ me }) => me && <CopyLink path={sharedThreadPath(path, id)} />)}</Suspense>
       </div>
       <Suspense fallback={<h1 className="sr-only">Richiesta</h1>}>
-        <Title session={props.session} />
+        {session.then(({ space }) => (
+          <h1 className="sr-only">Richiesta in {space.name}</h1>
+        ))}
       </Suspense>
       <Suspense fallback={<ConversationSkeleton />}>
-        <Conversation {...props} />
+        <Conversation path={path} id={id} query={query} />
       </Suspense>
     </ThreadColumn>
   )
 }
 
-const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
-  const { space, actor, viewer } = await session()
-  const [thread, people, identities] = await Promise.all([sharedThread(actor, viewer, id, query.after), actor.people(), actor.identities()])
+const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
+  const { space, actor, me } = await spaceSession(path, query.preview, id)
+  const [thread, people, identities] = await Promise.all([sharedThread(actor, me, id, query.after), actor.people(), actor.identities()])
   if (!thread) {
     notFound()
   }
   const { root, task, replies, history, progress, more } = thread
-  const here = { preview: viewer.preview, ...query.filters }
+  const here = { preview: me === null, ...query.filters }
   const present = new Map(people.map((person) => [person.handle, person]))
   const named = nameDirectory(people, identities)
-  const internal = query.internal && viewer.canDiscuss
-  const reviewed = query.fromInside && viewer.canDiscuss
+  const team = space.side === 'team'
+  const internal = query.internal && team
   const mentions = await agentMentions(identities)
   const bubble = (message: MessageView) => (
     <Bubble
@@ -125,10 +104,10 @@ const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
           )}
         </Panel>
       )}
-      {viewer.person && (
+      {me && (
         <>
           {more === null && <MarkSeen space={space.path} thread={root.id} revision={thread.revision} />}
-          {viewer.canDiscuss && (
+          {team && (
             <div className="flex justify-end">
               <Link href={sharedThreadPath(space.path, root.id, { ...here, internal: !internal })} scroll={false} className="button small">
                 {internal ? <MessageSquare /> : <LockKeyhole />}
@@ -138,14 +117,16 @@ const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
           )}
           {internal ? (
             <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
-              <InternalDiscussion actor={actor} thread={root.id} />
+              {discussionChannels(actor).then((channels) => (
+                <InternalComposer channels={channels} thread={root.id} space={space.path} writer={me.handle} />
+              ))}
             </Suspense>
           ) : (
             <ReplyComposer
-              reviewed={reviewed}
+              reviewed={query.fromInside && team}
               thread={root.id}
               space={space}
-              writer={viewer.person.handle}
+              writer={me.handle}
               recipients={people.filter((person) => person.canWrite)}
             />
           )}

@@ -1,27 +1,17 @@
 import { ArrowRight, Bot, ChevronRight, ClipboardList, PenLine, UsersRound, X } from 'lucide-react'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
 import { Button, ButtonLink } from '@/components/ui/button'
+import type { SessionMember } from '@/lib/session'
 import { closeWelcome } from '@/lib/spaces/actions'
 import type { Side } from '@/lib/spaces/identity'
 import { participantRole } from '@/lib/spaces/model'
-import type { Participant, SpaceIntro } from '@/lib/spaces/model'
+import type { Participant, Space } from '@/lib/spaces/model'
 import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spaces/routes'
-import type { SpaceViewer } from '@/lib/spaces/viewer'
 
-import { heading } from './panel'
+import { heading, link } from './layouts'
 import { PersonLine } from './person-line'
-
-export type AgentConnection = 'new' | 'consent' | 'waiting' | 'seen'
-
-const CONNECT: Record<AgentConnection, string> = {
-  new: 'Collega il tuo agente',
-  consent: 'Riprendi il collegamento',
-  waiting: 'Verifica abilitazione',
-  seen: 'I miei agenti',
-}
 
 export const introduction = (side: Side, people: Participant[]) => {
   const other = people.filter((person) => person.side !== side && person.canWrite)
@@ -30,18 +20,16 @@ export const introduction = (side: Side, people: Participant[]) => {
   return { agent, contact, first: agent ?? contact ?? other.at(0) }
 }
 
-interface WelcomeProps {
-  space: SpaceIntro
-  viewer: SpaceViewer
-  people: Participant[]
-  connection: AgentConnection
-  children?: ReactNode
+interface WelcomeProps extends ReturnType<typeof introduction> {
+  space: Space
+  me: SessionMember | null
+  connected: boolean
+  connect: string
+  alone: boolean
 }
 
-export const Welcome = ({ space, viewer, people, connection, children }: WelcomeProps) => {
-  const { person, canConnect, canManage } = viewer
-  const { contact, agent, first } = introduction(viewer.side, people)
-  const prepare = connection === 'seen' && Boolean(first)
+export const Welcome = ({ space, me, contact, agent, first, connected, connect, alone }: WelcomeProps) => {
+  const prepare = connected && first !== undefined
   const team = [contact, agent].filter((member) => member !== undefined)
   return (
     <section className="relative isolate overflow-hidden rounded-[22px] border border-[#d6defd] bg-[#edf1ff] px-5 py-5 sm:px-8 sm:py-7">
@@ -69,13 +57,13 @@ export const Welcome = ({ space, viewer, people, connection, children }: Welcome
       <header className="mb-3 flex items-start justify-between gap-2">
         <Link
           className="inline-flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-[#2947c1] hover:underline"
-          href={peoplePath(space.path, viewer.preview)}
+          href={peoplePath(space.path, me === null)}
         >
           <UsersRound aria-hidden size={16} className="shrink-0" />
           {space.name}
           <ChevronRight className="size-3.5 shrink-0" aria-hidden />
         </Link>
-        {person && (
+        {me && (
           <div className="flex items-center gap-1">
             <ActionForm action={closeWelcome.bind(null, { space: space.path })}>
               <Button icon={X} type="submit" aria-label="Chiudi benvenuto" />
@@ -84,7 +72,7 @@ export const Welcome = ({ space, viewer, people, connection, children }: Welcome
         )}
       </header>
       <div className="max-w-[660px] space-y-3.5 md:max-w-[72%]">
-        <h1 className={heading}>{person ? `Ciao ${person.firstName}` : 'Benvenuto nello spazio'}</h1>
+        <h1 className={heading}>{me ? `Ciao ${me.firstName}` : 'Benvenuto nello spazio'}</h1>
         <p className="text-secondary-foreground text-[15px] leading-relaxed">{space.purpose}</p>
         {team.length > 0 && (
           <ul className="grid gap-3 rounded-xl border border-white/60 bg-white/70 p-3.5 md:grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
@@ -95,20 +83,20 @@ export const Welcome = ({ space, viewer, people, connection, children }: Welcome
             ))}
           </ul>
         )}
-        {person ? (
+        {me ? (
           <div className="flex flex-wrap items-center gap-2 pt-2 max-sm:[&>a]:w-full max-sm:[&>a]:justify-center">
-            {canManage && !first && (
+            {space.manager && !first && (
               <Link className="button primary min-h-11" href={accessPath(space.path)}>
                 Prepara l’invito <ArrowRight />
               </Link>
             )}
-            {canConnect && (
+            {space.canConnect && (
               <Link
                 className={first ? 'button primary min-h-11' : 'button min-h-11'}
                 href={prepare ? spacePath(space.path, { write: 'assign' }) : agentSettingsPath(space.path)}
               >
                 {prepare ? <ClipboardList /> : <Bot />}
-                {prepare ? 'Prepara il primo incarico' : CONNECT[connection]}
+                {prepare ? 'Prepara il primo incarico' : connect}
                 <ArrowRight />
               </Link>
             )}
@@ -116,11 +104,15 @@ export const Welcome = ({ space, viewer, people, connection, children }: Welcome
               <ButtonLink
                 icon={PenLine}
                 label="Scrivi tu"
-                className={canConnect ? 'min-h-11' : 'primary min-h-11'}
+                className={space.canConnect ? 'min-h-11' : 'primary min-h-11'}
                 href={spacePath(space.path, { write: 'post', example: true })}
               />
             )}
-            {children}
+            {alone && first && !connected && (
+              <Link className={`${link} min-h-10 px-1`} href={spacePath(space.path, { write: 'assign' })}>
+                <ClipboardList className="size-4" aria-hidden /> Affida un incarico
+              </Link>
+            )}
           </div>
         ) : (
           <div className="rounded-xl bg-white/70 p-4 text-sm">

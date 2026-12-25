@@ -26,7 +26,6 @@ import { isStalled, requestProgress } from './request-state'
 import type { RequestProgress } from './request-state'
 import type { FeedView, Filter } from './routes'
 import { threadRevision } from './thread'
-import type { Reader } from './viewer'
 
 const outstanding = async ({ board, shared }: HumanActor, label?: string[]) => {
   const filter = { channel: shared.space.path, label }
@@ -68,7 +67,7 @@ const reviewedThreads = async ({ board }: HumanActor, reviews: Decision[]) => {
 export const activity = async (
   actor: HumanActor,
   { before = '', search = '', project = '' }: Partial<FeedView> = {},
-  viewer: Reader = actor
+  reader: HumanActor['person'] | null = actor.person
 ) => {
   const { person } = actor
   const { space } = actor.shared
@@ -109,11 +108,11 @@ export const activity = async (
   const describe = ({ message, last, replies }: ThreadSummaryView) => {
     const task = taskSnapshot(message)
     const review = reviews.get(message.id)
-    const progress = requestProgress(task?.state ?? 'message', review, viewer.person?.userId ?? null)
+    const progress = requestProgress(task?.state ?? 'message', review, reader?.userId ?? null)
     const assignee = responsibleHandle(task, review, progress)
     const creator = handleOf(message)
     const newest = last ?? message
-    const seen = viewer.person === null || history.get(message.id) === threadRevision(message, last, review)
+    const seen = reader === null || history.get(message.id) === threadRevision(message, last, review)
     return {
       ...progress,
       space,

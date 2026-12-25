@@ -18,7 +18,7 @@ export type FormAction = (form: FormData) => Promise<ActionResult>
 
 const CONNECTION_LOST = 'Connessione interrotta. Verifica gli aggiornamenti prima di riprovare.'
 
-const attempt = async (call: () => Promise<ActionResult>): Promise<ActionResult> => {
+export const attempt = async (call: () => Promise<ActionResult>): Promise<ActionResult> => {
   try {
     return await call()
   } catch (error) {

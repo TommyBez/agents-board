@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react'
 
+import { TextArea } from '@/components/ui/text-area'
 import type { Participant } from '@/lib/spaces/model'
 
 import { RecipientSelect } from '../recipient-select'
@@ -39,18 +40,6 @@ export const RecipientField = ({ draft, recipients, ...field }: RecipientFieldPr
   )
 }
 
-export const TextField = ({ draft, label, ...field }: { draft: SpaceDraft; label: string } & ComponentProps<'textarea'>) => (
-  <label className="label">
-    {label}
-    <textarea
-      className="field min-h-24 resize-y p-3 text-[15px] leading-relaxed"
-      required
-      rows={4}
-      value={draft.text}
-      onChange={(event) => {
-        draft.change({ text: event.target.value })
-      }}
-      {...field}
-    />
-  </label>
+export const TextField = ({ draft, ...field }: { draft: SpaceDraft } & ComponentProps<typeof TextArea>) => (
+  <TextArea className="field min-h-24 resize-y p-3 text-[15px] leading-relaxed" required rows={4} {...draft.field('text')} {...field} />
 )

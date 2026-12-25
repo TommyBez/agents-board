@@ -18,7 +18,6 @@ import { decisionHistory } from './decisions'
 import type { Decision } from './decisions'
 import { requestProgress } from './request-state'
 import type { RequestProgress } from './request-state'
-import type { Reader } from './viewer'
 
 const PAGE = 80
 export const MAX_REVISION = 320
@@ -36,7 +35,7 @@ const capabilities = async (actor: HumanActor, root: TaskRoot, record: Decision 
 
 export type SharedThread = NonNullable<Awaited<ReturnType<typeof sharedThread>>>
 
-export const sharedThread = async (actor: HumanActor, viewer: Reader, id: string, after?: string) => {
+export const sharedThread = async (actor: HumanActor, reader: HumanActor['person'] | null, id: string, after?: string) => {
   if (!MESSAGE_ID_PATTERN.test(id) || (after !== undefined && !MESSAGE_ID_PATTERN.test(after))) {
     return null
   }
@@ -51,15 +50,15 @@ export const sharedThread = async (actor: HumanActor, viewer: Reader, id: string
   const task = taskSnapshot(root)
   const [record] = history
   const replies = thread.replies.slice(0, PAGE).filter((reply) => !reply.deleted)
-  const progress = requestProgress(task?.state ?? 'message', record, viewer.person?.userId ?? null)
+  const progress = requestProgress(task?.state ?? 'message', record, reader?.userId ?? null)
   return {
     root,
     replies,
     history,
     task,
     progress,
-    promote: viewer.person !== null && !task && handleOf(root) === actor.profile,
-    can: viewer.person && task ? await capabilities(actor, task.root, record, progress) : NOTHING,
+    promote: reader !== null && !task && handleOf(root) === actor.profile,
+    can: reader && task ? await capabilities(actor, task.root, record, progress) : NOTHING,
     revision: threadRevision(root, replies.at(-1), record),
     more: thread.replies.length > PAGE ? thread.replies[PAGE - 1].id : null,
   }

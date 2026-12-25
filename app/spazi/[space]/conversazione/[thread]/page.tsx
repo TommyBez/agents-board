@@ -2,27 +2,19 @@ import { Suspense } from 'react'
 
 import { ThreadSkeleton } from '@/components/spaces/skeletons'
 import { ThreadPanel } from '@/components/spaces/thread'
-import { parseThreadQuery } from '@/lib/spaces/routes'
 
 import { SpacePreview } from '../../preview'
-import { spaceSession } from '../../space'
+import { spaceRoute } from '../../space'
 
 export const metadata = { title: 'Richiesta — T-Board' }
 
-export default function SharedThreadPage({ params, searchParams }: PageProps<'/spazi/[space]/conversazione/[thread]'>) {
-  const route = Promise.all([params, searchParams]).then(([{ space, thread }, query]) => ({
-    path: space,
-    thread,
-    query: parseThreadQuery(query),
-  }))
+export default function SharedThreadPage(props: PageProps<'/spazi/[space]/conversazione/[thread]'>) {
   return (
     <>
-      <Suspense fallback={null}>
-        {route.then(({ path, thread, query }) => query.preview && <SpacePreview path={path} thread={thread} />)}
-      </Suspense>
+      <SpacePreview {...props} />
       <Suspense fallback={<ThreadSkeleton />}>
-        {route.then(({ path, thread, query }) => (
-          <ThreadPanel path={path} id={thread} query={query} session={async () => await spaceSession(path, query.preview, thread)} />
+        {spaceRoute(props).then(({ path, thread, query }) => (
+          <ThreadPanel path={path} id={thread} query={query} />
         ))}
       </Suspense>
     </>

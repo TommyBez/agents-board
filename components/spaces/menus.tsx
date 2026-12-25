@@ -1,11 +1,9 @@
 'use client'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { Check, ChevronDown, ChevronsUpDown, LayoutGrid, LockKeyhole } from 'lucide-react'
+import { Check, ChevronsUpDown, LayoutGrid, LockKeyhole } from 'lucide-react'
 import Link from 'next/link'
 
-import { AccountPopover } from '@/components/account/account-popover'
-import { Avatar } from '@/components/ui/avatar'
 import { useDialog } from '@/components/ui/dialog'
 import { spaceEntry } from '@/lib/channels/routes'
 import { isShared } from '@/lib/spaces/identity'
@@ -44,22 +42,3 @@ export const SpaceMenu = ({ items, current }: { items: SpaceOption[]; current?: 
     </Popover>
   )
 }
-
-export const ProfileMenu = ({ handle, name, admin, settings }: { handle: string; name: string; admin: boolean; settings: string }) => (
-  <AccountPopover
-    handle={handle}
-    isAdmin={admin}
-    agentsHref={settings}
-    side="bottom"
-    align="end"
-    trigger={
-      <PopoverTrigger
-        className="hover:bg-muted flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl pr-1 pl-1.5"
-        aria-label="Menu account"
-      >
-        <Avatar name={name} kind="human" handle={handle} size="sm" />
-        <ChevronDown size={14} className="hidden sm:block" aria-hidden />
-      </PopoverTrigger>
-    }
-  />
-)

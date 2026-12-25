@@ -1,11 +1,12 @@
 import { Skeleton, SkeletonList, SkeletonRow, SkeletonStatus } from '@/components/skeleton'
 import { cn } from '@/lib/utils'
 
-import { Frame, FrameHeaderSkeleton } from './frame'
+import { Frame, TopBarSkeleton } from './frame'
 import {
   CONVERSATION,
   DirectoryLayout,
   FeedLayout,
+  Panel,
   PARTICIPANT_ROW,
   PERSON_ROW,
   REQUEST_ROW,
@@ -13,7 +14,6 @@ import {
   ThreadColumn,
   TOOLBAR,
 } from './layouts'
-import { Panel } from './panel'
 
 export const RequestRowsSkeleton = () => (
   <div className="divide-y">
@@ -62,39 +62,40 @@ export const ThreadSkeleton = () => (
 )
 
 export const DirectorySkeleton = () => (
-  <DirectoryLayout
-    intro={
-      <SkeletonStatus label="Caricamento di persone e agenti…">
-        <Skeleton className="mt-3 mb-7 w-96 max-w-full" />
-      </SkeletonStatus>
-    }
-  >
-    <SkeletonList count={2}>
-      {() => (
-        <Panel>
-          <div className="border-b p-5">
-            <Skeleton className="h-[18px] w-24" />
-          </div>
-          <SkeletonRow className={PERSON_ROW} lines={['w-36', 'h-3 w-48 max-w-full']} />
-        </Panel>
-      )}
-    </SkeletonList>
-  </DirectoryLayout>
+  <>
+    <SkeletonStatus label="Caricamento di persone e agenti…">
+      <Skeleton className="mt-3 mb-7 w-96 max-w-full" />
+    </SkeletonStatus>
+    <DirectoryLayout>
+      <SkeletonList count={2}>
+        {() => (
+          <Panel>
+            <div className="border-b p-5">
+              <Skeleton className="h-[18px] w-24" />
+            </div>
+            <SkeletonRow className={PERSON_ROW} lines={['w-36', 'h-3 w-48 max-w-full']} />
+          </Panel>
+        )}
+      </SkeletonList>
+    </DirectoryLayout>
+  </>
 )
 
 export const ParticipantsSkeleton = () => (
-  <Panel>
-    <div className={cn('border-b', PARTICIPANT_ROW)}>
-      <Skeleton className="h-[18px] w-32" />
-    </div>
-    <div className="divide-y">
-      <SkeletonList count={2}>{() => <SkeletonRow className={PARTICIPANT_ROW} lines={['w-48 max-w-full', 'h-3 w-32']} />}</SkeletonList>
-    </div>
-  </Panel>
+  <SkeletonStatus label="Caricamento dei partecipanti…">
+    <Panel>
+      <div className={cn('border-b', PARTICIPANT_ROW)}>
+        <Skeleton className="h-[18px] w-32" />
+      </div>
+      <div className="divide-y">
+        <SkeletonList count={2}>{() => <SkeletonRow className={PARTICIPANT_ROW} lines={['w-48 max-w-full', 'h-3 w-32']} />}</SkeletonList>
+      </div>
+    </Panel>
+  </SkeletonStatus>
 )
 
 export const SpacesSkeleton = () => (
-  <Frame header={<FrameHeaderSkeleton />}>
+  <Frame header={<TopBarSkeleton />}>
     <SkeletonStatus label="Caricamento degli spazi…">
       <Skeleton className="mb-7 h-9 w-44" />
       <Panel className="max-w-2xl divide-y">

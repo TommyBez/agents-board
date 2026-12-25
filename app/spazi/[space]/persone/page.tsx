@@ -1,31 +1,21 @@
 import { Suspense } from 'react'
 
-import { heading } from '@/components/spaces/panel'
+import { heading } from '@/components/spaces/layouts'
 import { Directory } from '@/components/spaces/people'
 import { DirectorySkeleton } from '@/components/spaces/skeletons'
-import { isPreview } from '@/lib/spaces/routes'
 
 import { SpacePreview } from '../preview'
-import { spaceSession } from '../space'
 
 export const metadata = { title: 'Persone e agenti — T-Board' }
 
-export default function PeoplePage({ params, searchParams }: PageProps<'/spazi/[space]/persone'>) {
-  const route = Promise.all([params, searchParams]).then(([{ space }, query]) => ({ path: space, preview: isPreview(query) }))
+export default function PeoplePage(props: PageProps<'/spazi/[space]/persone'>) {
   return (
     <>
-      <Suspense fallback={null}>{route.then(({ path, preview }) => preview && <SpacePreview path={path} thread="" />)}</Suspense>
+      <SpacePreview {...props} />
       <h1 className={heading}>Chi può leggere</h1>
       <Suspense fallback={<DirectorySkeleton />}>
-        {route.then(({ path, preview }) => (
-          <People path={path} preview={preview} />
-        ))}
+        <Directory {...props} />
       </Suspense>
     </>
   )
-}
-
-const People = async ({ path, preview }: { path: string; preview: boolean }) => {
-  const { space, actor, viewer } = await spaceSession(path, preview, '')
-  return <Directory space={space} viewer={viewer} people={await actor.people()} />
 }

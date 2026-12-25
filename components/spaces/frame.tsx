@@ -1,10 +1,8 @@
-import { Eye } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { Brand } from '@/components/brand'
 import { Skeleton } from '@/components/skeleton'
-import { accessPath } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
 import { TABS_BAR } from './layouts'
@@ -49,21 +47,9 @@ export const TabsSkeleton = () => (
   </div>
 )
 
-export const FrameHeaderSkeleton = ({ tabs = false }: { tabs?: boolean }) => (
+export const FrameHeaderSkeleton = () => (
   <>
     <TopBarSkeleton />
-    {tabs && <TabsSkeleton />}
+    <TabsSkeleton />
   </>
-)
-
-export const PreviewBanner = ({ space }: { space: string }) => (
-  <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#222c50] px-4 py-3 text-sm text-white">
-    <span className="flex items-center gap-2">
-      <Eye size={16} />
-      Anteprima cliente · sola lettura
-    </span>
-    <Link className="font-semibold underline" href={accessPath(space)}>
-      Torna agli accessi
-    </Link>
-  </div>
 )

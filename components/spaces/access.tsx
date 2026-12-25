@@ -1,7 +1,7 @@
 import { Archive, ArrowRight, Bot, ChevronRight, Pause, UserPlus } from 'lucide-react'
 import Link from 'next/link'
 
-import { ActionForm } from '@/components/ui/action-form'
+import { ActionButton, ActionForm } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/dates'
 import type { SessionMember } from '@/lib/session'
@@ -14,8 +14,7 @@ import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath } from '@/lib/spaces/routes'
 
 import { InviteForm } from './invite'
-import { PARTICIPANT_ROW } from './layouts'
-import { body, link, Panel, subheading } from './panel'
+import { PARTICIPANT_ROW, body, link, Panel, subheading } from './layouts'
 import { PersonLine } from './person-line'
 
 const LIFECYCLE_TITLES: Record<Space['status'], string> = {
@@ -100,13 +99,12 @@ const AgentConnection = ({ space, person, connection }: { space: Space; person: 
         <p className="text-muted-foreground mt-1 text-xs">{connectionState(connection)}</p>
       </div>
       {person.canConnect && space.status === 'active' && (
-        <ActionForm
+        <ActionButton
           action={setAgentConnection.bind(null, { space: space.path, person: person.id, client: clientId, enabled: !enabled })}
-          className="space-y-2"
           confirm={enabled ? 'Revoca accesso e notifiche. Gli incarichi rimangono aperti.' : undefined}
-        >
-          <Button label={enabled ? 'Revoca agente' : 'Abilita agente'} type="submit" className="small" />
-        </ActionForm>
+          label={enabled ? 'Revoca agente' : 'Abilita agente'}
+          className="small"
+        />
       )}
     </div>
   )
@@ -121,28 +119,25 @@ const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
       </summary>
       <div className="mt-2 flex flex-col items-start gap-2">
         {person.side === 'client' && !person.contact && (
-          <ActionForm
+          <ActionButton
             action={appointContact.bind(null, target)}
-            className="space-y-2"
             confirm="Le decisioni in sospeso andranno richieste di nuovo."
-          >
-            <Button label="Nomina referente" type="submit" className="small" />
-          </ActionForm>
+            label="Nomina referente"
+            className="small"
+          />
         )}
-        <ActionForm
+        <ActionButton
           action={setMayConnect.bind(null, { ...target, allowed: !person.canConnect })}
-          className="space-y-2"
           confirm={person.canConnect ? 'Revoca tutti i suoi agenti. La persona mantiene l’accesso.' : undefined}
-        >
-          <Button label={person.canConnect ? 'Disabilita collegamenti' : 'Consenti collegamenti'} type="submit" className="small" />
-        </ActionForm>
-        <ActionForm
+          label={person.canConnect ? 'Disabilita collegamenti' : 'Consenti collegamenti'}
+          className="small"
+        />
+        <ActionButton
           action={removeParticipant.bind(null, target)}
-          className="space-y-2"
           confirm="La persona e i suoi agenti perderanno l’accesso. Messaggi e incarichi resteranno nello spazio."
-        >
-          <Button label="Rimuovi dallo spazio" type="submit" className="small text-destructive" />
-        </ActionForm>
+          label="Rimuovi dallo spazio"
+          className="small text-destructive"
+        />
       </div>
     </details>
   )
@@ -241,9 +236,7 @@ const InvitationEntry = ({ space, invitation, expired }: { space: Space; invitat
         </details>
       )}
       {pending && !expired && (
-        <ActionForm action={revokeInvite.bind(null, { space: space.path, invitation: id })}>
-          <Button label="Revoca invito" type="submit" className="small" />
-        </ActionForm>
+        <ActionButton action={revokeInvite.bind(null, { space: space.path, invitation: id })} label="Revoca invito" className="small" />
       )}
     </li>
   )
