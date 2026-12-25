@@ -37,9 +37,9 @@ export const readAccount = async (userId: string) => {
 
 export type Account = NonNullable<Awaited<ReturnType<typeof readAccount>>>
 
-export const accountByEmail = async (reader: Database, email: string): Promise<{ id: string; suspended: boolean } | null> => {
-  const [account] = await reader.select({ id: user.id, suspended }).from(user).where(eq(user.email, email))
-  return account ?? null
+export const accountByEmail = async (reader: Database, email: string) => {
+  const found = await reader.select({ suspended }).from(user).where(eq(user.email, email))
+  return found.at(0) ?? null
 }
 
 export const personId = async (handle: string): Promise<string | null> => {
