@@ -78,9 +78,6 @@ export const mayInstructDev = (
   principal: string
 ): boolean => person.isAdmin && isProfileAuthor(message.by, principal, person.handle)
 
-const mayHandToDev = (viewer: TaskViewer, root: TaskRoot, principal: string): boolean =>
-  viewer.person.isAdmin && ownsTaskInstructions(root, principal, viewer.person.handle)
-
 const standingOn = (root: TaskRoot, viewer: TaskViewer, identities: Identities, principal: string) => {
   const manage = mayManageTask(viewer.person, root)
   const inPerson = actsInPerson(viewer)
@@ -93,7 +90,7 @@ const standingOn = (root: TaskRoot, viewer: TaskViewer, identities: Identities, 
     owner: manage && (ownsTask(viewer, root, identities) || (viewer.shared?.space.manager === true && inPerson)),
     held: manage && holdsClaim(viewer, root),
     claimant: manage && mayClaim(viewer, root),
-    handToDev: mayHandToDev(viewer, root, principal),
+    handToDev: viewer.person.isAdmin && ownsTaskInstructions(root, principal, viewer.person.handle),
   }
 }
 

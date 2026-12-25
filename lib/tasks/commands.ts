@@ -108,9 +108,7 @@ export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: str
   const can = await allowed(actor, root)
   ensure(can.assign, stateRefusal(root.task.state))
   ensure(expected === undefined || taskAssignee(root) === expected, 'assignee_changed')
-  if (assignee !== null) {
-    checkAssignee(await actor.assignable(root.channel), assignee)
-  }
+  checkAssignee(assignee === null ? null : await actor.assignable(root.channel), assignee)
   if (assignee === DEV_PROFILE) {
     return await handToDev(actor, root, can)
   }

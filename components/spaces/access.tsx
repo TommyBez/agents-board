@@ -8,7 +8,7 @@ import type { SessionMember } from '@/lib/session'
 import { appointContact, removeParticipant, revokeInvite, setAgentConnection, setMayConnect, setSpaceStatus } from '@/lib/spaces/actions'
 import { actorIn } from '@/lib/spaces/actor'
 import { webName } from '@/lib/spaces/directory'
-import { openAssignments } from '@/lib/spaces/feed'
+import { activity } from '@/lib/spaces/feed'
 import { firstContactEmail, roster, spaceInvitations } from '@/lib/spaces/manage'
 import { sideTitle, spaceState } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
@@ -171,7 +171,8 @@ export const Participants = async ({ space }: { space: Space }) => {
 
 export const OpenWork = async ({ me, space }: { me: SessionMember; space: Space }) => {
   const actor = await actorIn(me, space)
-  const [people, open] = await Promise.all([actor.people(), openAssignments(actor)])
+  const [people, { items }] = await Promise.all([actor.people(), activity(actor)])
+  const open = items.filter(({ state }) => !['message', 'completed', 'canceled'].includes(state))
   if (!open.length) {
     return null
   }

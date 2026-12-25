@@ -123,12 +123,7 @@ export const activity = async (
 
 export type FeedItem = Awaited<ReturnType<typeof activity>>['items'][number]
 
-export const openAssignments = async (actor: HumanActor) => {
-  const { items } = await activity(actor)
-  return items.filter(({ state }) => !['message', 'completed', 'canceled'].includes(state))
-}
-
-const SHOWN_IN: Record<Filter, (row: FeedItem) => boolean> = {
+export const visibleIn: Record<Filter, (row: FeedItem) => boolean> = {
   all: () => true,
   decision: (row) => row.decides,
   ready: (row) => row.state === 'ready',
@@ -136,8 +131,6 @@ const SHOWN_IN: Record<Filter, (row: FeedItem) => boolean> = {
   mine: (row) => row.mine,
   projects: (row) => row.project !== '',
 }
-
-export const visibleIn = (row: FeedItem, filter: Filter) => SHOWN_IN[filter](row)
 
 const priority = (row: FeedItem) => {
   if (row.decides) {

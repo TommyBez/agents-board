@@ -265,7 +265,7 @@ const emptyText = ({ search, filter }: FeedView, preview: boolean, unreachable: 
 const List = async ({ space, me, query, destination, ...data }: RequestsProps) => {
   const [people, feed] = await Promise.all([data.people, data.feed])
   const { before } = query.filters
-  const items = feed.items.filter((item) => visibleIn(item, query.filters.filter))
+  const items = feed.items.filter(visibleIn[query.filters.filter])
   const unreachable = me !== null && !recipientsFor(people, me).length
   return (
     <>
