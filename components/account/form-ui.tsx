@@ -117,17 +117,12 @@ export const OptionalTextArea = ({ label, name, ...area }: ComponentProps<typeof
   </div>
 )
 
+const NAME_INPUT = { required: true, maxLength: PROFILE_LIMITS.name }
+
 export const NameFields = ({ firstName, lastName }: { firstName?: string; lastName?: string }) => (
   <>
-    <TextField label="Nome" name="firstName" required maxLength={PROFILE_LIMITS.name} autoComplete="given-name" defaultValue={firstName} />
-    <TextField
-      label="Cognome"
-      name="lastName"
-      required
-      maxLength={PROFILE_LIMITS.name}
-      autoComplete="family-name"
-      defaultValue={lastName}
-    />
+    <TextField label="Nome" name="firstName" autoComplete="given-name" defaultValue={firstName} {...NAME_INPUT} />
+    <TextField label="Cognome" name="lastName" autoComplete="family-name" defaultValue={lastName} {...NAME_INPUT} />
   </>
 )
 
