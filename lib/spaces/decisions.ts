@@ -270,8 +270,8 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
     if (!matches(row, root)) {
       return await finishMoved(root)
     }
-    const note = row.answer === null || row.answer === '' ? '' : ` — ${row.answer}`
-    const text = `Decisione v${row.version} · ${row.question}\n${CHOICES[row.choice].posted}${note}`
+    const verdict = [CHOICES[row.choice].posted, row.answer].filter(Boolean).join(' — ')
+    const text = `Decisione v${row.version} · ${row.question}\n${verdict}`
     const reply = await actor.board.reply(row.taskId, {
       id: `decision-${id}`,
       text: await actor.writeText(root.channel, text),

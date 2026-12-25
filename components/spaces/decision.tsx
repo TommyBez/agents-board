@@ -93,7 +93,7 @@ export const DecisionHistory = ({ history }: { history: Decision[] }) => (
         <p className={body}>
           {decider(record)} · {outcome(record)} · {formatDate(record.decidedAt ?? record.createdAt)}
         </p>
-        {record.answer !== null && record.answer !== '' && <p>{record.answer}</p>}
+        {Boolean(record.answer) && <p>{record.answer}</p>}
       </div>
     ))}
   </details>
