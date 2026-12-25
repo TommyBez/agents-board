@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 
 import { fullName } from './accounts/profile'
 import type { Identities } from './agents'
+import { externalAuthor } from './board/actors'
 import type { ReadableChannel } from './channels/visibility'
 import { contacted, grantedConnection, identityUses } from './connections/live'
 import type { Database } from './db/database'
@@ -54,6 +55,8 @@ export const recipients = async (db: Database, channel: ReadableChannel | undefi
     members,
     identities,
     people: people.map(({ handle, firstName, lastName }) => ({ handle, name: fullName(firstName, lastName), kind: 'human' as const })),
-    agents: [...identities.values()].filter(({ active, userId }) => active && (!members || members.includes(userId))),
+    agents: [...identities.values()]
+      .filter(({ active, userId }) => active && (!members || members.includes(userId)))
+      .map((identity) => ({ ...externalAuthor(identity), canWrite: identity.canWrite })),
   }
 }

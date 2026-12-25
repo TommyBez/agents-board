@@ -11,16 +11,7 @@ import type { Workspace } from './workspace'
 export const recipientsIn = async (channel?: ReadableChannel): Promise<WorkspaceActor[]> => {
   const db = await database()
   const { people, agents } = await recipients(db, channel, async () => await externalIdentities(db, INTERNAL, 'profile'))
-  return [
-    ...people,
-    ...agents.map(({ profile, agentName, userHandle, canWrite }) => ({
-      handle: profile,
-      name: agentName,
-      via: userHandle ?? undefined,
-      canWrite,
-      kind: 'external-agent' as const,
-    })),
-  ]
+  return [...people, ...agents]
 }
 
 export const withMentions = async ({ dev }: Workspace, channel: ReadableChannel, text: string): Promise<string> => {

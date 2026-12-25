@@ -3,7 +3,7 @@ import { isMentionableHandle } from './accounts/handles'
 import { agentsFor } from './agents'
 import type { Identities } from './agents'
 import { team } from './board'
-import { authorOf, externalAuthor } from './board/actors'
+import { authorOf } from './board/actors'
 import { boardPrincipal } from './board/connection'
 import { resolveMentions } from './board/mention-text'
 import { INTERNAL_SCOPE, readableChannel } from './channels/visibility'
@@ -26,8 +26,7 @@ export const internalAgents = async () => await listExternalAgentIdentities(INTE
 const actorsIn = async (viewer: Viewer, channel?: ReadableChannel, loadIdentities = internalAgents) => {
   const { members, people, agents, identities } = await recipients(db, channel, loadIdentities)
   const builtIn = !members || members.includes(viewer.userId) ? agentsFor(viewer) : []
-  const external = agents.map((identity) => ({ ...externalAuthor(identity), canWrite: identity.canWrite }))
-  return { people, agents: [...builtIn, ...external], identities }
+  return { people, agents: [...builtIn, ...agents], identities }
 }
 
 export const listActors = async (viewer: Viewer): Promise<WorkspaceActor[]> => {
