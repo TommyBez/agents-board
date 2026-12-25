@@ -25,17 +25,13 @@ export const ChannelMessages = ({ channel, page, pages }: { channel: string; pag
   const typing = useTyping(channel)
   const threads = useMemo(() => page.items.toSorted((a, b) => a.root.createdAt.localeCompare(b.root.createdAt)), [page.items])
   const stick = useStickToBottom(true)
+  const [unseen, setUnseen] = useState(false)
   const latest = threads.at(-1)?.root
   const latestId = latest?.id
   const mine = latest?.author.handle === viewer.handle
-  const [reading, setReading] = useState({ latestId, following: true, unseen: false })
-  if (latestId !== undefined && latestId !== reading.latestId) {
-    const following = mine || reading.following
-    setReading({ latestId, following, unseen: !following })
-  }
   const bottom = () => {
     stick.handleFollow()
-    setReading((current) => ({ ...current, following: true, unseen: false }))
+    setUnseen(false)
   }
   const settled = useRef({ latestId, typing, today })
   useLayoutEffect(() => {
@@ -45,6 +41,9 @@ export const ChannelMessages = ({ channel, page, pages }: { channel: string; pag
       stick.handleFollow()
     } else {
       stick.settle()
+    }
+    if (arrived) {
+      setUnseen(!stick.isFollowing())
     }
   }, [stick, latestId, mine, typing, today])
   useLayoutEffect(() => {
@@ -58,10 +57,9 @@ export const ChannelMessages = ({ channel, page, pages }: { channel: string; pag
         aria-label={`Messaggi in #${channel}`}
         onScroll={(event) => {
           stick.handleScroll(event)
-          const following = stick.isFollowing()
-          setReading((current) =>
-            current.following === following ? current : { ...current, following, unseen: current.unseen && !following }
-          )
+          if (stick.isFollowing()) {
+            setUnseen(false)
+          }
         }}
       >
         <div className={cn('flex min-h-full flex-col py-3', !threads.length && 'justify-center')}>
@@ -89,7 +87,7 @@ export const ChannelMessages = ({ channel, page, pages }: { channel: string; pag
           ))}
         </div>
       </div>
-      {reading.unseen && (
+      {unseen && (
         <div className="relative flex justify-center">
           <button type="button" className="button primary small absolute bottom-2 z-10 rounded-full shadow-md" onClick={bottom}>
             <ArrowDown />
