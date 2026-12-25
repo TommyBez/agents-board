@@ -45,7 +45,7 @@ export const useDialog = () => {
 
 export const useOpenDialog = () => {
   const { handleShow, show } = useDialog()
-  const [element, setElement] = useState<ReactNode>(null)
+  const [element, setElement] = useState<ReactNode>()
   const open = (next: ReactNode) => {
     setElement(next)
     handleShow()

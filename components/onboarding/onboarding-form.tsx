@@ -30,9 +30,9 @@ const handleCheck = z.object({ issue: z.nullable(z.string()) })
 export const OnboardingForm = ({ email, save, suggestedName, continueAuthorization, shared }: OnboardingFormProps) => {
   const suggested = splitFullName(suggestedName)
   const [name, setName] = useState(fullName(suggested).trim())
-  const [customHandle, setCustomHandle] = useState<string | null>(null)
+  const [customHandle, setCustomHandle] = useState<string>()
   const handle = customHandle ?? suggestedHandle(name)
-  const [checked, setChecked] = useState<{ handle: string; issue: string | null } | null>(null)
+  const [checked, setChecked] = useState<{ handle: string; issue: string | null }>()
   const { form, pending, saved, error, dismiss } = useSubmission(save)
 
   useEffect(() => {
