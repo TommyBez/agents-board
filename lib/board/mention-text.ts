@@ -19,13 +19,9 @@ const proseOnly = (text: string): string => {
   return prose
 }
 
-export const mentionsDev = (text: string): boolean => {
-  const prose = proseOnly(text)
-  return (
-    [...prose.matchAll(EXACT)].some(([, actor]) => isDevActorId(actor)) ||
-    [...prose.replaceAll(EXACT, blank).matchAll(BARE)].some(([, handle]) => handle.toLowerCase() === DEV_PROFILE)
-  )
-}
+export const mentionsDev = (text: string): boolean =>
+  [...proseOnly(text).matchAll(EXACT)].some(([, actor]) => isDevActorId(actor)) ||
+  [...proseOnly(text).replaceAll(EXACT, blank).matchAll(BARE)].some(([, handle]) => handle.toLowerCase() === DEV_PROFILE)
 
 const replaceMentions = (text: string, matches: Iterable<RegExpExecArray>, replace: (value: string) => string | null): string => {
   let out = text
