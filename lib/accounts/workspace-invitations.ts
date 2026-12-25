@@ -9,7 +9,7 @@ import { invite, member, profile } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { deliverInvitation } from '@/lib/email'
 import type { Outcome } from '@/lib/outcome'
-import { INTERNAL } from '@/lib/spaces/identity'
+import { INTERNAL } from '@/lib/spaces/model'
 
 import { isValidEmail, normalizeEmail } from './credentials'
 import { adminAccessEmail, inviteEmail } from './emails'

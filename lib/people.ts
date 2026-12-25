@@ -17,7 +17,7 @@ import { channelMember, profile, user, member } from './db/schema'
 import { listExternalAgentIdentities } from './external-agents'
 import { MentionError } from './mentions'
 import type { PeopleResponse } from './mentions'
-import { INTERNAL } from './spaces/identity'
+import { INTERNAL } from './spaces/model'
 import type { WorkspaceActor } from './types'
 
 export interface Viewer {

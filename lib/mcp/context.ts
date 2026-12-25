@@ -18,7 +18,7 @@ import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { withExactMentions } from '@/lib/people'
 import { sharedText } from '@/lib/spaces/directory'
-import { isShared } from '@/lib/spaces/identity'
+import { isShared } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import type { TaskCapabilities } from '@/lib/tasks/policy'
 

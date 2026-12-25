@@ -8,7 +8,7 @@ import { channelMember, privateChannel, spaceChannel } from '@/lib/db/schema'
 import { internalAgents, listMentionable } from '@/lib/people'
 import type { Viewer } from '@/lib/people'
 import { isInternalMember } from '@/lib/spaces/access'
-import { INTERNAL } from '@/lib/spaces/identity'
+import { INTERNAL } from '@/lib/spaces/model'
 import type { ChannelSummary, Directory } from '@/lib/types'
 
 import { HOME_CHANNEL, isInternalChannel } from './policy'

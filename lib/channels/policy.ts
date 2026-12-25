@@ -1,4 +1,4 @@
-import { SHARED_PATH } from '../spaces/identity'
+import { SHARED_PATH } from '../spaces/model'
 
 export const HOME_CHANNEL = 'generale'
 export const MAX_CHANNEL = 32

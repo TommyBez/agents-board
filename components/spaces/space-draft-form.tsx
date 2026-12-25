@@ -8,8 +8,7 @@ import { ActionForm } from '@/components/ui/action-form'
 import { TextArea } from '@/components/ui/text-area'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { openSpaceDraft } from '@/lib/spaces/actions'
-import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
-import { DEFAULT_EXAMPLE } from '@/lib/spaces/model'
+import { DEFAULT_EXAMPLE, MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/model'
 
 import { body } from './panel'
 

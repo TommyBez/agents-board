@@ -4,8 +4,8 @@ import { z } from 'zod'
 
 import { db } from '@/lib/db'
 import { spaceConnection } from '@/lib/db/schema'
-import { isShared } from '@/lib/spaces/identity'
 import { spacesOf } from '@/lib/spaces/membership'
+import { isShared } from '@/lib/spaces/model'
 
 import { MAX_PURPOSE, mayConnect } from './choice'
 import { CLEARED_CHECK } from './receipt'

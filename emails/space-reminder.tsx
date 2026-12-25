@@ -1,7 +1,7 @@
 import { Text } from 'react-email'
 
 import { durationInItalian } from '../lib/dates'
-import { REMINDER_DELAY_HOURS } from '../lib/spaces/limits'
+import { REMINDER_DELAY_HOURS } from '../lib/spaces/model'
 import { ActionLink, Layout } from './_components/layout'
 
 const delay = durationInItalian(REMINDER_DELAY_HOURS * 60 * 60 * 1000)

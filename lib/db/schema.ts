@@ -16,8 +16,8 @@ import {
 
 import { OPEN_DECISIONS } from '../spaces/decision-state'
 import type { Choice, DecisionStatus } from '../spaces/decision-state'
-import { INTERNAL, SHARED_PATH, SIDES } from '../spaces/identity'
-import type { Side } from '../spaces/identity'
+import { INTERNAL, SHARED_PATH, SIDES } from '../spaces/model'
+import type { Side } from '../spaces/model'
 
 const internal = sql.raw(`'${INTERNAL}'`)
 const sharedPath = sql.raw(`'${SHARED_PATH.source}'`)

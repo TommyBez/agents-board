@@ -3,8 +3,8 @@ import { and, eq, ne } from 'drizzle-orm'
 
 import { db } from '@/lib/db'
 
-import { INTERNAL } from './identity'
 import { activeMembership, spaceColumns, spacesOf } from './membership'
+import { INTERNAL } from './model'
 import type { Space } from './model'
 
 export const isOpen = (space: Space) => space.status === 'active'

@@ -1,7 +1,7 @@
 import { asBoardError } from './board/errors'
 import { MAX_TASK_TEXT } from './board/limits'
 import { MentionError } from './mentions'
-import { MAX_DECISION_TEXT } from './spaces/limits'
+import { MAX_DECISION_TEXT } from './spaces/model'
 import { UserError } from './user-error'
 
 const BOARD_ERRORS = {

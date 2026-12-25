@@ -4,7 +4,7 @@ import { and, eq, not, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import type { Database } from '@/lib/db/database'
 import { member, profile, user } from '@/lib/db/schema'
-import { INTERNAL } from '@/lib/spaces/identity'
+import { INTERNAL } from '@/lib/spaces/model'
 
 import { personHandleIssue } from './handles'
 import type { HandleIssue } from './handles'

@@ -1,7 +1,7 @@
 import 'server-only'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import type { RefusalCode, RefusalError } from '@/lib/refusals'
-import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
+import { MAX_DECISION_TEXT } from '@/lib/spaces/model'
 import { FIELD_KEYS, MAX_PROJECT } from '@/lib/tasks/labels'
 import type { FieldKey } from '@/lib/tasks/labels'
 

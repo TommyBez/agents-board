@@ -3,7 +3,7 @@ import { MAX_SEARCH_TEXT, MESSAGE_ID_PATTERN, MIN_CHANNEL_SEARCH_TEXT } from '..
 import type { QueryValues } from '../links'
 import { linkTo, queryOf } from '../links'
 import { validProject } from '../tasks/labels'
-import { SHARED_PATH } from './identity'
+import { SHARED_PATH } from './model'
 
 export const SPACES = '/spazi'
 export const ACCEPT_PARAM = 'invito'

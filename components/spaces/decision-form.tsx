@@ -9,7 +9,7 @@ import { TextArea } from '@/components/ui/text-area'
 import { sendDecision } from '@/lib/spaces/actions'
 import { CHOICES, isChoice } from '@/lib/spaces/decision-state'
 import type { Choice } from '@/lib/spaces/decision-state'
-import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
+import { MAX_DECISION_TEXT } from '@/lib/spaces/model'
 import { cn } from '@/lib/utils'
 
 export const DecisionForm = ({ space, id, version }: { space: string; id: string; version: number }) => {

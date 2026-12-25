@@ -1,6 +1,5 @@
 import type { SessionMember } from '../session'
-import type { Side } from './identity'
-import type { Space } from './model'
+import type { Side, Space } from './model'
 
 export interface Reader {
   person: { userId: string; handle: string } | null

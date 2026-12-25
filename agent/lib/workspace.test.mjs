@@ -14,7 +14,7 @@ await joinChannel(db, 'riservato', mara)
 await joinChannel(db, 'direzione', 'user-admin')
 await joinChannel(db, 'direzione', mara)
 
-const { INTERNAL } = await import('../../lib/spaces/identity.ts')
+const { INTERNAL } = await import('../../lib/spaces/model.ts')
 const { upsertAgentIdentity } = await import('../../lib/mcp/identity.ts')
 await grantAccess(db, mara, 'codex', INTERNAL)
 const { profile: codex } = await upsertAgentIdentity({

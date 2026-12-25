@@ -2,7 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 
 import { requestDecision } from '@/lib/spaces/decisions'
-import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
+import { MAX_DECISION_TEXT } from '@/lib/spaces/model'
 import { blockTask, completeTask, failTask, releaseTask, renewTask } from '@/lib/tasks/commands'
 
 import { callerActor, callerInSpace, readTaskRoot } from '../tasks/access'
