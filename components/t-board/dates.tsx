@@ -17,12 +17,7 @@ const subscribe = (onDayChange: () => void) => {
   }
 }
 
-export const useLocalDay = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => localDate(),
-    () => null
-  )
+export const useLocalDay = () => useSyncExternalStore(subscribe, localDate, () => null)
 
 const hour = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' })
 const day = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' })
