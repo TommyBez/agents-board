@@ -20,25 +20,21 @@ export const membership = async (userId: string, path: string): Promise<Space | 
   return space
 }
 
-export const openSpace = async (userId: string, path: string): Promise<Space | null> => {
+const spaceIf = (admits: typeof isOpen) => async (userId: string, path: string) => {
   const space = await membership(userId, path)
-  return space && isOpen(space) ? space : null
+  return space && admits(space) ? space : null
 }
 
-export const managedSpace = async (userId: string, path: string): Promise<Space | null> => {
-  const space = await membership(userId, path)
-  return space?.manager === true ? space : null
-}
+export const openSpace = spaceIf(isOpen)
+export const managedSpace = spaceIf((space) => space.manager)
 
-export const reachableSpaces = async (userId: string): Promise<Space[]> => {
+const spacesIf = (admits: typeof isOpen) => async (userId: string) => {
   const spaces = await spacesOf(db, userId)
-  return spaces.filter(isReachable)
+  return spaces.filter(admits)
 }
 
-export const openSpaces = async (userId: string): Promise<Space[]> => {
-  const spaces = await spacesOf(db, userId)
-  return spaces.filter(isOpen)
-}
+export const reachableSpaces = spacesIf(isReachable)
+export const openSpaces = spacesIf(isOpen)
 
 export const isInternalMember = async (userId: string): Promise<boolean> => {
   const spaces = await openSpaces(userId)
