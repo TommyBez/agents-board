@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Il mio lavoro — T-Board' }
 export default function WorkLayout({ children }: LayoutProps<'/lavoro'>) {
   return (
     <ViewGrid header={<TasksHeader page="lavoro" seed={viewerActor().then(({ handle }) => ({ assignee: handle }))} />}>
-      <TasksView mode={{ kind: 'mine' }} />
+      <TasksView mode={viewerActor().then((actor) => ({ kind: 'mine', actor }))} />
       {children}
     </ViewGrid>
   )

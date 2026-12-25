@@ -30,25 +30,17 @@ import { useViewer } from './workspace-data'
 
 export type TaskBoardMode =
   | { kind: 'channel'; channel: string }
-  | { kind: 'mine' }
   | { kind: 'all' }
   | { kind: 'project'; project: string }
-  | { kind: 'person'; actor: WorkspaceActor }
+  | { kind: 'mine' | 'person'; actor: WorkspaceActor }
 
-const belongsTo = (task: ChatTask, mode: TaskBoardMode, viewer: string) =>
-  (mode.kind !== 'mine' || mine(task, viewer)) && (mode.kind !== 'person' || concerns(task, mode.actor.handle))
+const belongsTo = (task: ChatTask, mode: TaskBoardMode) =>
+  !('actor' in mode) || (mode.kind === 'mine' ? mine : concerns)(task, mode.actor.handle)
 
-const seedAssignee = (mode: TaskBoardMode, viewer: string) => {
-  if (mode.kind === 'mine') {
-    return viewer
-  }
-  return mode.kind === 'person' && mode.actor.canWrite !== false ? mode.actor.handle : undefined
-}
-
-const seedFor = (mode: TaskBoardMode, { scope, project }: TaskFilters, tasks: ChatTask[], viewer: string): TaskSeed => ({
+const seedFor = (mode: TaskBoardMode, { scope, project }: TaskFilters, tasks: ChatTask[]): TaskSeed => ({
   channel: scope || tasks[0]?.channel,
   project: mode.kind === 'project' ? mode.project : project || undefined,
-  assignee: seedAssignee(mode, viewer),
+  assignee: 'actor' in mode && mode.actor.canWrite !== false ? mode.actor.handle : undefined,
 })
 
 const usePerspective = () => ({ viewer: useViewer().handle, today: useDates().today ?? '' })
@@ -76,7 +68,6 @@ const useLayout = (tasks: ChatTask[], personal: boolean) => {
 
 export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: TasksPage }) => {
   const perspective = usePerspective()
-  const { viewer } = perspective
   const inChannel = mode.kind === 'channel'
   const personal = mode.kind === 'mine'
   const router = useRouter()
@@ -85,7 +76,7 @@ export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: T
     setFilters(NO_FILTERS)
   }
   const more = Boolean(page.next)
-  const tasks = page.items.filter((task) => belongsTo(task, mode, viewer) && (!filters.scope || task.channel === filters.scope))
+  const tasks = page.items.filter((task) => belongsTo(task, mode) && (!filters.scope || task.channel === filters.scope))
   const projects = projectsOf(tasks)
   const visible = tasks.filter((task) => matchesFilters(task, filters, perspective)).toSorted(compareTasks)
   const { pane, layout, setPreferred } = useLayout(visible, personal)
@@ -134,7 +125,7 @@ export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: T
                     <Button label="Azzera filtri" onClick={reset} />
                   ) : (
                     <NewTaskButton
-                      seed={seedFor(mode, filters, tasks, viewer)}
+                      seed={seedFor(mode, filters, tasks)}
                       tasks={inChannel ? page : undefined}
                       icon={Plus}
                       label="Nuovo task"
