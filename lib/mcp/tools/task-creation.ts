@@ -127,7 +127,7 @@ export const taskCreationTools = {
             'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.'
         }
       } else if (thread === undefined && channel !== undefined && text !== undefined) {
-        created = await createTask(caller, channel, {
+        created = await createTask(caller, caller.channel(channel), {
           ...task,
           text: expectedResult === undefined ? text : assignmentText(text, expectedResult),
           id: idempotencyKey === undefined ? undefined : idempotentId(caller, idempotencyKey),
@@ -178,6 +178,7 @@ export const taskCreationTools = {
     },
     createsChannel: true,
     run: async ({ channel, tasks, mode, noSync, idempotencyKey }, caller) => {
+      caller.channel(channel)
       if (mode === 'atomic' && tasks.length > MAX_ATOMIC_PLAN) {
         throw new ToolError('batch_too_large', `Use mode="resumable" and an idempotencyKey for more than ${MAX_ATOMIC_PLAN} tasks.`)
       }

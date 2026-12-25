@@ -121,7 +121,7 @@ export const writingTools = {
       input: (input) => input.omit({ noSync: true }).required({ to: true }).extend({ idempotencyKey: requiredIdempotencyField }),
     },
     run: async ({ channel, ...input }, caller) => {
-      const payload = await messagePayload(caller, channel, input)
+      const payload = await messagePayload(caller, caller.channel(channel), input)
       return await postedMessage(caller, await caller.board.post(channel, payload))
     },
   }),

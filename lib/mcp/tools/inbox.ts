@@ -50,7 +50,8 @@ export const inboxTools = {
     input: { channel: channelField.optional(), view: z.enum(INBOX_VIEWS).default('all'), limit: limitField(50, 20), before: cursorField },
     errors: INBOX_ERRORS,
     shared: {},
-    run: async ({ view, limit, before }, caller) => {
+    run: async ({ channel, view, limit, before }, caller) => {
+      caller.channel(channel)
       const { items, cursor, older } = await inboxPage(caller.board, caller.access, view, limit, before)
       const context = await viewContext(
         caller,
@@ -71,6 +72,8 @@ export const inboxTools = {
       const change = requestedChange(input)
       if ('id' in change) {
         await caller.rootOf(change.id)
+      } else {
+        caller.channel(change.channel)
       }
       const outcome = await changeInbox(caller.board, change)
       if (!outcome.ok) {
@@ -88,6 +91,7 @@ export const inboxTools = {
     errors: INBOX_ERRORS,
     shared: {},
     run: async ({ channel, after, timeoutSeconds }, caller, ctx) => {
+      caller.channel(channel)
       const { signal } = ctx.mcpReq
       let cursor = after
       const slices = waitInSlices(

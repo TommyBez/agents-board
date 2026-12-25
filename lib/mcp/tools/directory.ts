@@ -101,6 +101,7 @@ export const directoryTools = {
         'People and agents who participate here. Check canWrite, acceptsAssignments, their side and the person responsible. Use the exact handle as the recipient.',
     },
     run: async ({ channel }, caller) => {
+      caller.channel(channel)
       if (caller.space) {
         const { space } = caller
         const present = await participants(space)

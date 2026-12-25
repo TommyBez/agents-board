@@ -94,9 +94,6 @@ export const buildCaller = async (connection: Connection, tool: Tool, args: Call
     await prepareInternalChannel(channel, member.userId)
   }
   const access = await channelAccess(db, member.userId, { organizationId, clientId: token.clientId })
-  if (channel !== undefined && !access.canRead(channel)) {
-    throw notFound(`Channel "${channel}"`)
-  }
   let directory: Promise<Identities> | undefined
   const identities = async () => await (directory ??= listExternalAgentIdentities(organizationId))
   const writer = {
@@ -132,6 +129,12 @@ export const buildCaller = async (connection: Connection, tool: Tool, args: Call
     canWrite,
     tools: tools.filter((other) => callable(other, connection)),
     access,
+    channel: <Path extends string | undefined>(path: Path): Path => {
+      if (path !== undefined && !access.canRead(path)) {
+        throw notFound(`Channel "${path}"`)
+      }
+      return path
+    },
     rootOf: async (messageId: string) => await rootIn(await access.recheck(), messageId),
     live,
   }

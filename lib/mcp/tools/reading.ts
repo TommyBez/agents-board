@@ -27,7 +27,7 @@ export const readingTools = {
     },
     shared: {},
     run: async ({ channel, after, limit }, caller) => {
-      const page = await caller.board.channel(channel).messages({ after, limit })
+      const page = await caller.board.channel(caller.channel(channel)).messages({ after, limit })
       const context = await viewContext(caller, page.messages)
       return {
         messages: page.messages.filter((message) => !message.deleted).map((message) => messageView(message, context)),
@@ -58,7 +58,7 @@ export const readingTools = {
       const byLabel = label !== undefined && label !== ''
       const byMention = mentions !== undefined && mentions !== ''
       const page = await caller.board.threads({
-        channel,
+        channel: caller.channel(channel),
         ...(byLabel ? { label: [label] } : {}),
         ...(byMention ? { mentions: await mentionFilter(mentions) } : {}),
         text,

@@ -23,7 +23,7 @@ export const projectTools = {
     shared: {},
     run: async ({ channel, project, after, limit }, caller) => {
       const page = await taskQueuePage(caller.board, {
-        channel,
+        channel: caller.channel(channel),
         state: 'all',
         after,
         limit,

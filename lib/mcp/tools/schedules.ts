@@ -39,7 +39,7 @@ export const scheduleTools = {
       if (delay === undefined && at === undefined && every === undefined) {
         throw new ToolError('invalid_request', 'Say when: in, at or every.')
       }
-      const where = channel === undefined ? await caller.rootOf(destination) : { channel }
+      const where = channel === undefined ? await caller.rootOf(destination) : { channel: caller.channel(channel) }
       const schedule = await caller.board.schedule(channel ?? { re: destination }, {
         text: await caller.writeText(where.channel, text),
         labels,
@@ -65,13 +65,10 @@ export const scheduleTools = {
     },
     message: 'thread',
     run: async ({ channel, thread, all }, caller) => {
-      if (channel !== undefined && !caller.access.canRead(channel)) {
-        throw notFound(`Channel "${channel}"`)
-      }
       if (thread !== undefined) {
         await caller.rootOf(thread)
       }
-      const schedules = await caller.board.schedules({ channel, re: thread, all })
+      const schedules = await caller.board.schedules({ channel: caller.channel(channel), re: thread, all })
       return { schedules: schedules.filter((schedule) => caller.access.canRead(schedule.channel)).map(scheduleView) }
     },
   }),
@@ -85,7 +82,7 @@ export const scheduleTools = {
     destructive: true,
     idempotent: true,
     run: async ({ id, channel }, caller) => {
-      const schedules = await caller.board.schedules({ all: true, channel })
+      const schedules = await caller.board.schedules({ all: true, channel: caller.channel(channel) })
       const schedule = schedules.find((item) => item.id === id)
       if (!schedule || !caller.access.canRead(schedule.channel)) {
         throw notFound(`Schedule "${id}"`)

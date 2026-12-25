@@ -60,7 +60,8 @@ export const taskTools = {
       const creator = assigneeInput(caller, createdBy)
       const by = creator === null ? undefined : profileActor(await boardPrincipal(team), creator)
       const assignee = assigneeInput(caller, assignedTo) ?? undefined
-      const page = await taskQueuePage(caller.board, { channel, state, label: filter.label, by, needs, after, limit }, assignee)
+      const query = { channel: caller.channel(channel), state, label: filter.label, by, needs, after, limit }
+      const page = await taskQueuePage(caller.board, query, assignee)
       const live = await caller.access.recheck()
       const roots = page.tasks.filter(({ message }) => live.canRead(message.channel) && filter.matches(message.labels))
       const context = await viewContext(caller, compact ? [] : roots.map(({ message }) => message))

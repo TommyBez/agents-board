@@ -75,7 +75,7 @@ export const claimNext = async (caller: Caller, input: { id?: string; channel?: 
   if (channel === undefined) {
     throw new ToolError('invalid_request', 'Pass a task id or a channel.')
   }
-  const candidates = await candidatesFor(caller, channel, label)
+  const candidates = await candidatesFor(caller, caller.channel(channel), label)
   const claim = await firstClaimed(caller, candidates.roots, lease)
   return { claim, reason: nothingClaimed(candidates), readyLookedAt: candidates.ready }
 }

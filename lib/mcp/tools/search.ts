@@ -16,6 +16,7 @@ const SEARCH_COVERAGE =
   'Board searches inside replies. Follow older with before, including on short pages. If scanned is present, only the first and latest message of each scanned thread were checked. On a board without cross-channel search, follow nextChannelsFrom and each searched channel’s older separately.'
 
 const search = async (caller: Caller, query: Parameters<typeof searchThreads>[2]) => {
+  caller.channel(query.channel)
   if (!validSearchScope(query)) {
     throw new ToolError(
       'invalid_request',

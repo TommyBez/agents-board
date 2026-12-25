@@ -36,7 +36,7 @@ export const activityTools = {
     shared: {},
     run: async ({ thread, channel, mentionsYou, after, timeoutSeconds }, caller, ctx) => {
       const root = thread === undefined ? undefined : await caller.rootOf(thread)
-      const scope = root?.channel ?? channel ?? null
+      const scope = root?.channel ?? caller.channel(channel) ?? null
       const filters = { re: root?.id, channel: root ? undefined : channel, mentions: mentionsYou ? 'me' : undefined }
       const { signal } = ctx.mcpReq
       let cursor = after
