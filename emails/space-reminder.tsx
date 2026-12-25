@@ -1,10 +1,8 @@
 import { Text } from 'react-email'
 
-import { durationInItalian } from '../lib/dates'
+import { durationInItalian, HOUR } from '../lib/dates'
 import { REMINDER_DELAY_HOURS } from '../lib/spaces/model'
 import { ActionLink, Layout } from './_components/layout'
-
-const delay = durationInItalian(REMINDER_DELAY_HOURS * 60 * 60 * 1000)
 
 export default function SpaceReminder({ url }: { url: string }) {
   return (
@@ -13,7 +11,7 @@ export default function SpaceReminder({ url }: { url: string }) {
       preview="Accedi a T-Board per verificare il prossimo passaggio."
       footer="Puoi disattivare i promemoria in Persone e agenti."
     >
-      <Text className="text-base">{`Hai una richiesta in sospeso da almeno ${delay}.`}</Text>
+      <Text className="text-base">{`Hai una richiesta in sospeso da almeno ${durationInItalian(REMINDER_DELAY_HOURS * HOUR)}.`}</Text>
       <ActionLink url={url} label="Apri la richiesta" />
       <Text className="text-base">Aprire il link non conferma alcuna decisione.</Text>
     </Layout>
