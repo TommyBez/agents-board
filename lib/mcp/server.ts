@@ -76,10 +76,8 @@ const registerPrompts = (server: McpServer) => {
     },
     async (args, ctx) => {
       const connection = await activeConnection(ctx.http?.authInfo)
-      if (!connection.space) {
-        return prompt(handoffBrief(args.id, args.as))
-      }
-      return prompt(sharedHandoffBrief(args.id, callable(taskCreationTools.create_task, connection), args.as))
+      const mayAssign = callable(taskCreationTools.create_task, connection)
+      return prompt(connection.space ? sharedHandoffBrief(args.id, mayAssign, args.as) : handoffBrief(args.id, args.as))
     }
   )
 }
