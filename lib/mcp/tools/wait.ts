@@ -22,7 +22,7 @@ export const waitInSlices = async function* waitInSlices<T>(
     return { result, live: await caller.live() }
   }
   const deadline = Date.now() + timeoutSeconds * 1000
-  for (let remaining = deadline - Date.now(); remaining >= 500; remaining = deadline - Date.now()) {
-    yield slice(Math.min(remaining, SLICE_MS))
+  while (deadline - Date.now() >= 500) {
+    yield slice(Math.min(deadline - Date.now(), SLICE_MS))
   }
 }
