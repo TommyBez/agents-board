@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { before, test } from 'node:test'
+import { test } from 'node:test'
 
 import { authorizeThread, beginDelivery, createDispatch, finishDelivery, pendingTaskDispatches } from '../../lib/dev-agent/records.ts'
 import { ADMIN, storeClaim } from '../../lib/testing/claims.mjs'
@@ -22,20 +22,19 @@ const request = {
   createdAt: new Date(),
 }
 const board = (message, ...replies) => ({ thread: () => ({ message, replies }) })
-const changedTo = (changes) => board({ ...root, task: { ...task, ...changes } })
+const rootWith = (changes, id = root.id) => ({ ...root, id, task: { ...task, ...changes } })
+const changedTo = (changes) => board(rootWith(changes))
+const claimedUntil = (until) => ({ state: 'claimed', claim: { actor: task.for, until: new Date(until).toISOString() } })
 
 const { db } = await testDatabase()
+await createMember(db, 'admin')
+await registerInternalChannels(db, ['design', 'private'])
+await authorizeThread(db, request)
 const prepare = async (team, record, admins = facts) => await prepareDispatch({ db, team, record, facts: admins })
 const dispatchStatus = async (team, record, admins) => {
   const { status } = await prepare(team, record, admins)
   return status
 }
-
-before(async () => {
-  await createMember(db, 'admin')
-  await registerChannels(db, ['design', 'private'])
-  await authorizeThread(db, request)
-})
 
 test('expired or transferred authority stops a dispatch before any Board read', async () => {
   const expired = { ...request, createdAt: new Date(0) }
@@ -45,115 +44,85 @@ test('expired or transferred authority stops a dispatch before any Board read', 
 
 test('only the authorized epoch of a ready task may be claimed', async () => {
   const assignment = { ...request, kind: 'task', messageId: 'm1', taskEpoch: 2 }
-  const ready = await prepare(changedTo({}), assignment)
-  assert.equal(ready.status, 'ready')
-  assert.equal(ready.task, 'claim')
+  const claim = { status: 'ready', task: 'claim' }
+  assert.partialDeepStrictEqual(await prepare(changedTo({}), assignment), claim)
+  assert.partialDeepStrictEqual(await prepare(changedTo(claimedUntil(Date.now() - 1)), assignment), claim)
   assert.equal(await dispatchStatus(changedTo({ state: 'waiting' }), assignment), 'deferred')
-  const claimUntil = (until) => changedTo({ state: 'claimed', claim: { actor: task.for, until: new Date(until).toISOString() } })
-  const lapsed = await prepare(claimUntil(Date.now() - 1), assignment)
-  assert.equal(lapsed.task, 'claim')
-  assert.equal(await dispatchStatus(claimUntil(Date.now() + 60_000), assignment), 'refused')
-  await Promise.all(
-    [{ epoch: 3 }, { state: 'claimed' }, { state: 'blocked' }, { for: 'other+dev' }].map(async (change) => {
-      assert.equal(await dispatchStatus(changedTo(change), assignment), 'refused', JSON.stringify(change))
-    })
-  )
+  const others = [{ epoch: 3 }, { state: 'claimed' }, claimedUntil(Date.now() + 60_000), { state: 'blocked' }, { for: 'other+dev' }]
+  await Array.fromAsync(others, async (change) => {
+    assert.equal(await dispatchStatus(changedTo(change), assignment), 'refused', JSON.stringify(change))
+  })
 })
 
 test('a mention grants authority only for the actual admin message in its original thread', async () => {
   const opened = { ...root, id: 'm10' }
   const mention = { ...reply, text: '@dev include examples' }
   const record = { ...request, threadId: opened.id }
-  const result = await prepare(board(opened, mention), record)
-  assert.equal(result.status, 'ready')
-  assert.equal(result.trigger.text, mention.text)
-  assert.equal(result.task, null)
-  await Promise.all(
-    [reply, { ...mention, deleted: true }, { ...mention, id: 'm3' }, { ...mention, by: { ...admin, profile: 'other' } }].map(
-      async (other) => {
-        assert.equal(await dispatchStatus(board(opened, other), record), 'refused', JSON.stringify(other))
-      }
-    )
-  )
-  assert.equal(await dispatchStatus(board({ ...opened, channel: 'other' }, mention), record), 'refused')
-  assert.equal(await dispatchStatus(board({ ...opened, deleted: true }, mention), record), 'refused')
+  const granted = await prepare(board(opened, mention), record)
+  assert.partialDeepStrictEqual(granted, { status: 'ready', trigger: { text: mention.text }, task: null })
+  const others = [
+    [opened, reply],
+    [opened, { ...mention, deleted: true }],
+    [opened, { ...mention, id: 'm3' }],
+    [opened, { ...mention, by: { ...admin, profile: 'other' } }],
+    [{ ...opened, channel: 'other' }, mention],
+    [{ ...opened, deleted: true }, mention],
+  ]
+  await Array.fromAsync(others, async (thread) => {
+    assert.equal(await dispatchStatus(board(...thread), record), 'refused', JSON.stringify(thread))
+  })
 })
 
 test('an authorized reply keeps its retry budget while an unblocked task waits on dependencies', async () => {
   const dispatch = await createDispatch(db, request)
   const attempt = await beginDelivery(db, dispatch.id)
-  const rootIn = (state) => ({ ...root, task: { ...task, state } })
-  const waiting = rootIn('waiting')
-  const team = { ...board(rootIn('blocked'), reply), tasks: { unblock: () => waiting } }
+  const team = { ...board(rootWith({ state: 'blocked' }), reply), tasks: { unblock: () => rootWith({ state: 'waiting' }) } }
   const decision = await prepare(team, attempt)
   assert.equal(decision.status, 'deferred')
   await finishDelivery(db, attempt, decision)
   const [pending] = await pendingTaskDispatches(db, request.channel)
-  assert.equal(pending.id, dispatch.id)
-  assert.equal(pending.attempts, 0)
-  assert.equal(pending.taskEpoch, task.epoch)
+  assert.partialDeepStrictEqual(pending, { id: dispatch.id, attempts: 0, taskEpoch: task.epoch })
 
   const next = await beginDelivery(db, pending.id)
-  const ready = await prepare(board(root, reply), next)
-  assert.equal(ready.task, 'claim')
-  assert.equal(ready.trigger.text, reply.text)
-  const reassigned = { ...root, task: { ...task, for: 'other+dev' } }
-  assert.equal(await dispatchStatus(board(reassigned, reply), next), 'refused')
+  assert.partialDeepStrictEqual(await prepare(board(root, reply), next), { task: 'claim', trigger: { text: reply.text } })
+  assert.equal(await dispatchStatus(board(rootWith({ for: 'other+dev' }), reply), next), 'refused')
 })
 
 test('a second reply to a blocked task steers the turn that the first one resumed', async () => {
-  const opened = { ...root, id: 'm20' }
+  const thread = 'm20'
+  const epoch = task.epoch + 1
   const again = { ...reply, id: 'm21' }
-  const second = { ...request, threadId: opened.id, messageId: again.id }
+  const second = { ...request, threadId: thread, messageId: again.id }
   await authorizeThread(db, second)
   const dispatch = await createDispatch(db, second)
   const attempt = await beginDelivery(db, dispatch.id)
-  const rootIn = (state, epoch) => ({ ...opened, task: { ...task, state, epoch } })
-  const claimed = rootIn('claimed', task.epoch + 1)
-  await storeClaim(db, { taskId: opened.id, epoch: task.epoch + 1, token: 'first', until: new Date(Date.now() + 300_000) })
-  const readBlocked = { ...board(rootIn('blocked', task.epoch), again), tasks: { unblock: () => claimed } }
-  const { status, task: held, epoch } = await prepare(readBlocked, attempt)
-  assert.deepEqual({ status, held, epoch }, { status: 'ready', held: 'held', epoch: task.epoch + 1 })
+  await storeClaim(db, { taskId: thread, epoch, token: 'first', until: new Date(Date.now() + 300_000) })
+  const claimed = rootWith({ state: 'claimed', epoch }, thread)
+  const readBlocked = { ...board(rootWith({ state: 'blocked' }, thread), again), tasks: { unblock: () => claimed } }
+  assert.partialDeepStrictEqual(await prepare(readBlocked, attempt), { status: 'ready', task: 'held', epoch })
 
-  const retried = await prepare(board(claimed, again), { ...attempt, taskEpoch: task.epoch })
-  assert.equal(retried.task, 'held')
-  const released = await prepare(board(rootIn('ready', task.epoch + 1), again), { ...attempt, taskEpoch: task.epoch })
-  assert.equal(released.task, 'claim')
-  const blockedAgain = await prepare(board(rootIn('blocked', task.epoch + 1), again), { ...attempt, taskEpoch: task.epoch })
-  assert.equal(blockedAgain.status, 'ready')
-  assert.equal(blockedAgain.task, null)
+  const retried = async (message) => await prepare(board(message, again), { ...attempt, taskEpoch: task.epoch })
+  assert.partialDeepStrictEqual(await retried(claimed), { task: 'held' })
+  assert.partialDeepStrictEqual(await retried(rootWith({ epoch }, thread)), { task: 'claim' })
+  assert.partialDeepStrictEqual(await retried(rootWith({ state: 'blocked', epoch }, thread)), { status: 'ready', task: null })
 })
 
 test('a reply waits while the claim of another delivery is not stored yet, and takes the task once that claim has lapsed', async () => {
-  const opened = { ...root, id: 'm30' }
   const again = { ...reply, id: 'm31' }
-  const record = { ...request, threadId: opened.id, messageId: again.id }
+  const record = { ...request, threadId: 'm30', messageId: again.id }
   await authorizeThread(db, record)
-  const claimedUntil = (until) => ({
-    ...opened,
-    task: { ...task, state: 'claimed', epoch: task.epoch + 1, claim: { actor: task.for, until: new Date(until).toISOString() } },
-  })
-  const claiming = board(claimedUntil(Date.now() + 60_000), again)
+  const claimedElsewhere = (until) => board(rootWith({ ...claimedUntil(until), epoch: task.epoch + 1 }, record.threadId), again)
+  const claiming = claimedElsewhere(Date.now() + 60_000)
   const resuming = { ...record, taskEpoch: task.epoch }
   assert.equal(await dispatchStatus(claiming, record), 'deferred')
   assert.equal(await dispatchStatus(claiming, resuming), 'deferred')
-  const lost = await prepare(board(claimedUntil(Date.now() - 1), again), resuming)
-  assert.equal(lost.task, 'claim')
+  assert.partialDeepStrictEqual(await prepare(claimedElsewhere(Date.now() - 1), resuming), { task: 'claim' })
 })
 
 test('an authorized reply steers only the matching held claim', async () => {
-  const inspect = async (state, epoch) => await prepare(board({ ...root, task: { ...task, state, epoch } }, reply), request)
-  await storeClaim(db, {
-    taskId: root.id,
-    epoch: 3,
-    token: 'proof',
-    until: new Date(Date.now() + 300_000),
-  })
-  const held = await inspect('claimed', 3)
-  assert.equal(held.task, 'held')
-  assert.equal(held.epoch, 3)
-  const superseded = await inspect('claimed', 4)
-  assert.equal(superseded.status, 'deferred')
+  await storeClaim(db, { taskId: root.id, epoch: 3, token: 'proof', until: new Date(Date.now() + 300_000) })
+  assert.partialDeepStrictEqual(await prepare(board(rootWith({ state: 'claimed', epoch: 3 }), reply), request), { task: 'held', epoch: 3 })
+  assert.partialDeepStrictEqual(await prepare(board(rootWith({ state: 'claimed', epoch: 4 }), reply), request), { status: 'deferred' })
 })
 
 test('private membership and archive state are checked before reading an authorized thread', async () => {
