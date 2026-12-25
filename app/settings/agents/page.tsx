@@ -144,7 +144,7 @@ const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) =>
     listAuthorizedClients(me.userId),
     listIdentitiesOf(me.userId),
   ])
-  const space = path ? spaces.find((s) => s.path === path) : undefined
+  const space = spaces.find((s) => s.path === path)
   if (path && !space) {
     notFound()
   }
@@ -182,7 +182,7 @@ const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) =>
                       <p className="truncate text-sm font-medium">{clientName(client.clientName)}</p>
                       <p className="text-sm wrap-anywhere">
                         {client.space.name}
-                        {client.connectionPurpose ? ` · ${client.connectionPurpose}` : ''}
+                        {client.connectionPurpose && ` · ${client.connectionPurpose}`}
                       </p>
                       {!client.enabled && <p className="text-xs text-amber-900">In attesa di abilitazione dal referente</p>}
 
@@ -217,7 +217,7 @@ const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) =>
         </section>
       )}
 
-      <Suspense fallback={clients.length > 0 ? <SectionsSkeleton count={1} /> : null}>
+      <Suspense fallback={clients.length > 0 && <SectionsSkeleton count={1} />}>
         <Watches userId={me.userId} spaces={spaces} clientNames={clientNames} filtered={Boolean(space)} />
       </Suspense>
       {identities.length > 0 && (
@@ -236,7 +236,7 @@ const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) =>
                   {!space && <p className="text-muted-foreground text-sm">{spaces.find((s) => s.id === identity.organizationId)?.name}</p>}
                   <p className="text-muted-foreground text-xs">
                     Ultima attività il {formatDate(identity.lastSeenAt)}
-                    {clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
+                    {clientNames.has(identity.clientId) && ` · ${clientNames.get(identity.clientId)}`}
                   </p>
                 </div>
                 <ConfirmAction
