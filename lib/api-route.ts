@@ -33,8 +33,10 @@ export const cursorParam = (query: URLSearchParams, name = 'after'): string | un
   return value === '' ? undefined : value
 }
 
-type MemberRequest<Reach> = Reach & { request: Request; member: SessionMember; query: URLSearchParams }
-type Handler<Reach, Params> = (input: MemberRequest<Reach>, params: Params) => unknown
+type Handler<Reach, Params> = (
+  input: Reach & { request: Request; member: SessionMember; query: URLSearchParams },
+  params: Params
+) => unknown
 
 const memberRoute =
   <Reach, Params>(open: (member: SessionMember, query: URLSearchParams) => Promise<Reach>, handler: Handler<Reach, Params>) =>
@@ -76,9 +78,3 @@ type WorkspaceOrSpace = Awaited<ReturnType<typeof openWorkspaceOrSpace>>
 export const workspaceRoute = <Params = object>(handler: Handler<Workspace, Params>) => memberRoute(openWorkspace, handler)
 
 export const workspaceOrSpaceRoute = (handler: Handler<WorkspaceOrSpace, object>) => memberRoute(openWorkspaceOrSpace, handler)
-
-export const channelRoute = (handler: (channel: string, input: MemberRequest<Workspace>) => unknown) =>
-  workspaceRoute<{ channel: string }>(async (input, { channel }) => {
-    admit(input.access.canRead(channel), 404)
-    return await handler(channel, input)
-  })
