@@ -29,7 +29,6 @@ const iso = (value: string | number) => new Date(value).toISOString()
 const formats = (today: string | null) => {
   const dateKey = (value: string) => (today === null ? iso(value).slice(0, 10) : localDate(new Date(value)))
   const time = (value: string) => (today === null ? `${iso(value).slice(11, 16)} UTC` : hour.format(new Date(value)))
-  const yesterday = today === null ? null : iso(Date.parse(today) - 86_400_000).slice(0, 10)
   const dayLabel = (value: string) => {
     const key = dateKey(value)
     if (today === null) {
@@ -38,7 +37,7 @@ const formats = (today: string | null) => {
     if (key === today) {
       return 'Oggi'
     }
-    if (key === yesterday) {
+    if (key === iso(Date.parse(today) - 86_400_000).slice(0, 10)) {
       return 'Ieri'
     }
     return (key.slice(0, 4) === today.slice(0, 4) ? day : year).format(new Date(value))
