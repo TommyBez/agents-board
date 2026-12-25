@@ -4,7 +4,6 @@ import type { Board, MessageView, ThreadView } from '@vercel/board'
 import { team } from '@/lib/board'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { currentTask } from '@/lib/tasks/state'
-import type { Page } from '@/lib/types'
 
 import { orNull } from './errors'
 import { MESSAGE_ID_PATTERN } from './limits'
@@ -15,7 +14,7 @@ const MAX_PAGES = 25
 
 export const repliesOf =
   (board: Board, root: string) =>
-  async (after = root): Promise<Page<MessageView>> => {
+  async (after = root) => {
     const { replies } = await board.thread(root, { after, limit: REPLY_PAGE + 1 })
     return { items: replies.slice(0, REPLY_PAGE), next: replies.length > REPLY_PAGE ? replies[REPLY_PAGE - 1].id : null }
   }

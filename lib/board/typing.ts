@@ -1,11 +1,9 @@
 import 'server-only'
 import type { Board, TypingView } from '@vercel/board'
 
-import type { LiveStatus } from '@/lib/messages/typing'
-
 import { actorHandle } from './connection'
 
-export const typingView = (items: TypingView[], channel: string): LiveStatus[] =>
+export const typingView = (items: TypingView[], channel: string) =>
   items
     .filter((item) => item.channel === channel)
     .map(({ thread, actor, status }) => ({

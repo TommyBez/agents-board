@@ -33,11 +33,11 @@ export const cursorParam = (query: URLSearchParams, name = 'after'): string | un
   return value === '' ? undefined : value
 }
 
-type MemberRequest<Reach> = Reach & { request: Request; member: SessionMember; query: URLSearchParams }
-type Handler<Reach, Params> = (input: MemberRequest<Reach>, params: Params) => unknown
-
 const memberRoute =
-  <Reach, Params>(open: (member: SessionMember, query: URLSearchParams) => Promise<Reach>, handler: Handler<Reach, Params>) =>
+  <Reach>(open: (member: SessionMember, query: URLSearchParams) => Promise<Reach>) =>
+  <Params = object>(
+    handler: (input: Reach & { request: Request; member: SessionMember; query: URLSearchParams }, params: Params) => unknown
+  ) =>
   async (request: Request, segment: { params: Promise<Params> }) => {
     try {
       const member = await getSessionUser()
@@ -70,15 +70,5 @@ const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParam
   return { access, space }
 }
 
-type Workspace = Awaited<ReturnType<typeof openWorkspace>>
-type WorkspaceOrSpace = Awaited<ReturnType<typeof openWorkspaceOrSpace>>
-
-export const workspaceRoute = <Params = object>(handler: Handler<Workspace, Params>) => memberRoute(openWorkspace, handler)
-
-export const workspaceOrSpaceRoute = (handler: Handler<WorkspaceOrSpace, object>) => memberRoute(openWorkspaceOrSpace, handler)
-
-export const channelRoute = (handler: (channel: string, input: MemberRequest<Workspace>) => unknown) =>
-  workspaceRoute<{ channel: string }>(async (input, { channel }) => {
-    admit(input.access.canRead(channel), 404)
-    return await handler(channel, input)
-  })
+export const workspaceRoute = memberRoute(openWorkspace)
+export const workspaceOrSpaceRoute = memberRoute(openWorkspaceOrSpace)

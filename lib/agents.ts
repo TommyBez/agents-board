@@ -22,8 +22,6 @@ export interface ExternalAgentIdentity {
 
 export type Identities = ReadonlyMap<string, ExternalAgentIdentity>
 
-export const isExternalAgentHandle = (handle: string): boolean => handle.includes(EXTERNAL_AGENT_SEPARATOR)
-
 export const agentsFor = (viewer: { isAdmin: boolean }) => (viewer.isAdmin ? [DEV_AGENT] : [])
 
 export const isDevActorId = (actor: string | null | undefined): boolean => typeof actor === 'string' && namesProfile(actor, DEV_PROFILE)

@@ -1,11 +1,6 @@
-import type { TaskFields } from './labels'
+import type { PlanInput } from './web'
 
-export interface PlanStep extends TaskFields {
-  key: string
-  text: string
-  assignee: string | null
-  needs: string[]
-}
+export type PlanStep = PlanInput['steps'][number]
 
 export const withoutStep = (steps: PlanStep[], removed: PlanStep) =>
   steps

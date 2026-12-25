@@ -1,15 +1,16 @@
-import { admit, channelRoute } from '@/lib/api-route'
+import type { TypingActor } from '@/components/t-board/typing'
+import { admit, workspaceRoute } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
 import { typingView } from '@/lib/board/typing'
 import { TYPING_LEASE_SECONDS, TYPING_THREAD_HEADER } from '@/lib/messages/typing'
-import type { TypingActor } from '@/lib/messages/typing'
 import { knownAuthors } from '@/lib/people'
 import { getSessionMember } from '@/lib/session'
 
 export const maxDuration = 60
 
-export const POST = channelRoute(async (channel, { request, member, access }) => {
+export const POST = workspaceRoute<{ channel: string }>(async ({ request, member, access }, { channel }) => {
+  admit(access.canRead(channel), 404)
   const thread = request.headers.get(TYPING_THREAD_HEADER) ?? ''
   admit(thread !== '', 400)
   const root = await rootContaining(thread, access)
@@ -18,7 +19,8 @@ export const POST = channelRoute(async (channel, { request, member, access }) =>
   return new Response(null, { status: 204 })
 })
 
-export const GET = channelRoute((channel, { request, member, access }) => {
+export const GET = workspaceRoute<{ channel: string }>(({ request, member, access }, { channel }) => {
+  admit(access.canRead(channel), 404)
   const board = scopedBoard(access, member.handle, false, channel)
 
   const stop = new AbortController()

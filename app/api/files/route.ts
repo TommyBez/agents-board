@@ -17,9 +17,7 @@ export const GET = workspaceOrSpaceRoute(async ({ member, query, access }) => {
     await response.body?.cancel()
     admit(false, 404)
   }
-  const safeName = Array.from(file.name, (character) =>
-    character < ' ' || character === '/' || character === '\\' ? '_' : character
-  ).join('')
+  const safeName = file.name.replaceAll(/[^ -\u{10FFFF}]|[/\\]/gu, '_')
   const name = encodeURIComponent(safeName).replaceAll("'", '%27')
   return new Response(response.body, {
     headers: {
