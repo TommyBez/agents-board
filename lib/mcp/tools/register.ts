@@ -66,11 +66,10 @@ const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: Se
 export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
   for (const tool of tools) {
     const inputSchema = tool.shared ? tool.shared.input.partial().extend(tool.input.shape) : tool.input
-    const scopeChallenge = tool.write === true ? requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) : undefined
     server.registerTool(
       tool.name,
-      { inputSchema, scopeChallenge },
-      async (args: Record<string, unknown>, ctx: ServerContext) => await call(tool, tools, args, ctx)
+      { inputSchema, scopeChallenge: tool.write === true ? requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) : undefined },
+      async (args, ctx) => await call(tool, tools, args, ctx)
     )
   }
   server.server.use('tools/list', async (request, ctx, next) => {

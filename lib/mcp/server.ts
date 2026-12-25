@@ -27,8 +27,6 @@ import { taskCreationTools } from './tools/task-creation'
 import { taskTools } from './tools/tasks'
 import { writingTools } from './tools/writing'
 
-const MCP_SERVER_VERSION = '1.3.0'
-
 const TOOLS = Object.entries({
   ...briefingTools,
   ...directoryTools,
@@ -106,7 +104,7 @@ export const createTBoardHandler = (transport?: WebhookTransport) => {
       registerTools(server, TOOLS)
     },
     {
-      serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
+      serverInfo: { name: MCP_SERVER_NAME, version: '1.3.0' },
       maxSubscriptions: 0,
     }
   )
