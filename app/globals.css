@@ -46,6 +46,8 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: #c9cdda80 transparent;
   }
   body {
     @apply bg-background text-foreground;
@@ -62,21 +64,14 @@
     touch-action: manipulation;
   }
   :where(button, a, [role='option']) {
-    transition:
-      color 125ms,
-      background-color 125ms,
-      border-color 125ms,
-      box-shadow 125ms;
+    transition: 125ms;
+    transition-property: color, background-color, border-color, box-shadow;
   }
   :where(button[disabled]) {
     cursor: not-allowed;
   }
   :where(input[type='checkbox']) {
     accent-color: var(--color-primary);
-  }
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: #c9cdda80 transparent;
   }
   ::selection {
     background: #dfe5ff;
@@ -169,8 +164,7 @@
   .icon-btn {
     @apply text-muted-foreground enabled:hover:bg-secondary enabled:hover:text-foreground size-8 rounded-md;
   }
-  .icon-btn[aria-pressed='true'],
-  .icon-btn[aria-expanded='true'] {
+  .icon-btn:is([aria-pressed='true'], [aria-expanded='true']) {
     @apply bg-accent text-primary;
   }
   .nav-item {
@@ -267,9 +261,5 @@
   from {
     opacity: 0;
     transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
