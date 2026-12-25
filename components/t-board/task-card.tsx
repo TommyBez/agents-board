@@ -60,70 +60,66 @@ export const TaskMeta = ({ task, className }: { task: ChatTask; className?: stri
   </span>
 )
 
-interface TaskCardProps {
+export interface TaskCardProps {
   task: ChatTask
   row?: boolean
-  showChannel?: boolean
-  showProject?: boolean
+  showChannel: boolean
+  showProject: boolean
 }
 
-const TaskCardText = ({ task, row, showChannel, showProject }: Required<TaskCardProps>) => {
+export const TaskCard = ({ task, row = false, showChannel, showProject }: TaskCardProps) => {
   const info = task.blocked?.reason ?? task.reason ?? task.result
   return (
-    <div className="min-w-0 flex-1">
-      <p
-        className={cn(
-          'text-[14px] leading-[1.45] font-medium wrap-anywhere',
-          row ? 'line-clamp-2' : 'line-clamp-4',
-          task.state === 'canceled' && 'text-muted-foreground line-through'
-        )}
-      >
-        {snippet(task.text)}
-      </p>
-      {info !== null && (
+    <ThreadLink
+      id={task.id}
+      className={cn(
+        'w-full min-w-0 text-left',
+        row
+          ? [TASK_ROW, 'hover:bg-muted/70 aria-[current=true]:bg-accent/65']
+          : [
+              'bg-card flex flex-col gap-2.5 rounded-xl border p-3.5 shadow-[0_1px_2px_#30375208]',
+              'hover:border-primary/35 aria-[current=true]:border-primary/50 hover:shadow-[0_3px_8px_#3037520c] aria-[current=true]:ring-2',
+              'aria-[current=true]:ring-primary/10',
+            ]
+      )}
+    >
+      <div className={cn('flex min-w-0 items-center gap-2', row ? '@2xl:w-24' : 'w-full')}>
+        <TaskStateBadge state={task.state} />
+        {showChannel && <span className={cn('text-muted-foreground truncate text-[12px]', row && '@2xl:hidden')}>#{task.channel}</span>}
+      </div>
+      <div className="min-w-0 flex-1">
         <p
           className={cn(
-            'mt-1 text-[13px] leading-[1.4] wrap-anywhere',
-            row ? 'line-clamp-1' : 'line-clamp-2',
-            needsReview(task.state) ? 'text-destructive' : 'text-muted-foreground'
+            'text-[14px] leading-[1.45] font-medium wrap-anywhere',
+            row ? 'line-clamp-2' : 'line-clamp-4',
+            task.state === 'canceled' && 'text-muted-foreground line-through'
           )}
         >
-          {snippet(info)}
+          {snippet(task.text)}
         </p>
-      )}
-      <div className="text-muted-foreground mt-1 flex min-w-0 items-center gap-2 text-[12px] empty:hidden">
-        {row && showChannel && <span className="hidden truncate @2xl:inline">#{task.channel}</span>}
-        {showProject && task.project && <span className="text-primary max-w-full truncate">{task.project}</span>}
+        {info !== null && (
+          <p
+            className={cn(
+              'mt-1 text-[13px] leading-[1.4] wrap-anywhere',
+              row ? 'line-clamp-1' : 'line-clamp-2',
+              needsReview(task.state) ? 'text-destructive' : 'text-muted-foreground'
+            )}
+          >
+            {snippet(info)}
+          </p>
+        )}
+        <div className="text-muted-foreground mt-1 flex min-w-0 items-center gap-2 text-[12px] empty:hidden">
+          {row && showChannel && <span className="hidden truncate @2xl:inline">#{task.channel}</span>}
+          {showProject && task.project && <span className="text-primary max-w-full truncate">{task.project}</span>}
+        </div>
       </div>
-    </div>
+      <div className={cn('flex min-w-0 flex-wrap items-center justify-between gap-2', row ? '@2xl:w-[37%]' : 'w-full')}>
+        <TaskPerson task={task} />
+        <TaskMeta task={task} className="max-w-full min-w-0 justify-end empty:hidden" />
+      </div>
+    </ThreadLink>
   )
 }
-
-export const TaskCard = ({ task, row = false, showChannel = true, showProject = true }: TaskCardProps) => (
-  <ThreadLink
-    id={task.id}
-    className={cn(
-      'w-full min-w-0 text-left',
-      row
-        ? [TASK_ROW, 'hover:bg-muted/70 aria-[current=true]:bg-accent/65']
-        : [
-            'bg-card flex flex-col gap-2.5 rounded-xl border p-3.5 shadow-[0_1px_2px_#30375208]',
-            'hover:border-primary/35 aria-[current=true]:border-primary/50 hover:shadow-[0_3px_8px_#3037520c] aria-[current=true]:ring-2',
-            'aria-[current=true]:ring-primary/10',
-          ]
-    )}
-  >
-    <div className={cn('flex min-w-0 items-center gap-2', row ? '@2xl:w-24' : 'w-full')}>
-      <TaskStateBadge state={task.state} />
-      {showChannel && <span className={cn('text-muted-foreground truncate text-[12px]', row && '@2xl:hidden')}>#{task.channel}</span>}
-    </div>
-    <TaskCardText task={task} row={row} showChannel={showChannel} showProject={showProject} />
-    <div className={cn('flex min-w-0 flex-wrap items-center justify-between gap-2', !row && 'w-full', row && '@2xl:w-[37%]')}>
-      <TaskPerson task={task} />
-      <TaskMeta task={task} className="max-w-full min-w-0 justify-end empty:hidden" />
-    </div>
-  </ThreadLink>
-)
 
 interface TaskChipProps {
   root: ChatMessage
