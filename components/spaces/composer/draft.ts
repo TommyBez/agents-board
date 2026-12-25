@@ -6,27 +6,18 @@ import { draftsFor } from '@/components/ui/drafts'
 import type { ActionResult } from '@/lib/action-result'
 import { fileProblem } from '@/lib/messages/attachments'
 
-interface Draft {
-  text: string
-  files: File[]
-  expected: string
-  project: string
-  due: string
-  clientId?: string
-}
+const NO_FILES: File[] = []
+const EMPTY = { text: '', files: NO_FILES, expected: '', project: '', due: '' }
+type Draft = typeof EMPTY & { clientId?: string }
+export type Message = Required<Draft> & { to: string }
 
-export interface Message extends Required<Draft> {
-  to: string
-}
-
-const EMPTY: Draft = { text: '', files: [], expected: '', project: '', due: '' }
 const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length && !draft.expected && !draft.project && !draft.due)
 
 export type SpaceDraft = ReturnType<typeof useSpaceDraft>
 
 export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { to?: string; suggestion?: string } = {}) => {
   const key = (target: string) => [...place, target].join('/')
-  const blank = { ...EMPTY, text: suggestion }
+  const blank: Draft = { ...EMPTY, text: suggestion }
   const [target, setTarget] = useState(to)
   const [draft, setDraft] = useState(() => drafts.read(key(to)) ?? blank)
   const [reviewing, setReviewing] = useState(false)

@@ -21,9 +21,7 @@ export interface SpaceActor extends TaskActor {
   shared: { space: Space; live: () => Promise<ChannelAccess> }
 }
 
-export interface HumanActor extends SpaceActor {
-  people: () => Promise<Participant[]>
-}
+export type HumanActor = Awaited<ReturnType<typeof actorIn>>
 
 type Person = Pick<TaskPerson, 'userId' | 'handle'>
 const unavailable = 'Spazio non disponibile.'
@@ -47,13 +45,13 @@ export const spaceActor = <W extends TaskWriter>(writer: W, space: Space, live: 
   },
 })
 
-export const humanActor = async (user: Person, path: string): Promise<HumanActor> => {
+export const humanActor = async (user: Person, path: string) => {
   const space = await openSpace(user.userId, path)
   demand(space, unavailable)
   return await actorIn(user, space)
 }
 
-export const actorIn = async (user: Person, space: Space): Promise<HumanActor> => {
+export const actorIn = async (user: Person, space: Space) => {
   const access = await channelAccess(db, user.userId, { organizationId: space.id })
   demand(access.canRead(space.path), unavailable)
   let directory: ReturnType<typeof externalIdentities> | undefined
