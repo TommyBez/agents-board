@@ -8,7 +8,6 @@ export type Priority = (typeof PRIORITIES)[number]
 
 export type TaskFields = ReturnType<typeof taskFields>
 
-export const DEFAULT_FIELDS: TaskFields = { project: '', priority: 'normal', due: '' }
 export const MAX_PROJECT = 60
 
 const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/u.test(value) && JSON.stringify(new Date(value)).includes(value)
@@ -17,14 +16,11 @@ const BELOW_SPACE = /[^ -\u{10FFFF}]/u
 
 export const validProject = (value: string) => value.trim().length <= MAX_PROJECT && !BELOW_SPACE.test(value) && !value.includes('|')
 
-const VALID: Record<FieldKey, (value: string) => boolean> = {
-  project: (value) => value !== '' && value === value.trim() && validProject(value),
-  priority: (value) => PRIORITIES.some((priority) => priority === value),
-  due: validDate,
-}
+const validField = (key: FieldKey, value: string) =>
+  value !== '' && taskFields({ [key]: value })[key] === value && (key !== 'project' || validProject(value))
 
 export const invalidFieldLabels = (labels: Readonly<Record<string, string | undefined>>): FieldKey[] =>
-  FIELD_KEYS.filter((key) => labels[key] !== undefined && !VALID[key](labels[key]))
+  FIELD_KEYS.filter((key) => labels[key] !== undefined && !validField(key, labels[key]))
 
 export const validFields = (fields: TaskFields) => !invalidFieldLabels(fieldLabels(fields)).length
 
@@ -33,6 +29,8 @@ export const taskFields = ({ project, priority, due }: Record<string, string>) =
   priority: PRIORITIES.find((value) => value === priority) ?? 'normal',
   due: validDate(due) ? due : '',
 })
+
+export const DEFAULT_FIELDS = taskFields({})
 
 export const fieldLabels = ({ project, priority, due }: TaskFields): Record<string, string> => ({
   ...(project.trim() && { project: project.trim() }),
