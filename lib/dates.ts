@@ -1,9 +1,9 @@
-const zone = { timeZone: 'Europe/Rome' } as const
+const inRome = (style: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', ...style })
 const formatters = {
-  time: new Intl.DateTimeFormat('it-IT', { ...zone, timeStyle: 'short' }),
-  short: new Intl.DateTimeFormat('it-IT', { ...zone, dateStyle: 'medium', timeStyle: 'short' }),
-  day: new Intl.DateTimeFormat('it-IT', { ...zone, dateStyle: 'long' }),
-  dayTime: new Intl.DateTimeFormat('it-IT', { ...zone, dateStyle: 'long', timeStyle: 'short' }),
+  time: inRome({ timeStyle: 'short' }),
+  short: inRome({ dateStyle: 'medium', timeStyle: 'short' }),
+  day: inRome({ dateStyle: 'long' }),
+  dayTime: inRome({ dateStyle: 'long', timeStyle: 'short' }),
 }
 
 export const formatDate = (date: Date | string | null, style: keyof typeof formatters = 'short'): string =>
