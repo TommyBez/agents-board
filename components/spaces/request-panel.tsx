@@ -1,7 +1,7 @@
 import { ArrowRight, CheckCircle2, CircleHelp, Hand, Timer } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { ActionForm } from '@/components/ui/action-form'
+import { ActionButton, ActionForm } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/dates'
 import { nameVia } from '@/lib/mentions'
@@ -107,19 +107,11 @@ export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
         )}
         {can.held && (
           <>
-            <ActionForm action={renewRequest.bind(null, target)}>
-              <Button label="Rinnova" type="submit" />
-            </ActionForm>
-            <ActionForm action={releaseRequest.bind(null, target)}>
-              <Button label="Rimetti in coda" type="submit" />
-            </ActionForm>
+            <ActionButton action={renewRequest.bind(null, target)} label="Rinnova" />
+            <ActionButton action={releaseRequest.bind(null, target)} label="Rimetti in coda" />
           </>
         )}
-        {can.reopen && (
-          <ActionForm action={retryRequest.bind(null, target)}>
-            <Button label="Riprova" type="submit" />
-          </ActionForm>
-        )}
+        {can.reopen && <ActionButton action={retryRequest.bind(null, target)} label="Riprova" />}
       </div>
       {can.held && <DeliveryForm action={deliverResult.bind(null, target)} />}
       {can.ask && (

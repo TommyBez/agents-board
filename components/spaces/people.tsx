@@ -1,8 +1,8 @@
 import { Bot, ChevronRight, ClipboardList, MessageSquare, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 
-import { ActionForm } from '@/components/ui/action-form'
-import { Button, ButtonLink } from '@/components/ui/button'
+import { ActionButton } from '@/components/ui/action-form'
+import { ButtonLink } from '@/components/ui/button'
 import { formatDate } from '@/lib/dates'
 import { setEmailReminders } from '@/lib/spaces/actions'
 import { SIDES } from '@/lib/spaces/identity'
@@ -114,9 +114,10 @@ export const Directory = ({ space, viewer, people }: PeopleProps) => (
         )}
         {(remindersAvailable() || viewer.reminders) && (
           <>
-            <ActionForm action={setEmailReminders.bind(null, { space: space.path, enabled: !viewer.reminders })}>
-              <Button label={viewer.reminders ? 'Disattiva promemoria email' : 'Attiva promemoria email'} type="submit" />
-            </ActionForm>
+            <ActionButton
+              action={setEmailReminders.bind(null, { space: space.path, enabled: !viewer.reminders })}
+              label={viewer.reminders ? 'Disattiva promemoria email' : 'Attiva promemoria email'}
+            />
             <span className="text-muted-foreground text-[13px]">Un avviso dopo {REMINDER_DELAY_HOURS} ore di attesa.</span>
           </>
         )}
