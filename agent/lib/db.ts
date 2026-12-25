@@ -4,8 +4,8 @@ import type { Database } from '../../lib/db/database'
 let connection: Promise<Database> | undefined
 
 const connect = async (): Promise<Database> => {
-  const [{ default: pg }, { drizzle }] = await Promise.all([import('pg'), import('drizzle-orm/node-postgres')])
-  return drizzle(new pg.Pool({ connectionString: verifiedTls(process.env.DATABASE_URL), max: 3 }))
+  const { drizzle } = await import('drizzle-orm/node-postgres')
+  return drizzle({ connection: { connectionString: verifiedTls(process.env.DATABASE_URL), max: 3 } })
 }
 
 export const database = async (): Promise<Database> => {

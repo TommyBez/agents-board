@@ -3,17 +3,14 @@ import type { Board } from '@vercel/board'
 import { DEV_PROFILE } from '../../lib/agents'
 import { boardDeployment, sharedBoardOptions } from '../../lib/board/connection'
 
-let client: Board | null | undefined
+let client: Board | undefined
 
 export const boardClient = async (): Promise<Board | null> => {
-  if (client !== undefined) {
-    return client
-  }
   if (boardDeployment().mode === 'local') {
-    return (client = null)
+    return null
   }
   const { board } = await import('@vercel/board')
-  return (client = board(sharedBoardOptions()))
+  return (client ??= board(sharedBoardOptions()))
 }
 
 export const devClient = async (): Promise<Board> => {
