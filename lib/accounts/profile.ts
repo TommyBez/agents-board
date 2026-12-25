@@ -1,14 +1,11 @@
-import type { ProfileLink } from '../db/schema'
+import type { profile } from '../db/schema'
 import { field } from '../form-data'
 import { demand } from '../user-error'
 
 export const PROFILE_LIMITS = { name: 60, bio: 500, links: 5, label: 40, url: 300 } as const
 
-export interface PersonName {
-  firstName: string
-  lastName: string
-}
-export type ProfileFields = PersonName & { bio: string | null; links: ProfileLink[] }
+export type PersonName = Pick<typeof profile.$inferSelect, 'firstName' | 'lastName'>
+export type ProfileFields = PersonName & Pick<typeof profile.$inferSelect, 'bio' | 'links'>
 
 export const fullName = ({ firstName, lastName }: PersonName): string => `${firstName} ${lastName}`
 
