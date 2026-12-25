@@ -57,9 +57,8 @@ export const useSubmission = (action: FormAction, onSuccess?: (result: ActionDon
   const shown = state === dismissed ? null : state
   return {
     pending,
-    done: state?.ok === true,
     saved: shown?.ok === true ? shown : null,
-    error: shown?.ok === false ? shown.error : null,
+    error: shown?.error ?? null,
     dismiss: () => {
       setDismissed(state)
     },

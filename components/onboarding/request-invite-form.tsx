@@ -15,9 +15,9 @@ const Honeypot = () => (
 )
 
 export const RequestInviteForm = () => {
-  const { form, pending, done, error } = useSubmission(submitInviteRequest)
+  const { form, pending, saved, error } = useSubmission(submitInviteRequest)
 
-  if (done) {
+  if (saved) {
     return (
       <output className="flex flex-col gap-3 text-sm leading-relaxed">
         <span>Richiesta ricevuta.</span>
@@ -42,8 +42,8 @@ export const RequestInviteForm = () => {
 }
 
 export const AdminAccessRequestForm = () => {
-  const { form, pending, done } = useSubmission(requestAdminAccessAction)
-  if (done) {
+  const { form, pending, saved } = useSubmission(requestAdminAccessAction)
+  if (saved) {
     return (
       <output className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
         <span>Richiesta ricevuta.</span>

@@ -33,7 +33,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
   const [customHandle, setCustomHandle] = useState<string | null>(null)
   const handle = customHandle ?? suggestedHandle(name)
   const [checked, setChecked] = useState<{ handle: string; issue: string | null } | null>(null)
-  const { form, pending, done, error, dismiss } = useSubmission(save)
+  const { form, pending, saved, error, dismiss } = useSubmission(save)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -58,7 +58,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
     }
   }, [handle])
 
-  if (done) {
+  if (saved) {
     return <ContinueAuthorization />
   }
 
@@ -137,7 +137,7 @@ const SubmitButtons = ({ continueAuthorization, shared }: Pick<OnboardingFormPro
   const { pending, data } = useFormStatus()
   const entry = shared ? 'Entra nello spazio' : 'Entra in T-Board'
   const destination = continueAuthorization ? 'Continua all’autorizzazione' : entry
-  const connecting = pending && data?.get('next') === 'agent'
+  const connecting = data?.get('next') === 'agent'
   return (
     <div className="flex flex-col gap-2">
       <button type="submit" className={PRIMARY_BUTTON} disabled={pending}>

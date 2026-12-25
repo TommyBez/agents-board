@@ -8,7 +8,7 @@ import { useSubmission } from '@/components/ui/action-form'
 import { cn } from '@/lib/utils'
 
 export const DirectInviteForm = () => {
-  const { form, pending, done, error } = useSubmission(sendDirectInvite)
+  const { form, pending, saved, error } = useSubmission(sendDirectInvite)
   return (
     <form {...form} className="flex flex-col gap-2">
       <FieldLabel htmlFor="invite-email">Invita direttamente</FieldLabel>
@@ -17,7 +17,7 @@ export const DirectInviteForm = () => {
         <SubmitButton pending={pending} label="Invia invito" />
       </div>
       <FormError message={error} />
-      {done && (
+      {saved && (
         <p aria-live="polite" aria-atomic="true" className="text-primary text-sm">
           Invito inviato.
         </p>
