@@ -19,11 +19,11 @@ export const RequestRowsSkeleton = () => (
   <div className="divide-y">
     <SkeletonList count={4}>
       {(index) => (
-        <SkeletonRow className={REQUEST_ROW} avatar="max-sm:hidden">
-          <Skeleton className="h-3 w-36" />
-          <Skeleton className={index % 2 ? 'h-4 w-3/4' : 'h-4 w-1/2'} />
-          <Skeleton className="h-3 w-24" />
-        </SkeletonRow>
+        <SkeletonRow
+          className={REQUEST_ROW}
+          avatar="max-sm:hidden"
+          lines={['h-3 w-36', index % 2 ? 'h-4 w-3/4' : 'h-4 w-1/2', 'h-3 w-24']}
+        />
       )}
     </SkeletonList>
   </div>
@@ -47,15 +47,7 @@ export const FeedSkeleton = () => (
 export const ConversationSkeleton = () => (
   <SkeletonStatus label="Caricamento della conversazione…">
     <Panel className={cn('space-y-7', CONVERSATION)}>
-      <SkeletonList count={3}>
-        {(index) => (
-          <SkeletonRow>
-            <Skeleton className="w-40" />
-            <Skeleton className="w-11/12" />
-            <Skeleton className={index % 2 ? 'w-1/2' : 'w-2/3'} />
-          </SkeletonRow>
-        )}
-      </SkeletonList>
+      <SkeletonList count={3}>{(index) => <SkeletonRow lines={['w-40', 'w-11/12', index % 2 ? 'w-1/2' : 'w-2/3']} />}</SkeletonList>
     </Panel>
   </SkeletonStatus>
 )
@@ -83,10 +75,7 @@ export const DirectorySkeleton = () => (
           <div className="border-b p-5">
             <Skeleton className="h-[18px] w-24" />
           </div>
-          <SkeletonRow className={PERSON_ROW}>
-            <Skeleton className="w-36" />
-            <Skeleton className="h-3 w-48 max-w-full" />
-          </SkeletonRow>
+          <SkeletonRow className={PERSON_ROW} lines={['w-36', 'h-3 w-48 max-w-full']} />
         </Panel>
       )}
     </SkeletonList>
@@ -99,14 +88,7 @@ export const ParticipantsSkeleton = () => (
       <Skeleton className="h-[18px] w-32" />
     </div>
     <div className="divide-y">
-      <SkeletonList count={2}>
-        {() => (
-          <SkeletonRow className={PARTICIPANT_ROW}>
-            <Skeleton className="w-48 max-w-full" />
-            <Skeleton className="h-3 w-32" />
-          </SkeletonRow>
-        )}
-      </SkeletonList>
+      <SkeletonList count={2}>{() => <SkeletonRow className={PARTICIPANT_ROW} lines={['w-48 max-w-full', 'h-3 w-32']} />}</SkeletonList>
     </div>
   </Panel>
 )
@@ -117,12 +99,7 @@ export const SpacesSkeleton = () => (
       <Skeleton className="mb-7 h-9 w-44" />
       <Panel className="max-w-2xl divide-y">
         <SkeletonList count={4}>
-          {() => (
-            <SkeletonRow className={SPACE_ROW} avatar="size-10 rounded-xl">
-              <Skeleton className="w-36" />
-              <Skeleton className="h-3 w-24" />
-            </SkeletonRow>
-          )}
+          {() => <SkeletonRow className={SPACE_ROW} avatar="size-10 rounded-xl" lines={['w-36', 'h-3 w-24']} />}
         </SkeletonList>
       </Panel>
     </SkeletonStatus>

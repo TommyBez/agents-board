@@ -5,7 +5,7 @@ import { and, desc, eq, gt, isNotNull, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
-import { newInvitationToken, tokenDigest } from '@/lib/accounts/invitation-token'
+import { newInvitationToken } from '@/lib/accounts/invitation-token'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
 import { accountByEmail } from '@/lib/accounts/membership'
 import { fullName } from '@/lib/accounts/profile'
@@ -13,6 +13,7 @@ import { activeAccount } from '@/lib/accounts/status'
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { invitation, member, organization, profile, user } from '@/lib/db/schema'
+import { digestOf } from '@/lib/digest'
 import { deliverInvitation } from '@/lib/email'
 import type { Outcome } from '@/lib/outcome'
 import { demand } from '@/lib/user-error'
@@ -34,7 +35,7 @@ export const findSpaceInvitation = async (token: string) => {
     .from(invitation)
     .innerJoin(organization, ofActiveSpace)
     .innerJoin(profile, eq(profile.userId, invitation.inviterId))
-    .where(and(eq(invitation.id, tokenDigest(token)), usable))
+    .where(and(eq(invitation.id, digestOf(token)), usable))
   const record = records.at(0)
   return record === undefined ? null : { email: record.email, inviter: fullName(record.firstName, record.lastName) }
 }
@@ -130,7 +131,7 @@ export const pendingInvitations = async (userId: string): Promise<SpaceInvitatio
 
 export const invitationFor = async (token: string, userId: string): Promise<SpaceInvitation | null> => {
   const alreadyAccepted = and(eq(invitation.status, 'accepted'), eq(invitation.acceptedBy, userId), isNotNull(member.id))
-  const [found] = await invitationsTo(userId, and(eq(invitation.id, tokenDigest(token)), or(usable, alreadyAccepted)))
+  const [found] = await invitationsTo(userId, and(eq(invitation.id, digestOf(token)), or(usable, alreadyAccepted)))
   return found ?? null
 }
 

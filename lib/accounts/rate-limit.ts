@@ -1,8 +1,8 @@
 import 'server-only'
-import { createHash } from 'node:crypto'
-
 import { checkRateLimit } from '@vercel/firewall'
 import { headers } from 'next/headers'
+
+import { digestOf } from '../digest'
 
 const RULES = {
   verificationIp: 'VERIFICATION_IP_RATE_LIMIT_ID',
@@ -16,7 +16,7 @@ export const rateLimited = async (rule: keyof typeof RULES, email?: string): Pro
   if (!id) {
     return false
   }
-  const rateLimitKey = email === undefined ? undefined : createHash('sha256').update(email).digest('hex')
+  const rateLimitKey = email === undefined ? undefined : digestOf(email)
   const { rateLimited: exceeded, error } = await checkRateLimit(id, { rateLimitKey, headers: await headers(), timeout: 1500 })
   return exceeded || Boolean(error)
 }

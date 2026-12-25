@@ -1,6 +1,4 @@
 import 'server-only'
-import { createHash } from 'node:crypto'
-
 import type { BoardEventView } from '@vercel/board'
 import { and, eq, exists, gt, inArray, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -11,6 +9,7 @@ import { channelMembership } from '@/lib/channels/visibility'
 import { grantedConnection } from '@/lib/connections/live'
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
+import { digestOf } from '@/lib/digest'
 import { BOARD_EVENT_TOPIC, seal, sendAll, unseal, workspaceId } from '@/lib/queue'
 
 import { MESSAGE_POSTED, postPointer, prefilter, TASK_CHANGED, taskChange, taskPointer } from './contract'
@@ -43,9 +42,7 @@ const noticeFor = (event: BoardEventView): Notice | null => {
   if (!message || message.deleted || !CHANNEL_PATTERN.test(message.channel)) {
     return null
   }
-  const hash = createHash('sha256')
-    .update(JSON.stringify([workspaceId(), type, message.id, type === 'message.posted' ? null : event.cursor]))
-    .digest('hex')
+  const hash = digestOf([workspaceId(), type, message.id, type === 'message.posted' ? null : event.cursor])
   const common = {
     change_id: `evt_${hash}`,
     message_id: message.id,
@@ -118,9 +115,7 @@ const distribute = async (notice: Notice) => {
     }
     const batch = await Promise.all(
       recipients.map(async ({ id: subscriptionId, generation }) => {
-        const id = createHash('sha256')
-          .update(JSON.stringify([sourceId, subscriptionId, generation, notice.eventId]))
-          .digest('hex')
+        const id = digestOf([sourceId, subscriptionId, generation, notice.eventId])
         const job: Delivery = { id, sourceId, subscriptionId, generation, notice }
         return { payload: await seal(PURPOSE, JSON.stringify(job)), idempotencyKey: id }
       })

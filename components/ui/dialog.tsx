@@ -27,15 +27,19 @@ export const useDialogState = () => use(DialogContext)
 
 export const useDialog = () => {
   const [dialog, setDialog] = useState({ key: 0, open: false })
-  const handleClose = useCallback(() => {
-    setDialog((current) => ({ ...current, open: false }))
+  const onOpenChange = useCallback((open: boolean) => {
+    setDialog(({ key }) => ({ key: open ? key + 1 : key, open }))
   }, [])
+  const handleClose = useCallback(() => {
+    onOpenChange(false)
+  }, [onOpenChange])
   useLayoutEffect(() => handleClose, [handleClose])
   const state = useMemo(() => ({ open: dialog.open, handleClose }), [dialog.open, handleClose])
   return {
+    popover: { open: dialog.open, onOpenChange },
     handleClose,
     handleShow: () => {
-      setDialog((current) => ({ key: current.key + 1, open: true }))
+      onOpenChange(true)
     },
     show: (element: ReactNode) =>
       dialog.key > 0 && (

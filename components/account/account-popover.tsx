@@ -5,7 +5,7 @@ import { LogOut } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
-import { useMenu } from '@/components/use-menu'
+import { useDialog } from '@/components/ui/dialog'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 
 import { accountLinks } from './account-links'
@@ -21,9 +21,9 @@ interface AccountPopoverProps {
 }
 
 export const AccountPopover = ({ handle, isAdmin, agentsHref, trigger, side, align }: AccountPopoverProps) => {
-  const menu = useMenu()
+  const { popover } = useDialog()
   return (
-    <Popover {...menu.popover}>
+    <Popover {...popover}>
       {trigger}
       <PopoverContent className="menu surface w-56" side={side} align={align} sideOffset={6} aria-label="Account">
         <p className="text-muted-foreground truncate px-2.5 py-2 text-xs">@{handle}</p>

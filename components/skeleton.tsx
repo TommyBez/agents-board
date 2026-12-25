@@ -24,9 +24,13 @@ export const SkeletonStatus = ({
 export const SkeletonList = ({ count, children }: { count: number; children: (index: number) => ReactNode }) =>
   Array.from({ length: count }, (_, index) => <div key={index}>{children(index)}</div>)
 
-export const SkeletonRow = ({ className, avatar, children }: { className?: string; avatar?: string; children: ReactNode }) => (
+export const SkeletonRow = ({ className, avatar, lines }: { className?: string; avatar?: string; lines: string[] }) => (
   <div className={cn('flex gap-3', className)}>
     <Skeleton className={cn('size-9 shrink-0 rounded-full', avatar)} />
-    <div className="min-w-0 flex-1 space-y-2.5">{children}</div>
+    <div className="min-w-0 flex-1 space-y-2.5">
+      {lines.map((line, index) => (
+        <Skeleton key={index} className={line} />
+      ))}
+    </div>
   </div>
 )

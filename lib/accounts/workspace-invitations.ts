@@ -6,13 +6,14 @@ import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { invite, member, profile } from '@/lib/db/schema'
+import { digestOf } from '@/lib/digest'
 import { deliverInvitation } from '@/lib/email'
 import type { Outcome } from '@/lib/outcome'
 import { INTERNAL } from '@/lib/spaces/identity'
 
 import { isValidEmail, normalizeEmail } from './credentials'
 import { adminAccessEmail, inviteEmail } from './emails'
-import { newInvitationToken, tokenDigest } from './invitation-token'
+import { newInvitationToken } from './invitation-token'
 import { ADMIN_ACCESS_COOLDOWN_MS, ADMIN_ACCESS_TTL_MS, INVITE_TTL_MS } from './invite-limits'
 import { accountByEmail } from './membership'
 import { fullName } from './profile'
@@ -29,7 +30,7 @@ export const findWorkspaceInvitation = async (token: string) => {
     .select({ email: invite.email, firstName: profile.firstName, lastName: profile.lastName })
     .from(invite)
     .leftJoin(profile, eq(profile.userId, invite.invitedBy))
-    .where(and(eq(invite.tokenHash, tokenDigest(token)), usable))
+    .where(and(eq(invite.tokenHash, digestOf(token)), usable))
     .limit(1)
   if (row === undefined) {
     return null
@@ -42,7 +43,7 @@ export const acceptWorkspaceInvitation = async (token: string, account: { userId
     const accepted = await tx
       .update(invite)
       .set({ usedAt: new Date(), usedByUserId: account.userId })
-      .where(and(eq(invite.tokenHash, tokenDigest(token)), usable, addressedTo(normalizeEmail(account.email))))
+      .where(and(eq(invite.tokenHash, digestOf(token)), usable, addressedTo(normalizeEmail(account.email))))
       .returning({ id: invite.id })
     if (!accepted.length) {
       return false

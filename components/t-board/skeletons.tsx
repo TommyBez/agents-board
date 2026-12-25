@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
 
 import { Skeleton, SkeletonList, SkeletonRow, SkeletonStatus } from '@/components/skeleton'
-import { LANES } from '@/lib/tasks/state'
 import { cn } from '@/lib/utils'
 
-import { INBOX_ROW, KANBAN, KANBAN_LANE, MESSAGE_ROW, ROW_LIST, TASK_ROW } from './row-layout'
+import { INBOX_ROW, MESSAGE_ROW, ROW_LIST, TASK_ROW } from './row-layout'
 import type { MessagePlace } from './row-layout'
 
 const LINES = ['w-11/12', 'w-2/3', 'w-4/5', 'w-1/2', 'w-3/4']
+const lineAt = (index: number) => LINES[index % LINES.length]
 
 interface MessagesSkeletonProps {
   place: MessagePlace
@@ -19,82 +19,44 @@ export const MessagesSkeleton = ({ place, count = 6, className }: MessagesSkelet
   <SkeletonStatus className={cn('py-3', className)} label="Caricamento dei messaggi…">
     <SkeletonList count={count}>
       {(index) => (
-        <SkeletonRow className={MESSAGE_ROW[place]}>
-          <Skeleton className="w-32" />
-          <Skeleton className={LINES[index % LINES.length]} />
-          {index % 2 === 0 && <Skeleton className={LINES[(index + 1) % LINES.length]} />}
-        </SkeletonRow>
+        <SkeletonRow className={MESSAGE_ROW[place]} lines={['w-32', lineAt(index), ...(index % 2 === 0 ? [lineAt(index + 1)] : [])]} />
       )}
     </SkeletonList>
   </SkeletonStatus>
 )
 
-const RowsSkeleton = ({ count = 5, label }: { count?: number; label: string }) => (
-  <SkeletonStatus className={ROW_LIST} label={label}>
-    <SkeletonList count={count}>
-      {(index) => (
-        <SkeletonRow className={INBOX_ROW}>
-          <Skeleton className="h-3 w-28" />
-          <Skeleton className={LINES[index % LINES.length]} />
-          <Skeleton className="h-3 w-40 max-w-full" />
-        </SkeletonRow>
-      )}
-    </SkeletonList>
-  </SkeletonStatus>
-)
-
-const TasksSkeleton = ({ layout }: { layout: 'list' | 'kanban' }) => {
-  if (layout === 'kanban') {
-    return (
-      <SkeletonStatus className={KANBAN} label="Caricamento dei task…">
-        {LANES.map(({ id }, column) => (
-          <div key={id} className={KANBAN_LANE}>
-            <Skeleton className="mb-4 w-24" />
-            {Array.from({ length: 3 - (column % 2) }, (_, index) => (
-              <Skeleton key={index} className="h-28 rounded-xl" />
-            ))}
-          </div>
-        ))}
+const RowsSkeleton = ({ className, count, label }: { className: string; count: number; label: string }) => (
+  <div className="scroll-pane">
+    <div className={cn('mx-auto px-4 py-5 sm:px-7', className)}>
+      <SkeletonStatus className={ROW_LIST} label={label}>
+        <SkeletonList count={count}>
+          {(index) => <SkeletonRow className={INBOX_ROW} lines={['h-3 w-28', lineAt(index), 'h-3 w-40 max-w-full']} />}
+        </SkeletonList>
       </SkeletonStatus>
-    )
-  }
-  return (
-    <SkeletonStatus className={ROW_LIST} label="Caricamento dei task…">
-      <SkeletonList count={6}>
-        {(index) => (
-          <div className={TASK_ROW}>
-            <Skeleton className="h-5 w-20 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <Skeleton className={LINES[index % LINES.length]} />
-            </div>
-            <Skeleton className="w-36 shrink-0" />
-          </div>
-        )}
-      </SkeletonList>
-    </SkeletonStatus>
-  )
-}
+    </div>
+  </div>
+)
+
+export const InboxSkeleton = () => <RowsSkeleton className="max-w-[980px]" count={5} label="Caricamento della posta…" />
+
+export const ScheduledSkeleton = () => <RowsSkeleton className="max-w-[930px]" count={3} label="Caricamento degli invii programmati…" />
 
 export const TaskBoardSkeleton = () => (
   <div className="scroll-pane">
     <div className="page">
-      <TasksSkeleton layout="list" />
-    </div>
-  </div>
-)
-
-export const InboxSkeleton = () => (
-  <div className="scroll-pane">
-    <div className="mx-auto max-w-[980px] px-4 py-5 sm:px-7">
-      <RowsSkeleton label="Caricamento della posta…" />
-    </div>
-  </div>
-)
-
-export const ScheduledSkeleton = () => (
-  <div className="scroll-pane">
-    <div className="mx-auto max-w-[930px] px-4 py-5 sm:px-7">
-      <RowsSkeleton count={3} label="Caricamento degli invii programmati…" />
+      <SkeletonStatus className={ROW_LIST} label="Caricamento dei task…">
+        <SkeletonList count={6}>
+          {(index) => (
+            <div className={TASK_ROW}>
+              <Skeleton className="h-5 w-20 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <Skeleton className={lineAt(index)} />
+              </div>
+              <Skeleton className="w-36 shrink-0" />
+            </div>
+          )}
+        </SkeletonList>
+      </SkeletonStatus>
     </div>
   </div>
 )

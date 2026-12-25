@@ -1,7 +1,6 @@
 import 'server-only'
-import { createHash } from 'node:crypto'
-
 import { DEV_AGENT, EXTERNAL_AGENT_SEPARATOR, MAX_PROFILE, SYSTEM_HANDLE } from '../agents'
+import { digestOf } from '../digest'
 
 export const AGENT_NAME_PATTERN = new RegExp(`^[A-Za-z][A-Za-z0-9-]{0,${MAX_PROFILE - 1}}$`, 'u')
 
@@ -33,7 +32,7 @@ export const agentIdentityName = (name: string, userHandle: string) => {
     return { agentName, profile: full }
   }
 
-  const hash = createHash('sha256').update(`${agentName}\n${handle}`).digest('hex').slice(0, 6)
+  const hash = digestOf(`${agentName}\n${handle}`).slice(0, 6)
   const handlePart = handle.slice(0, 12).replace(/-+$/u, '')
   const agentPart = agentName.slice(0, MAX_PROFILE - 3 - hash.length - handlePart.length).replace(/-+$/u, '')
   return { agentName, profile: `${agentPart}${EXTERNAL_AGENT_SEPARATOR}${handlePart}-${hash}` }

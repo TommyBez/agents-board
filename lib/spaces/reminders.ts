@@ -1,6 +1,4 @@
 import 'server-only'
-import { createHash } from 'node:crypto'
-
 import { and, eq, isNull } from 'drizzle-orm'
 
 import { runAfterResponse } from '@/lib/after-response'
@@ -9,6 +7,7 @@ import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
 import { databaseFailure } from '@/lib/db/failure'
 import { member, organization, profile, spaceReminder } from '@/lib/db/schema'
+import { digestOf } from '@/lib/digest'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { queue, queuesAvailable, seal, SPACE_REMINDER_TOPIC, unseal, workspaceId } from '@/lib/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
@@ -74,10 +73,7 @@ const waitingFor = async (space: Space, taskId: string): Promise<Target | null> 
   return person === undefined ? null : { userId: person.id, kind: 'assignment', stamp: `${task.assignee}-${task.epoch}` }
 }
 
-const key = (spaceId: string, task: string, target: Target) =>
-  createHash('sha256')
-    .update(JSON.stringify([spaceId, task, target.kind, target.stamp, target.userId]))
-    .digest('hex')
+const key = (spaceId: string, task: string, target: Target) => digestOf([spaceId, task, target.kind, target.stamp, target.userId])
 
 export const queueReminder = async (space: Space, taskId: string) => {
   if (!remindersAvailable()) {

@@ -1,6 +1,4 @@
 import 'server-only'
-import { createHash } from 'node:crypto'
-
 import { and, desc, eq, exists, isNull, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
@@ -10,6 +8,7 @@ import { contacted, grantedConnection, identityUses } from '@/lib/connections/li
 import { CLEARED_CHECK } from '@/lib/connections/receipt'
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
+import { digestOf } from '@/lib/digest'
 import { isShared } from '@/lib/spaces/identity'
 
 import { agentIdentityName, IdentityError } from './identity-name'
@@ -35,7 +34,7 @@ export const upsertAgentIdentity = async (input: {
 }): Promise<AgentIdentity> => {
   const { organizationId } = input
   const shared = isShared(organizationId)
-  const suffix = shared ? `-${createHash('sha256').update(organizationId).digest('hex').slice(0, 8)}` : ''
+  const suffix = shared ? `-${digestOf(organizationId).slice(0, 8)}` : ''
   const { agentName, profile } = agentIdentityName(input.agentName, input.userHandle + suffix)
   const outcome = await db.transaction(async (tx) => {
     const bindIdentity = async () => {

@@ -1,11 +1,12 @@
 import 'server-only'
-import { createHash, createHmac } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 
 import { Queue } from '@vercel/queue'
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
 
 import { APP_URL } from '@/lib/app-url'
 import { boardDeployment } from '@/lib/board/connection'
+import { digestOf } from '@/lib/digest'
 
 export const BOARD_EVENT_TOPIC = 't-board-event'
 export const SPACE_REMINDER_TOPIC = 't-board-space-reminder'
@@ -54,19 +55,15 @@ export const workspaceId = () => {
   const { VERCEL_TARGET_ENV = '', VERCEL_GIT_COMMIT_REF = '' } = process.env
   const environment = VERCEL_TARGET_ENV || process.env.VERCEL_ENV
   const branch = environment === 'preview' ? VERCEL_GIT_COMMIT_REF || process.env.VERCEL_URL : undefined
-  return createHash('sha256')
-    .update(
-      JSON.stringify([
-        APP_URL,
-        process.env.VERCEL_ORG_ID,
-        process.env.VERCEL_PROJECT_ID,
-        environment,
-        branch,
-        process.env.BOARD_NAME?.trim().toLowerCase(),
-        process.env.BOARD_URL?.replace(/\/+$/u, ''),
-      ])
-    )
-    .digest('hex')
+  return digestOf([
+    APP_URL,
+    process.env.VERCEL_ORG_ID,
+    process.env.VERCEL_PROJECT_ID,
+    environment,
+    branch,
+    process.env.BOARD_NAME?.trim().toLowerCase(),
+    process.env.BOARD_URL?.replace(/\/+$/u, ''),
+  ])
 }
 
 const keyFor = (purpose: string) => {

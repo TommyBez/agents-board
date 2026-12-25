@@ -1,5 +1,5 @@
 import 'server-only'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type { LookupAddress } from 'node:dns'
 import { lookup } from 'node:dns/promises'
 import { request } from 'node:https'
@@ -12,6 +12,8 @@ import ipaddr from 'ipaddr.js'
 import type { ExperimentalMcpWebhookDelivery, ExperimentalMcpWebhookFailure } from 'mcp-handler'
 import { Webhook } from 'standardwebhooks'
 import { z } from 'zod'
+
+import { digestOf } from '@/lib/digest'
 
 import { eventOwner } from './policy'
 import { verifiedEndpoint } from './store'
@@ -29,9 +31,7 @@ export const checkChallengeLimit = async (principal: string, check = checkRateLi
     return
   }
   const { workspace, resource, userId } = eventOwner(principal)
-  const rateLimitKey = createHash('sha256')
-    .update(JSON.stringify([workspace, userId]))
-    .digest('hex')
+  const rateLimitKey = digestOf([workspace, userId])
   const { error, rateLimited } = await check(rule, { rateLimitKey, headers: { host: new URL(resource).host }, timeout: 1500 })
   if (rateLimited || error) {
     throw new ProtocolError(-32_013, 'Endpoint verification unavailable')

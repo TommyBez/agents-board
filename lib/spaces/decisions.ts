@@ -1,5 +1,5 @@
 import 'server-only'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 
 import { and, desc, eq, exists, gt, inArray, sql } from 'drizzle-orm'
 
@@ -8,6 +8,7 @@ import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
 import type { Database } from '@/lib/db/database'
 import { organization, profile, spaceDecision as decision, user } from '@/lib/db/schema'
+import { digestOf } from '@/lib/digest'
 import { ensure, RefusalError } from '@/lib/refusals'
 import { assertTaskAccess, blockTask, resumeTask, taskRootOf } from '@/lib/tasks/commands'
 import { actsInPerson, holdsClaim, mayRevise, taskAssignee } from '@/lib/tasks/policy'
@@ -28,23 +29,19 @@ export type Decision = DecisionRow & { handle: string | null }
 const wrongPerson = 'Può rispondere solo il referente indicato, con il proprio account.'
 
 const fingerprint = (root: TaskRoot) =>
-  createHash('sha256')
-    .update(
-      JSON.stringify([
-        root.id,
-        root.channel,
-        root.revision,
-        root.text,
-        root.attachments.map((f) => f.id),
-        root.task.by,
-        taskAssignee(root),
-        root.task.needs,
-        expectedResult(root)?.text,
-        root.labels.project,
-        root.labels.due,
-      ])
-    )
-    .digest('hex')
+  digestOf([
+    root.id,
+    root.channel,
+    root.revision,
+    root.text,
+    root.attachments.map((f) => f.id),
+    root.task.by,
+    taskAssignee(root),
+    root.task.needs,
+    expectedResult(root)?.text,
+    root.labels.project,
+    root.labels.due,
+  ])
 
 const awaits = (root: TaskRoot) => root.task.blocked?.kind === AWAITING_APPROVAL
 const matches = (row: DecisionRow, root: TaskRoot) =>
