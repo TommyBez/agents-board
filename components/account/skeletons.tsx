@@ -1,18 +1,10 @@
-import { Skeleton, SkeletonList, SkeletonStatus } from '@/components/skeleton'
+import { Skeleton, SkeletonLines, SkeletonList, SkeletonStatus } from '@/components/skeleton'
 
 import { AuthCard } from './form-ui'
 
 export const FieldsSkeleton = ({ count = 1, label }: { count?: number; label?: string }) => (
-  <SkeletonStatus className="space-y-5" label={label}>
-    <SkeletonList count={count}>
-      {() => (
-        <div className="space-y-2">
-          <Skeleton className="w-20" />
-          <Skeleton className="h-11 rounded-lg" />
-        </div>
-      )}
-    </SkeletonList>
-    <Skeleton className="h-11 rounded-lg" />
+  <SkeletonStatus className="space-y-5" label={label} lines={['h-11 rounded-lg']}>
+    <SkeletonList count={count}>{() => <SkeletonLines className="space-y-2" lines={['w-20', 'h-11 rounded-lg']} />}</SkeletonList>
   </SkeletonStatus>
 )
 
@@ -24,14 +16,7 @@ export const AuthCardSkeleton = ({ fields }: { fields?: number }) => (
 
 export const ListSkeleton = () => (
   <SkeletonStatus className="divide-y rounded-md border">
-    <SkeletonList count={2}>
-      {() => (
-        <div className="space-y-2.5 p-3">
-          <Skeleton className="w-40" />
-          <Skeleton className="h-3 w-56 max-w-full" />
-        </div>
-      )}
-    </SkeletonList>
+    <SkeletonList count={2}>{() => <SkeletonLines className="space-y-2.5 p-3" lines={['w-40', 'h-3 w-56 max-w-full']} />}</SkeletonList>
   </SkeletonStatus>
 )
 

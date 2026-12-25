@@ -6,19 +6,26 @@ export const Skeleton = ({ className }: { className?: string }) => (
   <span aria-hidden className={cn('bg-foreground/8 block h-3.5 animate-pulse rounded-md', className)} />
 )
 
-export const SkeletonStatus = ({
-  className,
-  children,
-  label = 'Caricamento…',
-}: {
+interface SkeletonLinesProps {
   className?: string
-  children: ReactNode
-  label?: string
-}) => (
-  <div className={cn('relative', className)}>
+  children?: ReactNode
+  lines?: string[]
+}
+
+export const SkeletonLines = ({ className, children, lines }: SkeletonLinesProps) => (
+  <div className={className}>
+    {children}
+    {lines?.map((line, index) => (
+      <Skeleton key={index} className={line} />
+    ))}
+  </div>
+)
+
+export const SkeletonStatus = ({ className, children, lines, label = 'Caricamento…' }: SkeletonLinesProps & { label?: string }) => (
+  <SkeletonLines className={cn('relative', className)} lines={lines}>
     <output aria-label={label} className="sr-only" />
     {children}
-  </div>
+  </SkeletonLines>
 )
 
 export const SkeletonList = ({ count, children }: { count: number; children: (index: number) => ReactNode }) =>
@@ -27,10 +34,6 @@ export const SkeletonList = ({ count, children }: { count: number; children: (in
 export const SkeletonRow = ({ className, avatar, lines }: { className?: string; avatar?: string; lines: string[] }) => (
   <div className={cn('flex gap-3', className)}>
     <Skeleton className={cn('size-9 shrink-0 rounded-full', avatar)} />
-    <div className="min-w-0 flex-1 space-y-2.5">
-      {lines.map((line, index) => (
-        <Skeleton key={index} className={line} />
-      ))}
-    </div>
+    <SkeletonLines className="min-w-0 flex-1 space-y-2.5" lines={lines} />
   </div>
 )

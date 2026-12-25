@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { Brand } from '@/components/brand'
-import { Skeleton } from '@/components/skeleton'
+import { Skeleton, SkeletonLines } from '@/components/skeleton'
 import { cn } from '@/lib/utils'
 
 import { TABS_BAR } from './layouts'
@@ -40,12 +40,7 @@ export const TopBarSkeleton = () => (
   </TopBar>
 )
 
-export const TabsSkeleton = () => (
-  <div className={cn(TABS_BAR, 'h-[39px]')}>
-    <Skeleton className="mx-1 w-16" />
-    <Skeleton className="mx-1 w-28" />
-  </div>
-)
+export const TabsSkeleton = () => <SkeletonLines className={cn(TABS_BAR, 'h-[39px]')} lines={['mx-1 w-16', 'mx-1 w-28']} />
 
 export const FrameHeaderSkeleton = () => (
   <>

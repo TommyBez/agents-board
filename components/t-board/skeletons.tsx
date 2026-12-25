@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 
-import { Skeleton, SkeletonList, SkeletonRow, SkeletonStatus } from '@/components/skeleton'
+import { Skeleton, SkeletonLines, SkeletonList, SkeletonRow, SkeletonStatus } from '@/components/skeleton'
 import { cn } from '@/lib/utils'
 
 import { INBOX_ROW, MESSAGE_ROW, ROW_LIST, TASK_ROW } from './row-layout'
@@ -52,9 +52,7 @@ export const TaskBoardSkeleton = () => (
         {(index) => (
           <div className={TASK_ROW}>
             <Skeleton className="h-5 w-20 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <Skeleton className={lineAt(index)} />
-            </div>
+            <SkeletonLines className="min-w-0 flex-1" lines={[lineAt(index)]} />
             <Skeleton className="w-36 shrink-0" />
           </div>
         )}
@@ -73,22 +71,13 @@ export const SummarySkeleton = () => (
 
 export const ResultsSkeleton = () => (
   <Rows className="space-y-4 p-3" count={3} label="Cerco nei messaggi…">
-    {(index) => (
-      <div className="space-y-2">
-        <Skeleton className="h-3 w-32" />
-        <Skeleton className={LINES[index]} />
-      </div>
-    )}
+    {(index) => <SkeletonLines className="space-y-2" lines={['h-3 w-32', LINES[index]]} />}
   </Rows>
 )
 
 export const ChannelsSkeleton = () => (
   <Rows count={3} label="Caricamento dei canali…">
-    {(index) => (
-      <div className="flex min-h-9 items-center px-2.5">
-        <Skeleton className={index % 2 ? 'w-24' : 'w-36'} />
-      </div>
-    )}
+    {(index) => <SkeletonLines className="flex min-h-9 items-center px-2.5" lines={[index % 2 ? 'w-24' : 'w-36']} />}
   </Rows>
 )
 
@@ -104,30 +93,21 @@ export const PeopleSkeleton = () => (
 )
 
 export const ChannelTabsSkeleton = () => (
-  <SkeletonStatus className="flex h-10 items-start gap-6 px-4 pt-2 sm:px-6" label="Caricamento del canale…">
-    <Skeleton className="w-24" />
-    <Skeleton className="w-16" />
-  </SkeletonStatus>
+  <SkeletonStatus className="flex h-10 items-start gap-6 px-4 pt-2 sm:px-6" label="Caricamento del canale…" lines={['w-24', 'w-16']} />
 )
 
 export const ChannelActionsSkeleton = () => (
-  <SkeletonStatus className="flex" label="Caricamento delle azioni del canale…">
-    <Skeleton className="mx-1 size-8 rounded-lg" />
-  </SkeletonStatus>
+  <SkeletonStatus className="flex" label="Caricamento delle azioni del canale…" lines={['mx-1 size-8 rounded-lg']} />
 )
 
 export const ComposerSkeleton = () => (
-  <SkeletonStatus className="safe-bottom shrink-0 px-4 sm:px-6" label="Caricamento del campo di scrittura…">
-    <Skeleton className="h-28 rounded-xl" />
-  </SkeletonStatus>
+  <SkeletonStatus className="safe-bottom shrink-0 px-4 sm:px-6" label="Caricamento del campo di scrittura…" lines={['h-28 rounded-xl']} />
 )
 
 export const ThreadSkeleton = ({ close }: { close?: ReactNode }) => (
   <SkeletonStatus className="flex min-h-0 flex-1 flex-col overflow-hidden" label="Caricamento della conversazione…">
     <div className="panel-header gap-2 sm:px-4">
-      <div className="min-w-0 flex-1">
-        <Skeleton className="h-5 w-32" />
-      </div>
+      <SkeletonLines className="min-w-0 flex-1" lines={['h-5 w-32']} />
       {close}
     </div>
     <MessagesSkeleton place="thread" count={4} />

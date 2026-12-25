@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { spaceSession } from '@/app/spazi/[space]/space'
-import { Skeleton, SkeletonStatus } from '@/components/skeleton'
+import { Skeleton, SkeletonLines, SkeletonStatus } from '@/components/skeleton'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { orNull, STALE_PAGE } from '@/lib/board/errors'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
@@ -113,14 +113,7 @@ export const Requests = async ({ path, query }: { path: string; query: SpaceQuer
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
           {greeting ? <h2 className={subheading}>In arrivo</h2> : <h1 className={heading}>In arrivo</h1>}
           {me && !query.write && (
-            <Suspense
-              fallback={
-                <div className="flex gap-2">
-                  <Skeleton className="h-9 w-24 rounded-lg" />
-                  <Skeleton className="h-9 w-44 rounded-lg" />
-                </div>
-              }
-            >
+            <Suspense fallback={<SkeletonLines className="flex gap-2" lines={['h-9 w-24 rounded-lg', 'h-9 w-44 rounded-lg']} />}>
               <WriteLinks {...props} me={me} />
             </Suspense>
           )}

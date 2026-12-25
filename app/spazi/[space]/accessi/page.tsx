@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { Skeleton, SkeletonStatus } from '@/components/skeleton'
+import { SkeletonStatus } from '@/components/skeleton'
 import { Invitations, Lifecycle, OpenWork, Participants } from '@/components/spaces/access'
 import { heading, link, Panel, subheading } from '@/components/spaces/layouts'
 import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
@@ -27,14 +27,7 @@ export default function AccessPage({ params }: PageProps<'/spazi/[space]/accessi
   })
   return (
     <>
-      <Suspense
-        fallback={
-          <SkeletonStatus label="Caricamento degli accessi…" className="mb-6 space-y-3">
-            <Skeleton className="w-16" />
-            <Skeleton className="h-8 w-52" />
-          </SkeletonStatus>
-        }
-      >
+      <Suspense fallback={<SkeletonStatus className="mb-6 space-y-3" label="Caricamento degli accessi…" lines={['w-16', 'h-8 w-52']} />}>
         {managed.then(({ space, active }) => (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -50,12 +43,7 @@ export default function AccessPage({ params }: PageProps<'/spazi/[space]/accessi
           <Panel className="space-y-3 p-5 sm:p-6">
             <h2 className={subheading}>Richieste</h2>
             <Suspense
-              fallback={
-                <SkeletonStatus label="Caricamento della descrizione…" className="space-y-2.5">
-                  <Skeleton className="w-11/12" />
-                  <Skeleton className="w-2/3" />
-                </SkeletonStatus>
-              }
+              fallback={<SkeletonStatus className="space-y-2.5" label="Caricamento della descrizione…" lines={['w-11/12', 'w-2/3']} />}
             >
               {managed.then(({ space, active }) => (
                 <>
@@ -85,13 +73,7 @@ export default function AccessPage({ params }: PageProps<'/spazi/[space]/accessi
             {managed.then(
               ({ me, space, active }) =>
                 active && (
-                  <Suspense
-                    fallback={
-                      <SkeletonStatus label="Caricamento degli incarichi aperti…">
-                        <Skeleton className="h-28 rounded-2xl" />
-                      </SkeletonStatus>
-                    }
-                  >
+                  <Suspense fallback={<SkeletonStatus label="Caricamento degli incarichi aperti…" lines={['h-28 rounded-2xl']} />}>
                     <OpenWork me={me} space={space} />
                   </Suspense>
                 )
@@ -102,13 +84,7 @@ export default function AccessPage({ params }: PageProps<'/spazi/[space]/accessi
           <Suspense fallback={null}>
             {managed.then(({ space, active }) => !active && <Lifecycle key={space.status} space={space} />)}
           </Suspense>
-          <Suspense
-            fallback={
-              <SkeletonStatus label="Caricamento degli inviti…">
-                <Skeleton className="h-64 rounded-2xl" />
-              </SkeletonStatus>
-            }
-          >
+          <Suspense fallback={<SkeletonStatus label="Caricamento degli inviti…" lines={['h-64 rounded-2xl']} />}>
             {managed.then(({ space }) => (
               <Invitations space={space} />
             ))}

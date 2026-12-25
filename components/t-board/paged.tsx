@@ -2,7 +2,7 @@ import { use, useTransition } from 'react'
 import type { ReactNode } from 'react'
 import type { z } from 'zod/mini'
 
-import { Skeleton, SkeletonStatus } from '@/components/skeleton'
+import { SkeletonStatus } from '@/components/skeleton'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import type { Page } from '@/lib/types'
@@ -85,12 +85,7 @@ export const Pages = <T extends Page<unknown>>({ list, onChange, label, children
             }}
             disabled={loading}
           />
-          {loading && (
-            <SkeletonStatus className="space-y-2.5 px-4 py-3">
-              <Skeleton className="w-2/3" />
-              <Skeleton className="w-1/2" />
-            </SkeletonStatus>
-          )}
+          {loading && <SkeletonStatus className="space-y-2.5 px-4 py-3" lines={['w-2/3', 'w-1/2']} />}
         </>
       )}
     </>

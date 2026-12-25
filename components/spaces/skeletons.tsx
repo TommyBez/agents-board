@@ -1,4 +1,4 @@
-import { Skeleton, SkeletonList, SkeletonRow, SkeletonStatus } from '@/components/skeleton'
+import { Skeleton, SkeletonLines, SkeletonList, SkeletonRow, SkeletonStatus } from '@/components/skeleton'
 import { cn } from '@/lib/utils'
 
 import { Frame, TopBarSkeleton } from './frame'
@@ -34,10 +34,7 @@ export const FeedSkeleton = () => (
     <FeedLayout aside={<Skeleton className="hidden h-56 rounded-2xl lg:block" />}>
       <Skeleton className="h-9 w-40" />
       <Panel>
-        <div className={cn('space-y-4', TOOLBAR)}>
-          <Skeleton className="h-8" />
-          <Skeleton className="h-6 w-2/3" />
-        </div>
+        <SkeletonLines className={cn('space-y-4', TOOLBAR)} lines={['h-8', 'h-6 w-2/3']} />
         <RequestRowsSkeleton />
       </Panel>
     </FeedLayout>
@@ -54,25 +51,19 @@ export const ConversationSkeleton = () => (
 
 export const ThreadSkeleton = () => (
   <ThreadColumn>
-    <div className="flex min-h-8 items-center">
-      <Skeleton className="w-28" />
-    </div>
+    <SkeletonLines className="flex min-h-8 items-center" lines={['w-28']} />
     <ConversationSkeleton />
   </ThreadColumn>
 )
 
 export const DirectorySkeleton = () => (
   <>
-    <SkeletonStatus label="Caricamento di persone e agenti…">
-      <Skeleton className="mt-3 mb-7 w-96 max-w-full" />
-    </SkeletonStatus>
+    <SkeletonStatus label="Caricamento di persone e agenti…" lines={['mt-3 mb-7 w-96 max-w-full']} />
     <DirectoryLayout>
       <SkeletonList count={2}>
         {() => (
           <Panel>
-            <div className="border-b p-5">
-              <Skeleton className="h-[18px] w-24" />
-            </div>
+            <SkeletonLines className="border-b p-5" lines={['h-[18px] w-24']} />
             <SkeletonRow className={PERSON_ROW} lines={['w-36', 'h-3 w-48 max-w-full']} />
           </Panel>
         )}
@@ -84,9 +75,7 @@ export const DirectorySkeleton = () => (
 export const ParticipantsSkeleton = () => (
   <SkeletonStatus label="Caricamento dei partecipanti…">
     <Panel>
-      <div className={cn('border-b', PARTICIPANT_ROW)}>
-        <Skeleton className="h-[18px] w-32" />
-      </div>
+      <SkeletonLines className={cn('border-b', PARTICIPANT_ROW)} lines={['h-[18px] w-32']} />
       <div className="divide-y">
         <SkeletonList count={2}>{() => <SkeletonRow className={PARTICIPANT_ROW} lines={['w-48 max-w-full', 'h-3 w-32']} />}</SkeletonList>
       </div>
