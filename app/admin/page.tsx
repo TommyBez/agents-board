@@ -37,11 +37,6 @@ interface SectionProps<Row> {
   children: (row: Row) => ReactNode
 }
 
-const Count = async ({ rows }: { rows: Promise<unknown[]> }) => {
-  const { length } = await rows
-  return <span className="text-muted-foreground font-normal">({length})</span>
-}
-
 const Rows = async <Row,>({ rows, empty, children }: Pick<SectionProps<Row>, 'rows' | 'empty' | 'children'>) => {
   const loaded = await rows
   if (loaded.length === 0) {
@@ -60,7 +55,9 @@ const Section = <Row,>({ id, title, anchor, counted = true, before, ...list }: S
       {title}{' '}
       {counted && (
         <Suspense fallback={null}>
-          <Count rows={list.rows} />
+          {list.rows.then(({ length }) => (
+            <span className="text-muted-foreground font-normal">({length})</span>
+          ))}
         </Suspense>
       )}
     </h2>

@@ -10,16 +10,13 @@ import { requireOnboardedUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Il tuo profilo — T-Board' }
 
-const Profile = async () => {
-  const me = await requireOnboardedUser()
-  return <ProfileForm handle={me.handle} fields={await readProfile(me.userId)} />
-}
-
 export default function ProfilePage() {
   return (
     <AuthCard wide title="Il tuo profilo" subtitle={<MemberMenu current="profile" />}>
       <Suspense fallback={<FieldsSkeleton count={4} label="Caricamento del profilo…" />}>
-        <Profile />
+        {requireOnboardedUser().then(async (me) => (
+          <ProfileForm handle={me.handle} fields={await readProfile(me.userId)} />
+        ))}
       </Suspense>
     </AuthCard>
   )

@@ -33,13 +33,10 @@ export const AccountMenu = ({ isAdmin, current }: { isAdmin: boolean; current: A
   </nav>
 )
 
-const LoadedMenu = async ({ current }: { current: AccountPage }) => {
-  const me = await getSessionMember()
-  return <AccountMenu isAdmin={me?.isAdmin === true} current={current} />
-}
-
 export const MemberMenu = ({ current }: { current: AccountPage }) => (
   <Suspense fallback={<AccountMenu isAdmin={false} current={current} />}>
-    <LoadedMenu current={current} />
+    {getSessionMember().then((me) => (
+      <AccountMenu isAdmin={me?.isAdmin === true} current={current} />
+    ))}
   </Suspense>
 )

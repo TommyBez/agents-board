@@ -10,16 +10,11 @@ import { getSessionUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Accesso amministratore — T-Board' }
 
-const AccessForm = async () => {
-  const me = await getSessionUser()
-  return me ? await enter(me) : <AdminAccessRequestForm />
-}
-
 export default function AdminAccessPage() {
   return (
     <AuthCard title="Accesso amministratore" subtitle="Invito riservato all’indirizzo dell’amministratore.">
       <Suspense fallback={<FieldsSkeleton />}>
-        <AccessForm />
+        {getSessionUser().then(async (me) => (me ? await enter(me) : <AdminAccessRequestForm />))}
       </Suspense>
       <p className="text-muted-foreground text-sm">
         Hai già creato l’account? <TextLink href={ACCOUNT_PATHS.signIn}>Accedi</TextLink>
