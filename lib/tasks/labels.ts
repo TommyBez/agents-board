@@ -16,8 +16,7 @@ const validDate = (value: string) =>
 
 const BELOW_SPACE = /[^ -\u{10FFFF}]/u
 
-export const validProject = (value: string) =>
-  typeof value === 'string' && value.trim().length <= MAX_PROJECT && !BELOW_SPACE.test(value) && !value.includes('|')
+export const validProject = (value: string) => value.trim().length <= MAX_PROJECT && !BELOW_SPACE.test(value) && !value.includes('|')
 
 const VALID: Record<FieldKey, (value: string) => boolean> = {
   project: (value) => value !== '' && value === value.trim() && validProject(value),
@@ -28,8 +27,7 @@ const VALID: Record<FieldKey, (value: string) => boolean> = {
 export const invalidFieldLabels = (labels: Readonly<Record<string, string | undefined>>): FieldKey[] =>
   FIELD_KEYS.filter((key) => labels[key] !== undefined && !VALID[key](labels[key]))
 
-export const validFields = (fields: TaskFields) =>
-  validProject(fields.project) && PRIORITIES.includes(fields.priority) && invalidFieldLabels(fieldLabels(fields)).length === 0
+export const validFields = (fields: TaskFields) => !invalidFieldLabels(fieldLabels(fields)).length
 
 export const taskFields = (labels: Record<string, string>) => ({
   project: labels.project?.trim() ?? '',

@@ -16,7 +16,7 @@ import { blockTask, claimTask, completeNow, releaseTask, renewTask, unblockTask 
 import type { TaskActor } from './commands'
 import { createPlan, planBatch, promoteThread } from './creation'
 import { internalActor } from './internal'
-import { fieldLabels, MAX_PROJECT, PRIORITIES, validFields } from './labels'
+import { fieldLabels, PRIORITIES, validFields } from './labels'
 import { MAX_ATOMIC_PLAN, MAX_NEEDS, PLAN_KEY_PATTERN } from './limits'
 import type { TaskPerson, TaskRoot } from './policy'
 import { RETRY_WITH_DEV } from './state'
@@ -49,8 +49,8 @@ const planSchema = z.object({
           assignee: z.string().min(1).max(MAX_HANDLE_INPUT).nullable(),
           needs: z.array(messageIdSchema).max(MAX_NEEDS),
           priority: z.enum(PRIORITIES),
-          project: z.string().trim().max(MAX_PROJECT),
-          due: z.string().max(10),
+          project: z.string().trim(),
+          due: z.string(),
         })
         .refine(validFields)
     )
