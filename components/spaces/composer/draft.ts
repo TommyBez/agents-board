@@ -20,7 +20,6 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
   const blank: Draft = { ...EMPTY, text: suggestion }
   const [target, setTarget] = useState(to)
   const [draft, setDraft] = useState(() => drafts.read(key(to)) ?? blank)
-  const [reviewing, setReviewing] = useState(false)
   const [notice, setNotice] = useState('')
   const [problem, setProblem] = useState('')
 
@@ -33,7 +32,6 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
   return {
     ...draft,
     target,
-    reviewing,
     notice,
     problem,
     field: (name: 'text' | 'expected' | 'project' | 'due') => ({
@@ -82,9 +80,6 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     handleClear: () => {
       change(EMPTY)
       setProblem('')
-    },
-    handleReview: () => {
-      setReviewing(!reviewing)
     },
     handleDismissProblem: () => {
       setProblem('')

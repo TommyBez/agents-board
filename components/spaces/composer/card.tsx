@@ -1,5 +1,6 @@
 import { ArrowRight, Eye, Paperclip, Send, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
@@ -8,27 +9,6 @@ import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
 
 import type { Message, SpaceDraft } from './draft'
-
-const AttachedFiles = ({ draft }: { draft: SpaceDraft }) =>
-  draft.files.length > 0 && (
-    <ul className="space-y-1">
-      {draft.files.map((file, index) => (
-        <li className="flex items-center gap-2 text-sm" key={index}>
-          <Paperclip size={14} className="shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{file.name}</span>
-          {!draft.reviewing && (
-            <Button
-              icon={X}
-              aria-label={`Rimuovi ${file.name}`}
-              onClick={() => {
-                draft.detach(index)
-              }}
-            />
-          )}
-        </li>
-      ))}
-    </ul>
-  )
 
 interface ComposerCardProps {
   label: string
@@ -57,7 +37,10 @@ export const ComposerCard = ({
   send,
   children,
 }: ComposerCardProps) => {
-  const { reviewing } = draft
+  const [reviewing, setReviewing] = useState(false)
+  const handleReview = () => {
+    setReviewing(!reviewing)
+  }
   const disabled = !draft.text.trim() || !complete || draft.problem !== ''
   return (
     <section aria-label={label} className="min-w-0 rounded-2xl border bg-white p-4 shadow-[0_1px_4px_#101e440c] sm:p-5">
@@ -84,7 +67,25 @@ export const ComposerCard = ({
             </Button>
           </p>
         )}
-        <AttachedFiles draft={draft} />
+        {draft.files.length > 0 && (
+          <ul className="space-y-1">
+            {draft.files.map((file, index) => (
+              <li className="flex items-center gap-2 text-sm" key={index}>
+                <Paperclip size={14} className="shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                {!reviewing && (
+                  <Button
+                    icon={X}
+                    aria-label={`Rimuovi ${file.name}`}
+                    onClick={() => {
+                      draft.detach(index)
+                    }}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="space-y-3 border-t pt-3">
           <p className="text-muted-foreground flex items-start gap-2 text-[13px] leading-relaxed">
             <audience.icon className="mt-0.5 size-4 shrink-0" />
@@ -92,7 +93,7 @@ export const ComposerCard = ({
           </p>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {reviewing ? (
-              <Button label="Modifica" onClick={draft.handleReview} />
+              <Button label="Modifica" onClick={handleReview} />
             ) : (
               draft.text && (
                 <Button className="text-muted-foreground mr-auto text-[13px] font-medium hover:underline" onClick={draft.handleClear}>
@@ -101,7 +102,7 @@ export const ComposerCard = ({
               )
             )}
             {review && !reviewing ? (
-              <button key="review" type="button" className="button primary min-h-10" disabled={disabled} onClick={draft.handleReview}>
+              <button key="review" type="button" className="button primary min-h-10" disabled={disabled} onClick={handleReview}>
                 <Eye />
                 Verifica invio <ArrowRight />
               </button>
