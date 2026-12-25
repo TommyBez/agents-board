@@ -143,11 +143,10 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
                     <NewTaskButton
                       seed={seedFor(mode, filters, tasks, viewer)}
                       tasks={inChannel ? page : undefined}
-                      className="button primary"
-                    >
-                      <Plus />
-                      Nuovo task
-                    </NewTaskButton>
+                      icon={Plus}
+                      label="Nuovo task"
+                      className="primary"
+                    />
                   )
                 }
               />
@@ -173,8 +172,7 @@ const PersonalCounters = ({ tasks, partial, status, onChange }: PersonalCounters
   return (
     <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
       {STATUS_FILTERS.filter(({ value }) => COUNTED.has(value)).map(({ value, label, matches }) => (
-        <button
-          type="button"
+        <Button
           key={value}
           className={cn(
             'hover:bg-muted flex flex-col gap-1 rounded-xl border p-3.5 text-left',
@@ -190,7 +188,7 @@ const PersonalCounters = ({ tasks, partial, status, onChange }: PersonalCounters
             {tasks.filter((task) => matches(task, perspective)).length}
             {partial && '+'}
           </span>
-        </button>
+        </Button>
       ))}
     </div>
   )

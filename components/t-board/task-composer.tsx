@@ -6,10 +6,10 @@ import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/tri
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useMemo, useRef, useState } from 'react'
-import type { ComponentProps } from 'react'
 
 import { useSubmission } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
+import type { ButtonProps } from '@/components/ui/button'
 import { Modal, useDialogState, useOpenDialog } from '@/components/ui/dialog'
 import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -71,7 +71,7 @@ export const useTaskComposer = (here = false) => {
   return [element, compose] as const
 }
 
-interface NewTaskButtonProps extends ComponentProps<'button'> {
+interface NewTaskButtonProps extends ButtonProps {
   seed?: TaskSeed | Promise<TaskSeed>
   tasks?: TasksPage
 }
@@ -83,8 +83,7 @@ export const NewTaskButton = ({ seed, tasks, ...button }: NewTaskButtonProps) =>
   }
   return (
     <>
-      <button
-        type="button"
+      <Button
         aria-haspopup="dialog"
         {...button}
         onClick={() => {
@@ -211,8 +210,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
                   })
                 }}
               />
-              <button
-                type="button"
+              <Button
                 className="button small max-sm:min-h-[42px]"
                 onClick={add}
                 disabled={steps.length >= MAX_PLAN}
@@ -221,7 +219,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
                 <Plus />
                 <span className="sm:hidden">Passaggio</span>
                 <span className="hidden sm:inline">Aggiungi passaggio</span>
-              </button>
+              </Button>
             </div>
             <div className={cn(multi && 'grid items-start gap-5 md:grid-cols-[200px_1fr]')}>
               {multi && <PlanSteps steps={steps} active={active} onChange={update} />}
@@ -259,10 +257,10 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
                 </ChannelTasks>
                 {multi && (
                   <div className="flex justify-end">
-                    <button type="button" className="filter-btn text-destructive" onClick={remove}>
+                    <Button className="filter-btn text-destructive" onClick={remove}>
                       <Trash2 />
                       Rimuovi passaggio
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
@@ -295,9 +293,8 @@ interface PlanStepsProps {
 const PlanSteps = ({ steps, active, onChange }: PlanStepsProps) => (
   <div className="flex max-w-full gap-1 overflow-x-auto md:flex-col">
     {steps.map((item, index) => (
-      <button
+      <Button
         key={item.key}
-        type="button"
         className={cn(
           'flex min-h-11 w-40 shrink-0 items-center gap-2 rounded-lg border p-2 text-left text-[13px] md:w-full',
           active === index ? 'border-primary/25 bg-accent text-primary' : 'hover:bg-muted border-transparent'
@@ -315,7 +312,7 @@ const PlanSteps = ({ steps, active, onChange }: PlanStepsProps) => (
             <span className="truncate">{stepOwner(item)}</span>
           </span>
         </span>
-      </button>
+      </Button>
     ))}
   </div>
 )
