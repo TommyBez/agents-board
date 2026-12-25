@@ -27,18 +27,16 @@ const invalidToken = (request: Request, description: string): Response => {
 
 const authorized = requireMcpAuth(
   auth,
-  async (request, claims) => {
-    const userId = claims.sub ?? ''
-    const clientId = typeof claims.azp === 'string' ? claims.azp : ''
-    if (!userId || !clientId) {
+  async (request, { sub: userId = '', azp: clientId, scope, iat: issuedAt = 0, exp: expiresAt }) => {
+    if (!userId || typeof clientId !== 'string' || !clientId) {
       return invalidToken(request, 'The access token names no user or client.')
     }
 
     const token = {
       userId,
       clientId,
-      scopes: typeof claims.scope === 'string' ? claims.scope.split(' ').filter(Boolean) : [],
-      issuedAt: claims.iat ?? 0,
+      scopes: typeof scope === 'string' ? scope.split(' ').filter(Boolean) : [],
+      issuedAt,
     }
     const grant = await checkGrant(token)
     if (!grant.ok) {
@@ -49,7 +47,7 @@ const authorized = requireMcpAuth(
       token: request.headers.get('authorization')?.replace(/^(?:Bearer|DPoP)\s+/iu, '') ?? '',
       clientId,
       scopes: grant.scopes,
-      expiresAt: claims.exp,
+      expiresAt,
       resource: new URL(MCP_RESOURCE_URL),
       extra: { token },
     }
