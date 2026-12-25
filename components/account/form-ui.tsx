@@ -7,6 +7,7 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { Brand } from '@/components/brand'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
+import type { PersonName } from '@/lib/accounts/profile'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { cn } from '@/lib/utils'
 
@@ -125,7 +126,7 @@ export const OptionalTextArea = ({ label, name, ...area }: ComponentProps<typeof
 
 const NAME_INPUT = { required: true, maxLength: PROFILE_LIMITS.name }
 
-export const NameFields = ({ firstName, lastName }: { firstName?: string; lastName?: string }) => (
+export const NameFields = ({ firstName, lastName }: PersonName) => (
   <>
     <TextField label="Nome" name="firstName" autoComplete="given-name" defaultValue={firstName} {...NAME_INPUT} />
     <TextField label="Cognome" name="lastName" autoComplete="family-name" defaultValue={lastName} {...NAME_INPUT} />

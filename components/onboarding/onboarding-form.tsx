@@ -78,7 +78,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
       </div>
       <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
-          <NameFields firstName={suggested.firstName} lastName={suggested.lastName} />
+          <NameFields {...suggested} />
         </div>
         <HandleField handle={handle} issue={checked?.handle === handle ? checked.issue : undefined} change={setCustomHandle} />
         {(name || handle) && (

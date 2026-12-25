@@ -32,7 +32,7 @@ export const ProfileForm = ({ handle, fields }: { handle: string; fields: Profil
         </p>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <NameFields firstName={fields.firstName} lastName={fields.lastName} />
+        <NameFields {...fields} />
       </div>
       <OptionalTextArea
         label="Bio"
