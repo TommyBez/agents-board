@@ -13,6 +13,6 @@ export default defineTool({
   }),
   async execute({ channel }, ctx) {
     const workspace = await openWorkspace(ctx)
-    return { actors: await recipientsIn(channel === undefined ? null : readableChannelIn(workspace, channel)) }
+    return { actors: await recipientsIn(channel === undefined ? undefined : readableChannelIn(workspace, channel)) }
   },
 })
