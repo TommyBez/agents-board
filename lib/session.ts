@@ -5,7 +5,6 @@ import { notFound, redirect } from 'next/navigation'
 import { connection } from 'next/server'
 import { cache } from 'react'
 
-import { isSpaceToken } from '@/lib/accounts/invitation-token'
 import { readAccount } from '@/lib/accounts/membership'
 import type { Account } from '@/lib/accounts/membership'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
@@ -15,7 +14,7 @@ import { withQuery } from '@/lib/links'
 import { openSpace, openSpaces } from '@/lib/spaces/access'
 import { pendingInvitations } from '@/lib/spaces/invitations'
 import type { Space } from '@/lib/spaces/model'
-import { acceptPath, onboardingPath, spaceReturn, SPACES } from '@/lib/spaces/routes'
+import { onboardingPath, spaceReturn, SPACES } from '@/lib/spaces/routes'
 import type { ReturnTarget } from '@/lib/spaces/routes'
 
 export type SessionMember = Extract<Account, { onboarded: true }>
@@ -68,8 +67,6 @@ export const enter = async (me: Account | null, arrival?: Arrival): Promise<neve
   const { href } = await nextStep(me, arrival)
   redirect(href)
 }
-
-export const pathAfterInvitation = (token: string): string => (isSpaceToken(token) ? acceptPath(token) : '/')
 
 export const getSessionUser = cache(async (): Promise<Account | null> => {
   await connection()

@@ -4,9 +4,11 @@ import { redirect } from 'next/navigation'
 import { AuthForm } from '@/components/account/auth-form'
 import { AuthCard, InvalidInvite, PRIMARY_BUTTON, TextLink } from '@/components/account/form-ui'
 import { SignOutButton } from '@/components/account/sign-out-button'
+import { isSpaceToken } from '@/lib/accounts/invitation-token'
 import { findInvitation } from '@/lib/accounts/invitations'
 import { ACCOUNT_PATHS, INVITE_PARAM, invitePath } from '@/lib/accounts/routes'
-import { enter, getSessionUser, pathAfterInvitation } from '@/lib/session'
+import { enter, getSessionUser } from '@/lib/session'
+import { acceptPath } from '@/lib/spaces/routes'
 
 export const metadata: Metadata = { title: 'Registrati — T-Board' }
 
@@ -17,9 +19,10 @@ export default async function SignUpPage({ searchParams }: PageProps<'/sign-up'>
 
   if (typeof token === 'string' && token) {
     const invite = await findInvitation(token)
+    const next = isSpaceToken(token) ? acceptPath(token) : '/'
     if (me) {
       if (!invite || me.email === invite.email) {
-        redirect(pathAfterInvitation(token))
+        redirect(next)
       }
       return (
         <AuthCard title="Hai aperto un altro account" subtitle="L’invito è per un altro indirizzo email.">
@@ -34,7 +37,7 @@ export default async function SignUpPage({ searchParams }: PageProps<'/sign-up'>
     if (!invite) {
       return <InvalidInvite />
     }
-    return <AuthForm invite={{ token, email: invite.email, inviter: invite.inviter }} next={pathAfterInvitation(token)} />
+    return <AuthForm invite={{ ...invite, token }} next={next} />
   }
 
   if (me) {
