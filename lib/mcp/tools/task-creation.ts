@@ -38,8 +38,7 @@ const recipientField = assignField
 const receipts = (created: (MessageView | undefined)[], plan: TaskInBatch[]) =>
   created.map((message, index) => {
     const task = message && taskSnapshot(message)
-    const assignee = message && (task?.assignee ?? null)
-    return { index, key: plan[index].key, id: message?.id ?? null, state: task?.state, assignee }
+    return { index, key: plan[index].key, id: message?.id ?? null, state: task?.state, assignee: message && (task?.assignee ?? null) }
   })
 
 const writeResumablePlan = async (caller: Caller, channel: string, plan: TaskInBatch[], id: string) => {

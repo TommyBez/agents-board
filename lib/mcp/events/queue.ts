@@ -85,8 +85,7 @@ export const publishBoardEvent = async (event: BoardEventView) => {
     const batch = await Promise.all(
       recipients.map(async ({ id: subscriptionId, generation }) => {
         const id = digestOf([workspaceId(), subscriptionId, generation, notice.eventId])
-        const job: z.infer<typeof deliverySchema> = { id, subscriptionId, generation, notice }
-        return { payload: await seal(PURPOSE, JSON.stringify(job)), idempotencyKey: id }
+        return { payload: await seal(PURPOSE, JSON.stringify({ id, subscriptionId, generation, notice })), idempotencyKey: id }
       })
     )
     await sendAll(BOARD_EVENT_TOPIC, batch)

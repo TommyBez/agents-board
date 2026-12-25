@@ -56,7 +56,7 @@ export const viewsFor = async (caller: Caller, messages: (MessageView | null | u
       createdAt: source.createdAt,
       editedAt: source.editedAt ?? undefined,
       revision: source.revision,
-      yours: isProfileAuthor(source.by, principal, caller.profile) ? true : undefined,
+      yours: isProfileAuthor(source.by, principal, caller.profile) || undefined,
       labels: nonEmpty(Object.fromEntries(Object.entries(source.labels).filter(([key]) => !key.startsWith('board.')))),
       reactions: nonEmpty(Object.fromEntries(reactions.filter(([, count]) => count > 0))),
       task: snapshot ? taskOf(snapshot) : undefined,
