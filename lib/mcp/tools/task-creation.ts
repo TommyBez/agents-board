@@ -14,7 +14,7 @@ import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
 import { demand, notFound, toFailure, ToolError } from '../errors'
 import { SAME_KEY_ON_RETRY } from '../instructions'
-import { assigneeInput, readTaskRoot } from '../tasks/access'
+import { assigneeInput, freshTask } from '../tasks/access'
 import { claimInfo, taskView, viewsFor } from '../views'
 import { defineTool } from './define'
 import {
@@ -107,34 +107,30 @@ export const taskCreationTools = {
     ) => {
       const task = { needs: needs ?? [], assignee: assigneeInput(caller, assignTo), labels, claim: claim ? lease : undefined }
       const describesNewThread = noSync === true || [channel, text, attachments, idempotencyKey].some((field) => field !== undefined)
-      let created
-      let root
-      let warning: string | undefined
       if (thread !== undefined && !describesNewThread) {
-        created = await promoteThread(caller, await caller.rootOf(thread), thread, task)
-        root = await readTaskRoot(caller, created.task.id)
-        if (!created.labeled) {
-          warning =
-            'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.'
+        const promoted = await promoteThread(caller, await caller.rootOf(thread), thread, task)
+        return {
+          task: await freshTask(caller, promoted.task.id),
+          warning: promoted.labeled
+            ? undefined
+            : 'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.',
+          claim: promoted.claim && claimInfo(promoted.claim.until, promoted.claim.epoch),
         }
-      } else if (thread === undefined && channel !== undefined && text !== undefined) {
-        created = await createTask(caller, caller.channel(channel), {
-          ...task,
-          text: expectedResult === undefined ? text : assignmentText(text, expectedResult),
-          id: idempotencyKey === undefined ? undefined : idempotentId(caller, idempotencyKey),
-          noSync,
-          attachments: async () => await uploadAttachments(caller, attachments),
-        })
-        root = created.claim?.task ?? created.task
-      } else {
-        throw new ToolError(
-          'invalid_request',
-          'Pass either `thread` (an existing thread), or `channel` and `text` (a new one), with no files, noSync or idempotencyKey for `thread`.'
-        )
       }
+      demand(
+        thread === undefined && channel !== undefined && text !== undefined,
+        'invalid_request',
+        'Pass either `thread` (an existing thread), or `channel` and `text` (a new one), with no files, noSync or idempotencyKey for `thread`.'
+      )
+      const created = await createTask(caller, caller.channel(channel), {
+        ...task,
+        text: expectedResult === undefined ? text : assignmentText(text, expectedResult),
+        id: idempotencyKey === undefined ? undefined : idempotentId(caller, idempotencyKey),
+        noSync,
+        attachments: async () => await uploadAttachments(caller, attachments),
+      })
       return {
-        task: await taskView(caller, root),
-        warning,
+        task: await taskView(caller, created.claim?.task ?? created.task),
         claim: created.claim && claimInfo(created.claim.until, created.claim.epoch),
       }
     },
