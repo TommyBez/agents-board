@@ -6,8 +6,8 @@ import type { ReactNode, RefObject } from 'react'
 
 import { Avatar, KindBadge } from '@/components/ui/avatar'
 import { MAX_MENTION_SUGGESTIONS, mentionCandidates, mentionItemScore, peopleIn, rankActors, viaPerson } from '@/lib/mentions'
+import { plural } from '@/lib/utils'
 
-import { plural } from './format'
 import { useDirectory } from './workspace-data'
 
 interface MentionMenuProps {

@@ -12,7 +12,7 @@ import type { RequestProgress } from '@/lib/spaces/request-state'
 import { sharedThreadPath } from '@/lib/spaces/routes'
 import type { SpaceLink } from '@/lib/spaces/routes'
 import { TASK_STATE } from '@/lib/tasks/state'
-import { cn } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 
 import { REQUEST_ROW } from './layouts'
 
@@ -114,11 +114,7 @@ export const Rows = ({ items, showSpace = false, place }: { items: FeedItem[]; s
                 </span>
               )}
               {item.due && <span>Entro il {formatDate(new Date(item.due), 'day')}</span>}
-              {item.replies > 0 && (
-                <span>
-                  {item.replies} {item.replies === 1 ? 'risposta' : 'risposte'}
-                </span>
-              )}
+              {item.replies > 0 && <span>{plural(item.replies, 'risposta', 'risposte')}</span>}
             </div>
           </div>
           <ArrowUpRight aria-hidden size={16} className="text-muted-foreground group-hover:text-primary mt-1 shrink-0" />
