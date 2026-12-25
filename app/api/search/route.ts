@@ -1,5 +1,5 @@
 import type { SearchPage } from '@/components/t-board/search'
-import { cursorParam, invalid, sameAsMissing, unavailable, workspaceRoute } from '@/lib/api-route'
+import { admit, cursorParam, workspaceRoute } from '@/lib/api-route'
 import { needsChannel } from '@/lib/board/errors'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
@@ -13,14 +13,9 @@ const position = (cursor?: string) =>
 
 export const GET = workspaceRoute(async ({ member, query, access }): Promise<SearchPage> => {
   const text = query.get('q')?.trim() ?? ''
-  const scope = query.get('channel') ?? ''
-  const channel = scope === '' ? undefined : scope
-  if (text.length < MIN_SEARCH_TEXT || text.length > MAX_SEARCH_TEXT) {
-    throw invalid()
-  }
-  if (channel !== undefined && !access.canRead(channel)) {
-    throw sameAsMissing()
-  }
+  const channel = (query.get('channel') ?? '') || undefined
+  admit(text.length >= MIN_SEARCH_TEXT && text.length <= MAX_SEARCH_TEXT, 400)
+  admit(channel === undefined || access.canRead(channel), 404)
   try {
     const page = await searchThreads(
       scopedBoard(access, member.handle, false, channel),
@@ -28,9 +23,7 @@ export const GET = workspaceRoute(async ({ member, query, access }): Promise<Sea
       { text, channel, ...position(cursorParam(query)), limit: 25 },
       8
     )
-    if (page.failed.length && !page.searched.length) {
-      throw unavailable()
-    }
+    admit(!page.failed.length || page.searched.length > 0, 503)
     return {
       items: page.threads.map((item) => threadSummary(item, text)),
       next: page.older ?? (page.nextChannelsFrom === null ? null : FROM_CHANNEL + page.nextChannelsFrom),
