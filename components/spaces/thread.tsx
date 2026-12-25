@@ -108,8 +108,7 @@ const Conversation = async ({ path, thread: id, query }: SpaceRoute) => {
   const team = space.side === 'team'
   const internal = query.internal && team
   const [record] = history
-  const { phase } = progress
-  const blocked = progress.state === 'blocked'
+  const { state, phase } = progress
   return (
     <>
       <Panel className={CONVERSATION}>
@@ -117,10 +116,10 @@ const Conversation = async ({ path, thread: id, query }: SpaceRoute) => {
         <Bubble message={root} space={space} {...directory} />
         <RequestPanel space={space} thread={thread} people={people} />
       </Panel>
-      {phase && (blocked || phase === 'answered') && (
+      {phase && (state === 'blocked' || phase === 'answered') && (
         <DecisionCard {...progress} phase={phase} space={space} record={record} who={actorLabel(directory.named(record.requestedBy))} />
       )}
-      {history.some((row) => row !== record || row.status !== 'waiting' || !blocked) && <DecisionHistory history={history} />}
+      {history.some((row) => row !== record || row.status !== 'waiting' || state !== 'blocked') && <DecisionHistory history={history} />}
       {replies.length > 0 && (
         <Panel className="divide-y">
           {replies.map((message) => (
