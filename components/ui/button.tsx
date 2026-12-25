@@ -9,19 +9,14 @@ interface Face {
   label?: ReactNode
 }
 
-const faceClass = ({ icon, label }: Face) => (label === undefined ? icon && 'icon-btn' : 'button')
+const faceClass = (icon?: LucideIcon, label?: ReactNode) => (label === undefined ? icon && 'icon-btn' : 'button')
 
-const faceName = ({ icon, label }: Face, title?: string) => (icon && label === undefined ? title : undefined)
+const faceName = (icon?: LucideIcon, label?: ReactNode, title?: string) => (icon && label === undefined ? title : undefined)
 
 export type ButtonProps = ComponentProps<'button'> & Face
 
 export const Button = ({ icon: Icon, label, className, children, ...button }: ButtonProps) => (
-  <button
-    type="button"
-    aria-label={faceName({ icon: Icon, label }, button.title)}
-    {...button}
-    className={cn(faceClass({ icon: Icon, label }), className)}
-  >
+  <button type="button" aria-label={faceName(Icon, label, button.title)} {...button} className={cn(faceClass(Icon, label), className)}>
     {Icon && <Icon />}
     {label}
     {children}
@@ -29,7 +24,7 @@ export const Button = ({ icon: Icon, label, className, children, ...button }: Bu
 )
 
 export const ButtonLink = ({ icon: Icon, label, className, ...link }: ComponentProps<typeof Link> & Face) => (
-  <Link aria-label={faceName({ icon: Icon, label }, link.title)} {...link} className={cn(faceClass({ icon: Icon, label }), className)}>
+  <Link aria-label={faceName(Icon, label, link.title)} {...link} className={cn(faceClass(Icon, label), className)}>
     {Icon && <Icon />}
     {label}
   </Link>
