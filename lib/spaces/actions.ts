@@ -21,7 +21,7 @@ import { acceptInvitation, inviteToSpace } from './invitations'
 import { appointLead, changeStatus, createSpace, removeMember, revokeInvitation, setCanConnect, setConnection } from './manage'
 import { SIDES } from './model'
 import { accessPath, onboardingPath, spacePath, SPACES } from './routes'
-import { markSeen, MAX_REVISION } from './thread'
+import { markSeen } from './thread'
 import { assignRequest, discussInternally, handOver, postToSpace, promoteRequest, requestAt, setPreferences } from './work'
 
 type Notice = string | null
@@ -71,6 +71,7 @@ const text = z.string().trim()
 const recipient = text.min(1, 'Scegli un destinatario.')
 const spaceSchema = z.object({ space: z.string() })
 
+const MAX_REVISION = 320
 const seenSchema = spaceSchema.extend({ thread: messageIdSchema, revision: z.string().min(1).max(MAX_REVISION) })
 
 export const markThreadSeen = async (input: z.infer<typeof seenSchema>): Promise<ActionResult> =>

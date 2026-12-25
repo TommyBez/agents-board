@@ -18,7 +18,6 @@ import { decisionHistory, requestProgress } from './decisions'
 import type { Decision, RequestProgress } from './decisions'
 
 const PAGE = 80
-export const MAX_REVISION = 320
 
 const NOTHING = { claim: false, held: false, reopen: false, ask: false, assign: false, cancel: false }
 
