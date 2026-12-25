@@ -209,7 +209,7 @@ const InvitationEntry = ({ space, invitation, expired }: { space: Space; invitat
       {pending && space.status === 'active' && (
         <details>
           <summary className={link}>{sentAt ? 'Reinvia' : 'Riprova invio'}</summary>
-          <InviteForm space={space.path} name={space.name} email={email} side={side} canConnect={canConnect} resend />
+          <InviteForm space={space.path} name={space.name} initial={{ email, side, canConnect }} resend />
         </details>
       )}
       {pending && !expired && (
@@ -232,7 +232,7 @@ export const Invitations = async ({ space }: { space: Space }) => {
             <UserPlus className="text-primary" size={18} />
             Invita una persona
           </h2>
-          <InviteForm name={space.name} space={space.path} email={firstContact ?? undefined} />
+          <InviteForm space={space.path} name={space.name} initial={{ email: firstContact ?? '', side: 'client', canConnect: true }} />
         </Panel>
       )}
       {(prepared !== null || invitations.length > 0) && (

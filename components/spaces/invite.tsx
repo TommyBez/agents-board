@@ -4,12 +4,12 @@ import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, MailCheck, Send } from 'lucide-react'
 import { useState } from 'react'
 
-import { FIELD_CLASS } from '@/components/account/form-ui'
+import { EMAIL_INPUT, FIELD_CLASS } from '@/components/account/form-ui'
 import { ActionForm } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
-import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
 import { durationInItalian } from '@/lib/dates'
+import { field } from '@/lib/form-data'
 import { inviteParticipant } from '@/lib/spaces/actions'
 import type { Side } from '@/lib/spaces/model'
 import { sideTitle } from '@/lib/spaces/model'
@@ -17,14 +17,12 @@ import { sideTitle } from '@/lib/spaces/model'
 interface Props {
   space: string
   name: string
-  email?: string
-  side?: Side
-  canConnect?: boolean
+  initial: { email: string; side: Side; canConnect: boolean }
   resend?: boolean
 }
 
-export const InviteForm = ({ space, name, email = '', side = 'client', canConnect = true, resend = false }: Props) => {
-  const [invite, setInvite] = useState({ email, side, canConnect })
+export const InviteForm = ({ space, name, initial, resend = false }: Props) => {
+  const [invite, setInvite] = useState(initial)
   const [review, setReview] = useState(false)
   const [sent, setSent] = useState<string>()
   if (sent !== undefined) {
@@ -53,46 +51,28 @@ export const InviteForm = ({ space, name, email = '', side = 'client', canConnec
         className="flex min-w-0 flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()
+          const form = new FormData(event.currentTarget)
+          setInvite({
+            email: field(form, 'email'),
+            side: form.get('side') === 'team' ? 'team' : 'client',
+            canConnect: form.has('canConnect'),
+          })
           setReview(true)
         }}
       >
         <label className="label">
           Indirizzo email
-          <Input
-            className={FIELD_CLASS}
-            type="email"
-            placeholder="nome@azienda.it"
-            required
-            value={invite.email}
-            readOnly={resend}
-            onChange={(e) => {
-              setInvite({ ...invite, email: e.target.value })
-            }}
-            maxLength={EMAIL_MAX_LENGTH}
-          />
+          <Input className={FIELD_CLASS} placeholder="nome@azienda.it" defaultValue={invite.email} readOnly={resend} {...EMAIL_INPUT} />
         </label>
         <label className="label">
           Parte
-          <select
-            className={FIELD_CLASS}
-            value={invite.side}
-            onChange={(e) => {
-              setInvite({ ...invite, side: e.target.value === 'team' ? 'team' : 'client' })
-            }}
-          >
+          <select className={FIELD_CLASS} name="side" defaultValue={invite.side}>
             <option value="client">Cliente · {name}</option>
             <option value="team">{sideTitle('team', name)}</option>
           </select>
         </label>
         <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1 size-4 shrink-0"
-            checked={invite.canConnect}
-            onChange={(e) => {
-              setInvite({ ...invite, canConnect: e.target.checked })
-            }}
-          />
+          <input type="checkbox" className="mt-1 size-4 shrink-0" name="canConnect" defaultChecked={invite.canConnect} />
           Può collegare il proprio agente
         </label>
         <button type="submit" className="button primary min-h-10">
