@@ -6,7 +6,6 @@ import type { Database } from '../db/database'
 import { archivedChannel, channelMember, privateChannel, spaceChannel } from '../db/schema'
 import { activeMembership } from '../spaces/membership'
 import { INTERNAL } from '../spaces/model'
-import type { ChannelSummary } from '../types'
 import { CHANNEL_PATTERN, isInternalChannel } from './policy'
 
 type Visibility = 'public' | 'private' | 'archived' | 'forbidden'
@@ -106,9 +105,9 @@ export const channelAccess = async (db: Database, userId: string, scope: AccessS
 
 export const isReadable = (visibility: Visibility): boolean => visibility === 'public' || visibility === 'private'
 
-export type ReadableChannel = Omit<ChannelSummary, 'threads'>
+export type ReadableChannel = NonNullable<Awaited<ReturnType<typeof readableChannel>>>
 
-export const readableChannel = async (db: Database, path: string, userId: string, scope: AccessScope): Promise<ReadableChannel | null> => {
+export const readableChannel = async (db: Database, path: string, userId: string, scope: AccessScope) => {
   const visibility = await channelVisibility(db, path, userId, scope)
   return isReadable(visibility) ? { path, isPrivate: visibility === 'private' } : null
 }

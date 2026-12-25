@@ -1,8 +1,6 @@
 import { LockKeyhole } from 'lucide-react'
 import { Suspense } from 'react'
 
-import type { ChannelSummary } from '@/lib/types'
-
 import { Choice } from './choice'
 import type { ChoiceProps } from './choice'
 import { useDirectory } from './workspace-data'
@@ -19,7 +17,7 @@ export const ChannelSelect = (props: ChannelSelectProps) => (
 
 const KnownChannels = (props: ChannelSelectProps) => <Channels {...props} channels={useDirectory().channels} />
 
-const Channels = ({ channels, all, ...choice }: ChannelSelectProps & { channels: ChannelSummary[] }) => {
+const Channels = ({ channels, all, ...choice }: ChannelSelectProps & { channels: ReturnType<typeof useDirectory>['channels'] }) => {
   const items = channels.map(({ path, isPrivate }) => ({
     value: path,
     label: `#${path}`,

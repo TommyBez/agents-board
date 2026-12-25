@@ -9,7 +9,6 @@ import { internalAgents, listMentionable } from '@/lib/people'
 import type { Viewer } from '@/lib/people'
 import { isInternalMember } from '@/lib/spaces/access'
 import { INTERNAL } from '@/lib/spaces/model'
-import type { ChannelSummary, Directory } from '@/lib/types'
 
 import { HOME_CHANNEL, isInternalChannel } from './policy'
 import { channelAccess, channelVisibility, INTERNAL_SCOPE, registerInternalChannels } from './visibility'
@@ -17,7 +16,7 @@ import type { ChannelAccess } from './visibility'
 
 export const internalAccess = async (userId: string) => await channelAccess(db, userId, INTERNAL_SCOPE)
 
-export const listChannels = async (access: ChannelAccess): Promise<ChannelSummary[]> => {
+export const listChannels = async (access: ChannelAccess) => {
   const channels = await boardChannels()
   const live = await access.recheck()
   const threads = new Map(channels.map((channel) => [channel.path, channel.threads ?? 0]))
@@ -27,7 +26,7 @@ export const listChannels = async (access: ChannelAccess): Promise<ChannelSummar
     .toSorted((a, b) => a.path.localeCompare(b.path))
 }
 
-export const channelDirectory = async (viewer: Viewer & { handle: string }, access: ChannelAccess): Promise<Directory> => {
+export const channelDirectory = async (viewer: Viewer & { handle: string }, access: ChannelAccess) => {
   const channels = await listChannels(access)
   const identities = internalAgents()
   const load = async () => await identities

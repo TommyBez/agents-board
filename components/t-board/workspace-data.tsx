@@ -4,11 +4,12 @@ import { useParams } from 'next/navigation'
 import { createContext, use } from 'react'
 import type { ReactNode } from 'react'
 
+import type { channelDirectory } from '@/lib/channels/directory'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
-import type { Directory, NamedActor } from '@/lib/types'
+import type { NamedActor } from '@/lib/types'
 
 interface Workspace {
-  directory: Promise<Directory>
+  directory: ReturnType<typeof channelDirectory>
   viewer: Promise<NamedActor>
   scheduledFiles: boolean
 }

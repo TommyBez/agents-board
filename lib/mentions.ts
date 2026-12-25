@@ -1,11 +1,11 @@
-import type { Directory, NamedActor, WorkspaceActor } from './types'
+import type { NamedActor, WorkspaceActor } from './types'
 
 export interface PeopleResponse {
   people: WorkspaceActor[]
   agents: WorkspaceActor[]
 }
 
-export const peopleIn = (directory: Directory, channel: string): PeopleResponse =>
+export const peopleIn = (directory: { everyone: PeopleResponse; private: Record<string, PeopleResponse> }, channel: string) =>
   Object.hasOwn(directory.private, channel) ? directory.private[channel] : directory.everyone
 
 export const MAX_MENTION_SUGGESTIONS = 8
