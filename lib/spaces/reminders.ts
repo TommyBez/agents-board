@@ -22,7 +22,6 @@ import { REMINDER_DELAY_HOURS } from './model'
 import type { Space } from './model'
 import { sharedThreadPath } from './routes'
 
-export const MAX_REMINDER_ATTEMPTS = 9
 const delay = REMINDER_DELAY_HOURS * 60 * 60
 
 const purpose = () => `space-reminder:${workspaceId()}`

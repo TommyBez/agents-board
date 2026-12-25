@@ -8,6 +8,7 @@ import { digestOf, keyedDigest } from '@/lib/digest'
 
 export const BOARD_EVENT_TOPIC = 't-board-event'
 export const SPACE_REMINDER_TOPIC = 't-board-space-reminder'
+export const MAX_ATTEMPTS = 9
 
 const { VERCEL_REGION = '' } = process.env
 
@@ -32,7 +33,7 @@ export const sendAll = async (topic: string, batch: { payload: string; idempoten
   }
 }
 
-export const queueRoute = (handle: (payload: string, attempt: number) => Promise<void>, maxAttempts: number) =>
+export const queueRoute = (handle: (payload: string, attempt: number) => Promise<void>) =>
   queue.handleCallback<string>(
     async (payload, { deliveryCount }) => {
       await handle(payload, deliveryCount)
@@ -40,7 +41,7 @@ export const queueRoute = (handle: (payload: string, attempt: number) => Promise
     {
       visibilityTimeoutSeconds: 90,
       retry: (_error, { deliveryCount }) =>
-        deliveryCount >= maxAttempts ? { acknowledge: true } : { afterSeconds: Math.min(300, 2 ** deliveryCount) },
+        deliveryCount >= MAX_ATTEMPTS ? { acknowledge: true } : { afterSeconds: Math.min(300, 2 ** deliveryCount) },
     }
   )
 

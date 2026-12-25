@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
-import { workspaceId } from '@/lib/queue'
+import { MAX_ATTEMPTS, workspaceId } from '@/lib/queue'
 
 import { eventsEnabled, mayDeliver } from './policy'
 import { decodeJob } from './queue'
@@ -11,7 +11,6 @@ import { liveSubscription, liveSubscriptions, openEndpoint } from './store'
 import { postPublic, signedPost } from './webhook'
 import type { WebhookTransport } from './webhook'
 
-export const MAX_DELIVERY_ATTEMPTS = 9
 const FINAL_STATUSES = new Set([410, 413])
 
 export const dispatch = async (payload: string, attempt: number, transport: WebhookTransport = postPublic) => {
@@ -37,7 +36,7 @@ export const dispatch = async (payload: string, attempt: number, transport: Webh
     await db.update(subscriptions).set({ lastDeliveryAt: new Date(), lastError: null, failedSince: null }).where(sameTarget)
     return
   }
-  const exhausted = attempt >= MAX_DELIVERY_ATTEMPTS
+  const exhausted = attempt >= MAX_ATTEMPTS
   await db
     .update(subscriptions)
     .set({
