@@ -9,7 +9,7 @@ import { SignOutButton } from '@/components/account/sign-out-button'
 import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { nextStep, pathAfterInvitation } from '@/lib/accounts/entry'
 import { findInvitation } from '@/lib/accounts/invitations'
-import { ACCOUNT_PATHS, INVITE_PARAM } from '@/lib/accounts/routes'
+import { ACCOUNT_PATHS, INVITE_PARAM, invitePath } from '@/lib/accounts/routes'
 import { getSessionUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Registrati — T-Board' }
@@ -38,7 +38,7 @@ const SignUp = async ({ searchParams }: PageProps<'/sign-up'>) => {
           <p className="text-sm wrap-anywhere">
             Account attivo · <strong>{me.email}</strong>
           </p>
-          <SignOutButton className={PRIMARY_BUTTON} label="Cambia account" />
+          <SignOutButton className={PRIMARY_BUTTON} label="Cambia account" destination={invitePath(token)} />
           <Link className={LINK_CLASS} href="/">
             Torna a T-Board
           </Link>

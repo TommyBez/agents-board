@@ -1,6 +1,5 @@
 import Link from 'next/link'
 
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { SPACES } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
@@ -28,6 +27,6 @@ export const AccountMenu = ({ isAdmin, current }: { isAdmin: boolean; current: A
         {label}
       </Link>
     ))}
-    <SignOutButton className={cn(ITEM, 'disabled:opacity-50')} destination={ACCOUNT_PATHS.signIn} />
+    <SignOutButton className={cn(ITEM, 'disabled:opacity-50')} />
   </nav>
 )
