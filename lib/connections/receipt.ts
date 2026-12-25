@@ -12,18 +12,19 @@ import { contacted, grantedConnection } from './live'
 export const CHECK_MINUTES = 10
 export const CLEARED_CHECK = { checkId: null, checkRequestedAt: null, confirmedAt: null }
 
-export type CheckState = 'new' | 'waiting' | 'verified' | 'expired'
+interface RequestedCheck {
+  authorizedAt: Date
+  checkRequestedAt: Date | null
+  confirmedAt: Date | null
+}
 
-export const checkState = (
-  { authorizedAt, checkRequestedAt, confirmedAt }: { authorizedAt: Date; checkRequestedAt: Date | null; confirmedAt: Date | null },
-  now: Date
-): { state: CheckState; until: Date | null; confirmedAt: Date | null } => {
+export const checkState = ({ authorizedAt, checkRequestedAt, confirmedAt }: RequestedCheck) => {
   if (!checkRequestedAt || checkRequestedAt < authorizedAt) {
-    return { state: 'new', until: null, confirmedAt: null }
+    return { state: 'new', until: null } as const
   }
   const until = new Date(checkRequestedAt.getTime() + CHECK_MINUTES * 60_000)
-  const unconfirmed = now < until ? 'waiting' : 'expired'
-  return { state: confirmedAt ? 'verified' : unconfirmed, until, confirmedAt }
+  const unconfirmed = new Date() < until ? 'waiting' : 'expired'
+  return { state: confirmedAt ? 'verified' : unconfirmed, until } as const
 }
 
 interface ConnectedAgent {

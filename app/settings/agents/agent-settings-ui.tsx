@@ -10,8 +10,6 @@ import { copyText } from '@/components/ui/copy'
 import { ConfirmDialog, DialogButton } from '@/components/ui/dialog'
 import type { ActionResult } from '@/lib/action-result'
 
-const SMALL_BUTTON = 'button small'
-
 interface ConnectionStatusProps {
   hasClients: boolean
   lastContact: string | null
@@ -31,7 +29,7 @@ export const ConnectionStatus = ({ hasClients, lastContact }: ConnectionStatusPr
       </output>
       <button
         type="button"
-        className={SMALL_BUTTON}
+        className="button small"
         disabled={refreshing}
         onClick={() => {
           setChecked(true)
@@ -89,7 +87,7 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
           onClick={() => {
             void copy()
           }}
-          className={forChat ? 'button small primary' : SMALL_BUTTON}
+          className={forChat ? 'button small primary' : 'button small'}
           aria-label={forChat ? undefined : `${copied ? 'Copiato' : 'Copia'} · ${label}`}
         >
           {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}

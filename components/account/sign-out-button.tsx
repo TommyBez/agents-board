@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { signOut } from '@/lib/auth-client'
 
 interface SignOutButtonProps {
@@ -12,7 +13,7 @@ interface SignOutButtonProps {
   destination?: string
 }
 
-export const SignOutButton = ({ className, label = 'Esci', icon, destination }: SignOutButtonProps) => {
+export const SignOutButton = ({ className, label = 'Esci', icon, destination = ACCOUNT_PATHS.signIn }: SignOutButtonProps) => {
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -25,11 +26,7 @@ export const SignOutButton = ({ className, label = 'Esci', icon, destination }: 
       setIsSigningOut(false)
       return
     }
-    if (destination === undefined) {
-      window.location.reload()
-    } else {
-      window.location.assign(destination)
-    }
+    window.location.assign(destination)
   }
 
   return (

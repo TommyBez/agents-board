@@ -1,4 +1,6 @@
 import 'server-only'
+import { redirect } from 'next/navigation'
+
 import { entryPath } from '@/lib/channels/routes'
 import { withQuery } from '@/lib/links'
 import { openSpace, openSpaces } from '@/lib/spaces/access'
@@ -7,7 +9,7 @@ import type { Space } from '@/lib/spaces/model'
 import { acceptPath, onboardingPath, SPACES } from '@/lib/spaces/routes'
 import type { ReturnTarget } from '@/lib/spaces/routes'
 
-import { invitationKind } from './invitation-token'
+import { isSpaceToken } from './invitation-token'
 import type { Member } from './membership'
 import { ACCOUNT_PATHS } from './routes'
 
@@ -45,4 +47,9 @@ export const nextStep = async (me: Member | null, { authorization = null, target
   return { kind: 'onboarding', href: withQuery(ACCOUNT_PATHS.onboarding, authorization), space: null }
 }
 
-export const pathAfterInvitation = (token: string): string => (invitationKind(token) === 'space' ? acceptPath(token) : '/')
+export const enter = async (me: Member | null, arrival?: Arrival): Promise<never> => {
+  const { href } = await nextStep(me, arrival)
+  redirect(href)
+}
+
+export const pathAfterInvitation = (token: string): string => (isSpaceToken(token) ? acceptPath(token) : '/')

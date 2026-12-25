@@ -6,7 +6,6 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { useDialog } from '@/components/ui/dialog'
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 
 import { accountLinks } from './account-links'
 import { SignOutButton } from './sign-out-button'
@@ -34,7 +33,7 @@ export const AccountPopover = ({ handle, isAdmin, agentsHref, trigger, side, ali
           </Link>
         ))}
         <hr className="my-1" />
-        <SignOutButton className="menu-item" icon={<LogOut />} destination={ACCOUNT_PATHS.signIn} />
+        <SignOutButton className="menu-item" icon={<LogOut />} />
       </PopoverContent>
     </Popover>
   )

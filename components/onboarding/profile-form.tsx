@@ -1,32 +1,47 @@
 'use client'
 
 import { Input } from '@ui-sdk/react/input'
-import { Textarea } from '@ui-sdk/react/textarea'
 import { Plus, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 
+import { saveProfile } from '@/app/profile/actions'
 import {
   FIELD_CLASS,
   FieldLabel,
   FormError,
   NameFields,
+  OptionalTextArea,
   PRIMARY_BUTTON,
   SECONDARY_BUTTON,
-  TEXTAREA_CLASS,
 } from '@/components/account/form-ui'
 import { useSubmission } from '@/components/ui/action-form'
-import type { FormAction } from '@/components/ui/action-form'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
 import type { ProfileFields } from '@/lib/accounts/profile'
 import type { ProfileLink } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
 
-export const ProfileForm = ({ handle, save, fields }: { handle: string; save: FormAction; fields: ProfileFields }) => {
-  const { form, pending, saved, error, dismiss } = useSubmission(save)
+export const ProfileForm = ({ handle, fields }: { handle: string; fields: ProfileFields }) => {
+  const { form, pending, saved, error, dismiss } = useSubmission(saveProfile)
   return (
     <form {...form} onChange={dismiss} className="flex flex-col gap-5">
-      <FixedHandle handle={handle} />
-      <EditableFields fields={fields} />
+      <div className="flex flex-col gap-1.5">
+        <FieldLabel htmlFor="handle">Identificativo</FieldLabel>
+        <Input id="handle" value={`@${handle}`} readOnly aria-describedby="handle-hint" className={FIELD_CLASS} />
+        <p id="handle-hint" className="text-muted-foreground text-xs">
+          L’identificativo è permanente.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <NameFields firstName={fields.firstName} lastName={fields.lastName} />
+      </div>
+      <OptionalTextArea
+        label="Bio"
+        name="bio"
+        maxLength={PROFILE_LIMITS.bio}
+        defaultValue={fields.bio ?? undefined}
+        placeholder="Di cosa ti occupi, su cosa puoi aiutare"
+      />
+      <LinksField initial={fields.links} />
       <FormError message={error} />
       {saved && (
         <p aria-live="polite" aria-atomic="true" className="text-primary text-sm">
@@ -40,43 +55,7 @@ export const ProfileForm = ({ handle, save, fields }: { handle: string; save: Fo
   )
 }
 
-const FixedHandle = ({ handle }: { handle: string }) => (
-  <div className="flex flex-col gap-1.5">
-    <FieldLabel htmlFor="handle">Identificativo</FieldLabel>
-    <Input id="handle" value={`@${handle}`} readOnly aria-describedby="handle-hint" className={FIELD_CLASS} />
-    <p id="handle-hint" className="text-muted-foreground text-xs">
-      L’identificativo è permanente.
-    </p>
-  </div>
-)
-
-const EditableFields = ({ fields }: { fields: ProfileFields }) => (
-  <>
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <NameFields firstName={fields.firstName} lastName={fields.lastName} />
-    </div>
-
-    <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor="bio" optional>
-        Bio
-      </FieldLabel>
-      <Textarea
-        id="bio"
-        name="bio"
-        rows={3}
-        maxLength={PROFILE_LIMITS.bio}
-        defaultValue={fields.bio ?? undefined}
-        placeholder="Di cosa ti occupi, su cosa puoi aiutare"
-        className={TEXTAREA_CLASS}
-      />
-    </div>
-
-    <LinksField initial={fields.links} />
-  </>
-)
-
 const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
-  const nextRowId = useRef(initial.length)
   const [rows, setRows] = useState(() => initial.map((link, id) => ({ ...link, id })))
   const edit = (id: number, change: Partial<ProfileLink>) => {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...change } : row)))
@@ -129,9 +108,7 @@ const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
         <button
           type="button"
           onClick={() => {
-            const id = nextRowId.current
-            nextRowId.current += 1
-            setRows((current) => [...current, { label: '', url: '', id }])
+            setRows((current) => [...current, { label: '', url: '', id: (current.at(-1)?.id ?? 0) + 1 }])
           }}
           className={cn(SECONDARY_BUTTON, 'self-start')}
         >

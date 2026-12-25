@@ -1,19 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
-import { LINK_CLASS } from '@/components/account/form-ui'
+import { TextLink } from '@/components/account/form-ui'
 import { authClient } from '@/lib/auth-client'
-
-const continueAuthorization = async (): Promise<boolean> => {
-  try {
-    const { data, error } = await authClient.oauth2.continue({ created: true })
-    return !error && Boolean(data?.url)
-  } catch {
-    return false
-  }
-}
 
 export const ContinueAuthorization = () => {
   const [failed, setFailed] = useState(false)
@@ -25,8 +15,8 @@ export const ContinueAuthorization = () => {
     }
     started.current = true
     const resume = async () => {
-      const resumed = await continueAuthorization()
-      setFailed(!resumed)
+      const result = await authClient.oauth2.continue({ created: true }).catch(() => null)
+      setFailed(result?.data?.url === undefined)
     }
     void resume()
   }, [])
@@ -38,9 +28,7 @@ export const ContinueAuthorization = () => {
           <span className="text-destructive">
             Non è stato possibile riprendere l’autorizzazione: potrebbe essere scaduta. Avvia di nuovo la connessione dall’applicazione.
           </span>
-          <Link href="/" className={LINK_CLASS}>
-            Vai a T-Board
-          </Link>
+          <TextLink href="/">Vai a T-Board</TextLink>
         </>
       ) : (
         <span>Ti riportiamo all’autorizzazione dell’agente…</span>
