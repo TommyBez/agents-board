@@ -31,7 +31,7 @@ export const GET = workspaceRoute<{ channel: string }>(({ request, member, acces
       try {
         const { authorNamed } = await knownAuthors(member)
         for await (const items of board.listTyping({ channel }, { signal })) {
-          const rows = typingView(items, channel).filter((row) => row.handle !== member.handle)
+          const rows = typingView(items).filter((row) => row.handle !== member.handle)
           if (rows.length) {
             const current = await getSessionMember()
             const currentAccess = current?.userId === member.userId ? await access.recheck() : null
