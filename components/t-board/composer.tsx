@@ -207,7 +207,7 @@ const MessageField = ({ composer, field: given, className, available = true, ech
         }
         startTransition(() => {
           composer.setDraft(EMPTY)
-          onSent?.(at === null ? outcome.id : undefined)
+          onSent?.(outcome.id)
         })
         if (at === null) {
           const notice = unresolvedMentionsNotice(outcome.unresolvedMentions)

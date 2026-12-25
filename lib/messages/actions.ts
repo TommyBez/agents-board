@@ -39,8 +39,8 @@ export const sendMessage = async (input: z.input<typeof messageSchema>): Promise
     const attachmentsOnly = content.files.length === 1 ? 'Allegato' : 'Allegati'
     const message = { ...content, text: content.text || (content.files.length ? attachmentsOnly : '') }
     if (at !== undefined) {
-      const { id } = await scheduleMessage(member, message, { at, every })
-      return { ok: true, id }
+      await scheduleMessage(member, message, { at, every })
+      return { ok: true }
     }
     const { id, mentions = [] } = await postMessage(member, { ...message, id: idempotentMessageId(member.userId, clientId) })
     return { ok: true, id, unresolvedMentions: mentions.flatMap(({ actor, written }) => (actor === null ? written : [])) }
