@@ -198,16 +198,15 @@ const postProposal = async (actor: SpaceActor, root: TaskRoot, asked: Decision):
 
 export const requestDecision = async (actor: SpaceActor, root: TaskRoot, input: DecisionRequest) => {
   const { space } = actor.shared
-  const question = input.question.trim()
-  const consequence = input.consequence.trim()
+  const { question, consequence, side } = input
   ensure(
     [question, consequence].every((text) => text !== '' && text.length <= MAX_DECISION_TEXT),
     'question_invalid'
   )
   await assertTaskAccess(actor, root.channel)
   await actor.writeText(root.channel, question)
-  const deciderId = await contactOf(space.id, input.side)
-  const prepared = await prepareDecision(actor, root, input, { question, consequence, side: input.side, deciderId })
+  const deciderId = await contactOf(space.id, side)
+  const prepared = await prepareDecision(actor, root, input, { question, consequence, side, deciderId })
   const latest = prepared.status === 'preparing' ? await openDecision(actor, prepared) : root
   const asked = await currentDecision(space.id, root.id)
   ensure(asked?.version === prepared.version, 'decision_stale')
@@ -216,9 +215,8 @@ export const requestDecision = async (actor: SpaceActor, root: TaskRoot, input: 
   return { decision: asked, notified: announced || (await postProposal(actor, root, asked)) }
 }
 
-export const answerDecision = async (actor: HumanActor, id: string, version: number, choice: string, detail: string) => {
+export const answerDecision = async (actor: HumanActor, id: string, version: number, choice: string, answer: string) => {
   demand(actsInPerson(actor) && isChoice(choice), wrongPerson)
-  const answer = detail.trim()
   demand(
     (choice === 'accept' || answer !== '') && answer.length <= MAX_DECISION_TEXT,
     `Indica i limiti o le modifiche richieste, entro ${MAX_DECISION_TEXT} caratteri.`

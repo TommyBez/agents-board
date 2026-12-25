@@ -48,11 +48,6 @@ const responsibleHandle = (task: ReturnType<typeof taskSnapshot>, review: Decisi
   return task?.claimedBy ?? task?.assignee ?? null
 }
 
-const latestActivity = (written: string, review: Decision | undefined) => {
-  const decided = (review?.decidedAt ?? review?.createdAt)?.toISOString() ?? ''
-  return decided > written ? decided : written
-}
-
 const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | null, mentions: Map<string, string>) => {
   const reply = last && !last.deleted ? mentionsAsHandles(last.text, mentions).slice(0, 120) : ''
   return task?.result ?? task?.reason ?? reply
@@ -109,10 +104,11 @@ export const activity = async (
   const describe = ({ message, last, replies }: ThreadSummaryView) => {
     const task = taskSnapshot(message)
     const review = reviews.get(message.id)
-    const progress = requestProgress(task?.state ?? 'message', review, viewer.person?.userId ?? null)
+    const progress = requestProgress(task, review, viewer.person)
     const assignee = responsibleHandle(task, review, progress)
     const creator = handleOf(message)
     const newest = last ?? message
+    const decided = (review?.decidedAt ?? review?.createdAt)?.toISOString() ?? ''
     const seen = viewer.person === null || history.get(message.id) === threadRevision(message, last, review)
     return {
       ...progress,
@@ -122,7 +118,7 @@ export const activity = async (
       assignee: assignee === null ? null : named(assignee),
       title: mentionsAsHandles(message.text, mentions).split('\n')[0].slice(0, 200),
       last: latestText(task, last, mentions),
-      activity: latestActivity(newest.createdAt, review),
+      activity: decided > newest.createdAt ? decided : newest.createdAt,
       replies,
       mine: progress.decides || belongsToViewer(assignee) || belongsToViewer(creator),
       project: task?.project ?? '',

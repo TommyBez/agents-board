@@ -62,21 +62,17 @@ const reminderFor = async (space: Pick<Space, 'id' | 'path'>, taskId: string) =>
   return reminder(person.id, 'assignment', `${task.assignee}-${task.epoch}`)
 }
 
-export const queueReminder = async (space: Space, taskId: string) => {
-  const reminder = remindersAvailable() ? await reminderFor(space, taskId) : null
-  const recipient = reminder && (await openSpace(reminder.userId, space.path))
-  if (!reminder || recipient?.reminders !== true) {
-    return
-  }
-  const { id, userId } = reminder
-  await db.insert(spaceReminder).values({ id, organizationId: space.id, taskId, userId }).onConflictDoNothing()
-  const envelope = await seal(purpose(), id)
-  await queue.send(SPACE_REMINDER_TOPIC, envelope, { idempotencyKey: id, delaySeconds: delay, retentionSeconds: delay * 3 })
-}
-
 export const planReminder = async (space: Space, taskId: string) => {
   try {
-    await queueReminder(space, taskId)
+    const reminder = remindersAvailable() ? await reminderFor(space, taskId) : null
+    const recipient = reminder && (await openSpace(reminder.userId, space.path))
+    if (!reminder || recipient?.reminders !== true) {
+      return
+    }
+    const { id, userId } = reminder
+    await db.insert(spaceReminder).values({ id, organizationId: space.id, taskId, userId }).onConflictDoNothing()
+    const envelope = await seal(purpose(), id)
+    await queue.send(SPACE_REMINDER_TOPIC, envelope, { idempotencyKey: id, delaySeconds: delay, retentionSeconds: delay * 3 })
   } catch (error) {
     console.error('[t-board] reminder delivery could not be scheduled:', databaseFailure(error))
   }

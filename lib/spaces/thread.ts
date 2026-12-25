@@ -51,7 +51,7 @@ export const sharedThread = async (actor: HumanActor, viewer: Reader, id: string
   const task = taskSnapshot(root)
   const [record] = history
   const replies = thread.replies.slice(0, PAGE).filter((reply) => !reply.deleted)
-  const progress = requestProgress(task?.state ?? 'message', record, viewer.person?.userId ?? null)
+  const progress = requestProgress(task, record, viewer.person)
   return {
     root,
     replies,
