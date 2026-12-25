@@ -69,8 +69,8 @@ export const discussInternally = async (actor: HumanActor, input: { clientId: st
   demand(space.side === 'team', stale)
   demand(!mentionsDev(text), 'Da uno spazio cliente non puoi coinvolgere Dev. Togli @dev dal messaggio.')
   await live()
-  const message = { id: spaceMessageId(actor, 'internal', clientId, root.id), text, files: [], noSync: true }
-  const { id } = await postMessage(actor.person, { channel }, message)
+  const message = { id: spaceMessageId(actor, 'internal', clientId, root.id), channel, text, files: [], noSync: true }
+  const { id } = await postMessage(actor.person, message)
   await db.insert(spaceDiscussion).values({ internalId: id, organizationId: space.id, threadId: root.id }).onConflictDoNothing()
   return threadPath(channel, id)
 }

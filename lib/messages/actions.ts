@@ -35,17 +35,15 @@ export const sendMessage = async (input: z.input<typeof messageSchema>): Promise
   await memberAction(async (member) => {
     const parsed = messageSchema.safeParse(input)
     demand(parsed.success, 'Richiesta non valida.')
-    const { channel, re, clientId, at, every, files, to, noSync } = parsed.data
-    const attachmentsOnly = files.length === 1 ? 'Allegato' : 'Allegati'
-    const text = parsed.data.text || (files.length ? attachmentsOnly : '')
-    const target = re === undefined ? { channel } : { thread: re }
+    const { clientId, at, every, ...content } = parsed.data
+    const attachmentsOnly = content.files.length === 1 ? 'Allegato' : 'Allegati'
+    const message = { ...content, text: content.text || (content.files.length ? attachmentsOnly : '') }
     if (at !== undefined) {
-      const { id } = await scheduleMessage(member, target, { text, files, to, noSync }, { at, every })
+      const { id } = await scheduleMessage(member, message, { at, every })
       return { ok: true, id }
     }
-    const message = await postMessage(member, target, { id: idempotentMessageId(member.userId, clientId), text, files, to, noSync })
-    const unresolvedMentions = (message.mentions ?? []).flatMap(({ actor, written }) => (actor === null ? written : []))
-    return { ok: true, id: message.id, unresolvedMentions }
+    const { id, mentions = [] } = await postMessage(member, { ...message, id: idempotentMessageId(member.userId, clientId) })
+    return { ok: true, id, unresolvedMentions: mentions.flatMap(({ actor, written }) => (actor === null ? written : [])) }
   })
 
 export const toggleReaction = async (input: { id: string; emoji: string; remove: boolean }): Promise<ActionResult> =>
