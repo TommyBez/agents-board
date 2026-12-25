@@ -10,5 +10,3 @@ export const PAGES = {
 }
 
 export const DESTINATIONS = Object.entries(PAGES).map(([key, page]) => ({ key, ...page }))
-
-export const within = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)

@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation'
 import { Suspense, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 
-import { within } from './destinations'
 import { NAVIGATION } from './workspace-frame'
 
 export const closeNavigation = () => {
@@ -38,5 +37,6 @@ export const NavLink = ({ intent, ...link }: NavLinkProps) => (
 
 const ActiveLink = ({ intent = false, ...link }: NavLinkProps) => {
   const Anchor = intent ? IntentLink : Link
-  return <Anchor {...link} aria-current={within(usePathname(), link.href) ? 'page' : undefined} onNavigate={closeNavigation} />
+  const active = `${usePathname()}/`.startsWith(`${link.href}/`)
+  return <Anchor {...link} aria-current={active ? 'page' : undefined} onNavigate={closeNavigation} />
 }
