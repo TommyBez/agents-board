@@ -22,7 +22,7 @@ const clip = (text: string | null) => (text ?? '').slice(0, PREVIEW_LENGTH) || u
 export const nonEmpty = <Value extends object>(value: Value) => (Object.keys(value).length > 0 ? value : undefined)
 
 export const claimInfo = ({ until, epoch }: { until: string; epoch: number }) => {
-  const seconds = Math.max(0, Math.round((new Date(until).getTime() - Date.now()) / 1000))
+  const seconds = Math.max(0, Math.round((Date.parse(until) - Date.now()) / 1000))
   return { until, epoch, renewWithinSeconds: Math.floor(seconds * 0.6) }
 }
 

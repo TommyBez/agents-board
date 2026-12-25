@@ -58,11 +58,10 @@ const writeResumablePlan = async (caller: Caller, channel: string, plan: TaskInB
     }
     await checkAccess()
     const cause = asBoardError(error.cause)
-    const failure = cause ? toFailure(cause) : { code: 'unconfirmed', message: 'A write could not be confirmed.' }
     return {
       complete: false,
       tasks: receipts(error.created, plan),
-      failure,
+      failure: cause ? toFailure(cause) : { code: 'unconfirmed', message: 'A write could not be confirmed.' },
       retry: !cause || cause.status === 0 || cause.status === 429 || cause.status >= 500 ? 'repeat_same_request' : 'check_failure',
     }
   }

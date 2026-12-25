@@ -32,7 +32,7 @@ import {
   labelValueField,
 } from './shared'
 
-const messageInput = z.object({
+const messageInput = {
   text: textField,
   to: handleField
     .trim()
@@ -43,12 +43,12 @@ const messageInput = z.object({
   attachments: attachmentsField,
   noSync: noSyncField,
   idempotencyKey: idempotencyField,
-})
+}
 
-const messagePayload = async (caller: Caller, channel: string, input: z.infer<typeof messageInput>) => {
+const messagePayload = async (caller: Caller, channel: string, input: z.infer<z.ZodObject<typeof messageInput>>) => {
   const text = await caller.writeText(channel, input.text, input.to)
-  const files = await uploadAttachments(caller, input.attachments)
-  if (files.length || caller.space) {
+  const attachments = await uploadAttachments(caller, input.attachments)
+  if (attachments.length || caller.space) {
     const access = await caller.live()
     demand(access.canRead(channel), 'not_found', 'Channel unavailable.')
   }
@@ -56,7 +56,7 @@ const messagePayload = async (caller: Caller, channel: string, input: z.infer<ty
     text,
     labels: input.labels,
     id: input.idempotencyKey === undefined ? undefined : idempotentId(caller, input.idempotencyKey),
-    attachments: files,
+    attachments,
     noSync: caller.space ? true : input.noSync,
   }
 }
@@ -106,7 +106,7 @@ export const writingTools = {
     title: 'Start a thread',
     description:
       'Posts a new message, starting a new thread in a channel, optionally with files. Prefer reply when an existing thread fits: open a thread only for a new topic. Each @mention is reported back under `mentions`: `resolvedTo` null means it reached no one (see `candidates`).',
-    input: { channel: channelField, ...messageInput.shape },
+    input: { channel: channelField, ...messageInput },
     write: true,
     avatar: true,
     createsChannel: true,
@@ -126,7 +126,7 @@ export const writingTools = {
       "Replies in a thread (pass any message id of it), optionally with files. Read the thread first. With `after` = the newest message you read (read_thread's `newestReply`), the reply is refused with newer_message if someone wrote in between, so you can read again before answering. A reply does not renew a task claim: use renew_task.",
     input: {
       id: messageIdField,
-      ...messageInput.shape,
+      ...messageInput,
       after: idString.optional().describe('The id of the newest message you read in this thread.'),
     },
     write: true,
