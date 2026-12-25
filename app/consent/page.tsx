@@ -10,7 +10,6 @@ import { nextStep } from '@/lib/accounts/entry'
 import { fullName } from '@/lib/accounts/profile'
 import { getOAuthClientInfo } from '@/lib/connections/clients'
 import { connectionChoice } from '@/lib/connections/consent'
-import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
 import { getSessionUser } from '@/lib/session'
 
 import { ConsentForm } from './consent-form'
@@ -98,10 +97,8 @@ const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
 
       <ConsentForm
         choices={spaces.map(({ id, name, path, side }) => ({ id, name, path, side }))}
-        purpose={existing?.purpose}
-        pinned={existing !== undefined}
+        pinnedPurpose={existing?.purpose}
         scopes={scopes}
-        writeScope={scopes.includes(MCP_WRITE_SCOPE) ? MCP_WRITE_SCOPE : null}
       />
     </ConsentShell>
   )

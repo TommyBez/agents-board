@@ -6,37 +6,33 @@ import { FormError, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/for
 import { authClient } from '@/lib/auth-client'
 import { MAX_PURPOSE } from '@/lib/connections/choice'
 import type { ConsentChoice } from '@/lib/connections/consent'
-import { scopeLabel } from '@/lib/connections/scopes'
+import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
 import { isShared } from '@/lib/spaces/identity'
 import { spaceTitle } from '@/lib/spaces/model'
 import type { SpaceOption } from '@/lib/spaces/model'
 
 interface ConsentFormProps {
   choices: SpaceOption[]
-  purpose?: string
-  pinned: boolean
+  pinnedPurpose?: string
   scopes: string[]
-  writeScope: string | null
 }
 
-export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpose, pinned }: ConsentFormProps) => {
+export const ConsentForm = ({ scopes, choices, pinnedPurpose }: ConsentFormProps) => {
   const [spaceId, setSpaceId] = useState(choices.length === 1 ? choices[0].id : '')
-  const [purpose, setPurpose] = useState(initialPurpose ?? '')
+  const [purpose, setPurpose] = useState(pinnedPurpose ?? '')
   const shared = !!spaceId && isShared(spaceId)
   const [allowWrite, setAllowWrite] = useState(false)
   const [pending, setPending] = useState<'accept' | 'deny' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const granted = scopes.filter((scope) => allowWrite || scope !== writeScope)
+  const withoutWrite = scopes.filter((scope) => scope !== MCP_WRITE_SCOPE)
+  const granted = allowWrite ? scopes : withoutWrite
 
   const decide = async (accept: boolean) => {
     setPending(accept ? 'accept' : 'deny')
     setError(null)
     const choice: ConsentChoice = { spaceId, purpose: shared ? purpose : '' }
     const response = await authClient.oauth2
-      .consent({
-        accept,
-        ...(accept ? { scope: granted.join(' '), fetchOptions: { body: choice } } : {}),
-      })
+      .consent({ accept, ...(accept && { scope: granted.join(' '), fetchOptions: { body: choice } }) })
       .catch(() => null)
     if (response && !response.error) {
       return
@@ -99,9 +95,9 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
         </section>
       ) : (
         <p role="alert" className="bg-muted rounded-md p-3 text-sm">
-          {pinned
-            ? 'Collegamento inattivo. Avviane uno nuovo dall’app.'
-            : 'Nessuno spazio abilitato. Apri l’invito o contatta il referente.'}
+          {pinnedPurpose === undefined
+            ? 'Nessuno spazio abilitato. Apri l’invito o contatta il referente.'
+            : 'Collegamento inattivo. Avviane uno nuovo dall’app.'}
         </p>
       )}
       {spaceId && (
@@ -110,16 +106,14 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
             Potrà
           </h2>
           <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
-            {scopes
-              .filter((scope) => scope !== writeScope)
-              .map((scope) => (
-                <li key={scope} className="flex gap-2">
-                  <span aria-hidden className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
-                  {scopeLabel(scope, shared)}
-                </li>
-              ))}
+            {withoutWrite.map((scope) => (
+              <li key={scope} className="flex gap-2">
+                <span aria-hidden className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+                {scopeLabel(scope, shared)}
+              </li>
+            ))}
           </ul>
-          {writeScope !== null && (
+          {scopes.includes(MCP_WRITE_SCOPE) && (
             <label className="flex items-start gap-2 rounded-md border p-3 text-sm leading-relaxed">
               <input
                 type="checkbox"
@@ -132,7 +126,7 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
               />
               <span>
                 <strong className="block font-medium">Consenti anche la scrittura</strong>
-                {scopeLabel(writeScope, shared)}
+                {scopeLabel(MCP_WRITE_SCOPE, shared)}
               </span>
             </label>
           )}
