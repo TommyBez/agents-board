@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 
 import { ChannelSelect } from './channel-select'
 import { actorItem, Choice } from './choice'
+import type { Controlled } from './choice'
 import type { TaskBoardMode } from './task-board'
 import { isFiltering, STATUS_FILTERS, UNASSIGNED } from './task-filters'
 import type { TaskFilters } from './task-filters'
@@ -20,21 +21,19 @@ const LAYOUTS = [
 ] as const
 export type TaskLayout = (typeof LAYOUTS)[number]['value']
 
-interface TaskFilterBarProps {
+interface TaskFilterBarProps extends Controlled<TaskFilters> {
   kind: TaskBoardMode['kind']
   tasks: ChatTask[]
   projects: ProjectOverview[]
-  filters: TaskFilters
-  onChange: (patch: Partial<TaskFilters>) => void
   onReset: () => void
   layout: TaskLayout
   onLayout: (layout: TaskLayout) => void
 }
 
-export const TaskFilterBar = ({ kind, tasks, projects, filters, onChange, onReset, layout, onLayout }: TaskFilterBarProps) => {
+export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange, onReset, layout, onLayout }: TaskFilterBarProps) => {
   const [expanded, setExpanded] = useState(false)
   const setPerson = (person: string) => {
-    onChange({ person })
+    onChange({ ...filters, person })
   }
   return (
     <div className="space-y-2.5">
@@ -53,15 +52,15 @@ export const TaskFilterBar = ({ kind, tasks, projects, filters, onChange, onRese
             placeholder="Filtra task…"
             value={filters.query}
             onChange={(e) => {
-              onChange({ query: e.target.value })
+              onChange({ ...filters, query: e.target.value })
             }}
           />
         </label>
         <Choice
           label="Stato e priorità"
           value={filters.status}
-          onChange={(value) => {
-            onChange({ status: value })
+          onChange={(status) => {
+            onChange({ ...filters, status })
           }}
           compact
           className="@xl:w-[165px]"
@@ -110,7 +109,7 @@ export const TaskFilterBar = ({ kind, tasks, projects, filters, onChange, onRese
               all="Tutti i canali"
               value={filters.scope}
               onChange={(scope) => {
-                onChange({ scope, person: '', project: '' })
+                onChange({ ...filters, scope, person: '', project: '' })
               }}
             />
           )}
@@ -126,7 +125,7 @@ export const TaskFilterBar = ({ kind, tasks, projects, filters, onChange, onRese
               label="Filtra per progetto"
               value={filters.project}
               onChange={(project) => {
-                onChange({ project })
+                onChange({ ...filters, project })
               }}
               items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map(({ name }) => ({ value: name, label: name }))]}
             />

@@ -70,15 +70,7 @@ const FieldsDialog = ({ task, tasks }: TaskDialogProps) => {
       action={async () => await updateTaskFields({ id: task.id, fields, expected: current })}
     >
       <ChannelTasks list={list} onChange={setList}>
-        {(items) => (
-          <FieldInputs
-            fields={fields}
-            onChange={(patch) => {
-              setFields({ ...fields, ...patch })
-            }}
-            tasks={items}
-          />
-        )}
+        {(items) => <FieldInputs value={fields} onChange={setFields} tasks={items} />}
       </ChannelTasks>
     </TaskForm>
   )

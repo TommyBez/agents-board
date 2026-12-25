@@ -39,27 +39,20 @@ import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { Choice, CHOICE_POPUP, CHOICE_ROW } from './choice'
+import type { Controlled } from './choice'
 import { localDate, tomorrow } from './format'
 import { paged, Pages } from './paged'
 import type { Paged } from './paged'
 import { PRIORITY } from './task-card'
 
-export const FieldInputs = ({
-  fields,
-  onChange,
-  tasks,
-}: {
-  fields: TaskFields
-  onChange: (fields: Partial<TaskFields>) => void
-  tasks: ChatTask[]
-}) => {
+export const FieldInputs = ({ value: fields, onChange, tasks }: Controlled<TaskFields> & { tasks: ChatTask[] }) => {
   const projects = [...new Set(tasks.map((task) => task.project).filter(Boolean))]
   return (
     <>
       <Autocomplete
         value={fields.project}
         onValueChange={(project) => {
-          onChange({ project })
+          onChange({ ...fields, project })
         }}
         openOnFocus
       >
@@ -84,7 +77,7 @@ export const FieldInputs = ({
         showLabel
         value={fields.priority}
         onChange={(priority) => {
-          onChange({ priority })
+          onChange({ ...fields, priority })
         }}
         items={PRIORITIES.map((value) => ({
           value,
@@ -95,22 +88,14 @@ export const FieldInputs = ({
       <DueDate
         value={fields.due}
         onChange={(due) => {
-          onChange({ due })
+          onChange({ ...fields, due })
         }}
       />
     </>
   )
 }
 
-export const NeedsInput = ({
-  choices,
-  value,
-  onChange,
-}: {
-  choices: { id: string; text: string }[]
-  value: string[]
-  onChange: (value: string[]) => void
-}) => {
+export const NeedsInput = ({ choices, value, onChange }: Controlled<string[]> & { choices: { id: string; text: string }[] }) => {
   if (!choices.length && !value.length) {
     return null
   }
@@ -149,7 +134,7 @@ export const NeedsInput = ({
   )
 }
 
-const DueDate = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
+const DueDate = ({ value, onChange }: Controlled<string>) => {
   const id = useId()
   return (
     <div className="label">

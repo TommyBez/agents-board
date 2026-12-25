@@ -13,6 +13,7 @@ import type { ChatTask, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { ChannelSelect } from './channel-select'
+import type { Controlled } from './choice'
 import { useDates } from './dates'
 import { Empty } from './empty'
 import { ROW_LIST } from './row-layout'
@@ -80,9 +81,6 @@ export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: T
   const personal = mode.kind === 'mine'
   const router = useRouter()
   const [filters, setFilters] = useState<TaskFilters>({ ...NO_FILTERS, status: personal ? 'open' : 'all' })
-  const change = (patch: Partial<TaskFilters>) => {
-    setFilters((current) => ({ ...current, ...patch }))
-  }
   const reset = () => {
     setFilters(NO_FILTERS)
   }
@@ -96,7 +94,7 @@ export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: T
   return (
     <div className="scroll-pane @container" ref={pane}>
       <div className="page space-y-5">
-        {personal && <PersonalCounters tasks={tasks} partial={more} status={filters.status} onChange={change} />}
+        {personal && <PersonalCounters tasks={tasks} partial={more} value={filters} onChange={setFilters} />}
         {mode.kind === 'project' && tasks.length > 0 && <ProjectStatus items={tasks} partial={more} />}
         {mode.kind === 'all' && projects.length > 0 && <ProjectCards projects={projects} />}
         {mode.kind === 'person' && mode.actor.canWrite === false && <p className="subtle">Agente in sola lettura</p>}
@@ -104,8 +102,8 @@ export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: T
           kind={mode.kind}
           tasks={tasks}
           projects={projects}
-          filters={filters}
-          onChange={change}
+          value={filters}
+          onChange={setFilters}
           onReset={reset}
           layout={layout}
           onLayout={setPreferred}
@@ -153,16 +151,14 @@ export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: T
   )
 }
 
-interface PersonalCountersProps {
+interface PersonalCountersProps extends Controlled<TaskFilters> {
   tasks: ChatTask[]
   partial: boolean
-  status: StatusFilter
-  onChange: (patch: Pick<TaskFilters, 'status'>) => void
 }
 
 const COUNTED = new Set<StatusFilter>(['mine', 'agents', 'decision', 'overdue'])
 
-const PersonalCounters = ({ tasks, partial, status, onChange }: PersonalCountersProps) => {
+const PersonalCounters = ({ tasks, partial, value: filters, onChange }: PersonalCountersProps) => {
   const perspective = usePerspective()
   return (
     <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
@@ -171,11 +167,11 @@ const PersonalCounters = ({ tasks, partial, status, onChange }: PersonalCounters
           key={value}
           className={cn(
             'hover:bg-muted flex flex-col gap-1 rounded-xl border p-3.5 text-left',
-            status === value && 'border-primary/40 bg-accent/70'
+            filters.status === value && 'border-primary/40 bg-accent/70'
           )}
-          aria-pressed={status === value}
+          aria-pressed={filters.status === value}
           onClick={() => {
-            onChange({ status: status === value ? 'open' : value })
+            onChange({ ...filters, status: filters.status === value ? 'open' : value })
           }}
         >
           <span className="text-muted-foreground text-[13px]">{label}</span>

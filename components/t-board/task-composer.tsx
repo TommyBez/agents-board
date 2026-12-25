@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils'
 
 import { AssigneeSelect } from './assignee-select'
 import { ChannelSelect } from './channel-select'
+import type { Controlled } from './choice'
 import { MentionButton, MentionMenu } from './mention-menu'
 import { closeNavigation } from './sidebar-nav'
 import { ChannelTasks, FieldInputs, NeedsInput, taskList } from './task-fields'
@@ -238,7 +239,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
                             change({ assignee })
                           }}
                         />
-                        <FieldInputs fields={step} onChange={change} tasks={items} />
+                        <FieldInputs value={step} onChange={change} tasks={items} />
                       </div>
                       <NeedsInput
                         choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
@@ -306,17 +307,7 @@ const PlanSteps = ({ steps, active, onChange }: { steps: PlanStep[]; active: num
   </div>
 )
 
-const StepText = ({
-  channel,
-  value,
-  onChange,
-  label,
-}: {
-  channel: string
-  value: string
-  onChange: (value: string) => void
-  label: string
-}) => {
+const StepText = ({ channel, label, value, onChange }: Controlled<string> & { channel: string; label: string }) => {
   const menu = useMemo(() => createTriggerMenuController(), [])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   return (

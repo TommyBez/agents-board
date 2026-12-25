@@ -19,6 +19,11 @@ import { Avatar } from '@/components/ui/avatar'
 import type { AvatarProps } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 
+export interface Controlled<Value> {
+  value: Value
+  onChange: (value: Value) => void
+}
+
 export interface ChoiceItem<Value extends string = string> {
   value: Value
   label: string
