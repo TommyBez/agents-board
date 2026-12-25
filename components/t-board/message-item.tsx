@@ -1,5 +1,5 @@
 import { MenuGroup, MenuItem } from '@ui-sdk/react/menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { BookmarkPlus, Copy, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -81,7 +81,6 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
   const { pending, handleSave } = useSaveToInbox(id)
   const editing = useDialog()
   const converting = useDialog()
-  const [showReactions, setShowReactions] = useState(false)
   const [reactions, toggle] = useOptimistic(message.reactions, toggledReaction)
   const label = useId()
   const mine = new Set(reactions.filter((row) => row.mine).map((row) => row.emoji))
@@ -91,7 +90,6 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
     { title: 'Salva in posta', icon: BookmarkPlus, handleSelect: handleSave },
   ].filter((item) => item !== undefined && item !== false)
   const react = (emoji: string) => () => {
-    setShowReactions(false)
     startTransition(async () => {
       toggle(emoji)
       await attemptOrToast(async () => await toggleReaction({ id, emoji, remove: mine.has(emoji) }))
@@ -168,13 +166,13 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
             )}
             <div className={cn('absolute top-1.5 right-2 z-10 flex items-center', HOVER_TOOLBAR)}>
               <div className="desktop:contents hidden">
-                <Popover open={showReactions} onOpenChange={setShowReactions}>
+                <Popover>
                   <PopoverTrigger title="Aggiungi reazione" aria-label="Aggiungi reazione" className="icon-btn" disabled={pending}>
                     <SmilePlus />
                   </PopoverTrigger>
                   <PopoverContent className="surface z-50 flex rounded-xl p-1" side="top" sideOffset={6} aria-label="Reazioni">
                     {CHOICES.map(({ emoji, glyph, name }) => (
-                      <Button
+                      <PopoverClose
                         key={emoji}
                         onClick={react(emoji)}
                         className="icon-btn size-9 text-lg"
@@ -183,7 +181,7 @@ export const MessageRow = ({ message, place, highlight, match, onReply, children
                         aria-pressed={mine.has(emoji)}
                       >
                         {glyph}
-                      </Button>
+                      </PopoverClose>
                     ))}
                   </PopoverContent>
                 </Popover>
