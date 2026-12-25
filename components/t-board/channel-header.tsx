@@ -38,16 +38,14 @@ export const ChannelHeader = ({ channel }: { channel: Promise<string> }) => {
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <SearchButton scoped title="Cerca nel canale" />
           <RegionError label="le azioni del canale">
-            <Suspense fallback={null}>
-              {Promise.all([channel, members]).then(([path, data]) => data.isPrivate && <ChannelMembers channel={path} data={data} />)}
-            </Suspense>
+            <Suspense fallback={null}>{members.then((view) => view.isPrivate && <ChannelMembers {...view} />)}</Suspense>
             <Suspense fallback={<ChannelActionsSkeleton />}>
               {Promise.all([channel, followed()]).then(([path, channels]) => (
                 <FollowChannelButton channel={path} followed={channels.includes(path)} />
               ))}
             </Suspense>
             <Suspense fallback={null}>
-              {Promise.all([channel, members]).then(([path, data]) => data.viewerMayArchive && <ArchiveChannelButton channel={path} />)}
+              {members.then((view) => view.viewerMayArchive && <ArchiveChannelButton channel={view.channel} />)}
             </Suspense>
           </RegionError>
           <NewTaskButton className="button primary ml-1.5 px-2.5 @md:ml-3 @md:px-3" aria-label="Nuovo task" title="Nuovo task">

@@ -15,26 +15,21 @@ import type { NamedActor } from '@/lib/types'
 import { actorItem, Choice } from './choice'
 import { useDirectory, useViewer } from './workspace-data'
 
-interface ChannelMembersProps {
-  channel: string
-  data: ChannelMembersView
-}
-
-export const ChannelMembers = (props: ChannelMembersProps) => {
-  const count = props.data.members.length
+export const ChannelMembers = (view: ChannelMembersView) => {
+  const count = view.members.length
   return (
     <DialogButton
       icon={Users}
       label={count}
       className="small text-muted-foreground mr-1"
-      aria-label={`Membri di #${props.channel} (${count})`}
+      aria-label={`Membri di #${view.channel} (${count})`}
       title="Membri del canale"
-      dialog={<MemberDialog {...props} />}
+      dialog={<MemberDialog {...view} />}
     />
   )
 }
 
-const MemberDialog = ({ channel, data }: ChannelMembersProps) => {
+const MemberDialog = ({ channel, owner, members, removable }: ChannelMembersView) => {
   const viewer = useViewer()
   const [handle, setHandle] = useState('')
   const { form, pending, error, dismiss } = useSubmission(
@@ -49,7 +44,7 @@ const MemberDialog = ({ channel, data }: ChannelMembersProps) => {
       <div className="scroll-pane space-y-4 p-5">
         <Suspense fallback={null}>
           <AddMember
-            members={data.members}
+            members={members}
             handle={handle}
             pending={pending}
             form={form}
@@ -60,7 +55,7 @@ const MemberDialog = ({ channel, data }: ChannelMembersProps) => {
           />
         </Suspense>
         <ul className="divide-y">
-          {data.members.map((member) => (
+          {members.map((member) => (
             <li key={member.handle} className="flex items-center gap-3 py-2.5">
               <Avatar {...member} />
               <div className="min-w-0 flex-1 text-sm">
@@ -70,10 +65,10 @@ const MemberDialog = ({ channel, data }: ChannelMembersProps) => {
                   {member.handle === viewer.handle && ' · Tu'}
                 </div>
               </div>
-              {member.handle === data.owner ? (
+              {member.handle === owner ? (
                 <span className="subtle">Creatore</span>
               ) : (
-                data.removable.includes(member.handle) && (
+                removable.includes(member.handle) && (
                   <button
                     type="button"
                     className="filter-btn"
