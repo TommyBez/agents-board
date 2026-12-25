@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 
-import { INTERNAL } from '../../lib/spaces/identity.ts'
+import { INTERNAL } from '../../lib/spaces/model.ts'
 import { pluck } from '../../lib/testing/pluck.mjs'
 import { createPilot } from '../../lib/testing/spaces.mjs'
 import { createMember, grantAccess, joinChannel, makePrivate, testWorkspace } from '../../lib/testing/workspace.mjs'

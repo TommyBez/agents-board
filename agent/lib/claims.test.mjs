@@ -59,8 +59,22 @@ test('a Board outage is not treated as an expired lease', async () => {
   await assert.rejects(settleClaim(db, board, proof('outage'), complete), unavailable)
 })
 
+const lost = failing(new BoardError('claim_lost', 'lease expired', 409))
+
+test('a settlement that takes again its own expired claim leaves no claim behind', async (t) => {
+  const claim = await storeClaim(db, proof('expired'))
+  const settle = t.mock.fn()
+  const lease = { epoch: 3, token: 'new', until: new Date(Date.now() + 300_000).toISOString(), task: { task: ready } }
+  const board = {
+    thread: () => ({ message: { id: 'expired', task: ready } }),
+    tasks: { claim: () => lease, held: (_, { token }) => ({ complete: token === 'new' ? settle : lost }) },
+  }
+  assert.equal(await settleClaim(db, board, claim, complete), true)
+  assert.equal(settle.mock.callCount(), 1)
+  assert.equal(await claimForTask(db, 'expired'), null)
+})
+
 test('late settlement leaves a new holder, live lease, blocked task or reassignment alone', async () => {
-  const lost = failing(new BoardError('claim_lost', 'lease expired', 409))
   const tasks = [
     { ...ready, epoch: 3 },
     { ...ready, state: 'claimed', claim: { until: new Date(Date.now() + 300_000).toISOString() } },

@@ -28,7 +28,7 @@ const claimedUntil = (until) => ({ state: 'claimed', claim: { actor: task.for, u
 
 const { db } = await testDatabase()
 await createMember(db, 'admin')
-await registerInternalChannels(db, ['design', 'private'])
+await registerChannels(db, ['design', 'private'])
 await authorizeThread(db, request)
 const prepare = async (team, record, admins = facts) => await prepareDispatch({ db, team, record, facts: admins })
 const dispatchStatus = async (team, record, admins) => {
