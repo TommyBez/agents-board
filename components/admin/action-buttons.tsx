@@ -15,18 +15,12 @@ export interface AdminAction {
 }
 
 export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
-  const { form, error } = useSubmission(async (data) => {
-    const chosen = actions.find(({ label }) => label === data.get('action'))
-    if (!chosen) {
-      throw new Error('Unknown admin action')
-    }
-    return await chosen.action()
-  })
+  const { form, error } = useSubmission(async (data) => await actions[Number(data.get('action'))].action())
   return (
     <form {...form} className="inline-flex flex-col items-end gap-1">
       <span className="flex flex-wrap gap-2">
-        {actions.map((action) => (
-          <ActionButton key={action.label} {...action} />
+        {actions.map((action, index) => (
+          <ActionButton key={action.label} {...action} value={String(index)} />
         ))}
       </span>
       {error !== null && (
@@ -38,11 +32,11 @@ export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
   )
 }
 
-const ActionButton = ({ label, pendingLabel = '…', danger = false }: AdminAction) => {
+const ActionButton = ({ value, label, pendingLabel = '…', danger = false }: AdminAction & { value: string }) => {
   const { pending, data } = useFormStatus()
   return (
-    <button type="submit" name="action" value={label} disabled={pending} className={cn(SECONDARY_BUTTON, danger && 'text-destructive')}>
-      {pending && data?.get('action') === label ? pendingLabel : label}
+    <button type="submit" name="action" value={value} disabled={pending} className={cn(SECONDARY_BUTTON, danger && 'text-destructive')}>
+      {pending && data?.get('action') === value ? pendingLabel : label}
     </button>
   )
 }
