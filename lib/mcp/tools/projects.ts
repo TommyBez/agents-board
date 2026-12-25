@@ -9,25 +9,21 @@ import { taskSnapshot } from '@/lib/tasks/snapshot'
 import { defineTool } from './define'
 import { channelField, cursorField, limitField, projectField } from './shared'
 
-export const projectTools = [
-  defineTool(
-    'list_projects',
-    {
-      title: 'Review projects and next deadlines',
-      description:
-        'Summaries of readable tasks with a project label. Use reviewIds for blocked or failed work and readyIds for candidates, then read_thread before acting. Canceled tasks do not count toward progress. When partial, counts cover this page only. Continue with after=cursor until null and combine rows by name. Use list_tasks for assignees and details.',
-      input: {
-        channel: channelField.optional(),
-        project: projectField.optional(),
-        after: cursorField,
-        limit: limitField(100, 100).describe('Tasks per page, grouped by project.'),
-      },
-      target: { channel: 'channel' },
-      shared: {},
+export const projectTools = {
+  list_projects: defineTool({
+    title: 'Review projects and next deadlines',
+    description:
+      'Summaries of readable tasks with a project label. Use reviewIds for blocked or failed work and readyIds for candidates, then read_thread before acting. Canceled tasks do not count toward progress. When partial, counts cover this page only. Continue with after=cursor until null and combine rows by name. Use list_tasks for assignees and details.',
+    input: {
+      channel: channelField.optional(),
+      project: projectField.optional(),
+      after: cursorField,
+      limit: limitField(100, 100).describe('Tasks per page, grouped by project.'),
     },
-    async ({ channel, project, after, limit }, caller) => {
+    shared: {},
+    run: async ({ channel, project, after, limit }, caller) => {
       const page = await taskQueuePage(caller.board, {
-        channel: channel === undefined ? undefined : caller.channel(channel),
+        channel,
         state: 'all',
         after,
         limit,
@@ -36,13 +32,7 @@ export const projectTools = [
       const live = await caller.access.recheck()
       const tasks = page.tasks.flatMap(({ message }) => {
         const task = message.deleted ? null : taskSnapshot(message)
-        if (!task || !live.canRead(task.channel)) {
-          return []
-        }
-        if (!validProject(task.project)) {
-          return []
-        }
-        return [{ id: task.id, channel: task.channel, state: task.state, project: task.project, priority: task.priority, due: task.due }]
+        return task && live.canRead(task.channel) && validProject(task.project) ? [{ ...task, project: task.project }] : []
       })
       return {
         projects: projectsOf(tasks).map((summary) => ({
@@ -52,6 +42,6 @@ export const projectTools = [
         cursor: page.next,
         partial: after !== undefined || page.next !== null,
       }
-    }
-  ),
-]
+    },
+  }),
+}

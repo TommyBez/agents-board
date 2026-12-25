@@ -11,55 +11,37 @@ import { channelField, idString, labelsField, messageIdField, noSyncField, textF
 const durationField = z.string().regex(/^\d{1,5}(?:s|m|h|d)$/u, 'A duration like "30s", "10m", "2h" or "1d".')
 const timeField = z.iso.datetime({ offset: true })
 
-const destinationOf = (channel?: string, thread?: string): { channel: string } | { thread: string } => {
-  if (thread !== undefined && channel === undefined) {
-    return { thread }
-  }
-  if (channel !== undefined && thread === undefined) {
-    return { channel }
-  }
-  throw new ToolError('invalid_request', 'Pass either channel or thread.')
-}
-
-export const scheduleTools = [
-  defineTool(
-    'schedule_message',
-    {
-      title: 'Schedule a message',
-      description:
-        'Posts a message later, as you: once (`in` a duration or `at` a time) or repeatedly (`every`), stopping `until` a time or after `times` sends. Target a channel (each send starts a thread) or a thread (each send is a reply). No files. Your schedules stop when the person you act for revokes this connection, is suspended, deletes your identity, or loses access to the channel.',
-      input: {
-        channel: channelField.optional().describe('Post each send as a new thread in this channel.'),
-        thread: messageIdField.optional().describe('Post each send as a reply in this thread.'),
-        text: textField,
-        labels: labelsField,
-        in: durationField.optional().describe('Send once after this long, e.g. "10m".'),
-        at: timeField.optional().describe('Send (first) at this ISO 8601 time, with its offset.'),
-        every: durationField.optional().describe('Repeat this often, e.g. "1d".'),
-        until: timeField.optional().describe('Stop repeating after this ISO 8601 time.'),
-        times: z.number().int().min(1).max(1000).optional().describe('Stop after this many sends.'),
-        noSync: noSyncField,
-      },
-      write: true,
-      target: { channel: 'channel', message: 'thread', createsChannel: true },
+export const scheduleTools = {
+  schedule_message: defineTool({
+    title: 'Schedule a message',
+    description:
+      'Posts a message later, as you: once (`in` a duration or `at` a time) or repeatedly (`every`), stopping `until` a time or after `times` sends. Target a channel (each send starts a thread) or a thread (each send is a reply). No files. Your schedules stop when the person you act for revokes this connection, is suspended, deletes your identity, or loses access to the channel.',
+    input: {
+      channel: channelField.optional().describe('Post each send as a new thread in this channel.'),
+      thread: messageIdField.optional().describe('Post each send as a reply in this thread.'),
+      text: textField,
+      labels: labelsField,
+      in: durationField.optional().describe('Send once after this long, e.g. "10m".'),
+      at: timeField.optional().describe('Send (first) at this ISO 8601 time, with its offset.'),
+      every: durationField.optional().describe('Repeat this often, e.g. "1d".'),
+      until: timeField.optional().describe('Stop repeating after this ISO 8601 time.'),
+      times: z.number().int().min(1).max(1000).optional().describe('Stop after this many sends.'),
+      noSync: noSyncField,
     },
-    async ({ channel, thread, text, labels, in: delay, at, every, until, times, noSync }, caller) => {
-      const destination = destinationOf(channel, thread)
+    write: true,
+    message: 'thread',
+    createsChannel: true,
+    run: async ({ channel, thread, text, labels, in: delay, at, every, until, times, noSync }, caller) => {
+      const destination = channel ?? thread
+      if (destination === undefined || (channel !== undefined && thread !== undefined)) {
+        throw new ToolError('invalid_request', 'Pass either channel or thread.')
+      }
       if (delay === undefined && at === undefined && every === undefined) {
         throw new ToolError('invalid_request', 'Say when: in, at or every.')
       }
-      let target: string | { re: string }
-      let where: string
-      if ('thread' in destination) {
-        const root = await caller.rootOf(destination.thread)
-        where = root.channel
-        target = { re: destination.thread }
-      } else {
-        where = caller.channel(destination.channel)
-        target = where
-      }
-      const schedule = await caller.board.schedule(target, {
-        text: await caller.writeText(where, text),
+      const where = channel === undefined ? await caller.rootOf(destination) : { channel }
+      const schedule = await caller.board.schedule(channel ?? { re: destination }, {
+        text: await caller.writeText(where.channel, text),
         labels,
         in: delay,
         at,
@@ -69,54 +51,47 @@ export const scheduleTools = [
         ...(noSync === true ? { noSync } : {}),
       })
       return { schedule: scheduleView(schedule) }
-    }
-  ),
-
-  defineTool(
-    'list_schedules',
-    {
-      title: 'List schedules',
-      description:
-        'Scheduled messages in the channels you can read: pending ones, or with all=true also done and canceled. Narrow to a channel or a thread.',
-      input: {
-        channel: channelField.optional(),
-        thread: messageIdField.optional(),
-        all: z.boolean().default(false).describe('Include done and canceled schedules.'),
-      },
-      target: { channel: 'channel', message: 'thread' },
     },
-    async ({ channel, thread, all }, caller) => {
+  }),
+
+  list_schedules: defineTool({
+    title: 'List schedules',
+    description:
+      'Scheduled messages in the channels you can read: pending ones, or with all=true also done and canceled. Narrow to a channel or a thread.',
+    input: {
+      channel: channelField.optional(),
+      thread: messageIdField.optional(),
+      all: z.boolean().default(false).describe('Include done and canceled schedules.'),
+    },
+    message: 'thread',
+    run: async ({ channel, thread, all }, caller) => {
+      if (channel !== undefined && !caller.access.canRead(channel)) {
+        throw notFound(`Channel "${channel}"`)
+      }
       if (thread !== undefined) {
         await caller.rootOf(thread)
       }
-      const schedules = await caller.board.schedules({
-        ...(channel === undefined ? {} : { channel: caller.channel(channel) }),
-        ...(thread === undefined ? {} : { re: thread }),
-        all,
-      })
+      const schedules = await caller.board.schedules({ channel, re: thread, all })
       return { schedules: schedules.filter((schedule) => caller.access.canRead(schedule.channel)).map(scheduleView) }
-    }
-  ),
-
-  defineTool(
-    'cancel_schedule',
-    {
-      title: 'Cancel a schedule',
-      description: 'Stops a scheduled message you created under this identity (the same "as"). Messages it already posted stay.',
-      input: { id: idString.describe('The schedule id (from list_schedules).'), channel: channelField.optional() },
-      write: true,
-      destructive: true,
-      idempotent: true,
-      target: { channel: 'channel' },
     },
-    async ({ id, channel }, caller) => {
-      const schedules = await caller.board.schedules({ all: true, ...(channel === undefined ? {} : { channel: caller.channel(channel) }) })
+  }),
+
+  cancel_schedule: defineTool({
+    title: 'Cancel a schedule',
+    description: 'Stops a scheduled message you created under this identity (the same "as"). Messages it already posted stay.',
+    input: { id: idString.describe('The schedule id (from list_schedules).'), channel: channelField.optional() },
+    message: null,
+    write: true,
+    destructive: true,
+    idempotent: true,
+    run: async ({ id, channel }, caller) => {
+      const schedules = await caller.board.schedules({ all: true, channel })
       const schedule = schedules.find((item) => item.id === id)
       if (!schedule || !caller.access.canRead(schedule.channel)) {
         throw notFound(`Schedule "${id}"`)
       }
       const author = scheduleAuthor(schedule)
-      if (author !== caller.identity.profile) {
+      if (author !== caller.profile) {
         throw new ToolError(
           'forbidden',
           `Not allowed: schedule "${id}" was created by @${author}; you can cancel only the schedules your own identity created.`
@@ -124,6 +99,6 @@ export const scheduleTools = [
       }
       const result = await caller.board.cancelSchedule(id)
       return { schedule: scheduleView(result.schedule), canceled: result.canceled }
-    }
-  ),
-]
+    },
+  }),
+}

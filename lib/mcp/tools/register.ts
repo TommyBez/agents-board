@@ -1,40 +1,15 @@
 import 'server-only'
-import { isSpecType, requireScopes } from '@modelcontextprotocol/server'
-import type { McpServer, Result, ServerContext, Tool as ListedTool } from '@modelcontextprotocol/server'
+import { requireScopes } from '@modelcontextprotocol/server'
+import type { McpServer, ServerContext } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
 
 import { activeConnection, buildCaller } from '../context'
-import type { CallTarget, Connection } from '../context'
+import type { CallInput } from '../context'
 import { toFailure, ToolError } from '../errors'
-import { callable, variantIn } from './define'
+import { variantIn } from './define'
 import type { Tool } from './define'
-
-type CallInput = Record<string, unknown> & { as?: string; avatar?: string }
-
-const isRecord = (data: unknown): data is Record<string, unknown> => typeof data === 'object' && data !== null && !Array.isArray(data)
-
-const json = (data: unknown, textOnly = false) => {
-  const structured = isRecord(data) ? data : { result: data }
-  const content = [{ type: 'text' as const, text: JSON.stringify(structured) }]
-  return textOnly ? { content } : { content, structuredContent: structured }
-}
-
-const targetOf = ({ target }: Tool, args: CallInput): CallTarget => {
-  if (target === 'directory') {
-    return target
-  }
-  const named = (field?: string) => {
-    const value = field === undefined ? undefined : args[field]
-    return typeof value === 'string' ? value : undefined
-  }
-  const message = named(target.message)
-  if (message !== undefined) {
-    return { message }
-  }
-  return { channel: named(target.channel), createsChannel: target.createsChannel }
-}
 
 const sharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
   const hidden = Object.keys(args).filter(
@@ -64,29 +39,23 @@ const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: Se
   let hideDetail = false
   try {
     const connection = await activeConnection(ctx.http?.authInfo)
-    const { space } = connection
-    hideDetail = Boolean(space)
-    const variant = space && variantIn(space, tool, connection)
-    if (space && !variant) {
+    hideDetail = Boolean(connection.space)
+    const variant = variantIn(tool, connection)
+    if (connection.space && !variant) {
       throw new ToolError(
         'forbidden',
         'This action is outside the connection. Sensitive decisions require the designated person in T-Board. See whoami.'
       )
     }
-    const input = variant && sharedInput(tool, variant.input, args)
-    const caller = await buildCaller(connection, {
-      as: args.as,
-      avatar: args.avatar,
-      write: Boolean(tool.write),
-      target: targetOf(tool, args),
-      tools: tools.filter((other) => callable(other, connection)),
-    })
-    if (!space) {
-      return json(await tool.run(args, caller, ctx), tool.textOnly)
+    const input = connection.space && variant ? sharedInput(tool, variant.input, args) : args
+    const caller = await buildCaller(connection, tool, args, tools)
+    const { space } = connection
+    const result = space && variant?.run ? await variant.run(input, caller, space) : await tool.run(args, caller, ctx)
+    if (space) {
+      await caller.live()
     }
-    const result = variant?.run && input ? await variant.run(input, caller, space) : await tool.run(args, caller, ctx)
-    await caller.live()
-    return json(result, tool.textOnly)
+    const content = [{ type: 'text' as const, text: JSON.stringify(result) }]
+    return tool.textOnly === true ? { content } : { content, structuredContent: result }
   } catch (error) {
     const failure = toFailure(error, tool.errors)
     if (hideDetail) {
@@ -97,52 +66,39 @@ const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: Se
   }
 }
 
-const acceptedInput = ({ input, shared }: Tool) => (shared ? shared.input.partial().extend(input.shape) : input)
-
-const listing = (listed: ListedTool, { description, input }: Pick<Tool, 'input'> & { description?: string }) => {
-  const inputSchema = { ...z.toJSONSchema(input, { io: 'input' }), type: 'object' as const }
-  return { ...listed, description: description ?? listed.description, inputSchema }
-}
-
-const offeredTools = (result: Result, tools: readonly Tool[], connection: Connection): Result => {
-  if (!Array.isArray(result.tools)) {
-    return result
-  }
-  const { space } = connection
-  const listed = new Map(result.tools.filter(isSpecType.Tool).map((tool) => [tool.name, tool]))
-  return {
-    ...result,
-    tools: tools.flatMap((tool) => {
-      const entry = listed.get(tool.name)
-      const contract = space ? variantIn(space, tool, connection) : tool
-      return entry && contract ? [listing(entry, contract)] : []
-    }),
-  }
-}
+const annotationsOf = ({ title, write = false, readOnlyHint = !write, destructive = false, idempotent = !write }: Tool) => ({
+  title,
+  readOnlyHint,
+  destructiveHint: write && destructive,
+  idempotentHint: idempotent,
+  openWorldHint: false,
+})
 
 export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
   for (const tool of tools) {
-    const { name, title, description, write = false, readOnlyHint, destructive = false, idempotent } = tool
     server.registerTool(
-      name,
+      tool.name,
       {
-        title,
-        description,
-        inputSchema: acceptedInput(tool),
-        annotations: {
-          title,
-          readOnlyHint: readOnlyHint ?? !write,
-          destructiveHint: write && destructive,
-          idempotentHint: idempotent ?? !write,
-          openWorldHint: false,
-        },
-        ...(write ? { scopeChallenge: requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) } : {}),
+        title: tool.title,
+        description: tool.description,
+        inputSchema: tool.shared ? tool.shared.input.partial().extend(tool.input.shape) : tool.input,
+        annotations: annotationsOf(tool),
+        ...(tool.write === true ? { scopeChallenge: requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) } : {}),
       },
       async (args: Record<string, unknown>, ctx: ServerContext) => await call(tool, tools, args, ctx)
     )
   }
   server.server.use('tools/list', async (request, ctx, next) => {
     const connection = await activeConnection(ctx.http?.authInfo)
-    return offeredTools(await next(request, ctx), tools, connection)
+    const offered = tools.flatMap((tool) => {
+      const contract = connection.space ? variantIn(tool, connection) : tool
+      if (!contract) {
+        return []
+      }
+      const { name, title } = tool
+      const inputSchema = { ...z.toJSONSchema(contract.input, { io: 'input' }), type: 'object' as const }
+      return [{ name, title, description: contract.description ?? tool.description, inputSchema, annotations: annotationsOf(tool) }]
+    })
+    return { ...(await next(request, ctx)), tools: offered }
   })
 }

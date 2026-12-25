@@ -1,13 +1,11 @@
 import 'server-only'
 import { isStalePage } from '@/lib/board/errors'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import type { ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { MAX_CURSOR } from '@/lib/inputs'
 import { getSessionUser } from '@/lib/session'
 import type { SessionMember } from '@/lib/session'
 import { openSpace } from '@/lib/spaces/access'
-import type { Space } from '@/lib/spaces/model'
 
 const HEADERS = { 'Cache-Control': 'private, no-store' }
 
@@ -27,27 +25,12 @@ export const sameAsMissing = () => new RouteError(404)
 
 export const unavailable = () => new RouteError(503)
 
-const expectedStatus = (error: unknown) => {
-  if (error instanceof RouteError) {
-    return error.status
-  }
-  return isStalePage(error) ? 400 : null
-}
-
 export const cursorParam = (query: URLSearchParams, name = 'after'): string | undefined => {
   const value = query.get(name) ?? ''
   if (value.length > MAX_CURSOR) {
     throw invalid()
   }
   return value === '' ? undefined : value
-}
-
-interface Workspace {
-  access: ChannelAccess
-}
-
-interface WorkspaceOrSpace extends Workspace {
-  space: Space | null
 }
 
 type MemberRequest<Reach> = Reach & { request: Request; member: SessionMember; query: URLSearchParams }
@@ -68,22 +51,21 @@ const memberRoute =
       const result = await handler({ ...(await open(member, query)), request, member, query }, await segment.params)
       return result instanceof Response ? result : Response.json(result, { headers: HEADERS })
     } catch (error) {
-      const status = expectedStatus(error)
-      if (!status) {
-        throw error
+      if (error instanceof RouteError || isStalePage(error)) {
+        return new Response(null, { status: error instanceof RouteError ? error.status : 400, headers: HEADERS })
       }
-      return new Response(null, { status, headers: HEADERS })
+      throw error
     }
   }
 
-const openWorkspace = async (member: SessionMember): Promise<Workspace> => {
+const openWorkspace = async (member: SessionMember) => {
   if (!member.internal) {
     throw sameAsMissing()
   }
   return { access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
 }
 
-const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParams): Promise<WorkspaceOrSpace> => {
+const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParams) => {
   const path = query.get('space')
   if (path === null) {
     return { ...(await openWorkspace(member)), space: null }
@@ -95,6 +77,9 @@ const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParam
   }
   return { access, space }
 }
+
+type Workspace = Awaited<ReturnType<typeof openWorkspace>>
+type WorkspaceOrSpace = Awaited<ReturnType<typeof openWorkspaceOrSpace>>
 
 export const workspaceRoute = <Params = object>(handler: Handler<Workspace, Params>) => memberRoute(openWorkspace, handler)
 

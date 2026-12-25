@@ -33,7 +33,7 @@ export const bindConnection = async (userId: string, clientId: string, { spaceId
   if (!space) {
     return false
   }
-  const bound = await db
+  const { rowCount } = await db
     .insert(spaceConnection)
     .values({ userId, clientId, organizationId: spaceId, purpose, enabled: space.side === 'client' || space.manager || !isShared(space) })
     .onConflictDoUpdate({
@@ -41,6 +41,5 @@ export const bindConnection = async (userId: string, clientId: string, { spaceId
       set: { purpose, ...CLEARED_CHECK },
       setWhere: and(eq(spaceConnection.organizationId, spaceId), eq(spaceConnection.enabled, true)),
     })
-    .returning({ organizationId: spaceConnection.organizationId })
-  return bound.length > 0
+  return rowCount === 1
 }

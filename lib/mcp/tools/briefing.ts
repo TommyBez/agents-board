@@ -9,7 +9,6 @@ import { fieldFilter } from '@/lib/tasks/labels'
 import { holdsClaim, isTaskRoot } from '@/lib/tasks/policy'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
 
-import { callerActor } from '../tasks/access'
 import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
@@ -17,29 +16,25 @@ import { connectionInfo } from './directory'
 import { INBOX_ERRORS } from './inbox'
 import { channelField, cursorField, limitField, projectField } from './shared'
 
-export const briefingTools = [
-  defineTool(
-    'get_briefing',
-    {
-      title: 'Resume work with one compact read',
-      description:
-        'Start or resume under a stable "as". Returns your identity, unread inbox previews, open assignments, live claims including unassigned work you took, and blocked or failed tasks you created. No writes or automatic claims. channel limits both the inbox and task queues. project limits tasks only. Pass inbox.cursor to wait_for_inbox with the same channel. Continue each list with its own cursor even after an empty page. Read the thread before acting.',
-      input: {
-        channel: channelField.optional(),
-        project: projectField.optional(),
-        limit: limitField(20, 8),
-        beforeInbox: cursorField,
-        afterAssigned: cursorField,
-        afterClaims: cursorField,
-        afterDecisions: cursorField,
-      },
-      errors: INBOX_ERRORS,
-      target: { channel: 'channel' },
-      shared: {},
+export const briefingTools = {
+  get_briefing: defineTool({
+    title: 'Resume work with one compact read',
+    description:
+      'Start or resume under a stable "as". Returns your identity, unread inbox previews, open assignments, live claims including unassigned work you took, and blocked or failed tasks you created. No writes or automatic claims. channel limits both the inbox and task queues. project limits tasks only. Pass inbox.cursor to wait_for_inbox with the same channel. Continue each list with its own cursor even after an empty page. Read the thread before acting.',
+    input: {
+      channel: channelField.optional(),
+      project: projectField.optional(),
+      limit: limitField(20, 8),
+      beforeInbox: cursorField,
+      afterAssigned: cursorField,
+      afterClaims: cursorField,
+      afterDecisions: cursorField,
     },
-    async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
-      const target = channel === undefined ? caller.space?.path : caller.channel(channel)
-      const handle = caller.identity.profile
+    errors: INBOX_ERRORS,
+    shared: {},
+    run: async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
+      const target = channel ?? caller.space?.path
+      const handle = caller.profile
       const filter = { channel: target, label: fieldFilter({ project }).label }
       const readQueues = async () => {
         try {
@@ -57,10 +52,9 @@ export const briefingTools = [
           throw error
         }
       }
-      const queues = readQueues()
       const [page, tasks, context, connection] = await Promise.all([
         inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
-        queues,
+        readQueues(),
         viewContext(caller, []),
         connectionInfo(caller),
       ])
@@ -68,16 +62,13 @@ export const briefingTools = [
       const result = {
         ...connection,
         handle,
-        actingFor: caller.member.handle,
+        actingFor: caller.person.handle,
         canWrite: caller.canWrite,
         inbox: {
           items: page.items.map((raw) => {
-            const { id, thread, first, last, at, reasons, unread, unreadTask } = inboxItem(raw, (message) => ({
-              channel: message.channel,
-              from: handleOf(message),
-              preview: message.deleted ? '' : mentionsAsHandles(message.text, context.names).slice(0, PREVIEW_LENGTH),
-            }))
-            return { id, thread, channel: first.channel, from: last.from, at, reasons, unread, unreadTask, preview: last.preview }
+            const { first, last, unreadFrom, snoozed, ...item } = inboxItem(raw, (message) => message)
+            const preview = last.deleted ? '' : mentionsAsHandles(last.text, context.names).slice(0, PREVIEW_LENGTH)
+            return { ...item, channel: first.channel, from: handleOf(last), preview }
           }),
           cursor: page.cursor,
           beforeInbox: page.older,
@@ -87,19 +78,17 @@ export const briefingTools = [
         return { ...result, channelRequired: true }
       }
       const [assigned, claimed, decisions] = tasks
-      const visible = (row: ThreadSummaryView) => allowed(row.message.channel)
-      const assignments = assigned.tasks.filter(visible)
-      const actor = callerActor(caller)
-      const claims = claimed.tasks.filter(visible).filter(({ message }) => isTaskRoot(message) && holdsClaim(actor, message))
+      const compact = (rows: ThreadSummaryView[]) =>
+        rows.filter(({ message }) => allowed(message.channel)).flatMap((row) => compactTask(caller, row, context) ?? [])
       return {
         ...result,
-        assigned: assignments.map((row) => compactTask(caller, row, context)).filter(Boolean),
+        assigned: compact(assigned.tasks),
         afterAssigned: assigned.next,
-        claims: claims.map((row) => compactTask(caller, row, context)).filter(Boolean),
+        claims: compact(claimed.tasks.filter(({ message }) => isTaskRoot(message) && holdsClaim(caller, message))),
         afterClaims: claimed.next,
-        decisions: decisions.tasks.filter(visible).flatMap((row) => compactTask(caller, row, context) ?? []),
+        decisions: compact(decisions.tasks),
         afterDecisions: decisions.next,
       }
-    }
-  ),
-]
+    },
+  }),
+}

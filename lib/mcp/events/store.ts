@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 
 import { ProtocolError } from '@modelcontextprotocol/server'
 import { and, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import type { ExperimentalMcpSubscriptionStore } from 'mcp-handler'
 import { z } from 'zod'
 
@@ -10,17 +11,17 @@ import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
 import { seal, unseal, workspaceId } from '@/lib/queue'
 
-import { MAX_SUBSCRIPTIONS, PROOF_REUSE_MS, RESERVATION_MS } from './limits'
 import { eventOwner, isCurrentConsent, resolveFilters } from './policy'
-import { eventsEnabled } from './source'
+
+const MAX_SUBSCRIPTIONS = 32
+const RESERVATION_MS = 30_000
+const PROOF_REUSE_MS = 60 * 60 * 1000
 
 const endpointOf = (id: string) => `mcp-webhook:${id}`
 
 type Subscription = typeof subscriptions.$inferSelect
-type ActiveSubscription = Subscription & { endpoint: string; generation: string; activatedAt: Date; expiresAt: Date }
 
-const isActive = (row: Subscription | undefined): row is ActiveSubscription =>
-  row !== undefined && row.endpoint !== null && row.generation !== null && row.activatedAt !== null && row.expiresAt !== null
+const isActive = (row: Subscription): row is Subscription & { endpoint: string } => row.endpoint !== null
 
 const endpointSchema = z.object({ url: z.string(), secret: z.string() })
 const failureSchema = z.enum(['connection_refused', 'timeout', 'tls_error', 'http_4xx', 'http_5xx', 'challenge_failed']).nullable()
@@ -29,11 +30,11 @@ export const activeSubscriptions = () => and(eq(subscriptions.sourceId, workspac
 
 export const liveSubscriptions = () => and(activeSubscriptions(), eq(subscriptions.suspended, false))
 
-export const liveSubscription = async (id: string, generation: string) => {
+export const liveSubscription = async (id: string, ...conditions: SQL[]) => {
   const rows = await db
     .select()
     .from(subscriptions)
-    .where(and(liveSubscriptions(), eq(subscriptions.id, id), eq(subscriptions.generation, generation)))
+    .where(and(liveSubscriptions(), eq(subscriptions.id, id), ...conditions))
   return rows.find(isActive)
 }
 
@@ -42,25 +43,11 @@ export const openEndpoint = async (subscription: { id: string; endpoint: string 
   return { id: subscription.id, url, secret }
 }
 
-export const verifiedEndpoint = async (target: { id: string; url: string; secret: string; principal: string }) => {
-  const rows = await db
-    .select()
-    .from(subscriptions)
-    .where(
-      and(
-        liveSubscriptions(),
-        eq(subscriptions.id, target.id),
-        eq(subscriptions.principal, target.principal),
-        isNull(subscriptions.lastError),
-        gt(subscriptions.activatedAt, new Date(Date.now() - PROOF_REUSE_MS))
-      )
-    )
-  const row = rows.find(isActive)
-  if (!row) {
-    return false
-  }
-  const previous = await openEndpoint(row).catch(() => null)
-  return previous?.url === target.url && previous.secret === target.secret
+export const verifiedEndpoint = async ({ id, url, secret, principal }: { id: string; url: string; secret: string; principal: string }) => {
+  const proven = gt(subscriptions.activatedAt, new Date(Date.now() - PROOF_REUSE_MS))
+  const row = await liveSubscription(id, eq(subscriptions.principal, principal), isNull(subscriptions.lastError), proven)
+  const previous = row && (await openEndpoint(row).catch(() => null))
+  return previous?.url === url && previous.secret === secret
 }
 
 const denied: () => never = () => {
@@ -82,9 +69,6 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
   async prepare(key, context) {
     const owner = eventOwner(key.principal)
     const sourceId = workspaceId()
-    if (!eventsEnabled()) {
-      return denied()
-    }
     if (key.url.length > 4096) {
       throw new ProtocolError(-32_602, 'Callback URL too long')
     }
@@ -127,7 +111,7 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
   async upsert(subscription, context, operationId) {
     const { id, url, secret, refreshBefore } = subscription
     const sourceId = workspaceId()
-    if (!eventsEnabled() || refreshBefore === null) {
+    if (refreshBefore === null) {
       return denied()
     }
     const filters = await resolveFilters(context.principal, subscription.name, subscription.arguments)
@@ -175,10 +159,7 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
     })
   },
   async remove(key) {
-    const removed = await db
-      .delete(subscriptions)
-      .where(and(eq(subscriptions.id, key.id), eq(subscriptions.principal, key.principal)))
-      .returning({ id: subscriptions.id })
-    return removed.length > 0
+    const { rowCount } = await db.delete(subscriptions).where(and(eq(subscriptions.id, key.id), eq(subscriptions.principal, key.principal)))
+    return rowCount === 1
   },
 }

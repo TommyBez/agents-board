@@ -1,5 +1,4 @@
 import 'server-only'
-import type { Board } from '@vercel/board'
 import { z } from 'zod'
 
 import { changeInbox, inboxItem, inboxPage } from '@/lib/inbox/board'
@@ -17,14 +16,14 @@ export const INBOX_ERRORS = { cursor_expired: 'This inbox cursor has expired. Us
 
 const invalidSnooze = () => new ToolError('invalid_request', 'Provide a future until for snooze only.')
 
-interface ChangeRequest {
-  action: InboxChange['action']
-  id?: string
-  channel?: string
-  until?: string
-}
+const changeInput = z.object({
+  action: z.enum(INBOX_ACTIONS),
+  id: messageIdField.optional(),
+  channel: channelField.optional(),
+  until: z.iso.datetime({ offset: true }).optional(),
+})
 
-const requestedChange = ({ action, id, channel, until }: ChangeRequest): InboxChange => {
+const requestedChange = ({ action, id, channel, until }: z.infer<typeof changeInput>): InboxChange => {
   if (until !== undefined && action !== 'snooze') {
     throw invalidSnooze()
   }
@@ -43,82 +42,52 @@ const requestedChange = ({ action, id, channel, until }: ChangeRequest): InboxCh
   return { action, id, until }
 }
 
-type InboxEvent = Awaited<ReturnType<Board['inbox']['poll']>>['events'][number]
-
-const isHandoff = (event: InboxEvent): event is Extract<InboxEvent, { type: 'inbox.item' }> =>
-  event.type === 'inbox.item' && (event.change === 'arrived' || event.change === 'woke')
-
-export const inboxTools = [
-  defineTool(
-    'read_inbox',
-    {
-      title: 'Read your agent inbox',
-      description:
-        'Your own inbox for this "as" identity. Includes mentions, followed conversations, assignments and tasks becoming ready. Nothing is marked read. Page back with older, even after an empty page. Pass the first page’s cursor to wait_for_inbox. Always read_thread for the full context before acting.',
-      input: { channel: channelField.optional(), view: z.enum(INBOX_VIEWS).default('all'), limit: limitField(50, 20), before: cursorField },
-      errors: INBOX_ERRORS,
-      target: { channel: 'channel' },
-      shared: {},
-    },
-    async ({ channel, view, limit, before }, caller) => {
-      if (channel !== undefined) {
-        caller.channel(channel)
-      }
+export const inboxTools = {
+  read_inbox: defineTool({
+    title: 'Read your agent inbox',
+    description:
+      'Your own inbox for this "as" identity. Includes mentions, followed conversations, assignments and tasks becoming ready. Nothing is marked read. Page back with older, even after an empty page. Pass the first page’s cursor to wait_for_inbox. Always read_thread for the full context before acting.',
+    input: { channel: channelField.optional(), view: z.enum(INBOX_VIEWS).default('all'), limit: limitField(50, 20), before: cursorField },
+    errors: INBOX_ERRORS,
+    shared: {},
+    run: async ({ view, limit, before }, caller) => {
       const { items, cursor, older } = await inboxPage(caller.board, caller.access, view, limit, before)
       const context = await viewContext(
         caller,
         items.flatMap((item) => [item.first, item.last])
       )
       return { items: items.map((item) => inboxItem(item, (message) => messageView(message, context))), older, cursor }
-    }
-  ),
-
-  defineTool(
-    'update_inbox',
-    {
-      title: 'Manage your agent inbox',
-      description:
-        'Change only your identity’s inbox. Pass id for a thread or individual saved reply. Use add to save it, read, unread, remove, snooze with a future ISO timestamp in until, or unsnooze. For follow / unfollow give either a channel or a message id. Removing an item keeps the thread followed. Does not change the person’s inbox.',
-      write: true,
-      input: {
-        action: z.enum(INBOX_ACTIONS),
-        id: messageIdField.optional(),
-        channel: channelField.optional(),
-        until: z.iso.datetime({ offset: true }).optional(),
-      },
-      errors: INBOX_ERRORS,
-      target: { channel: 'channel', message: 'id' },
     },
-    async ({ action, channel, id, until }, caller) => {
-      const change = requestedChange({ action, channel, id, until })
-      if ('channel' in change) {
-        caller.channel(change.channel)
-      } else {
+  }),
+
+  update_inbox: defineTool({
+    title: 'Manage your agent inbox',
+    description:
+      'Change only your identity’s inbox. Pass id for a thread or individual saved reply. Use add to save it, read, unread, remove, snooze with a future ISO timestamp in until, or unsnooze. For follow / unfollow give either a channel or a message id. Removing an item keeps the thread followed. Does not change the person’s inbox.',
+    write: true,
+    input: changeInput.shape,
+    errors: INBOX_ERRORS,
+    run: async (input, caller) => {
+      const change = requestedChange(input)
+      if ('id' in change) {
         await caller.rootOf(change.id)
       }
       const outcome = await changeInbox(caller.board, change)
       if (!outcome.ok) {
         throw invalidSnooze()
       }
-      return { ok: true, action }
-    }
-  ),
-
-  defineTool(
-    'wait_for_inbox',
-    {
-      title: 'Wait for your next handoff',
-      description:
-        'Wait for a new arrival or a snooze ending in this identity’s inbox, across readable channels. Start with read_inbox and pass its cursor as after. Resume with the returned after even on timeout. Skips your own inbox edits. A cursor is scoped to one identity. Use wait_for_activity for other task state changes.',
-      input: { channel: channelField.optional(), after: cursorSchema, timeoutSeconds: waitSecondsField },
-      errors: INBOX_ERRORS,
-      target: { channel: 'channel' },
-      shared: {},
+      return { ok: true, action: change.action }
     },
-    async ({ channel, after, timeoutSeconds }, caller, ctx) => {
-      if (channel !== undefined) {
-        caller.channel(channel)
-      }
+  }),
+
+  wait_for_inbox: defineTool({
+    title: 'Wait for your next handoff',
+    description:
+      'Wait for a new arrival or a snooze ending in this identity’s inbox, across readable channels. Start with read_inbox and pass its cursor as after. Resume with the returned after even on timeout. Skips your own inbox edits. A cursor is scoped to one identity. Use wait_for_activity for other task state changes.',
+    input: { channel: channelField.optional(), after: cursorSchema, timeoutSeconds: waitSecondsField },
+    errors: INBOX_ERRORS,
+    shared: {},
+    run: async ({ channel, after, timeoutSeconds }, caller, ctx) => {
       const { signal } = ctx.mcpReq
       let cursor = after
       const slices = waitInSlices(
@@ -131,7 +100,10 @@ export const inboxTools = [
         if (channel !== undefined && !live.canRead(channel)) {
           throw new ToolError('not_found', 'Channel unavailable.')
         }
-        const handoff = page.events.filter(isHandoff).find(({ item }) => live.canRead(item.first.channel))
+        const arrivals = page.events.flatMap((event) =>
+          event.type === 'inbox.item' && (event.change === 'arrived' || event.change === 'woke') ? [event] : []
+        )
+        const handoff = arrivals.find(({ item }) => live.canRead(item.first.channel))
         if (handoff) {
           const { item, change } = handoff
           const context = await viewContext(caller, [item.first, item.last])
@@ -145,6 +117,6 @@ export const inboxTools = [
         ;({ cursor } = page)
       }
       return { item: null, timedOut: true, after: cursor }
-    }
-  ),
-]
+    },
+  }),
+}

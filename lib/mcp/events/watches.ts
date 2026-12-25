@@ -6,7 +6,7 @@ import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
 import { workspaceId } from '@/lib/queue'
 
-import { parseFilters, TASK_CHANGED } from './contract'
+import { parseFilters } from './contract'
 import { eventOwner, isCurrentConsent } from './policy'
 import { activeSubscriptions } from './store'
 
@@ -29,34 +29,22 @@ export const listWatches = async (userId: string) => {
     .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
     .where(and(eq(oauthConsent.userId, userId), activeSubscriptions()))
     .orderBy(subscriptions.activatedAt)
-  const accesses = await Promise.all(rows.map(async (row) => await channelAccess(db, userId, eventOwner(row.principal))))
-  return rows.flatMap((row, index) => {
-    if (!row.expires || !isCurrentConsent(eventOwner(row.principal), { id: row.consentId, updatedAt: row.authorizedAt })) {
-      return []
-    }
-    const filters = parseFilters(row.name, row.args)
-    return [
-      {
-        id: row.id,
-        clientId: row.clientId,
-        organizationId: eventOwner(row.principal).organizationId,
-        tasks: row.name === TASK_CHANGED,
-        filters,
-        readable: filters.channel === undefined ? accesses[index].allowed.size > 0 : accesses[index].canRead(filters.channel),
-        suspended: row.suspended,
-        failing: row.lastError !== null,
-        last: row.last,
-        expires: row.expires,
-      },
-    ]
-  })
+  const current = rows
+    .map((row) => ({ ...row, owner: eventOwner(row.principal), filters: parseFilters(row.name, row.args) }))
+    .filter(({ owner, consentId, authorizedAt }) => isCurrentConsent(owner, { id: consentId, updatedAt: authorizedAt }))
+  return await Promise.all(
+    current.map(async (watch) => {
+      const access = await channelAccess(db, userId, watch.owner)
+      const { channel } = watch.filters
+      return { ...watch, readable: channel === undefined ? access.allowed.size > 0 : access.canRead(channel) }
+    })
+  )
 }
 
 export const cancelWatch = async (userId: string, id: string) => {
   const owned = db.select({ id: oauthConsent.id }).from(oauthConsent).where(eq(oauthConsent.userId, userId))
-  const removed = await db
+  const { rowCount } = await db
     .delete(subscriptions)
     .where(and(eq(subscriptions.id, id), eq(subscriptions.sourceId, workspaceId()), inArray(subscriptions.consentId, owned)))
-    .returning({ id: subscriptions.id })
-  return removed.length === 1
+  return rowCount === 1
 }

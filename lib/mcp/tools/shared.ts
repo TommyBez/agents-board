@@ -87,7 +87,7 @@ const SAFE_RETRIES = 'makes retries safe: the same key never posts twice.'
 export const idempotencyField = idempotencyKey.optional().describe(`Optional key that ${SAFE_RETRIES}`)
 export const requiredIdempotencyField = idempotencyKey.describe(`Required key that ${SAFE_RETRIES}`)
 
-export const idempotentId = (caller: Caller, key: string): string => `mcp-${idempotentMessageId(caller.identity.profile, key)}`
+export const idempotentId = (caller: Caller, key: string): string => `mcp-${idempotentMessageId(caller.profile, key)}`
 
 export const mentionFilter = async (handle: string): Promise<string> => {
   const bare = handle.trim().replace(/^@/u, '')

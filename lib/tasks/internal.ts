@@ -8,7 +8,7 @@ import { listMentionable } from '@/lib/people'
 import type { TaskActor, TaskWriter } from './commands'
 import { actsInPerson } from './policy'
 
-export const internalActor = (writer: TaskWriter): TaskActor => ({
+export const internalActor = <W extends TaskWriter>(writer: W): W & TaskActor => ({
   ...writer,
   organizationId: INTERNAL_SCOPE.organizationId,
   async assignable(channel) {

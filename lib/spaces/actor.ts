@@ -27,7 +27,7 @@ export interface HumanActor extends SpaceActor {
 type Person = Pick<TaskPerson, 'userId' | 'handle'>
 const unavailable = 'Spazio non disponibile.'
 
-export const spaceActor = (writer: TaskWriter, space: Space, live: () => Promise<ChannelAccess>): SpaceActor => ({
+export const spaceActor = <W extends TaskWriter>(writer: W, space: Space, live: () => Promise<ChannelAccess>): SpaceActor & W => ({
   ...writer,
   organizationId: space.id,
   shared: { space, live },

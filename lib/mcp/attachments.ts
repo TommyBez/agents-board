@@ -1,4 +1,6 @@
 import 'server-only'
+import { isUtf8 } from 'node:buffer'
+
 import type { Attachment } from '@vercel/board'
 import { z } from 'zod'
 
@@ -41,24 +43,17 @@ export const attachmentsField = z
   .optional()
   .describe(`Files to attach, sent inline: up to ${MAX_FILES}, ${formatMB(MAX_FILE_BYTES)} in all.`)
 
-type AttachmentInput = NonNullable<z.infer<typeof attachmentsField>>
-
-const declaredType = ({ name, type, text }: AttachmentInput[number]) =>
-  type ?? (text !== undefined && !/\.\w+$/u.test(name) ? 'text/plain' : undefined)
-
-export const uploadAttachments = async (caller: Caller, files: AttachmentInput | undefined): Promise<Attachment[] | undefined> => {
+export const uploadAttachments = async (caller: Caller, files: z.infer<typeof attachmentsField>): Promise<Attachment[] | undefined> => {
   if (!files || files.length === 0) {
     return undefined
   }
-  const decoded = files.map((file) => {
-    if (file.base64 !== undefined) {
-      const compact = file.base64.replaceAll(/\s+/gu, '')
-      if (!BASE64.test(compact) || compact.length % 4 === 1) {
-        throw new ToolError('invalid_attachment', `"${file.name}": base64 is not valid.`)
-      }
-      return { file, data: new Uint8Array(Buffer.from(compact, 'base64')) }
+  const decoded = files.map(({ name, type, text, base64 = '' }) => {
+    const compact = base64.replaceAll(/\s+/gu, '')
+    if (!BASE64.test(compact) || compact.length % 4 === 1) {
+      throw new ToolError('invalid_attachment', `"${name}": base64 is not valid.`)
     }
-    return { file, data: new Uint8Array(Buffer.from(file.text ?? '')) }
+    const plain = text !== undefined && !/\.\w+$/u.test(name) ? 'text/plain' : undefined
+    return { name, type: type ?? plain, data: new Uint8Array(text === undefined ? Buffer.from(compact, 'base64') : Buffer.from(text)) }
   })
   const total = decoded.reduce((sum, { data }) => sum + data.byteLength, 0)
   if (total > MAX_FILE_BYTES) {
@@ -67,12 +62,7 @@ export const uploadAttachments = async (caller: Caller, files: AttachmentInput |
   if (decoded.some(({ data }) => data.byteLength === 0)) {
     throw new ToolError('invalid_attachment', 'An attached file is empty.')
   }
-  return await Promise.all(
-    decoded.map(async ({ file, data }) => {
-      const type = declaredType(file)
-      return await caller.board.upload({ data, name: file.name, ...(type === undefined ? {} : { type }) })
-    })
-  )
+  return await Promise.all(decoded.map(async (file) => await caller.board.upload(file)))
 }
 
 const TEXT_TYPE = /^(?:text\/|application\/(?:json|xml|yaml|x-yaml|javascript|typescript|x-sh|sql|toml|csv|x-ndjson)\b)|\+(?:json|xml)\b/u
@@ -99,11 +89,10 @@ export const readAttachment = async (caller: Caller, messageId: string, attachme
   }
   const type = response.headers.get('content-type') ?? attachment.type
   const base = { id: attachment.id, name: attachment.name, type, size: bytes.byteLength }
-  const text = TEXT_TYPE.test(type) ? utf8(bytes) : null
   const file =
-    text === null
-      ? { ...base, encoding: 'base64' as const, base64: Buffer.from(bytes).toString('base64') }
-      : { ...base, encoding: 'utf8' as const, text }
+    TEXT_TYPE.test(type) && isUtf8(bytes)
+      ? { ...base, encoding: 'utf8' as const, text: new TextDecoder().decode(bytes) }
+      : { ...base, encoding: 'base64' as const, base64: Buffer.from(bytes).toString('base64') }
   if (Buffer.byteLength(JSON.stringify(JSON.stringify(file))) > MAX_RESPONSE_BYTES) {
     throw new ToolError(
       'attachment_too_large',
@@ -111,12 +100,4 @@ export const readAttachment = async (caller: Caller, messageId: string, attachme
     )
   }
   return file
-}
-
-const utf8 = (bytes: Uint8Array): string | null => {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return null
-  }
 }

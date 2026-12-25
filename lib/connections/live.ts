@@ -69,7 +69,7 @@ export const liveConnection = async (db: Database, userId: string, clientId: str
     .select({ clientName, scopes, consentId, authorizedAt, space })
     .from(grantedConnection)
     .where(and(grantedConnection.live, eq(grantedConnection.userId, userId), eq(grantedConnection.clientId, clientId)))
-  return granted.at(0) ?? null
+  return granted.at(0)
 }
 
 export type LiveConnection = NonNullable<Awaited<ReturnType<typeof liveConnection>>>

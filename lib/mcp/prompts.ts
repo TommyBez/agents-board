@@ -6,9 +6,9 @@ import { messageIdSchema } from '@/lib/inputs'
 
 import { handoffBrief, inspectTaskBrief, inspectWorkBrief, sharedHandoffBrief } from './briefs'
 import { activeConnection } from './context'
-import { AGENT_NAME_PATTERN } from './identity-name'
+import { AGENT_NAME_PATTERN } from './identity'
 import { callable } from './tools/define'
-import { createTaskTool } from './tools/task-creation'
+import { taskCreationTools } from './tools/task-creation'
 
 const agent = z.string().regex(AGENT_NAME_PATTERN).optional().describe('Stable agent name for this connection.')
 const id = messageIdSchema.describe('Task or message ID in T-Board.')
@@ -48,7 +48,7 @@ export const registerPrompts = (server: McpServer) => {
       if (!connection.space) {
         return prompt(handoffBrief(args.id, args.as))
       }
-      return prompt(sharedHandoffBrief(args.id, callable(createTaskTool, connection), args.as))
+      return prompt(sharedHandoffBrief(args.id, callable(taskCreationTools.create_task, connection), args.as))
     }
   )
 }

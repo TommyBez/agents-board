@@ -12,19 +12,13 @@ import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { BOARD_EVENT_TOPIC, seal, sendAll, unseal, workspaceId } from '@/lib/queue'
 
-import { MESSAGE_POSTED, postPointer, prefilter, TASK_CHANGED, taskChange, taskPointer } from './contract'
+import { MESSAGE_POSTED, noticeSchema, prefilter, TASK_CHANGED, taskChange } from './contract'
+import type { Notice } from './contract'
 import { eventsEnabled } from './source'
 import { liveSubscriptions } from './store'
 
 const PURPOSE = 'mcp-event'
 const RECIPIENT_PAGE = 100
-
-const envelopeFields = { eventId: z.string(), timestamp: z.string(), cursor: z.null() }
-const noticeSchema = z.discriminatedUnion('name', [
-  z.object({ ...envelopeFields, name: z.literal(MESSAGE_POSTED), data: postPointer }),
-  z.object({ ...envelopeFields, name: z.literal(TASK_CHANGED), data: taskPointer }),
-])
-type Notice = z.infer<typeof noticeSchema>
 
 const deliverySchema = z.object({
   id: z.string(),
@@ -42,9 +36,9 @@ const noticeFor = (event: BoardEventView): Notice | null => {
   if (!message || message.deleted || !CHANNEL_PATTERN.test(message.channel)) {
     return null
   }
-  const hash = digestOf([workspaceId(), type, message.id, type === 'message.posted' ? null : event.cursor])
+  const digest = digestOf([workspaceId(), type, message.id, type === 'message.posted' ? null : event.cursor])
   const common = {
-    change_id: `evt_${hash}`,
+    change_id: `evt_${digest}`,
     message_id: message.id,
     thread_id: message.re ?? message.id,
     channel_name: message.channel,
@@ -62,16 +56,10 @@ const noticeFor = (event: BoardEventView): Notice | null => {
 }
 
 export const publishBoardEvent = async (event: BoardEventView) => {
-  if (!eventsEnabled()) {
+  const notice = eventsEnabled() ? noticeFor(event) : null
+  if (!notice) {
     return
   }
-  const notice = noticeFor(event)
-  if (notice) {
-    await distribute(notice)
-  }
-}
-
-const distribute = async (notice: Notice) => {
   const sourceId = workspaceId()
   const pointer = notice.data
   const readsChannel = exists(

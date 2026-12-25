@@ -26,9 +26,9 @@ export const checkState = (
   return { state: confirmedAt ? 'verified' : unconfirmed, until, confirmedAt }
 }
 
-export interface ConnectedAgent {
-  userId: string
-  spaceId: string
+interface ConnectedAgent {
+  person: { userId: string }
+  organizationId: string
   profile: string
 }
 
@@ -39,10 +39,10 @@ const answering = (...conditions: (SQL | undefined)[]) =>
     .innerJoin(mcpAgentIdentity, and(contacted(grantedConnection), eq(mcpAgentIdentity.profile, grantedConnection.profile)))
     .where(and(grantedConnection.live, ...conditions))
 
-const requestedOf = ({ userId, spaceId, profile }: ConnectedAgent) =>
+const requestedOf = ({ person, organizationId, profile }: ConnectedAgent) =>
   and(
-    eq(grantedConnection.userId, userId),
-    eq(grantedConnection.organizationId, spaceId),
+    eq(grantedConnection.userId, person.userId),
+    eq(grantedConnection.organizationId, organizationId),
     eq(grantedConnection.profile, profile),
     gte(grantedConnection.checkRequestedAt, grantedConnection.authorizedAt),
     gt(grantedConnection.checkRequestedAt, sql`now() - make_interval(mins => ${CHECK_MINUTES})`)
