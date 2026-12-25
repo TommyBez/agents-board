@@ -1,12 +1,12 @@
 import type { SessionAuthContext } from 'eve/context'
-import { z } from 'zod'
 
 import { MAX_TASK_RESULT } from '../../lib/board/limits'
+import { textSchema } from '../../lib/inputs'
 import { settle } from './claims'
 import type { Settlement } from './claims'
 import { ADMIN_ONLY, authorizedTurn } from './session'
 
-export const taskAnswer = z.string().trim().min(1).max(MAX_TASK_RESULT)
+export const taskAnswer = textSchema(MAX_TASK_RESULT)
 
 export const settleTask = async (caller: SessionAuthContext | null, settlement: Settlement) => {
   const turn = authorizedTurn(caller)

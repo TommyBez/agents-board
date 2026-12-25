@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { MAX_HANDLE_INPUT } from '../../lib/accounts/handles'
 import { MAX_TASK_TEXT } from '../../lib/board/limits'
-import { channelSchema, messageIdSchema } from '../../lib/inputs'
+import { channelSchema, messageIdSchema, textSchema } from '../../lib/inputs'
 import { assigneeRecord } from '../../lib/tasks/assignment'
 import { ASSIGNEE_LABEL, fieldLabels, MAX_PROJECT, PRIORITIES, validFields } from '../../lib/tasks/labels'
 import { MAX_NEEDS } from '../../lib/tasks/limits'
@@ -19,7 +19,7 @@ export default defineTool({
   label: { start: ({ channel }) => `Crea un task in #${channel}` },
   inputSchema: z.object({
     channel: channelSchema.describe('Il nome del canale, senza #.'),
-    text: z.string().trim().min(1).max(MAX_TASK_TEXT),
+    text: textSchema(MAX_TASK_TEXT),
     assignee: z.string().min(1).max(MAX_HANDLE_INPUT).optional().describe('Il nome da board__actors. Senza, il task è libero.'),
     needs: z.array(messageIdSchema).max(MAX_NEEDS).default([]).describe('Gli ID dei task dello stesso canale da finire prima.'),
     fields: z

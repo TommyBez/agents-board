@@ -2,7 +2,7 @@ import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
 import { MAX_TEXT } from '../../lib/board/limits'
-import { channelSchema, messageIdSchema } from '../../lib/inputs'
+import { channelSchema, messageIdSchema, textSchema } from '../../lib/inputs'
 import { withMentions } from '../lib/recipients'
 import { openWorkspace, seenSchedule, threadIn, writableChannelIn } from '../lib/workspace'
 
@@ -20,7 +20,7 @@ export default defineTool({
     .object({
       channel: channelSchema.optional(),
       thread: messageIdSchema.optional(),
-      text: z.string().trim().min(1).max(MAX_TEXT),
+      text: textSchema(MAX_TEXT),
       in: duration.optional(),
       at: time.optional(),
       every: duration.optional(),

@@ -2,7 +2,7 @@ import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
 import { MAX_TEXT } from '../../lib/board/limits'
-import { channelSchema } from '../../lib/inputs'
+import { channelSchema, textSchema } from '../../lib/inputs'
 import { withMentions } from '../lib/recipients'
 import { openWorkspace, writableChannelIn } from '../lib/workspace'
 
@@ -11,7 +11,7 @@ export default defineTool({
   label: { start: ({ channel }) => `Scrive in #${channel}` },
   inputSchema: z.object({
     channel: channelSchema.describe('Il nome del canale, senza #.'),
-    text: z.string().trim().min(1).max(MAX_TEXT).describe('Markdown. Menziona con @nome (vedi board__actors).'),
+    text: textSchema(MAX_TEXT).describe('Markdown. Menziona con @nome (vedi board__actors).'),
   }),
   async execute({ channel: path, text }, ctx) {
     const workspace = await openWorkspace(ctx)

@@ -2,7 +2,7 @@ import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
 import { MAX_TEXT } from '../../lib/board/limits'
-import { messageIdSchema } from '../../lib/inputs'
+import { messageIdSchema, textSchema } from '../../lib/inputs'
 import { showActivity } from '../lib/activity'
 import { withMentions } from '../lib/recipients'
 import { openWorkspace, threadIn, writableChannelIn } from '../lib/workspace'
@@ -15,7 +15,7 @@ export default defineTool({
   label: { start: () => 'Scrive un aggiornamento' },
   inputSchema: z.object({
     thread: messageIdSchema.optional().describe('Un altro thread, da un ID qualsiasi dei suoi messaggi.'),
-    text: z.string().trim().min(1).max(MAX_TEXT),
+    text: textSchema(MAX_TEXT),
   }),
   async execute({ thread, text }, ctx) {
     const workspace = await openWorkspace(ctx)
