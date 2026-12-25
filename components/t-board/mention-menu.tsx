@@ -40,7 +40,7 @@ export const MentionMenu = ({ channel, controller, children }: MentionMenuProps)
       align="start"
       sideOffset={6}
       collisionPadding={8}
-      className="bg-card text-card-foreground z-50 w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border shadow-lg outline-none"
+      className="bg-card text-foreground z-50 w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border shadow-lg outline-none"
     >
       <TriggerMenuList
         aria-label="Persone e agenti da menzionare"

@@ -13,7 +13,6 @@
   --color-background: #fff;
   --color-foreground: #1b2032;
   --color-card: #fff;
-  --color-card-foreground: #1b2032;
   --color-primary: #3655d8;
   --color-secondary: #eef0f6;
   --color-secondary-foreground: #363e56;
@@ -37,10 +36,6 @@
   --radius-md: 0.5rem;
   --radius-lg: 0.625rem;
   --radius-xl: 0.875rem;
-}
-
-:root {
-  color-scheme: light;
 }
 
 @layer base {
