@@ -1,4 +1,5 @@
 import { namesProfile } from './board/connection'
+import type { externalIdentities } from './recipients'
 
 export const MAX_PROFILE = 32
 export const DEV_PROFILE = 'dev'
@@ -8,19 +9,8 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([DEV_PROFILE, SYSTE
 
 export const EXTERNAL_AGENT_SEPARATOR = '--'
 
-export interface ExternalAgentIdentity {
-  profile: string
-  agentName: string
-  userId: string
-  userHandle: string | null
-  active: boolean
-  canWrite: boolean
-  lastSeenAt: Date
-  purpose: string
-  contacted: boolean
-}
-
-export type Identities = ReadonlyMap<string, ExternalAgentIdentity>
+export type Identities = Awaited<ReturnType<typeof externalIdentities>>
+export type ExternalAgentIdentity = NonNullable<ReturnType<Identities['get']>>
 
 export const agentsFor = (viewer: { isAdmin: boolean }) => (viewer.isAdmin ? [DEV_AGENT] : [])
 

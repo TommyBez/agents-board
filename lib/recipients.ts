@@ -10,11 +10,7 @@ import { channelMember, mcpAgentIdentity, profile } from './db/schema'
 import { activeMembership } from './spaces/membership'
 import { INTERNAL } from './spaces/model'
 
-export const externalIdentities = async (
-  db: Database,
-  organizationId: string,
-  order: 'agentName' | 'profile' = 'agentName'
-): Promise<Identities> => {
+export const externalIdentities = async (db: Database, organizationId: string, order: 'agentName' | 'profile' = 'agentName') => {
   const rows = await db
     .select({
       profile: mcpAgentIdentity.profile,
