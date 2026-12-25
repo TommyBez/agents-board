@@ -3,7 +3,7 @@ import { createResourceServerChallenge } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth/api'
 
 import { auth } from '@/lib/auth'
-import { MCP_RESOURCE_METADATA_URL, MCP_RESOURCE_URL } from '@/lib/connections/resource'
+import { MCP_RESOURCE_URL } from '@/lib/connections/resource'
 import { MCP_READ_SCOPE, MCP_SCOPES } from '@/lib/connections/scopes'
 import { checkGrant } from '@/lib/mcp/grant'
 import { cors } from '@/lib/mcp/metadata'
@@ -51,7 +51,6 @@ const authorized = requireMcpAuth(
       scopes: grant.scopes,
       expiresAt: claims.exp,
       resource: new URL(MCP_RESOURCE_URL),
-      resourceMetadataUrl: MCP_RESOURCE_METADATA_URL,
       extra: { token },
     }
     return await mcpHandler(request)
