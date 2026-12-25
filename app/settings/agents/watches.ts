@@ -2,7 +2,7 @@ import 'server-only'
 import { channelTitle } from '@/lib/channels/policy'
 import { threadPath, channelPath } from '@/lib/channels/routes'
 import { TASK_CHANGED } from '@/lib/mcp/events/contract'
-import { listWatches } from '@/lib/mcp/events/watches'
+import { listWatches } from '@/lib/mcp/events/store'
 import type { TaskState } from '@/lib/tasks/state'
 
 const TASK_SCOPES: Record<TaskState, string> = {

@@ -2,15 +2,17 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 
 import { ProtocolError } from '@modelcontextprotocol/server'
-import { and, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { ExperimentalMcpSubscriptionStore } from 'mcp-handler'
 import { z } from 'zod'
 
+import { channelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions, oauthConsent } from '@/lib/db/schema'
 import { seal, unseal, workspaceId } from '@/lib/queue'
 
+import { parseFilters } from './contract'
 import { eventOwner, isCurrentConsent, resolveFilters } from './policy'
 
 const MAX_SUBSCRIPTIONS = 32
@@ -26,7 +28,7 @@ const isActive = (row: Subscription): row is Subscription & { endpoint: string }
 const endpointSchema = z.object({ url: z.string(), secret: z.string() })
 const failureSchema = z.enum(['connection_refused', 'timeout', 'tls_error', 'http_4xx', 'http_5xx', 'challenge_failed']).nullable()
 
-export const activeSubscriptions = () => and(eq(subscriptions.sourceId, workspaceId()), gt(subscriptions.expiresAt, sql`now()`))
+const activeSubscriptions = () => and(eq(subscriptions.sourceId, workspaceId()), gt(subscriptions.expiresAt, sql`now()`))
 
 export const liveSubscriptions = () => and(activeSubscriptions(), eq(subscriptions.suspended, false))
 
@@ -158,4 +160,29 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
     const { rowCount } = await db.delete(subscriptions).where(and(eq(subscriptions.id, key.id), eq(subscriptions.principal, key.principal)))
     return rowCount === 1
   },
+}
+
+export const listWatches = async (userId: string) => {
+  const rows = await db
+    .select({ ...getTableColumns(subscriptions), clientId: oauthConsent.clientId, authorizedAt: oauthConsent.updatedAt })
+    .from(subscriptions)
+    .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
+    .where(and(eq(oauthConsent.userId, userId), activeSubscriptions()))
+    .orderBy(subscriptions.activatedAt)
+  const current = rows.map((row) => ({ ...row, owner: eventOwner(row.principal) })).filter((watch) => isCurrentConsent(watch.owner, watch))
+  return await Promise.all(
+    current.map(async (watch) => {
+      const filters = parseFilters(watch.name, watch.arguments)
+      const access = await channelAccess(db, userId, watch.owner)
+      return { ...watch, filters, readable: filters.channel === undefined ? access.allowed.size > 0 : access.canRead(filters.channel) }
+    })
+  )
+}
+
+export const cancelWatch = async (userId: string, id: string) => {
+  const owned = db.select({ id: oauthConsent.id }).from(oauthConsent).where(eq(oauthConsent.userId, userId))
+  const { rowCount } = await db
+    .delete(subscriptions)
+    .where(and(eq(subscriptions.id, id), eq(subscriptions.sourceId, workspaceId()), inArray(subscriptions.consentId, owned)))
+  return rowCount === 1
 }
