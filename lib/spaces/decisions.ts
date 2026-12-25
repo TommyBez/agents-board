@@ -244,7 +244,7 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
     .select()
     .from(decision)
     .where(and(addressedTo(actor, id), answered(id), validContact))
-  ensure(row?.choice !== null && row?.choice !== undefined, 'decision_stale')
+  ensure(row !== undefined && row.choice !== null, 'decision_stale')
   const finish = async (status: (typeof CLOSED_DECISIONS)[number]) =>
     (await update(db, { status }, answered(id))) ? status : await outcomeOfAnotherDelivery(db, id)
   const finishMoved = async (root: TaskRoot) => {
