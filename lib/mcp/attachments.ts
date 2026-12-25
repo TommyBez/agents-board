@@ -44,7 +44,7 @@ export const uploadAttachments = async (caller: Caller, files: z.infer<typeof at
     const compact = base64.replaceAll(/\s+/gu, '')
     demand(BASE64.test(compact) && compact.length % 4 !== 1, 'invalid_attachment', `"${name}": base64 is not valid.`)
     const plain = text !== undefined && !/\.\w+$/u.test(name) ? 'text/plain' : undefined
-    return { name, type: type ?? plain, data: new Uint8Array(text === undefined ? Buffer.from(compact, 'base64') : Buffer.from(text)) }
+    return { name, type: type ?? plain, data: text === undefined ? Buffer.from(compact, 'base64') : Buffer.from(text) }
   })
   const total = decoded.reduce((sum, { data }) => sum + data.byteLength, 0)
   demand(
@@ -69,7 +69,7 @@ export const readAttachment = async (caller: Caller, messageId: string, attachme
   )
   const response = await caller.board.download(attachment.id)
   demand(response.ok, 'download_failed', `The board answered ${response.status} for "${attachment.name}".`)
-  const bytes = new Uint8Array(await response.arrayBuffer())
+  const bytes = Buffer.from(await response.arrayBuffer())
   demand(
     bytes.byteLength <= MAX_DOWNLOAD_BYTES,
     'attachment_too_large',
@@ -80,7 +80,7 @@ export const readAttachment = async (caller: Caller, messageId: string, attachme
   const file =
     TEXT_TYPE.test(type) && isUtf8(bytes)
       ? { ...base, encoding: 'utf8', text: new TextDecoder().decode(bytes) }
-      : { ...base, encoding: 'base64', base64: Buffer.from(bytes).toString('base64') }
+      : { ...base, encoding: 'base64', base64: bytes.toString('base64') }
   demand(
     Buffer.byteLength(JSON.stringify(JSON.stringify(file))) <= MAX_RESPONSE_BYTES,
     'attachment_too_large',
