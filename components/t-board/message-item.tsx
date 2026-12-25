@@ -1,13 +1,12 @@
 import { MenuGroup, MenuItem } from '@ui-sdk/react/menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { toast } from '@ui-sdk/react/toast'
 import { BookmarkPlus, Copy, ListPlus, MessageSquare, Pencil, SmilePlus } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { startTransition, useId, useOptimistic, useState, useTransition } from 'react'
 import type { ReactNode } from 'react'
 
-import { attemptOrToast } from '@/components/ui/action-form'
+import { attemptOrToast, toastWithAction } from '@/components/ui/action-form'
 import { Avatar, KindBadge } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { FormDialog, useDialog } from '@/components/ui/dialog'
@@ -283,13 +282,8 @@ export const useSaveToInbox = (id: string) => {
   const handleSave = () => {
     start(async () => {
       if (await attemptOrToast(async () => await updateInbox({ id, action: 'add' }))) {
-        toast('Salvato in posta', {
-          action: {
-            label: 'Apri',
-            onAction: () => {
-              router.push(INBOX_PATHS.all)
-            },
-          },
+        toastWithAction('Salvato in posta', 'Apri', () => {
+          router.push(INBOX_PATHS.all)
         })
       }
     })

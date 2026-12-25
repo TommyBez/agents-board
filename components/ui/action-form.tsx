@@ -36,6 +36,10 @@ export const attemptOrToast = async (call: () => Promise<ActionResult>, done?: s
   return ok
 }
 
+export const toastWithAction = (message: string, label: string, onAction: () => unknown) => {
+  toast(message, { action: { label, onAction } })
+}
+
 export const useSubmission = (action: FormAction, onSuccess?: (result: ActionDone) => void) => {
   const [dismissed, setDismissed] = useState<ActionResult | null>(null)
   const [state, formAction, pending] = useActionState(async (_: ActionResult | null, form: FormData): Promise<ActionResult> => {

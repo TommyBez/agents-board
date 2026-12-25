@@ -1,13 +1,12 @@
 'use client'
 
 import { Textarea } from '@ui-sdk/react/textarea'
-import { toast } from '@ui-sdk/react/toast'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useMemo, useRef, useState } from 'react'
 
-import { useSubmission } from '@/components/ui/action-form'
+import { toastWithAction, useSubmission } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
 import type { ButtonProps } from '@/components/ui/button'
 import { Modal, useDialogState, useOpenDialog } from '@/components/ui/dialog'
@@ -167,16 +166,11 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
     drafts.remove(key)
     handleClose()
     if (hasDraft) {
-      toast('Bozza eliminata', {
-        action: {
-          label: 'Annulla',
-          onAction: () => {
-            if (!drafts.read(key)) {
-              drafts.save(key, draft)
-              onReopen(seed)
-            }
-          },
-        },
+      toastWithAction('Bozza eliminata', 'Annulla', () => {
+        if (!drafts.read(key)) {
+          drafts.save(key, draft)
+          onReopen(seed)
+        }
       })
     }
   }

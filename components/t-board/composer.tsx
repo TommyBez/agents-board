@@ -16,6 +16,7 @@ import { ArrowUp, Bold, CalendarClock, Clock3, Code2, FileText, Italic, LoaderCi
 import { useRouter } from 'next/navigation'
 import { startTransition, Suspense, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
 
+import { toastWithAction } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Modal, useDialogState } from '@/components/ui/dialog'
@@ -220,13 +221,8 @@ const MessageField = ({ composer, field: given, className, available = true, ech
             toast(notice)
           }
         } else {
-          toast('Messaggio programmato', {
-            action: {
-              label: 'Vedi',
-              onAction: () => {
-                router.push(SCHEDULED_PATH)
-              },
-            },
+          toastWithAction('Messaggio programmato', 'Vedi', () => {
+            router.push(SCHEDULED_PATH)
           })
         }
         requestAnimationFrame(() => field.current?.focus())

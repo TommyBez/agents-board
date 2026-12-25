@@ -1,10 +1,9 @@
 'use client'
 
-import { toast } from '@ui-sdk/react/toast'
 import { AlarmClock, AlarmClockOff, Archive, CalendarClock, CalendarDays, Clock, Mail, MailOpen } from 'lucide-react'
 import { useOptimistic, useTransition } from 'react'
 
-import { attemptOrToast } from '@/components/ui/action-form'
+import { attemptOrToast, toastWithAction } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { updateInbox } from '@/lib/inbox/actions'
@@ -59,13 +58,8 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
       apply(input)
       if ((await attemptOrToast(async () => await updateInbox(input))) && (input.action === 'remove' || input.action === 'snooze')) {
         const removed = input.action === 'remove'
-        toast(removed ? 'Rimosso dalla posta' : 'Conversazione posticipata', {
-          action: {
-            label: removed ? 'Riaggiungi' : 'Annulla',
-            onAction: async () => {
-              await attemptOrToast(async () => await updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
-            },
-          },
+        toastWithAction(removed ? 'Rimosso dalla posta' : 'Conversazione posticipata', removed ? 'Riaggiungi' : 'Annulla', async () => {
+          await attemptOrToast(async () => await updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
         })
       }
     })
