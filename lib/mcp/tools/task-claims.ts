@@ -118,7 +118,7 @@ export const taskClaimTools = {
       if (!claim) {
         return { claimed: false, task: null, ...nothing }
       }
-      return { claimed: true, task: await taskView(caller, claim.task), claim: claimInfo(claim.until, claim.epoch) }
+      return { claimed: true, task: await taskView(caller, claim.task), claim: claimInfo(claim) }
     },
   }),
 
@@ -130,11 +130,9 @@ export const taskClaimTools = {
     idempotent: true,
     capabilities: ['held'],
     shared: { input: (input) => input.required({ epoch: true }) },
-    run: async ({ id, lease, epoch }, caller) => {
-      const root = await readTaskRoot(caller, id)
-      const renewed = await renewTask(caller, root, epoch, lease)
-      return { claim: claimInfo(renewed.until, root.task.epoch) }
-    },
+    run: async ({ id, lease, epoch }, caller) => ({
+      claim: claimInfo(await renewTask(caller, await readTaskRoot(caller, id), epoch, lease)),
+    }),
   }),
 
   complete_task: defineTool({

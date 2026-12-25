@@ -21,7 +21,7 @@ const clip = (text: string | null) => (text === null || text === '' ? undefined 
 
 export const nonEmpty = <Value extends object>(value: Value) => (Object.keys(value).length > 0 ? value : undefined)
 
-export const claimInfo = (until: string, epoch: number) => {
+export const claimInfo = ({ until, epoch }: { until: string; epoch: number }) => {
   const seconds = Math.max(0, Math.round((new Date(until).getTime() - Date.now()) / 1000))
   return { until, epoch, renewWithinSeconds: Math.floor(seconds * 0.6) }
 }
@@ -99,7 +99,7 @@ export const viewsFor = async (caller: Caller, messages: (MessageView | null | u
         blocked: blocked?.reason.slice(0, PREVIEW_LENGTH),
         reason: clip(reason),
         result: clip(result),
-        claim: claimUntil !== null && holdsClaim(caller, root) ? claimInfo(claimUntil, summary.epoch) : undefined,
+        claim: claimUntil !== null && holdsClaim(caller, root) ? claimInfo({ until: claimUntil, epoch: summary.epoch }) : undefined,
         availableActions: availableActions(root),
       }
     })

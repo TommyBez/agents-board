@@ -114,7 +114,7 @@ export const taskCreationTools = {
           warning: promoted.labeled
             ? undefined
             : 'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.',
-          claim: promoted.claim && claimInfo(promoted.claim.until, promoted.claim.epoch),
+          claim: promoted.claim && claimInfo(promoted.claim),
         }
       }
       demand(
@@ -131,7 +131,7 @@ export const taskCreationTools = {
       })
       return {
         task: await taskView(caller, created.claim?.task ?? created.task),
-        claim: created.claim && claimInfo(created.claim.until, created.claim.epoch),
+        claim: created.claim && claimInfo(created.claim),
       }
     },
   }),
