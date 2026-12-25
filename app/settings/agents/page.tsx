@@ -122,18 +122,6 @@ const Watches = async ({ userId, spaces, clientNames, filtered }: WatchesProps) 
   )
 }
 
-const SharedSpaceBar = ({ space, connected }: { space: Space; connected: boolean }) => (
-  <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
-    <Link className="text-primary inline-flex min-h-9 items-center gap-1 font-semibold hover:underline" href={spaceEntry(space)}>
-      <ArrowLeft className="size-4 shrink-0" /> {spaceTitle(space)}
-    </Link>
-    {space.status === 'draft' && <p>In attesa di attivazione</p>}
-    {connected && space.status === 'active' && (
-      <ButtonLink label="Nuovo incarico" className="small primary" href={spacePath(space.path, { write: 'assign' })} />
-    )}
-  </section>
-)
-
 const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) => {
   const query = await searchParams
   const path = String(query[RETURN_PARAM] ?? '')
@@ -156,7 +144,17 @@ const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) =>
 
   return (
     <>
-      {shared && <SharedSpaceBar space={shared} connected={latest !== undefined} />}
+      {shared && (
+        <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <Link className="text-primary inline-flex min-h-9 items-center gap-1 font-semibold hover:underline" href={spaceEntry(shared)}>
+            <ArrowLeft className="size-4 shrink-0" /> {spaceTitle(shared)}
+          </Link>
+          {shared.status === 'draft' && <p>In attesa di attivazione</p>}
+          {latest && shared.status === 'active' && (
+            <ButtonLink label="Nuovo incarico" className="small primary" href={spacePath(shared.path, { write: 'assign' })} />
+          )}
+        </section>
+      )}
       {(!shared || mayConnect(shared)) && (
         <ConnectAgent
           space={shared}
