@@ -1,8 +1,7 @@
 import 'server-only'
-import type { ScheduleView } from '@vercel/board'
 import { z } from 'zod'
 
-import { scheduleAuthor, scheduleDetails } from '@/lib/board/actors'
+import { scheduleAuthor, scheduleView } from '@/lib/board/actors'
 
 import { demand, notFound } from '../errors'
 import { defineTool } from './define'
@@ -10,8 +9,6 @@ import { channelField, idString, labelsField, messageIdField, noSyncField, textF
 
 const durationField = z.string().regex(/^\d{1,5}(?:s|m|h|d)$/u, 'A duration like "30s", "10m", "2h" or "1d".')
 const timeField = z.iso.datetime({ offset: true })
-
-const scheduleView = (schedule: ScheduleView) => ({ ...scheduleDetails(schedule), state: schedule.state, by: scheduleAuthor(schedule) })
 
 export const scheduleTools = {
   schedule_message: defineTool({

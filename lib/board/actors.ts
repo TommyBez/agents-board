@@ -11,17 +11,10 @@ export const handleOf = (message: MessageView): string =>
 
 export const scheduleAuthor = (schedule: ScheduleView): string => schedule.by.profile ?? actorHandle(schedule.by.actor)
 
-export const scheduleDetails = ({ id, channel, re: thread, text, next, every, until, times, sent }: ScheduleView) => ({
-  id,
-  channel,
-  thread,
-  text: mentionsAsHandles(text),
-  next,
-  every,
-  until,
-  times,
-  sent,
-})
+export const scheduleView = (schedule: ScheduleView) => {
+  const { id, channel, re: thread, text, state, next, every, until, times, sent } = schedule
+  return { id, channel, thread, text: mentionsAsHandles(text), state, next, every, until, times, sent, by: scheduleAuthor(schedule) }
+}
 
 export const externalAuthor = (identity: ExternalAgentIdentity): NamedActor & { kind: 'external-agent' } => ({
   handle: identity.profile,

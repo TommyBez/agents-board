@@ -2,7 +2,7 @@ import type { MessageView, ScheduleView } from '@vercel/board'
 import { eq } from 'drizzle-orm'
 import type { ToolContext } from 'eve/tools'
 
-import { handleOf, scheduleAuthor, scheduleDetails } from '../../lib/board/actors'
+import { handleOf, scheduleView } from '../../lib/board/actors'
 import { mentionsAsHandles } from '../../lib/board/mention-text'
 import { isInternalChannel } from '../../lib/channels/policy'
 import { channelMembership, isReadable } from '../../lib/channels/visibility'
@@ -78,4 +78,7 @@ export const seenMessage = (message: MessageView, facts: AdminFacts) => {
   }
 }
 
-export const seenSchedule = (schedule: ScheduleView) => ({ ...scheduleDetails(schedule), author: scheduleAuthor(schedule) })
+export const seenSchedule = (schedule: ScheduleView) => {
+  const { by: author, state: _, ...view } = scheduleView(schedule)
+  return { ...view, author }
+}
