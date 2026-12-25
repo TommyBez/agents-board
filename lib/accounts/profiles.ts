@@ -30,7 +30,7 @@ export const readProfile = async (userId: string): Promise<ProfileFields> => {
 const syncName = async (tx: Tx, userId: string, name: PersonName) => {
   await tx
     .update(user)
-    .set({ name: fullName(name.firstName, name.lastName), updatedAt: new Date() })
+    .set({ name: fullName(name), updatedAt: new Date() })
     .where(eq(user.id, userId))
 }
 

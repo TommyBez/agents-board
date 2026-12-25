@@ -21,7 +21,7 @@ export const getChannelMembers = async (path: string, viewer: { userId: string; 
   return {
     isPrivate: rows.length > 0,
     owner: rows.find(({ userId, ownerId }) => userId === ownerId)?.handle ?? null,
-    members: rows.map(({ handle, firstName, lastName }) => ({ handle, name: fullName(firstName, lastName), kind: 'human' as const })),
+    members: rows.map((row) => ({ handle: row.handle, name: fullName(row), kind: 'human' as const })),
     removable: rows.filter((row) => memberRemovalRefusal(row.ownerId, viewer.userId, row.userId) === null).map(({ handle }) => handle),
     viewerMayArchive: mayArchiveChannel(viewer, path),
   }

@@ -29,7 +29,7 @@ const handleCheck = z.object({ issue: z.nullable(z.string()) })
 
 export const OnboardingForm = ({ email, save, suggestedName, continueAuthorization, shared }: OnboardingFormProps) => {
   const suggested = splitFullName(suggestedName)
-  const [name, setName] = useState(fullName(suggested.firstName, suggested.lastName).trim())
+  const [name, setName] = useState(fullName(suggested).trim())
   const [customHandle, setCustomHandle] = useState<string | null>(null)
   const handle = customHandle ?? suggestedHandle(name)
   const [checked, setChecked] = useState<{ handle: string; issue: string | null } | null>(null)
@@ -67,7 +67,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
       {...form}
       onChange={(event) => {
         const data = new FormData(event.currentTarget)
-        setName(fullName(field(data, 'firstName'), field(data, 'lastName')).trim())
+        setName(fullName({ firstName: field(data, 'firstName'), lastName: field(data, 'lastName') }).trim())
         dismiss()
       }}
       className="flex flex-col gap-5"

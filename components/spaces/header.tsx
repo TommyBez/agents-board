@@ -36,7 +36,7 @@ export const FrameHeader = ({ me, space }: { me: SessionMember; space?: Space })
                     className="hover:bg-muted flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl pr-1 pl-1.5"
                     aria-label="Menu account"
                   >
-                    <Avatar name={fullName(me.firstName, me.lastName)} kind="human" handle={me.handle} size="sm" />
+                    <Avatar name={fullName(me)} kind="human" handle={me.handle} size="sm" />
                     <ChevronDown size={14} className="hidden sm:block" aria-hidden />
                   </PopoverTrigger>
                 }

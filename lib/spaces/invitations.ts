@@ -45,16 +45,10 @@ const spacesOf = async (tx: Tx, userId: string) => {
   return new Set(rows.map((row) => row.id))
 }
 
-export const inviteToSpace = async (
-  { userId, firstName, lastName }: SessionMember,
-  path: string,
-  address: string,
-  side: Side,
-  canConnect: boolean
-): Promise<boolean> => {
+export const inviteToSpace = async (me: SessionMember, path: string, address: string, side: Side, canConnect: boolean) => {
   const email = normalizeEmail(address)
   demand(isValidEmail(email), 'Controlla l’indirizzo email.')
-  const space = await managedSpace(userId, path)
+  const space = await managedSpace(me.userId, path)
   demand(space && space.status === 'active', 'Per invitare qualcuno, attiva prima lo spazio.')
   const { url, digest: id } = newInvitationToken('space')
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
@@ -76,12 +70,11 @@ export const inviteToSpace = async (
     if (active.contact === email) {
       await tx.update(organization).set({ firstContactEmail: null }).where(eq(organization.id, space.id))
     }
-    await tx.insert(invitation).values({ id, organizationId: space.id, email, side, canConnect, inviterId: userId, expiresAt })
+    await tx.insert(invitation).values({ id, organizationId: space.id, email, side, canConnect, inviterId: me.userId, expiresAt })
   })
-  const inviter = fullName(firstName, lastName)
   const expires = formatDate(expiresAt, 'dayTime')
   return await deliverInvitation(
-    sendEmail(email, SpaceInviteEmail, { inviter, canConnect, space: space.name, purpose: space.purpose, url, expires }),
+    sendEmail(email, SpaceInviteEmail, { inviter: fullName(me), canConnect, space: space.name, purpose: space.purpose, url, expires }),
     () => db.update(invitation).set({ sentAt: new Date() }).where(eq(invitation.id, id))
   )
 }

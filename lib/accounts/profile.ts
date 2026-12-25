@@ -10,7 +10,7 @@ export interface PersonName {
 }
 export type ProfileFields = PersonName & { bio: string | null; links: ProfileLink[] }
 
-export const fullName = (firstName: string, lastName: string): string => `${firstName} ${lastName}`
+export const fullName = ({ firstName, lastName }: PersonName): string => `${firstName} ${lastName}`
 
 export const splitFullName = (name: string): PersonName => {
   const [firstName = '', ...rest] = name.trim().split(/\s+/u)

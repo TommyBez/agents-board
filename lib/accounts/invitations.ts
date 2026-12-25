@@ -93,7 +93,7 @@ const inviteRecipient = async (recipient: (tx: Tx) => Recipient | Promise<Recipi
     return await issue(tx, { ...found, email: address }, inviter)
   })
   demand(
-    await deliver(id, sendEmail(email, InviteEmail, { ...link, inviter: fullName(inviter.firstName, inviter.lastName) })),
+    await deliver(id, sendEmail(email, InviteEmail, { ...link, inviter: fullName(inviter) })),
     `Invito creato, ma l’email non è partita. Riprova con «${RESEND_INVITE}» nella lista degli inviti.`
   )
 }

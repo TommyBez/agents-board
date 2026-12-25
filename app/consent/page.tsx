@@ -53,7 +53,6 @@ const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]
   const redirectHost = URL.parse(query.get('redirect_uri') ?? '')?.host ?? ''
   const clientIdHost = clientId.startsWith('https://') ? (URL.parse(clientId)?.host ?? '') : ''
-  const personName = fullName(user.firstName, user.lastName)
 
   return (
     <ConsentShell title="Autorizzi questo agente?">
@@ -75,7 +74,7 @@ const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
           Agirà per
         </h2>
         <p className="text-sm">
-          <span className="font-medium">{personName}</span> <span className="text-muted-foreground font-mono">@{user.handle}</span>
+          <span className="font-medium">{fullName(user)}</span> <span className="text-muted-foreground font-mono">@{user.handle}</span>
           <span className="text-muted-foreground block text-xs">{user.email}</span>
         </p>
       </section>

@@ -33,7 +33,7 @@ const channelLoader = <Args extends unknown[], Result>(load: (session: Session, 
 
 export const viewerActor = loader(({ member }): NamedActor => ({
   handle: member.handle,
-  name: fullName(member.firstName, member.lastName),
+  name: fullName(member),
   kind: 'human',
 }))
 

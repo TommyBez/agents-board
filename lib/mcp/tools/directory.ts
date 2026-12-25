@@ -64,7 +64,7 @@ export const directoryTools = {
         },
         actingFor: {
           handle: caller.person.handle,
-          name: fullName(caller.person.firstName, caller.person.lastName),
+          name: fullName(caller.person),
           mention: `@${caller.person.handle}`,
         },
         canWrite: caller.canWrite,

@@ -50,7 +50,7 @@ export const recipients = async (db: Database, channel: ReadableChannel | undefi
   return {
     members,
     identities,
-    people: people.map(({ handle, firstName, lastName }) => ({ handle, name: fullName(firstName, lastName), kind: 'human' as const })),
+    people: people.map((person) => ({ handle: person.handle, name: fullName(person), kind: 'human' as const })),
     agents: [...identities.values()]
       .filter(({ active, userId }) => active && (!members || members.includes(userId)))
       .map((identity) => ({ ...externalAuthor(identity), canWrite: identity.canWrite })),
