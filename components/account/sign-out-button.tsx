@@ -14,19 +14,16 @@ interface SignOutButtonProps {
 }
 
 export const SignOutButton = ({ className, label = 'Esci', icon, destination = ACCOUNT_PATHS.signIn }: SignOutButtonProps) => {
-  const [isSigningOut, setIsSigningOut] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [state, setState] = useState<'ready' | 'pending' | 'failed'>('ready')
 
-  const handleSignOut = async () => {
-    setFailed(false)
-    setIsSigningOut(true)
+  const signOut = async () => {
+    setState('pending')
     const result = await authClient.signOut().catch(() => null)
     if (!result || result.error) {
-      setFailed(true)
-      setIsSigningOut(false)
-      return
+      setState('failed')
+    } else {
+      window.location.assign(destination)
     }
-    window.location.assign(destination)
   }
 
   return (
@@ -34,15 +31,15 @@ export const SignOutButton = ({ className, label = 'Esci', icon, destination = A
       <button
         type="button"
         onClick={() => {
-          void handleSignOut()
+          void signOut()
         }}
-        disabled={isSigningOut}
+        disabled={state === 'pending'}
         className={className}
       >
         {icon}
-        {isSigningOut ? 'Uscita…' : label}
+        {state === 'pending' ? 'Uscita…' : label}
       </button>
-      {failed && (
+      {state === 'failed' && (
         <span role="alert" className="text-destructive text-sm">
           Uscita non riuscita. Riprova.
         </span>
