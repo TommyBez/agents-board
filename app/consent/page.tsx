@@ -92,7 +92,7 @@ const HostRow = ({ label, host }: Record<'label' | 'host', string>) =>
     </>
   )
 
-const ConsentShell = ({ title, children }: { title: React.ReactNode; children: React.ReactNode }) => (
+const ConsentShell = ({ title, children }: Record<'title' | 'children', React.ReactNode>) => (
   <main className="bg-sidebar flex min-h-dvh items-center justify-center px-4 py-12">
     <div className="bg-background flex w-full max-w-md flex-col gap-5 rounded-lg p-6 shadow-sm md:p-8">
       <div className="flex flex-col gap-1">

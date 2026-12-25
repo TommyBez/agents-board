@@ -14,7 +14,7 @@ import { demand } from '@/lib/user-error'
 
 const INCOMPLETE = 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.'
 
-const changeAgents = async (id: string, failure: string, change: (userId: string) => Promise<void>): Promise<ActionResult> =>
+const changeAgents = async (id: string, failure: string, change: (userId: string) => Promise<void>) =>
   await runAction(
     'account',
     async ({ userId }) => {
