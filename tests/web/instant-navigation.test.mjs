@@ -17,10 +17,11 @@ const SPACE_TABS = [
   { name: 'Richieste', segment: '', skeletons: ['Caricamento delle richieste…'] },
 ]
 
-const opensAtOnce = async (target, { path, title, skeletons }) => {
+const opensAtOnce = async (target, { path, title, skeletons, frame = sidebar(target.page()) }) => {
   const page = target.page()
   await instant(page, async () => {
     await follow(target, path)
+    await frame.waitFor()
     assert.equal(await target.getAttribute('aria-current'), 'page', path)
     if (title) {
       await heading(page, title).waitFor()
@@ -85,7 +86,8 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   const space = await draft(page, 'Aurora', 'anna')
   await page.goto(space)
   await status(page, 'Caricamento delle richieste…').waitFor({ state: 'detached' })
+  const frame = page.getByRole('navigation', { name: 'Spazio' })
   await Array.fromAsync(SPACE_TABS, async ({ name, segment, ...tab }) => {
-    await opensAtOnce(link(page.getByRole('navigation', { name: 'Spazio' }), name), { ...tab, path: space + segment })
+    await opensAtOnce(link(frame, name), { ...tab, path: space + segment, frame })
   })
 })

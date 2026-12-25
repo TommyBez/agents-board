@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { button, closeWith } from '../../lib/testing/web/page.mjs'
+import { button, closeWith, follow, link } from '../../lib/testing/web/page.mjs'
 import { sidebar, workspace } from './helpers.mjs'
 
 const sidebarState = async (page) => await page.evaluate(() => document.documentElement.dataset.sidebar)
@@ -39,6 +39,14 @@ test('on a computer the sidebar collapses, stays collapsed after a reload and co
   await page.reload()
   await navigation.waitFor()
   assert.equal(await sidebarState(page), 'expanded')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/c/generale')
+  assert.equal(await navigation.isVisible(), false)
+  await button(page, 'Apri navigazione').click()
+  await follow(link(navigation, 'Il mio lavoro'), '/lavoro')
+  await navigation.waitFor({ state: 'hidden' })
+  await page.setViewportSize({ width: 1440, height: 940 })
 
   await collapse()
   await page.setViewportSize({ width: 390, height: 844 })

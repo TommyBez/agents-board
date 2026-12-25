@@ -60,6 +60,14 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await write(page, 'Chiedo a @nessuno')
   await toast(page, '@nessuno non corrisponde a nessuno nel canale.').waitFor()
 
+  const backFromSpaces = async () => {
+    await follow(main.getByRole('link', { name: /Interno.*Solo il team/u }), '/c/generale')
+    await heading(page, 'generale').waitFor()
+    await planned.waitFor()
+  }
+  await follow(link(sidebar(page), 'Interno Spazi'), '/spazi')
+  await backFromSpaces()
+
   await composer.fill('Promemoria di domani')
   await button(main, 'Programma invio').click()
   await visible(main.getByLabel('Data e ora dell’invio')).waitFor()
@@ -71,14 +79,6 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await button(schedule, 'Annulla invio').click()
   await button(dialog(page, 'Annullare l’invio?'), 'Annulla invio').click()
   await schedule.waitFor({ state: 'detached' })
-
-  const backFromSpaces = async () => {
-    await follow(main.getByRole('link', { name: /Interno.*Solo il team/u }), '/c/generale')
-    await heading(page, 'generale').waitFor()
-    await planned.waitFor()
-  }
-  await follow(link(sidebar(page), 'Interno Spazi'), '/spazi')
-  await backFromSpaces()
   await page.goto('/spazi')
   await backFromSpaces()
 
@@ -151,10 +151,10 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await loadPrevious.waitFor({ state: 'detached' })
   const deep = await rows.count()
 
-  const older = article(feed, 'Storico 6')
+  const older = article(feed, 'Storico 0')
   await older.hover()
   await follow(button(older, 'Rispondi'), '/c/generale/conversazione/*?pagine=2')
-  await article(panel, 'Storico 6').waitFor()
+  await article(panel, 'Storico 0').waitFor()
   assert.equal(await rows.count(), deep)
   await follow(closeThread, '/c/generale?pagine=2')
   assert.equal(await rows.count(), deep)

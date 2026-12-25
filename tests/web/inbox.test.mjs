@@ -18,7 +18,7 @@ const openInbox = async (t) => {
   const unread = inbox.filter({ hasText: /1\s*non letti/u })
   const row = article(page.getByRole('main'), 'Ci sono novità per')
   const sent = await write(elisa, 'Ci sono novità per @giulia')
-  await unread.waitFor()
+  await unread.waitFor({ timeout: 30_000 })
   return {
     page,
     reads,

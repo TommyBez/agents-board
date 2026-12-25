@@ -48,6 +48,7 @@ test('a hard load shows the sidebar frame and the region skeletons at once', { t
   await Array.fromAsync(views, async ({ path, title, name = title, skeletons }) => {
     await instant(page, async () => {
       await page.goto(path)
+      await navigation.waitFor()
       await Promise.all([/^In arrivo/u, 'Il mio lavoro', 'Progetti', 'Programmati'].map((section) => link(navigation, section).waitFor()))
       await button(navigation, 'Nuovo canale').waitFor()
       await status(page, 'Caricamento dei canali…').waitFor()
