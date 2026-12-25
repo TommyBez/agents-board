@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 
 export const ViewGrid = ({ header, children }: { header: ReactNode; children: ReactNode }) => (
@@ -7,6 +8,8 @@ export const ViewGrid = ({ header, children }: { header: ReactNode; children: Re
   </div>
 )
 
-export const ViewMain = ({ children }: { children: ReactNode }) => (
-  <main className="col-start-1 row-start-2 flex min-h-0 min-w-0 flex-col">{children}</main>
+export const ViewMain = ({ fallback, children }: { fallback?: ReactNode; children: ReactNode }) => (
+  <main className="col-start-1 row-start-2 flex min-h-0 min-w-0 flex-col">
+    {fallback === undefined ? children : <Suspense fallback={fallback}>{children}</Suspense>}
+  </main>
 )

@@ -42,7 +42,7 @@ import { Choice, CHOICE_POPUP, CHOICE_ROW } from './choice'
 import { localDate, tomorrow } from './format'
 import { paged, Pages } from './paged'
 import type { Paged } from './paged'
-import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
+import { PRIORITY } from './task-card'
 
 export const FieldInputs = ({
   fields,
@@ -88,8 +88,8 @@ export const FieldInputs = ({
         }}
         items={PRIORITIES.map((value) => ({
           value,
-          label: PRIORITY_NAMES[value],
-          icon: <Flag size={14} className={cn('shrink-0', PRIORITY_TONES[value])} fill="currentColor" />,
+          label: PRIORITY[value].name,
+          icon: <Flag size={14} className={cn('shrink-0', PRIORITY[value].tone)} fill="currentColor" />,
         }))}
       />
       <DueDate

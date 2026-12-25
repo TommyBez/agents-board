@@ -1,11 +1,10 @@
 import { UserRound } from 'lucide-react'
 import { Suspense } from 'react'
 
-import { Avatar } from '@/components/ui/avatar'
 import { DEV_PROFILE } from '@/lib/agents'
 import { actorLabel, peopleIn } from '@/lib/mentions'
 
-import { Choice } from './choice'
+import { actorItem, Choice } from './choice'
 import type { ChoiceItem } from './choice'
 import { useDirectory } from './workspace-data'
 
@@ -29,39 +28,18 @@ const Assignees = ({ channel, value, onChange, allowDev = true }: AssigneeSelect
   const { viewer } = known
   const { people, agents: all } = peopleIn(known, channel)
   const agents = all.filter((a) => a.canWrite !== false && (a.handle !== DEV_PROFILE || allowDev))
-  const extra = value !== null && ![...people, ...agents].some((actor) => actor.handle === value)
-  const items = [ANYONE]
-  if (extra) {
-    items.push({ value, label: `@${value} · non disponibile`, disabled: true })
-  }
-  const me = people.find((person) => person.handle === viewer)
-  if (me) {
-    items.push({ value: viewer, label: `Io (@${viewer})`, icon: <Avatar {...me} size="xs" /> })
-  }
-  for (const agent of agents) {
-    items.push({
-      value: agent.handle,
-      label: actorLabel(agent),
-      group: 'Agenti',
-      icon: <Avatar {...agent} size="xs" />,
-    })
-  }
-  for (const person of people) {
-    if (person.handle === viewer) {
-      continue
-    }
-    items.push({
-      value: person.handle,
-      label: `${person.name} (@${person.handle})`,
-      group: 'Persone',
-      icon: <Avatar {...person} size="xs" />,
-    })
-  }
+  const gone = value !== null && ![...people, ...agents].some((actor) => actor.handle === value)
   return (
     <Choice
       showLabel
       label="Assegna a"
-      items={items}
+      items={[
+        ANYONE,
+        ...(gone ? [{ value, label: `@${value} · non disponibile`, disabled: true }] : []),
+        ...people.filter(({ handle }) => handle === viewer).map((me) => actorItem(me, `Io (@${viewer})`)),
+        ...agents.map((agent) => ({ ...actorItem(agent, actorLabel(agent)), group: 'Agenti' })),
+        ...people.filter(({ handle }) => handle !== viewer).map((person) => ({ ...actorItem(person), group: 'Persone' })),
+      ]}
       value={value ?? ''}
       onChange={(next) => {
         onChange(next || null)

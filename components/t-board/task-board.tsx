@@ -2,7 +2,7 @@
 
 import { CircleCheckBig, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { channelTasksPath } from '@/lib/channels/routes'
@@ -15,17 +15,17 @@ import { cn } from '@/lib/utils'
 import { ChannelSelect } from './channel-select'
 import { useDates } from './dates'
 import { Empty } from './empty'
-import { KANBAN, KANBAN_LANE, KANBAN_WIDTH, ROW_LIST } from './row-layout'
+import { ROW_LIST } from './row-layout'
 import { TaskCard } from './task-card'
+import type { TaskCardProps } from './task-card'
 import { NewTaskButton } from './task-composer'
 import type { TaskSeed } from './task-composer'
 import { TaskFilterBar } from './task-filter-bar'
 import type { TaskLayout } from './task-filter-bar'
-import { isFiltering, matchesFilters, matchesStatus, NO_FILTERS } from './task-filters'
+import { isFiltering, matchesFilters, NO_FILTERS, STATUS_FILTERS } from './task-filters'
 import type { StatusFilter, TaskFilters } from './task-filters'
 import { ProjectCards, ProjectStatus } from './task-progress'
 import type { ProjectOverview } from './task-progress'
-import { useWideEnough } from './use-wide-enough'
 import { useViewer } from './workspace-data'
 
 export type TaskBoardMode =
@@ -55,10 +55,25 @@ const seedFor = (mode: TaskBoardMode, { scope, project }: TaskFilters, tasks: Ch
   assignee: seedAssignee(mode, viewer),
 })
 
-const involvedIn = (tasks: ChatTask[]) =>
-  new Set(tasks.flatMap((task) => [task.assignee, task.workingBy]).flatMap((involved) => (involved ? [involved.handle] : [])))
+const usePerspective = () => ({ viewer: useViewer().handle, today: useDates().today ?? '' })
 
-const spansLanes = (tasks: ChatTask[]) => new Set(tasks.map((task) => laneFor(task.state).id)).size > 1
+const KANBAN_WIDTH = 896
+
+const useKanbanFits = () => {
+  const [fits, setFits] = useState(false)
+  const pane = useCallback((element: HTMLDivElement) => {
+    const measure = () => {
+      setFits(element.offsetWidth >= KANBAN_WIDTH)
+    }
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
+  return [pane, fits] as const
+}
 
 interface TaskBoardProps {
   mode: TaskBoardMode
@@ -66,16 +81,14 @@ interface TaskBoardProps {
 }
 
 export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
-  const { handle: viewer } = useViewer()
-  const { today: localDay } = useDates()
-  const today = localDay ?? ''
+  const perspective = usePerspective()
+  const { viewer } = perspective
   const inChannel = mode.kind === 'channel'
   const personal = mode.kind === 'mine'
   const router = useRouter()
-  const [pane, wide] = useWideEnough(KANBAN_WIDTH)
+  const [pane, fits] = useKanbanFits()
   const [preferred, setPreferred] = useState<TaskLayout | null>(null)
   const [filters, setFilters] = useState<TaskFilters>({ ...NO_FILTERS, status: personal ? 'open' : 'all' })
-  const [expanded, setExpanded] = useState(false)
   const change = (patch: Partial<TaskFilters>) => {
     setFilters((current) => ({ ...current, ...patch }))
   }
@@ -85,8 +98,11 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
   const more = Boolean(page.next)
   const tasks = page.items.filter((task) => belongsTo(task, mode, viewer) && (!filters.scope || task.channel === filters.scope))
   const projects = projectsOf(tasks)
-  const visible = tasks.filter((task) => matchesFilters(task, filters, { viewer, today })).toSorted(compareTasks)
-  const layout = preferred ?? (!personal && wide && spansLanes(visible) ? 'kanban' : 'list')
+  const visible = tasks.filter((task) => matchesFilters(task, filters, perspective)).toSorted(compareTasks)
+  const lanes = new Set(visible.map((task) => laneFor(task.state).id))
+  const layout = preferred ?? (!personal && fits && lanes.size > 1 ? 'kanban' : 'list')
+  const Results = layout === 'list' ? TaskRows : Kanban
+  const nothing = personal ? 'Sei in pari' : 'Nessun task'
   return (
     <div className="scroll-pane @container" ref={pane}>
       <div className="page space-y-5">
@@ -95,26 +111,20 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
           tasks={tasks}
           projects={projects}
           partial={more}
-          viewer={viewer}
-          today={today}
           status={filters.status}
           onChange={(status) => {
             change({ status })
           }}
         />
         <TaskFilterBar
+          kind={mode.kind}
+          tasks={tasks}
+          projects={projects}
           filters={filters}
           onChange={change}
           onReset={reset}
-          expanded={expanded}
-          onToggle={() => {
-            setExpanded(!expanded)
-          }}
           layout={layout}
           onLayout={setPreferred}
-          hidden={{ channel: inChannel, person: mode.kind === 'person', project: mode.kind === 'project' }}
-          related={involvedIn(tasks)}
-          projects={projects.map(({ name }) => name)}
         />
         {more && <p className="subtle">Sono caricati solo i primi {page.items.length} task: conteggi e filtri non includono gli altri.</p>}
         {page.channelRequired === true && (
@@ -131,29 +141,33 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
             />
           </div>
         )}
-        {page.channelRequired !== true && visible.length > 0 && (
-          <TaskResults layout={layout} tasks={visible} showChannel={!inChannel} showProject={mode.kind !== 'project'} />
-        )}
+        {visible.length > 0 && <Results tasks={visible} showChannel={!inChannel} showProject={mode.kind !== 'project'} />}
         {page.channelRequired !== true && !visible.length && (
-          <NoTasks
-            title={personal ? 'Sei in pari' : 'Nessun task'}
-            filteredOut={tasks.length > 0 || more}
-            onReset={isFiltering(filters) && tasks.length > 0 ? reset : undefined}
-            seed={seedFor(mode, filters, tasks, viewer)}
-            tasks={inChannel ? page : undefined}
-          />
+          <div className="pt-[5vh]">
+            <Empty
+              icon={CircleCheckBig}
+              title={tasks.length > 0 || more ? 'Nessun task corrispondente' : nothing}
+              action={
+                isFiltering(filters) && tasks.length > 0 ? (
+                  <Button label="Azzera filtri" onClick={reset} />
+                ) : (
+                  <NewTaskButton
+                    seed={seedFor(mode, filters, tasks, viewer)}
+                    tasks={inChannel ? page : undefined}
+                    className="button primary"
+                  >
+                    <Plus />
+                    Nuovo task
+                  </NewTaskButton>
+                )
+              }
+            />
+          </div>
         )}
       </div>
     </div>
   )
 }
-
-const COUNTERS = [
-  ['mine', 'Assegnati a me'],
-  ['agents', 'I miei agenti'],
-  ['decision', 'Da decidere'],
-  ['overdue', 'In ritardo'],
-] as const satisfies readonly (readonly [StatusFilter, string])[]
 
 interface BoardOverviewProps extends PersonalCountersProps {
   mode: TaskBoardMode
@@ -180,94 +194,68 @@ const BoardOverview = ({ mode, projects, ...counters }: BoardOverviewProps) => {
 interface PersonalCountersProps {
   tasks: ChatTask[]
   partial: boolean
-  viewer: string
-  today: string
   status: StatusFilter
   onChange: (status: StatusFilter) => void
 }
 
-const PersonalCounters = ({ tasks, partial, viewer, today, status, onChange }: PersonalCountersProps) => (
-  <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
-    {COUNTERS.map(([key, title]) => (
-      <button
-        type="button"
-        key={key}
-        className={cn(
-          'hover:bg-muted flex flex-col gap-1 rounded-xl border p-3.5 text-left',
-          status === key && 'border-primary/40 bg-accent/70'
-        )}
-        aria-pressed={status === key}
-        onClick={() => {
-          onChange(status === key ? 'open' : key)
-        }}
-      >
-        <span className="text-muted-foreground text-[13px]">{title}</span>
-        <span className="text-[23px] leading-7 font-semibold tracking-tight tabular-nums">
-          {tasks.filter((task) => matchesStatus(task, key, { viewer, today })).length}
-          {partial && '+'}
-        </span>
-      </button>
-    ))}
-  </div>
-)
+const COUNTED = new Set<StatusFilter>(['mine', 'agents', 'decision', 'overdue'])
 
-interface NoTasksProps {
-  title: string
-  filteredOut: boolean
-  onReset?: () => void
-  seed: TaskSeed
-  tasks?: TasksPage
+const PersonalCounters = ({ tasks, partial, status, onChange }: PersonalCountersProps) => {
+  const perspective = usePerspective()
+  return (
+    <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+      {STATUS_FILTERS.filter(({ value }) => COUNTED.has(value)).map(({ value, label, matches }) => (
+        <button
+          type="button"
+          key={value}
+          className={cn(
+            'hover:bg-muted flex flex-col gap-1 rounded-xl border p-3.5 text-left',
+            status === value && 'border-primary/40 bg-accent/70'
+          )}
+          aria-pressed={status === value}
+          onClick={() => {
+            onChange(status === value ? 'open' : value)
+          }}
+        >
+          <span className="text-muted-foreground text-[13px]">{label}</span>
+          <span className="text-[23px] leading-7 font-semibold tracking-tight tabular-nums">
+            {tasks.filter((task) => matches(task, perspective)).length}
+            {partial && '+'}
+          </span>
+        </button>
+      ))}
+    </div>
+  )
 }
 
-const NoTasks = ({ title, filteredOut, onReset, ...newTask }: NoTasksProps) => (
-  <div className="pt-[5vh]">
-    <Empty
-      icon={CircleCheckBig}
-      title={filteredOut ? 'Nessun task corrispondente' : title}
-      action={
-        onReset ? (
-          <Button label="Azzera filtri" onClick={onReset} />
-        ) : (
-          <NewTaskButton {...newTask} className="button primary">
-            <Plus />
-            Nuovo task
-          </NewTaskButton>
-        )
-      }
-    />
-  </div>
-)
-
-interface TaskResultsProps {
+interface ResultsProps extends Omit<TaskCardProps, 'task'> {
   tasks: ChatTask[]
-  showChannel: boolean
-  showProject: boolean
 }
 
-const TaskResults = ({ layout, ...results }: TaskResultsProps & { layout: TaskLayout }) =>
-  layout === 'list' ? <TaskRows {...results} /> : <Kanban {...results} />
-
-const TaskRows = ({ tasks, showChannel, showProject }: TaskResultsProps) => (
+const TaskRows = ({ tasks, ...shown }: ResultsProps) => (
   <div className={ROW_LIST}>
     {tasks.map((task) => (
-      <TaskCard task={task} key={task.id} row showChannel={showChannel} showProject={showProject} />
+      <TaskCard key={task.id} task={task} row {...shown} />
     ))}
   </div>
 )
 
-const Kanban = ({ tasks, showChannel, showProject }: TaskResultsProps) => (
-  <div className={KANBAN}>
+const Kanban = ({ tasks, ...shown }: ResultsProps) => (
+  <div className="flex snap-x items-start gap-3 overflow-x-auto pb-4 @4xl:grid @4xl:grid-cols-4">
     {LANES.map(({ id, name, tone }) => {
       const items = tasks.filter((task) => laneFor(task.state).id === id)
       return (
-        <section key={id} className={KANBAN_LANE}>
+        <section
+          key={id}
+          className="min-h-36 w-[min(77vw,258px)] min-w-0 shrink-0 snap-start space-y-2.5 rounded-2xl bg-[#f5f6fa] p-2.5 @4xl:w-auto"
+        >
           <h2 className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
             <span className={cn('size-2 rounded-full', tone)} />
             {name}
             <span className="text-muted-foreground ml-auto text-[12px] font-medium tabular-nums">{items.length}</span>
           </h2>
           {items.length ? (
-            items.map((task) => <TaskCard key={task.id} task={task} showChannel={showChannel} showProject={showProject} />)
+            items.map((task) => <TaskCard key={task.id} task={task} {...shown} />)
           ) : (
             <p className="text-muted-foreground rounded-xl border border-dashed py-5 text-center text-xs">Nessun task</p>
           )}

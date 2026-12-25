@@ -1,6 +1,5 @@
 import 'server-only'
 import { AlarmClock, CheckCheck, Search } from 'lucide-react'
-import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 
 import { inbox } from '@/app/(interno)/workspace'
@@ -11,7 +10,6 @@ import { PAGES } from './destinations'
 import { Empty } from './empty'
 import { InboxRow } from './inbox-row'
 import { InboxTabs } from './inbox-tabs'
-import { InboxTabsShell } from './inbox-tabs-shell'
 import { PanelHeader } from './panel-header'
 import { ROW_LIST } from './row-layout'
 import { SearchButton } from './search'
@@ -26,9 +24,7 @@ export const InboxHeader = () => (
       </SearchButton>
     </PanelHeader>
     <div className="mx-auto w-full max-w-[980px] px-4 pt-5 sm:px-7">
-      <Suspense fallback={<InboxTabsShell />}>
-        <InboxTabs />
-      </Suspense>
+      <InboxTabs />
     </div>
   </>
 )
@@ -64,10 +60,8 @@ const Inbox = async ({ view }: { view: InboxView }) => {
 export const inboxFolder = (view: InboxView) => {
   const InboxFolder = ({ children }: { children: ReactNode }) => (
     <>
-      <ViewMain>
-        <Suspense fallback={<InboxSkeleton />}>
-          <Inbox view={view} />
-        </Suspense>
+      <ViewMain fallback={<InboxSkeleton />}>
+        <Inbox view={view} />
       </ViewMain>
       {children}
     </>

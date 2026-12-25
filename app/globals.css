@@ -7,69 +7,47 @@
 
 @custom-variant desktop (@media (hover: hover) and (pointer: fine) and (min-width: 48rem));
 
-@theme inline {
+@theme {
   --font-sans: var(--font-plex-sans), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-muted: var(--sidebar-muted);
-  --color-sidebar: var(--sidebar);
-  --color-agent-foreground: var(--agent-foreground);
-  --color-agent-soft: var(--agent-soft);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary: var(--primary);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-foreground: var(--foreground);
-  --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --color-background: #fff;
+  --color-foreground: #1b2032;
+  --color-card: #fff;
+  --color-card-foreground: #1b2032;
+  --color-primary: #3655d8;
+  --color-secondary: #eef0f6;
+  --color-secondary-foreground: #363e56;
+  --color-muted: #f3f5f9;
+  --color-muted-foreground: #636b80;
+  --color-accent: #edf0ff;
+  --color-agent-foreground: #533608;
+  --color-agent-soft: #fff3d6;
+  --color-destructive: #bb3543;
+  --color-border: #e6e8ef;
+  --color-input: #d3d7e3;
+  --color-ring: #526cee;
+  --color-sidebar: #f5f6fa;
+  --color-sidebar-foreground: #394157;
+  --color-sidebar-muted: #666f86;
+  --color-sidebar-primary: #e2e8ff;
+  --color-sidebar-primary-foreground: #2947c1;
+  --color-sidebar-accent: #e9ebf3;
+  --color-sidebar-border: #e1e4ee;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
 }
 
 :root {
   color-scheme: light;
-  --background: #fff;
-  --foreground: #1b2032;
-  --card: #fff;
-  --card-foreground: var(--foreground);
-  --primary: #3655d8;
-  --secondary: #eef0f6;
-  --secondary-foreground: #363e56;
-  --muted: #f3f5f9;
-  --muted-foreground: #636b80;
-  --accent: #edf0ff;
-  --agent-foreground: #533608;
-  --agent-soft: #fff3d6;
-  --destructive: #bb3543;
-  --border: #e6e8ef;
-  --input: #d3d7e3;
-  --ring: #526cee;
-  --radius: 0.625rem;
-  --sidebar: #f5f6fa;
-  --sidebar-foreground: #394157;
-  --sidebar-muted: #666f86;
-  --sidebar-primary: #e2e8ff;
-  --sidebar-primary-foreground: #2947c1;
-  --sidebar-accent: #e9ebf3;
-  --sidebar-border: #e1e4ee;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: #c9cdda80 transparent;
   }
   body {
     @apply bg-background text-foreground;
@@ -79,28 +57,21 @@
     cursor: pointer;
   }
   :where(button, a, input, select, textarea, summary):focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 2px solid var(--color-ring);
     outline-offset: 2px;
   }
   :where(button, a) {
     touch-action: manipulation;
   }
   :where(button, a, [role='option']) {
-    transition:
-      color 125ms,
-      background-color 125ms,
-      border-color 125ms,
-      box-shadow 125ms;
+    transition: 125ms;
+    transition-property: color, background-color, border-color, box-shadow;
   }
   :where(button[disabled]) {
     cursor: not-allowed;
   }
   :where(input[type='checkbox']) {
-    accent-color: var(--primary);
-  }
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: #c9cdda80 transparent;
+    accent-color: var(--color-primary);
   }
   ::selection {
     background: #dfe5ff;
@@ -167,9 +138,7 @@
   .prose-chat pre code {
     @apply bg-transparent p-0;
   }
-}
 
-@layer components {
   .button,
   .icon-btn,
   .nav-item,
@@ -195,8 +164,7 @@
   .icon-btn {
     @apply text-muted-foreground enabled:hover:bg-secondary enabled:hover:text-foreground size-8 rounded-md;
   }
-  .icon-btn[aria-pressed='true'],
-  .icon-btn[aria-expanded='true'] {
+  .icon-btn:is([aria-pressed='true'], [aria-expanded='true']) {
     @apply bg-accent text-primary;
   }
   .nav-item {
@@ -293,9 +261,5 @@
   from {
     opacity: 0;
     transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }

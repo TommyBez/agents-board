@@ -6,7 +6,7 @@ import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/tri
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useMemo, useRef, useState } from 'react'
-import type { ComponentProps, SubmitEvent } from 'react'
+import type { ComponentProps } from 'react'
 
 import { useSubmission } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
@@ -161,21 +161,15 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
   )
   const update = (patch: Partial<PlanDraft>) => {
     dismiss()
-    keep({ ...draft, ...(patch.steps ? { clientId: undefined } : {}), ...patch })
+    keep({ ...draft, clientId: patch.steps ? undefined : draft.clientId, ...patch })
   }
   const change = (patch: Partial<PlanStep>) => {
-    update({ steps: steps.map((item, index) => (index === active ? { ...item, ...patch } : item)) })
+    update({ steps: steps.with(active, { ...step, ...patch }) })
   }
   const add = () => {
-    const last = steps.at(-1)
-    if (!last) {
-      return
-    }
-    const nextKey = `s${Number(last.key.slice(1)) + 1}`
-    update({
-      steps: [...steps, { ...DEFAULT_FIELDS, key: nextKey, text: '', assignee: null, project: last.project, needs: [last.key] }],
-      active: steps.length,
-    })
+    const [{ key: last, project }] = steps.slice(-1)
+    const next = { ...DEFAULT_FIELDS, key: `s${Number(last.slice(1)) + 1}`, text: '', assignee: null, project, needs: [last] }
+    update({ steps: [...steps, next], active: steps.length })
   }
   const remove = () => {
     update({ steps: withoutStep(steps, step), active: Math.max(0, active - 1) })
@@ -188,23 +182,14 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
         action: {
           label: 'Annulla',
           onAction: () => {
-            if (drafts.read(key)) {
-              return
+            if (!drafts.read(key)) {
+              drafts.save(key, draft)
+              onReopen(seed)
             }
-            drafts.save(key, draft)
-            onReopen(seed)
           },
         },
       })
     }
-  }
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    const empty = steps.findIndex((item) => !item.text.trim())
-    if (empty === -1 && tooMany === -1) {
-      return
-    }
-    event.preventDefault()
-    update({ active: empty === -1 ? tooMany : empty })
   }
   const submitLabel = multi ? `Crea ${steps.length} task` : 'Crea task'
   const earlier = steps
@@ -212,7 +197,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
     .map((item, index) => ({ id: item.key, text: `Passaggio ${index + 1} · ${item.text || 'Senza titolo'}` }))
   return (
     <Modal title={multi ? 'Nuovo piano' : 'Nuovo task'} busy={pending} className={multi ? 'max-w-[810px]' : 'max-w-[580px]'}>
-      <form className="flex min-h-0 flex-1 flex-col" {...form} onSubmit={submit}>
+      <form className="flex min-h-0 flex-1 flex-col" {...form}>
         <div className="scroll-pane">
           <fieldset disabled={pending} className="min-w-0 space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">
@@ -262,7 +247,7 @@ const TaskComposerDialog = ({ seed: { channel: chosen, ...rest }, tasks, here, o
                   onChange={(text) => {
                     change({ text })
                   }}
-                  index={multi ? active + 1 : 0}
+                  label={multi ? `Passaggio ${active + 1}` : 'Cosa c’è da fare?'}
                 />
                 <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
                   {(items) => (
@@ -354,18 +339,18 @@ const StepText = ({
   channel,
   value,
   onChange,
-  index,
+  label,
 }: {
   channel: string
   value: string
   onChange: (value: string) => void
-  index: number
+  label: string
 }) => {
   const menu = useMemo(() => createTriggerMenuController(), [])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   return (
     <div className="label">
-      <label htmlFor="step-text">{index ? `Passaggio ${index}` : 'Cosa c’è da fare?'}</label>
+      <label htmlFor="step-text">{label}</label>
       <div className="relative">
         <MentionMenu channel={channel} controller={menu}>
           <TriggerMenuInput

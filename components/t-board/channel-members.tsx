@@ -12,7 +12,7 @@ import { addChannelMember, removeChannelMember } from '@/lib/channels/actions'
 import type { ChannelMembersView } from '@/lib/channels/members'
 import type { NamedActor } from '@/lib/types'
 
-import { Choice } from './choice'
+import { actorItem, Choice } from './choice'
 import { useDirectory, useViewer } from './workspace-data'
 
 interface ChannelMembersProps {
@@ -129,11 +129,7 @@ const AddMember = ({ members, handle, pending, form, onSelect }: AddMemberProps)
         label="Aggiungi persona"
         placeholder="Nome o handle"
         className="flex-1"
-        items={candidates.map((person) => ({
-          value: person.handle,
-          label: `${person.name} (@${person.handle})`,
-          icon: <Avatar {...person} size="xs" />,
-        }))}
+        items={candidates.map((person) => actorItem(person))}
         value={handle}
         onChange={onSelect}
         disabled={pending}

@@ -3,54 +3,43 @@ import { isFinished, laneFor, TASK_STATE } from '@/lib/tasks/state'
 import type { TaskState } from '@/lib/tasks/state'
 import type { ChatTask } from '@/lib/types'
 
-const byState = <S extends TaskState>(state: S) => [state, TASK_STATE[state].plural] as const
-
-export const STATUS_FILTERS = [
-  ['all', 'Tutti'],
-  ['open', 'Aperti'],
-  ['mine', 'Assegnati a me'],
-  ['agents', 'I miei agenti'],
-  byState('ready'),
-  byState('claimed'),
-  byState('waiting'),
-  byState('blocked'),
-  ['decision', 'Da decidere'],
-  ['overdue', 'In ritardo'],
-  ['urgent', 'Urgenti'],
-  byState('failed'),
-  ['done', 'Chiusi'],
-] as const
-export type StatusFilter = (typeof STATUS_FILTERS)[number][0]
-
 interface Perspective {
   viewer: string
   today: string
 }
 
-type StatusRule = (task: ChatTask, perspective: Perspective) => boolean
-
-const inState =
-  (state: TaskState): StatusRule =>
-  (task) =>
-    task.state === state
-
-const STATUS_RULES: Record<StatusFilter, StatusRule> = {
-  all: () => true,
-  open: (task) => !isFinished(task.state) || needsDecision(task),
-  mine: (task, { viewer }) => concerns(task, viewer) && !isFinished(task.state),
-  agents: (task, { viewer }) => !isFinished(task.state) && (task.assignee?.via === viewer || task.workingBy?.via === viewer),
-  ready: inState('ready'),
-  claimed: inState('claimed'),
-  waiting: inState('waiting'),
-  blocked: inState('blocked'),
-  decision: needsDecision,
-  overdue: (task, { today }) => overdue(task, today),
-  urgent: (task) => task.priority === 'urgent' && !isFinished(task.state),
-  failed: inState('failed'),
-  done: (task) => laneFor(task.state).id === 'closed',
+interface StatusOption {
+  value: string
+  label: string
+  matches: (task: ChatTask, perspective: Perspective) => boolean
 }
 
-export const matchesStatus = (task: ChatTask, status: StatusFilter, perspective: Perspective) => STATUS_RULES[status](task, perspective)
+const inState = <State extends TaskState>(state: State) => ({
+  value: state,
+  label: TASK_STATE[state].plural,
+  matches: (task: ChatTask) => task.state === state,
+})
+
+export const STATUS_FILTERS = [
+  { value: 'all', label: 'Tutti', matches: () => true },
+  { value: 'open', label: 'Aperti', matches: (task) => !isFinished(task.state) || needsDecision(task) },
+  { value: 'mine', label: 'Assegnati a me', matches: (task, { viewer }) => concerns(task, viewer) && !isFinished(task.state) },
+  {
+    value: 'agents',
+    label: 'I miei agenti',
+    matches: (task, { viewer }) => !isFinished(task.state) && (task.assignee?.via === viewer || task.workingBy?.via === viewer),
+  },
+  inState('ready'),
+  inState('claimed'),
+  inState('waiting'),
+  inState('blocked'),
+  { value: 'decision', label: 'Da decidere', matches: needsDecision },
+  { value: 'overdue', label: 'In ritardo', matches: (task, { today }) => overdue(task, today) },
+  { value: 'urgent', label: 'Urgenti', matches: (task) => task.priority === 'urgent' && !isFinished(task.state) },
+  inState('failed'),
+  { value: 'done', label: 'Chiusi', matches: (task) => laneFor(task.state).id === 'closed' },
+] as const satisfies readonly StatusOption[]
+export type StatusFilter = (typeof STATUS_FILTERS)[number]['value']
 
 export const UNASSIGNED = '*'
 
@@ -78,5 +67,5 @@ const matchesQuery = (task: ChatTask, query: string) =>
 export const matchesFilters = (task: ChatTask, { person, project, status, query }: TaskFilters, perspective: Perspective) =>
   (!person || matchesPerson(task, person)) &&
   (!project || task.project === project) &&
-  matchesStatus(task, status, perspective) &&
+  STATUS_FILTERS.some(({ value, matches }) => value === status && matches(task, perspective)) &&
   matchesQuery(task, query)

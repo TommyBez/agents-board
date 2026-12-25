@@ -37,7 +37,3 @@ export const WorkspaceFrame = ({ sidebar, children }: { sidebar: ReactNode; chil
     {children}
   </div>
 )
-
-export const SidebarHeader = ({ children }: { children: ReactNode }) => (
-  <div className="flex h-[68px] shrink-0 items-center justify-between px-5">{children}</div>
-)

@@ -22,17 +22,17 @@ import { SidebarCommands } from './sidebar-commands'
 import { NavLink, SidebarLink } from './sidebar-nav'
 import { CollapseSidebarButton } from './sidebar-toggle'
 import { AccountSkeleton, ChannelsSkeleton, PeopleSkeleton } from './skeletons'
-import { NAVIGATION, SidebarHeader } from './workspace-frame'
+import { NAVIGATION } from './workspace-frame'
 
 export const Sidebar = () => (
   <>
-    <SidebarHeader>
+    <div className="flex h-[68px] shrink-0 items-center justify-between px-5">
       <SidebarLink href={HOME_PATH} aria-label="T-Board, torna al canale generale">
         <Brand />
       </SidebarLink>
       <Button icon={X} className="md:hidden" aria-label="Chiudi navigazione" popoverTarget={NAVIGATION} popoverTargetAction="hide" />
       <CollapseSidebarButton />
-    </SidebarHeader>
+    </div>
     <div className="shrink-0 px-3 pb-2">
       <Link href={SPACES} className="hover:bg-sidebar-accent mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-sm font-medium">
         <LockKeyhole size={15} aria-hidden /> Interno
@@ -139,7 +139,7 @@ const PeopleSection = ({ agents }: { agents: boolean }) => {
         >
           {title}
           <Suspense fallback={null}>
-            <PeopleCount agents={agents} />
+            <span className="text-[11px] font-normal tracking-normal tabular-nums">{members(agents).then((people) => people.length)}</span>
           </Suspense>
           <ChevronRight className="ml-auto size-3.5" aria-hidden />
         </PeopleButton>
@@ -162,11 +162,6 @@ const PeopleSection = ({ agents }: { agents: boolean }) => {
 const members = async (agents: boolean) => {
   const everyone = await actors()
   return everyone.filter((actor) => (actor.kind !== 'human') === agents)
-}
-
-const PeopleCount = async ({ agents }: { agents: boolean }) => {
-  const people = await members(agents)
-  return <span className="text-[11px] font-normal tracking-normal tabular-nums">{people.length}</span>
 }
 
 const PeopleLinks = async ({ agents }: { agents: boolean }) => {

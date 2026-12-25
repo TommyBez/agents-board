@@ -4,18 +4,13 @@ import { localDate } from './format'
 
 const subscribe = (onDayChange: () => void) => {
   let timer: ReturnType<typeof setTimeout>
-  const schedule = () => {
-    clearTimeout(timer)
-    const midnight = new Date()
-    midnight.setHours(24, 0, 0, 0)
-    timer = setTimeout(tick, Math.max(100, midnight.getTime() - Date.now()))
-  }
   const tick = () => {
     onDayChange()
-    schedule()
+    clearTimeout(timer)
+    timer = setTimeout(tick, Math.max(100, new Date().setHours(24, 0, 0, 0) - Date.now()))
   }
   document.addEventListener('visibilitychange', tick)
-  schedule()
+  tick()
   return () => {
     document.removeEventListener('visibilitychange', tick)
     clearTimeout(timer)
@@ -34,13 +29,12 @@ const day = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' })
 const year = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })
 const dateTime = new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeStyle: 'short' })
 
-const iso = (value: string) => new Date(value).toISOString()
+const iso = (value: string | number) => new Date(value).toISOString()
 
 const formats = (today: string | null) => {
   const dateKey = (value: string) => (today === null ? iso(value).slice(0, 10) : localDate(new Date(value)))
   const time = (value: string) => (today === null ? `${iso(value).slice(11, 16)} UTC` : hour.format(new Date(value)))
-  const yesterday = today === null ? null : new Date(`${today}T12:00:00`)
-  yesterday?.setDate(yesterday.getDate() - 1)
+  const yesterday = today === null ? null : iso(Date.parse(today) - 86_400_000).slice(0, 10)
   const dayLabel = (value: string) => {
     const key = dateKey(value)
     if (today === null) {
@@ -49,7 +43,7 @@ const formats = (today: string | null) => {
     if (key === today) {
       return 'Oggi'
     }
-    if (yesterday && key === localDate(yesterday)) {
+    if (key === yesterday) {
       return 'Ieri'
     }
     return (key.slice(0, 4) === today.slice(0, 4) ? day : year).format(new Date(value))
