@@ -22,14 +22,14 @@ export const REMINDER_DELAY_HOURS = 24
 export const DEFAULT_EXAMPLE = 'Puoi controllare questa bozza e indicarmi le tre correzioni principali?'
 export type Space = Awaited<ReturnType<typeof spacesOf>>[number]
 export type SpaceOption = Pick<Space, 'id' | 'name' | 'path' | 'side'>
-export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => {
+export const spaceTitle = (space: SpaceOption) => {
   if (!isShared(space)) {
     return 'Interno'
   }
   return space.name.toLowerCase() === INTERNAL ? `${space.name} · Condiviso` : space.name
 }
 export const sideTitle = (side: Side, name: string) => (side === 'team' ? 'Team' : name)
-export const spaceState = { draft: 'Bozza', active: 'Attivo', paused: 'Sospeso', archived: 'Archiviato' } as const
+export const spaceState = { draft: 'Bozza', active: 'Attivo', paused: 'Sospeso', archived: 'Archiviato' }
 
 export interface Participant extends WorkspaceActor {
   kind: 'human' | 'external-agent'
@@ -47,8 +47,8 @@ export const participantRole = (person: Participant): string => {
   return person.contact ? 'Referente' : 'Partecipante'
 }
 
-export const mayConnect = (space: Pick<Space, 'canConnect' | 'status' | 'manager'>): boolean =>
+export const mayConnect = (space: Space): boolean =>
   space.canConnect && (space.status === 'active' || (space.status === 'draft' && space.manager))
 
-export const acceptsAssignment = (space: Pick<Space, 'side'>, receiver: Participant, agent: boolean) =>
+export const acceptsAssignment = (space: Space, receiver: Participant, agent: boolean) =>
   receiver.canWrite && (!agent || (space.side === 'client' && receiver.side === 'team'))

@@ -7,7 +7,6 @@ import { db } from '@/lib/db'
 import { externalIdentities } from '@/lib/recipients'
 import type { TaskActor, TaskWriter } from '@/lib/tasks/commands'
 import { actsInPerson } from '@/lib/tasks/policy'
-import type { TaskPerson } from '@/lib/tasks/policy'
 import { demand } from '@/lib/user-error'
 
 import { openSpace } from './access'
@@ -23,7 +22,7 @@ export interface SpaceActor extends TaskActor {
 
 export type HumanActor = Awaited<ReturnType<typeof actorIn>>
 
-type Person = Pick<TaskPerson, 'userId' | 'handle'>
+type Person = Record<'userId' | 'handle', string>
 const unavailable = 'Spazio non disponibile.'
 
 export const spaceActor = <W extends TaskWriter>(writer: W, space: Space, live: () => Promise<ChannelAccess>): SpaceActor & W => ({

@@ -11,7 +11,7 @@ const CLIENT_VIEW = { side: 'client', manager: false, canConnect: false, welcome
 
 export interface SpacePageProps {
   params: Promise<{ space: string; thread?: string }>
-  searchParams: Promise<Readonly<Record<string, unknown>>>
+  searchParams: Promise<Record<string, unknown>>
 }
 
 export const spaceRoute = async ({ params, searchParams }: SpacePageProps) => {

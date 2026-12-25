@@ -4,7 +4,7 @@ import { Avatar } from '@/components/ui/avatar'
 import type { AvatarProps } from '@/components/ui/avatar'
 
 interface PersonLineProps {
-  person: Pick<AvatarProps, 'handle' | 'kind' | 'name'>
+  person: AvatarProps
   size?: AvatarProps['size']
   aside?: string
   detail?: string

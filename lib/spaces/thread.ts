@@ -22,7 +22,7 @@ export const MAX_REVISION = 320
 
 const NOTHING = { claim: false, held: false, reopen: false, ask: false, assign: false, cancel: false }
 
-export const threadRevision = (message: MessageView, latest?: MessageView | null, review?: { id: string; status: string }) =>
+export const threadRevision = (message: MessageView, latest?: MessageView | null, review?: Decision) =>
   [message.version, latest?.id, latest?.version, review?.id, review?.status].join('.')
 
 const capabilities = async (actor: HumanActor, root: TaskRoot, record: Decision | undefined, { phase }: RequestProgress) => {

@@ -172,7 +172,7 @@ const openDecision = async (actor: SpaceActor, prepared: DecisionRow) => {
   return root
 }
 
-const postProposal = async (actor: SpaceActor, root: TaskRoot, asked: Decision): Promise<boolean> => {
+const postProposal = async (actor: SpaceActor, root: TaskRoot, asked: Decision) => {
   const note =
     asked.handle === null
       ? `Decisione v${asked.version} sospesa. Manca il referente.`

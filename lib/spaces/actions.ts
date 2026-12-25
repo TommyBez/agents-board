@@ -31,7 +31,7 @@ const checked = async <Allowed extends keyof Gates, Values>(
   schema: z.ZodType<Values>,
   input: unknown,
   operation: (me: Gates[Allowed], values: Values) => Promise<Notice>
-): Promise<ActionResult> =>
+) =>
   await runAction(
     gate,
     async (me) => {

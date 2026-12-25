@@ -14,7 +14,7 @@ const ON = '1'
 const CONVERSATION = 'conversazione'
 const AGENTS_PARAM = 'agenti'
 const EXPIRED = 'scaduta'
-const WRITE = { post: 'messaggio', assign: 'incarico' } as const
+const WRITE = { post: 'messaggio', assign: 'incarico' }
 const PARAMS = {
   preview: 'anteprima',
   search: SEARCH_PARAM,
@@ -28,15 +28,13 @@ const PARAMS = {
   after: 'dopo',
   internal: 'interno',
   fromInside: 'risposta',
-} as const
+}
 
 export const FILTERS = ['all', 'decision', 'ready', 'mine', 'results', 'projects'] as const
 export type Filter = (typeof FILTERS)[number]
 export type WriteMode = keyof typeof WRITE
 
-type Query = Readonly<Record<string, unknown>>
-
-export const parseSpaceQuery = (query: Query) => {
+export const parseSpaceQuery = (query: Record<string, unknown>) => {
   const field = (name: keyof typeof PARAMS) => {
     const value = query[PARAMS[name]]
     return typeof value === 'string' ? value.trim() : ''
@@ -75,7 +73,7 @@ const parameters = ({ filter, write, expired, ...link }: SpaceLink): QueryValues
   return Object.fromEntries(Object.entries(PARAMS).map(([name, param]) => [param, values[name]]))
 }
 
-const pathOf = (space: string): string => `${SPACES}/${encodeURIComponent(space)}`
+const pathOf = (space: string) => `${SPACES}/${encodeURIComponent(space)}`
 
 export const spacePath = (space: string, link: SpaceLink = {}): string => linkTo(pathOf(space), parameters(link))
 
@@ -98,7 +96,7 @@ export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown;
   if (typeof space !== 'string' || !SHARED_PATH.test(space)) {
     return null
   }
-  const back = (href: string, more: QueryValues = {}) => ({ space, href, query: queryOf({ [RETURN_PARAM]: space, ...more }) })
+  const back = (href: string, more?: QueryValues) => ({ space, href, query: queryOf({ [RETURN_PARAM]: space, ...more }) })
   if (typeof thread === 'string' && MESSAGE_ID_PATTERN.test(thread)) {
     return back(sharedThreadPath(space, thread), { [CONVERSATION]: thread })
   }
@@ -107,5 +105,5 @@ export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown;
 
 export type ReturnTarget = NonNullable<ReturnType<typeof returnTo>>
 
-export const spaceReturn = (params: Query) =>
+export const spaceReturn = (params: Record<string, unknown>) =>
   returnTo(params[RETURN_PARAM], { thread: params[CONVERSATION], agents: params[AGENTS_PARAM] === ON })

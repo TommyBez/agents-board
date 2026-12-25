@@ -62,7 +62,7 @@ export const postToSpace = async (actor: HumanActor, { clientId, text, files, to
   return await posted(actor, root?.id ?? sent.id)
 }
 
-export const discussInternally = async (actor: HumanActor, input: { clientId: string; thread: string; channel: string; text: string }) => {
+export const discussInternally = async (actor: HumanActor, input: Record<'clientId' | 'thread' | 'channel' | 'text', string>) => {
   const { space, live } = actor.shared
   const { clientId, channel, text } = input
   const root = await conversationAt(actor, input.thread)
@@ -75,7 +75,7 @@ export const discussInternally = async (actor: HumanActor, input: { clientId: st
   return threadPath(channel, id)
 }
 
-export const assignRequest = async (actor: HumanActor, input: Post & { to: string; expected: string; project: string; due: string }) => {
+export const assignRequest = async (actor: HumanActor, input: Post & Record<'to' | 'expected' | 'project' | 'due', string>) => {
   const { clientId, text, files, to, expected, project, due } = input
   checkContent(text, files)
   const fields = { project, due, priority: 'normal' as const }
