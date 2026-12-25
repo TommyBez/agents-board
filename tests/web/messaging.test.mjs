@@ -25,7 +25,6 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   const feed = page.getByLabel('Messaggi in #generale')
   const rows = feed.getByRole('article')
   const composer = textbox(page, 'Scrivi in #generale…')
-  const emptied = composer.and(page.locator(':placeholder-shown'))
   const panel = conversation(page)
   const closeThread = link(page, 'Chiudi conversazione')
   const sending = visible(page.locator('[aria-busy="true"]'))
@@ -38,7 +37,7 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   const planned = article(feed, 'Pianifichiamo il rilascio')
   await planned.waitFor()
   assert.equal(await sending.count(), 0)
-  await emptied.waitFor()
+  await until(composer, (field) => field.value === '')
 
   await composer.fill('Ecco il listino')
   const attachment = { name: 'listino.txt', mimeType: 'text/plain', buffer: Buffer.from('Listino aggiornato') }
@@ -66,7 +65,7 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await visible(main.getByLabel('Data e ora dell’invio')).waitFor()
   await button(main, 'Conferma invio programmato').click()
   await toast(page, 'Messaggio programmato').waitFor()
-  await emptied.waitFor()
+  await until(composer, (field) => field.value === '')
   await page.goto('/programmati')
   const schedule = article(page, 'Promemoria di domani')
   await button(schedule, 'Annulla invio').click()
