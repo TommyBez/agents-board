@@ -50,7 +50,7 @@ const authorized = requireMcpAuth(
       token: request.headers.get('authorization')?.replace(/^(?:Bearer|DPoP)\s+/iu, '') ?? '',
       clientId,
       scopes: grant.scopes,
-      ...(typeof claims.exp === 'number' ? { expiresAt: claims.exp } : {}),
+      expiresAt: typeof claims.exp === 'number' ? claims.exp : undefined,
       resource: new URL(MCP_RESOURCE_URL),
       resourceMetadataUrl: MCP_RESOURCE_METADATA_URL,
       extra: { token },
