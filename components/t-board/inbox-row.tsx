@@ -36,9 +36,6 @@ const SNOOZES = [
   { title: 'Tra una settimana', icon: CalendarClock, wake: () => new Date(Date.now() + 7 * 86_400_000) },
 ]
 
-const kindOf = ({ unreadTask, reasons }: Row) =>
-  unreadTask ? UNREAD_TASKS[unreadTask] : REASONS.find(([key]) => reasons.includes(key))?.[1]
-
 export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
   const [pending, start] = useTransition()
   const { fullDate, shortDate } = useDates()
@@ -47,7 +44,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
     (state, change: InboxChange) => changedRow(state, change, view)
   )
   const { author } = row.last
-  const kind = kindOf(row)
+  const kind = row.unreadTask ? UNREAD_TASKS[row.unreadTask] : REASONS.find(([key]) => row.reasons.includes(key))?.[1]
   const change = (input: InboxChange) => () => {
     if (input.action === 'unread') {
       keptUnread.add(row.id)
