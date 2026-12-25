@@ -20,16 +20,15 @@ const { withCors, preflight } = cors({
 
 const invalidToken = (request: Request, description: string): Response => {
   const error = new APIError('UNAUTHORIZED', { error: 'invalid_token', error_description: description })
-  const challenge = createResourceServerChallenge(error, MCP_RESOURCE_URL, { request, challengeScopes: [...MCP_SCOPES] })
-  const headers = new Headers(challenge?.headers)
-  headers.set('Content-Type', 'application/json')
-  return Response.json({ jsonrpc: '2.0', error: { code: -32_000, message: description }, id: null }, { status: 401, headers })
+  const challenge = createResourceServerChallenge(error, MCP_RESOURCE_URL, { request, challengeScopes: MCP_SCOPES })
+  const body = { jsonrpc: '2.0', error: { code: -32_000, message: description }, id: null }
+  return Response.json(body, { status: 401, headers: challenge?.headers })
 }
 
 const authorized = requireMcpAuth(
   auth,
   async (request, claims) => {
-    const userId = typeof claims.sub === 'string' ? claims.sub : ''
+    const userId = claims.sub ?? ''
     const clientId = typeof claims.azp === 'string' ? claims.azp : ''
     if (!userId || !clientId) {
       return invalidToken(request, 'The access token names no user or client.')
@@ -57,7 +56,7 @@ const authorized = requireMcpAuth(
     }
     return await mcpHandler(request)
   },
-  { resource: MCP_RESOURCE_URL, requiredScopes: [MCP_READ_SCOPE], challengeScopes: [...MCP_SCOPES] }
+  { resource: MCP_RESOURCE_URL, requiredScopes: [MCP_READ_SCOPE], challengeScopes: MCP_SCOPES }
 )
 
 const handle = async (request: Request): Promise<Response> => withCors(await authorized(request))
