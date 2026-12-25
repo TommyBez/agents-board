@@ -1,5 +1,3 @@
-const errors = [{ messageId: 'write' }]
-
 export const valid = [
   `db.query('SELECT id FROM member WHERE "userId" = $1', [userId])`,
   `db.query('ALTER TABLE session RENAME TO sessions')`,
@@ -32,4 +30,4 @@ export const invalid = [
   `db.query('WITH gone AS (DELETE FROM session RETURNING id) SELECT * FROM gone')`,
   `db.query('WITH source AS (SELECT 1) INSERT INTO member SELECT * FROM source')`,
   `db.query(sql\`DELETE FROM \${session} WHERE id = \${id}\`)`,
-].map((code) => ({ code, errors }))
+]

@@ -1,11 +1,6 @@
-const HANDLES = new Set(['$client', 'client', 'connection', 'database', 'db', 'pool', 'reader', 'tx', 'writer'])
+import { memberName } from './member-name.mjs'
 
-const memberName = (node) => {
-  if (node.type !== 'MemberExpression') {
-    return null
-  }
-  return node.computed ? node.property.value : node.property.name
-}
+const HANDLES = new Set(['$client', 'client', 'connection', 'database', 'db', 'pool', 'reader', 'tx', 'writer'])
 
 const unwrapped = (node) => {
   if (node.type === 'AwaitExpression') {
