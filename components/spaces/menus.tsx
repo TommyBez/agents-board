@@ -20,11 +20,10 @@ export const SpaceMenu = ({ items, current }: { items: SpaceOption[]; current?: 
       <PopoverTrigger className="hover:bg-muted flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold">
         <span className="sr-only">Cambia spazio</span>
         <span className="truncate">{current ? spaceTitle(current) : 'Spazi'}</span>
-        <ChevronsUpDown size={15} aria-hidden className="text-muted-foreground shrink-0" />
+        <ChevronsUpDown size={15} className="text-muted-foreground shrink-0" />
       </PopoverTrigger>
       <PopoverContent
         className="menu surface max-h-[75dvh] w-[min(90vw,290px)] overflow-y-auto"
-        side="bottom"
         align="start"
         sideOffset={6}
         aria-label="I tuoi spazi"

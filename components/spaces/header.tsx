@@ -37,7 +37,7 @@ export const FrameHeader = ({ me, space }: { me: SessionMember; space?: Space })
                     aria-label="Menu account"
                   >
                     <Avatar name={fullName(me)} kind="human" handle={me.handle} size="sm" />
-                    <ChevronDown size={14} className="hidden sm:block" aria-hidden />
+                    <ChevronDown size={14} className="hidden sm:block" />
                   </PopoverTrigger>
                 }
               />

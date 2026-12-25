@@ -61,7 +61,7 @@ export const State = (progress: RequestProgress) => {
   const { tone } = STATES[phase === 'answered' && decides ? 'blocked' : state]
   return (
     <span className={cn('inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-[12px] leading-4 font-medium', tone)}>
-      <Icon aria-hidden size={14} className="shrink-0" />
+      <Icon size={14} className="shrink-0" />
       {stateName(progress)}
     </span>
   )
@@ -69,7 +69,7 @@ export const State = (progress: RequestProgress) => {
 
 export const Empty = ({ children }: { children: React.ReactNode }) => (
   <div className="text-muted-foreground flex items-start gap-3 p-5 text-sm leading-relaxed sm:p-7">
-    <Inbox size={20} aria-hidden className="mt-0.5 shrink-0" />
+    <Inbox size={20} className="mt-0.5 shrink-0" />
     <div>{children}</div>
   </div>
 )
@@ -112,7 +112,7 @@ export const Rows = ({ items, showSpace = false, place }: { items: FeedItem[]; s
               {item.replies > 0 && <span>{plural(item.replies, 'risposta', 'risposte')}</span>}
             </div>
           </div>
-          <ArrowUpRight aria-hidden size={16} className="text-muted-foreground group-hover:text-primary mt-1 shrink-0" />
+          <ArrowUpRight size={16} className="text-muted-foreground group-hover:text-primary mt-1 shrink-0" />
         </Link>
       </li>
     ))}

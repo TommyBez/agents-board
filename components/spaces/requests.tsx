@@ -158,7 +158,7 @@ const Toolbar = ({ space, me, query, feed, destination }: RequestsProps) => {
       <search>
         <form action={spacePath(space.path)} className="flex items-center gap-2">
           <label className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2">
-            <Search aria-hidden size={17} className="shrink-0" />
+            <Search size={17} className="shrink-0" />
             <input
               aria-label="Cerca in Richieste"
               type="search"

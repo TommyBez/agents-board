@@ -58,9 +58,9 @@ export const Welcome = ({ space, me, contact, agent, first, connected, connect, 
           className="inline-flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-[#2947c1] hover:underline"
           href={peoplePath(space.path, me === null)}
         >
-          <UsersRound aria-hidden size={16} className="shrink-0" />
+          <UsersRound size={16} className="shrink-0" />
           {space.name}
-          <ChevronRight className="size-3.5 shrink-0" aria-hidden />
+          <ChevronRight className="size-3.5 shrink-0" />
         </Link>
         {me && (
           <div className="flex items-center gap-1">
@@ -109,7 +109,7 @@ export const Welcome = ({ space, me, contact, agent, first, connected, connect, 
             )}
             {alone && first && !connected && (
               <Link className={`${link} min-h-10 px-1`} href={spacePath(space.path, { write: 'assign' })}>
-                <ClipboardList className="size-4" aria-hidden /> Affida un incarico
+                <ClipboardList className="size-4" /> Affida un incarico
               </Link>
             )}
           </div>

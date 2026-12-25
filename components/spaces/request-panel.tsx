@@ -69,7 +69,7 @@ const Assignment = ({ task, progress, owner }: AssignmentProps) => (
     </div>
     {task.claimUntil !== null && (
       <p className={`flex items-start gap-2 ${body}`}>
-        <Timer size={16} aria-hidden className="mt-1 shrink-0" />
+        <Timer size={16} className="mt-1 shrink-0" />
         Presa in carico fino al {formatDate(task.claimUntil)}
       </p>
     )}
