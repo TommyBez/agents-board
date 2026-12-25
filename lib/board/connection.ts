@@ -2,35 +2,30 @@ import type { Board } from '@vercel/board'
 
 export const BOARD_CACHE = Symbol.for('t-board.board')
 
-const boardMode = () => {
-  const { BOARD_URL = '', VERCEL = '' } = process.env
-  if (BOARD_URL) {
-    return 'url'
-  }
-  return VERCEL ? 'managed' : 'local'
-}
-
 export const boardDeployment = () => {
-  const mode = boardMode()
-  const hosted = process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'development'
+  const { BOARD_URL = '', VERCEL = '', VERCEL_ENV } = process.env
+  const hosted = VERCEL === '1' && VERCEL_ENV !== 'development'
+  const managed = !BOARD_URL && Boolean(VERCEL)
   return {
-    mode,
     hosted,
-    watchers: !hosted || mode !== 'url',
-    wakeRoute: hosted && mode === 'managed',
-    scheduledFiles: mode !== 'managed',
+    remote: managed || Boolean(BOARD_URL),
+    watchers: !hosted || !BOARD_URL,
+    wakeRoute: hosted && managed,
+    scheduledFiles: !managed,
   }
 }
 
-const boardName = (): string => {
-  const name = (process.env.BOARD_NAME ?? '').trim()
+export const sharedBoardOptions = (): { name?: string } => {
+  const { BOARD_URL = '', BOARD_NAME = '' } = process.env
+  if (BOARD_URL) {
+    return {}
+  }
+  const name = BOARD_NAME.trim()
   if (!name) {
     throw new Error("BOARD_NAME is not set: name the Vercel Board the app and @dev use (`vb list` shows the team's boards).")
   }
-  return name
+  return { name }
 }
-
-export const sharedBoardOptions = (): { name?: string } => (boardMode() === 'url' ? {} : { name: boardName() })
 
 const identities = new WeakMap<Board, { principal: string }>()
 

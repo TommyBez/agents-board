@@ -7,7 +7,7 @@ import { failureMessage } from '../../lib/db/failure'
 let client: Board | undefined
 
 export const boardClient = async (): Promise<Board | null> => {
-  if (boardDeployment().mode === 'local') {
+  if (!boardDeployment().remote) {
     return null
   }
   const { board } = await import('@vercel/board')

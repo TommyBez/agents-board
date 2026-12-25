@@ -10,8 +10,8 @@ import { BOARD_PATH, boardWatchers } from './board/watch'
 const hot = globalThis as typeof globalThis & { [BOARD_CACHE]?: Board }
 
 const connect = (): Board => {
-  const { mode, watchers } = boardDeployment()
-  const target = mode === 'local' ? { backend: local() } : sharedBoardOptions()
+  const { remote, watchers } = boardDeployment()
+  const target = remote ? sharedBoardOptions() : { backend: local() }
   return board({ ...target, ...(watchers && { basePath: BOARD_PATH, watch: boardWatchers }) })
 }
 
