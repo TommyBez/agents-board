@@ -138,7 +138,7 @@ Follow every rule in [AGENTS.md](../AGENTS.md) without exception:
    - [lib/connections/live.ts](../lib/connections/live.ts): **eliminate `'${MCP_RESOURCE_URL}'` string interpolation** at line 15—bind `MCP_RESOURCE_URL`, `MCP_READ_SCOPE`, and `MCP_WRITE_SCOPE` as SQL parameters via Drizzle `sql` tagged templates and typed table references.
    - [lib/channels/visibility.ts](../lib/channels/visibility.ts): replace `channelMemberships` string interpolation (`CHANNEL_PATTERN.source`, `INTERNAL`) with parameterized Drizzle query/subquery builder.
    - Migrate remaining `pool.query` / `sql.raw` callers to typed Drizzle:
-     - [lib/connections/clients.ts](../lib/connections/clients.ts)
+     - [lib/connections/consent.ts](../lib/connections/consent.ts)
      - [lib/connections/receipt.ts](../lib/connections/receipt.ts)
      - [lib/recipients.ts](../lib/recipients.ts)
      - [lib/mcp/identity.ts](../lib/mcp/identity.ts)

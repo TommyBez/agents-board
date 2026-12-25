@@ -1,19 +1,28 @@
 import 'server-only'
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { db } from '@/lib/db'
-import { spaceConnection } from '@/lib/db/schema'
+import { oauthClient, spaceConnection } from '@/lib/db/schema'
 import { spacesOf } from '@/lib/spaces/membership'
 import { isShared } from '@/lib/spaces/model'
 
 import { MAX_PURPOSE, mayConnect } from './choice'
+import { grantedConnection } from './live'
 import { CLEARED_CHECK } from './receipt'
 
 export const consentChoiceSchema = z
   .object({ spaceId: z.string(), purpose: z.string().trim().max(MAX_PURPOSE) })
   .refine(({ spaceId, purpose }) => !isShared(spaceId) || purpose)
 export type ConsentChoice = z.infer<typeof consentChoiceSchema>
+
+export const getOAuthClientInfo = async (clientId: string) => {
+  const [client] = await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId))
+  return client ?? null
+}
+
+export const listAuthorizedClients = async (userId: string) =>
+  await db.select().from(grantedConnection).where(eq(grantedConnection.userId, userId)).orderBy(desc(grantedConnection.authorizedAt))
 
 export const connectionChoice = async (userId: string, clientId: string) => {
   const [spaces, connections] = await Promise.all([

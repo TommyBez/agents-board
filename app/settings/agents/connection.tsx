@@ -2,7 +2,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Check, ChevronDown, Monitor } from 'lucide-react'
 
 import { APP_URL } from '@/lib/app-url'
-import type { listAuthorizedClients } from '@/lib/connections/clients'
+import type { listAuthorizedClients } from '@/lib/connections/consent'
 import { checkState } from '@/lib/connections/receipt'
 import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/connections/resource'
 import { formatDate } from '@/lib/dates'
