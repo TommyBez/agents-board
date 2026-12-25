@@ -13,7 +13,7 @@ import type { Space } from '@/lib/spaces/model'
 import { agentSettingsPath } from '@/lib/spaces/routes'
 
 import { checkReceipt } from './actions'
-import { AwaitingConnection, ConnectionStatus, CopyField, ReceiptForm, RefreshButton } from './agent-settings-ui'
+import { AutoRefresh, ConnectionStatus, CopyField, ReceiptForm } from './agent-settings-ui'
 
 const INSTALL_PLUGIN = `claude plugin marketplace add ${REPOSITORY_SLUG} && claude plugin install t-board@t-board`
 
@@ -97,7 +97,7 @@ export const ConnectAgent = ({ space, hasClients, lastContact }: { space?: Space
       </details>
       <ConnectionStatus hasClients={hasClients} lastContact={lastContact} />
       {lastContact === null && firstCall}
-      {lastContact === null && <AwaitingConnection />}
+      {lastContact === null && <AutoRefresh />}
     </section>
   )
 }
@@ -108,13 +108,12 @@ export const ReceiptCheck = ({ agent, client }: { agent: string; client: Awaited
     <section className="mt-3 min-w-0 space-y-2 border-t pt-3 text-[13px] leading-relaxed">
       {state === 'waiting' ? (
         <>
-          <AwaitingConnection />
           <output className="block font-medium">In attesa di conferma</output>
           <p className="text-muted-foreground">
             Per @{agent} · Scade alle {formatDate(until, 'time')}
           </p>
           <CopyField forChat label="Prova di ricezione" value={receiptBrief(agent)} />
-          <RefreshButton label="Controlla risposta" />
+          <AutoRefresh label="Controlla risposta" />
         </>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">

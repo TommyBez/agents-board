@@ -131,20 +131,6 @@ export const ConfirmAction = ({ label, name, title, consequence, action }: Confi
   />
 )
 
-export const RefreshButton = ({ label }: { label: string }) => {
-  const router = useRouter()
-  return (
-    <Button
-      icon={RefreshCw}
-      label={label}
-      className="small"
-      onClick={() => {
-        router.refresh()
-      }}
-    />
-  )
-}
-
 export const ReceiptForm = ({ label, request }: { label: string; request: () => Promise<ActionResult> }) => {
   const { form, pending, error } = useSubmission(request)
   return (
@@ -161,7 +147,7 @@ export const ReceiptForm = ({ label, request }: { label: string; request: () => 
   )
 }
 
-export const AwaitingConnection = () => {
+export const AutoRefresh = ({ label }: { label?: string }) => {
   const router = useRouter()
   useEffect(() => {
     const refresh = () => {
@@ -176,5 +162,16 @@ export const AwaitingConnection = () => {
       window.removeEventListener('focus', refresh)
     }
   }, [router])
-  return null
+  return (
+    label !== undefined && (
+      <Button
+        icon={RefreshCw}
+        label={label}
+        className="small"
+        onClick={() => {
+          router.refresh()
+        }}
+      />
+    )
+  )
 }
