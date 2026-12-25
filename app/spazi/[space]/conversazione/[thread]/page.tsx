@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 
 import { ThreadSkeleton } from '@/components/spaces/skeletons'
 import { ThreadPanel } from '@/components/spaces/thread'
-import { parseThreadQuery } from '@/lib/spaces/routes'
+import { parseSpaceQuery } from '@/lib/spaces/routes'
 
 import { SpacePreview } from '../../preview'
 import { spaceSession } from '../../space'
@@ -13,7 +13,7 @@ export default function SharedThreadPage({ params, searchParams }: PageProps<'/s
   const route = Promise.all([params, searchParams]).then(([{ space, thread }, query]) => ({
     path: space,
     thread,
-    query: parseThreadQuery(query),
+    query: parseSpaceQuery(query),
   }))
   return (
     <>

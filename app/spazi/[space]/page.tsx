@@ -6,8 +6,8 @@ import { FeedSkeleton } from '@/components/spaces/skeletons'
 import { asBoardError, isStalePage } from '@/lib/board/errors'
 import { MAX_CURSOR } from '@/lib/inputs'
 import { activity } from '@/lib/spaces/feed'
-import { parseRequestsQuery, sharedThreadPath, spacePath } from '@/lib/spaces/routes'
-import type { RequestsQuery, SpaceLink } from '@/lib/spaces/routes'
+import { parseSpaceQuery, sharedThreadPath, spacePath } from '@/lib/spaces/routes'
+import type { SpaceQuery, SpaceLink } from '@/lib/spaces/routes'
 
 import { SpacePreview } from './preview'
 import { spaceSession } from './space'
@@ -15,7 +15,7 @@ import { spaceSession } from './space'
 export const metadata = { title: 'Richieste — T-Board' }
 
 export default function RequestsPage({ params, searchParams }: PageProps<'/spazi/[space]'>) {
-  const route = Promise.all([params, searchParams]).then(([{ space }, query]) => ({ path: space, query: parseRequestsQuery(query) }))
+  const route = Promise.all([params, searchParams]).then(([{ space }, query]) => ({ path: space, query: parseSpaceQuery(query) }))
   return (
     <>
       <Suspense fallback={null}>{route.then(({ path, query }) => query.preview && <SpacePreview path={path} thread="" />)}</Suspense>
@@ -30,7 +30,7 @@ export default function RequestsPage({ params, searchParams }: PageProps<'/spazi
   )
 }
 
-const RequestsSection = async ({ path, query }: { path: string; query: RequestsQuery }) => {
+const RequestsSection = async ({ path, query }: { path: string; query: SpaceQuery }) => {
   const { preview, filters } = query
   const { space, actor, viewer } = await spaceSession(path, preview, '')
   const destination = (update: SpaceLink = {}) => spacePath(path, { preview: viewer.preview, ...filters, ...update })

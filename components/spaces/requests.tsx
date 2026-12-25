@@ -10,7 +10,7 @@ import { visibleIn } from '@/lib/spaces/feed'
 import type { activity } from '@/lib/spaces/feed'
 import type { Participant, SpaceIntro } from '@/lib/spaces/model'
 import { accessPath, feedFields, FILTERS, SEARCH_PARAM, spacePath } from '@/lib/spaces/routes'
-import type { Filter, RequestsQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
+import type { Filter, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
 import type { SpaceViewer } from '@/lib/spaces/viewer'
 import { cn } from '@/lib/utils'
 
@@ -30,7 +30,7 @@ interface RequestsProps {
   feed: ReturnType<typeof activity>
   destination: (update?: SpaceLink) => string
   threadPath: (id: string) => string
-  query: RequestsQuery
+  query: SpaceQuery
 }
 
 const FILTER_NAMES: Record<Filter, string> = {

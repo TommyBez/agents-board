@@ -12,7 +12,7 @@ import { agentMentions, nameDirectory } from '@/lib/spaces/directory'
 import { discussionChannels } from '@/lib/spaces/discussions'
 import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
-import type { ThreadQuery } from '@/lib/spaces/routes'
+import type { SpaceQuery } from '@/lib/spaces/routes'
 import { sharedThread } from '@/lib/spaces/thread'
 import type { SpaceViewer } from '@/lib/spaces/viewer'
 
@@ -31,7 +31,7 @@ type Session = () => Promise<{ space: Space; actor: HumanActor; viewer: SpaceVie
 interface ThreadPanelProps {
   path: string
   id: string
-  query: ThreadQuery
+  query: SpaceQuery
   session: Session
 }
 
