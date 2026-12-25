@@ -42,21 +42,18 @@ export const channelMembership = new QueryBuilder()
   )
   .as('channel_membership')
 
-const connectedThrough = (userId: string, { organizationId, clientId }: AccessScope) =>
-  clientId === undefined
-    ? undefined
-    : connectionThat(and(liveThrough(userId, clientId), eq(grantedConnection.organizationId, organizationId)))
-
-const visiblePaths = async (db: Database, userId: string, scope: AccessScope, path?: string) =>
+const visiblePaths = async (db: Database, userId: string, { organizationId, clientId }: AccessScope, path?: string) =>
   await db
     .select({ path: channelMembership.path, visibility: channelMembership.visibility })
     .from(channelMembership)
     .where(
       and(
         eq(channelMembership.userId, userId),
-        eq(channelMembership.organizationId, scope.organizationId),
+        eq(channelMembership.organizationId, organizationId),
         path === undefined ? undefined : eq(channelMembership.path, path),
-        connectedThrough(userId, scope)
+        clientId === undefined
+          ? undefined
+          : connectionThat(and(liveThrough(userId, clientId), eq(grantedConnection.organizationId, organizationId)))
       )
     )
 
