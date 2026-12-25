@@ -70,7 +70,6 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
   const [otp, setOtp] = useState('')
   const [pending, setPending] = useState<Request | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [invalidInvite, setInvalidInvite] = useState(false)
   const controller = useMemo(() => createOTPInputController(), [])
   const { seconds, limited, wait } = useCooldown(() => {
     setError((message) => (message === tooMany ? null : message))
@@ -94,10 +93,6 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
 
   const showFailure = (failure: { code?: string; status: number; error?: unknown }) => {
     const code = failure.code ?? (typeof failure.error === 'string' ? failure.error : '')
-    if (invite && code === INVITE_REQUIRED.code) {
-      setInvalidInvite(true)
-      return
-    }
     setError(failure.status === 429 ? tooMany : (errors[code] ?? 'Non è stato possibile continuare. Riprova tra poco.'))
   }
 
@@ -143,7 +138,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
     }
   }
 
-  if (invalidInvite) {
+  if (invite && error === INVITE_REQUIRED.message) {
     return <InvalidInvite />
   }
 
@@ -159,7 +154,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
   const label = step.waiting ? `Riprova tra ${seconds} s` : step.label
 
   return (
-    <AuthCard {...heading(codeSent ? email : null, authorizingAgent, invite)}>
+    <AuthCard {...heading(codeSent, email, authorizingAgent, invite)}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -248,15 +243,15 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
   )
 }
 
-const heading = (codeSentTo: string | null, authorizingAgent: boolean, invite: AuthFormProps['invite']) => {
-  if (codeSentTo !== null) {
+const heading = (codeSent: boolean, email: string, authorizingAgent: boolean, invite: AuthFormProps['invite']) => {
+  if (codeSent) {
     return {
       step: invite && (2 as const),
       title: 'Controlla la tua email',
       subtitle: (
         <>
           {invite ? 'Codice inviato a ' : 'Se hai un account, riceverai un codice a '}
-          <strong className="text-foreground font-semibold wrap-anywhere">{codeSentTo}</strong>.
+          <strong className="text-foreground font-semibold wrap-anywhere">{email}</strong>.
         </>
       ),
     }
