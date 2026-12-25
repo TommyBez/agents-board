@@ -109,7 +109,7 @@ interface RequestComposerProps {
 }
 
 export const RequestComposer = ({ space, writer, mode, to, recipients, suggestion, close }: RequestComposerProps) => {
-  const draft = useSpaceDraft([writer, space.path, mode], { to, suggestion })
+  const draft = useSpaceDraft([writer, space.path, mode], to, suggestion)
   const { text, expected, project, due } = draft
   const assigning = mode === 'assign'
   const recipient = recipients.find((person) => person.handle === draft.target)

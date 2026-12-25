@@ -15,7 +15,7 @@ const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length &&
 
 export type SpaceDraft = ReturnType<typeof useSpaceDraft>
 
-export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { to?: string; suggestion?: string } = {}) => {
+export const useSpaceDraft = (place: string[], to = '', suggestion = '') => {
   const key = (target: string) => [...place, target].join('/')
   const blank: Draft = { ...EMPTY, text: suggestion }
   const [target, setTarget] = useState(to)
