@@ -1,11 +1,10 @@
 import 'server-only'
-import type { MessageView } from '@vercel/board'
+import type { ThreadSummaryView } from '@vercel/board'
 
 import { handleOf } from '@/lib/board/actors'
 import { NEEDS_CHANNEL, orNull } from '@/lib/board/errors'
 import { inboxItem, inboxPage } from '@/lib/inbox/board'
 import { fieldFilter } from '@/lib/tasks/labels'
-import { holdsClaim, isTaskRoot } from '@/lib/tasks/policy'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
 
 import { viewsFor } from '../views'
@@ -66,16 +65,14 @@ export const briefingTools = {
         return { ...result, channelRequired: true }
       }
       const [assigned, claimed, decisions] = tasks
-      const readable = ({ message }: { message: MessageView }) => allowed(message.channel)
+      const compact = (rows: ThreadSummaryView[]) => views.compactTasks(rows.filter(({ message }) => allowed(message.channel)))
       return {
         ...result,
-        assigned: views.compactTasks(assigned.tasks.filter(readable)),
+        assigned: compact(assigned.tasks),
         afterAssigned: assigned.next,
-        claims: views.compactTasks(
-          claimed.tasks.filter((row) => readable(row) && isTaskRoot(row.message) && holdsClaim(caller, row.message))
-        ),
+        claims: compact(claimed.tasks).filter(({ claim }) => claim !== undefined),
         afterClaims: claimed.next,
-        decisions: views.compactTasks(decisions.tasks.filter(readable)),
+        decisions: compact(decisions.tasks),
         afterDecisions: decisions.next,
       }
     },
