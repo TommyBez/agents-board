@@ -6,7 +6,6 @@ import type { SQL } from 'drizzle-orm'
 
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
-import type { TaskActor } from '@/lib/tasks/commands'
 
 import { contacted, grantedConnection, liveThrough } from './live'
 
@@ -31,10 +30,8 @@ const answering = (...conditions: (SQL | undefined)[]) =>
     .innerJoin(mcpAgentIdentity, and(contacted(grantedConnection), eq(mcpAgentIdentity.profile, grantedConnection.profile)))
     .where(and(grantedConnection.live, ...conditions))
 
-const requestedOf = ({ person, organizationId, profile }: TaskActor) =>
+const requestedOf = (profile: string) =>
   and(
-    eq(grantedConnection.userId, person.userId),
-    eq(grantedConnection.organizationId, organizationId),
     eq(grantedConnection.profile, profile),
     gte(grantedConnection.checkRequestedAt, grantedConnection.authorizedAt),
     gt(grantedConnection.checkRequestedAt, sql`now() - make_interval(mins => ${CHECK_MINUTES})`)
@@ -50,15 +47,15 @@ export const beginCheck = async (userId: string, clientId: string): Promise<bool
   return rowCount === 1
 }
 
-export const pendingCheck = async (agent: TaskActor): Promise<string | null> => {
-  const [pending] = await answering(requestedOf(agent), isNull(grantedConnection.confirmedAt))
+export const pendingCheck = async (profile: string): Promise<string | null> => {
+  const [pending] = await answering(requestedOf(profile), isNull(grantedConnection.confirmedAt))
   return pending?.checkId ?? null
 }
 
-export const confirmCheck = async (agent: TaskActor, checkId: string): Promise<boolean> => {
+export const confirmCheck = async (profile: string, checkId: string): Promise<boolean> => {
   const { rowCount } = await db
     .update(spaceConnection)
     .set({ confirmedAt: sql`coalesce(${spaceConnection.confirmedAt}, now())` })
-    .where(and(eq(spaceConnection.profile, agent.profile), eq(spaceConnection.checkId, checkId), exists(answering(requestedOf(agent)))))
+    .where(and(eq(spaceConnection.profile, profile), eq(spaceConnection.checkId, checkId), exists(answering(requestedOf(profile)))))
   return rowCount === 1
 }

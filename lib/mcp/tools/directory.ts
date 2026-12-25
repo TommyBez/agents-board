@@ -27,7 +27,7 @@ export const connectionInfo = async (caller: Caller) => {
   if (!space) {
     return { space: { name: 'Interno', side: 'team' } }
   }
-  const checkId = await pendingCheck(caller)
+  const checkId = await pendingCheck(caller.profile)
   const instruction = `The person who connected you requested a receipt. Call confirm_receipt with this checkId within ${CHECK_MINUTES} minutes. No posting or task handling.`
   return {
     space: {
@@ -83,7 +83,7 @@ export const directoryTools = {
     directory: true,
     shared: {},
     run: async ({ checkId }, caller) => {
-      const confirmed = await confirmCheck(caller, checkId)
+      const confirmed = await confirmCheck(caller.profile, checkId)
       demand(confirmed, 'invalid_request', 'There is no matching, unexpired check for this connection. Use whoami.')
       return { confirmed }
     },
