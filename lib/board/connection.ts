@@ -30,11 +30,6 @@ const boardName = (): string => {
   return name
 }
 
-export const boardTarget = (): { url: string } | { name: string } => {
-  const { BOARD_URL = '' } = process.env
-  return BOARD_URL ? { url: BOARD_URL } : { name: boardName() }
-}
-
 export const sharedBoardOptions = (): { name?: string } => (boardMode() === 'url' ? {} : { name: boardName() })
 
 const identities = new WeakMap<Board, { principal: string }>()
