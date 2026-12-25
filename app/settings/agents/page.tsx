@@ -164,7 +164,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const destination = returnTo(path, { agents: true })
   const me = await requireOnboardedUser(destination)
   const [spaces, allClients, allIdentities] = await Promise.all([
-    reachableSpaces(db, me.userId),
+    reachableSpaces(me.userId),
     listAuthorizedClients(me.userId),
     listIdentitiesOf(me.userId),
   ])

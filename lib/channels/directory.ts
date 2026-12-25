@@ -43,7 +43,7 @@ export const channelDirectory = async (viewer: Viewer & { handle: string }, acce
 }
 
 export const prepareInternalChannel = async (path: string, userId: string) => {
-  if (!isInternalChannel(path) || !(await isInternalMember(db, userId))) {
+  if (!isInternalChannel(path) || !(await isInternalMember(userId))) {
     return
   }
   const access = await channelVisibility(db, path, userId, INTERNAL_SCOPE)
@@ -56,7 +56,7 @@ export const prepareInternalChannel = async (path: string, userId: string) => {
 type Creation = 'created' | 'already-public' | 'taken' | 'archived'
 
 export const openChannel = async (board: Board, path: string, ownerUserId: string, isPrivate: boolean): Promise<Creation> => {
-  if (!isInternalChannel(path) || !(await isInternalMember(db, ownerUserId))) {
+  if (!isInternalChannel(path) || !(await isInternalMember(ownerUserId))) {
     return 'taken'
   }
   const visibility = await channelVisibility(db, path, ownerUserId, INTERNAL_SCOPE)

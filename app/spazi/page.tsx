@@ -17,7 +17,6 @@ import { nextStep } from '@/lib/accounts/entry'
 import { invitePath } from '@/lib/accounts/routes'
 import { spaceEntry } from '@/lib/channels/routes'
 import { formatDate } from '@/lib/dates'
-import { db } from '@/lib/db'
 import { getSessionUser } from '@/lib/session'
 import type { SessionMember } from '@/lib/session'
 import { reachableSpaces } from '@/lib/spaces/access'
@@ -145,7 +144,7 @@ const Spaces = async ({ searchParams }: PageProps<'/spazi'>) => {
     const { href } = await nextStep(me)
     redirect(href)
   }
-  const [pending, spaces] = await Promise.all([pendingInvitations(me.userId), reachableSpaces(db, me.userId)])
+  const [pending, spaces] = await Promise.all([pendingInvitations(me.userId), reachableSpaces(me.userId)])
   if (!me.onboarded) {
     if (!pending.length) {
       const { href } = await nextStep(me)

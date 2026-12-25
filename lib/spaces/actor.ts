@@ -47,7 +47,7 @@ export const spaceActor = (writer: TaskWriter, space: Space, live: () => Promise
 })
 
 export const humanActor = async (user: Person, path: string): Promise<HumanActor> => {
-  const space = await openSpace(db, user.userId, path)
+  const space = await openSpace(user.userId, path)
   demand(space, unavailable)
   return await actorIn(user, space)
 }

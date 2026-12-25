@@ -93,7 +93,7 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
 }
 
 export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>) => {
-  const space = await managedSpace(db, userId, path)
+  const space = await managedSpace(userId, path)
   demand(space, missing)
   if (next === 'archived' && space.status === 'active') {
     const board = scopedBoard(await channelAccess(db, userId, { organizationId: space.id }), 't-board')

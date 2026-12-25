@@ -65,7 +65,7 @@ const reminderFor = async (space: Pick<Space, 'id' | 'path'>, taskId: string) =>
 
 export const queueReminder = async (space: Space, taskId: string) => {
   const reminder = remindersAvailable() ? await reminderFor(space, taskId) : null
-  const recipient = reminder && (await openSpace(db, reminder.userId, space.path))
+  const recipient = reminder && (await openSpace(reminder.userId, space.path))
   if (!reminder || recipient?.reminders !== true) {
     return
   }

@@ -54,7 +54,7 @@ export const inviteToSpace = async (
 ): Promise<Outcome<'not_sent'>> => {
   const email = normalizeEmail(address)
   demand(isValidEmail(email), 'Controlla l’indirizzo email.')
-  const space = await managedSpace(db, userId, path)
+  const space = await managedSpace(userId, path)
   demand(space && space.status === 'active', 'Per invitare qualcuno, attiva prima lo spazio.')
   const { url, digest: id } = newInvitationToken('space')
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
