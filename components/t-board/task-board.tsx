@@ -37,8 +37,8 @@ export type TaskBoardMode =
 const belongsTo = (task: ChatTask, mode: TaskBoardMode) =>
   !('actor' in mode) || (mode.kind === 'mine' ? mine : concerns)(task, mode.actor.handle)
 
-const seedFor = (mode: TaskBoardMode, { scope, project }: TaskFilters, tasks: ChatTask[]): TaskSeed => ({
-  channel: scope || tasks[0]?.channel,
+const seedFor = (mode: TaskBoardMode, { scope, project }: TaskFilters): TaskSeed => ({
+  channel: scope || undefined,
   project: mode.kind === 'project' ? mode.project : project || undefined,
   assignee: 'actor' in mode && mode.actor.canWrite !== false ? mode.actor.handle : undefined,
 })
@@ -124,7 +124,7 @@ export const TaskBoard = ({ mode, tasks: page }: { mode: TaskBoardMode; tasks: T
                     <Button label="Azzera filtri" onClick={reset} />
                   ) : (
                     <NewTaskButton
-                      seed={seedFor(mode, filters, tasks)}
+                      seed={seedFor(mode, filters)}
                       tasks={inChannel ? page : undefined}
                       icon={Plus}
                       label="Nuovo task"
