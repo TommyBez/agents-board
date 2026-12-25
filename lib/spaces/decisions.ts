@@ -125,29 +125,29 @@ const assertMayPropose = (actor: SpaceActor, root: TaskRoot, last: DecisionRow |
 }
 
 const prepareDecision = async (actor: SpaceActor, root: TaskRoot, input: DecisionRequest) => {
-  const { space } = actor.shared
+  const spaceId = actor.shared.space.id
   const { question, consequence, side } = input
   const [contact] = await db
     .select({ userId: activeMembership.userId })
     .from(activeMembership)
     .innerJoin(profile, eq(profile.userId, activeMembership.userId))
-    .where(contactIn(space.id, side))
+    .where(contactIn(spaceId, side))
     .orderBy(activeMembership.joinedAt)
     .limit(1)
   const proposal = { question, consequence, side, deciderId: contact?.userId ?? null, requestedBy: actor.profile }
   return await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${space.id}:${root.id}`},0))`)
-    const [last] = await tx.select().from(decision).where(topic(space.id, root.id)).orderBy(desc(decision.version)).limit(1).for('update')
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${spaceId}:${root.id}`},0))`)
+    const [last] = await tx.select().from(decision).where(topic(spaceId, root.id)).orderBy(desc(decision.version)).limit(1).for('update')
     if (last !== undefined && PROPOSED.every((field) => last[field] === proposal[field]) && stillApplies(last, root)) {
       return last
     }
     assertMayPropose(actor, root, last, input)
-    await withdrawDecisions(tx, space.id, 'taskId', root.id)
+    await withdrawDecisions(tx, spaceId, 'taskId', root.id)
     const [created] = await tx
       .insert(decision)
       .values({
         ...proposal,
-        organizationId: space.id,
+        organizationId: spaceId,
         taskId: root.id,
         version: (last?.version ?? 0) + 1,
         epoch: root.task.epoch,
