@@ -4,31 +4,17 @@ import { LockKeyhole } from 'lucide-react'
 import { useState } from 'react'
 import type { ComponentProps } from 'react'
 
-import { FormDialog, useDialog } from '@/components/ui/dialog'
+import { DialogButton, FormDialog } from '@/components/ui/dialog'
 import { createChannel } from '@/lib/channels/actions'
 import { MAX_CHANNEL } from '@/lib/channels/policy'
 
-export const NewChannelButton = (button: Omit<ComponentProps<'button'>, 'type' | 'onClick'>) => {
-  const dialog = useDialog()
-  return (
-    <>
-      <button type="button" aria-haspopup="dialog" {...button} onClick={dialog.handleShow} />
-      {dialog.key > 0 && <NewChannel key={dialog.key} open={dialog.open} onClose={dialog.handleClose} />}
-    </>
-  )
-}
+export const NewChannelButton = (button: ComponentProps<'button'>) => <DialogButton {...button} dialog={<NewChannel />} />
 
-const NewChannel = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
+const NewChannel = () => {
   const [name, setName] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
   return (
-    <FormDialog
-      open={open}
-      title="Nuovo canale"
-      submit="Crea canale"
-      action={async () => await createChannel({ name, isPrivate })}
-      onClose={onClose}
-    >
+    <FormDialog title="Nuovo canale" submit="Crea canale" action={async () => await createChannel({ name, isPrivate })}>
       <label className="label">
         Nome del canale
         <input

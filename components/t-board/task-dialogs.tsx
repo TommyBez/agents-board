@@ -1,6 +1,6 @@
 import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
-import type { ComponentType, TextareaHTMLAttributes } from 'react'
+import type { TextareaHTMLAttributes } from 'react'
 
 import { FormDialog } from '@/components/ui/dialog'
 import type { FormDialogProps } from '@/components/ui/dialog'
@@ -16,20 +16,26 @@ import { ChannelTasks, FieldInputs, NeedsInput } from './task-fields'
 import type { TaskList } from './task-fields'
 
 interface TaskDialogProps {
-  open: boolean
   task: ChatTask
   directory: Promise<Directory>
   viewer: string
   tasks: TaskList
-  onClose: () => void
 }
 
-const TaskDialog = ({ task, children, ...form }: Pick<TaskDialogProps, 'task'> & Omit<FormDialogProps, 'cancel'>) => (
-  <FormDialog {...form} cancel="Indietro">
-    <p className="line-clamp-3 text-sm font-medium wrap-anywhere">{snippet(task.text)}</p>
-    {children}
-  </FormDialog>
-)
+interface TaskFormProps extends Pick<FormDialogProps, 'action' | 'children' | 'disabled'> {
+  task: ChatTask
+  edit: TaskEdit | 'answer'
+}
+
+const TaskForm = ({ task, edit, children, ...form }: TaskFormProps) => {
+  const { title, submit = title, danger } = TASK_EDITS[edit]
+  return (
+    <FormDialog {...form} title={title} submit={submit} danger={danger} cancel="Indietro">
+      <p className="line-clamp-3 text-sm font-medium wrap-anywhere">{snippet(task.text)}</p>
+      {children}
+    </FormDialog>
+  )
+}
 
 interface NoteProps extends Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, 'required' | 'placeholder'> {
   label: string
@@ -54,36 +60,22 @@ const Note = ({ label, hint, onChange, ...field }: NoteProps) => (
   </label>
 )
 
-const AssignDialog = ({ open, task, directory, onClose }: TaskDialogProps) => {
+const AssignDialog = ({ task, directory }: TaskDialogProps) => {
   const current = task.assignee?.handle ?? null
   const [assignee, setAssignee] = useState(current)
   return (
-    <TaskDialog
-      task={task}
-      title={TASK_EDITS.assign.title}
-      submit="Salva"
-      action={async () => await assignTask({ id: task.id, assignee, expected: current })}
-      open={open}
-      onClose={onClose}
-    >
+    <TaskForm task={task} edit="assign" action={async () => await assignTask({ id: task.id, assignee, expected: current })}>
       <AssigneeSelect directory={directory} channel={task.channel} value={assignee} onChange={setAssignee} allowDev={task.can.handToDev} />
-    </TaskDialog>
+    </TaskForm>
   )
 }
 
-const FieldsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
+const FieldsDialog = ({ task, tasks }: TaskDialogProps) => {
   const [list, setList] = useState(tasks)
   const current: TaskFields = { project: task.project, priority: task.priority, due: task.due }
   const [fields, setFields] = useState(current)
   return (
-    <TaskDialog
-      task={task}
-      title={TASK_EDITS.fields.title}
-      submit="Salva"
-      action={async () => await updateTaskFields({ id: task.id, fields, expected: current })}
-      open={open}
-      onClose={onClose}
-    >
+    <TaskForm task={task} edit="fields" action={async () => await updateTaskFields({ id: task.id, fields, expected: current })}>
       <ChannelTasks list={list} onChange={setList}>
         {(items) => (
           <FieldInputs
@@ -95,22 +87,15 @@ const FieldsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
           />
         )}
       </ChannelTasks>
-    </TaskDialog>
+    </TaskForm>
   )
 }
 
-const NeedsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
+const NeedsDialog = ({ task, tasks }: TaskDialogProps) => {
   const [list, setList] = useState(tasks)
   const [needs, setNeeds] = useState(task.needs)
   return (
-    <TaskDialog
-      task={task}
-      title={TASK_EDITS.needs.title}
-      submit="Salva"
-      action={async () => await setTaskNeeds({ id: task.id, needs })}
-      open={open}
-      onClose={onClose}
-    >
+    <TaskForm task={task} edit="needs" action={async () => await setTaskNeeds({ id: task.id, needs })}>
       <ChannelTasks list={list} onChange={setList}>
         {(items, loaded) => {
           const choices = items.filter((item) => item.id !== task.id && item.state !== 'canceled')
@@ -122,24 +107,20 @@ const NeedsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
           )
         }}
       </ChannelTasks>
-    </TaskDialog>
+    </TaskForm>
   )
 }
 
-const BlockDialog = ({ open, task, viewer, onClose }: TaskDialogProps) => {
+const BlockDialog = ({ task, viewer }: TaskDialogProps) => {
   const [text, setText] = useState('')
   const [askOwner, setAskOwner] = useState(false)
   const owner = task.creator.via ?? task.creator.handle
-  const { title } = TASK_EDITS.block
   return (
-    <TaskDialog
+    <TaskForm
       task={task}
-      title={title}
-      submit={title}
+      edit="block"
       disabled={!text.trim()}
       action={async () => await taskWork({ id: task.id, epoch: task.epoch, action: 'block', text, askOwner })}
-      open={open}
-      onClose={onClose}
     >
       <Note label="Cosa serve per procedere?" required value={text} onChange={setText} />
       {owner !== viewer && (
@@ -155,63 +136,37 @@ const BlockDialog = ({ open, task, viewer, onClose }: TaskDialogProps) => {
           <span className="min-w-0 wrap-anywhere">Avvisa @{owner} nella conversazione</span>
         </label>
       )}
-    </TaskDialog>
+    </TaskForm>
   )
 }
 
-const CompleteDialog = ({ open, task, onClose }: TaskDialogProps) => {
+const CompleteDialog = ({ task }: TaskDialogProps) => {
   const [text, setText] = useState('')
-  const { title } = TASK_EDITS.complete
   return (
-    <TaskDialog
-      task={task}
-      title={title}
-      submit={title}
-      action={async () => await taskWork({ id: task.id, epoch: task.epoch, action: 'complete', text })}
-      open={open}
-      onClose={onClose}
-    >
+    <TaskForm task={task} edit="complete" action={async () => await taskWork({ id: task.id, epoch: task.epoch, action: 'complete', text })}>
       <Note label="Risultato del lavoro" placeholder="Risultato o link…" value={text} onChange={setText} />
-    </TaskDialog>
+    </TaskForm>
   )
 }
 
-const CancelDialog = ({ open, task, onClose }: TaskDialogProps) => {
-  const { title } = TASK_EDITS.cancel
-  return (
-    <TaskDialog
-      task={task}
-      title={title}
-      submit={title}
-      danger
-      action={async () => await cancelTask({ id: task.id })}
-      open={open}
-      onClose={onClose}
-    >
-      <p className="subtle">Il lavoro si interromperà. I task dipendenti resteranno in attesa.</p>
-    </TaskDialog>
-  )
-}
+const CancelDialog = ({ task }: TaskDialogProps) => (
+  <TaskForm task={task} edit="cancel" action={async () => await cancelTask({ id: task.id })}>
+    <p className="subtle">Il lavoro si interromperà. I task dipendenti resteranno in attesa.</p>
+  </TaskForm>
+)
 
-export const ANSWER_TITLE = 'Rispondi e sblocca'
-
-type AnswerDialogProps = Omit<TaskDialogProps, 'tasks'> & { question: string }
-
-const AnswerDialog = ({ open, task, question, onClose }: AnswerDialogProps) => {
+const AnswerDialog = ({ task, question }: { task: ChatTask; question: string }) => {
   const [text, setText] = useState('')
   const client = useRef<string | null>(null)
   return (
-    <TaskDialog
+    <TaskForm
       task={task}
-      title={ANSWER_TITLE}
-      submit={ANSWER_TITLE}
+      edit="answer"
       disabled={!text.trim()}
       action={async () => {
         client.current ??= crypto.randomUUID()
         return await taskWork({ id: task.id, epoch: task.epoch, action: 'answer', text, clientId: client.current, question })
       }}
-      open={open}
-      onClose={onClose}
     >
       <p className="bg-agent-soft rounded-lg p-3 text-sm wrap-anywhere">{question}</p>
       <Note
@@ -224,42 +179,48 @@ const AnswerDialog = ({ open, task, question, onClose }: AnswerDialogProps) => {
           setText(value)
         }}
       />
-    </TaskDialog>
+    </TaskForm>
   )
 }
 
-export type TaskEdit = 'assign' | 'fields' | 'needs' | 'block' | 'complete' | 'cancel'
+const DIALOGS = {
+  assign: AssignDialog,
+  fields: FieldsDialog,
+  needs: NeedsDialog,
+  block: BlockDialog,
+  complete: CompleteDialog,
+  cancel: CancelDialog,
+}
 
-export const TASK_EDITS: Record<TaskEdit, { title: string; Dialog: ComponentType<TaskDialogProps> }> = {
-  assign: { title: 'Assegna task', Dialog: AssignDialog },
-  fields: { title: 'Modifica dettagli', Dialog: FieldsDialog },
-  needs: { title: 'Modifica dipendenze', Dialog: NeedsDialog },
-  block: { title: 'Blocca task', Dialog: BlockDialog },
-  complete: { title: 'Completa task', Dialog: CompleteDialog },
-  cancel: { title: 'Annulla task', Dialog: CancelDialog },
+export type TaskEdit = keyof typeof DIALOGS
+
+export const TASK_EDITS: Record<TaskEdit | 'answer', { title: string; submit?: string; danger?: boolean }> = {
+  assign: { title: 'Assegna task', submit: 'Salva' },
+  fields: { title: 'Modifica dettagli', submit: 'Salva' },
+  needs: { title: 'Modifica dipendenze', submit: 'Salva' },
+  block: { title: 'Blocca task' },
+  complete: { title: 'Completa task' },
+  cancel: { title: 'Annulla task', danger: true },
+  answer: { title: 'Rispondi e sblocca' },
 }
 
 export type OpenEdit = { task: ChatTask } & ({ edit: TaskEdit; tasks: TaskList } | { edit: 'answer'; question: string })
 
-type TaskEditDialogProps = Omit<TaskDialogProps, 'task' | 'tasks'> & { editing: OpenEdit }
-
-export const TaskEditDialog = ({ editing, ...dialog }: TaskEditDialogProps) => {
+export const TaskEditDialog = ({ editing, ...reader }: Pick<TaskDialogProps, 'directory' | 'viewer'> & { editing: OpenEdit }) => {
   if (editing.edit === 'answer') {
-    return <AnswerDialog {...dialog} task={editing.task} question={editing.question} />
+    return <AnswerDialog {...editing} />
   }
-  const { Dialog } = TASK_EDITS[editing.edit]
-  return <Dialog {...dialog} task={editing.task} tasks={editing.tasks} />
+  const Dialog = DIALOGS[editing.edit]
+  return <Dialog {...reader} {...editing} />
 }
 
 interface ConvertToTaskDialogProps {
-  open: boolean
   message: ChatMessage
   directory: Promise<Directory>
   base?: string
-  onClose: () => void
 }
 
-export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }: ConvertToTaskDialogProps) => {
+export const ConvertToTaskDialog = ({ message, directory, base }: ConvertToTaskDialogProps) => {
   const router = useRouter()
   const [assignee, setAssignee] = useState<string | null>(null)
   return (
@@ -272,8 +233,6 @@ export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }:
           router.push(threadIn(base, message.id), { scroll: false })
         }
       }}
-      open={open}
-      onClose={onClose}
     >
       <p className="bg-muted line-clamp-5 rounded-xl p-3 text-sm wrap-anywhere">{snippet(message.text)}</p>
       <AssigneeSelect

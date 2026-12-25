@@ -1,70 +1,96 @@
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { X } from 'lucide-react'
-import { useActionState, useLayoutEffect, useState } from 'react'
+import { createContext, use, useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 
-import { submitted } from './action-form'
+import { useSubmission } from './action-form'
 import type { ActionDone, FormAction } from './action-form'
 import { Button } from './button'
+import type { ButtonProps } from './button'
 import { ErrorNote } from './error-note'
+
+interface DialogState {
+  open: boolean
+  handleClose: () => void
+}
+
+const DialogContext = createContext<DialogState>({
+  open: false,
+  handleClose: () => {
+    throw new Error('No dialog to close')
+  },
+})
+
+export const useDialogState = () => use(DialogContext)
 
 export const useDialog = () => {
   const [dialog, setDialog] = useState({ key: 0, open: false })
-  useLayoutEffect(
-    () => () => {
-      setDialog((current) => ({ ...current, open: false }))
-    },
-    []
-  )
+  const handleClose = useCallback(() => {
+    setDialog((current) => ({ ...current, open: false }))
+  }, [])
+  useLayoutEffect(() => handleClose, [handleClose])
+  const state = useMemo(() => ({ open: dialog.open, handleClose }), [dialog.open, handleClose])
   return {
-    key: dialog.key,
-    open: dialog.open,
+    handleClose,
     handleShow: () => {
       setDialog((current) => ({ key: current.key + 1, open: true }))
     },
-    handleClose: () => {
-      setDialog((current) => ({ ...current, open: false }))
-    },
+    show: (element: ReactNode) =>
+      dialog.key > 0 && (
+        <DialogContext key={dialog.key} value={state}>
+          {element}
+        </DialogContext>
+      ),
   }
 }
 
-export interface ModalProps {
-  open: boolean
+export const DialogButton = ({ dialog, ...button }: ButtonProps & { dialog: ReactNode }) => {
+  const { handleShow, show } = useDialog()
+  return (
+    <>
+      <Button aria-haspopup="dialog" {...button} onClick={handleShow} />
+      {show(dialog)}
+    </>
+  )
+}
+
+interface ModalProps {
   title: string
   children: ReactNode
-  onClose: () => void
   className?: string
   busy?: boolean
 }
 
-export const Modal = ({ open, title, children, onClose, className, busy = false }: ModalProps) => (
-  <Dialog
-    open={open}
-    onOpenChange={(next, details) => {
-      if (busy) {
-        details.cancel()
-      } else if (!next) {
-        onClose()
-      }
-    }}
-  >
-    <DialogBackdrop className="overlay" />
-    <DialogContent className={cn('modal surface', className)}>
-      <div className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
-        <DialogTitle className="text-[17px] font-semibold tracking-tight">{title}</DialogTitle>
-        <DialogClose aria-label="Chiudi" className="icon-btn" disabled={busy}>
-          <X />
-        </DialogClose>
-      </div>
-      {children}
-    </DialogContent>
-  </Dialog>
-)
+export const Modal = ({ title, children, className, busy = false }: ModalProps) => {
+  const { open, handleClose } = useDialogState()
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next, details) => {
+        if (busy) {
+          details.cancel()
+        } else if (!next) {
+          handleClose()
+        }
+      }}
+    >
+      <DialogBackdrop className="overlay" />
+      <DialogContent className={cn('modal surface', className)}>
+        <div className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
+          <DialogTitle className="text-[17px] font-semibold tracking-tight">{title}</DialogTitle>
+          <DialogClose aria-label="Chiudi" className="icon-btn" disabled={busy}>
+            <X />
+          </DialogClose>
+        </div>
+        {children}
+      </DialogContent>
+    </Dialog>
+  )
+}
 
 export interface FormDialogProps {
-  open: boolean
   title: string
   children: ReactNode
   submit: string
@@ -73,10 +99,10 @@ export interface FormDialogProps {
   disabled?: boolean
   action: FormAction
   onSuccess?: (result: ActionDone) => void
-  onClose: () => void
 }
 
 export const FormDialog = ({
+  title,
   children,
   submit,
   cancel = 'Annulla',
@@ -84,25 +110,21 @@ export const FormDialog = ({
   disabled = false,
   action,
   onSuccess,
-  ...modal
 }: FormDialogProps) => {
-  const { onClose } = modal
-  const [state, formAction, pending] = useActionState(
-    submitted(action, (result) => {
-      onClose()
-      onSuccess?.(result)
-    }),
-    null
-  )
+  const { handleClose } = useDialogState()
+  const { form, pending, error } = useSubmission(action, (result) => {
+    handleClose()
+    onSuccess?.(result)
+  })
   return (
-    <Modal {...modal} busy={pending}>
-      <form action={formAction} className="scroll-pane space-y-4 p-5">
+    <Modal title={title} busy={pending}>
+      <form {...form} className="scroll-pane space-y-4 p-5">
         <fieldset className="min-w-0 space-y-4" disabled={pending}>
           {children}
         </fieldset>
-        <ErrorNote error={state?.ok === false ? state.error : null} />
+        <ErrorNote error={error} />
         <div className="flex justify-end gap-2">
-          <Button label={cancel} disabled={pending} onClick={onClose} />
+          <Button label={cancel} disabled={pending} onClick={handleClose} />
           <Button label={submit} type="submit" className={danger ? 'danger' : 'primary'} disabled={pending || disabled} />
         </div>
       </form>

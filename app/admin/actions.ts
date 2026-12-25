@@ -9,7 +9,6 @@ import { changeMemberAccess } from '@/lib/accounts/suspension'
 import type { MemberAccessFailure } from '@/lib/accounts/suspension'
 import { inviteByEmail, resendInvite, revokeInvite } from '@/lib/accounts/workspace-invitations'
 import type { InviteFailure } from '@/lib/accounts/workspace-invitations'
-import { keepValues } from '@/lib/action-result'
 import type { ActionResult } from '@/lib/action-result'
 import { field } from '@/lib/form-data'
 import type { Outcome } from '@/lib/outcome'
@@ -55,10 +54,7 @@ export const rejectInviteRequest = async (requestId: string): Promise<ActionResu
   await runAction('administrator', async () => settled(found(await rejectRequest(requestId)), { unavailable: REQUEST_UNAVAILABLE }))
 
 export const sendDirectInvite = async (formData: FormData): Promise<ActionResult> =>
-  await keepValues(
-    formData,
-    issueInvite(async (adminId) => await inviteByEmail(field(formData, 'email'), adminId))
-  )
+  await issueInvite(async (adminId) => await inviteByEmail(field(formData, 'email'), adminId))
 
 export const resendInviteAction = async (inviteId: string): Promise<ActionResult> =>
   await issueInvite(async (adminId) => await resendInvite(inviteId, adminId))

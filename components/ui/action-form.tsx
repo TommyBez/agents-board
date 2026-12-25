@@ -4,13 +4,13 @@ import { toast } from '@ui-sdk/react/toast'
 import { Check, LoaderCircle } from 'lucide-react'
 import { unstable_rethrow } from 'next/navigation'
 import { startTransition, useActionState, useState } from 'react'
-import type { ReactNode, SubmitEvent } from 'react'
+import type { ReactNode, SubmitEvent, SyntheticEvent } from 'react'
 
-import { formValues } from '@/lib/action-result'
-import type { ActionResult, FormValues } from '@/lib/action-result'
+import type { ActionResult } from '@/lib/action-result'
 import { cn } from '@/lib/utils'
 
 import { Button } from './button'
+import type { ButtonProps } from './button'
 import { ErrorNote } from './error-note'
 
 export type ActionDone = Extract<ActionResult, { ok: true }>
@@ -18,52 +18,72 @@ export type FormAction = (form: FormData) => Promise<ActionResult>
 
 const CONNECTION_LOST = 'Connessione interrotta. Verifica gli aggiornamenti prima di riprovare.'
 
-export const attempt = async (call: () => Promise<ActionResult>, form?: FormData): Promise<ActionResult> => {
+const attempt = async (call: () => Promise<ActionResult>): Promise<ActionResult> => {
   try {
     return await call()
   } catch (error) {
     unstable_rethrow(error)
-    return { ok: false, error: CONNECTION_LOST, values: form && formValues(form) }
+    return { ok: false, error: CONNECTION_LOST }
   }
 }
 
-export const submitted =
-  (action: FormAction, onSuccess?: (result: ActionDone) => void) =>
-  async (_: ActionResult | null, form: FormData): Promise<ActionResult> => {
-    const result = await attempt(async () => await action(form), form)
-    if (!result.ok) {
-      return result
-    }
-    if (result.warning !== undefined) {
-      toast(result.warning)
-    }
-    if (onSuccess) {
+export const attemptOrToast = async (call: () => Promise<ActionResult>, done?: string): Promise<boolean> => {
+  const { ok, error } = await attempt(call)
+  const message = ok ? done : error
+  if (message !== undefined) {
+    toast(message)
+  }
+  return ok
+}
+
+export const useSubmission = (action: FormAction, onSuccess?: (result: ActionDone) => void) => {
+  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
+  const [state, formAction, pending] = useActionState(async (_: ActionResult | null, form: FormData): Promise<ActionResult> => {
+    const result = await attempt(async () => await action(form))
+    if (result.ok) {
+      if (result.warning !== undefined) {
+        toast(result.warning)
+      }
       startTransition(() => {
-        onSuccess(result)
+        onSuccess?.(result)
       })
     }
     return result
+  }, null)
+  const shown = state === dismissed ? null : state
+  return {
+    pending,
+    done: state?.ok === true,
+    saved: shown?.ok === true ? shown : null,
+    error: shown?.ok === false ? shown.error : null,
+    dismiss: () => {
+      setDismissed(state)
+    },
+    form: {
+      action: formAction,
+      onReset: (event: SyntheticEvent) => {
+        if (state?.ok === false) {
+          event.preventDefault()
+        }
+      },
+    },
   }
+}
 
 interface ActionFormProps {
   action: FormAction
   onSuccess?: (result: ActionDone) => void
   confirm?: string
   className?: string
-  children: ReactNode | ((values: FormValues) => ReactNode)
+  children: ReactNode
 }
 
 export const ActionForm = ({ action, onSuccess, confirm, className, children }: ActionFormProps) => {
   const [asking, setAsking] = useState(false)
-  const [state, formAction, pending] = useActionState(
-    submitted(action, (result) => {
-      setAsking(false)
-      onSuccess?.(result)
-    }),
-    null
-  )
-  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
-  const shown = state === dismissed ? null : state
+  const { form, pending, saved, error, dismiss } = useSubmission(action, (result) => {
+    setAsking(false)
+    onSuccess?.(result)
+  })
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     if (confirm === undefined || asking) {
       return
@@ -72,17 +92,9 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
     setAsking(true)
   }
   return (
-    <form
-      action={formAction}
-      onSubmit={submit}
-      onChange={() => {
-        setDismissed(state)
-      }}
-      className="min-w-0 space-y-2"
-      aria-busy={pending}
-    >
+    <form {...form} onSubmit={submit} onChange={dismiss} className="min-w-0 space-y-2" aria-busy={pending}>
       <fieldset disabled={pending} className={cn('min-w-0 disabled:opacity-70', className)}>
-        {typeof children === 'function' ? children(state?.values ?? {}) : children}
+        {children}
         {asking && confirm !== undefined && (
           <Confirmation
             text={confirm}
@@ -98,13 +110,13 @@ export const ActionForm = ({ action, onSuccess, confirm, className, children }: 
           Un momento…
         </span>
       )}
-      {shown?.ok === true && shown.notice !== undefined && !pending && (
+      {saved?.notice !== undefined && !pending && (
         <p aria-live="polite" aria-atomic="true" className="flex items-start gap-1.5 text-sm wrap-anywhere text-emerald-800">
           <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {shown.notice}
+          {saved.notice}
         </p>
       )}
-      <ErrorNote error={shown?.ok === false ? shown.error : null} />
+      <ErrorNote error={error} />
     </form>
   )
 }
@@ -132,3 +144,11 @@ const Confirmation = ({ text, back }: { text: string; back: () => void }) => {
     </div>
   )
 }
+
+interface ActionButtonProps extends ButtonProps, Pick<ActionFormProps, 'action' | 'confirm'> {}
+
+export const ActionButton = ({ action, confirm, ...button }: ActionButtonProps) => (
+  <ActionForm action={action} confirm={confirm} className="space-y-2">
+    <Button type="submit" {...button} />
+  </ActionForm>
+)

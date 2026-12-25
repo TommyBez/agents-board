@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { RETRY_WITH_DEV } from '@/lib/tasks/state'
 import type { ChatTask } from '@/lib/types'
 
-import { ANSWER_TITLE } from './task-dialogs'
+import { TASK_EDITS } from './task-dialogs'
 import type { TaskEdit } from './task-dialogs'
 
 export type ClaimChange = 'claim' | 'renew' | 'release' | 'unblock'
@@ -57,7 +57,7 @@ export const TaskActions = ({ task: { can, blocked }, pending, onEdit, onAnswer,
       <>
         {blocked && (
           <Button
-            label={ANSWER_TITLE}
+            label={TASK_EDITS.answer.title}
             className="small primary"
             onClick={() => {
               onAnswer(blocked.reason)

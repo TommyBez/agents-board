@@ -18,8 +18,8 @@ import { startTransition, Suspense, use, useMemo, useOptimistic, useRef, useStat
 import type { RefObject } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
-import { IconButton } from '@/components/ui/button'
-import { Modal } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Modal, useDialogState } from '@/components/ui/dialog'
 import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
 import { MessageBody } from '@/components/ui/message-body'
@@ -120,18 +120,17 @@ export const ReplyComposer = ({ channel, thread, field, viewer, onPosted, ...wri
 }
 
 interface DirectMessageDialogProps extends Writer {
-  open: boolean
   actor: WorkspaceActor
   channel: string
   base?: string
-  onClose: () => void
 }
 
-export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...writer }: DirectMessageDialogProps) => {
+export const DirectMessageDialog = ({ actor, channel, base, ...writer }: DirectMessageDialogProps) => {
+  const { handleClose } = useDialogState()
   const router = useRouter()
   const composer = useDraft({ channel, to: actor.handle })
   return (
-    <Modal open={open} title="Nuovo messaggio" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
+    <Modal title="Nuovo messaggio" busy={composer.pending} className="max-w-[570px]">
       <div className="scroll-pane">
         <div className="space-y-3 px-4 pt-4 pb-1 sm:px-5">
           <DirectoryChannelSelect
@@ -157,7 +156,7 @@ export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...wr
             recipient={actor.handle}
             composer={composer}
             onSent={(id, scheduled) => {
-              onClose()
+              handleClose()
               closeNavigation()
               if (id !== undefined && !scheduled) {
                 router.push(threadIn(base ?? channelPath(composer.channel), id), { scroll: false })
@@ -462,7 +461,7 @@ const MessageField = ({
               <MentionButton controller={menu} field={field} />
               <span className="bg-border mx-1 hidden h-4 w-px sm:block" />
               <FormatButtons disabled={pending} onFormat={wrap} />
-              <IconButton
+              <Button
                 icon={ShieldCheck}
                 aria-label="Solo su T-Board"
                 title="Escludi dalle sincronizzazioni esterne"
@@ -518,7 +517,7 @@ const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
         onChange({ every: value })
       }}
     />
-    <IconButton
+    <Button
       icon={X}
       aria-label="Rimuovi programmazione"
       disabled={disabled}
@@ -537,7 +536,7 @@ const FORMATS = [
 
 const FormatButtons = ({ disabled, onFormat }: { disabled: boolean; onFormat: (marker: string) => void }) =>
   FORMATS.map(([marker, Icon, title]) => (
-    <IconButton
+    <Button
       icon={Icon}
       key={marker}
       className="hidden sm:inline-flex"
@@ -567,7 +566,7 @@ const SendControls = ({ draft, pending, canSend, scheduledFiles, onChange }: Sen
   return (
     <div className="ml-auto flex items-center gap-1">
       {text.length >= MAX_TEXT - 150 && <span className="text-muted-foreground font-mono text-xs">{MAX_TEXT - text.length}</span>}
-      <IconButton
+      <Button
         icon={Clock3}
         title={scheduleDisabled ? 'Programmazione solo senza allegati' : 'Programma invio'}
         aria-label="Programma invio"

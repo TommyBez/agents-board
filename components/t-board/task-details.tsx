@@ -1,10 +1,9 @@
-import { toast } from '@ui-sdk/react/toast'
 import { Ban, ChevronRight, CirclePause, Clock, Ellipsis, GitBranch, Hand, Pencil, UserRound } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 
-import { attempt } from '@/components/ui/action-form'
+import { attemptOrToast } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
 import { useDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
@@ -42,12 +41,7 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
   const [pending, start] = useTransition()
   const run = (call: () => Promise<ActionResult>, done?: string) => {
     start(async () => {
-      const result = await attempt(call)
-      if (!result.ok) {
-        toast(result.error)
-      } else if (done !== undefined) {
-        toast(done)
-      }
+      await attemptOrToast(call, done)
     })
   }
   const [editing, setEditing] = useState<OpenEdit | null>(null)
@@ -175,16 +169,7 @@ export const TaskDetails = ({ task, base, dependencies, directory, tasks, viewer
           }}
         />
       )}
-      {editing && (
-        <TaskEditDialog
-          key={dialog.key}
-          open={dialog.open}
-          editing={editing}
-          directory={directory}
-          viewer={viewer}
-          onClose={dialog.handleClose}
-        />
-      )}
+      {dialog.show(editing && <TaskEditDialog editing={editing} directory={directory} viewer={viewer} />)}
     </section>
   )
 }

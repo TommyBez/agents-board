@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
-import { Button, ButtonLink, IconLink } from '@/components/ui/button'
+import { Button, ButtonLink } from '@/components/ui/button'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
 import { listAuthorizedClients } from '@/lib/connections/clients'
 import { visibleIn } from '@/lib/spaces/feed'
@@ -208,7 +208,7 @@ const Toolbar = ({ space, viewer, query, feed, destination }: RequestsProps) => 
           {feedFields({ preview: viewer.preview, filter, project }).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
-          {search && <IconLink icon={X} href={destination({ search: '', before: '' })} aria-label="Azzera ricerca" />}
+          {search && <ButtonLink icon={X} href={destination({ search: '', before: '' })} aria-label="Azzera ricerca" />}
           <Button label="Cerca" type="submit" className="small" />
         </form>
       </search>

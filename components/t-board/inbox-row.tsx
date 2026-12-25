@@ -4,9 +4,9 @@ import { toast } from '@ui-sdk/react/toast'
 import { AlarmClock, AlarmClockOff, Archive, CalendarClock, CalendarDays, Clock, Mail, MailOpen } from 'lucide-react'
 import { useOptimistic, useTransition } from 'react'
 
-import { attempt } from '@/components/ui/action-form'
+import { attemptOrToast } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
-import { IconButton } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { INBOX_PATHS, threadIn } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { changedRow, isUnread } from '@/lib/inbox/model'
@@ -52,19 +52,13 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
     }
     start(async () => {
       apply(input)
-      const result = await attempt(async () => await updateInbox(input))
-      if (!result.ok) {
-        toast(result.error)
-      } else if (input.action === 'remove' || input.action === 'snooze') {
+      if ((await attemptOrToast(async () => await updateInbox(input))) && (input.action === 'remove' || input.action === 'snooze')) {
         const removed = input.action === 'remove'
         toast(removed ? 'Rimosso dalla posta' : 'Conversazione posticipata', {
           action: {
             label: removed ? 'Riaggiungi' : 'Annulla',
             onAction: async () => {
-              const outcome = await attempt(async () => await updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
-              if (!outcome.ok) {
-                toast(outcome.error)
-              }
+              await attemptOrToast(async () => await updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
             },
           },
         })
@@ -174,7 +168,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
             <AlarmClock />
           </Options>
         ) : (
-          <IconButton
+          <Button
             icon={AlarmClockOff}
             disabled={pending}
             title="Riporta in posta"
@@ -183,7 +177,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
             }}
           />
         )}
-        <IconButton
+        <Button
           icon={Archive}
           disabled={pending}
           title="Rimuovi dalla posta"

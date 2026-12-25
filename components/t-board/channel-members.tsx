@@ -1,14 +1,13 @@
 'use client'
 
 import { UserPlus, Users } from 'lucide-react'
-import { Suspense, use, useActionState, useState } from 'react'
+import { Suspense, use, useState } from 'react'
+import type { ComponentProps } from 'react'
 
-import { submitted } from '@/components/ui/action-form'
+import { useSubmission } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
-import { ConfirmDialog, Modal, useDialog } from '@/components/ui/dialog'
+import { ConfirmDialog, DialogButton, Modal, useDialog } from '@/components/ui/dialog'
 import { ErrorNote } from '@/components/ui/error-note'
-import type { ActionResult } from '@/lib/action-result'
 import { addChannelMember, removeChannelMember } from '@/lib/channels/actions'
 import type { ChannelMembersView, NamedActor, WorkspaceActor } from '@/lib/types'
 
@@ -22,46 +21,32 @@ interface ChannelMembersProps {
 }
 
 export const ChannelMembers = (props: ChannelMembersProps) => {
-  const dialog = useDialog()
   const count = props.data.members.length
   return (
-    <>
-      <Button
-        icon={Users}
-        label={count}
-        className="small text-muted-foreground mr-1"
-        aria-haspopup="dialog"
-        aria-label={`Membri di #${props.channel} (${count})`}
-        title="Membri del canale"
-        onClick={dialog.handleShow}
-      />
-      {dialog.key > 0 && <MemberDialog key={dialog.key} {...props} open={dialog.open} onClose={dialog.handleClose} />}
-    </>
+    <DialogButton
+      icon={Users}
+      label={count}
+      className="small text-muted-foreground mr-1"
+      aria-label={`Membri di #${props.channel} (${count})`}
+      title="Membri del canale"
+      dialog={<MemberDialog {...props} />}
+    />
   )
 }
 
-interface MemberDialogProps extends ChannelMembersProps {
-  open: boolean
-  onClose: () => void
-}
-
-const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDialogProps) => {
+const MemberDialog = ({ channel, data, viewer, actors }: ChannelMembersProps) => {
   const [handle, setHandle] = useState('')
-  const [state, add, pending] = useActionState(
-    submitted(
-      async () => await addChannelMember({ channel, handle }),
-      () => {
-        setHandle('')
-      }
-    ),
-    null
+  const { form, pending, error, dismiss } = useSubmission(
+    async () => await addChannelMember({ channel, handle }),
+    () => {
+      setHandle('')
+    }
   )
-  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
-  const [removing, setRemoving] = useState<string | null>(null)
+  const [removing, setRemoving] = useState('')
   const confirm = useDialog()
   const leaving = removing === viewer
   return (
-    <Modal open={open} title={`Membri di #${channel}`} onClose={onClose} busy={pending}>
+    <Modal title={`Membri di #${channel}`} busy={pending}>
       <div className="scroll-pane space-y-4 p-5">
         <Suspense fallback={null}>
           <AddMember
@@ -69,10 +54,10 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
             members={data.members}
             handle={handle}
             pending={pending}
-            action={add}
+            form={form}
             onSelect={(value) => {
               setHandle(value)
-              setDismissed(state)
+              dismiss()
             }}
           />
         </Suspense>
@@ -98,7 +83,7 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
                     onClick={() => {
                       setRemoving(member.handle)
                       confirm.handleShow()
-                      setDismissed(state)
+                      dismiss()
                     }}
                     aria-label={member.handle === viewer ? 'Esci' : `Rimuovi @${member.handle}`}
                   >
@@ -109,16 +94,13 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
             </li>
           ))}
         </ul>
-        <ErrorNote error={state !== dismissed && state?.ok === false ? state.error : null} />
+        <ErrorNote error={error} />
       </div>
-      {removing !== null && (
+      {confirm.show(
         <ConfirmDialog
-          key={confirm.key}
-          open={confirm.open}
           title={leaving ? `Uscire da #${channel}?` : `Rimuovere @${removing}?`}
           confirm={leaving ? 'Esci dal canale' : 'Rimuovi dal canale'}
           action={async () => await removeChannelMember({ channel, handle: removing })}
-          onClose={confirm.handleClose}
         >
           {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii
           programmati nel canale verranno annullati per questo account.
@@ -133,18 +115,18 @@ interface AddMemberProps {
   members: NamedActor[]
   handle: string
   pending: boolean
-  action: (form: FormData) => void
+  form: ComponentProps<'form'>
   onSelect: (handle: string) => void
 }
 
-const AddMember = ({ actors, members, handle, pending, action, onSelect }: AddMemberProps) => {
+const AddMember = ({ actors, members, handle, pending, form, onSelect }: AddMemberProps) => {
   const inside = new Set(members.map((member) => member.handle))
   const candidates = use(actors).filter((actor) => actor.kind === 'human' && !inside.has(actor.handle))
   if (!candidates.length) {
     return null
   }
   return (
-    <form className="flex items-center gap-2" action={action}>
+    <form className="flex items-center gap-2" {...form}>
       <Choice
         label="Aggiungi persona"
         placeholder="Nome o handle"

@@ -3,7 +3,7 @@
 import { Input } from '@ui-sdk/react/input'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { Plus, X } from 'lucide-react'
-import { useActionState, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 import {
   FIELD_CLASS,
@@ -14,37 +14,27 @@ import {
   SECONDARY_BUTTON,
   TEXTAREA_CLASS,
 } from '@/components/account/form-ui'
-import { submitted } from '@/components/ui/action-form'
+import { useSubmission } from '@/components/ui/action-form'
 import type { FormAction } from '@/components/ui/action-form'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
 import type { ProfileFields } from '@/lib/accounts/profile'
-import type { ActionResult, FormValues } from '@/lib/action-result'
 import type { ProfileLink } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
 
 export const ProfileForm = ({ handle, save, fields }: { handle: string; save: FormAction; fields: ProfileFields }) => {
-  const [state, formAction, isPending] = useActionState(submitted(save), null)
-  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
-  const shown = state === dismissed ? null : state
-
+  const { form, pending, saved, error, dismiss } = useSubmission(save)
   return (
-    <form
-      action={formAction}
-      onChange={() => {
-        setDismissed(state)
-      }}
-      className="flex flex-col gap-5"
-    >
+    <form {...form} onChange={dismiss} className="flex flex-col gap-5">
       <FixedHandle handle={handle} />
-      <EditableFields fields={fields} values={state?.values ?? {}} />
-      <FormError message={shown?.ok === false ? shown.error : undefined} />
-      {shown?.ok === true && (
+      <EditableFields fields={fields} />
+      <FormError message={error} />
+      {saved && (
         <p aria-live="polite" aria-atomic="true" className="text-primary text-sm">
           Profilo salvato.
         </p>
       )}
-      <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-        {isPending ? 'Salvataggio…' : 'Salva profilo'}
+      <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
+        {pending ? 'Salvataggio…' : 'Salva profilo'}
       </button>
     </form>
   )
@@ -60,10 +50,10 @@ const FixedHandle = ({ handle }: { handle: string }) => (
   </div>
 )
 
-const EditableFields = ({ fields, values }: { fields: ProfileFields; values: FormValues }) => (
+const EditableFields = ({ fields }: { fields: ProfileFields }) => (
   <>
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <NameFields firstName={values.firstName ?? fields.firstName} lastName={values.lastName ?? fields.lastName} />
+      <NameFields firstName={fields.firstName} lastName={fields.lastName} />
     </div>
 
     <div className="flex flex-col gap-1.5">
@@ -75,7 +65,7 @@ const EditableFields = ({ fields, values }: { fields: ProfileFields; values: For
         name="bio"
         rows={3}
         maxLength={PROFILE_LIMITS.bio}
-        defaultValue={values.bio ?? fields.bio ?? undefined}
+        defaultValue={fields.bio ?? undefined}
         placeholder="Di cosa ti occupi, su cosa puoi aiutare"
         className={TEXTAREA_CLASS}
       />

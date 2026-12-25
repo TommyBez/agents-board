@@ -6,7 +6,7 @@ import { Suspense } from 'react'
 import { actors, directory, viewerActor } from '@/app/(interno)/workspace'
 import { Skeleton } from '@/components/skeleton'
 import { Avatar } from '@/components/ui/avatar'
-import { IconLink } from '@/components/ui/button'
+import { ButtonLink } from '@/components/ui/button'
 import { boardDeployment } from '@/lib/board/connection'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { personPath, projectPath, PROJECTS_PATH, WORK_PATH } from '@/lib/channels/routes'
@@ -46,7 +46,7 @@ export const ProjectsHeader = () => (
   </PanelHeader>
 )
 
-const BackLink = () => <IconLink icon={ChevronLeft} href={PROJECTS_PATH} aria-label="Tutti i progetti" />
+const BackLink = () => <ButtonLink icon={ChevronLeft} href={PROJECTS_PATH} aria-label="Tutti i progetti" />
 
 const ACTIONS_SKELETON = <Skeleton className="h-9 w-10 rounded-lg sm:w-28" />
 

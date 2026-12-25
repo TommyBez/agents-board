@@ -1,10 +1,9 @@
 'use client'
 
-import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { SECONDARY_BUTTON } from '@/components/account/form-ui'
-import { submitted } from '@/components/ui/action-form'
+import { useSubmission } from '@/components/ui/action-form'
 import type { ActionResult } from '@/lib/action-result'
 import { cn } from '@/lib/utils'
 
@@ -25,20 +24,17 @@ const chosenAction = (actions: AdminAction[], form: FormData) => {
 }
 
 export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
-  const [state, formAction] = useActionState(
-    submitted(async (form) => await chosenAction(actions, form).action()),
-    null
-  )
+  const { form, error } = useSubmission(async (data) => await chosenAction(actions, data).action())
   return (
-    <form action={formAction} className="inline-flex flex-col items-end gap-1">
+    <form {...form} className="inline-flex flex-col items-end gap-1">
       <span className="flex flex-wrap gap-2">
         {actions.map((action) => (
           <ActionButton key={action.label} {...action} />
         ))}
       </span>
-      {state?.ok === false && (
+      {error !== null && (
         <span role="alert" className="text-destructive max-w-56 text-right text-xs">
-          {state.error}
+          {error}
         </span>
       )}
     </form>

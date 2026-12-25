@@ -2,8 +2,8 @@
 
 import { Link2, MessageSquarePlus } from 'lucide-react'
 
-import { IconButton } from '@/components/ui/button'
-import { useDialog } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { DialogButton } from '@/components/ui/dialog'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import type { Directory, WorkspaceActor } from '@/lib/types'
 
@@ -11,7 +11,7 @@ import { DirectMessageDialog } from './composer'
 import { copyLink } from './ui'
 
 export const CopyLinkButton = ({ href, label }: { href: string; label: string }) => (
-  <IconButton
+  <Button
     icon={Link2}
     title={label}
     onClick={() => {
@@ -27,31 +27,13 @@ interface WriteButtonProps {
   base: string
 }
 
-export const WriteButton = ({ actor, ...writer }: WriteButtonProps) => {
-  const writing = useDialog()
-  return (
-    <>
-      <button
-        type="button"
-        className="button max-sm:px-2.5"
-        aria-label={`Scrivi a @${actor.handle}`}
-        title="Scrivi"
-        aria-haspopup="dialog"
-        onClick={writing.handleShow}
-      >
-        <MessageSquarePlus />
-        <span className="hidden sm:inline">Scrivi</span>
-      </button>
-      {writing.key > 0 && (
-        <DirectMessageDialog
-          {...writer}
-          key={writing.key}
-          open={writing.open}
-          actor={actor}
-          channel={HOME_CHANNEL}
-          onClose={writing.handleClose}
-        />
-      )}
-    </>
-  )
-}
+export const WriteButton = ({ actor, ...writer }: WriteButtonProps) => (
+  <DialogButton
+    icon={MessageSquarePlus}
+    label={<span className="hidden sm:inline">Scrivi</span>}
+    className="max-sm:px-2.5"
+    aria-label={`Scrivi a @${actor.handle}`}
+    title="Scrivi"
+    dialog={<DirectMessageDialog {...writer} actor={actor} channel={HOME_CHANNEL} />}
+  />
+)

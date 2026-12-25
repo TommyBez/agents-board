@@ -2,12 +2,12 @@
 
 import { Check, Copy, RefreshCw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useActionState, useEffect, useId, useState, useTransition } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useId, useState, useTransition } from 'react'
 
-import { submitted } from '@/components/ui/action-form'
+import { useSubmission } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { copyText } from '@/components/ui/copy'
-import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
+import { ConfirmDialog, DialogButton } from '@/components/ui/dialog'
 import type { ActionResult } from '@/lib/action-result'
 
 const SMALL_BUTTON = 'button small'
@@ -128,50 +128,43 @@ interface ConfirmActionProps {
   action: () => Promise<ActionResult>
 }
 
-export const ConfirmAction = ({ label, name, title, consequence, action }: ConfirmActionProps) => {
-  const dialog = useDialog()
-  return (
-    <>
-      <button type="button" className={SMALL_BUTTON} aria-label={`${label} ${name}`} aria-haspopup="dialog" onClick={dialog.handleShow}>
-        {label}
-      </button>
-      {dialog.key > 0 && (
-        <ConfirmDialog key={dialog.key} open={dialog.open} title={title} confirm={label} action={action} onClose={dialog.handleClose}>
-          <strong>{name}</strong> {consequence}
-        </ConfirmDialog>
-      )}
-    </>
-  )
-}
+export const ConfirmAction = ({ label, name, title, consequence, action }: ConfirmActionProps) => (
+  <DialogButton
+    label={label}
+    className="small"
+    aria-label={`${label} ${name}`}
+    dialog={
+      <ConfirmDialog title={title} confirm={label} action={action}>
+        <strong>{name}</strong> {consequence}
+      </ConfirmDialog>
+    }
+  />
+)
 
-export const RefreshButton = ({ children }: { children: ReactNode }) => {
+export const RefreshButton = ({ label }: { label: string }) => {
   const router = useRouter()
   return (
-    <button
-      type="button"
-      className={SMALL_BUTTON}
+    <Button
+      icon={RefreshCw}
+      label={label}
+      className="small"
       onClick={() => {
         router.refresh()
       }}
-    >
-      <RefreshCw aria-hidden />
-      {children}
-    </button>
+    />
   )
 }
 
 export const ReceiptForm = ({ label, request }: { label: string; request: () => Promise<ActionResult> }) => {
-  const [result, formAction, busy] = useActionState(submitted(request), null)
+  const { form, pending, error } = useSubmission(request)
   return (
     <>
-      <form action={formAction}>
-        <button type="submit" disabled={busy} className={SMALL_BUTTON}>
-          {busy ? 'Avvio…' : label}
-        </button>
+      <form {...form}>
+        <Button label={pending ? 'Avvio…' : label} type="submit" disabled={pending} className="small" />
       </form>
-      {result?.ok === false && (
+      {error !== null && (
         <p role="alert" className="text-destructive basis-full">
-          {result.error}
+          {error}
         </p>
       )}
     </>

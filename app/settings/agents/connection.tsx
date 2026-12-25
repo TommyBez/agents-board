@@ -122,7 +122,7 @@ export const ReceiptCheck = ({ agent, state, confirmed, until, request }: CheckP
           Per @{agent} · Scade alle {until}
         </p>
         <CopyField forChat label="Prova di ricezione" value={receiptBrief(agent)} />
-        <RefreshButton>Controlla risposta</RefreshButton>
+        <RefreshButton label="Controlla risposta" />
       </>
     ) : (
       <div className="flex flex-wrap items-center justify-between gap-2">

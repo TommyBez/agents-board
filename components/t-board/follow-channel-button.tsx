@@ -1,10 +1,10 @@
 'use client'
 
-import { toast } from '@ui-sdk/react/toast'
 import { Bell, BellRing } from 'lucide-react'
 import { useOptimistic, useTransition } from 'react'
 
-import { attempt } from '@/components/ui/action-form'
+import { attemptOrToast } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { updateInbox } from '@/lib/inbox/actions'
 
 export const FollowChannelButton = ({ channel, followed }: { channel: string; followed: boolean }) => {
@@ -14,25 +14,11 @@ export const FollowChannelButton = ({ channel, followed }: { channel: string; fo
   const toggle = () => {
     start(async () => {
       setFollowing(!following)
-      const result = await attempt(async () => await updateInbox({ action: following ? 'unfollow' : 'follow', channel }))
-      if (result.ok) {
-        toast(following ? 'Hai smesso di seguire il canale' : `Ora segui #${channel}`)
-      } else {
-        toast(result.error)
-      }
+      await attemptOrToast(
+        async () => await updateInbox({ action: following ? 'unfollow' : 'follow', channel }),
+        following ? 'Hai smesso di seguire il canale' : `Ora segui #${channel}`
+      )
     })
   }
-  return (
-    <button
-      type="button"
-      className="icon-btn"
-      title={label}
-      aria-label={label}
-      aria-pressed={following}
-      onClick={toggle}
-      disabled={pending}
-    >
-      {following ? <BellRing /> : <Bell />}
-    </button>
-  )
+  return <Button icon={following ? BellRing : Bell} title={label} aria-pressed={following} onClick={toggle} disabled={pending} />
 }

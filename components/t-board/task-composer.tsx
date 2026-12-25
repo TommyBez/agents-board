@@ -5,15 +5,14 @@ import { toast } from '@ui-sdk/react/toast'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useActionState, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ComponentProps, SubmitEvent } from 'react'
 
-import { submitted } from '@/components/ui/action-form'
+import { useSubmission } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
-import { Modal, useDialog } from '@/components/ui/dialog'
+import { Modal, useDialog, useDialogState } from '@/components/ui/dialog'
 import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
-import type { ActionResult } from '@/lib/action-result'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { channelTasksPath, threadIn } from '@/lib/channels/routes'
 import { snippet } from '@/lib/messages/snippet'
@@ -72,23 +71,22 @@ export const useTaskComposer = (directory: Promise<Directory>, base?: string) =>
     setComposer(composing(seed, known))
     dialog.handleShow()
   }
-  const element = composer && (
-    <TaskComposerDialog
-      key={dialog.key}
-      open={dialog.open}
-      {...composer}
-      directory={directory}
-      base={base}
-      onClose={dialog.handleClose}
-      onReopen={() => {
-        create(composer.seed)
-      }}
-    />
+  const element = dialog.show(
+    composer && (
+      <TaskComposerDialog
+        {...composer}
+        directory={directory}
+        base={base}
+        onReopen={() => {
+          create(composer.seed)
+        }}
+      />
+    )
   )
   return { create, element }
 }
 
-interface NewTaskButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'onClick'> {
+interface NewTaskButtonProps extends ComponentProps<'button'> {
   seed: TaskSeed | Promise<TaskSeed>
   directory: Promise<Directory>
   base?: string
@@ -116,10 +114,8 @@ export const NewTaskButton = ({ seed, directory, base, tasks, ...button }: NewTa
 }
 
 interface TaskComposerDialogProps extends Composing {
-  open: boolean
   directory: Promise<Directory>
   base?: string
-  onClose: () => void
   onReopen: () => void
 }
 
@@ -144,8 +140,9 @@ const differsFromSeed = ({ channel, steps, active }: PlanDraft, seed: TaskSeed) 
   )
 }
 
-const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base, onClose, onReopen }: TaskComposerDialogProps) => {
+const TaskComposerDialog = ({ seed, draft: initial, tasks, directory, base, onReopen }: TaskComposerDialogProps) => {
   const router = useRouter()
+  const { handleClose } = useDialogState()
   const key = draftKey(seed)
   const [draft, setDraft] = useState(initial)
   const [list, setList] = useState(tasks)
@@ -159,31 +156,26 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
     drafts.save(key, next)
     setDraft(next)
   }
-  const [state, formAction, pending] = useActionState(
-    submitted(
-      async () => {
-        const clientId = draft.clientId ?? crypto.randomUUID()
-        keep({ ...draft, clientId })
-        const result = await planTasks({ channel, clientId, steps })
-        if (result.ok && drafts.read(key)?.clientId === clientId) {
-          drafts.remove(key)
-        }
-        return result
-      },
-      (result) => {
-        onClose()
-        closeNavigation()
-        if (result.id !== undefined) {
-          router.push(threadIn(base ?? channelTasksPath(channel), result.id), { scroll: false })
-        }
+  const { form, pending, error, dismiss } = useSubmission(
+    async () => {
+      const clientId = draft.clientId ?? crypto.randomUUID()
+      keep({ ...draft, clientId })
+      const result = await planTasks({ channel, clientId, steps })
+      if (result.ok && drafts.read(key)?.clientId === clientId) {
+        drafts.remove(key)
       }
-    ),
-    null
+      return result
+    },
+    (result) => {
+      handleClose()
+      closeNavigation()
+      if (result.id !== undefined) {
+        router.push(threadIn(base ?? channelTasksPath(channel), result.id), { scroll: false })
+      }
+    }
   )
-  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
-  const error = state !== dismissed && state?.ok === false ? state.error : null
   const update = (patch: Partial<PlanDraft>) => {
-    setDismissed(state)
+    dismiss()
     keep({ ...draft, ...(patch.steps ? { clientId: undefined } : {}), ...patch })
   }
   const change = (patch: Partial<PlanStep>) => {
@@ -205,7 +197,7 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
   }
   const discard = () => {
     drafts.remove(key)
-    onClose()
+    handleClose()
     if (hasDraft) {
       toast('Bozza eliminata', {
         action: {
@@ -234,14 +226,8 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
     .slice(0, active)
     .map((item, index) => ({ id: item.key, text: `Passaggio ${index + 1} · ${item.text || 'Senza titolo'}` }))
   return (
-    <Modal
-      open={open}
-      title={multi ? 'Nuovo piano' : 'Nuovo task'}
-      onClose={onClose}
-      busy={pending}
-      className={multi ? 'max-w-[810px]' : 'max-w-[580px]'}
-    >
-      <form className="flex min-h-0 flex-1 flex-col" action={formAction} onSubmit={submit}>
+    <Modal title={multi ? 'Nuovo piano' : 'Nuovo task'} busy={pending} className={multi ? 'max-w-[810px]' : 'max-w-[580px]'}>
+      <form className="flex min-h-0 flex-1 flex-col" {...form} onSubmit={submit}>
         <div className="scroll-pane">
           <fieldset disabled={pending} className="min-w-0 space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">

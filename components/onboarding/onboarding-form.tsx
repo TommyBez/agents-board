@@ -2,12 +2,12 @@
 
 import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, Bot, CheckCircle2 } from 'lucide-react'
-import { useActionState, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { z } from 'zod/mini'
 
 import { FieldLabel, FormError, LINK_CLASS, NameFields, PRIMARY_BUTTON } from '@/components/account/form-ui'
-import { submitted } from '@/components/ui/action-form'
+import { useSubmission } from '@/components/ui/action-form'
 import type { FormAction } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
 import { HANDLE_PROBLEMS, normalizeHandle, PERSON_HANDLE_INPUT, PERSON_HANDLE_RULES, suggestedHandle } from '@/lib/accounts/handles'
@@ -43,9 +43,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
   const [customHandle, setCustomHandle] = useState<string | null>(null)
   const handle = customHandle ?? suggestedHandle(name)
   const [result, setResult] = useState<(ActionResult & { handle: string }) | null>(null)
-  const [state, formAction, busy] = useActionState(submitted(save), null)
-  const [dismissed, setDismissed] = useState<ActionResult | null>(null)
-  const values = state?.values ?? {}
+  const { form, pending, done, error, dismiss } = useSubmission(save)
   const check = result?.handle === handle ? result : null
 
   useEffect(() => {
@@ -71,23 +69,17 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
     }
   }, [handle])
 
-  if (state?.ok === true) {
+  if (done) {
     return <ContinueAuthorization />
   }
 
   return (
-    <form
-      action={formAction}
-      onChange={() => {
-        setDismissed(state)
-      }}
-      className="flex flex-col gap-5"
-    >
+    <form {...form} onChange={dismiss} className="flex flex-col gap-5">
       <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-sm">
         <CheckCircle2 size={16} aria-hidden className="shrink-0 text-emerald-700" />
         <span className="wrap-anywhere">{email} · verificata</span>
       </div>
-      <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
+      <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4">
         <div
           className="grid grid-cols-2 gap-3"
           onChange={(event) => {
@@ -97,7 +89,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
             }
           }}
         >
-          <NameFields firstName={values.firstName ?? suggested.firstName} lastName={values.lastName ?? suggested.lastName} />
+          <NameFields firstName={suggested.firstName} lastName={suggested.lastName} />
         </div>
         <HandleField handle={handle} check={check} change={setCustomHandle} />
         {(name || handle) && (
@@ -110,7 +102,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
           </section>
         )}
       </fieldset>
-      <FormError message={state !== dismissed && state?.ok === false ? state.error : undefined} />
+      <FormError message={error} />
       <SubmitButtons continueAuthorization={continueAuthorization} shared={shared} />
     </form>
   )

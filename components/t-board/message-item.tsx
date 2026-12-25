@@ -7,9 +7,9 @@ import { usePathname, useRouter } from 'next/navigation'
 import { startTransition, useId, useOptimistic, useState, useTransition } from 'react'
 import type { ReactNode } from 'react'
 
-import { attempt } from '@/components/ui/action-form'
+import { attemptOrToast } from '@/components/ui/action-form'
 import { Avatar, KindBadge } from '@/components/ui/avatar'
-import { IconButton } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { FormDialog, useDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
 import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts'
@@ -103,12 +103,8 @@ interface MessageRowProps extends Reader {
 const MessageRow = ({ message, place, highlight, match, base, onReply, children, directory }: MessageRowProps) => {
   const { time, fullDate } = useDates()
   const { pending, save: saveToInbox } = useSaveToInbox()
-  const [editing, setEditing] = useState<'edit' | 'convert' | null>(null)
-  const dialog = useDialog()
-  const open = (kind: 'edit' | 'convert') => {
-    setEditing(kind)
-    dialog.handleShow()
-  }
+  const editing = useDialog()
+  const converting = useDialog()
   const [showReactions, setShowReactions] = useState(false)
   const { author, id, text, channel } = message
   const label = useId()
@@ -121,9 +117,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
       !message.task && {
         title: 'Trasforma in task',
         icon: ListPlus,
-        handleSelect: () => {
-          open('convert')
-        },
+        handleSelect: converting.handleShow,
       },
     {
       title: 'Salva in posta',
@@ -235,7 +229,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                   </PopoverContent>
                 </Popover>
                 {quick.map(({ title, icon: Icon, handleSelect }) => (
-                  <IconButton icon={Icon} key={title} title={title} disabled={pending} onClick={handleSelect} />
+                  <Button icon={Icon} key={title} title={title} disabled={pending} onClick={handleSelect} />
                 ))}
               </div>
               <Options
@@ -273,9 +267,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                   message.viewerMayEdit && {
                     title: 'Modifica messaggio',
                     icon: Pencil,
-                    handleSelect: () => {
-                      open('edit')
-                    },
+                    handleSelect: editing.handleShow,
                   },
                 ]}
               >
@@ -286,17 +278,8 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
         )}
         {children}
       </div>
-      {editing === 'edit' && <EditMessageDialog key={dialog.key} open={dialog.open} message={message} onClose={dialog.handleClose} />}
-      {editing === 'convert' && (
-        <ConvertToTaskDialog
-          key={dialog.key}
-          open={dialog.open}
-          message={message}
-          directory={directory}
-          base={base}
-          onClose={dialog.handleClose}
-        />
-      )}
+      {editing.show(<EditMessageDialog message={message} />)}
+      {converting.show(<ConvertToTaskDialog message={message} directory={directory} base={base} />)}
     </article>
   )
 }
@@ -306,10 +289,7 @@ const useReactions = (id: string, reactions: ChatMessage['reactions']) => {
   const toggle = (emoji: string, remove: boolean) => {
     startTransition(async () => {
       toggleShown(emoji)
-      const result = await attempt(async () => await toggleReaction({ id, emoji, remove }))
-      if (!result.ok) {
-        toast(result.error)
-      }
+      await attemptOrToast(async () => await toggleReaction({ id, emoji, remove }))
     })
   }
   return { shown, toggle }
@@ -336,16 +316,14 @@ const RepliesLink = ({ summary, href }: { summary: ChatThread; href: string }) =
   )
 }
 
-const EditMessageDialog = ({ open, message, onClose }: { open: boolean; message: ChatMessage; onClose: () => void }) => {
+const EditMessageDialog = ({ message }: { message: ChatMessage }) => {
   const [text, setText] = useState(message.text)
   return (
     <FormDialog
-      open={open}
       title="Modifica messaggio"
       submit="Salva"
       disabled={!text.trim() || text === message.text}
       action={async () => await editMessage({ id: message.id, revision: message.revision, text })}
-      onClose={onClose}
     >
       <textarea
         aria-label="Testo del messaggio"
@@ -366,8 +344,7 @@ export const useSaveToInbox = () => {
   const [pending, start] = useTransition()
   const save = (id: string) => {
     start(async () => {
-      const result = await attempt(async () => await updateInbox({ id, action: 'add' }))
-      if (result.ok) {
+      if (await attemptOrToast(async () => await updateInbox({ id, action: 'add' }))) {
         toast('Salvato in posta', {
           action: {
             label: 'Apri',
@@ -376,8 +353,6 @@ export const useSaveToInbox = () => {
             },
           },
         })
-      } else {
-        toast(result.error)
       }
     })
   }

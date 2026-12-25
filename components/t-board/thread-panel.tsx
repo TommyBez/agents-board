@@ -1,15 +1,14 @@
 'use client'
 
 import { useShortcut } from '@ui-sdk/react/shortcuts'
-import { toast } from '@ui-sdk/react/toast'
 import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, Ellipsis, ExternalLink, Search } from 'lucide-react'
 import { catchError } from 'next/error'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Fragment, Suspense, use, useLayoutEffect, useOptimistic, useRef, useTransition } from 'react'
 
-import { attempt } from '@/components/ui/action-form'
-import { IconButton } from '@/components/ui/button'
+import { attemptOrToast } from '@/components/ui/action-form'
+import { Button } from '@/components/ui/button'
 import { MAX_THREAD_REPLIES } from '@/lib/board/limits'
 import { channelPath, pagedPath, threadIn, threadPath } from '@/lib/channels/routes'
 import type { ThreadJump } from '@/lib/channels/routes'
@@ -276,12 +275,7 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
   const change = (action: 'follow' | 'unfollow', notice?: string) => {
     start(async () => {
       show(action === 'follow')
-      const result = await attempt(async () => await updateInbox({ id: root.id, action }))
-      if (!result.ok) {
-        toast(result.error)
-      } else if (notice !== undefined) {
-        toast(notice)
-      }
+      await attemptOrToast(async () => await updateInbox({ id: root.id, action }), notice)
     })
   }
   const copyBrief = () => {
@@ -295,21 +289,17 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
   return (
     <>
       {typeof following === 'boolean' && (
-        <button
-          type="button"
-          className="icon-btn"
+        <Button
+          icon={following ? BellRing : Bell}
           aria-pressed={following}
           title={followLabel}
-          aria-label={followLabel}
           disabled={pending}
           onClick={() => {
             change(following ? 'unfollow' : 'follow')
           }}
-        >
-          {following ? <BellRing /> : <Bell />}
-        </button>
+        />
       )}
-      <IconButton
+      <Button
         icon={Copy}
         title="Copia link"
         onClick={() => {

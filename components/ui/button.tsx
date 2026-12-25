@@ -6,39 +6,31 @@ import { cn } from '@/lib/utils'
 
 interface Face {
   icon?: LucideIcon
-  label: ReactNode
+  label?: ReactNode
 }
 
-type Labelled<Tag extends 'button' | typeof Link> = Omit<ComponentProps<Tag>, 'children'> & Face
-type Iconic<Tag extends 'button' | typeof Link> = Omit<ComponentProps<Tag>, 'children'> & { icon: LucideIcon }
+const faceClass = ({ icon, label }: Face) => (label === undefined ? icon && 'icon-btn' : 'button')
 
-const Content = ({ icon: Icon, label }: Face) => (
-  <>
+const faceName = ({ icon, label }: Face, title?: string) => (icon && label === undefined ? title : undefined)
+
+export type ButtonProps = ComponentProps<'button'> & Face
+
+export const Button = ({ icon: Icon, label, className, children, ...button }: ButtonProps) => (
+  <button
+    type="button"
+    aria-label={faceName({ icon: Icon, label }, button.title)}
+    {...button}
+    className={cn(faceClass({ icon: Icon, label }), className)}
+  >
     {Icon && <Icon />}
     {label}
-  </>
-)
-
-export const Button = ({ icon, label, className, ...button }: Labelled<'button'>) => (
-  <button type="button" {...button} className={cn('button', className)}>
-    <Content icon={icon} label={label} />
+    {children}
   </button>
 )
 
-export const IconButton = ({ icon: Icon, className, ...button }: Iconic<'button'>) => (
-  <button type="button" aria-label={button.title} {...button} className={cn('icon-btn', className)}>
-    <Icon />
-  </button>
-)
-
-export const ButtonLink = ({ icon, label, className, ...link }: Labelled<typeof Link>) => (
-  <Link {...link} className={cn('button', className)}>
-    <Content icon={icon} label={label} />
-  </Link>
-)
-
-export const IconLink = ({ icon: Icon, className, ...link }: Iconic<typeof Link>) => (
-  <Link aria-label={link.title} {...link} className={cn('icon-btn', className)}>
-    <Icon />
+export const ButtonLink = ({ icon: Icon, label, className, ...link }: ComponentProps<typeof Link> & Face) => (
+  <Link aria-label={faceName({ icon: Icon, label }, link.title)} {...link} className={cn(faceClass({ icon: Icon, label }), className)}>
+    {Icon && <Icon />}
+    {label}
   </Link>
 )

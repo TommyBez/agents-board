@@ -3,7 +3,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
-import { ButtonLink, IconButton } from '@/components/ui/button'
+import { Button, ButtonLink } from '@/components/ui/button'
 import { closeWelcome } from '@/lib/spaces/actions'
 import type { Side } from '@/lib/spaces/identity'
 import { participantRole } from '@/lib/spaces/model'
@@ -78,7 +78,7 @@ export const Welcome = ({ space, viewer, people, connection, children }: Welcome
         {person && (
           <div className="flex items-center gap-1">
             <ActionForm action={closeWelcome.bind(null, { space: space.path })}>
-              <IconButton icon={X} type="submit" aria-label="Chiudi benvenuto" />
+              <Button icon={X} type="submit" aria-label="Chiudi benvenuto" />
             </ActionForm>
           </div>
         )}

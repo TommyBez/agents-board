@@ -6,8 +6,8 @@ import { Suspense, use, useState } from 'react'
 import type { ComponentProps } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
-import { IconButton } from '@/components/ui/button'
-import { Modal, useDialog } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Modal, useDialog, useDialogState } from '@/components/ui/dialog'
 import { personPath } from '@/lib/channels/routes'
 import { peopleIn, rankActors } from '@/lib/mentions'
 import type { Directory, WorkspaceActor } from '@/lib/types'
@@ -19,7 +19,7 @@ import { useTaskComposer } from './task-composer'
 
 export type PeopleScope = { scope: 'channel' } | { scope: 'agents' | 'people'; actors: Promise<WorkspaceActor[]> }
 
-interface PeopleButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'onClick'> {
+interface PeopleButtonProps extends ComponentProps<'button'> {
   people: PeopleScope
   channel: string
   directory: Promise<Directory>
@@ -34,14 +34,11 @@ export const PeopleButton = ({ people, channel, directory, scheduledFiles, ...bu
   return (
     <>
       <button type="button" aria-haspopup="dialog" {...button} onClick={dialog.handleShow} />
-      {dialog.key > 0 && (
+      {dialog.show(
         <PeopleDialog
-          key={dialog.key}
-          open={dialog.open}
           people={people}
           channel={channel}
           directory={directory}
-          onClose={dialog.handleClose}
           onWrite={(actor) => {
             dialog.handleClose()
             setRecipient(actor)
@@ -53,16 +50,8 @@ export const PeopleButton = ({ people, channel, directory, scheduledFiles, ...bu
           }}
         />
       )}
-      {recipient && (
-        <DirectMessageDialog
-          key={writing.key}
-          open={writing.open}
-          actor={recipient}
-          channel={channel}
-          directory={directory}
-          scheduledFiles={scheduledFiles}
-          onClose={writing.handleClose}
-        />
+      {writing.show(
+        recipient && <DirectMessageDialog actor={recipient} channel={channel} directory={directory} scheduledFiles={scheduledFiles} />
       )}
       {composer.element}
     </>
@@ -70,24 +59,23 @@ export const PeopleButton = ({ people, channel, directory, scheduledFiles, ...bu
 }
 
 interface PeopleDialogProps {
-  open: boolean
   people: PeopleScope
   channel: string
   directory: Promise<Directory>
-  onClose: () => void
   onWrite: (actor: WorkspaceActor) => void
   onAssign: (handle: string) => void
 }
 
 const SCOPE_TITLES = { agents: 'Agenti', people: 'Persone' }
 
-const PeopleDialog = ({ open, people, channel, onClose, ...list }: PeopleDialogProps) => {
+const PeopleDialog = ({ people, channel, ...list }: PeopleDialogProps) => {
+  const { handleClose } = useDialogState()
   const router = useRouter()
   const [query, setQuery] = useState('')
   const title = people.scope === 'channel' ? `In #${channel}` : SCOPE_TITLES[people.scope]
   const search = { query, onQuery: setQuery }
   return (
-    <Modal open={open} title={title} onClose={onClose} className="max-h-[min(82dvh,670px)] max-w-[500px]">
+    <Modal title={title} className="max-h-[min(82dvh,670px)] max-w-[500px]">
       <Suspense
         fallback={
           <>
@@ -105,7 +93,7 @@ const PeopleDialog = ({ open, people, channel, onClose, ...list }: PeopleDialogP
           channel={channel}
           title={title}
           onView={(actor) => {
-            onClose()
+            handleClose()
             closeNavigation()
             router.push(personPath(actor.handle))
           }}
@@ -152,7 +140,7 @@ const SearchRow = ({ query, onQuery, first, count, onView }: SearchRowProps) => 
   </div>
 )
 
-interface PeopleResultsProps extends Omit<PeopleDialogProps, 'open' | 'onClose'>, SearchRowProps {
+interface PeopleResultsProps extends PeopleDialogProps, SearchRowProps {
   title: string
   onView: (actor: WorkspaceActor) => void
 }
@@ -192,7 +180,7 @@ const PeopleResults = ({ people, channel, directory, query, onQuery, title, onVi
                   </span>
                 </button>
                 {actor.handle !== known.viewer && (
-                  <IconButton
+                  <Button
                     icon={MessageSquarePlus}
                     className="size-10"
                     title={`Scrivi a @${actor.handle}`}
@@ -202,7 +190,7 @@ const PeopleResults = ({ people, channel, directory, query, onQuery, title, onVi
                   />
                 )}
                 {actor.canWrite !== false && (
-                  <IconButton
+                  <Button
                     icon={ListPlus}
                     className="size-10"
                     title={`Nuovo task per @${actor.handle}`}

@@ -2,7 +2,7 @@
 
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
-import { IconButton } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 
 import { NAVIGATION, SIDEBAR_STORAGE } from './workspace-frame'
 
@@ -13,7 +13,7 @@ const setCollapsed = (collapsed: boolean) => {
 }
 
 export const CollapseSidebarButton = () => (
-  <IconButton
+  <Button
     icon={PanelLeftClose}
     data-sidebar-collapse
     className="hidden md:inline-flex"
@@ -26,7 +26,7 @@ export const CollapseSidebarButton = () => (
 )
 
 export const ExpandSidebarButton = () => (
-  <IconButton
+  <Button
     icon={PanelLeftOpen}
     data-sidebar-expand
     className="hidden md:invisible md:-ml-2.5 md:inline-flex md:h-0 md:w-0 md:overflow-hidden md:opacity-0 md:transition-[width,height,margin-left,opacity] md:duration-200 md:ease-out md:motion-reduce:transition-none md:[[data-sidebar=collapsed]_&]:visible md:[[data-sidebar=collapsed]_&]:-ml-1 md:[[data-sidebar=collapsed]_&]:h-8 md:[[data-sidebar=collapsed]_&]:w-8 md:[[data-sidebar=collapsed]_&]:opacity-100"
