@@ -4,9 +4,9 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache, Suspense } from 'react'
 
+import { MemberMenu } from '@/components/account/account-menu'
 import { clientName } from '@/components/account/client-name'
 import { AuthCard } from '@/components/account/form-ui'
-import { MemberMenu } from '@/components/account/member-menu'
 import { SectionsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
 import { ButtonLink } from '@/components/ui/button'
@@ -41,17 +41,7 @@ const watchedThread = cache(
     await rootContaining(id, await channelAccess(db, userId, { organizationId }))
 )
 
-const ThreadTitle = async ({
-  thread,
-  userId,
-  organizationId,
-  href,
-}: {
-  thread: string
-  userId: string
-  organizationId: string
-  href: string
-}) => {
+const ThreadTitle = async ({ thread, userId, organizationId, href }: Record<'thread' | 'userId' | 'organizationId' | 'href', string>) => {
   const root = await watchedThread(thread, userId, organizationId).catch(() => null)
   if (!root || root.deleted) {
     return null
