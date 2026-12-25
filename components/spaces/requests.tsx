@@ -6,12 +6,12 @@ import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
 import { listAuthorizedClients } from '@/lib/connections/clients'
+import type { SessionMember } from '@/lib/session'
 import { visibleIn } from '@/lib/spaces/feed'
 import type { activity } from '@/lib/spaces/feed'
-import type { Participant, SpaceIntro } from '@/lib/spaces/model'
+import type { Participant, Space } from '@/lib/spaces/model'
 import { accessPath, feedFields, FILTERS, SEARCH_PARAM, spacePath } from '@/lib/spaces/routes'
 import type { Filter, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
-import type { SpaceViewer } from '@/lib/spaces/viewer'
 import { cn } from '@/lib/utils'
 
 import { AssignmentComposer } from './composer/assignment'
@@ -24,8 +24,8 @@ import { introduction, Welcome } from './welcome'
 import type { AgentConnection } from './welcome'
 
 interface RequestsProps {
-  space: SpaceIntro
-  viewer: SpaceViewer
+  space: Space
+  me: SessionMember | null
   people: Promise<Participant[]>
   feed: ReturnType<typeof activity>
   destination: (update?: SpaceLink) => string
@@ -44,8 +44,8 @@ const FILTER_NAMES: Record<Filter, string> = {
 
 const PERSONAL = new Set<Filter>(['decision', 'mine'])
 
-const recipientsFor = (people: Participant[], { person }: SpaceViewer) =>
-  person ? people.filter(({ canWrite, handle }) => canWrite && handle !== person.handle) : []
+const recipientsFor = (people: Participant[], me: SessionMember | null) =>
+  me ? people.filter(({ canWrite, handle }) => canWrite && handle !== me.handle) : []
 
 const connectionOf = (agents: Participant[], clients: { enabled: boolean }[]): AgentConnection => {
   if (agents.length) {
@@ -57,20 +57,19 @@ const connectionOf = (agents: Participant[], clients: { enabled: boolean }[]): A
   return clients.length ? 'waiting' : 'new'
 }
 
-const welcome = async ({ space, viewer, query, ...data }: RequestsProps) => {
-  const { person, side, welcomed } = viewer
+const welcome = async ({ space, me, query, ...data }: RequestsProps) => {
   const { search, before, project, filter } = query.filters
   const unfiltered = !search && !before && !project && filter === 'all' && !query.expired
-  if (welcomed || (person && !unfiltered)) {
+  if (space.welcomed || (me && !unfiltered)) {
     return null
   }
-  const [people, feed, clients] = await Promise.all([data.people, data.feed, person ? listAuthorizedClients(person.userId) : []])
-  const { first } = introduction(side, people)
-  const agents = people.filter(({ via }) => person !== null && via === person.handle)
-  if (person) {
-    const writing = query.write !== undefined && recipientsFor(people, viewer).length > 0
-    const own = new Set([person.handle, ...agents.map(({ handle }) => handle)])
-    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (side === 'team' && first !== undefined)) {
+  const [people, feed, clients] = await Promise.all([data.people, data.feed, me ? listAuthorizedClients(me.userId) : []])
+  const { first } = introduction(space.side, people)
+  const agents = people.filter(({ via }) => me !== null && via === me.handle)
+  if (me) {
+    const writing = query.write !== undefined && recipientsFor(people, me).length > 0
+    const own = new Set([me.handle, ...agents.map(({ handle }) => handle)])
+    if (writing || feed.items.some(({ author }) => own.has(author.handle)) || (space.side === 'team' && first !== undefined)) {
       return null
     }
   }
@@ -79,12 +78,12 @@ const welcome = async ({ space, viewer, query, ...data }: RequestsProps) => {
 }
 
 export const Requests = async (props: RequestsProps) => {
-  const { space, viewer, query } = props
+  const { space, me, query } = props
   const greeting = await welcome(props)
   if (greeting?.standalone === true) {
     return (
       <div className="mx-auto max-w-4xl">
-        <Welcome space={space} viewer={viewer} people={greeting.people} connection={greeting.connection}>
+        <Welcome space={space} me={me} people={greeting.people} connection={greeting.connection}>
           {greeting.first !== undefined && greeting.connection !== 'seen' && (
             <Link className={`${link} min-h-10 px-1`} href={spacePath(space.path, { write: 'assign' })}>
               <ClipboardList className="size-4" aria-hidden /> Affida un incarico
@@ -97,7 +96,7 @@ export const Requests = async (props: RequestsProps) => {
   return (
     <div className="space-y-6">
       {query.expired && <output className="block rounded-xl border bg-white p-4 text-sm">La pagina richiesta è scaduta.</output>}
-      {greeting && <Welcome space={space} viewer={viewer} people={greeting.people} connection={greeting.connection} />}
+      {greeting && <Welcome space={space} me={me} people={greeting.people} connection={greeting.connection} />}
       <FeedLayout
         aside={
           <Suspense fallback={<Skeleton className="h-56 rounded-2xl" />}>
@@ -105,14 +104,14 @@ export const Requests = async (props: RequestsProps) => {
           </Suspense>
         }
       >
-        {viewer.person && query.write && (
+        {me && query.write && (
           <Suspense fallback={<Skeleton className="h-80 rounded-2xl" />}>
-            <NewRequest {...props} writer={viewer.person.handle} mode={query.write} />
+            <NewRequest {...props} writer={me.handle} mode={query.write} />
           </Suspense>
         )}
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
           {greeting ? <h2 className={subheading}>In arrivo</h2> : <h1 className={heading}>In arrivo</h1>}
-          {viewer.person && !query.write && (
+          {me && !query.write && (
             <Suspense
               fallback={
                 <div className="flex gap-2">
@@ -144,7 +143,7 @@ export const Requests = async (props: RequestsProps) => {
 
 const NewRequest = async ({
   space,
-  viewer,
+  me,
   query,
   destination,
   writer,
@@ -152,12 +151,12 @@ const NewRequest = async ({
   ...data
 }: RequestsProps & { writer: string; mode: WriteMode }) => {
   const people = await data.people
-  const recipients = recipientsFor(people, viewer)
+  const recipients = recipientsFor(people, me)
   if (!recipients.length) {
     return null
   }
-  const recipient = query.to ? recipients.find((person) => person.handle === query.to) : introduction(viewer.side, people).first
-  const suggest = viewer.side === 'client' && (query.example || (mode === 'assign' && !viewer.welcomed))
+  const recipient = query.to ? recipients.find((person) => person.handle === query.to) : introduction(space.side, people).first
+  const suggest = space.side === 'client' && (query.example || (mode === 'assign' && !space.welcomed))
   const Composer = mode === 'assign' ? AssignmentComposer : MessageComposer
   return (
     <Composer
@@ -172,8 +171,8 @@ const NewRequest = async ({
   )
 }
 
-const WriteLinks = async ({ viewer, destination, people }: RequestsProps) => {
-  if (!recipientsFor(await people, viewer).length) {
+const WriteLinks = async ({ me, destination, people }: RequestsProps) => {
+  if (!recipientsFor(await people, me).length) {
     return null
   }
   return (
@@ -184,7 +183,7 @@ const WriteLinks = async ({ viewer, destination, people }: RequestsProps) => {
   )
 }
 
-const Toolbar = ({ space, viewer, query, feed, destination }: RequestsProps) => {
+const Toolbar = ({ space, me, query, feed, destination }: RequestsProps) => {
   const { search, filter, project } = query.filters
   return (
     <div className={cn('space-y-3', TOOLBAR)}>
@@ -204,7 +203,7 @@ const Toolbar = ({ space, viewer, query, feed, destination }: RequestsProps) => 
               minLength={MIN_CHANNEL_SEARCH_TEXT}
             />
           </label>
-          {feedFields({ preview: viewer.preview, filter, project }).map(([name, value]) => (
+          {feedFields({ preview: me === null, filter, project }).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
           {search && <ButtonLink icon={X} href={destination({ search: '', before: '' })} aria-label="Azzera ricerca" />}
@@ -212,7 +211,7 @@ const Toolbar = ({ space, viewer, query, feed, destination }: RequestsProps) => 
         </form>
       </search>
       <nav className="flex flex-wrap gap-1" aria-label="Filtri richieste">
-        {FILTERS.filter((f) => viewer.person !== null || !PERSONAL.has(f)).map((f) => (
+        {FILTERS.filter((f) => me !== null || !PERSONAL.has(f)).map((f) => (
           <Link
             key={f}
             aria-current={f === filter ? 'page' : undefined}
@@ -280,19 +279,19 @@ const emptyText = ({
   return filter === 'all' && unreachable ? 'Nessun destinatario disponibile.' : 'Nessuna richiesta.'
 }
 
-const List = async ({ space, viewer, query, destination, threadPath, ...data }: RequestsProps) => {
+const List = async ({ space, me, query, destination, threadPath, ...data }: RequestsProps) => {
   const [people, feed] = await Promise.all([data.people, data.feed])
   const { search, before, filter } = query.filters
   const items = feed.items.filter((item) => visibleIn(item, filter))
-  const unreachable = viewer.person !== null && !recipientsFor(people, viewer).length
+  const unreachable = me !== null && !recipientsFor(people, me).length
   return (
     <>
       {items.length > 0 ? (
         <Rows items={items} href={(item) => threadPath(item.id)} />
       ) : (
         <Empty>
-          {emptyText({ search, filter, preview: viewer.preview, unreachable })}
-          {unreachable && viewer.canManage && (
+          {emptyText({ search, filter, preview: me === null, unreachable })}
+          {unreachable && space.manager && (
             <Link className={`ml-1 ${link}`} href={accessPath(space.path)}>
               Invita una persona <ArrowRight size={14} />
             </Link>
@@ -317,4 +316,4 @@ const List = async ({ space, viewer, query, destination, threadPath, ...data }: 
   )
 }
 
-const Contacts = async ({ space, viewer, people }: RequestsProps) => <Lookup space={space} viewer={viewer} people={await people} />
+const Contacts = async ({ space, me, people }: RequestsProps) => <Lookup space={space} me={me} people={await people} />

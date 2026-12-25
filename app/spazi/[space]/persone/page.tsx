@@ -26,6 +26,6 @@ export default function PeoplePage({ params, searchParams }: PageProps<'/spazi/[
 }
 
 const People = async ({ path, preview }: { path: string; preview: boolean }) => {
-  const { space, actor, viewer } = await spaceSession(path, preview, '')
-  return <Directory space={space} viewer={viewer} people={await actor.people()} />
+  const { space, actor, me } = await spaceSession(path, preview, '')
+  return <Directory space={space} me={me} people={await actor.people()} />
 }

@@ -7,7 +7,8 @@ import { requireOnboardedUser } from '@/lib/session'
 import { isOpen, membership } from '@/lib/spaces/access'
 import { actorIn } from '@/lib/spaces/actor'
 import { returnTo } from '@/lib/spaces/routes'
-import { spaceViewer } from '@/lib/spaces/viewer'
+
+const CLIENT_VIEW = { side: 'client', manager: false, canConnect: false, welcomed: false, reminders: false } as const
 
 export const spaceOf = cache(async (userId: string, path: string) => await membership(db, userId, path))
 
@@ -22,5 +23,5 @@ export const spaceSession = cache(async (path: string, preview: boolean, thread:
     notFound()
   }
   const actor = await actorIn(me, space)
-  return { space, actor, viewer: spaceViewer(space, me, preview) }
+  return preview && space.manager ? { space: { ...space, ...CLIENT_VIEW }, actor, me: null } : { space, actor, me }
 })

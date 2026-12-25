@@ -27,7 +27,6 @@ import { isStalled, requestProgress } from './request-state'
 import type { RequestProgress } from './request-state'
 import type { FeedView, Filter } from './routes'
 import { threadRevision } from './thread'
-import type { Reader } from './viewer'
 
 export interface FeedItem extends RequestProgress {
   id: string
@@ -98,7 +97,7 @@ const reviewedThreads = async (actor: HumanActor, reviews: Decision[]): Promise<
 export const activity = async (
   actor: HumanActor,
   { before = '', search = '', project = '' }: Partial<FeedView> = {},
-  viewer: Reader = actor
+  reader: HumanActor['person'] | null = actor.person
 ) => {
   const { person } = actor
   const { space } = actor.shared
@@ -141,12 +140,11 @@ export const activity = async (
   }
   const belongsToViewer = (handle: string | null) =>
     handle !== null && (handle === actor.profile || identities.get(handle)?.userId === person.userId)
-  const isUnread = (id: string, revision: string, needsReading: boolean) =>
-    viewer.person !== null && history.get(id) !== revision && needsReading
+  const isUnread = (id: string, revision: string, needsReading: boolean) => reader !== null && history.get(id) !== revision && needsReading
   const describe = ({ message, last, replies }: ThreadSummaryView): FeedItem => {
     const task = taskSnapshot(message)
     const review = reviews.get(message.id)
-    const progress = requestProgress(task?.state ?? 'message', review, viewer.person?.userId ?? null)
+    const progress = requestProgress(task?.state ?? 'message', review, reader?.userId ?? null)
     const assignee = responsibleHandle(task, review, progress)
     const creator = handleOf(message)
     const newest = last ?? message

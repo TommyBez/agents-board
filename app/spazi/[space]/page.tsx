@@ -32,15 +32,16 @@ export default function RequestsPage({ params, searchParams }: PageProps<'/spazi
 
 const RequestsSection = async ({ path, query }: { path: string; query: SpaceQuery }) => {
   const { preview, filters } = query
-  const { space, actor, viewer } = await spaceSession(path, preview, '')
-  const destination = (update: SpaceLink = {}) => spacePath(path, { preview: viewer.preview, ...filters, ...update })
+  const { space, actor, me } = await spaceSession(path, preview, '')
+  const view = { preview: me === null, ...filters }
+  const destination = (update: SpaceLink = {}) => spacePath(path, { ...view, ...update })
   const recover = () => redirect(destination({ before: '', expired: true }))
   if (filters.before.length > MAX_CURSOR) {
     recover()
   }
   const readFeed = async () => {
     try {
-      return await activity(actor, filters, viewer)
+      return await activity(actor, filters, me)
     } catch (error) {
       if (filters.before && (isStalePage(error) || asBoardError(error)?.status === 400)) {
         return recover()
@@ -51,11 +52,11 @@ const RequestsSection = async ({ path, query }: { path: string; query: SpaceQuer
   return (
     <Requests
       space={space}
-      viewer={viewer}
+      me={me}
       people={actor.people()}
       feed={readFeed()}
       destination={destination}
-      threadPath={(id) => sharedThreadPath(path, id, { preview: viewer.preview, ...filters })}
+      threadPath={(id) => sharedThreadPath(path, id, view)}
       query={query}
     />
   )

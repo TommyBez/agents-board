@@ -4,25 +4,25 @@ import Link from 'next/link'
 import { ActionButton } from '@/components/ui/action-form'
 import { ButtonLink } from '@/components/ui/button'
 import { formatDate } from '@/lib/dates'
+import type { SessionMember } from '@/lib/session'
 import { setEmailReminders } from '@/lib/spaces/actions'
 import { SIDES } from '@/lib/spaces/identity'
 import { REMINDER_DELAY_HOURS } from '@/lib/spaces/limits'
 import { participantRole, sideTitle } from '@/lib/spaces/model'
-import type { Participant, SpaceIntro } from '@/lib/spaces/model'
+import type { Participant, Space } from '@/lib/spaces/model'
 import { remindersAvailable } from '@/lib/spaces/reminders'
 import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spaces/routes'
-import type { SpaceViewer } from '@/lib/spaces/viewer'
 
 import { DirectoryLayout, PERSON_ROW, body, link, Panel, subheading } from './layouts'
 import { PersonLine } from './person-line'
 
 interface PeopleProps {
-  space: SpaceIntro
-  viewer: SpaceViewer
+  space: Space
+  me: SessionMember | null
   people: Participant[]
 }
 
-export const Lookup = ({ space, viewer, people }: PeopleProps) => {
+export const Lookup = ({ space, me, people }: PeopleProps) => {
   const contacts = people.filter((person) => person.canWrite && (person.contact || person.kind === 'external-agent'))
   return (
     <Panel className="p-5">
@@ -36,21 +36,21 @@ export const Lookup = ({ space, viewer, people }: PeopleProps) => {
           </li>
         ))}
       </ul>
-      <Link className={`mt-3 ${link}`} href={peoplePath(space.path, viewer.preview)}>
+      <Link className={`mt-3 ${link}`} href={peoplePath(space.path, me === null)}>
         Persone e agenti <ChevronRight size={14} />
       </Link>
-      {(viewer.canConnect || viewer.canManage) && (
+      {(space.canConnect || space.manager) && (
         <div className="mt-3 space-y-2 border-t pt-3">
-          {viewer.canConnect && <ButtonLink icon={Bot} label="I miei agenti" className="w-full" href={agentSettingsPath(space.path)} />}
-          {viewer.canManage && <ButtonLink icon={ShieldCheck} label="Gestisci accessi" className="w-full" href={accessPath(space.path)} />}
+          {space.canConnect && <ButtonLink icon={Bot} label="I miei agenti" className="w-full" href={agentSettingsPath(space.path)} />}
+          {space.manager && <ButtonLink icon={ShieldCheck} label="Gestisci accessi" className="w-full" href={accessPath(space.path)} />}
         </div>
       )}
     </Panel>
   )
 }
 
-const Entry = ({ person, space, viewer }: { person: Participant } & Omit<PeopleProps, 'people'>) => {
-  const self = viewer.person?.handle === person.handle
+const Entry = ({ person, space, me }: { person: Participant } & Omit<PeopleProps, 'people'>) => {
+  const self = me?.handle === person.handle
   return (
     <PersonLine
       person={person}
@@ -67,7 +67,7 @@ const Entry = ({ person, space, viewer }: { person: Participant } & Omit<PeopleP
       )}
       {person.purpose && <p className="text-foreground mt-3 text-sm">{person.purpose}</p>}
       {person.seen !== undefined && <p className="mt-1">Ultimo contatto · {formatDate(new Date(person.seen))}</p>}
-      {viewer.person && person.canWrite && !self && (
+      {me && person.canWrite && !self && (
         <div className="mt-3 flex flex-wrap gap-2">
           <Link className="button small" href={spacePath(space.path, { write: 'post', to: person.handle })}>
             <MessageSquare />
@@ -83,7 +83,7 @@ const Entry = ({ person, space, viewer }: { person: Participant } & Omit<PeopleP
   )
 }
 
-export const Directory = ({ space, viewer, people }: PeopleProps) => (
+export const Directory = ({ space, me, people }: PeopleProps) => (
   <>
     <DirectoryLayout
       intro={<p className={`mt-2 mb-6 max-w-2xl ${body}`}>Messaggi e file di {space.name}, incluse le conversazioni precedenti.</p>}
@@ -98,7 +98,7 @@ export const Directory = ({ space, viewer, people }: PeopleProps) => (
             <ul className="divide-y">
               {members.map((person) => (
                 <li key={person.handle} className={PERSON_ROW}>
-                  <Entry person={person} space={space} viewer={viewer} />
+                  <Entry person={person} space={space} me={me} />
                 </li>
               ))}
               {!members.length && <li className={`p-5 ${body}`}>Nessun partecipante attivo.</li>}
@@ -107,16 +107,16 @@ export const Directory = ({ space, viewer, people }: PeopleProps) => (
         )
       })}
     </DirectoryLayout>
-    {viewer.person && (
+    {me && (
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        {viewer.canConnect && (
+        {space.canConnect && (
           <ButtonLink icon={Bot} label="Collega il tuo agente" href={agentSettingsPath(space.path)} className="primary" />
         )}
-        {(remindersAvailable() || viewer.reminders) && (
+        {(remindersAvailable() || space.reminders) && (
           <>
             <ActionButton
-              action={setEmailReminders.bind(null, { space: space.path, enabled: !viewer.reminders })}
-              label={viewer.reminders ? 'Disattiva promemoria email' : 'Attiva promemoria email'}
+              action={setEmailReminders.bind(null, { space: space.path, enabled: !space.reminders })}
+              label={space.reminders ? 'Disattiva promemoria email' : 'Attiva promemoria email'}
             />
             <span className="text-muted-foreground text-[13px]">Un avviso dopo {REMINDER_DELAY_HOURS} ore di attesa.</span>
           </>
