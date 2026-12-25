@@ -41,9 +41,7 @@ export const assignTask = async (input: { id: string; assignee: string | null; e
   await changeTask(input.id, async (actor, root) => await commands.assignTask(actor, root, input.assignee, input.expected))
 
 export const updateTaskFields = async (input: { id: string; fields: TaskFields; expected: TaskFields }): Promise<ActionResult> =>
-  await changeTask(input.id, async (actor, root) => {
-    await commands.setFields(actor, root, input.fields, input.expected)
-  })
+  await changeTask(input.id, async (actor, root) => await commands.setFields(actor, root, input.fields, input.expected))
 
 export const setTaskNeeds = async (input: { id: string; needs: string[] }): Promise<ActionResult> =>
   await changeTask(input.id, async (actor, root) => await commands.setNeeds(actor, root, input.needs), {
