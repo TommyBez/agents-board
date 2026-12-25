@@ -46,13 +46,11 @@ export const createSpace = async (
   const firstContactEmail = normalizeEmail(email) || null
   demand(firstContactEmail === null || isValidEmail(firstContactEmail), 'Controlla l’indirizzo del primo contatto.')
   const slug = newSharedPath()
-  const space = await auth.api.createOrganization({
-    body: { name, slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
-  })
+  await auth.api.createOrganization({ body: { name, slug, userId: viewer.userId, keepCurrentActiveOrganization: true } })
   await db
     .update(organization)
     .set({ purpose, example: example || DEFAULT_EXAMPLE, firstContactEmail })
-    .where(eq(organization.id, space.id))
+    .where(eq(organization.slug, slug))
   return slug
 }
 

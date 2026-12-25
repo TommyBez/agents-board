@@ -43,7 +43,7 @@ export const accountByEmail = async (reader: Database, email: string): Promise<{
 }
 
 export const personId = async (handle: string): Promise<string | null> => {
-  const [person] = await db.select({ id: profile.userId }).from(profile).where(eq(profile.handle, handle)).limit(1)
+  const [person] = await db.select({ id: profile.userId }).from(profile).where(eq(profile.handle, handle))
   return person?.id ?? null
 }
 
