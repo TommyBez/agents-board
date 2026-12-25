@@ -72,8 +72,6 @@ export class RefusalError extends Error {
 
 export const ensure: Assert<[code: RefusalCode, subject?: string]> = orThrow((code, subject) => new RefusalError(code, subject))
 
-const isKnownBoardCode = (code: string): code is BoardCode => Object.hasOwn(BOARD_ERRORS, code)
-
 export type Wording = Partial<Record<RefusalCode | 'otherwise', string>>
 
 export const failureWording = (error: unknown, wording: Wording = {}): string | null => {
@@ -87,5 +85,5 @@ export const failureWording = (error: unknown, wording: Wording = {}): string | 
     return wording[error.code] ?? REFUSALS[error.code]
   }
   const board = asBoardError(error)
-  return board && isKnownBoardCode(board.code) ? BOARD_ERRORS[board.code] : null
+  return Object.entries(BOARD_ERRORS).find(([code]) => code === board?.code)?.[1] ?? null
 }
