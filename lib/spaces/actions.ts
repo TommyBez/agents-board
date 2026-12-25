@@ -54,7 +54,7 @@ const spaceAction = async <Values>(
     return notice
   })
 
-const arrive: (path: string, type?: 'replace') => never = (path, type) => {
+const arrive = (path: string, type?: 'replace'): never => {
   revalidatePath(SPACES, 'layout')
   redirect(path, type)
 }
@@ -86,7 +86,7 @@ const acceptSchema = z.object({ invitation: z.string() })
 export const acceptInvite = async (input: z.infer<typeof acceptSchema>): Promise<ActionResult> =>
   await checked('account', acceptSchema, input, async (me, { invitation }) => {
     const space = await acceptInvitation(me.userId, invitation)
-    arrive(me.onboarded ? spacePath(space) : onboardingPath(space), 'replace')
+    return arrive(me.onboarded ? spacePath(space) : onboardingPath(space), 'replace')
   })
 
 const newSpaceSchema = z.object({ name: text, purpose: text, example: text, email: text })
