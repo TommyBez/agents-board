@@ -9,14 +9,15 @@ export const isOpenDecision = (status: DecisionStatus): boolean => OPEN_DECISION
 export interface DecisionRecord {
   status: DecisionStatus
   expiresAt: Date
+  deciderId: string | null
   handle: string | null
 }
 
-export const decisionPhase = (record: DecisionRecord, now = new Date()): DecisionPhase => {
+export const decisionPhase = (record: DecisionRecord): DecisionPhase => {
   if (record.status !== 'waiting') {
     return record.status
   }
-  if (record.expiresAt <= now) {
+  if (record.expiresAt <= new Date()) {
     return 'expired'
   }
   return record.handle === null ? 'unassigned' : 'waiting'

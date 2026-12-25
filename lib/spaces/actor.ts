@@ -1,4 +1,5 @@
 import 'server-only'
+import { runAfterResponse } from '@/lib/after-response'
 import { scopedBoard } from '@/lib/board/scope'
 import { channelAccess } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
@@ -41,7 +42,7 @@ export const spaceActor = <W extends TaskWriter>(writer: W, space: Space, live: 
       await withdrawDecisions(db, space.id, 'taskId', after.id)
     }
     if (state === 'ready' || state === 'blocked') {
-      planReminder(space, after.id)
+      runAfterResponse(planReminder(space, after.id))
     }
   },
 })

@@ -5,8 +5,6 @@ import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { personName, suspended } from '@/lib/accounts/membership'
 import { auth } from '@/lib/auth'
 import { team } from '@/lib/board'
-import { scopedBoard } from '@/lib/board/scope'
-import { channelAccess } from '@/lib/channels/visibility'
 import { connectionClient, connectionConsent, contacted, grantsWrite, usableConsent } from '@/lib/connections/live'
 import { revokeGrants } from '@/lib/connections/revoke'
 import { db } from '@/lib/db'
@@ -28,7 +26,6 @@ import { demand } from '@/lib/user-error'
 
 import { managedSpace } from './access'
 import { withdrawDecisions } from './decisions'
-import { webName } from './directory'
 import { INTERNAL, newSharedPath } from './identity'
 import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
@@ -77,32 +74,23 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
     userId === undefined ? undefined : eq(spaceConnection.userId, userId),
     clientId === undefined ? undefined : eq(spaceConnection.clientId, clientId)
   )
-  const affected = await tx
-    .update(spaceConnection)
-    .set({ enabled: false })
-    .where(conditions)
-    .returning({ userId: spaceConnection.userId, clientId: spaceConnection.clientId })
-  await revokeGrants(tx, affected)
+  await revokeGrants(tx, await tx.update(spaceConnection).set({ enabled: false }).where(conditions).returning())
 }
 
 export const changeStatus = async (userId: string, path: string, next: Exclude<Space['status'], 'draft'>) => {
   const space = await managedSpace(userId, path)
   demand(space, missing)
   if (next === 'archived' && space.status === 'active') {
-    const board = scopedBoard(await channelAccess(db, userId, { organizationId: space.id }), 't-board')
-    const open = await board.tasks.list({ channel: path, state: 'open', limit: 1 })
-    demand(open.tasks.length === 0, 'Prima concludi o annulla gli incarichi aperti.')
+    const { tasks } = await team.tasks.list({ channel: path, state: 'open', limit: 1 })
+    demand(tasks.length === 0, 'Prima concludi o annulla gli incarichi aperti.')
   }
   if (space.status === 'draft' && next === 'active') {
     const channel = await team.createChannel(path)
     if (channel.created) {
       await db.insert(spaceChannel).values({ path, organizationId: space.id }).onConflictDoNothing()
     }
-    const owned = await db
-      .select()
-      .from(spaceChannel)
-      .where(and(eq(spaceChannel.path, path), eq(spaceChannel.organizationId, space.id)))
-    demand(owned.length > 0, 'Questo canale è già in uso. Crea un nuovo spazio.')
+    const owned = await db.$count(spaceChannel, and(eq(spaceChannel.path, path), eq(spaceChannel.organizationId, space.id)))
+    demand(owned > 0, 'Questo canale è già in uso. Crea un nuovo spazio.')
   }
   await db.transaction(async (tx) => {
     const current = await lockSpace(tx, userId, path)
@@ -139,11 +127,8 @@ export const setConnection = async (userId: string, path: string, target: string
       await withdraw(tx, space.id, target, clientId)
       return
     }
-    const active = await tx
-      .select()
-      .from(member)
-      .where(and(eq(member.userId, target), eq(member.organizationId, space.id), eq(member.canConnect, true)))
-    demand(active.length > 0 && space.status === 'active', 'Prima abilita la persona e lo spazio.')
+    const mayConnect = and(eq(member.userId, target), eq(member.organizationId, space.id), eq(member.canConnect, true))
+    demand((await tx.$count(member, mayConnect)) > 0 && space.status === 'active', 'Prima abilita la persona e lo spazio.')
     await tx
       .update(spaceConnection)
       .set({ enabled: true })
@@ -151,29 +136,21 @@ export const setConnection = async (userId: string, path: string, target: string
   })
 }
 
-type SpaceMember = typeof member.$inferSelect
-
-const changeMember = async (
-  userId: string,
-  path: string,
-  target: string,
-  change: (tx: Tx, space: Awaited<ReturnType<typeof lockSpace>>, entry: SpaceMember) => Promise<void>
-) => {
-  await db.transaction(async (tx) => {
-    const space = await lockSpace(tx, userId, path)
-    const entries = await tx
-      .select()
-      .from(member)
-      .where(and(eq(member.organizationId, space.id), eq(member.userId, target)))
-      .for('update')
-    const entry = entries.at(0)
-    demand(entry && entry.role !== 'owner', missing)
-    await change(tx, space, entry)
-  })
+const lockMember = async (tx: Tx, userId: string, path: string, target: string) => {
+  const space = await lockSpace(tx, userId, path)
+  const entries = await tx
+    .select()
+    .from(member)
+    .where(and(eq(member.organizationId, space.id), eq(member.userId, target)))
+    .for('update')
+  const entry = entries.at(0)
+  demand(entry && entry.role !== 'owner', missing)
+  return { space, entry }
 }
 
 export const appointLead = async (userId: string, path: string, target: string) => {
-  await changeMember(userId, path, target, async (tx, space, entry) => {
+  await db.transaction(async (tx) => {
+    const { space, entry } = await lockMember(tx, userId, path, target)
     demand(entry.side === 'client', missing)
     if (space.lead !== target) {
       await withdrawDecisions(tx, space.id, 'side', 'client')
@@ -183,7 +160,8 @@ export const appointLead = async (userId: string, path: string, target: string) 
 }
 
 export const setCanConnect = async (userId: string, path: string, target: string, allowed: boolean) => {
-  await changeMember(userId, path, target, async (tx, space, entry) => {
+  await db.transaction(async (tx) => {
+    const { space, entry } = await lockMember(tx, userId, path, target)
     if (!allowed) {
       await withdraw(tx, space.id, target)
     }
@@ -192,7 +170,8 @@ export const setCanConnect = async (userId: string, path: string, target: string
 }
 
 export const removeMember = async (userId: string, path: string, target: string) => {
-  await changeMember(userId, path, target, async (tx, space, entry) => {
+  await db.transaction(async (tx) => {
+    const { space, entry } = await lockMember(tx, userId, path, target)
     await withdraw(tx, space.id, target)
     if (space.lead === target) {
       await tx.update(organization).set({ clientLeadId: null }).where(eq(organization.id, space.id))
@@ -241,10 +220,7 @@ export const roster = async (space: Space) => {
       .where(eq(spaceConnection.organizationId, space.id))
       .orderBy(spaceConnection.createdAt),
   ])
-  return {
-    people,
-    connections: connections.map((row) => ({ ...row, name: row.name === null ? null : webName(row.name) })),
-  }
+  return { people, connections }
 }
 
 export const spaceInvitations = (space: Space) =>

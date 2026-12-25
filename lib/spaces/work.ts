@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import { handleOf } from '@/lib/board/actors'
 import { readableRoot } from '@/lib/board/threads'
@@ -8,7 +8,7 @@ import { db } from '@/lib/db'
 import { member, spaceDiscussion } from '@/lib/db/schema'
 import { mentionsDev } from '@/lib/dev-agent/identity'
 import { idempotentMessageId } from '@/lib/inputs'
-import { checkContent, postMessage } from '@/lib/messages/send'
+import { checkContent, postMessage, uploadFiles } from '@/lib/messages/send'
 import { assignTask, taskRootOf } from '@/lib/tasks/commands'
 import { createTask, promoteThread } from '@/lib/tasks/creation'
 import { fieldLabels, validFields } from '@/lib/tasks/labels'
@@ -20,7 +20,7 @@ import { sharedText } from './directory'
 import { assignmentText, expectedLabel } from './expected-result'
 import { sharedThreadPath } from './routes'
 
-export interface Post {
+interface Post {
   clientId: string
   text: string
   files: File[]
@@ -28,11 +28,11 @@ export interface Post {
 
 const stale = 'La conversazione è cambiata. Aggiorna e verifica di nuovo.'
 
-export const dismissWelcome = async (actor: HumanActor) => {
+export const setPreferences = async ({ person, shared }: HumanActor, values: { reminders: boolean } | { welcomedAt: Date }) => {
   await db
     .update(member)
-    .set({ welcomedAt: sql`now()` })
-    .where(and(eq(member.userId, actor.person.userId), eq(member.organizationId, actor.shared.space.id)))
+    .set(values)
+    .where(and(eq(member.userId, person.userId), eq(member.organizationId, shared.space.id)))
 }
 
 const spaceMessageId = ({ person, shared }: HumanActor, kind: 'post' | 'assign' | 'reply' | 'internal', clientId: string, thread = '') =>
@@ -44,18 +44,15 @@ const conversationAt = async (actor: HumanActor, id: string) => {
   return root
 }
 
-const upload = async ({ board }: HumanActor, files: File[]) =>
-  files.length ? await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file }))) : undefined
-
 const contents = async (actor: HumanActor, id: string, { text, files, to }: Post & { to?: string }) => {
   const body = await sharedText(actor.shared.space, text, to)
-  const attachments = await upload(actor, files)
+  const attachments = await uploadFiles(actor.board, files)
   await actor.shared.live()
   return { id: `space-${id}`, text: body, attachments, noSync: true }
 }
 
 const posted = async (actor: HumanActor, thread: string) => {
-  await dismissWelcome(actor)
+  await setPreferences(actor, { welcomedAt: new Date() })
   return sharedThreadPath(actor.shared.space.path, thread)
 }
 
@@ -97,7 +94,7 @@ export const assignRequest = async (actor: HumanActor, input: Post & { to: strin
     needs: [],
     assignee: to,
     labels: fieldLabels(fields),
-    attachments: async () => await upload(actor, files),
+    attachments: async () => await uploadFiles(actor.board, files),
     text: assignmentText(text, expected),
   })
   return await posted(actor, task.id)

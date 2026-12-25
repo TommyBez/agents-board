@@ -44,31 +44,27 @@ export const participants = async (space: Pick<Space, 'id'>, loading = listExter
       .orderBy(desc(activeMembership.contact), profile.handle),
     loading,
   ])
-  const people = new Map(
-    members.map(({ userId, handle, name, side, contact }): [string, Participant] => [
-      userId,
-      { handle, name, kind: 'human', side, canWrite: true, purpose: '', contact },
-    ])
-  )
-  const agents = [...identities.values()].flatMap((identity): Participant[] => {
-    const person = people.get(identity.userId)
-    if (!person || !identity.contacted) {
-      return []
-    }
-    return [
-      {
-        handle: identity.profile,
-        name: webName(identity.agentName),
+  const people = new Map<string, Participant>()
+  for (const { userId, handle, name, side, contact } of members) {
+    people.set(userId, { handle, name, kind: 'human', side, canWrite: true, purpose: '', contact })
+  }
+  const agents: Participant[] = []
+  for (const { userId, profile: handle, agentName, canWrite, purpose, contacted, lastSeenAt } of identities.values()) {
+    const person = people.get(userId)
+    if (person && contacted) {
+      agents.push({
+        handle,
+        name: webName(agentName),
         kind: 'external-agent',
         contact: false,
         side: person.side,
         via: person.handle,
-        canWrite: identity.canWrite,
-        purpose: identity.purpose,
-        seen: identity.lastSeenAt.toISOString(),
-      },
-    ]
-  })
+        canWrite,
+        purpose,
+        seen: lastSeenAt.toISOString(),
+      })
+    }
+  }
   return [...agents, ...people.values()]
 }
 

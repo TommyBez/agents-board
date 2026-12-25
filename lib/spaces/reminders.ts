@@ -1,20 +1,18 @@
 import 'server-only'
 import { and, eq, isNull } from 'drizzle-orm'
 
-import { runAfterResponse } from '@/lib/after-response'
 import { APP_URL } from '@/lib/app-url'
 import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
 import type { Database } from '@/lib/db/database'
 import { databaseFailure } from '@/lib/db/failure'
-import { member, profile, spaceReminder } from '@/lib/db/schema'
+import { profile, spaceReminder } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { queue, queuesAvailable, seal, SPACE_REMINDER_TOPIC, unseal, workspaceId } from '@/lib/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 
 import { openSpace } from './access'
-import type { HumanActor } from './actor'
 import { waitingDecision } from './decisions'
 import { participants } from './directory'
 import { reminderEmail } from './emails'
@@ -29,13 +27,6 @@ const delay = REMINDER_DELAY_HOURS * 60 * 60
 const purpose = () => `space-reminder:${workspaceId()}`
 
 export const remindersAvailable = () => queuesAvailable() && emailConfigured()
-
-export const setReminders = async ({ person, shared }: HumanActor, reminders: boolean) => {
-  await db
-    .update(member)
-    .set({ reminders })
-    .where(and(eq(member.userId, person.userId), eq(member.organizationId, shared.space.id)))
-}
 
 const reminderFor = async (space: Pick<Space, 'id' | 'path'>, taskId: string) => {
   const reminder = (userId: string, kind: 'decision' | 'assignment', stamp: string) => ({
@@ -63,28 +54,20 @@ const reminderFor = async (space: Pick<Space, 'id' | 'path'>, taskId: string) =>
   return reminder(person.id, 'assignment', `${task.assignee}-${task.epoch}`)
 }
 
-export const queueReminder = async (space: Space, taskId: string) => {
-  const reminder = remindersAvailable() ? await reminderFor(space, taskId) : null
-  const recipient = reminder && (await openSpace(reminder.userId, space.path))
-  if (!reminder || recipient?.reminders !== true) {
-    return
-  }
-  const { id, userId } = reminder
-  await db.insert(spaceReminder).values({ id, organizationId: space.id, taskId, userId }).onConflictDoNothing()
-  const envelope = await seal(purpose(), id)
-  await queue.send(SPACE_REMINDER_TOPIC, envelope, { idempotencyKey: id, delaySeconds: delay, retentionSeconds: delay * 3 })
-}
-
-const attemptReminder = async (space: Space, taskId: string) => {
+export const planReminder = async (space: Space, taskId: string) => {
   try {
-    await queueReminder(space, taskId)
+    const reminder = remindersAvailable() ? await reminderFor(space, taskId) : null
+    const recipient = reminder && (await openSpace(reminder.userId, space.path))
+    if (!reminder || recipient?.reminders !== true) {
+      return
+    }
+    const { id, userId } = reminder
+    await db.insert(spaceReminder).values({ id, organizationId: space.id, taskId, userId }).onConflictDoNothing()
+    const envelope = await seal(purpose(), id)
+    await queue.send(SPACE_REMINDER_TOPIC, envelope, { idempotencyKey: id, delaySeconds: delay, retentionSeconds: delay * 3 })
   } catch (error) {
     console.error('[t-board] reminder delivery could not be scheduled:', databaseFailure(error))
   }
-}
-
-export const planReminder = (space: Space, taskId: string) => {
-  runAfterResponse(attemptReminder(space, taskId))
 }
 
 const unsent = (reader: Database, id: string) =>

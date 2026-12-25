@@ -50,12 +50,12 @@ const exactText = async (member: TaskPerson, channel: string, { text, to }: Mess
   }
 }
 
+export const uploadFiles = async (board: Board, files: File[]) =>
+  files.length ? await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file }))) : undefined
+
 const upload = async (member: TaskPerson, board: Board, channel: string, files: File[]) => {
-  if (!files.length) {
-    return {}
-  }
-  const attachments = await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file })))
-  demand(isReadable(await channelVisibility(db, channel, member.userId, INTERNAL_SCOPE)), 'Canale non disponibile.')
+  const attachments = await uploadFiles(board, files)
+  demand(!attachments || isReadable(await channelVisibility(db, channel, member.userId, INTERNAL_SCOPE)), 'Canale non disponibile.')
   return { attachments }
 }
 

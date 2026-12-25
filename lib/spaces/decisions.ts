@@ -115,14 +115,11 @@ type Proposal = Pick<DecisionRow, (typeof PROPOSED)[number]>
 const asksTheSame = (actor: SpaceActor, last: DecisionRow, proposal: Proposal) =>
   last.requestedBy === actor.profile && PROPOSED.every((field) => last[field] === proposal[field])
 
-const stillApplies = (last: DecisionRow, root: TaskRoot) => {
-  if (!isOpenDecision(last.status) || last.expiresAt <= new Date()) {
-    return false
-  }
-  const beingPrepared =
-    last.status === 'preparing' && last.fingerprint === fingerprint(root) && (last.epoch === root.task.epoch || awaits(root))
-  return beingPrepared || matches(last, root)
-}
+const stillApplies = (last: DecisionRow, root: TaskRoot) =>
+  isOpenDecision(last.status) &&
+  last.expiresAt > new Date() &&
+  last.fingerprint === fingerprint(root) &&
+  (last.status === 'preparing' ? last.epoch === root.task.epoch || awaits(root) : matches(last, root))
 
 const assertMayPropose = (actor: SpaceActor, root: TaskRoot, last: DecisionRow | undefined, { epoch, replaces }: DecisionRequest) => {
   ensure(root.task.epoch === epoch && taskAssignee(root) === actor.profile, 'decision_stale')
@@ -166,16 +163,14 @@ const prepareDecision = async (actor: SpaceActor, root: TaskRoot, input: Decisio
   })
 }
 
-const blockForDecision = async (actor: SpaceActor, root: TaskRoot, prepared: DecisionRow): Promise<TaskRoot> => {
-  ensure(root.task.epoch === prepared.epoch && holdsClaim(actor, root) && fingerprint(root) === prepared.fingerprint, 'decision_stale')
-  const blocked = await blockTask(actor, root, { reason: 'In attesa del referente.', epoch: prepared.epoch, kind: AWAITING_APPROVAL })
-  return taskRootOf(blocked.task)
-}
-
-const openDecision = async (actor: SpaceActor, prepared: DecisionRow): Promise<TaskRoot> => {
-  const found = await current(actor, prepared.taskId)
-  const root = found.task.state === 'blocked' ? found : await blockForDecision(actor, found, prepared)
-  ensure(awaits(root) && taskAssignee(root) === actor.profile && prepared.fingerprint === fingerprint(root), 'decision_stale')
+const openDecision = async (actor: SpaceActor, prepared: DecisionRow) => {
+  let root = await current(actor, prepared.taskId)
+  if (root.task.state !== 'blocked') {
+    ensure(root.task.epoch === prepared.epoch && holdsClaim(actor, root) && fingerprint(root) === prepared.fingerprint, 'decision_stale')
+    const { task } = await blockTask(actor, root, { reason: 'In attesa del referente.', epoch: prepared.epoch, kind: AWAITING_APPROVAL })
+    root = taskRootOf(task)
+  }
+  ensure(awaits(root) && taskAssignee(root) === actor.profile && fingerprint(root) === prepared.fingerprint, 'decision_stale')
   await db
     .update(decision)
     .set({ status: 'waiting', epoch: root.task.epoch })
@@ -198,22 +193,17 @@ const postProposal = async (actor: SpaceActor, root: TaskRoot, asked: Decision):
   }
 }
 
-export const requestDecision = async (
-  actor: SpaceActor,
-  root: TaskRoot,
-  input: DecisionRequest
-): Promise<{ decision: Decision; notified: boolean }> => {
+export const requestDecision = async (actor: SpaceActor, root: TaskRoot, input: DecisionRequest) => {
   const { space } = actor.shared
-  const question = input.question.trim()
-  const consequence = input.consequence.trim()
+  const { question, consequence, side } = input
   ensure(
     [question, consequence].every((text) => text !== '' && text.length <= MAX_DECISION_TEXT),
     'question_invalid'
   )
   await assertTaskAccess(actor, root.channel)
   await actor.writeText(root.channel, question)
-  const deciderId = await contactOf(space.id, input.side)
-  const prepared = await prepareDecision(actor, root, input, { question, consequence, side: input.side, deciderId })
+  const deciderId = await contactOf(space.id, side)
+  const prepared = await prepareDecision(actor, root, input, { question, consequence, side, deciderId })
   const latest = prepared.status === 'preparing' ? await openDecision(actor, prepared) : root
   const asked = await currentDecision(space.id, root.id)
   ensure(asked?.version === prepared.version, 'decision_stale')
@@ -222,9 +212,8 @@ export const requestDecision = async (
   return { decision: asked, notified: announced || (await postProposal(actor, root, asked)) }
 }
 
-export const answerDecision = async (actor: HumanActor, id: string, version: number, choice: string, detail: string) => {
+export const answerDecision = async (actor: HumanActor, id: string, version: number, choice: string, answer: string) => {
   demand(actsInPerson(actor) && isChoice(choice), wrongPerson)
-  const answer = detail.trim()
   demand(
     (choice === 'accept' || answer !== '') && answer.length <= MAX_DECISION_TEXT,
     `Indica i limiti o le modifiche richieste, entro ${MAX_DECISION_TEXT} caratteri.`

@@ -21,17 +21,16 @@ import { MAX_EXPECTED_LABEL } from './expected-result'
 import { SIDES } from './identity'
 import { acceptInvitation, inviteToSpace } from './invitations'
 import { appointLead, changeStatus, createSpace, removeMember, revokeInvitation, setCanConnect, setConnection } from './manage'
-import { setReminders } from './reminders'
 import { accessPath, onboardingPath, spacePath, SPACES } from './routes'
 import { markSeen, MAX_REVISION } from './thread'
 import {
   assignRequest,
   discussInternally,
-  dismissWelcome,
   handOver,
   promoteRequest,
   replyToConversation,
   requestAt,
+  setPreferences,
   startConversation,
 } from './work'
 
@@ -177,7 +176,7 @@ export const removeParticipant = async (input: PersonTarget): Promise<ActionResu
 
 export const closeWelcome = async (input: z.infer<typeof spaceSchema>): Promise<ActionResult> =>
   await participantAction(spaceSchema, input, async (actor) => {
-    await dismissWelcome(actor)
+    await setPreferences(actor, { welcomedAt: new Date() })
     return {}
   })
 
@@ -185,7 +184,7 @@ const remindersSchema = spaceSchema.extend({ enabled: z.boolean() })
 
 export const setEmailReminders = async (input: z.infer<typeof remindersSchema>): Promise<ActionResult> =>
   await participantAction(remindersSchema, input, async (actor, { enabled }) => {
-    await setReminders(actor, enabled)
+    await setPreferences(actor, { reminders: enabled })
     return { notice: 'Preferenze aggiornate.' }
   })
 

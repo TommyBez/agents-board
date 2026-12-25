@@ -33,5 +33,5 @@ export const participantRole = (person: Participant): string => {
   return person.contact ? 'Referente' : 'Partecipante'
 }
 
-export const acceptsAssignment = (space: Pick<Space, 'side'>, receiver: Participant, agent = false) =>
-  receiver.canWrite && (agent ? space.side === 'client' && receiver.side === 'team' : true)
+export const acceptsAssignment = (space: Pick<Space, 'side'>, receiver: Participant, agent: boolean) =>
+  receiver.canWrite && (!agent || (space.side === 'client' && receiver.side === 'team'))

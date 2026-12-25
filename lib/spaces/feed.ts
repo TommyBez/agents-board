@@ -47,11 +47,6 @@ const responsibleHandle = (task: ReturnType<typeof taskSnapshot>, review: Decisi
   return task?.claimedBy ?? task?.assignee ?? null
 }
 
-const latestActivity = (written: string, review: Decision | undefined) => {
-  const decided = (review?.decidedAt ?? review?.createdAt)?.toISOString() ?? ''
-  return decided > written ? decided : written
-}
-
 const latestText = (task: ReturnType<typeof taskSnapshot>, last: MessageView | null, mentions: Map<string, string>) => {
   const reply = last && !last.deleted ? mentionsAsHandles(last.text, mentions).slice(0, 120) : ''
   return task?.result ?? task?.reason ?? reply
@@ -86,32 +81,27 @@ export const activity = async (
   const named = nameDirectory(people, identities)
   const reviews = new Map(decisions.map((row) => [row.taskId, row]))
   const history = new Map(read.map((r) => [r.threadId, r.revision]))
+  const latest = search === '' && before === ''
+  const listed = latest && typeof older === 'string' ? [...threads, ...(await outstanding(actor, label))] : threads
+  const isListed = (id: string) => listed.some(({ message }) => message.id === id)
+  const unlisted = latest && project === '' ? decisions.filter((row) => isOpenDecision(row.status) && !isListed(row.taskId)) : []
   const rows = new Map<string, ThreadSummaryView>()
-  const include = (summaries: ThreadSummaryView[]) => {
-    for (const summary of summaries) {
-      const { id, deleted, channel } = summary.message
-      if (!deleted && channel === space.path && !rows.has(id)) {
-        rows.set(id, summary)
-      }
+  for (const summary of [...listed, ...(await reviewedThreads(actor, unlisted))]) {
+    const { id, deleted, channel } = summary.message
+    if (!deleted && channel === space.path && !rows.has(id)) {
+      rows.set(id, summary)
     }
-  }
-  include(threads)
-  if (typeof older === 'string' && search === '' && before === '') {
-    include(await outstanding(actor, label))
-  }
-  if (search === '' && before === '' && project === '') {
-    const unlisted = decisions.filter((row) => !rows.has(row.taskId) && isOpenDecision(row.status))
-    include(await reviewedThreads(actor, unlisted))
   }
   const belongsToViewer = (handle: string | null) =>
     handle !== null && (handle === actor.profile || identities.get(handle)?.userId === person.userId)
   const describe = ({ message, last, replies }: ThreadSummaryView) => {
     const task = taskSnapshot(message)
     const review = reviews.get(message.id)
-    const progress = requestProgress(task?.state ?? 'message', review, reader?.userId ?? null)
+    const progress = requestProgress(task, review, reader)
     const assignee = responsibleHandle(task, review, progress)
     const creator = handleOf(message)
     const newest = last ?? message
+    const decided = (review?.decidedAt ?? review?.createdAt)?.toISOString() ?? ''
     const seen = reader === null || history.get(message.id) === threadRevision(message, last, review)
     return {
       ...progress,
@@ -121,7 +111,7 @@ export const activity = async (
       assignee: assignee === null ? null : named(assignee),
       title: mentionsAsHandles(message.text, mentions).split('\n')[0].slice(0, 200),
       last: latestText(task, last, mentions),
-      activity: latestActivity(newest.createdAt, review),
+      activity: decided > newest.createdAt ? decided : newest.createdAt,
       replies,
       mine: progress.decides || belongsToViewer(assignee) || belongsToViewer(creator),
       project: task?.project ?? '',
