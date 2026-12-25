@@ -83,10 +83,9 @@ export const createResumablePlan = async (
 }
 
 const tasksCreated = async (actor: TaskActor, roots: MessageView[]): Promise<boolean> => {
-  const handedBy = actsInPerson(actor) ? actor.person.userId : undefined
   const followUps = await Promise.allSettled(
     roots.map(async (after) => {
-      await actor.taskChanged({ before: null, after, handedBy })
+      await actor.taskChanged({ before: null, after, handedBy: actsInPerson(actor) ? actor.person.userId : undefined })
     })
   )
   const failed = followUps.find((result) => result.status === 'rejected')
@@ -98,18 +97,14 @@ const tasksCreated = async (actor: TaskActor, roots: MessageView[]): Promise<boo
 
 type NewTask = Placement & { claim?: number }
 
-const routing = async (actor: TaskActor, channel: string, input: NewTask) => {
-  const { assignee } = input
-  const [needs, directory] = await Promise.all([
-    checkNeeds(actor, channel, input.needs),
-    assignee === null ? null : actor.assignable(channel),
-  ])
+const routing = async (actor: TaskActor, channel: string, { needs, assignee, labels, claim }: NewTask) => {
+  const [ids, directory] = await Promise.all([checkNeeds(actor, channel, needs), assignee === null ? null : actor.assignable(channel)])
   checkAssignee(directory, assignee)
-  ensure(input.claim === undefined || assignee === null || assignee === actor.profile, 'claim_assigned')
+  ensure(claim === undefined || assignee === null || assignee === actor.profile, 'claim_assigned')
   return {
-    needs,
-    ...(await assignment(actor.board, assignee, input.labels)),
-    ...(input.claim !== undefined && { claim: true, lease: input.claim, token: claimToken(actor) }),
+    needs: ids,
+    ...(await assignment(actor.board, assignee, labels)),
+    ...(claim !== undefined && { claim: true, lease: claim, token: claimToken(actor) }),
   }
 }
 

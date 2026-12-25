@@ -1,5 +1,5 @@
 import 'server-only'
-import type { Board, HeldTask, MessageView } from '@vercel/board'
+import type { Board, MessageView } from '@vercel/board'
 import { mentionedActors } from '@vercel/board/schemas'
 
 import { DEV_PROFILE } from '@/lib/agents'
@@ -93,22 +93,20 @@ export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: str
   ensure(can.assign, stateRefusal(root.task.state))
   ensure(expected === undefined || taskAssignee(root) === expected, 'assignee_changed')
   checkAssignee(assignee === null ? null : await actor.assignable(root.channel), assignee)
-  if (assignee === DEV_PROFILE) {
-    return await handToDev(actor, root, can)
-  }
-  return await changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(team, actor.board, assignee)))
+  return assignee === DEV_PROFILE
+    ? await handToDev(actor, root, can)
+    : await changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(team, actor.board, assignee)))
 }
 
-const recordAssignee = async (actor: TaskActor, root: TaskRoot, record: Awaited<ReturnType<typeof assigneeRecord>>) => {
-  const label = root.labels[ASSIGNEE_LABEL] ?? null
-  if (label !== record.label) {
+const recordAssignee = async (actor: TaskActor, root: TaskRoot, { for: to, label }: Awaited<ReturnType<typeof assigneeRecord>>) => {
+  const current = root.labels[ASSIGNEE_LABEL] ?? null
+  if (label !== current) {
     await actor.board.label(root.id, {
-      ...(record.label === null ? { unset: [ASSIGNEE_LABEL] } : { set: { [ASSIGNEE_LABEL]: record.label } }),
-      if: { [ASSIGNEE_LABEL]: label },
+      ...(label === null ? { unset: [ASSIGNEE_LABEL] } : { set: { [ASSIGNEE_LABEL]: label } }),
+      if: { [ASSIGNEE_LABEL]: current },
     })
   }
-  const reserved = record.for === null ? root.task.for === null : sameActor(root.task.for, record.for)
-  return reserved ? root : await team.tasks.assign(root.id, record.for)
+  return root.task.for === to || sameActor(root.task.for, to) ? root : await team.tasks.assign(root.id, to)
 }
 
 const handToDev = async (actor: TaskActor, root: TaskRoot, can: TaskCapabilities) => {
@@ -158,10 +156,7 @@ export const retryTask = async (actor: TaskActor, root: TaskRoot, { failedOnly =
   const can = await allowed(actor, root)
   ensure(!failedOnly || root.task.state === 'failed', 'task_not_failed')
   ensure(can.reopen || can.redispatch, isDevTask(root) && !can.handToDev ? 'dev_needs_admin' : 'task_not_failed')
-  if (isDevTask(root)) {
-    return await handToDev(actor, root, can)
-  }
-  return await changed(actor, root, await team.tasks.reopen(root.id))
+  return isDevTask(root) ? await handToDev(actor, root, can) : await changed(actor, root, await team.tasks.reopen(root.id))
 }
 
 export const claimTask = async (actor: TaskActor, root: MessageView, lease = MAX_LEASE_SECONDS) => {
@@ -173,10 +168,9 @@ export const claimTask = async (actor: TaskActor, root: MessageView, lease = MAX
   return claim
 }
 
-const held = (actor: TaskActor, root: TaskRoot): HeldTask =>
-  actor.board.tasks.held(root.id, { epoch: root.task.epoch, token: claimToken(actor) })
+const held = (actor: TaskActor, root: TaskRoot) => actor.board.tasks.held(root.id, { epoch: root.task.epoch, token: claimToken(actor) })
 
-const heldTask = async (actor: TaskActor, root: TaskRoot, epoch: number | undefined): Promise<HeldTask> => {
+const heldTask = async (actor: TaskActor, root: TaskRoot, epoch: number | undefined) => {
   const can = await allowed(actor, root)
   ensure(epoch === undefined || root.task.epoch === epoch, 'stale_epoch')
   ensure(can.held, 'claim_not_held')
@@ -218,16 +212,16 @@ export const completeNow = async (actor: TaskActor, root: TaskRoot, result: stri
 export const blockTask = async (
   actor: TaskActor,
   root: TaskRoot,
-  input: { reason: string; kind?: string; askOwner?: boolean; epoch?: number }
+  { reason, kind, askOwner, epoch }: { reason: string; kind?: string; askOwner?: boolean; epoch?: number }
 ) => {
   const can = await allowed(actor, root)
-  ensure(input.epoch === undefined || root.task.epoch === input.epoch, 'stale_epoch')
-  const question = input.askOwner === true ? await ownerQuestion(actor, root, input.reason) : null
+  ensure(epoch === undefined || root.task.epoch === epoch, 'stale_epoch')
+  const question = askOwner === true ? await ownerQuestion(actor, root, reason) : null
   const ownerRefusal = isDevTask(root) ? 'dev_assigned' : stateRefusal(root.task.state)
   ensure(can.block, can.owner ? ownerRefusal : 'task_not_owned')
   const task = can.held
-    ? await held(actor, root).block(input.reason, { kind: input.kind })
-    : await ownerBoard(actor, root).tasks.block(root.id, input.reason, { kind: input.kind })
+    ? await held(actor, root).block(reason, { kind })
+    : await ownerBoard(actor, root).tasks.block(root.id, reason, { kind })
   await changed(actor, root, task)
   return { task, ...(question && { notification: await postQuestion(actor.board, root, question) }) }
 }
@@ -244,8 +238,7 @@ const ownerQuestion = async (actor: TaskActor, root: TaskRoot, reason: string) =
 const postQuestion = async (board: Board, root: TaskRoot, { owner, text }: { owner: string; text: string }) => {
   try {
     const post = await board.reply(root.id, { text, noSync: true })
-    const resolved = mentionedActors(post.text).some((actor) => namesProfile(actor, owner))
-    return { owner, reply: post.id, resolved }
+    return { owner, reply: post.id, resolved: mentionedActors(post.text).some((actor) => namesProfile(actor, owner)) }
   } catch (error) {
     console.error('[t-board] owner question not confirmed:', error)
     return { owner, reply: null, resolved: false }
@@ -258,32 +251,28 @@ export const resumeTask = async (actor: TaskActor, root: TaskRoot) =>
 export const unblockTask = async (
   actor: TaskActor,
   root: TaskRoot,
-  input: { epoch?: number; answer?: { id: string; text: string; after?: string } } = {}
+  { epoch, answer }: { epoch?: number; answer?: { id: string; text: string; after?: string } } = {}
 ): Promise<{ reply?: string; outcome: 'unblocked' | 'changed' | 'unconfirmed' }> => {
   const can = await allowed(actor, root)
   ensure(can.owner, 'task_not_owned')
   ensure(!isDevTask(root), 'dev_assigned')
-  ensure(input.epoch === undefined || root.task.epoch === input.epoch, 'answer_stale')
+  ensure(epoch === undefined || root.task.epoch === epoch, 'answer_stale')
   ensure(can.unblock, 'not_blocked')
-  if (!input.answer) {
+  if (!answer) {
     await resumeTask(actor, root)
     return { outcome: 'unblocked' }
   }
-  const reply = await actor.board.reply(root.id, {
-    ...input.answer,
-    text: await actor.writeText(root.channel, input.answer.text),
-    noSync: true,
-  })
+  const { id } = await actor.board.reply(root.id, { ...answer, text: await actor.writeText(root.channel, answer.text), noSync: true })
   try {
     const { message } = await actor.board.thread(root.id, { limit: 1 })
     const current = message.task
     if (current?.state !== 'blocked' || current.epoch !== root.task.epoch || current.blocked?.reason !== root.task.blocked?.reason) {
-      return { reply: reply.id, outcome: 'changed' }
+      return { reply: id, outcome: 'changed' }
     }
     await resumeTask(actor, root)
-    return { reply: reply.id, outcome: 'unblocked' }
+    return { reply: id, outcome: 'unblocked' }
   } catch (error) {
     console.error('[t-board] unblock not confirmed:', error)
-    return { reply: reply.id, outcome: 'unconfirmed' }
+    return { reply: id, outcome: 'unconfirmed' }
   }
 }
