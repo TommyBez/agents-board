@@ -17,14 +17,15 @@ const TASK_SCOPES: Record<TaskState, string> = {
 
 type Watch = Awaited<ReturnType<typeof listWatches>>[number]
 
-const messageScope = ({ thread_id, roots_only }: Watch['filters']) => {
+const watchScope = ({ name, filters: { state, thread_id, roots_only } }: Watch) => {
+  if (name === TASK_CHANGED) {
+    return state ? TASK_SCOPES[state] : 'Aggiornamenti task'
+  }
   if (thread_id !== undefined) {
     return 'Discussione'
   }
   return roots_only === true ? 'Nuove discussioni' : 'Messaggi e risposte'
 }
-
-const taskScope = ({ state }: Watch['filters']) => (state ? TASK_SCOPES[state] : 'Aggiornamenti task')
 
 const watchState = ({ readable, suspended, lastError }: Watch) => {
   if (!readable || suspended) {
@@ -50,7 +51,7 @@ export const agentWatches = async (userId: string) => {
     id: watch.id,
     clientId: watch.clientId,
     organizationId: watch.owner.organizationId,
-    scope: watch.name === TASK_CHANGED ? taskScope(watch.filters) : messageScope(watch.filters),
+    scope: watchScope(watch),
     last: watch.lastDeliveryAt,
     expires: watch.expiresAt,
     state: watchState(watch),
