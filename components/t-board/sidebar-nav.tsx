@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Suspense, useState } from 'react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps } from 'react'
 
 import { NAVIGATION } from './workspace-frame'
 
@@ -21,12 +21,9 @@ export const IntentLink = (props: Omit<ComponentProps<typeof Link>, 'prefetch'>)
 
 export const SidebarLink = (props: Omit<ComponentProps<typeof Link>, 'onNavigate'>) => <Link {...props} onNavigate={closeNavigation} />
 
-interface NavLinkProps {
+interface NavLinkProps extends ComponentProps<typeof Link> {
   href: string
-  className: string
-  title?: string
   intent?: boolean
-  children: ReactNode
 }
 
 export const NavLink = ({ intent, ...link }: NavLinkProps) => (

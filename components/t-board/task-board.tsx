@@ -25,7 +25,6 @@ import type { TaskLayout } from './task-filter-bar'
 import { isFiltering, matchesFilters, NO_FILTERS, STATUS_FILTERS } from './task-filters'
 import type { StatusFilter, TaskFilters } from './task-filters'
 import { ProjectCards, ProjectStatus } from './task-progress'
-import type { ProjectOverview } from './task-progress'
 import { useViewer } from './workspace-data'
 
 export type TaskBoardMode =
@@ -35,12 +34,8 @@ export type TaskBoardMode =
   | { kind: 'project'; project: string }
   | { kind: 'person'; actor: WorkspaceActor }
 
-const belongsTo = (task: ChatTask, mode: TaskBoardMode, viewer: string) => {
-  if (mode.kind === 'mine') {
-    return mine(task, viewer)
-  }
-  return mode.kind !== 'person' || concerns(task, mode.actor.handle)
-}
+const belongsTo = (task: ChatTask, mode: TaskBoardMode, viewer: string) =>
+  (mode.kind !== 'mine' || mine(task, viewer)) && (mode.kind !== 'person' || concerns(task, mode.actor.handle))
 
 const seedAssignee = (mode: TaskBoardMode, viewer: string) => {
   if (mode.kind === 'mine') {
@@ -59,7 +54,8 @@ const usePerspective = () => ({ viewer: useViewer().handle, today: useDates().to
 
 const KANBAN_WIDTH = 896
 
-const useKanbanFits = () => {
+const useLayout = (tasks: ChatTask[], personal: boolean) => {
+  const [preferred, setPreferred] = useState<TaskLayout | null>(null)
   const [fits, setFits] = useState(false)
   const pane = useCallback((element: HTMLDivElement) => {
     const measure = () => {
@@ -72,7 +68,9 @@ const useKanbanFits = () => {
       observer.disconnect()
     }
   }, [])
-  return [pane, fits] as const
+  const lanes = new Set(tasks.map((task) => laneFor(task.state).id))
+  const layout = preferred ?? (!personal && fits && lanes.size > 1 ? 'kanban' : 'list')
+  return { pane, layout, setPreferred }
 }
 
 interface TaskBoardProps {
@@ -86,8 +84,6 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
   const inChannel = mode.kind === 'channel'
   const personal = mode.kind === 'mine'
   const router = useRouter()
-  const [pane, fits] = useKanbanFits()
-  const [preferred, setPreferred] = useState<TaskLayout | null>(null)
   const [filters, setFilters] = useState<TaskFilters>({ ...NO_FILTERS, status: personal ? 'open' : 'all' })
   const change = (patch: Partial<TaskFilters>) => {
     setFilters((current) => ({ ...current, ...patch }))
@@ -99,23 +95,16 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
   const tasks = page.items.filter((task) => belongsTo(task, mode, viewer) && (!filters.scope || task.channel === filters.scope))
   const projects = projectsOf(tasks)
   const visible = tasks.filter((task) => matchesFilters(task, filters, perspective)).toSorted(compareTasks)
-  const lanes = new Set(visible.map((task) => laneFor(task.state).id))
-  const layout = preferred ?? (!personal && fits && lanes.size > 1 ? 'kanban' : 'list')
+  const { pane, layout, setPreferred } = useLayout(visible, personal)
   const Results = layout === 'list' ? TaskRows : Kanban
   const nothing = personal ? 'Sei in pari' : 'Nessun task'
   return (
     <div className="scroll-pane @container" ref={pane}>
       <div className="page space-y-5">
-        <BoardOverview
-          mode={mode}
-          tasks={tasks}
-          projects={projects}
-          partial={more}
-          status={filters.status}
-          onChange={(status) => {
-            change({ status })
-          }}
-        />
+        {personal && <PersonalCounters tasks={tasks} partial={more} status={filters.status} onChange={change} />}
+        {mode.kind === 'project' && tasks.length > 0 && <ProjectStatus items={tasks} partial={more} />}
+        {mode.kind === 'all' && projects.length > 0 && <ProjectCards projects={projects} />}
+        {mode.kind === 'person' && mode.actor.canWrite === false && <p className="subtle">Agente in sola lettura</p>}
         <TaskFilterBar
           kind={mode.kind}
           tasks={tasks}
@@ -127,7 +116,8 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
           onLayout={setPreferred}
         />
         {more && <p className="subtle">Sono caricati solo i primi {page.items.length} task: conteggi e filtri non includono gli altri.</p>}
-        {page.channelRequired === true && (
+        {visible.length > 0 && <Results tasks={visible} showChannel={!inChannel} showProject={mode.kind !== 'project'} />}
+        {page.channelRequired === true ? (
           <div className="flex flex-wrap items-center gap-3">
             <p className="subtle">Canale richiesto</p>
             <ChannelSelect
@@ -140,62 +130,39 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
               }}
             />
           </div>
-        )}
-        {visible.length > 0 && <Results tasks={visible} showChannel={!inChannel} showProject={mode.kind !== 'project'} />}
-        {page.channelRequired !== true && !visible.length && (
-          <div className="pt-[5vh]">
-            <Empty
-              icon={CircleCheckBig}
-              title={tasks.length > 0 || more ? 'Nessun task corrispondente' : nothing}
-              action={
-                isFiltering(filters) && tasks.length > 0 ? (
-                  <Button label="Azzera filtri" onClick={reset} />
-                ) : (
-                  <NewTaskButton
-                    seed={seedFor(mode, filters, tasks, viewer)}
-                    tasks={inChannel ? page : undefined}
-                    className="button primary"
-                  >
-                    <Plus />
-                    Nuovo task
-                  </NewTaskButton>
-                )
-              }
-            />
-          </div>
+        ) : (
+          !visible.length && (
+            <div className="pt-[5vh]">
+              <Empty
+                icon={CircleCheckBig}
+                title={tasks.length > 0 || more ? 'Nessun task corrispondente' : nothing}
+                action={
+                  isFiltering(filters) && tasks.length > 0 ? (
+                    <Button label="Azzera filtri" onClick={reset} />
+                  ) : (
+                    <NewTaskButton
+                      seed={seedFor(mode, filters, tasks, viewer)}
+                      tasks={inChannel ? page : undefined}
+                      icon={Plus}
+                      label="Nuovo task"
+                      className="primary"
+                    />
+                  )
+                }
+              />
+            </div>
+          )
         )}
       </div>
     </div>
   )
 }
 
-interface BoardOverviewProps extends PersonalCountersProps {
-  mode: TaskBoardMode
-  projects: ProjectOverview[]
-}
-
-const BoardOverview = ({ mode, projects, ...counters }: BoardOverviewProps) => {
-  const { tasks, partial } = counters
-  if (mode.kind === 'mine') {
-    return <PersonalCounters {...counters} />
-  }
-  if (mode.kind === 'project' && tasks.length > 0) {
-    return <ProjectStatus items={tasks} partial={partial} />
-  }
-  if (mode.kind === 'all' && projects.length > 0) {
-    return <ProjectCards projects={projects} />
-  }
-  if (mode.kind === 'person' && mode.actor.canWrite === false) {
-    return <p className="subtle">Agente in sola lettura</p>
-  }
-  return null
-}
-
 interface PersonalCountersProps {
   tasks: ChatTask[]
   partial: boolean
   status: StatusFilter
-  onChange: (status: StatusFilter) => void
+  onChange: (patch: Pick<TaskFilters, 'status'>) => void
 }
 
 const COUNTED = new Set<StatusFilter>(['mine', 'agents', 'decision', 'overdue'])
@@ -205,8 +172,7 @@ const PersonalCounters = ({ tasks, partial, status, onChange }: PersonalCounters
   return (
     <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
       {STATUS_FILTERS.filter(({ value }) => COUNTED.has(value)).map(({ value, label, matches }) => (
-        <button
-          type="button"
+        <Button
           key={value}
           className={cn(
             'hover:bg-muted flex flex-col gap-1 rounded-xl border p-3.5 text-left',
@@ -214,7 +180,7 @@ const PersonalCounters = ({ tasks, partial, status, onChange }: PersonalCounters
           )}
           aria-pressed={status === value}
           onClick={() => {
-            onChange(status === value ? 'open' : value)
+            onChange({ status: status === value ? 'open' : value })
           }}
         >
           <span className="text-muted-foreground text-[13px]">{label}</span>
@@ -222,7 +188,7 @@ const PersonalCounters = ({ tasks, partial, status, onChange }: PersonalCounters
             {tasks.filter((task) => matches(task, perspective)).length}
             {partial && '+'}
           </span>
-        </button>
+        </Button>
       ))}
     </div>
   )

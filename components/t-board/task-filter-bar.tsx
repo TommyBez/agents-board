@@ -20,23 +20,22 @@ const LAYOUTS = [
 ] as const
 export type TaskLayout = (typeof LAYOUTS)[number]['value']
 
-interface MoreFiltersProps {
+interface TaskFilterBarProps {
   kind: TaskBoardMode['kind']
   tasks: ChatTask[]
   projects: ProjectOverview[]
   filters: TaskFilters
   onChange: (patch: Partial<TaskFilters>) => void
   onReset: () => void
-}
-
-interface TaskFilterBarProps extends MoreFiltersProps {
   layout: TaskLayout
   onLayout: (layout: TaskLayout) => void
 }
 
-export const TaskFilterBar = ({ layout, onLayout, ...more }: TaskFilterBarProps) => {
-  const { filters, onChange } = more
+export const TaskFilterBar = ({ kind, tasks, projects, filters, onChange, onReset, layout, onLayout }: TaskFilterBarProps) => {
   const [expanded, setExpanded] = useState(false)
+  const setPerson = (person: string) => {
+    onChange({ person })
+  }
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @xl:flex">
@@ -101,51 +100,44 @@ export const TaskFilterBar = ({ layout, onLayout, ...more }: TaskFilterBarProps)
           ))}
         </div>
       </div>
-      {expanded && <MoreFilters {...more} />}
-    </div>
-  )
-}
-
-const MoreFilters = ({ kind, tasks, projects, filters, onChange, onReset }: MoreFiltersProps) => {
-  const setPerson = (person: string) => {
-    onChange({ person })
-  }
-  return (
-    <div className="flex flex-wrap gap-2">
-      {kind !== 'channel' && (
-        <ChannelSelect
-          compact
-          className="min-w-40 flex-1"
-          label="Filtra per canale"
-          all="Tutti i canali"
-          value={filters.scope}
-          onChange={(scope) => {
-            onChange({ scope, person: '', project: '' })
-          }}
-        />
-      )}
-      {kind !== 'person' && (
-        <Suspense fallback={<PersonFilter people={[]} value={filters.person} onChange={setPerson} disabled />}>
-          <RelatedPeople tasks={tasks} value={filters.person} onChange={setPerson} />
-        </Suspense>
-      )}
-      {kind !== 'project' && (
-        <Choice
-          compact
-          className="min-w-40 flex-1"
-          label="Filtra per progetto"
-          value={filters.project}
-          onChange={(project) => {
-            onChange({ project })
-          }}
-          items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map(({ name }) => ({ value: name, label: name }))]}
-        />
-      )}
-      {isFiltering(filters) && (
-        <button type="button" onClick={onReset} className="filter-btn ml-auto" aria-label="Azzera filtri">
-          <X />
-          Azzera filtri
-        </button>
+      {expanded && (
+        <div className="flex flex-wrap gap-2">
+          {kind !== 'channel' && (
+            <ChannelSelect
+              compact
+              className="min-w-40 flex-1"
+              label="Filtra per canale"
+              all="Tutti i canali"
+              value={filters.scope}
+              onChange={(scope) => {
+                onChange({ scope, person: '', project: '' })
+              }}
+            />
+          )}
+          {kind !== 'person' && (
+            <Suspense fallback={<PersonFilter people={[]} value={filters.person} onChange={setPerson} disabled />}>
+              <RelatedPeople tasks={tasks} value={filters.person} onChange={setPerson} />
+            </Suspense>
+          )}
+          {kind !== 'project' && (
+            <Choice
+              compact
+              className="min-w-40 flex-1"
+              label="Filtra per progetto"
+              value={filters.project}
+              onChange={(project) => {
+                onChange({ project })
+              }}
+              items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map(({ name }) => ({ value: name, label: name }))]}
+            />
+          )}
+          {isFiltering(filters) && (
+            <button type="button" onClick={onReset} className="filter-btn ml-auto" aria-label="Azzera filtri">
+              <X />
+              Azzera filtri
+            </button>
+          )}
+        </div>
       )}
     </div>
   )
@@ -162,14 +154,12 @@ const RelatedPeople = ({ tasks, ...filter }: PersonFilterProps & { tasks: ChatTa
   return <PersonFilter {...filter} people={related} />
 }
 
-const PersonFilter = ({ people, value, onChange, disabled }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) => (
+const PersonFilter = ({ people, ...filter }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) => (
   <Choice
+    {...filter}
     compact
     className="min-w-44 flex-1"
     label="Filtra per responsabile"
-    value={value}
-    onChange={onChange}
-    disabled={disabled}
     items={[
       { value: '', label: 'Tutti i responsabili' },
       { value: UNASSIGNED, label: 'Da assegnare' },

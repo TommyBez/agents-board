@@ -97,15 +97,10 @@ export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetails
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         {can.assign ? (
-          <button
-            type="button"
-            className="hover:text-primary flex min-w-0 items-center gap-1.5"
-            onClick={open('assign')}
-            title="Cambia responsabile"
-          >
+          <Button className="hover:text-primary flex min-w-0 items-center gap-1.5" onClick={open('assign')} title="Cambia responsabile">
             <TaskPerson task={task} />
             <Pencil size={12} className="text-muted-foreground shrink-0" />
-          </button>
+          </Button>
         ) : (
           <TaskPerson task={task} />
         )}
