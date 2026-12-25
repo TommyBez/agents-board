@@ -1,46 +1,35 @@
 import 'server-only'
 import { BoardError } from '@vercel/board'
-import type { Board, ThreadSummaryView } from '@vercel/board'
+import type { Board, TasksQueryInput, ThreadSummaryView } from '@vercel/board'
 
 import { team } from '@/lib/board'
 
 import { assigneeRecord } from './assignment'
-import type { AssigneeRecord } from './assignment'
-import { assigneeFilter } from './labels'
+import { ASSIGNEE_LABEL } from './labels'
 import { taskAssignee } from './policy'
-import { isFinished, needsReview, TASK_STATES } from './state'
+import { needsReview, TASK_STATES } from './state'
 import type { TaskState } from './state'
 
-interface Filters {
-  channel?: string
+interface Filters extends Pick<TasksQueryInput, 'channel' | 'needs' | 'by' | 'after'> {
   state: 'all' | 'open' | TaskState
   label?: string[]
-  needs?: string
-  by?: string
-  after?: string
   limit: number
 }
 
-const assigneeRoute = (record: AssigneeRecord, label: string[] = []) => {
-  if (record.for !== null) {
-    return { for: record.for }
-  }
-  return record.label === null ? {} : { label: [...label, assigneeFilter(record.label)] }
-}
-
 export const taskQueuePage = async (board: Board, query: Filters, assignee?: string) => {
-  const { after, limit, ...filters } = query
   const record = await assigneeRecord(team, board, assignee ?? null)
-  const route = assigneeRoute(record, query.label)
-  const { tasks, cursor } = await board.tasks.list({ ...filters, ...route, after, limit })
+  const { tasks, cursor } = await board.tasks.list({
+    ...query,
+    for: record.for ?? undefined,
+    label: record.label === null ? query.label : [...(query.label ?? []), `${ASSIGNEE_LABEL}=${record.label}`],
+  })
   return {
     tasks: assignee === undefined ? tasks : tasks.filter(({ message }) => taskAssignee(message) === assignee),
-    next: tasks.length === limit ? cursor : null,
+    next: tasks.length === query.limit ? cursor : null,
   }
 }
 
-const finished = TASK_STATES.filter(isFinished)
-const DASHBOARD_STATES: Filters['state'][] = ['open', ...finished.filter(needsReview), ...finished.filter((state) => !needsReview(state))]
+const DASHBOARD_STATES: Filters['state'][] = ['open', 'failed', 'completed', 'canceled']
 
 export const dashboardPage = async (board: Board, query: Omit<Filters, 'state'>) => {
   if (query.after === undefined) {
@@ -74,11 +63,8 @@ const statesPage = async (
   [state, ...later]: readonly Filters['state'][]
 ): Promise<{ tasks: ThreadSummaryView[]; next: string | null }> => {
   const { tasks, next } = await taskQueuePage(board, { ...query, state })
-  if (next !== null) {
-    return { tasks, next: `${state}:${next}` }
-  }
-  if (!later.length) {
-    return { tasks, next: null }
+  if (next !== null || !later.length) {
+    return { tasks, next: next === null ? null : `${state}:${next}` }
   }
   const following = await statesPage(board, { ...query, after: undefined, limit: query.limit - tasks.length }, later)
   return { tasks: [...tasks, ...following.tasks], next: following.next }

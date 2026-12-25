@@ -11,12 +11,7 @@ export const concerns = (task: ChatTask, actor: string) => task.assignee?.handle
 export const needsDecision = (task: ChatTask) => task.can.owner && needsReview(task.state)
 
 export const mine = (task: ChatTask, viewer: string) =>
-  concerns(task, viewer) ||
-  task.creator.handle === viewer ||
-  needsDecision(task) ||
-  task.creator.via === viewer ||
-  task.assignee?.via === viewer ||
-  task.workingBy?.via === viewer
+  needsDecision(task) || [task.creator, task.assignee, task.workingBy].some((actor) => actor?.handle === viewer || actor?.via === viewer)
 
 export const overdue = (task: ChatTask, today: string) => Boolean(!isFinished(task.state) && task.due && task.due < today)
 
