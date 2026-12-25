@@ -279,9 +279,8 @@ export const unblockTask = async (
     noSync: true,
   })
   try {
-    const {
-      message: { task: current },
-    } = await actor.board.thread(root.id, { limit: 1 })
+    const { message } = await actor.board.thread(root.id, { limit: 1 })
+    const current = message.task
     if (current?.state !== 'blocked' || current.epoch !== root.task.epoch || current.blocked?.reason !== root.task.blocked?.reason) {
       return { reply: reply.id, outcome: 'changed' }
     }
