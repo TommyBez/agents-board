@@ -8,7 +8,7 @@ import SpaceInviteEmail from '@/emails/space-invite'
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { newInvitationToken } from '@/lib/accounts/invitation-token'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
-import { accountByEmail, personName } from '@/lib/accounts/membership'
+import { personName } from '@/lib/accounts/membership'
 import { fullName } from '@/lib/accounts/profile'
 import { activeAccount } from '@/lib/accounts/status'
 import { formatDate } from '@/lib/dates'
@@ -40,8 +40,8 @@ export const findSpaceInvitation = async (token: string) => {
   return found.at(0) ?? null
 }
 
-const spacesOf = async (tx: Tx, userId: string) => {
-  const rows = await tx.select({ id: member.organizationId }).from(member).where(eq(member.userId, userId))
+const spacesOf = async (tx: Tx, person: SQL) => {
+  const rows = await tx.select({ id: member.organizationId }).from(member).innerJoin(user, eq(user.id, member.userId)).where(person)
   return new Set(rows.map((row) => row.id))
 }
 
@@ -53,23 +53,18 @@ export const inviteToSpace = async (me: SessionMember, path: string, address: st
   const { url, digest: id } = newInvitationToken('space')
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
   await db.transaction(async (tx) => {
-    const [active] = await tx
-      .select({ contact: organization.firstContactEmail })
-      .from(organization)
+    const { rowCount } = await tx
+      .update(organization)
+      .set({ firstContactEmail: sql`nullif(${organization.firstContactEmail}, ${email})` })
       .where(and(eq(organization.id, space.id), eq(organization.status, 'active')))
-      .for('update')
-    demand(active !== undefined, unavailable)
-    const invited = await accountByEmail(tx, email)
-    const memberships = invited && (await spacesOf(tx, invited.id))
-    demand(memberships?.has(space.id) !== true, 'Questa persona fa già parte dello spazio.')
-    demand(side !== 'team' || memberships?.has(INTERNAL) === true, 'Prima aggiungi questa persona a Interno.')
+    demand(rowCount === 1, unavailable)
+    const spaces = await spacesOf(tx, eq(sql`lower(${user.email})`, email))
+    demand(!spaces.has(space.id), 'Questa persona fa già parte dello spazio.')
+    demand(side !== 'team' || spaces.has(INTERNAL), 'Prima aggiungi questa persona a Interno.')
     await tx
       .update(invitation)
       .set({ status: 'canceled' })
       .where(and(eq(invitation.organizationId, space.id), eq(invitation.email, email), eq(invitation.status, 'pending')))
-    if (active.contact === email) {
-      await tx.update(organization).set({ firstContactEmail: null }).where(eq(organization.id, space.id))
-    }
     await tx.insert(invitation).values({ id, organizationId: space.id, email, side, canConnect, inviterId: me.userId, expiresAt })
   })
   const expires = formatDate(expiresAt, 'dayTime')
@@ -118,16 +113,12 @@ export const acceptInvitation = async (userId: string, id: string): Promise<stri
     demand(match !== undefined, unavailable)
     const { space, invite } = match
     const { side, canConnect } = invite
-    const spaces = await spacesOf(tx, userId)
+    const spaces = await spacesOf(tx, eq(user.id, userId))
     if (invite.status === 'accepted' && invite.acceptedBy === userId && spaces.has(space.id)) {
       return space.slug
     }
-    demand(match.usable && (side !== 'team' || spaces.has(INTERNAL)), unavailable)
-    const { rowCount } = await tx
-      .insert(member)
-      .values({ id: randomUUID(), organizationId: space.id, userId, side, canConnect })
-      .onConflictDoNothing()
-    demand(rowCount === 1, unavailable)
+    demand(match.usable && !spaces.has(space.id) && (side !== 'team' || spaces.has(INTERNAL)), unavailable)
+    await tx.insert(member).values({ id: randomUUID(), organizationId: space.id, userId, side, canConnect })
     await tx.update(invitation).set({ status: 'accepted', acceptedBy: userId }).where(eq(invitation.id, id))
     if (side === 'client' && space.clientLeadId === null) {
       await tx.update(organization).set({ clientLeadId: userId }).where(eq(organization.id, space.id))
