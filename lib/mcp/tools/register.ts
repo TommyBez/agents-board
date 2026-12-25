@@ -7,50 +7,47 @@ import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
 
 import { activeConnection, buildCaller } from '../context'
 import type { CallInput } from '../context'
-import { toFailure, ToolError } from '../errors'
+import { demand, toFailure } from '../errors'
 import { variantIn } from './define'
 import type { Tool } from './define'
 
-const sharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
+const checkSharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
   const hidden = Object.keys(args).filter(
     (key) => !(key in input.shape) && args[key] !== z.safeParse(tool.input.shape[key], undefined).data
   )
-  if (hidden.length) {
-    throw new ToolError(
-      'invalid_request',
-      `${tool.name} does not take ${hidden.join(', ')} in a shared space. Check its inputs in tools/list.`
-    )
-  }
-  const parsed = input.safeParse(args)
-  if (parsed.success) {
-    return parsed.data
-  }
-  const { issues } = parsed.error
-  const missing = issues.filter(({ path: [field] }) => args[String(field)] === undefined).map(({ path }) => path.join('.'))
-  throw new ToolError(
+  demand(
+    !hidden.length,
     'invalid_request',
-    missing.length
-      ? `For this shared space, include ${missing.join(', ')} in ${tool.name}. Check whoami and list_people for the available recipients.`
-      : `For this shared space, correct ${tool.name}: ${issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join(' ')}`
+    `${tool.name} does not take ${hidden.join(', ')} in a shared space. Check its inputs in tools/list.`
   )
+  const issues = input.safeParse(args).error?.issues ?? []
+  const missing = issues.filter(({ path: [field] }) => args[String(field)] === undefined).map(({ path }) => path.join('.'))
+  demand(
+    !missing.length,
+    'invalid_request',
+    `For this shared space, include ${missing.join(', ')} in ${tool.name}. Check whoami and list_people for the available recipients.`
+  )
+  const corrections = issues.map(({ path, message }) => `${path.join('.')}: ${message}`)
+  demand(!corrections.length, 'invalid_request', `For this shared space, correct ${tool.name}: ${corrections.join(' ')}`)
 }
 
 const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: ServerContext) => {
   let hideDetail = false
   try {
     const connection = await activeConnection(ctx.http?.authInfo)
-    hideDetail = Boolean(connection.space)
+    const { space } = connection
+    hideDetail = Boolean(space)
     const variant = variantIn(tool, connection)
-    if (connection.space && !variant) {
-      throw new ToolError(
+    if (space) {
+      demand(
+        variant,
         'forbidden',
         'This action is outside the connection. Sensitive decisions require the designated person in T-Board. See whoami.'
       )
+      checkSharedInput(tool, variant.input, args)
     }
-    const input = connection.space && variant ? sharedInput(tool, variant.input, args) : args
     const caller = await buildCaller(connection, tool, args, tools)
-    const { space } = connection
-    const result = space && variant?.run ? await variant.run(input, caller, space) : await tool.run(args, caller, ctx)
+    const result = space && variant?.run ? await variant.run(args, caller, space) : await tool.run(args, caller, ctx)
     if (space) {
       await caller.live()
     }

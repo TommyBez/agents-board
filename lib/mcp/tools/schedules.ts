@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { scheduleAuthor } from '@/lib/board/actors'
 
-import { ToolError, notFound } from '../errors'
+import { demand, notFound } from '../errors'
 import { scheduleView } from '../views'
 import { defineTool } from './define'
 import { channelField, idString, labelsField, messageIdField, noSyncField, textField } from './shared'
@@ -33,13 +33,13 @@ export const scheduleTools = {
     createsChannel: true,
     run: async ({ channel, thread, text, labels, in: delay, at, every, until, times, noSync }, caller) => {
       const destination = channel ?? thread
-      if (destination === undefined || (channel !== undefined && thread !== undefined)) {
-        throw new ToolError('invalid_request', 'Pass either channel or thread.')
-      }
-      if (delay === undefined && at === undefined && every === undefined) {
-        throw new ToolError('invalid_request', 'Say when: in, at or every.')
-      }
-      const where = channel === undefined ? await caller.rootOf(destination) : { channel }
+      demand(
+        destination !== undefined && (channel === undefined || thread === undefined),
+        'invalid_request',
+        'Pass either channel or thread.'
+      )
+      demand((delay ?? at ?? every) !== undefined, 'invalid_request', 'Say when: in, at or every.')
+      const where = channel === undefined ? await caller.rootOf(destination) : { channel: caller.channel(channel) }
       const schedule = await caller.board.schedule(channel ?? { re: destination }, {
         text: await caller.writeText(where.channel, text),
         labels,
@@ -65,13 +65,10 @@ export const scheduleTools = {
     },
     message: 'thread',
     run: async ({ channel, thread, all }, caller) => {
-      if (channel !== undefined && !caller.access.canRead(channel)) {
-        throw notFound(`Channel "${channel}"`)
-      }
       if (thread !== undefined) {
         await caller.rootOf(thread)
       }
-      const schedules = await caller.board.schedules({ channel, re: thread, all })
+      const schedules = await caller.board.schedules({ channel: caller.channel(channel), re: thread, all })
       return { schedules: schedules.filter((schedule) => caller.access.canRead(schedule.channel)).map(scheduleView) }
     },
   }),
@@ -85,18 +82,15 @@ export const scheduleTools = {
     destructive: true,
     idempotent: true,
     run: async ({ id, channel }, caller) => {
-      const schedules = await caller.board.schedules({ all: true, channel })
+      const schedules = await caller.board.schedules({ all: true, channel: caller.channel(channel) })
       const schedule = schedules.find((item) => item.id === id)
-      if (!schedule || !caller.access.canRead(schedule.channel)) {
-        throw notFound(`Schedule "${id}"`)
-      }
+      demand(schedule && caller.access.canRead(schedule.channel), 'not_found', notFound(`Schedule "${id}"`))
       const author = scheduleAuthor(schedule)
-      if (author !== caller.profile) {
-        throw new ToolError(
-          'forbidden',
-          `Not allowed: schedule "${id}" was created by @${author}; you can cancel only the schedules your own identity created.`
-        )
-      }
+      demand(
+        author === caller.profile,
+        'forbidden',
+        `Not allowed: schedule "${id}" was created by @${author}; you can cancel only the schedules your own identity created.`
+      )
       const result = await caller.board.cancelSchedule(id)
       return { schedule: scheduleView(result.schedule), canceled: result.canceled }
     },

@@ -8,7 +8,7 @@ import { taskAssignee } from '@/lib/tasks/policy'
 import { taskQueuePage } from '@/lib/tasks/queue'
 
 import type { Caller } from '../context'
-import { ToolError } from '../errors'
+import { demand } from '../errors'
 import { readTaskRoot } from './access'
 
 const CLAIM_SCAN_PAGES = 10
@@ -72,10 +72,8 @@ export const claimNext = async (caller: Caller, input: { id?: string; channel?: 
   if (id !== undefined) {
     return { claim: await claimTask(caller, await readTaskRoot(caller, id), lease) }
   }
-  if (channel === undefined) {
-    throw new ToolError('invalid_request', 'Pass a task id or a channel.')
-  }
-  const candidates = await candidatesFor(caller, channel, label)
+  demand(channel !== undefined, 'invalid_request', 'Pass a task id or a channel.')
+  const candidates = await candidatesFor(caller, caller.channel(channel), label)
   const claim = await firstClaimed(caller, candidates.roots, lease)
   return { claim, reason: nothingClaimed(candidates), readyLookedAt: candidates.ready }
 }

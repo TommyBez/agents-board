@@ -7,7 +7,7 @@ import { cursorSchema } from '@/lib/inputs'
 import { searchThreads, validSearchScope } from '@/lib/messages/search'
 
 import type { Caller } from '../context'
-import { ToolError, toFailure } from '../errors'
+import { demand, toFailure } from '../errors'
 import { threadSummaryView, viewContext } from '../views'
 import { defineTool } from './define'
 import { channelField, limitField, mentionFilter } from './shared'
@@ -16,12 +16,12 @@ const SEARCH_COVERAGE =
   'Board searches inside replies. Follow older with before, including on short pages. If scanned is present, only the first and latest message of each scanned thread were checked. On a board without cross-channel search, follow nextChannelsFrom and each searched channel’s older separately.'
 
 const search = async (caller: Caller, query: Parameters<typeof searchThreads>[2]) => {
-  if (!validSearchScope(query)) {
-    throw new ToolError(
-      'invalid_request',
-      'Use channelsFrom alone for more channels. Use channel and before for an individual channel scan.'
-    )
-  }
+  caller.channel(query.channel)
+  demand(
+    validSearchScope(query),
+    'invalid_request',
+    'Use channelsFrom alone for more channels. Use channel and before for an individual channel scan.'
+  )
   const page = await searchThreads(caller.board, caller.access, query)
   const context = await viewContext(
     caller,

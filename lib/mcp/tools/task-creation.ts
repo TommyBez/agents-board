@@ -11,7 +11,7 @@ import { taskSnapshot } from '@/lib/tasks/snapshot'
 
 import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
-import { notFound, toFailure, ToolError } from '../errors'
+import { demand, notFound, toFailure, ToolError } from '../errors'
 import { SAME_KEY_ON_RETRY } from '../instructions'
 import { assigneeInput, readTaskRoot } from '../tasks/access'
 import { claimInfo } from '../tasks/claims'
@@ -52,9 +52,7 @@ const receipts = (created: (MessageView | undefined)[], plan: TaskInBatch[]) =>
 const writeResumablePlan = async (caller: Caller, channel: string, plan: TaskInBatch[], id: string) => {
   const checkAccess = async () => {
     const access = await caller.live()
-    if (!access.canRead(channel)) {
-      throw notFound('Channel')
-    }
+    demand(access.canRead(channel), 'not_found', notFound('Channel'))
   }
   try {
     const created = await createResumablePlan(caller, channel, plan, id, checkAccess)
@@ -127,7 +125,7 @@ export const taskCreationTools = {
             'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.'
         }
       } else if (thread === undefined && channel !== undefined && text !== undefined) {
-        created = await createTask(caller, channel, {
+        created = await createTask(caller, caller.channel(channel), {
           ...task,
           text: expectedResult === undefined ? text : assignmentText(text, expectedResult),
           id: idempotencyKey === undefined ? undefined : idempotentId(caller, idempotencyKey),
@@ -178,13 +176,11 @@ export const taskCreationTools = {
     },
     createsChannel: true,
     run: async ({ channel, tasks, mode, noSync, idempotencyKey }, caller) => {
-      if (mode === 'atomic' && tasks.length > MAX_ATOMIC_PLAN) {
-        throw new ToolError('batch_too_large', `Use mode="resumable" and an idempotencyKey for more than ${MAX_ATOMIC_PLAN} tasks.`)
-      }
+      caller.channel(channel)
+      const fits = mode === 'resumable' || tasks.length <= MAX_ATOMIC_PLAN
+      demand(fits, 'batch_too_large', `Use mode="resumable" and an idempotencyKey for more than ${MAX_ATOMIC_PLAN} tasks.`)
       const id = idempotencyKey === undefined ? undefined : idempotentId(caller, idempotencyKey)
-      if (mode === 'resumable' && id === undefined) {
-        throw new ToolError('invalid_request', 'A resumable plan needs a stable idempotencyKey.')
-      }
+      demand(mode === 'atomic' || id !== undefined, 'invalid_request', 'A resumable plan needs a stable idempotencyKey.')
       const batch = await planBatch(
         caller,
         channel,

@@ -33,7 +33,7 @@ export const briefingTools = {
     errors: INBOX_ERRORS,
     shared: {},
     run: async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
-      const target = channel ?? caller.space?.path
+      const target = caller.channel(channel) ?? caller.space?.path
       const handle = caller.profile
       const filter = { channel: target, label: fieldFilter({ project }).label }
       const readQueues = async () => {

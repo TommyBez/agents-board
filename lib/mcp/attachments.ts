@@ -8,7 +8,7 @@ import { FILE_NAME_PATTERN, MAX_FILE_BYTES, MAX_FILE_NAME, MAX_FILES, hasControl
 import { findMessage } from '@/lib/board/threads'
 
 import type { Caller } from './context'
-import { ToolError, notFound } from './errors'
+import { demand, notFound } from './errors'
 
 export const MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
 const MAX_RESPONSE_BYTES = 4_000_000
@@ -49,19 +49,17 @@ export const uploadAttachments = async (caller: Caller, files: z.infer<typeof at
   }
   const decoded = files.map(({ name, type, text, base64 = '' }) => {
     const compact = base64.replaceAll(/\s+/gu, '')
-    if (!BASE64.test(compact) || compact.length % 4 === 1) {
-      throw new ToolError('invalid_attachment', `"${name}": base64 is not valid.`)
-    }
+    demand(BASE64.test(compact) && compact.length % 4 !== 1, 'invalid_attachment', `"${name}": base64 is not valid.`)
     const plain = text !== undefined && !/\.\w+$/u.test(name) ? 'text/plain' : undefined
     return { name, type: type ?? plain, data: new Uint8Array(text === undefined ? Buffer.from(compact, 'base64') : Buffer.from(text)) }
   })
   const total = decoded.reduce((sum, { data }) => sum + data.byteLength, 0)
-  if (total > MAX_FILE_BYTES) {
-    throw new ToolError('attachment_too_large', `Files are ${formatMB(total)} in all; at most ${formatMB(MAX_FILE_BYTES)} per call.`)
-  }
-  if (decoded.some(({ data }) => data.byteLength === 0)) {
-    throw new ToolError('invalid_attachment', 'An attached file is empty.')
-  }
+  demand(
+    total <= MAX_FILE_BYTES,
+    'attachment_too_large',
+    `Files are ${formatMB(total)} in all; at most ${formatMB(MAX_FILE_BYTES)} per call.`
+  )
+  demand(!decoded.some(({ data }) => data.byteLength === 0), 'invalid_attachment', 'An attached file is empty.')
   return await Promise.all(decoded.map(async (file) => await caller.board.upload(file)))
 }
 
@@ -70,34 +68,30 @@ const TEXT_TYPE = /^(?:text\/|application\/(?:json|xml|yaml|x-yaml|javascript|ty
 export const readAttachment = async (caller: Caller, messageId: string, attachmentId: string) => {
   const message = await findMessage(caller.board, await caller.rootOf(messageId), messageId)
   const attachment = message?.attachments.find((file) => file.id === attachmentId)
-  if (!message || message.deleted || !attachment) {
-    throw notFound(`Attachment "${attachmentId}" of message "${messageId}"`)
-  }
-  if (attachment.size > MAX_DOWNLOAD_BYTES) {
-    throw new ToolError(
-      'attachment_too_large',
-      `"${attachment.name}" is ${formatMB(attachment.size)}; read_attachment returns files up to ${formatMB(MAX_DOWNLOAD_BYTES)}.`
-    )
-  }
+  demand(message && !message.deleted && attachment, 'not_found', notFound(`Attachment "${attachmentId}" of message "${messageId}"`))
+  demand(
+    attachment.size <= MAX_DOWNLOAD_BYTES,
+    'attachment_too_large',
+    `"${attachment.name}" is ${formatMB(attachment.size)}; read_attachment returns files up to ${formatMB(MAX_DOWNLOAD_BYTES)}.`
+  )
   const response = await caller.board.download(attachment.id)
-  if (!response.ok) {
-    throw new ToolError('download_failed', `The board answered ${response.status} for "${attachment.name}".`)
-  }
+  demand(response.ok, 'download_failed', `The board answered ${response.status} for "${attachment.name}".`)
   const bytes = new Uint8Array(await response.arrayBuffer())
-  if (bytes.byteLength > MAX_DOWNLOAD_BYTES) {
-    throw new ToolError('attachment_too_large', `"${attachment.name}" is larger than ${formatMB(MAX_DOWNLOAD_BYTES)}.`)
-  }
+  demand(
+    bytes.byteLength <= MAX_DOWNLOAD_BYTES,
+    'attachment_too_large',
+    `"${attachment.name}" is larger than ${formatMB(MAX_DOWNLOAD_BYTES)}.`
+  )
   const type = response.headers.get('content-type') ?? attachment.type
   const base = { id: attachment.id, name: attachment.name, type, size: bytes.byteLength }
   const file =
     TEXT_TYPE.test(type) && isUtf8(bytes)
       ? { ...base, encoding: 'utf8' as const, text: new TextDecoder().decode(bytes) }
       : { ...base, encoding: 'base64' as const, base64: Buffer.from(bytes).toString('base64') }
-  if (Buffer.byteLength(JSON.stringify(JSON.stringify(file))) > MAX_RESPONSE_BYTES) {
-    throw new ToolError(
-      'attachment_too_large',
-      `"${attachment.name}" is too large to return once encoded (at most ${formatMB(MAX_RESPONSE_BYTES)}).`
-    )
-  }
+  demand(
+    Buffer.byteLength(JSON.stringify(JSON.stringify(file))) <= MAX_RESPONSE_BYTES,
+    'attachment_too_large',
+    `"${attachment.name}" is too large to return once encoded (at most ${formatMB(MAX_RESPONSE_BYTES)}).`
+  )
   return file
 }

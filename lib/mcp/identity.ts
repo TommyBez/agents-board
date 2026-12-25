@@ -12,7 +12,7 @@ import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { isShared } from '@/lib/spaces/identity'
 
-import { ToolError } from './errors'
+import { demand } from './errors'
 
 export const AGENT_NAME_PATTERN = new RegExp(`^[A-Za-z][A-Za-z0-9-]{0,${MAX_PROFILE - 1}}$`, 'u')
 
@@ -27,9 +27,8 @@ const agentIdentityName = (name: string, userHandle: string) => {
       .slice(0, MAX_PROFILE)
       .replace(/-+$/u, '') || 'agente'
 
-  if (agentName === DEV_AGENT.handle || agentName === SYSTEM_HANDLE) {
-    throw new ToolError('invalid_as', `The name "${agentName}" is reserved on this board. Pick another "as".`)
-  }
+  const reserved = agentName === DEV_AGENT.handle || agentName === SYSTEM_HANDLE
+  demand(!reserved, 'invalid_as', `The name "${agentName}" is reserved on this board. Pick another "as".`)
 
   const handle = userHandle.toLowerCase()
   const full = `${agentName}${EXTERNAL_AGENT_SEPARATOR}${handle}`
@@ -73,16 +72,15 @@ export const upsertAgentIdentity = async (input: {
       .where(eq(mcpAgentIdentity.profile, profile))
       .for('update')
     const owner = owners.at(0)
-    if (!owner || owner.organizationId !== organizationId || owner.userId !== input.userId || owner.agentName !== agentName) {
-      throw new ToolError('invalid_as', `The name "${agentName}" is taken. Pick another "as".`)
-    }
+    const yours = owner?.organizationId === organizationId && owner.userId === input.userId && owner.agentName === agentName
+    demand(yours, 'invalid_as', `The name "${agentName}" is taken. Pick another "as".`)
     const moved = owner.clientId !== input.clientId
-    if (moved && (shared || !owner.deletedAt) && owner.authorized) {
-      throw new ToolError(
-        'invalid_as',
-        `The name "${agentName}" belongs to another connection (OAuth client) of @${input.userHandle}. Each connection has its own identities: pick another "as" for this one.`
-      )
-    }
+    const inUseElsewhere = moved && (shared || !owner.deletedAt) && owner.authorized
+    demand(
+      !inUseElsewhere,
+      'invalid_as',
+      `The name "${agentName}" belongs to another connection (OAuth client) of @${input.userHandle}. Each connection has its own identities: pick another "as" for this one.`
+    )
 
     if (shared && moved) {
       await tx
@@ -96,9 +94,7 @@ export const upsertAgentIdentity = async (input: {
         .update(spaceConnection)
         .set({ profile })
         .where(and(inSpace, eq(spaceConnection.clientId, input.clientId), eq(spaceConnection.enabled, true), free))
-      if (bound.rowCount === 0) {
-        throw new ToolError('invalid_as', 'Use the same agent name on this space connection.')
-      }
+      demand(bound.rowCount !== 0, 'invalid_as', 'Use the same agent name on this space connection.')
     } else if (owner.deletedAt || moved) {
       await cancelSchedules({ profiles: new Set([profile]) })
     }

@@ -9,7 +9,7 @@ import { progressOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { TASK_STATES } from '@/lib/tasks/state'
 
-import { ToolError } from '../errors'
+import { demand } from '../errors'
 import { assigneeInput, readTaskRoot } from '../tasks/access'
 import { changeTask, compactTask, freshTask, taskResult } from '../tasks/view'
 import { viewContext } from '../views'
@@ -60,7 +60,8 @@ export const taskTools = {
       const creator = assigneeInput(caller, createdBy)
       const by = creator === null ? undefined : profileActor(await boardPrincipal(team), creator)
       const assignee = assigneeInput(caller, assignedTo) ?? undefined
-      const page = await taskQueuePage(caller.board, { channel, state, label: filter.label, by, needs, after, limit }, assignee)
+      const query = { channel: caller.channel(channel), state, label: filter.label, by, needs, after, limit }
+      const page = await taskQueuePage(caller.board, query, assignee)
       const live = await caller.access.recheck()
       const roots = page.tasks.filter(({ message }) => live.canRead(message.channel) && filter.matches(message.labels))
       const context = await viewContext(caller, compact ? [] : roots.map(({ message }) => message))
@@ -135,14 +136,11 @@ export const taskTools = {
     capabilities: ['unblock'],
     run: async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
       if (answer === undefined) {
-        if (after !== undefined || idempotencyKey !== undefined) {
-          throw new ToolError('invalid_request', 'Only use after and idempotencyKey with an answer.')
-        }
+        demand((after ?? idempotencyKey) === undefined, 'invalid_request', 'Only use after and idempotencyKey with an answer.')
         return await changeTask(caller, id, async (root) => await unblockTask(caller, root, { epoch }))
       }
-      if (epoch === undefined || after === undefined || idempotencyKey === undefined) {
-        throw new ToolError('invalid_request', 'An answer requires epoch, after and idempotencyKey.')
-      }
+      const complete = epoch !== undefined && after !== undefined && idempotencyKey !== undefined
+      demand(complete, 'invalid_request', 'An answer requires epoch, after and idempotencyKey.')
       const reply = { id: idempotentId(caller, idempotencyKey), text: answer, after }
       const outcome = await unblockTask(caller, await readTaskRoot(caller, id), { epoch, answer: reply })
       return { task: await freshTask(caller, id), ...outcome }
