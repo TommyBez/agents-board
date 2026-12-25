@@ -91,12 +91,7 @@ export default function AdminPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Amministrazione</h1>
           <AccountMenu isAdmin current="admin" />
         </header>
-        <Section
-          id="requests-title"
-          title="Richieste di invito"
-          rows={gate.then(async () => await pendingRequests())}
-          empty="Nessuna richiesta in attesa."
-        >
+        <Section id="requests-title" title="Richieste di invito" rows={gate.then(pendingRequests)} empty="Nessuna richiesta in attesa.">
           {({ id, name, email, note, createdAt }) => (
             <Item
               key={id}
@@ -116,7 +111,7 @@ export default function AdminPage() {
           id="invites-title"
           anchor="inviti"
           title="Inviti"
-          rows={gate.then(async () => await listInvites())}
+          rows={gate.then(listInvites)}
           counted={false}
           before={<DirectInviteForm />}
           empty="Nessun invito inviato finora."
@@ -145,7 +140,7 @@ export default function AdminPage() {
             </Item>
           )}
         </Section>
-        <Section id="members-title" title="Membri" rows={gate.then(async () => await listMembers())} empty="Nessun membro.">
+        <Section id="members-title" title="Membri" rows={gate.then(listMembers)} empty="Nessun membro.">
           {({ id, name, handle, email, isAdmin, suspended, createdAt }) => (
             <Item
               key={id}
@@ -166,12 +161,7 @@ export default function AdminPage() {
             </Item>
           )}
         </Section>
-        <Section
-          id="archived-title"
-          title="Canali archiviati"
-          rows={gate.then(async () => await archivedChannels())}
-          empty="Nessun canale archiviato."
-        >
+        <Section id="archived-title" title="Canali archiviati" rows={gate.then(archivedChannels)} empty="Nessun canale archiviato.">
           {({ path, archivedAt, archivedBy }) => (
             <Item key={path} actions={[{ label: 'Ripristina', action: restoreChannel.bind(null, { channel: path }) }]}>
               <p className="font-mono text-sm font-medium">#{path}</p>
