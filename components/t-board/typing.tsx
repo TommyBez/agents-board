@@ -62,23 +62,17 @@ export const useTyping = (channel: string) => {
   return typing
 }
 
-const activity = ({ kind, status }: TypingActor) => {
-  if (status !== null) {
-    return ` · ${status}`
-  }
-  return kind === 'agent' ? ' sta lavorando…' : ' sta scrivendo…'
-}
-
 export const TypingStatus = ({ items, thread }: { items: TypingActor[]; thread: string }) => {
   const others = items.filter((row) => row.thread === thread)
   const first = others.shift()
+  const activity = first?.kind === 'agent' ? ' sta lavorando…' : ' sta scrivendo…'
   return (
     first && (
       <output className="text-muted-foreground mt-1 flex min-w-0 items-center gap-1.5 text-[12px]">
         <span className="bg-primary size-1.5 shrink-0 animate-pulse rounded-full" />
         <span className="truncate">
           <b className="text-secondary-foreground font-medium">{first.name}</b>
-          {activity(first)}
+          {first.status === null ? activity : ` · ${first.status}`}
         </span>
         {others.length > 0 && (
           <span className="shrink-0" title={others.map((row) => `@${row.handle}`).join(', ')}>
