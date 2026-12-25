@@ -14,8 +14,8 @@ import { channelPath, pagedPath, threadIn, threadPath } from '@/lib/channels/rou
 import type { ThreadJump } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { inspectTaskBrief } from '@/lib/mcp/briefs'
-import type { TasksPage } from '@/lib/tasks/queries'
-import type { ThreadData } from '@/lib/types'
+import type { ThreadData } from '@/lib/messages/queries'
+import type { TasksPage } from '@/lib/tasks/page'
 
 import { ReplyComposer } from './composer'
 import { DayBreak } from './dates'

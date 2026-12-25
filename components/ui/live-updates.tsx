@@ -6,9 +6,10 @@ import { startTransition, useEffect, useState, useTransition } from 'react'
 import { z } from 'zod/mini'
 
 import { linkTo } from '@/lib/links'
-import type { ActivityPage } from '@/lib/types'
 
-const activityPage: z.ZodMiniType<ActivityPage> = z.object({ cursor: z.nullable(z.string()), changed: z.boolean() })
+const activityPage = z.object({ cursor: z.nullable(z.string()), changed: z.boolean() })
+
+export type ActivityPage = z.infer<typeof activityPage>
 
 const CHANGE_PAUSE_MS = 1000
 const SWEEP_MS = 60_000

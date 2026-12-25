@@ -8,6 +8,7 @@ import { channelTasksPath, personPath } from '@/lib/channels/routes'
 import { peopleIn } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
 import { compareTasks, progressOf } from '@/lib/tasks/overview'
+import type { TasksPage } from '@/lib/tasks/page'
 import { isFinished, needsReview } from '@/lib/tasks/state'
 import { cn } from '@/lib/utils'
 

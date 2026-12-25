@@ -1,9 +1,7 @@
 import 'server-only'
-import type { MessageView, ThreadSummaryView } from '@vercel/board'
+import type { MessageView } from '@vercel/board'
 
-import type { Identities } from '@/lib/agents'
 import { team } from '@/lib/board'
-import { namedAuthors } from '@/lib/board/actors'
 import { boardPrincipal } from '@/lib/board/connection'
 import { needsChannel } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
@@ -11,45 +9,25 @@ import { collectPages } from '@/lib/board/pages'
 import { scopedBoard } from '@/lib/board/scope'
 import { INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
-import { listExternalAgentIdentities } from '@/lib/external-agents'
-import { listActors } from '@/lib/people'
-import type { ChatAuthor, ChatTask, Page } from '@/lib/types'
+import { knownAuthors } from '@/lib/people'
+import type { ChatTask } from '@/lib/types'
 
 import { dependencyRoots } from './dependencies'
 import { fieldFilter } from './labels'
+import type { TasksPage } from './page'
 import { taskCapabilities } from './policy'
-import type { TaskPerson, TaskViewer } from './policy'
+import type { TaskPerson } from './policy'
 import { dashboardPage } from './queue'
 import { taskSnapshot } from './snapshot'
 
 const TASK_LIMIT = 500
 const TASK_PAGE = 100
 
-export interface TasksPage extends Page<ChatTask> {
-  channelRequired?: boolean
-}
+export type TaskContext = Awaited<ReturnType<typeof taskContext>>
 
-interface TaskContext {
-  viewer: TaskViewer
-  identities: Identities
-  author: (handle: string) => ChatAuthor
-  principal: string
-  visible: ReadonlyMap<string, MessageView>
-}
-
-export const taskContext = async (
-  member: TaskPerson,
-  access: ChannelAccess,
-  messages: (MessageView | null | undefined)[]
-): Promise<TaskContext> => {
-  const [identities, actors, principal, visible] = await Promise.all([
-    listExternalAgentIdentities(INTERNAL_SCOPE.organizationId),
-    listActors(member),
-    boardPrincipal(team),
-    dependencyRoots(messages, access),
-  ])
-  const viewer = { ...INTERNAL_SCOPE, profile: member.handle, person: member }
-  return { viewer, identities, author: namedAuthors(actors, identities), principal, visible }
+export const taskContext = async (member: TaskPerson, access: ChannelAccess, messages: MessageView[]) => {
+  const [authors, principal, visible] = await Promise.all([knownAuthors(member), boardPrincipal(team), dependencyRoots(messages, access)])
+  return { ...authors, principal, visible, viewer: { ...INTERNAL_SCOPE, profile: member.handle, person: member } }
 }
 
 export const projectTask = (message: MessageView, context: TaskContext, replies: number): ChatTask | null => {
@@ -58,17 +36,17 @@ export const projectTask = (message: MessageView, context: TaskContext, replies:
     return null
   }
   const { root, needs, createdBy, assignee, claimedBy, ...task } = snapshot
-  const { viewer, identities, author } = context
+  const { viewer, identities, authorNamed, principal, visible } = context
   return {
     ...task,
     text: mentionsAsHandles(root.text),
     createdAt: root.createdAt,
-    creator: author(createdBy),
-    assignee: assignee === null ? null : author(assignee),
-    workingBy: claimedBy === null ? null : author(claimedBy),
-    needs: needs.filter((id) => context.visible.has(id)),
+    creator: authorNamed(createdBy),
+    assignee: assignee === null ? null : authorNamed(assignee),
+    workingBy: claimedBy === null ? null : authorNamed(claimedBy),
+    needs: needs.filter((id) => visible.has(id)),
     replies,
-    can: taskCapabilities(root, viewer, identities, context.principal),
+    can: taskCapabilities(root, viewer, identities, principal),
   }
 }
 
@@ -91,12 +69,9 @@ export const taskPage = async (
     label: fieldFilter({ project }).label,
   })
   const live = await access.recheck()
-  const rows: ThreadSummaryView[] = page.tasks.filter(({ message }) => live.canRead(message.channel))
-  const context = await taskContext(
-    member,
-    live,
-    rows.map(({ message }) => message)
-  )
+  const rows = page.tasks.filter(({ message }) => live.canRead(message.channel))
+  const roots = rows.map(({ message }) => message)
+  const context = await taskContext(member, live, roots)
   const items = rows.flatMap(({ message, replies }) => projectTask(message, context, replies) ?? [])
   return { items, next: page.next }
 }

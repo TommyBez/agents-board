@@ -33,7 +33,7 @@ const LANE = {
   closed: { id: 'closed', name: 'Chiusi', tone: 'bg-emerald-500' },
 } as const satisfies { [Id in LaneId]: { id: Id; name: string; tone: string } }
 
-export const LANES = [LANE.todo, LANE.doing, LANE.hold, LANE.closed] as const
+export const LANES = Object.values(LANE)
 
 export const isFinished = (state: TaskState): boolean => TASK_STATE[state].phase === 'finished'
 

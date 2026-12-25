@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { MAX_SEARCH_TEXT } from '@/lib/board/limits'
-import type { ThreadData } from '@/lib/types'
+import type { ThreadData } from '@/lib/messages/queries'
 
 export const useThreadFind = (data: ThreadData, initial?: string) => {
   const [query, setQuery] = useState(initial ?? null)

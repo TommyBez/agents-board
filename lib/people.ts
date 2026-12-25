@@ -7,7 +7,7 @@ import { fullName } from './accounts/profile'
 import { agentsFor } from './agents'
 import type { Identities } from './agents'
 import { team } from './board'
-import { externalAuthor } from './board/actors'
+import { authorOf, externalAuthor } from './board/actors'
 import { boardPrincipal } from './board/connection'
 import { resolveMentions } from './board/mention-text'
 import { INTERNAL_SCOPE, readableChannel } from './channels/visibility'
@@ -18,7 +18,7 @@ import { listExternalAgentIdentities } from './external-agents'
 import { MentionError } from './mentions'
 import type { PeopleResponse } from './mentions'
 import { INTERNAL } from './spaces/identity'
-import type { WorkspaceActor } from './types'
+import type { ChatAuthor, WorkspaceActor } from './types'
 
 export interface Viewer {
   userId: string
@@ -49,6 +49,17 @@ const visibleAgents = (viewer: Viewer, identities: Identities, members?: Readonl
 export const listActors = async (viewer: Viewer): Promise<WorkspaceActor[]> => {
   const [people, identities] = await Promise.all([activePeople(), internalAgents()])
   return [...visibleAgents(viewer, identities), ...people]
+}
+
+export const knownAuthors = async (viewer: Viewer) => {
+  const [people, identities] = await Promise.all([activePeople(), internalAgents()])
+  const listed = new Map([...visibleAgents(viewer, identities), ...people].map(({ handle, name }) => [handle, name]))
+  const authorNamed = (handle: string): ChatAuthor => {
+    const author = authorOf(handle, identities)
+    const name = listed.get(handle)
+    return { ...author, name: name ?? (author.kind === 'human' ? `@${handle}` : author.name), listed: name !== undefined }
+  }
+  return { identities, authorNamed }
 }
 
 const memberIds = async (path: string) => {

@@ -12,7 +12,7 @@ import { ensure } from '@/lib/refusals'
 import { assigneeRecord } from './assignment'
 import { assertTaskAccess, checkAssignee, checkNeeds, claimToken } from './commands'
 import type { TaskActor } from './commands'
-import { ASSIGNEE_LABEL } from './labels'
+import { ASSIGNEE_LABEL, currentLabels } from './labels'
 import { MAX_NEEDS } from './limits'
 import { actsInPerson, mayInstructDev } from './policy'
 
@@ -28,7 +28,7 @@ interface StepInput {
 const assignment = async (writer: Board, assignee: string | null, labels?: Record<string, string>) => {
   const record = await assigneeRecord(team, writer, assignee)
   return {
-    ...(record.for === null ? {} : { for: record.for }),
+    for: record.for ?? undefined,
     labels: record.label === null ? labels : { ...labels, [ASSIGNEE_LABEL]: record.label },
   }
 }
@@ -36,8 +36,9 @@ const assignment = async (writer: Board, assignee: string | null, labels?: Recor
 export const planBatch = async (actor: TaskActor, channel: string, steps: StepInput[]): Promise<TaskInBatch[]> => {
   const directory = await actor.assignable(channel)
   ensure(directory, 'channel_unavailable')
-  const keys = new Set(steps.flatMap((step) => (step.key === undefined ? [] : [step.key])))
-  ensure(keys.size === steps.filter((step) => step.key !== undefined).length, 'duplicate_key')
+  const named = steps.flatMap(({ key }) => key ?? [])
+  const keys = new Set(named)
+  ensure(keys.size === named.length, 'duplicate_key')
   ensure(!steps.some((step) => step.needs.length > MAX_NEEDS || (step.key !== undefined && step.needs.includes(step.key))), 'invalid_needs')
   await checkNeeds(
     actor,
@@ -45,18 +46,16 @@ export const planBatch = async (actor: TaskActor, channel: string, steps: StepIn
     steps.flatMap((step) => step.needs).filter((need) => !keys.has(need))
   )
   for (const { assignee } of steps) {
-    if (assignee !== null) {
-      checkAssignee(directory, assignee)
-    }
+    checkAssignee(directory, assignee)
   }
   return await mapInBatches(steps, 8, async (step) => {
     const [text, assigned] = await Promise.all([actor.writeText(channel, step.text), assignment(actor.board, step.assignee, step.labels)])
     return {
-      ...(step.key === undefined ? {} : { key: step.key }),
+      ...assigned,
+      key: step.key,
       text,
       needs: [...new Set(step.needs)].map((need) => (keys.has(need) ? { key: need } : need)),
-      ...assigned,
-      ...(step.noSync === true ? { noSync: true } : {}),
+      noSync: step.noSync,
     }
   })
 }
@@ -112,14 +111,12 @@ const routing = async (actor: TaskActor, channel: string, input: NewTask) => {
     checkNeeds(actor, channel, input.needs),
     assignee === null ? null : actor.assignable(channel),
   ])
-  if (assignee !== null) {
-    checkAssignee(directory, assignee)
-  }
+  checkAssignee(directory, assignee)
   ensure(input.claim === undefined || assignee === null || assignee === actor.profile, 'claim_assigned')
   return {
     needs,
-    claim: input.claim === undefined ? {} : { claim: true, lease: input.claim, token: claimToken(actor) },
     ...(await assignment(actor.board, assignee, input.labels)),
+    ...(input.claim !== undefined && { claim: true, lease: input.claim, token: claimToken(actor) }),
   }
 }
 
@@ -128,19 +125,16 @@ export const createTask = async (
   channel: string,
   input: NewTask & Pick<NewTaskOptions, 'id' | 'noSync'> & { text: string; attachments: () => Promise<NewTaskOptions['attachments']> }
 ) => {
-  const { needs, claim, for: reserved, labels } = await routing(actor, channel, input)
+  const route = await routing(actor, channel, input)
   const attachments = await input.attachments()
   const text = await actor.writeText(channel, input.text)
   await assertTaskAccess(actor, channel)
   const created = await actor.board.tasks.create(channel, {
+    ...route,
     text,
-    needs,
-    ...(reserved === undefined ? {} : { for: reserved }),
-    labels,
     id: input.id,
-    ...(attachments ? { attachments } : {}),
-    ...(actor.shared || input.noSync === true ? { noSync: true } : {}),
-    ...claim,
+    attachments,
+    noSync: Boolean(actor.shared) || input.noSync,
   })
   await tasksCreated(actor, [created.claim?.task ?? created.task])
   return created
@@ -149,16 +143,15 @@ export const createTask = async (
 export const promoteThread = async (actor: TaskActor, original: MessageView, id: string, input: NewTask) => {
   ensure(original.id === id && !original.deleted, 'not_a_root')
   ensure(!original.task, 'already_a_task')
-  const route = await routing(actor, original.channel, input)
+  const { labels, ...route } = await routing(actor, original.channel, input)
   ensure(input.assignee !== DEV_PROFILE || mayInstructDev(actor.person, original, await boardPrincipal(team)), 'dev_needs_admin')
   await assertTaskAccess(actor, original.channel)
-  const created = await actor.board.tasks.create({ re: original.id }, { needs: route.needs, for: route.for, ...route.claim })
+  const created = await actor.board.tasks.create({ re: original.id }, route)
   const devStarted = await tasksCreated(actor, [created.task])
   let labeled = true
-  if (route.labels && Object.keys(route.labels).length) {
-    const expected = Object.fromEntries(Object.keys(route.labels).map((key) => [key, original.labels[key] ?? null]))
+  if (labels && Object.keys(labels).length) {
     try {
-      await actor.board.label(created.task.id, { set: route.labels, if: expected })
+      await actor.board.label(created.task.id, { set: labels, if: currentLabels(original.labels, Object.keys(labels)) })
     } catch (error) {
       console.error('[t-board] task saved without its labels:', error)
       labeled = false

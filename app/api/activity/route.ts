@@ -1,8 +1,8 @@
+import type { ActivityPage } from '@/components/ui/live-updates'
 import { cursorParam, sameAsMissing, workspaceOrSpaceRoute } from '@/lib/api-route'
 import { isStalePage } from '@/lib/board/errors'
 import { nextPosition, readPositions } from '@/lib/board/read-pages'
 import { readBoards, scopedBoard } from '@/lib/board/scope'
-import type { ActivityPage } from '@/lib/types'
 
 export const maxDuration = 30
 

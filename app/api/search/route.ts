@@ -1,10 +1,10 @@
+import type { SearchPage } from '@/components/t-board/search'
 import { cursorParam, invalid, sameAsMissing, unavailable, workspaceRoute } from '@/lib/api-route'
 import { needsChannel } from '@/lib/board/errors'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
 import { threadSummary } from '@/lib/messages/queries'
 import { searchThreads } from '@/lib/messages/search'
-import type { SearchPage } from '@/lib/messages/search'
 
 const FROM_CHANNEL = 'channel:'
 

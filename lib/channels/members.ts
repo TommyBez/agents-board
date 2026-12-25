@@ -1,36 +1,28 @@
 import 'server-only'
 import { asc, eq } from 'drizzle-orm'
 
+import { profileColumns } from '@/lib/accounts/membership'
 import { fullName } from '@/lib/accounts/profile'
 import { db } from '@/lib/db'
 import { channelMember, privateChannel, profile } from '@/lib/db/schema'
-import type { ChannelMembersView } from '@/lib/types'
 
 import { mayArchiveChannel, memberRemovalRefusal } from './policy'
 
-export const getChannelMembers = async (path: string, viewer: { userId: string; isAdmin: boolean }): Promise<ChannelMembersView> => {
-  const viewerMayArchive = mayArchiveChannel(viewer, path)
-  const [channel] = await db
-    .select({ ownerUserId: privateChannel.ownerUserId, ownerHandle: profile.handle })
-    .from(privateChannel)
-    .leftJoin(profile, eq(profile.userId, privateChannel.ownerUserId))
-    .where(eq(privateChannel.path, path))
-    .limit(1)
-  if (channel === undefined) {
-    return { isPrivate: false, owner: null, members: [], removable: [], viewerMayArchive }
-  }
+export type ChannelMembersView = Awaited<ReturnType<typeof getChannelMembers>>
 
+export const getChannelMembers = async (path: string, viewer: { userId: string; isAdmin: boolean }) => {
   const rows = await db
-    .select({ userId: channelMember.userId, handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName })
+    .select({ ...profileColumns, userId: channelMember.userId, ownerId: privateChannel.ownerUserId })
     .from(channelMember)
+    .innerJoin(privateChannel, eq(privateChannel.path, channelMember.path))
     .innerJoin(profile, eq(profile.userId, channelMember.userId))
     .where(eq(channelMember.path, path))
     .orderBy(asc(channelMember.addedAt))
   return {
-    isPrivate: true,
-    owner: channel.ownerHandle,
-    members: rows.map((row) => ({ handle: row.handle, name: fullName(row.firstName, row.lastName), kind: 'human' as const })),
-    removable: rows.filter((row) => memberRemovalRefusal(channel.ownerUserId, viewer.userId, row.userId) === null).map((row) => row.handle),
-    viewerMayArchive,
+    isPrivate: rows.length > 0,
+    owner: rows.find(({ userId, ownerId }) => userId === ownerId)?.handle ?? null,
+    members: rows.map(({ handle, firstName, lastName }) => ({ handle, name: fullName(firstName, lastName), kind: 'human' as const })),
+    removable: rows.filter((row) => memberRemovalRefusal(row.ownerId, viewer.userId, row.userId) === null).map(({ handle }) => handle),
+    viewerMayArchive: mayArchiveChannel(viewer, path),
   }
 }

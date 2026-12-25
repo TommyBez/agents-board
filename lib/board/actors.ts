@@ -2,7 +2,7 @@ import type { MessageView, ScheduleView } from '@vercel/board'
 
 import { DEV_AGENT, isExternalAgentHandle, SYSTEM_HANDLE } from '../agents'
 import type { ExternalAgentIdentity, Identities } from '../agents'
-import type { AuthorKind, ChatAuthor, NamedActor, WorkspaceActor } from '../types'
+import type { AuthorKind, NamedActor } from '../types'
 import { actorHandle } from './connection'
 
 export const handleOf = (message: MessageView): string =>
@@ -17,7 +17,7 @@ export const externalAuthor = (identity: ExternalAgentIdentity): NamedActor & { 
   ...(identity.userHandle === null ? {} : { via: identity.userHandle }),
 })
 
-export type BoardAuthor = Omit<NamedActor, 'kind' | 'name'> & ({ kind: 'human' } | { kind: Exclude<AuthorKind, 'human'>; name: string })
+type BoardAuthor = Omit<NamedActor, 'kind' | 'name'> & ({ kind: 'human' } | { kind: Exclude<AuthorKind, 'human'>; name: string })
 
 export const authorOf = (handle: string, identities: Identities): BoardAuthor => {
   const identity = identities.get(handle)
@@ -31,13 +31,4 @@ export const authorOf = (handle: string, identities: Identities): BoardAuthor =>
     return { handle, name: DEV_AGENT.name, kind: 'agent' }
   }
   return isExternalAgentHandle(handle) ? { handle, name: handle, kind: 'external-agent' } : { handle, kind: 'human' }
-}
-
-export const namedAuthors = (actors: WorkspaceActor[], identities: Identities): ((handle: string) => ChatAuthor) => {
-  const listed = new Map(actors.map((actor) => [actor.handle, actor.name]))
-  return (handle) => {
-    const author = authorOf(handle, identities)
-    const name = listed.get(handle)
-    return { ...author, name: name ?? (author.kind === 'human' ? `@${handle}` : author.name), listed: name !== undefined }
-  }
 }

@@ -16,11 +16,8 @@ export const DEFAULT_FIELDS: TaskFields = { project: '', priority: 'normal', due
 export const MAX_PROJECT = 60
 
 const validDate = (value: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
-    return false
-  }
   const date = new Date(value)
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  return /^\d{4}-\d{2}-\d{2}$/u.test(value) && Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
 const BELOW_SPACE = /[^ -\u{10FFFF}]/u
@@ -46,34 +43,21 @@ export const taskFields = (labels: Record<string, string>): TaskFields => ({
   due: validDate(labels.due) ? labels.due : '',
 })
 
-export const fieldLabels = (fields: TaskFields): Record<string, string> => {
-  const labels: Record<string, string> = {}
-  if (fields.project.trim()) {
-    labels.project = fields.project.trim()
-  }
-  if (fields.priority !== 'normal') {
-    labels.priority = fields.priority
-  }
-  if (fields.due) {
-    labels.due = fields.due
-  }
-  return labels
-}
-
-export const fieldCondition = (labels: Record<string, string>): Record<FieldKey, string | null> => ({
-  project: labels.project ?? null,
-  priority: labels.priority ?? null,
-  due: labels.due ?? null,
+export const fieldLabels = ({ project, priority, due }: TaskFields): Record<string, string> => ({
+  ...(project.trim() && { project: project.trim() }),
+  ...(priority !== 'normal' && { priority }),
+  ...(due && { due }),
 })
 
+export const currentLabels = (labels: Record<string, string>, keys: readonly string[]) =>
+  Object.fromEntries(keys.map((key) => [key, labels[key] ?? null]))
+
 export const fieldFilter = ({ project = '', priority }: { project?: string; priority?: Priority }, extra: string[] = []) => {
-  const label = [...extra]
-  if (project) {
-    label.push(`project=${project}`)
-  }
-  if (priority && priority !== 'normal') {
-    label.push(`priority=${priority}`)
-  }
+  const label = [
+    ...extra,
+    ...(project ? [`project=${project}`] : []),
+    ...(priority && priority !== 'normal' ? [`priority=${priority}`] : []),
+  ]
   return {
     label: label.length ? label : undefined,
     matches: (labels: Record<string, string>) => !priority || taskFields(labels).priority === priority,
