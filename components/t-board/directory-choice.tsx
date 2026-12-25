@@ -1,6 +1,5 @@
 import { LockKeyhole, UserRound } from 'lucide-react'
 import { Suspense } from 'react'
-import type { ReactNode } from 'react'
 
 import { DEV_PROFILE } from '@/lib/agents'
 import { actorLabel, peopleIn } from '@/lib/mentions'
@@ -9,19 +8,19 @@ import { actorItem, Choice } from './choice'
 import type { ChoiceItem, ChoiceProps, Controlled } from './choice'
 import { useDirectory } from './workspace-data'
 
-type Directory = ReturnType<typeof useDirectory>
-
-const WithDirectory = ({ children }: { children: (directory: Directory) => ReactNode }): ReactNode => children(useDirectory())
-
 interface DirectoryChoiceProps extends Omit<ChoiceProps, 'items'> {
   fixed: ChoiceItem[]
   pendingValue?: string
-  children: (directory: Directory) => ChoiceItem[]
+  children: (directory: ReturnType<typeof useDirectory>) => ChoiceItem[]
 }
 
-export const DirectoryChoice = ({ fixed, pendingValue, children, ...choice }: DirectoryChoiceProps) => (
-  <Suspense fallback={<Choice {...choice} value={pendingValue ?? choice.value} items={fixed} disabled />}>
-    <WithDirectory>{(directory) => <Choice {...choice} items={[...fixed, ...children(directory)]} />}</WithDirectory>
+const LoadedChoice = ({ fixed, children, ...choice }: DirectoryChoiceProps) => (
+  <Choice {...choice} items={[...fixed, ...children(useDirectory())]} />
+)
+
+export const DirectoryChoice = ({ pendingValue, ...props }: DirectoryChoiceProps) => (
+  <Suspense fallback={<Choice {...props} value={pendingValue ?? props.value} items={props.fixed} disabled />}>
+    <LoadedChoice {...props} />
   </Suspense>
 )
 
