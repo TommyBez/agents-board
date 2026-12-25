@@ -11,14 +11,8 @@ export type TaskRoot = MessageView & { task: TaskView }
 
 export const isTaskRoot = (root: MessageView | null | undefined): root is TaskRoot => Boolean(root?.task)
 
-export const taskAssignee = (root: MessageView): string | null => {
-  const actor = root.task?.for
-  if (isDevActorId(actor)) {
-    return DEV_PROFILE
-  }
-  const profile = typeof actor === 'string' && root.task ? profileOf(actor, root.task.owner) : null
-  return profile ?? root.labels[ASSIGNEE_LABEL] ?? null
-}
+export const taskAssignee = ({ task, labels }: MessageView): string | null =>
+  isDevActorId(task?.for) ? DEV_PROFILE : (profileOf(task?.for ?? '', task?.owner ?? '') ?? labels[ASSIGNEE_LABEL] ?? null)
 
 export const isDevTask = (root: MessageView): boolean => taskAssignee(root) === DEV_PROFILE
 
@@ -46,10 +40,8 @@ export const mayClaim = (viewer: TaskViewer, root: MessageView): boolean => {
   return assignee !== DEV_PROFILE && ((!viewer.shared && assignee === null) || assignee === viewer.profile)
 }
 
-export const holdsClaim = (viewer: TaskViewer, root: TaskRoot): boolean => {
-  const { claim } = currentTask(root).task
-  return Boolean(claim && namesProfile(claim.actor, viewer.profile))
-}
+export const holdsClaim = (viewer: TaskViewer, root: TaskRoot): boolean =>
+  namesProfile(currentTask(root).task.claim?.actor ?? '', viewer.profile)
 
 export const mayRevise = (viewer: TaskViewer, root: TaskRoot): boolean => {
   const { state, blocked } = root.task
