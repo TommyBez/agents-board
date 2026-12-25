@@ -2,12 +2,13 @@ import 'server-only'
 import { and, eq, isNull } from 'drizzle-orm'
 
 import SpaceReminder from '@/emails/space-reminder'
+import { personId } from '@/lib/accounts/membership'
 import { APP_URL } from '@/lib/app-url'
 import { readableRoot } from '@/lib/board/threads'
 import { db } from '@/lib/db'
 import type { Database } from '@/lib/db/database'
 import { databaseFailure } from '@/lib/db/failure'
-import { profile, spaceReminder } from '@/lib/db/schema'
+import { spaceReminder } from '@/lib/db/schema'
 import { digestOf } from '@/lib/digest'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { queue, queuesAvailable, seal, SPACE_REMINDER_TOPIC, unseal, workspaceId } from '@/lib/queue'
@@ -44,14 +45,8 @@ const reminderFor = async (space: Pick<Space, 'id' | 'path'>, taskId: string) =>
   }
   const people = await participants(space)
   const receiver = people.find((p) => p.handle === task.assignee && p.canWrite)
-  if (!receiver) {
-    return null
-  }
-  const [person] = await db
-    .select({ id: profile.userId })
-    .from(profile)
-    .where(eq(profile.handle, receiver.via ?? receiver.handle))
-  return reminder(person.id, 'assignment', `${task.assignee}-${task.epoch}`)
+  const person = receiver ? await personId(receiver.via ?? receiver.handle) : null
+  return person === null ? null : reminder(person, 'assignment', `${task.assignee}-${task.epoch}`)
 }
 
 export const planReminder = async (space: Space, taskId: string) => {
