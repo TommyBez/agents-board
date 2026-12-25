@@ -11,8 +11,7 @@ export type TaskFields = ReturnType<typeof taskFields>
 export const DEFAULT_FIELDS: TaskFields = { project: '', priority: 'normal', due: '' }
 export const MAX_PROJECT = 60
 
-const validDate = (value: string) =>
-  /^\d{4}-\d{2}-\d{2}$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
+const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/u.test(value) && JSON.stringify(new Date(value)).includes(value)
 
 const BELOW_SPACE = /[^ -\u{10FFFF}]/u
 
