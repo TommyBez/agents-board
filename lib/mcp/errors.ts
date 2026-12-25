@@ -68,9 +68,7 @@ export const FIELD_ISSUES: Record<string, string> = {
   project: `Use a project name of 1–${MAX_PROJECT} characters with no pipe, control or surrounding spaces.`,
 } satisfies Record<FieldKey, string>
 
-type Wording = string | ((subject?: string) => string | undefined)
-
-type Refusal = [code: string, wording?: Wording]
+type Refusal = [code: string, wording?: string | ((subject?: string) => string | undefined)]
 
 const REFUSALS: Record<Exclude<RefusalCode, BoardCode>, Refusal> & Partial<Record<BoardCode, Refusal>> = {
   not_found: ['not_found', (id) => notFound(`Message "${id}"`)],

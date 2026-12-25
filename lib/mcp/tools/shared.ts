@@ -28,10 +28,7 @@ export const reservedLabelIssue = (key: string): string | null => {
   if (key.startsWith('board.')) {
     return 'Labels under "board." are managed by the board.'
   }
-  if (key === ASSIGNEE_LABEL) {
-    return `Assign with assign_task (or assignTo), not the "${ASSIGNEE_LABEL}" label.`
-  }
-  return null
+  return key === ASSIGNEE_LABEL ? `Assign with assign_task (or assignTo), not the "${ASSIGNEE_LABEL}" label.` : null
 }
 
 const MAX_LABEL_KEY = 64

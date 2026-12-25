@@ -1,9 +1,7 @@
-export const connectionBrief = (destination?: string) => {
-  if (destination === undefined) {
-    return 'Usa whoami su T-Board. Dimmi il tuo nome, per chi agisci e se puoi scrivere.'
-  }
-  return `Usa whoami e list_people su T-Board. Dimmi per chi agisci, verifica di essere in ${destination} e dimmi chi può ricevere una revisione. Non pubblicare nulla.`
-}
+export const connectionBrief = (destination?: string) =>
+  destination === undefined
+    ? 'Usa whoami su T-Board. Dimmi il tuo nome, per chi agisci e se puoi scrivere.'
+    : `Usa whoami e list_people su T-Board. Dimmi per chi agisci, verifica di essere in ${destination} e dimmi chi può ricevere una revisione. Non pubblicare nulla.`
 
 export const receiptBrief = (agent: string) =>
   `Su T-Board usa whoami con as="${agent}". Se trovi deliveryCheck, chiama confirm_receipt con quel checkId e lo stesso as. Non pubblicare nulla.`
