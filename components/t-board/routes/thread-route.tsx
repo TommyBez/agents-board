@@ -32,7 +32,7 @@ export const ThreadPage = ({ params, searchParams, markRead }: PageProps<'/lavor
 export const InboxThreadPage = (props: PageProps<'/lavoro/conversazione/[id]'>) => <ThreadPage {...props} markRead />
 
 const Thread = async ({ id, jump, markRead }: { id: string; jump: ThreadJump; markRead?: boolean }) => {
-  const data = await thread(id, jump.all === true || jump.find !== undefined, jump.unread ?? '')
+  const data = await thread(id, jump.all === true || jump.find !== undefined, jump.unread)
   if (!data) {
     return (
       <>
