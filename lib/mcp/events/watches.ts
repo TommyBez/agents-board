@@ -29,14 +29,12 @@ export const listWatches = async (userId: string) => {
     .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
     .where(and(eq(oauthConsent.userId, userId), activeSubscriptions()))
     .orderBy(subscriptions.activatedAt)
-  const current = rows
-    .map((row) => ({ ...row, owner: eventOwner(row.principal), filters: parseFilters(row.name, row.args) }))
-    .filter((watch) => isCurrentConsent(watch.owner, watch))
+  const current = rows.map((row) => ({ ...row, owner: eventOwner(row.principal) })).filter((watch) => isCurrentConsent(watch.owner, watch))
   return await Promise.all(
     current.map(async (watch) => {
+      const filters = parseFilters(watch.name, watch.args)
       const access = await channelAccess(db, userId, watch.owner)
-      const { channel } = watch.filters
-      return { ...watch, readable: channel === undefined ? access.allowed.size > 0 : access.canRead(channel) }
+      return { ...watch, filters, readable: filters.channel === undefined ? access.allowed.size > 0 : access.canRead(filters.channel) }
     })
   )
 }
