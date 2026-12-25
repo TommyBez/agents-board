@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, sql } from 'drizzle-orm'
 import { QueryBuilder } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 
@@ -21,18 +21,13 @@ export const grantsWrite = grants(MCP_WRITE_SCOPE)
 export const connectionClient = eq(oauthClient.clientId, spaceConnection.clientId)
 export const connectionConsent = and(eq(oauthConsent.userId, spaceConnection.userId), eq(oauthConsent.clientId, spaceConnection.clientId))
 
+const { purpose, ...connectionColumns } = getTableColumns(spaceConnection)
+
 export const grantedConnection = new QueryBuilder()
   .select({
+    ...connectionColumns,
     space: spaceColumns,
-    userId: spaceConnection.userId,
-    clientId: spaceConnection.clientId,
-    organizationId: spaceConnection.organizationId,
-    enabled: spaceConnection.enabled,
-    connectionPurpose: sql<string>`${spaceConnection.purpose}`.as('connectionPurpose'),
-    profile: spaceConnection.profile,
-    checkId: spaceConnection.checkId,
-    checkRequestedAt: spaceConnection.checkRequestedAt,
-    confirmedAt: spaceConnection.confirmedAt,
+    connectionPurpose: sql<string>`${purpose}`.as('connectionPurpose'),
     clientName: sql<string | null>`${oauthClient.name}`.as('clientName'),
     consentId: sql<string>`${oauthConsent.id}`.as('consentId'),
     scopes: oauthConsent.scopes,

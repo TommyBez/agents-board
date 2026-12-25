@@ -74,7 +74,7 @@ const welcome = async ({ space, me, query, ...data }: RequestsProps) => {
   return {
     ...others,
     connected,
-    connect: connected ? 'I miei agenti' : connectLabel(clients.filter((client) => client.spaceId === space.id)),
+    connect: connected ? 'I miei agenti' : connectLabel(clients.filter((client) => client.organizationId === space.id)),
     alone: unfiltered && !feed.items.length && feed.older === null,
   }
 }
