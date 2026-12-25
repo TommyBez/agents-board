@@ -7,12 +7,10 @@ import type { Permission } from '@vercel/board/access'
 import { team } from '@/lib/board'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 
-const read: Permission[] = ['read']
-const write: Permission[] = ['read', 'post', 'react', 'label']
-
 const { length: EMPTY_LENGTH } = '*='
 
-const permissionGroups = function* permissionGroups(paths: Iterable<string>, permissions: Permission[]) {
+const permissionGroups = function* permissionGroups(paths: Iterable<string>, canWrite = false) {
+  const permissions: Permission[] = canWrite ? ['read', 'post', 'react', 'label'] : ['read']
   const overhead = 2 + permissions.join(',').length
   let length = EMPTY_LENGTH
   let can: Record<string, Permission[]> = { '*': [] }
@@ -29,16 +27,16 @@ const permissionGroups = function* permissionGroups(paths: Iterable<string>, per
 }
 
 export const needsChannelScope = (access: ChannelAccess, canWrite: boolean): boolean => {
-  const [, overflow] = permissionGroups(access.allowed, canWrite ? write : read)
+  const [, overflow] = permissionGroups(access.allowed, canWrite)
   return Boolean(overflow)
 }
 
 export const readBoards = (access: ChannelAccess, profile: ProfileOption) =>
-  Array.from(permissionGroups([...access.allowed].toSorted(), read), (can) => team.as(profile, { can }))
+  Array.from(permissionGroups([...access.allowed].toSorted()), (can) => team.as(profile, { can }))
 
 export const scopedBoard = (access: ChannelAccess, profile: ProfileOption, canWrite = false, channel?: string): Board => {
   const paths = channel === undefined ? access.allowed : [channel].filter(access.canRead)
-  const [can, overflow] = permissionGroups(paths, canWrite ? write : read)
+  const [can, overflow] = permissionGroups(paths, canWrite)
   if (overflow !== undefined) {
     throw new BoardError('channel_tree_too_large', 'Select a channel for this request', 400)
   }
