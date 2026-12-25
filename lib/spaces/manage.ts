@@ -33,7 +33,7 @@ import { INTERNAL, newSharedPath } from './identity'
 import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
 import { DEFAULT_EXAMPLE } from './model'
-import type { Space, SpaceStatus } from './model'
+import type { Space } from './model'
 
 const missing = 'Spazio non disponibile.'
 
@@ -92,7 +92,7 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
   await revokeGrants(tx, affected)
 }
 
-export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>) => {
+export const changeStatus = async (userId: string, path: string, next: Exclude<Space['status'], 'draft'>) => {
   const space = await managedSpace(userId, path)
   demand(space, missing)
   if (next === 'archived' && space.status === 'active') {

@@ -2,23 +2,10 @@ import { viaPerson } from '../mentions'
 import type { WorkspaceActor } from '../types'
 import { INTERNAL, isShared } from './identity'
 import type { Side } from './identity'
+import type { spacesOf } from './membership'
 
 export const DEFAULT_EXAMPLE = 'Puoi controllare questa bozza e indicarmi le tre correzioni principali?'
-export type SpaceStatus = 'draft' | 'active' | 'paused' | 'archived'
-export interface Space {
-  id: string
-  name: string
-  path: string
-  status: SpaceStatus
-  purpose: string
-  example: string
-  side: Side
-  manager: boolean
-  canConnect: boolean
-  reminders: boolean
-  welcomed: boolean
-  contact: boolean
-}
+export type Space = Awaited<ReturnType<typeof spacesOf>>[number]
 export type SpaceIntro = Pick<Space, 'id' | 'name' | 'path' | 'purpose' | 'example'>
 export type SpaceOption = Pick<Space, 'id' | 'name' | 'path' | 'side'>
 export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => {

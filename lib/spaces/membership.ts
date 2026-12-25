@@ -5,7 +5,6 @@ import { activeAccount } from '../accounts/status'
 import type { Database } from '../db/database'
 import { member, organization, user } from '../db/schema'
 import { INTERNAL } from './identity'
-import type { Space } from './model'
 
 export const isContact = sql<boolean>`(${member.role} = 'owner' or ${organization.clientLeadId} is not distinct from ${member.userId})`
 
@@ -32,22 +31,10 @@ export const activeMembership = new QueryBuilder()
   .innerJoin(user, and(eq(user.id, member.userId), activeAccount))
   .as('active_membership')
 
-export const spaceColumns = {
-  id: activeMembership.id,
-  name: activeMembership.name,
-  path: activeMembership.path,
-  status: activeMembership.status,
-  purpose: activeMembership.purpose,
-  example: activeMembership.example,
-  side: activeMembership.side,
-  manager: activeMembership.manager,
-  canConnect: activeMembership.canConnect,
-  reminders: activeMembership.reminders,
-  welcomed: activeMembership.welcomed,
-  contact: activeMembership.contact,
-}
+const { userId: _userId, email: _email, joinedAt: _joinedAt, ...columns } = activeMembership._.selectedFields
+export const spaceColumns = columns
 
-export const spacesOf = async (db: Database, userId: string): Promise<Space[]> =>
+export const spacesOf = async (db: Database, userId: string) =>
   await db
     .select(spaceColumns)
     .from(activeMembership)
