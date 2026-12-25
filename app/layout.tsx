@@ -22,7 +22,7 @@ export const viewport: Viewport = {
   themeColor: '#f5f6fa',
 }
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="it" data-sidebar="expanded" suppressHydrationWarning className={`bg-background ${plexSans.variable} ${plexMono.variable}`}>
       <body className="font-sans antialiased">
