@@ -5,7 +5,7 @@ import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
 import { MAX_ATTEMPTS } from '@/lib/queue'
 
-import { eventsEnabled, mayDeliver } from './policy'
+import { eventsEnabled, resolveFilters } from './policy'
 import { decodeJob } from './queue'
 import { liveSubscription, liveSubscriptions, openEndpoint } from './store'
 import { postPublic, signedPost } from './webhook'
@@ -20,17 +20,16 @@ export const dispatch = async (payload: string, { deliveryCount }: { deliveryCou
   }
   const sameGeneration = eq(subscriptions.generation, generation)
   const stored = await liveSubscription(subscriptionId, sameGeneration)
-  if (!stored || !(await mayDeliver(stored.principal, stored.arguments, notice.data))) {
+  if (!stored || !(await resolveFilters(stored.principal, stored.name, { ...stored.arguments, channel: notice.data.channel_name }))) {
     return
   }
   const current = await liveSubscription(subscriptionId, sameGeneration)
   if (!current) {
     return
   }
-  const target = await openEndpoint(current)
   const { endpoint } = current
   const sameTarget = and(liveSubscriptions(), eq(subscriptions.id, subscriptionId), sameGeneration, eq(subscriptions.endpoint, endpoint))
-  const { response, failure = 'http_4xx' } = await signedPost(target, notice, id, transport)
+  const { response, failure = 'http_4xx' } = await signedPost(await openEndpoint(current), notice, id, transport)
   const delivered = response?.ok === true
   const exhausted = deliveryCount >= MAX_ATTEMPTS
   const outcome = delivered

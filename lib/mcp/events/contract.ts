@@ -62,8 +62,7 @@ export const noticeSchema = z.discriminatedUnion('name', [
   z.object({ ...envelope, name: z.literal(TASK_CHANGED), data: taskPointer }),
 ])
 export type Notice = z.infer<typeof noticeSchema>
-export type Filters = z.infer<(typeof EVENTS)[typeof MESSAGE_POSTED]['inputSchema']> &
-  z.infer<(typeof EVENTS)[typeof TASK_CHANGED]['inputSchema']>
+type Filters = z.infer<(typeof EVENTS)[typeof MESSAGE_POSTED]['inputSchema']> & z.infer<(typeof EVENTS)[typeof TASK_CHANGED]['inputSchema']>
 
 export const parseFilters = (name: string, args: unknown): Filters => EVENTS[eventName.parse(name)].inputSchema.parse(args)
 

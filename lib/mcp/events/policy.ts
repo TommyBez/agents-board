@@ -16,7 +16,6 @@ import { queuesAvailable, workspaceId } from '@/lib/queue'
 
 import { checkGrant, currentGrant, tokenOf } from '../grant'
 import { EVENTS, parseFilters } from './contract'
-import type { Filters, Notice } from './contract'
 
 const registrationSchema = z.object({
   path: z.literal(BOARD_PATH),
@@ -51,9 +50,8 @@ const principalSchema = z.strictObject({
   consentId: z.string(),
   authorizedAt: z.int(),
 })
-type EventOwner = z.infer<typeof principalSchema>
 
-export const eventOwner = (principal: string): EventOwner => {
+export const eventOwner = (principal: string) => {
   const owner = principalSchema.parse(JSON.parse(principal))
   if (owner.resource !== MCP_RESOURCE_URL || owner.workspace !== workspaceId()) {
     throw new Error('Invalid event workspace')
@@ -61,7 +59,7 @@ export const eventOwner = (principal: string): EventOwner => {
   return owner
 }
 
-export const isCurrentConsent = (owner: EventOwner, consent?: { consentId: string; authorizedAt: Date }): boolean =>
+export const isCurrentConsent = (owner: ReturnType<typeof eventOwner>, consent?: { consentId: string; authorizedAt: Date }) =>
   consent?.consentId === owner.consentId && consent.authorizedAt.getTime() === owner.authorizedAt
 
 export const getPrincipal = async (auth: AuthInfo) => {
@@ -88,7 +86,7 @@ const ownerAccess = async (principal: string) => {
   return current ? await channelAccess(db, owner.userId, owner) : null
 }
 
-export const resolveFilters = async (principal: string, name: string, args: unknown): Promise<Filters | null> => {
+export const resolveFilters = async (principal: string, name: string, args: unknown) => {
   const filters = parseFilters(name, args)
   const access = await ownerAccess(principal)
   if (!access || (filters.channel !== undefined && !access.canRead(filters.channel))) {
@@ -98,22 +96,7 @@ export const resolveFilters = async (principal: string, name: string, args: unkn
     return filters
   }
   const root = await rootContaining(filters.thread_id, access)
-  if (!root || (filters.channel !== undefined && filters.channel !== root.channel)) {
-    return null
-  }
-  return { ...filters, thread_id: root.id, channel: root.channel }
-}
-
-export const mayDeliver = async (principal: string, args: Record<string, unknown>, { channel_name, thread_id }: Notice['data']) => {
-  const access = await ownerAccess(principal)
-  if (access?.canRead(channel_name) !== true) {
-    return false
-  }
-  if (args.thread_id === undefined) {
-    return true
-  }
-  const root = await rootContaining(thread_id, access)
-  return root?.id === thread_id && root.channel === channel_name
+  return root && (filters.channel ?? root.channel) === root.channel ? { ...filters, thread_id: root.id, channel: root.channel } : null
 }
 
 export const eventDefinitions: ExperimentalMcpEventDefinition[] = Object.entries(EVENTS).map(([name, event]) => ({
