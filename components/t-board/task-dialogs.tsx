@@ -10,7 +10,7 @@ import { snippet } from '@/lib/messages/snippet'
 import { assignTask, cancelTask, convertToTask, setTaskNeeds, taskWork, updateTaskFields } from '@/lib/tasks/actions'
 import type { ChatTask } from '@/lib/types'
 
-import { AssigneeSelect } from './assignee-select'
+import { AssigneeSelect } from './directory-choice'
 import { ChannelTasks, FieldInputs, NeedsInput } from './task-fields'
 import type { TaskList } from './task-fields'
 import { useViewer } from './workspace-data'

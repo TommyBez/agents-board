@@ -1,19 +1,18 @@
 import { Columns3, List, Search, SlidersHorizontal, X } from 'lucide-react'
-import { Suspense, useState } from 'react'
+import { useState } from 'react'
 
 import { nameVia } from '@/lib/mentions'
 import { concerns } from '@/lib/tasks/overview'
-import type { ChatTask, WorkspaceActor } from '@/lib/types'
+import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-import { ChannelSelect } from './channel-select'
 import { actorItem, Choice } from './choice'
 import type { Controlled } from './choice'
+import { ChannelSelect, DirectoryChoice } from './directory-choice'
 import type { TaskBoardMode } from './task-board'
 import { isFiltering, STATUS_FILTERS, UNASSIGNED } from './task-filters'
 import type { TaskFilters } from './task-filters'
 import type { ProjectOverview } from './task-progress'
-import { useDirectory } from './workspace-data'
 
 const LAYOUTS = [
   { value: 'list', title: 'Elenco', Icon: List },
@@ -32,9 +31,6 @@ interface TaskFilterBarProps extends Controlled<TaskFilters> {
 
 export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange, onReset, layout, onLayout }: TaskFilterBarProps) => {
   const [expanded, setExpanded] = useState(false)
-  const setPerson = (person: string) => {
-    onChange({ ...filters, person })
-  }
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @xl:flex">
@@ -114,9 +110,25 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
             />
           )}
           {kind !== 'person' && (
-            <Suspense fallback={<PersonFilter people={[]} value={filters.person} onChange={setPerson} disabled />}>
-              <RelatedPeople tasks={tasks} value={filters.person} onChange={setPerson} />
-            </Suspense>
+            <DirectoryChoice
+              compact
+              className="min-w-44 flex-1"
+              label="Filtra per responsabile"
+              value={filters.person}
+              onChange={(person) => {
+                onChange({ ...filters, person })
+              }}
+              fixed={[
+                { value: '', label: 'Tutti i responsabili' },
+                { value: UNASSIGNED, label: 'Da assegnare' },
+              ]}
+            >
+              {({ everyone: { agents, people } }) =>
+                [...agents, ...people]
+                  .filter(({ handle }) => tasks.some((task) => concerns(task, handle)))
+                  .map((actor) => actorItem(actor, nameVia(actor)))
+              }
+            </DirectoryChoice>
           )}
           {kind !== 'project' && (
             <Choice
@@ -141,28 +153,3 @@ export const TaskFilterBar = ({ kind, tasks, projects, value: filters, onChange,
     </div>
   )
 }
-
-interface PersonFilterProps {
-  value: string
-  onChange: (value: string) => void
-}
-
-const RelatedPeople = ({ tasks, ...filter }: PersonFilterProps & { tasks: ChatTask[] }) => {
-  const { agents, people } = useDirectory().everyone
-  const related = [...agents, ...people].filter(({ handle }) => tasks.some((task) => concerns(task, handle)))
-  return <PersonFilter {...filter} people={related} />
-}
-
-const PersonFilter = ({ people, ...filter }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) => (
-  <Choice
-    {...filter}
-    compact
-    className="min-w-44 flex-1"
-    label="Filtra per responsabile"
-    items={[
-      { value: '', label: 'Tutti i responsabili' },
-      { value: UNASSIGNED, label: 'Da assegnare' },
-      ...people.map((actor) => actorItem(actor, nameVia(actor))),
-    ]}
-  />
-)
