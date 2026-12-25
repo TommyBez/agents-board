@@ -55,9 +55,6 @@ const seedFor = (mode: TaskBoardMode, { scope, project }: TaskFilters, tasks: Ch
   assignee: seedAssignee(mode, viewer),
 })
 
-const involvedIn = (tasks: ChatTask[]) =>
-  new Set(tasks.flatMap((task) => [task.assignee, task.workingBy]).flatMap((involved) => (involved ? [involved.handle] : [])))
-
 const spansLanes = (tasks: ChatTask[]) => new Set(tasks.map((task) => laneFor(task.state).id)).size > 1
 
 interface TaskBoardProps {
@@ -75,7 +72,6 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
   const [pane, wide] = useWideEnough(KANBAN_WIDTH)
   const [preferred, setPreferred] = useState<TaskLayout | null>(null)
   const [filters, setFilters] = useState<TaskFilters>({ ...NO_FILTERS, status: personal ? 'open' : 'all' })
-  const [expanded, setExpanded] = useState(false)
   const change = (patch: Partial<TaskFilters>) => {
     setFilters((current) => ({ ...current, ...patch }))
   }
@@ -103,18 +99,14 @@ export const TaskBoard = ({ mode, tasks: page }: TaskBoardProps) => {
           }}
         />
         <TaskFilterBar
+          kind={mode.kind}
+          tasks={tasks}
+          projects={projects}
           filters={filters}
           onChange={change}
           onReset={reset}
-          expanded={expanded}
-          onToggle={() => {
-            setExpanded(!expanded)
-          }}
           layout={layout}
           onLayout={setPreferred}
-          hidden={{ channel: inChannel, person: mode.kind === 'person', project: mode.kind === 'project' }}
-          related={involvedIn(tasks)}
-          projects={projects.map(({ name }) => name)}
         />
         {more && <p className="subtle">Sono caricati solo i primi {page.items.length} task: conteggi e filtri non includono gli altri.</p>}
         {page.channelRequired === true && (

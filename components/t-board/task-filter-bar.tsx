@@ -1,37 +1,43 @@
 import { Columns3, List, Search, SlidersHorizontal, X } from 'lucide-react'
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
 import { nameVia } from '@/lib/mentions'
-import type { WorkspaceActor } from '@/lib/types'
+import { concerns } from '@/lib/tasks/overview'
+import type { ChatTask, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { ChannelSelect } from './channel-select'
 import { Choice } from './choice'
+import type { TaskBoardMode } from './task-board'
 import { isFiltering, STATUS_FILTERS, UNASSIGNED } from './task-filters'
 import type { TaskFilters } from './task-filters'
+import type { ProjectOverview } from './task-progress'
 import { useDirectory } from './workspace-data'
 
-export type TaskLayout = 'list' | 'kanban'
+const LAYOUTS = [
+  { value: 'list', title: 'Elenco', Icon: List },
+  { value: 'kanban', title: 'Kanban', Icon: Columns3 },
+] as const
+export type TaskLayout = (typeof LAYOUTS)[number]['value']
 
 interface MoreFiltersProps {
+  kind: TaskBoardMode['kind']
+  tasks: ChatTask[]
+  projects: ProjectOverview[]
   filters: TaskFilters
   onChange: (patch: Partial<TaskFilters>) => void
   onReset: () => void
-  hidden: { channel: boolean; person: boolean; project: boolean }
-  related: Set<string>
-  projects: string[]
 }
 
 interface TaskFilterBarProps extends MoreFiltersProps {
-  expanded: boolean
-  onToggle: () => void
   layout: TaskLayout
   onLayout: (layout: TaskLayout) => void
 }
 
-export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }: TaskFilterBarProps) => {
+export const TaskFilterBar = ({ layout, onLayout, ...more }: TaskFilterBarProps) => {
   const { filters, onChange } = more
+  const [expanded, setExpanded] = useState(false)
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @xl:flex">
@@ -72,35 +78,28 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
           aria-pressed={expanded}
           aria-label="Altri filtri"
           title="Altri filtri"
-          onClick={onToggle}
+          onClick={() => {
+            setExpanded(!expanded)
+          }}
         >
           <SlidersHorizontal />
         </button>
         <div className="bg-muted ml-auto flex h-full rounded-lg p-0.5">
-          <button
-            type="button"
-            className="filter-btn"
-            title="Elenco"
-            aria-label="Elenco"
-            aria-pressed={layout === 'list'}
-            onClick={() => {
-              onLayout('list')
-            }}
-          >
-            <List />
-          </button>
-          <button
-            type="button"
-            className="filter-btn"
-            title="Kanban"
-            aria-label="Kanban"
-            aria-pressed={layout === 'kanban'}
-            onClick={() => {
-              onLayout('kanban')
-            }}
-          >
-            <Columns3 />
-          </button>
+          {LAYOUTS.map(({ value, title, Icon }) => (
+            <button
+              type="button"
+              key={value}
+              className="filter-btn"
+              title={title}
+              aria-label={title}
+              aria-pressed={layout === value}
+              onClick={() => {
+                onLayout(value)
+              }}
+            >
+              <Icon />
+            </button>
+          ))}
         </div>
       </div>
       {expanded && <MoreFilters {...more} />}
@@ -108,13 +107,13 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
   )
 }
 
-const MoreFilters = ({ filters, onChange, onReset, hidden, related, projects }: MoreFiltersProps) => {
+const MoreFilters = ({ kind, tasks, projects, filters, onChange, onReset }: MoreFiltersProps) => {
   const setPerson = (person: string) => {
     onChange({ person })
   }
   return (
     <div className="flex flex-wrap gap-2">
-      {!hidden.channel && (
+      {kind !== 'channel' && (
         <ChannelSelect
           compact
           className="min-w-40 flex-1"
@@ -126,12 +125,12 @@ const MoreFilters = ({ filters, onChange, onReset, hidden, related, projects }: 
           }}
         />
       )}
-      {!hidden.person && (
+      {kind !== 'person' && (
         <Suspense fallback={<PersonFilter people={[]} value={filters.person} onChange={setPerson} disabled />}>
-          <RelatedPeople related={related} value={filters.person} onChange={setPerson} />
+          <RelatedPeople tasks={tasks} value={filters.person} onChange={setPerson} />
         </Suspense>
       )}
-      {!hidden.project && (
+      {kind !== 'project' && (
         <Choice
           compact
           className="min-w-40 flex-1"
@@ -140,7 +139,7 @@ const MoreFilters = ({ filters, onChange, onReset, hidden, related, projects }: 
           onChange={(project) => {
             onChange({ project })
           }}
-          items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map((name) => ({ value: name, label: name }))]}
+          items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map(({ name }) => ({ value: name, label: name }))]}
         />
       )}
       {isFiltering(filters) && (
@@ -158,9 +157,10 @@ interface PersonFilterProps {
   onChange: (value: string) => void
 }
 
-const RelatedPeople = ({ related, ...filter }: PersonFilterProps & { related: Set<string> }) => {
+const RelatedPeople = ({ tasks, ...filter }: PersonFilterProps & { tasks: ChatTask[] }) => {
   const { agents, people } = useDirectory().everyone
-  return <PersonFilter {...filter} people={[...agents, ...people].filter((actor) => related.has(actor.handle))} />
+  const related = [...agents, ...people].filter(({ handle }) => tasks.some((task) => concerns(task, handle)))
+  return <PersonFilter {...filter} people={related} />
 }
 
 const PersonFilter = ({ people, value, onChange, disabled }: PersonFilterProps & { people: WorkspaceActor[]; disabled?: boolean }) => (
