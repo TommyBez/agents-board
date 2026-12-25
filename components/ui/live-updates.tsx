@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { startTransition, useEffect, useState, useTransition } from 'react'
 import { z } from 'zod/mini'
 
+import { linkTo } from '@/lib/links'
 import type { ActivityPage } from '@/lib/types'
 
 const activityPage: z.ZodMiniType<ActivityPage> = z.object({ cursor: z.nullable(z.string()), changed: z.boolean() })
@@ -39,12 +40,8 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
       pollAfter(delay, signal)
     }
     const poll = async (signal: AbortSignal) => {
-      const query = new URLSearchParams(space === undefined ? {} : { space })
-      if (cursor) {
-        query.set('after', cursor)
-      }
       try {
-        const response = await fetch(`/api/activity?${query}`, { signal, cache: 'no-store' })
+        const response = await fetch(linkTo('/api/activity', { space, after: cursor }), { signal, cache: 'no-store' })
         if (signal.aborted) {
           return
         }

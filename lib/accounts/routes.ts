@@ -1,3 +1,5 @@
+import { linkTo } from '../links'
+
 export const ACCOUNT_PATHS = {
   signIn: '/sign-in',
   signUp: '/sign-up',
@@ -10,9 +12,6 @@ export const ACCOUNT_PATHS = {
   admin: '/admin',
 } as const
 
-export const withQuery = (path: string, query?: string | null): string =>
-  typeof query === 'string' && query !== '' ? `${path}?${query}` : path
-
 export const INVITE_PARAM = 'invite'
 
-export const invitePath = (token: string): string => `${ACCOUNT_PATHS.signUp}?${INVITE_PARAM}=${encodeURIComponent(token)}`
+export const invitePath = (token: string): string => linkTo(ACCOUNT_PATHS.signUp, { [INVITE_PARAM]: token })

@@ -7,7 +7,6 @@ import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { ContinueAuthorization } from '@/components/onboarding/continue-authorization'
 import { OnboardingForm } from '@/components/onboarding/onboarding-form'
 import { readAuthorization } from '@/lib/accounts/authorization'
-import type { PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { suggestedName } from '@/lib/accounts/profiles'
 import { getSessionUser } from '@/lib/session'
@@ -17,15 +16,15 @@ import { completeOnboarding } from './actions'
 
 export const metadata: Metadata = { title: 'Benvenuto — T-Board' }
 
-export default function OnboardingPage({ searchParams }: { searchParams: Promise<PageParams> }) {
+export default function OnboardingPage(props: PageProps<'/onboarding'>) {
   return (
     <Suspense fallback={<AuthCardSkeleton fields={4} />}>
-      <Onboarding searchParams={searchParams} />
+      <Onboarding {...props} />
     </Suspense>
   )
 }
 
-const Onboarding = async ({ searchParams }: { searchParams: Promise<PageParams> }) => {
+const Onboarding = async ({ searchParams }: PageProps<'/onboarding'>) => {
   const params = await searchParams
   const authorization = await readAuthorization(params)
   const target = authorization.state === 'absent' ? spaceReturn(params) : null

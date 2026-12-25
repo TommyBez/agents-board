@@ -1,10 +1,8 @@
 import { formatFileSize } from '@ui-sdk/core/file-input'
 import { Download, FileText } from 'lucide-react'
 
+import { linkTo } from '@/lib/links'
 import { reactionDisplay } from '@/lib/messages/reactions'
-
-const fileUrl = (message: string, file: string, space?: string) =>
-  `/api/files?${new URLSearchParams(space === undefined ? { message, file } : { message, file, space })}`
 
 interface MessageAttachmentsProps {
   message: string
@@ -22,7 +20,7 @@ export const MessageAttachments = ({ message, files, space }: MessageAttachments
         <a
           key={file.id}
           className="hover:border-primary/40 flex min-w-0 items-center gap-2.5 rounded-xl border bg-white p-2.5 text-sm"
-          href={fileUrl(message, file.id, space)}
+          href={linkTo('/api/files', { message, file: file.id, space })}
           download={file.name}
         >
           <span className="bg-accent text-primary grid size-8 shrink-0 place-items-center rounded-lg">

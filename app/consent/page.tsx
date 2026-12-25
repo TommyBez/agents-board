@@ -6,7 +6,6 @@ import { clientName } from '@/components/account/client-name'
 import { FieldsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
 import { readAuthorization } from '@/lib/accounts/authorization'
-import type { PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { fullName } from '@/lib/accounts/profile'
 import { getOAuthClientInfo } from '@/lib/connections/clients'
@@ -18,11 +17,7 @@ import { ConsentForm } from './consent-form'
 
 export const metadata: Metadata = { title: 'Autorizza un agente — T-Board' }
 
-interface ConsentPageProps {
-  searchParams: Promise<PageParams>
-}
-
-export default function ConsentPage({ searchParams }: ConsentPageProps) {
+export default function ConsentPage(props: PageProps<'/consent'>) {
   return (
     <Suspense
       fallback={
@@ -32,12 +27,12 @@ export default function ConsentPage({ searchParams }: ConsentPageProps) {
         </ConsentShell>
       }
     >
-      <Consent searchParams={searchParams} />
+      <Consent {...props} />
     </Suspense>
   )
 }
 
-const Consent = async ({ searchParams }: ConsentPageProps) => {
+const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
   const { query: signed } = await readAuthorization(await searchParams)
   if (signed === null) {
     return (

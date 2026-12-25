@@ -9,12 +9,7 @@ import { spaceSession } from '../../space'
 
 export const metadata = { title: 'Richiesta — T-Board' }
 
-interface SharedThreadPageProps {
-  params: Promise<{ space: string; thread: string }>
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}
-
-export default function SharedThreadPage({ params, searchParams }: SharedThreadPageProps) {
+export default function SharedThreadPage({ params, searchParams }: PageProps<'/spazi/[space]/conversazione/[thread]'>) {
   const route = Promise.all([params, searchParams]).then(([{ space, thread }, query]) => ({
     path: space,
     thread,

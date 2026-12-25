@@ -1,5 +1,4 @@
 import { Suspense } from 'react'
-import type { ReactNode } from 'react'
 
 import { Frame, FrameHeaderSkeleton } from '@/components/spaces/frame'
 import { FrameHeader } from '@/components/spaces/header'
@@ -9,9 +8,7 @@ import { isOpen, isReachable } from '@/lib/spaces/access'
 
 import { spaceOf } from './space'
 
-type Params = Promise<{ space: string }>
-
-const SpaceHeader = async ({ params }: { params: Params }) => {
+const SpaceHeader = async ({ params }: Pick<LayoutProps<'/spazi/[space]'>, 'params'>) => {
   const [{ space: path }, me] = await Promise.all([params, getSessionMember()])
   const space = me && (await spaceOf(me.userId, path))
   if (!space || !isReachable(space)) {
@@ -20,7 +17,7 @@ const SpaceHeader = async ({ params }: { params: Params }) => {
   return <FrameHeader me={me} space={space} live={isOpen(space) && <LiveUpdates space={path} />} />
 }
 
-export default function SpaceLayout({ children, params }: { children: ReactNode; params: Params }) {
+export default function SpaceLayout({ children, params }: LayoutProps<'/spazi/[space]'>) {
   return (
     <Frame
       header={

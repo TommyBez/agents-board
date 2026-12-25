@@ -28,6 +28,7 @@ import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
+import { linkTo } from '@/lib/links'
 import { snippet } from '@/lib/messages/snippet'
 import { MAX_PROJECT, PRIORITIES } from '@/lib/tasks/labels'
 import type { TaskFields } from '@/lib/tasks/labels'
@@ -220,7 +221,7 @@ const DueDate = ({ value, onChange }: { value: string; onChange: (value: string)
 export type TaskList = Paged<TasksPage>
 
 export const taskList = (channel: string, first?: TasksPage | Promise<TasksPage>): TaskList =>
-  paged((after) => `/api/tasks?${new URLSearchParams(after === undefined ? { channel } : { channel, dopo: after })}`, tasksPage, first)
+  paged((after) => linkTo('/api/tasks', { channel, dopo: after }), tasksPage, first)
 
 interface ChannelTasksProps {
   list: TaskList

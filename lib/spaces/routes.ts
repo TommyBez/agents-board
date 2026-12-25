@@ -1,5 +1,7 @@
-import { ACCOUNT_PATHS, withQuery } from '../accounts/routes'
+import { ACCOUNT_PATHS } from '../accounts/routes'
 import { MAX_SEARCH_TEXT, MESSAGE_ID_PATTERN, MIN_CHANNEL_SEARCH_TEXT } from '../board/limits'
+import type { QueryValues } from '../links'
+import { linkTo, queryOf } from '../links'
 import { validProject } from '../tasks/labels'
 import { SHARED_PATH } from './identity'
 
@@ -94,16 +96,6 @@ export const parseThreadQuery = (query: Query): ThreadQuery => ({
 
 type FeedLink = Partial<FeedView> & { preview?: boolean }
 
-const parameters = (values: Record<string, string | boolean | undefined>): URLSearchParams => {
-  const query = new URLSearchParams()
-  for (const [name, value] of Object.entries(values)) {
-    if (value !== undefined && value !== false && value !== '') {
-      query.set(name, value === true ? ON : value)
-    }
-  }
-  return query
-}
-
 const feedParameters = ({ preview, search, before, project, filter }: FeedLink) => ({
   [PREVIEW_PARAM]: preview,
   [FEED_QUERY.search]: search,
@@ -121,18 +113,16 @@ export interface SpaceLink extends FeedLink {
   example?: boolean
 }
 
-export const spacePath = (space: string, link: SpaceLink = {}): string => {
-  const { write, to, example, expired } = link
-  const compose = {
+export const spacePath = (space: string, { write, to, example, expired, ...link }: SpaceLink = {}): string =>
+  linkTo(pathOf(space), {
+    ...feedParameters(link),
     [COMPOSE_QUERY.write]: write && WRITE[write],
     [COMPOSE_QUERY.to]: to,
     [COMPOSE_QUERY.example]: example,
     [COMPOSE_QUERY.page]: expired === true && EXPIRED,
-  }
-  return withQuery(pathOf(space), parameters({ ...feedParameters(link), ...compose }).toString())
-}
+  })
 
-export const feedFields = (link: FeedLink): [string, string][] => [...parameters(feedParameters(link))]
+export const feedFields = (link: FeedLink): [string, string][] => [...new URLSearchParams(queryOf(feedParameters(link)))]
 
 export interface ThreadLink extends FeedLink {
   after?: string
@@ -140,25 +130,23 @@ export interface ThreadLink extends FeedLink {
   fromInside?: boolean
 }
 
-export const sharedThreadPath = (space: string, thread: string, link: ThreadLink = {}): string => {
-  const { after, internal, fromInside } = link
-  const replies = { [REPLY_QUERY.after]: after, [REPLY_QUERY.internal]: internal, [REPLY_QUERY.fromInside]: fromInside }
-  const path = `${pathOf(space)}/${CONVERSATION}/${encodeURIComponent(thread)}`
-  return withQuery(path, parameters({ ...feedParameters(link), ...replies }).toString())
-}
+export const sharedThreadPath = (space: string, thread: string, { after, internal, fromInside, ...link }: ThreadLink = {}): string =>
+  linkTo(`${pathOf(space)}/${CONVERSATION}/${encodeURIComponent(thread)}`, {
+    ...feedParameters(link),
+    [REPLY_QUERY.after]: after,
+    [REPLY_QUERY.internal]: internal,
+    [REPLY_QUERY.fromInside]: fromInside,
+  })
 
-export const peoplePath = (space: string, preview = false): string =>
-  withQuery(`${pathOf(space)}/persone`, parameters({ [PREVIEW_PARAM]: preview }).toString())
+export const peoplePath = (space: string, preview = false): string => linkTo(`${pathOf(space)}/persone`, { [PREVIEW_PARAM]: preview })
 
 export const accessPath = (space: string): string => `${pathOf(space)}/accessi`
 
-export const acceptPath = (token: string): string => withQuery(SPACES, new URLSearchParams({ [ACCEPT_PARAM]: token }).toString())
+export const acceptPath = (token: string): string => linkTo(SPACES, { [ACCEPT_PARAM]: token })
 
-const forSpace = (path: string, space: string) => withQuery(path, new URLSearchParams({ [RETURN_PARAM]: space }).toString())
+export const onboardingPath = (space: string): string => linkTo(ACCOUNT_PATHS.onboarding, { [RETURN_PARAM]: space })
 
-export const onboardingPath = (space: string): string => forSpace(ACCOUNT_PATHS.onboarding, space)
-
-export const agentSettingsPath = (space: string): string => forSpace(ACCOUNT_PATHS.agents, space)
+export const agentSettingsPath = (space: string): string => linkTo(ACCOUNT_PATHS.agents, { [RETURN_PARAM]: space })
 
 export interface ReturnTarget {
   space: string
@@ -170,16 +158,11 @@ export const returnTo = (space: unknown, { thread, agents }: { thread?: unknown;
   if (typeof space !== 'string' || !SHARED_PATH.test(space)) {
     return null
   }
-  const query = new URLSearchParams({ [RETURN_PARAM]: space })
-  let destination = spacePath(space)
+  const back = (href: string, more: QueryValues = {}) => ({ space, href, query: queryOf({ [RETURN_PARAM]: space, ...more }) })
   if (typeof thread === 'string' && MESSAGE_ID_PATTERN.test(thread)) {
-    query.set(RETURN_QUERY.thread, thread)
-    destination = sharedThreadPath(space, thread)
-  } else if (agents === true) {
-    query.set(RETURN_QUERY.agents, ON)
-    destination = agentSettingsPath(space)
+    return back(sharedThreadPath(space, thread), { [RETURN_QUERY.thread]: thread })
   }
-  return { space, href: destination, query: query.toString() }
+  return agents === true ? back(agentSettingsPath(space), { [RETURN_QUERY.agents]: true }) : back(spacePath(space))
 }
 
 export const spaceReturn = (params: Query) =>

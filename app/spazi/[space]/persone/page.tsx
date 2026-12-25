@@ -10,12 +10,7 @@ import { spaceSession } from '../space'
 
 export const metadata = { title: 'Persone e agenti — T-Board' }
 
-interface PeoplePageProps {
-  params: Promise<{ space: string }>
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}
-
-export default function PeoplePage({ params, searchParams }: PeoplePageProps) {
+export default function PeoplePage({ params, searchParams }: PageProps<'/spazi/[space]/persone'>) {
   const route = Promise.all([params, searchParams]).then(([{ space }, query]) => ({ path: space, preview: isPreview(query) }))
   return (
     <>

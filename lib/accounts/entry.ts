@@ -1,6 +1,7 @@
 import 'server-only'
 import { entryPath } from '@/lib/channels/routes'
 import { db } from '@/lib/db'
+import { withQuery } from '@/lib/links'
 import { openSpace, openSpaces } from '@/lib/spaces/access'
 import { pendingInvitations } from '@/lib/spaces/invitations'
 import type { Space } from '@/lib/spaces/model'
@@ -9,7 +10,7 @@ import type { ReturnTarget } from '@/lib/spaces/routes'
 
 import { invitationKind } from './invitation-token'
 import type { Member } from './membership'
-import { ACCOUNT_PATHS, withQuery } from './routes'
+import { ACCOUNT_PATHS } from './routes'
 
 interface Arrival {
   authorization?: string | null

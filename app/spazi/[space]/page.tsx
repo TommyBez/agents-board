@@ -14,12 +14,7 @@ import { spaceSession } from './space'
 
 export const metadata = { title: 'Richieste — T-Board' }
 
-interface RequestsPageProps {
-  params: Promise<{ space: string }>
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}
-
-export default function RequestsPage({ params, searchParams }: RequestsPageProps) {
+export default function RequestsPage({ params, searchParams }: PageProps<'/spazi/[space]'>) {
   const route = Promise.all([params, searchParams]).then(([{ space }, query]) => ({ path: space, query: parseRequestsQuery(query) }))
   return (
     <>

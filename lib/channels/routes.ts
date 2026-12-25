@@ -1,5 +1,7 @@
 import { MAX_STREAM_PAGES } from '../board/limits'
 import type { InboxView } from '../inbox/model'
+import { linkTo } from '../links'
+import type { QueryValues } from '../links'
 import { INTERNAL } from '../spaces/identity'
 import { accessPath, sharedThreadPath, spacePath, SPACES } from '../spaces/routes'
 import { HOME_CHANNEL, isInternalChannel } from './policy'
@@ -21,7 +23,7 @@ export const channelPath = (channel: string): string => (isInternalChannel(chann
 
 export const HOME_PATH = channelPath(HOME_CHANNEL)
 const NOTICE = { param: 'avviso', schedules: 'programmati' } as const
-export const SCHEDULES_NOTICE_PATH = `${HOME_PATH}?${NOTICE.param}=${NOTICE.schedules}`
+export const SCHEDULES_NOTICE_PATH = linkTo(HOME_PATH, { [NOTICE.param]: NOTICE.schedules })
 
 export const channelTasksPath = (channel: string): string => `${channelPath(channel)}/task`
 
@@ -41,30 +43,15 @@ export interface ThreadJump {
   pages?: number
 }
 
-const withQuery = (path: string, query: URLSearchParams): string => {
-  const search = String(query)
-  return search ? `${path}?${search}` : path
-}
+export const pagedPath = (view: string, pages = 1, jump: QueryValues = {}): string =>
+  linkTo(view, { ...jump, [THREAD_QUERY.pages]: pages > 1 && pages })
 
-export const threadIn = (view: string, id: string, { find = '', unread, all, pages = 1 }: ThreadJump = {}): string => {
-  const query = new URLSearchParams()
-  if (find) {
-    query.set(THREAD_QUERY.find, find)
-  }
-  if (unread !== undefined) {
-    query.set(THREAD_QUERY.unread, unread)
-  }
-  if (all === true) {
-    query.set(THREAD_QUERY.all, '1')
-  }
-  if (pages > 1) {
-    query.set(THREAD_QUERY.pages, String(pages))
-  }
-  return withQuery(`${view}/${THREAD_SEGMENT}/${encodeURIComponent(id)}`, query)
-}
-
-export const pagedPath = (view: string, pages = 1): string =>
-  withQuery(view, new URLSearchParams(pages > 1 ? { [THREAD_QUERY.pages]: String(pages) } : {}))
+export const threadIn = (view: string, id: string, { find, unread, all, pages }: ThreadJump = {}): string =>
+  pagedPath(`${view}/${THREAD_SEGMENT}/${encodeURIComponent(id)}`, pages, {
+    [THREAD_QUERY.find]: find,
+    [THREAD_QUERY.unread]: unread,
+    [THREAD_QUERY.all]: all,
+  })
 
 export const threadPath = (channel: string, thread: string): string => {
   if (!isInternalChannel(channel)) {

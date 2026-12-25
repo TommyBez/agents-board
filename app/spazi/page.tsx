@@ -123,19 +123,15 @@ const Overview = async ({ me, spaces }: { me: SessionMember; spaces: Space[] }) 
   )
 }
 
-interface SpacesPageProps {
-  searchParams: Promise<{ [ACCEPT_PARAM]?: string }>
-}
-
-export default function SpacesPage({ searchParams }: SpacesPageProps) {
+export default function SpacesPage(props: PageProps<'/spazi'>) {
   return (
     <Suspense fallback={<SpacesSkeleton />}>
-      <Spaces searchParams={searchParams} />
+      <Spaces {...props} />
     </Suspense>
   )
 }
 
-const Spaces = async ({ searchParams }: SpacesPageProps) => {
+const Spaces = async ({ searchParams }: PageProps<'/spazi'>) => {
   const query = await searchParams
   const token = query[ACCEPT_PARAM]
   const me = await getSessionUser()

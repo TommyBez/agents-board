@@ -14,19 +14,15 @@ import { getSessionUser } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Registrati — T-Board' }
 
-interface SignUpPageProps {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}
-
-export default function SignUpPage({ searchParams }: SignUpPageProps) {
+export default function SignUpPage(props: PageProps<'/sign-up'>) {
   return (
     <Suspense fallback={<AuthCardSkeleton />}>
-      <SignUp searchParams={searchParams} />
+      <SignUp {...props} />
     </Suspense>
   )
 }
 
-const SignUp = async ({ searchParams }: SignUpPageProps) => {
+const SignUp = async ({ searchParams }: PageProps<'/sign-up'>) => {
   const me = await getSessionUser()
   const query = await searchParams
   const token = query[INVITE_PARAM]

@@ -6,22 +6,21 @@ import { AuthForm } from '@/components/account/auth-form'
 import { AuthCard } from '@/components/account/form-ui'
 import { AuthCardSkeleton } from '@/components/account/skeletons'
 import { readAuthorization } from '@/lib/accounts/authorization'
-import type { PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { getSessionUser } from '@/lib/session'
 import { spaceReturn } from '@/lib/spaces/routes'
 
 export const metadata: Metadata = { title: 'Accedi — T-Board' }
 
-export default function SignInPage({ searchParams }: { searchParams: Promise<PageParams> }) {
+export default function SignInPage(props: PageProps<'/sign-in'>) {
   return (
     <Suspense fallback={<AuthCardSkeleton />}>
-      <SignIn searchParams={searchParams} />
+      <SignIn {...props} />
     </Suspense>
   )
 }
 
-const SignIn = async ({ searchParams }: { searchParams: Promise<PageParams> }) => {
+const SignIn = async ({ searchParams }: PageProps<'/sign-in'>) => {
   const params = await searchParams
   const authorization = await readAuthorization(params)
   if (authorization.state === 'invalid') {

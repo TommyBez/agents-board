@@ -14,6 +14,7 @@ import { useDialog, useDialogState } from '@/components/ui/dialog'
 import { highlighted } from '@/components/ui/message-body'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { channelPath, personPath, threadIn } from '@/lib/channels/routes'
+import { linkTo } from '@/lib/links'
 import { rankActors } from '@/lib/mentions'
 import type { SearchPage } from '@/lib/messages/search'
 import { snippet } from '@/lib/messages/snippet'
@@ -30,17 +31,6 @@ import { ResultsSkeleton } from './skeletons'
 import { useTaskComposer } from './task-composer'
 
 const SEARCH_DELAY = 230
-
-const searchUrl = (text: string, channel: string, after?: string) => {
-  const query = new URLSearchParams({ q: text })
-  if (channel) {
-    query.set('channel', channel)
-  }
-  if (after !== undefined) {
-    query.set('after', after)
-  }
-  return `/api/search?${query}`
-}
 
 const searchPage: z.ZodMiniType<SearchPage> = z.object({
   items: z.array(
@@ -60,7 +50,7 @@ interface Searched {
 const searching = (text: string, scope: string): Searched => ({
   key: `${scope}/${text}`,
   text,
-  list: paged((after) => searchUrl(text, scope, after), searchPage),
+  list: paged((after) => linkTo('/api/search', { q: text, channel: scope, after }), searchPage),
 })
 
 interface SearchDialogProps {
