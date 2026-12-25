@@ -30,9 +30,7 @@ export const readAccount = async (userId: string) => {
   }
   const { profile: person, ...account } = row
   const base = { userId, isAdmin: account.email === adminEmail(), ...account }
-  return person
-    ? { ...base, onboarded: true as const, ...person }
-    : { ...base, onboarded: false as const, handle: null, firstName: null, lastName: null }
+  return person ? { ...base, onboarded: true as const, ...person } : { ...base, onboarded: false as const }
 }
 
 export type Account = NonNullable<Awaited<ReturnType<typeof readAccount>>>
