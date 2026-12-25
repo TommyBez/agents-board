@@ -13,11 +13,9 @@ export const assigneeRecord = async (team: Board, writer: Board, assignee: strin
     return { for: null, label: null }
   }
   const principal = await boardPrincipal(team)
-  if (!isLocalPrincipal(principal)) {
-    return { for: profileActor(principal, assignee), label: null }
+  const local = isLocalPrincipal(principal)
+  if (local && assignee !== DEV_PROFILE) {
+    return { for: null, label: assignee }
   }
-  if (assignee === DEV_PROFILE) {
-    return { for: profileActor(await boardPrincipal(writer), DEV_PROFILE), label: null }
-  }
-  return { for: null, label: assignee }
+  return { for: profileActor(local ? await boardPrincipal(writer) : principal, assignee), label: null }
 }

@@ -37,27 +37,15 @@ export const progressOf = (items: { state: TaskState }[]) => {
 type ProjectTask = Pick<ChatTask, 'project' | 'channel' | 'state' | 'priority' | 'due' | 'id'>
 
 export const projectsOf = (tasks: ProjectTask[]) => {
-  const groups = new Map<string, ProjectTask[]>()
-  for (const task of tasks) {
-    if (!task.project) {
-      continue
-    }
-    const list = groups.get(task.project) ?? []
-    list.push(task)
-    groups.set(task.project, list)
-  }
-  return Array.from(groups, ([name, items]) => {
+  const names = new Set(tasks.map(({ project }) => project).filter(Boolean))
+  return Array.from(names, (name) => {
+    const items = tasks.filter(({ project }) => project === name)
     const active = items.filter((task) => !isFinished(task.state))
-    const nextDue =
-      active
-        .map(({ due }) => due)
-        .filter(Boolean)
-        .toSorted()[0] ?? null
     return {
       name,
       ...progressOf(items),
       channels: [...new Set(items.map(({ channel }) => channel))].toSorted(),
-      nextDue,
+      nextDue: active.flatMap(({ due }) => due || []).toSorted()[0] ?? null,
       urgent: active.filter((task) => task.priority === 'urgent').length,
       inProgress: active.filter((task) => task.state === 'claimed').length,
       waiting: active.filter((task) => task.state === 'waiting').length,

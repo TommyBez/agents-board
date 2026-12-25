@@ -6,7 +6,6 @@ import { actorHandle, isProfileAuthor, namesProfile, profileOf } from '../board/
 import { ownsTaskInstructions } from '../dev-agent/tasks'
 import { ASSIGNEE_LABEL } from './labels'
 import { AWAITING_APPROVAL, currentTask, isFinished, isOpen } from './state'
-import type { TaskState } from './state'
 
 export type TaskRoot = MessageView & { task: TaskView }
 
@@ -18,10 +17,7 @@ export const taskAssignee = (root: Pick<MessageView, 'labels' | 'task'>): string
     return DEV_PROFILE
   }
   const profile = typeof actor === 'string' && root.task ? profileOf(actor, root.task.owner) : null
-  if (profile !== null) {
-    return profile
-  }
-  return root.labels[ASSIGNEE_LABEL] ?? null
+  return profile ?? root.labels[ASSIGNEE_LABEL] ?? null
 }
 
 export const isDevTask = (root: Pick<MessageView, 'labels' | 'task'>): boolean => taskAssignee(root) === DEV_PROFILE
@@ -62,11 +58,8 @@ const ownsTask = (viewer: TaskViewer, root: TaskRoot, identities: Identities): b
 }
 
 export const mayClaim = (viewer: TaskViewer, root: Pick<MessageView, 'labels' | 'task'>): boolean => {
-  if (isDevTask(root)) {
-    return false
-  }
   const assignee = taskAssignee(root)
-  return (!viewer.shared && assignee === null) || assignee === viewer.profile
+  return assignee !== DEV_PROFILE && ((!viewer.shared && assignee === null) || assignee === viewer.profile)
 }
 
 export const holdsClaim = (viewer: TaskViewer, root: TaskRoot): boolean => {
@@ -88,19 +81,7 @@ export const mayInstructDev = (
 const mayHandToDev = (viewer: TaskViewer, root: TaskRoot, principal: string): boolean =>
   viewer.person.isAdmin && ownsTaskInstructions(root, principal, viewer.person.handle)
 
-interface Standing {
-  state: TaskState
-  dev: boolean
-  shared: boolean
-  inPerson: boolean
-  manage: boolean
-  owner: boolean
-  held: boolean
-  claimant: boolean
-  handToDev: boolean
-}
-
-const standingOn = (root: TaskRoot, viewer: TaskViewer, identities: Identities, principal: string): Standing => {
+const standingOn = (root: TaskRoot, viewer: TaskViewer, identities: Identities, principal: string) => {
   const manage = mayManageTask(viewer.person, root)
   const inPerson = actsInPerson(viewer)
   return {
@@ -115,6 +96,8 @@ const standingOn = (root: TaskRoot, viewer: TaskViewer, identities: Identities, 
     handToDev: mayHandToDev(viewer, root, principal),
   }
 }
+
+type Standing = ReturnType<typeof standingOn>
 
 const workCapabilities = ({ state, dev, shared, manage, owner, held, claimant }: Standing) => {
   const ready = state === 'ready'

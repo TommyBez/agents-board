@@ -20,7 +20,7 @@ import type { RefusalCode } from '@/lib/refusals'
 
 import { assigneeRecord } from './assignment'
 import type { AssigneeRecord } from './assignment'
-import { ASSIGNEE_LABEL, FIELD_KEYS, fieldCondition, fieldLabels, invalidFieldLabels, taskFields } from './labels'
+import { ASSIGNEE_LABEL, currentLabels, FIELD_KEYS, fieldLabels, invalidFieldLabels, taskFields } from './labels'
 import type { TaskFields } from './labels'
 import { DIRECT_COMPLETION_LEASE_SECONDS, MAX_LEASE_SECONDS, MAX_NEEDS } from './limits'
 import { actsInPerson, isDevTask, isTaskRoot, mayClaim, mayManageTask, taskAssignee, taskCapabilities } from './policy'
@@ -50,13 +50,12 @@ export const taskRootOf = (message: MessageView): TaskRoot => {
   return message
 }
 
-export const assertTaskAccess = async (actor: TaskActor, channel: string) => {
-  if (!actor.shared) {
-    return
+export const assertTaskAccess = async ({ shared }: TaskActor, channel: string) => {
+  if (shared) {
+    ensure(shared.space.path === channel, 'channel_unavailable')
+    const access = await shared.live()
+    ensure(access.canRead(channel), 'channel_unavailable')
   }
-  ensure(actor.shared.space.path === channel, 'channel_unavailable')
-  const access = await actor.shared.live()
-  ensure(access.canRead(channel), 'channel_unavailable')
 }
 
 const allowed = async (actor: TaskActor, root: TaskRoot) => {
@@ -82,8 +81,8 @@ export const claimToken = (actor: TaskViewer): string => {
   return createHmac('sha256', secret).update(`t-board-claim\n${actor.profile}`).digest('base64url')
 }
 
-export const checkAssignee = (directory: ReadonlySet<string> | null, assignee: string) => {
-  ensure(directory?.has(assignee) === true, 'invalid_assignee', assignee)
+export const checkAssignee = (directory: ReadonlySet<string> | null, assignee: string | null) => {
+  ensure(assignee === null || directory?.has(assignee) === true, 'invalid_assignee', assignee ?? undefined)
 }
 
 export const checkNeeds = async (actor: TaskViewer, channel: string, needs: string[], self?: string): Promise<string[]> => {
@@ -142,10 +141,10 @@ export const labelTask = async (
   change: { set?: Record<string, string>; unset?: string[]; if?: Record<string, string | null> }
 ) => {
   const can = await allowed(actor, root)
-  const [invalid] = invalidFieldLabels(change.set ?? {})
+  const { set = {}, unset = [] } = change
+  const [invalid] = invalidFieldLabels(set)
   ensure(!invalid, 'invalid_field', invalid)
-  const keys = new Set([...Object.keys(change.set ?? {}), ...(change.unset ?? [])])
-  ensure(can.edit || !FIELD_KEYS.some((key) => keys.has(key)), 'task_finished')
+  ensure(can.edit || !FIELD_KEYS.some((key) => key in set || unset.includes(key)), 'task_finished')
   await actor.board.label(root.id, change)
 }
 
@@ -157,7 +156,7 @@ export const setFields = async (actor: TaskActor, root: TaskRoot, fields: TaskFi
   )
   const set = fieldLabels(fields)
   const unset = FIELD_KEYS.filter((key) => !(key in set))
-  await labelTask(actor, root, { set, unset, if: fieldCondition(root.labels) })
+  await labelTask(actor, root, { set, unset, if: currentLabels(root.labels, FIELD_KEYS) })
 }
 
 export const setNeeds = async (actor: TaskActor, root: TaskRoot, needs: string[]) => {
@@ -247,17 +246,11 @@ export const completeNow = async (actor: TaskActor, root: TaskRoot, result: stri
   return await changed(actor, root, await claim.complete(result))
 }
 
-interface OwnerNotification {
-  owner: string
-  reply: string | null
-  resolved: boolean
-}
-
 export const blockTask = async (
   actor: TaskActor,
   root: TaskRoot,
   input: { reason: string; kind?: string; askOwner?: boolean; epoch?: number }
-): Promise<{ task: MessageView; notification?: OwnerNotification }> => {
+) => {
   const can = await allowed(actor, root)
   ensure(input.epoch === undefined || root.task.epoch === input.epoch, 'stale_epoch')
   const question = input.askOwner === true ? await ownerQuestion(actor, root, input.reason) : null
@@ -287,10 +280,9 @@ const ownerQuestion = async (actor: TaskActor, root: TaskRoot, reason: string) =
   return { handle, text }
 }
 
-const postQuestion = async (board: Board, root: TaskRoot, question: { handle: string; text: string }): Promise<OwnerNotification> => {
-  const owner = question.handle
+const postQuestion = async (board: Board, root: TaskRoot, { handle: owner, text }: { handle: string; text: string }) => {
   try {
-    const post = await board.reply(root.id, { text: question.text, noSync: true })
+    const post = await board.reply(root.id, { text, noSync: true })
     const resolved = mentionedActors(post.text).some((actor) => namesProfile(actor, owner))
     return { owner, reply: post.id, resolved }
   } catch (error) {
@@ -302,13 +294,11 @@ const postQuestion = async (board: Board, root: TaskRoot, question: { handle: st
 export const resumeTask = async (actor: TaskActor, root: TaskRoot) =>
   await changed(actor, root, await ownerBoard(actor, root).tasks.unblock(root.id))
 
-type UnblockOutcome = 'unblocked' | 'changed' | 'unconfirmed'
-
 export const unblockTask = async (
   actor: TaskActor,
   root: TaskRoot,
   input: { epoch?: number; answer?: { id: string; text: string; after?: string } } = {}
-): Promise<{ reply?: string; outcome: UnblockOutcome }> => {
+): Promise<{ reply?: string; outcome: 'unblocked' | 'changed' | 'unconfirmed' }> => {
   const can = await allowed(actor, root)
   ensure(can.owner, 'task_not_owned')
   ensure(!isDevTask(root), 'dev_assigned')
