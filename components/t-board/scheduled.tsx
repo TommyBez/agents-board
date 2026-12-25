@@ -1,15 +1,10 @@
 import 'server-only'
-import { CalendarClock, Paperclip } from 'lucide-react'
-import Link from 'next/link'
+import { CalendarClock } from 'lucide-react'
 
 import { schedules } from '@/app/(interno)/workspace'
-import { channelPath } from '@/lib/channels/routes'
-import { repeatName } from '@/lib/messages/repeats'
 
-import { CancelScheduleButton } from './cancel-schedule-button'
 import { Empty } from './empty'
-import { LocalDateTime } from './local-date-time'
-import { ThreadLink } from './thread-link'
+import { ScheduleRow } from './schedule-row'
 
 export const Scheduled = async () => {
   const pending = await schedules()
@@ -17,35 +12,7 @@ export const Scheduled = async () => {
     <div className="scroll-pane">
       <div className="mx-auto max-w-[930px] px-4 py-5 sm:px-7">
         {pending.length ? (
-          pending.map((schedule) => (
-            <article key={schedule.id} className="flex gap-4 border-t py-5">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <span className="font-semibold">
-                    <LocalDateTime value={schedule.next} />
-                  </span>
-                  {schedule.everyMs !== null && <span className="subtle">{repeatName(schedule.everyMs)}</span>}
-                  {schedule.thread === null ? (
-                    <Link className="text-primary font-medium hover:underline" href={channelPath(schedule.channel)}>
-                      #{schedule.channel}
-                    </Link>
-                  ) : (
-                    <ThreadLink id={schedule.thread} className="text-primary font-medium hover:underline">
-                      Risposta in #{schedule.channel}
-                    </ThreadLink>
-                  )}
-                </div>
-                <p className="mt-2 line-clamp-4 text-[15px] wrap-anywhere whitespace-pre-wrap">{schedule.text}</p>
-                {schedule.files > 0 && (
-                  <span className="subtle mt-2 flex items-center gap-1">
-                    <Paperclip size={14} />
-                    {schedule.files}
-                  </span>
-                )}
-              </div>
-              <CancelScheduleButton id={schedule.id} next={schedule.next} channel={schedule.channel} repeats={Boolean(schedule.everyMs)} />
-            </article>
-          ))
+          pending.map((schedule) => <ScheduleRow key={schedule.id} {...schedule} />)
         ) : (
           <div className="pt-[12vh]">
             <Empty icon={CalendarClock} title="Nessun invio in programma" />
