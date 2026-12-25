@@ -12,8 +12,8 @@ export const GET = workspaceOrSpaceRoute(async ({ member, query, access }) => {
   const file = message?.attachments.find((entry) => entry.id === attachmentId)
   admit(message && !message.deleted && file, 404)
   const response = await board.download(file.id)
-  const live = response.ok ? await access.recheck() : null
-  if (live?.canRead(root.channel) !== true) {
+  const live = await access.recheck()
+  if (!live.canRead(root.channel)) {
     await response.body?.cancel()
     admit(false, 404)
   }

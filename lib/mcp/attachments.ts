@@ -69,7 +69,6 @@ export const readAttachment = async ({ board, rootOf }: Caller, messageId: strin
     `"${name}" is ${formatMB(size)}; read_attachment returns files up to ${formatMB(MAX_DOWNLOAD_BYTES)}.`
   )
   const response = await board.download(id)
-  demand(response.ok, 'download_failed', `The board answered ${response.status} for "${name}".`)
   const bytes = Buffer.from(await response.arrayBuffer())
   demand(bytes.byteLength <= MAX_DOWNLOAD_BYTES, 'attachment_too_large', `"${name}" is larger than ${formatMB(MAX_DOWNLOAD_BYTES)}.`)
   const type = response.headers.get('content-type') ?? attachment.type
