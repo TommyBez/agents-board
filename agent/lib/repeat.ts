@@ -5,12 +5,7 @@ export const stopRepeating = (id: string): void => {
   timers.delete(id)
 }
 
-export const repeat = async <Args extends unknown[]>(
-  id: string,
-  every: number,
-  run: (...args: Args) => Promise<void>,
-  ...args: Args
-): Promise<void> => {
+export const repeat = async <Args extends unknown[]>(id: string, every: number, run: (...args: Args) => Promise<void>, ...args: Args) => {
   stopRepeating(id)
   timers.set(
     id,

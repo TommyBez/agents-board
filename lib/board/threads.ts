@@ -1,5 +1,5 @@
 import 'server-only'
-import type { Board, MessageView, ThreadView } from '@vercel/board'
+import type { Board, MessageView } from '@vercel/board'
 
 import { team } from '@/lib/board'
 import type { ChannelAccess } from '@/lib/channels/visibility'
@@ -34,11 +34,7 @@ export const findMessage = async (board: Board, root: MessageView, id: string): 
   return null
 }
 
-export const readableThread = async (
-  id: string,
-  access: Pick<ChannelAccess, 'canRead'>,
-  options: { after?: string; limit: number }
-): Promise<ThreadView | null> => {
+export const readableThread = async (id: string, access: Pick<ChannelAccess, 'canRead'>, options: { after?: string; limit: number }) => {
   const thread = MESSAGE_ID_PATTERN.test(id) ? await orNull(team.thread(id, options)) : null
   return thread && access.canRead(thread.message.channel) ? { ...thread, message: currentTask(thread.message) } : null
 }

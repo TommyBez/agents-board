@@ -12,11 +12,7 @@ import { runAction } from '@/lib/run-action'
 import type { SessionMember } from '@/lib/session'
 import { UserError } from '@/lib/user-error'
 
-const administer = async (
-  target: string,
-  change: (target: string, admin: SessionMember) => Promise<void>,
-  failure?: string
-): Promise<ActionResult> =>
+const administer = async (target: string, change: (target: string, admin: SessionMember) => Promise<void>, failure?: string) =>
   await runAction(
     'administrator',
     async (me) => {

@@ -14,11 +14,7 @@ import { isTaskRoot } from './policy'
 import type { TaskRoot } from './policy'
 import * as web from './web'
 
-const onTask = async (
-  id: string,
-  change: (actor: commands.TaskActor, root: TaskRoot) => Promise<ActionResult>,
-  wording?: Wording
-): Promise<ActionResult> =>
+const onTask = async (id: string, change: (actor: commands.TaskActor, root: TaskRoot) => Promise<ActionResult>, wording?: Wording) =>
   await memberAction(async (member) => {
     const root = await readableRoot(id, await internalAccess(member.userId))
     demand(isTaskRoot(root), 'Task non trovato.')

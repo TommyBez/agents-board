@@ -52,10 +52,7 @@ export const runAction = async <Allowed extends Gate>(
     return typeof outcome === 'string' ? { ok: false, error: outcome } : await operation(outcome)
   }, wording)
 
-export const memberAction = async (
-  operation: (member: SessionMember) => Promise<ActionResult>,
-  wording?: Wording
-): Promise<ActionResult> => {
+export const memberAction = async (operation: (member: SessionMember) => Promise<ActionResult>, wording?: Wording) => {
   const result = await runAction('member', operation, wording)
   if (result.ok) {
     refresh()
