@@ -5,8 +5,8 @@ import { APIError } from 'better-auth/api'
 import { auth } from '@/lib/auth'
 import { MCP_RESOURCE_METADATA_URL, MCP_RESOURCE_URL } from '@/lib/connections/resource'
 import { MCP_READ_SCOPE, MCP_SCOPES } from '@/lib/connections/scopes'
-import { cors } from '@/lib/mcp/cors'
 import { checkGrant } from '@/lib/mcp/grant'
+import { cors } from '@/lib/mcp/metadata'
 import { mcpHandler } from '@/lib/mcp/server'
 
 export const maxDuration = 300
