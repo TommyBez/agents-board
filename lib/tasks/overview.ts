@@ -1,6 +1,6 @@
 import { PRIORITIES } from './labels'
 import type { ChatTask } from './queries'
-import { isFinished, laneFor, needsReview } from './state'
+import { isFinished, needsReview, TASK_STATE } from './state'
 import type { TaskState } from './state'
 
 const NO_DATE = '9999-12-31'
@@ -16,7 +16,7 @@ export const overdue = (task: ChatTask, today: string) => Boolean(!isFinished(ta
 
 export const compareTasks = (a: ChatTask, b: ChatTask) =>
   Number(needsDecision(b)) - Number(needsDecision(a)) ||
-  Number(laneFor(a.state).id === 'closed') - Number(laneFor(b.state).id === 'closed') ||
+  Number(TASK_STATE[a.state].lane === 'closed') - Number(TASK_STATE[b.state].lane === 'closed') ||
   PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) ||
   (a.due || NO_DATE).localeCompare(b.due || NO_DATE) ||
   a.createdAt.localeCompare(b.createdAt)

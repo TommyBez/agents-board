@@ -1,6 +1,6 @@
 import { concerns, needsDecision, overdue } from '@/lib/tasks/overview'
 import type { ChatTask } from '@/lib/tasks/queries'
-import { isFinished, laneFor, TASK_STATE } from '@/lib/tasks/state'
+import { isFinished, TASK_STATE } from '@/lib/tasks/state'
 import type { TaskState } from '@/lib/tasks/state'
 
 interface Perspective {
@@ -8,9 +8,9 @@ interface Perspective {
   today: string
 }
 
-const inState = <State extends TaskState>(state: State) => ({
+const inState = <State extends TaskState>(state: State, label: string = TASK_STATE[state].name) => ({
   value: state,
-  label: TASK_STATE[state].plural,
+  label,
   matches: (task: ChatTask) => task.state === state,
 })
 
@@ -26,12 +26,12 @@ export const STATUS_FILTERS = [
   inState('ready'),
   inState('claimed'),
   inState('waiting'),
-  inState('blocked'),
+  inState('blocked', 'Bloccati'),
   { value: 'decision', label: 'Da decidere', matches: needsDecision },
   { value: 'overdue', label: 'In ritardo', matches: (task, { today }) => overdue(task, today) },
   { value: 'urgent', label: 'Urgenti', matches: (task) => task.priority === 'urgent' && !isFinished(task.state) },
-  inState('failed'),
-  { value: 'done', label: 'Chiusi', matches: (task) => laneFor(task.state).id === 'closed' },
+  inState('failed', 'Falliti'),
+  { value: 'done', label: 'Chiusi', matches: (task) => TASK_STATE[task.state].lane === 'closed' },
 ] as const satisfies readonly { value: string; label: string; matches: (task: ChatTask, perspective: Perspective) => boolean }[]
 export type StatusFilter = (typeof STATUS_FILTERS)[number]['value']
 

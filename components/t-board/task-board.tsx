@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { channelTasksPath } from '@/lib/channels/routes'
 import { compareTasks, concerns, mine, projectsOf } from '@/lib/tasks/overview'
 import type { ChatTask, TasksPage } from '@/lib/tasks/queries'
-import { LANES, laneFor } from '@/lib/tasks/state'
+import { LANES, TASK_STATE } from '@/lib/tasks/state'
 import type { WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -61,7 +61,7 @@ const useLayout = (tasks: ChatTask[], personal: boolean) => {
       observer.disconnect()
     }
   }, [])
-  const lanes = new Set(tasks.map((task) => laneFor(task.state).id))
+  const lanes = new Set(tasks.map((task) => TASK_STATE[task.state].lane))
   const layout = preferred ?? (!personal && fits && lanes.size > 1 ? 'kanban' : 'list')
   return { pane, layout, setPreferred }
 }
@@ -191,7 +191,7 @@ const TaskRows = ({ tasks, ...shown }: ResultsProps) => (
 const Kanban = ({ tasks, ...shown }: ResultsProps) => (
   <div className="flex snap-x items-start gap-3 overflow-x-auto pb-4 @4xl:grid @4xl:grid-cols-4">
     {LANES.map(({ id, name, tone }) => {
-      const items = tasks.filter((task) => laneFor(task.state).id === id)
+      const items = tasks.filter((task) => TASK_STATE[task.state].lane === id)
       return (
         <section
           key={id}
