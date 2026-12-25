@@ -52,18 +52,16 @@ export const readingTools = {
       limit: limitField(100, 20),
     },
     shared: {},
-    run: async ({ channel, label, mentions, text, before, limit }, caller) => {
-      const byLabel = label !== undefined && label !== ''
-      const byMention = mentions !== undefined && mentions !== ''
+    run: async ({ channel, label = '', mentions = '', text, before, limit }, caller) => {
       const page = await caller.board.threads({
         channel: caller.channel(channel),
-        label: byLabel ? [label] : undefined,
-        mentions: byMention ? await mentionFilter(mentions) : undefined,
+        label: label ? [label] : undefined,
+        mentions: mentions ? await mentionFilter(mentions) : undefined,
         text,
         before,
         limit,
       })
-      const labelOnly = byLabel && !byMention && text === undefined && typeof page.older !== 'string'
+      const labelOnly = label !== '' && !mentions && text === undefined && typeof page.older !== 'string'
       const threads = await threadViews(caller, labelOnly ? page.threads.toSorted(newestFirst) : page.threads)
       return labelOnly ? { threads, truncated: threads.length >= limit } : { threads, older: page.older ?? null, scanned: page.scanned }
     },
@@ -85,25 +83,26 @@ export const readingTools = {
     run: async ({ id, after, limit }, caller) => {
       const root = await caller.rootOf(id)
       const start = after ?? root.id
-      const thread = await caller.board.thread(id, { after: start, limit: limit + 1 })
-      const page = thread.replies.slice(0, limit)
-      const more = thread.replies.length > limit
+      const { message, replies, schedules = [], cursor } = await caller.board.thread(id, { after: start, limit: limit + 1 })
+      const page = replies.slice(0, limit)
+      const more = replies.length > limit
+      const newest = page.at(-1)?.id ?? start
       const [views, active] = await Promise.all([
-        viewsFor(caller, [thread.message, ...page]),
+        viewsFor(caller, [message, ...page]),
         after === undefined ? activeInThread(caller.board, root.channel, root.id) : [],
       ])
       return {
-        decision: caller.space && thread.message.task ? await publicDecision(caller.space.id, root.id) : undefined,
-        root: thread.message.task ? views.task(thread.message) : views.message(thread.message),
+        decision: caller.space && message.task ? await publicDecision(caller.space.id, root.id) : undefined,
+        root: message.task ? views.task(message) : views.message(message),
         url: APP_URL + threadPath(root.channel, root.id),
-        dependencies: after === undefined && thread.message.task ? views.dependencies(thread.message) : undefined,
+        dependencies: after === undefined && message.task ? views.dependencies(message) : undefined,
         active: nonEmpty(active),
         replies: page.filter((reply) => !reply.deleted).map(views.message),
-        nextAfter: more ? (page.at(-1)?.id ?? null) : null,
+        nextAfter: more ? newest : null,
         complete: !more,
-        newestReply: more ? undefined : (page.at(-1)?.id ?? start),
-        waitCursor: thread.cursor,
-        pendingSchedules: nonEmpty(thread.schedules ?? [])?.length,
+        newestReply: more ? undefined : newest,
+        waitCursor: cursor,
+        pendingSchedules: schedules.length || undefined,
       }
     },
   }),
