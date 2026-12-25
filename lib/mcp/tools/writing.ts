@@ -62,10 +62,9 @@ const messagePayload = async (caller: Caller, channel: string, input: z.infer<ty
 }
 
 const mentionDetails = (text: string, mentions: Mentioned[] = []) => {
-  const resolved = new Set(mentions.map((mention) => mention.actor?.id))
   const exact = mentionedActors(text)
-    .filter((actor) => !resolved.has(actor))
-    .map((actor) => ({ written: `@${actorHandle(actor)}`, resolvedTo: actorHandle(actor) }))
+    .filter((id) => !mentions.some(({ actor }) => actor?.id === id))
+    .map((id) => ({ written: `@${actorHandle(id)}`, resolvedTo: actorHandle(id) }))
   const rows = mentions.map(({ written, actor, candidates }) => ({
     written,
     resolvedTo: actor ? actorHandle(actor.handle) : null,

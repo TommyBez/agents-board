@@ -82,8 +82,5 @@ export const idempotentId = (caller: Caller, key: string): string => `mcp-${idem
 
 export const mentionFilter = async (handle: string): Promise<string> => {
   const bare = handle.trim().replace(/^@/u, '')
-  if (bare === 'me' || bare.includes(':')) {
-    return bare
-  }
-  return profileActor(await boardPrincipal(team), normalizeHandle(bare))
+  return bare === 'me' || bare.includes(':') ? bare : profileActor(await boardPrincipal(team), normalizeHandle(bare))
 }
