@@ -33,33 +33,28 @@ const EMPTY_TITLES: Record<InboxView, string> = {
   snoozed: 'Nessuna conversazione posticipata',
 }
 
-const Inbox = async ({ view }: { view: InboxView }) => {
-  const { items, more } = await inbox(view)
-  return (
-    <div className="scroll-pane">
-      <div className="mx-auto max-w-[980px] px-4 py-5 sm:px-7">
-        {items.length > 0 ? (
-          <div className={ROW_LIST}>
-            {items.map((row) => (
-              <InboxRow key={row.id} row={row} view={view} />
-            ))}
-          </div>
-        ) : (
-          <div className="pt-[12vh]">
-            <Empty icon={view === 'snoozed' ? AlarmClock : CheckCheck} title={EMPTY_TITLES[view]} />
-          </div>
-        )}
-        {more && <p className="subtle pt-4 text-center">Mostrate le {INBOX_LIMIT} conversazioni più recenti</p>}
-      </div>
-    </div>
-  )
-}
-
 export const inboxFolder = (view: InboxView) => {
   const InboxFolder = ({ children }: { children: ReactNode }) => (
     <>
       <ViewMain fallback={<InboxSkeleton />}>
-        <Inbox view={view} />
+        {inbox(view).then(({ items, more }) => (
+          <div className="scroll-pane">
+            <div className="mx-auto max-w-[980px] px-4 py-5 sm:px-7">
+              {items.length > 0 ? (
+                <div className={ROW_LIST}>
+                  {items.map((row) => (
+                    <InboxRow key={row.id} row={row} view={view} />
+                  ))}
+                </div>
+              ) : (
+                <div className="pt-[12vh]">
+                  <Empty icon={view === 'snoozed' ? AlarmClock : CheckCheck} title={EMPTY_TITLES[view]} />
+                </div>
+              )}
+              {more && <p className="subtle pt-4 text-center">Mostrate le {INBOX_LIMIT} conversazioni più recenti</p>}
+            </div>
+          </div>
+        ))}
       </ViewMain>
       {children}
     </>

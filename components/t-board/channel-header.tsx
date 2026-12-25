@@ -15,11 +15,7 @@ import { SearchButton } from './search'
 import { ChannelActionsSkeleton, ChannelTabsSkeleton } from './skeletons'
 import { NewTaskButton } from './task-composer'
 
-interface ChannelProps {
-  channel: Promise<string>
-}
-
-export const ChannelHeader = ({ channel }: ChannelProps) => {
+export const ChannelHeader = ({ channel }: { channel: Promise<string> }) => {
   const members = channel.then(channelMembers)
   return (
     <header className="@container shrink-0 border-b">
@@ -27,7 +23,13 @@ export const ChannelHeader = ({ channel }: ChannelProps) => {
         <NavigationButton />
         <h1 className="panel-title flex min-w-0 items-center gap-1.5">
           <Suspense fallback={<PublicIcon />}>
-            <ChannelIcon channel={channel} />
+            {Promise.all([channel, directory()]).then(([path, { channels }]) =>
+              channels.find((item) => item.path === path)?.isPrivate === true ? (
+                <LockKeyhole className="text-muted-foreground size-[18px] shrink-0" aria-label="Privato" />
+              ) : (
+                <PublicIcon />
+              )
+            )}
           </Suspense>
           <Suspense fallback={<Skeleton className="h-5 w-36" />}>
             <span className="truncate">{channel}</span>
@@ -59,7 +61,17 @@ export const ChannelHeader = ({ channel }: ChannelProps) => {
           taskCount={
             <RegionError>
               <Suspense fallback={null}>
-                <TaskCount channel={channel} />
+                {channel.then(channelTasks).then(({ items, next }) => {
+                  const count = items.filter((task) => !isFinished(task.state)).length
+                  return (
+                    count > 0 && (
+                      <span className="bg-secondary text-secondary-foreground rounded-md px-1.5 text-xs leading-5 font-medium tabular-nums">
+                        {count}
+                        {next !== null && '+'}
+                      </span>
+                    )
+                  )
+                })}
               </Suspense>
             </RegionError>
           }
@@ -70,25 +82,3 @@ export const ChannelHeader = ({ channel }: ChannelProps) => {
 }
 
 const PublicIcon = () => <Hash className="text-muted-foreground size-5 shrink-0" />
-
-const ChannelIcon = async ({ channel }: ChannelProps) => {
-  const [path, { channels }] = await Promise.all([channel, directory()])
-  return channels.find((item) => item.path === path)?.isPrivate === true ? (
-    <LockKeyhole className="text-muted-foreground size-[18px] shrink-0" aria-label="Privato" />
-  ) : (
-    <PublicIcon />
-  )
-}
-
-const TaskCount = async ({ channel }: ChannelProps) => {
-  const tasks = await channelTasks(await channel)
-  const count = tasks.items.filter((task) => !isFinished(task.state)).length
-  return (
-    count > 0 && (
-      <span className="bg-secondary text-secondary-foreground rounded-md px-1.5 text-xs leading-5 font-medium tabular-nums">
-        {count}
-        {tasks.next !== null && '+'}
-      </span>
-    )
-  )
-}

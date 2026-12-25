@@ -190,7 +190,10 @@ const Toolbar = ({ space, me, query, feed, destination }: RequestsProps) => {
             {FEED_FILTERS[f].name}
             {f === 'decision' && (
               <Suspense fallback={null}>
-                <DecisionCount feed={feed} />
+                {feed.then(({ items }) => {
+                  const count = items.filter((row) => row.decides).length
+                  return count > 0 && <span className="bg-primary rounded-md px-1.5 text-xs text-white">{count}</span>
+                })}
               </Suspense>
             )}
           </Link>
@@ -198,7 +201,13 @@ const Toolbar = ({ space, me, query, feed, destination }: RequestsProps) => {
       </nav>
       {filter === 'projects' && (
         <Suspense fallback={<Skeleton className="h-8 w-40 rounded-md" />}>
-          <Projects feed={feed} destination={destination} />
+          {feed.then(({ items }) => (
+            <nav aria-label="Progetti" className="flex flex-wrap items-center gap-2">
+              {Array.from(new Set(items.map((row) => row.project).filter(Boolean)), (name) => (
+                <ButtonLink label={name} className="small" key={name} href={destination({ project: name, before: '' })} />
+              ))}
+            </nav>
+          ))}
         </Suspense>
       )}
       {project && (
@@ -207,24 +216,6 @@ const Toolbar = ({ space, me, query, feed, destination }: RequestsProps) => {
         </Link>
       )}
     </div>
-  )
-}
-
-const DecisionCount = async ({ feed }: Pick<RequestsProps, 'feed'>) => {
-  const { items } = await feed
-  const count = items.filter((row) => row.decides).length
-  return count > 0 && <span className="bg-primary rounded-md px-1.5 text-xs text-white">{count}</span>
-}
-
-const Projects = async ({ feed, destination }: Pick<RequestsProps, 'feed' | 'destination'>) => {
-  const { items } = await feed
-  const names = new Set(items.map((row) => row.project).filter(Boolean))
-  return (
-    <nav aria-label="Progetti" className="flex flex-wrap items-center gap-2">
-      {Array.from(names, (name) => (
-        <ButtonLink label={name} className="small" key={name} href={destination({ project: name, before: '' })} />
-      ))}
-    </nav>
   )
 }
 

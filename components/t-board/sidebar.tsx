@@ -73,7 +73,22 @@ export const Sidebar = () => (
     <div className="safe-bottom border-sidebar-border shrink-0 border-t px-3 pt-2.5">
       <LiveUpdates />
       <Suspense fallback={<AccountSkeleton />}>
-        <AccountFooter />
+        {Promise.all([workspaceSession(), viewerActor()]).then(([{ member }, viewer]) => (
+          <AccountPopover
+            handle={viewer.handle}
+            isAdmin={member.isAdmin}
+            side="top"
+            align="start"
+            trigger={
+              <PopoverTrigger title="Menu account" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
+                <span className="sr-only">Menu account</span>
+                <Avatar {...viewer} />
+                <span className="text-foreground min-w-0 flex-1 truncate text-[14px] font-semibold">{viewer.name}</span>
+                <ChevronsUpDown />
+              </PopoverTrigger>
+            }
+          />
+        ))}
       </Suspense>
     </div>
   </>
@@ -143,7 +158,19 @@ const PeopleSection = ({ agents }: { agents: boolean }) => {
         </PeopleButton>
       </h2>
       <Suspense fallback={<PeopleSkeleton />}>
-        <PeopleLinks agents={agents} />
+        {Promise.all([members(agents), viewerActor()]).then(([people, viewer]) => (
+          <div className="[&>:nth-child(n+6):not([aria-current])]:hidden">
+            {people.map((actor) => (
+              <NavLink key={actor.handle} href={personPath(actor.handle)} className="nav-item" title={`Task di @${actor.handle}`}>
+                <Avatar {...actor} size="sm" />
+                <span className="truncate">{actor.name}</span>
+                {actor.via !== undefined && <span className="text-sidebar-muted ml-auto min-w-0 truncate text-xs">@{actor.via}</span>}
+                {actor.role !== undefined && <span className="text-sidebar-muted ml-auto truncate text-xs">{actor.role}</span>}
+                {actor.handle === viewer.handle && <span className="text-sidebar-muted ml-auto text-xs">Tu</span>}
+              </NavLink>
+            ))}
+          </div>
+        ))}
       </Suspense>
       {agents && (
         <Link href={ACCOUNT_PATHS.agents} className="nav-item text-sidebar-muted text-[13px]">
@@ -160,41 +187,4 @@ const PeopleSection = ({ agents }: { agents: boolean }) => {
 const members = async (agents: boolean) => {
   const everyone = await actors()
   return everyone.filter((actor) => (actor.kind !== 'human') === agents)
-}
-
-const PeopleLinks = async ({ agents }: { agents: boolean }) => {
-  const [people, viewer] = await Promise.all([members(agents), viewerActor()])
-  return (
-    <div className="[&>:nth-child(n+6):not([aria-current])]:hidden">
-      {people.map((actor) => (
-        <NavLink key={actor.handle} href={personPath(actor.handle)} className="nav-item" title={`Task di @${actor.handle}`}>
-          <Avatar {...actor} size="sm" />
-          <span className="truncate">{actor.name}</span>
-          {actor.via !== undefined && <span className="text-sidebar-muted ml-auto min-w-0 truncate text-xs">@{actor.via}</span>}
-          {actor.role !== undefined && <span className="text-sidebar-muted ml-auto truncate text-xs">{actor.role}</span>}
-          {actor.handle === viewer.handle && <span className="text-sidebar-muted ml-auto text-xs">Tu</span>}
-        </NavLink>
-      ))}
-    </div>
-  )
-}
-
-const AccountFooter = async () => {
-  const [{ member }, viewer] = await Promise.all([workspaceSession(), viewerActor()])
-  return (
-    <AccountPopover
-      handle={viewer.handle}
-      isAdmin={member.isAdmin}
-      side="top"
-      align="start"
-      trigger={
-        <PopoverTrigger title="Menu account" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
-          <span className="sr-only">Menu account</span>
-          <Avatar {...viewer} />
-          <span className="text-foreground min-w-0 flex-1 truncate text-[14px] font-semibold">{viewer.name}</span>
-          <ChevronsUpDown />
-        </PopoverTrigger>
-      }
-    />
-  )
 }
