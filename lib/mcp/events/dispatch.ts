@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 
 import { db } from '@/lib/db'
 import { mcpEventSubscription as subscriptions } from '@/lib/db/schema'
-import { MAX_ATTEMPTS, workspaceId } from '@/lib/queue'
+import { MAX_ATTEMPTS } from '@/lib/queue'
 
 import { eventsEnabled, mayDeliver } from './policy'
 import { decodeJob } from './queue'
@@ -14,13 +14,13 @@ import type { WebhookTransport } from './webhook'
 const FINAL_STATUSES = new Set([410, 413])
 
 export const dispatch = async (payload: string, attempt: number, transport: WebhookTransport = postPublic) => {
-  const { id, sourceId, subscriptionId, generation, notice } = await decodeJob(payload)
-  if (!eventsEnabled() || sourceId !== workspaceId()) {
+  const { id, subscriptionId, generation, notice } = await decodeJob(payload)
+  if (!eventsEnabled()) {
     return
   }
   const sameGeneration = eq(subscriptions.generation, generation)
   const stored = await liveSubscription(subscriptionId, sameGeneration)
-  if (stored?.name !== notice.name || !(await mayDeliver(stored.principal, stored.arguments, notice.data))) {
+  if (!stored || !(await mayDeliver(stored.principal, stored.arguments, notice.data))) {
     return
   }
   const current = await liveSubscription(subscriptionId, sameGeneration)

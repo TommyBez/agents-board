@@ -22,7 +22,6 @@ const RECIPIENT_PAGE = 100
 
 const deliverySchema = z.object({
   id: z.string(),
-  sourceId: z.string(),
   subscriptionId: z.string(),
   generation: z.string(),
   notice: noticeSchema,
@@ -60,7 +59,6 @@ export const publishBoardEvent = async (event: BoardEventView) => {
   if (!notice) {
     return
   }
-  const sourceId = workspaceId()
   const pointer = notice.data
   const recipientPages = pages(async (after = '') => {
     const items = await db
@@ -89,8 +87,8 @@ export const publishBoardEvent = async (event: BoardEventView) => {
   for await (const { items: recipients } of recipientPages) {
     const batch = await Promise.all(
       recipients.map(async ({ id: subscriptionId, generation }) => {
-        const id = digestOf([sourceId, subscriptionId, generation, notice.eventId])
-        const job: Delivery = { id, sourceId, subscriptionId, generation, notice }
+        const id = digestOf([workspaceId(), subscriptionId, generation, notice.eventId])
+        const job: Delivery = { id, subscriptionId, generation, notice }
         return { payload: await seal(PURPOSE, JSON.stringify(job)), idempotencyKey: id }
       })
     )

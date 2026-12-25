@@ -132,7 +132,7 @@ export const subscriptionsStore: ExperimentalMcpSubscriptionStore = {
       if (!row.reservedUntil && row.generation !== null) {
         return state(row, truncated)
       }
-      demandAccess(row.reservedUntil !== null && row.reservedUntil > now && row.sourceId === workspaceId())
+      demandAccess(row.reservedUntil !== null && row.reservedUntil > now)
       const renew = row.expiresAt !== null && row.expiresAt > now && !row.suspended
       context.signal.throwIfAborted()
       const [saved] = await tx
