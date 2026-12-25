@@ -26,6 +26,6 @@ export const RecipientSelect = ({ label, empty, people, client, hint = '', ...se
         </option>
       ))}
     </select>
-    {hint !== '' && <span className="text-muted-foreground font-normal">{hint}</span>}
+    {hint && <span className="text-muted-foreground font-normal">{hint}</span>}
   </label>
 )
