@@ -1,40 +1,8 @@
-import type { ThreadView } from '@vercel/board'
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
 import { channelSchema, cursorSchema, messageIdSchema } from '../../lib/inputs'
-import type { AdminFacts } from '../lib/admin'
 import { openWorkspace, readableChannelIn, seenMessage, seenTask, threadIn } from '../lib/workspace'
-import type { Workspace } from '../lib/workspace'
-
-const seenThread = (view: Pick<ThreadView, 'message' | 'replies'>, facts: AdminFacts, isFirstPage: boolean) => ({
-  channel: view.message.channel,
-  thread: view.message.id,
-  task: seenTask(view.message),
-  messages: [...(isFirstPage ? [view.message] : []), ...view.replies]
-    .filter((message) => !message.deleted)
-    .map((message) => seenMessage(message, facts)),
-})
-
-const rootIdOf = async (workspace: Workspace, id: string): Promise<string> => {
-  const { message } = await threadIn(workspace, id, { limit: 1 })
-  return message.id
-}
-
-const recentThreads = async (workspace: Workspace, path: string, page: { before?: string; limit: number }) => {
-  const channel = readableChannelIn(workspace, path)
-  const { threads, older } = await workspace.dev.threads({ channel: channel.path, ...page })
-  return {
-    channel: channel.path,
-    threads: threads.map(({ message, replies, last }) => ({
-      ...seenMessage(message, workspace.facts),
-      task: seenTask(message),
-      replies,
-      last: last ? seenMessage(last, workspace.facts) : null,
-    })),
-    older: older ?? null,
-  }
-}
 
 export default defineTool({
   description: [
@@ -53,11 +21,30 @@ export default defineTool({
   }),
   async execute({ thread, channel, after, before, limit }, ctx) {
     const workspace = await openWorkspace(ctx)
+    const { turn, facts, dev } = workspace
     if (channel !== undefined) {
-      return await recentThreads(workspace, channel, { before, limit })
+      const { path } = readableChannelIn(workspace, channel)
+      const { threads, older } = await dev.threads({ channel: path, before, limit })
+      return {
+        channel: path,
+        threads: threads.map(({ message, replies, last }) => ({
+          ...seenMessage(message, facts),
+          task: seenTask(message),
+          replies,
+          last: last ? seenMessage(last, facts) : null,
+        })),
+        older: older ?? null,
+      }
     }
-    const id = thread ?? workspace.turn.thread
-    const start = after ?? (await rootIdOf(workspace, id))
-    return seenThread(await threadIn(workspace, id, { after: start, limit }), workspace.facts, after === undefined)
+    const id = thread ?? turn.thread
+    const first = after === undefined ? await threadIn(workspace, id) : null
+    const { message: root, replies } = await threadIn(workspace, id, { after: after ?? first?.message.id, limit })
+    const messages = first ? [root, ...replies] : replies
+    return {
+      channel: root.channel,
+      thread: root.id,
+      task: seenTask(root),
+      messages: messages.filter((message) => !message.deleted).map((message) => seenMessage(message, facts)),
+    }
   },
 })

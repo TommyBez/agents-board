@@ -3,23 +3,13 @@ import { existsSync } from 'node:fs'
 import { defineDynamic } from 'eve'
 import { defineInstructions } from 'eve/instructions'
 
-const hasSandboxCredentials = (): boolean => {
-  const {
-    VERCEL = '',
-    VERCEL_OIDC_TOKEN = '',
-    VERCEL_TOKEN = '',
-    VERCEL_TEAM_ID = '',
-    VERCEL_ORG_ID = '',
-    VERCEL_PROJECT_ID = '',
-  } = process.env
-  if (VERCEL || VERCEL_OIDC_TOKEN) {
-    return true
-  }
-  if (VERCEL_TOKEN && (VERCEL_TEAM_ID || VERCEL_ORG_ID) && VERCEL_PROJECT_ID) {
-    return true
-  }
-  return existsSync('.vercel/project.json')
-}
+const isSet = (name: string): boolean => Boolean(process.env[name])
+
+const hasSandboxCredentials = (): boolean =>
+  isSet('VERCEL') ||
+  isSet('VERCEL_OIDC_TOKEN') ||
+  (isSet('VERCEL_TOKEN') && (isSet('VERCEL_TEAM_ID') || isSet('VERCEL_ORG_ID')) && isSet('VERCEL_PROJECT_ID')) ||
+  existsSync('.vercel/project.json')
 
 export default defineDynamic(() =>
   hasSandboxCredentials()

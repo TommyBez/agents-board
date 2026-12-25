@@ -55,8 +55,8 @@ export const writableChannelIn = (workspace: Workspace, path: string): ReadableC
   return channel
 }
 
-export const threadIn = async (workspace: Workspace, id: string, range: { after?: string; limit: number }) => {
-  const view = await workspace.dev.thread(id, range)
+export const threadIn = async (workspace: Workspace, id: string, { after, limit = 1 }: { after?: string; limit?: number } = {}) => {
+  const view = await workspace.dev.thread(id, { after, limit })
   readableChannelIn(workspace, view.message.channel)
   return view
 }

@@ -35,7 +35,7 @@ export default defineTool({
     const workspace = await openWorkspace(ctx)
     const channel = writableChannelIn(workspace, path)
     const { dev, postId } = workspace
-    await Promise.all(needs.map(async (id) => await threadIn(workspace, id, { limit: 1 })))
+    await Promise.all(needs.map(async (id) => await threadIn(workspace, id)))
     const record = await assigneeRecord(dev, dev, assignee === undefined ? null : await assigneeIn(channel, assignee))
     const { task } = await dev.tasks.create(path, {
       id: postId,

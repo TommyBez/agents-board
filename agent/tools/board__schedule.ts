@@ -32,7 +32,7 @@ export default defineTool({
   async execute({ channel, thread, text, ...timing }, ctx) {
     const workspace = await openWorkspace(ctx)
     const { turn, dev } = workspace
-    const view = channel === undefined ? await threadIn(workspace, thread ?? turn.thread, { limit: 1 }) : null
+    const view = channel === undefined ? await threadIn(workspace, thread ?? turn.thread) : null
     const target = writableChannelIn(workspace, view?.message.channel ?? channel ?? turn.channel)
     const schedule = await dev.schedule(view ? { re: view.message.id } : target.path, {
       ...timing,

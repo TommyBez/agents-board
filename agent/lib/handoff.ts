@@ -7,7 +7,7 @@ import { failureMessage } from '../../lib/db/failure'
 import { beginDelivery, deliveryKey, finishDelivery, isCurrentAttempt, openDispatches } from '../../lib/dev-agent/records'
 import type { ClaimRecord, DeliveryAttempt } from '../../lib/dev-agent/records'
 import { freshAdminFacts } from './admin'
-import { boardClient, devClient } from './board'
+import { bestEffort, boardClient, devClient } from './board'
 import { claimTask, releaseClaim, ReleasedClaimError } from './claims'
 import { database } from './db'
 import { adminAuth } from './session'
@@ -32,15 +32,8 @@ const failedAttempt = async (
   const note = threadVerified && error instanceof Error ? String(failureMessage(error)).slice(0, 300) : stage
   const saved = await finishDelivery(db, record, { status: final ? 'failed' : 'pending', note, releasedEpoch })
   if (saved && final && threadVerified) {
-    try {
-      const dev = await devClient()
-      await dev.reply(record.threadId, {
-        text: `Non sono riuscito a iniziare il lavoro dopo ${MAX_ATTEMPTS} tentativi. Codice diagnostico: \`${diagnostic}\`. Scrivimi di nuovo per riprovare.`,
-        noSync: true,
-      })
-    } catch (error_) {
-      console.warn('[dev-agent] could not post the failure note:', failureMessage(error_))
-    }
+    const text = `Non sono riuscito a iniziare il lavoro dopo ${MAX_ATTEMPTS} tentativi. Codice diagnostico: \`${diagnostic}\`. Scrivimi di nuovo per riprovare.`
+    await bestEffort('could not post the failure note', async (dev) => await dev.reply(record.threadId, { text, noSync: true }))
   }
   return { status: 'unavailable', reason: stage }
 }
@@ -94,11 +87,9 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
     return await failedAttempt(db, record, { error, threadVerified: true, releasedEpoch })
   }
 
-  try {
-    await finishDelivery(db, record, { status: 'delivered' })
-  } catch (error) {
+  await finishDelivery(db, record, { status: 'delivered' }).catch((error: unknown) => {
     console.error(`[dev-agent] could not record accepted delivery ${record.id}:`, failureMessage(error))
-  }
+  })
   return { status: 'started' }
 }
 

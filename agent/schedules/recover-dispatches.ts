@@ -6,17 +6,14 @@ import { recoverOpenDispatches } from '../lib/handoff'
 
 export default defineSchedule({
   cron: `*/${RECOVERY_MINUTES} * * * *`,
-  run({ to, waitUntil }) {
-    const recover = async () => {
-      try {
-        const result = await recoverOpenDispatches(to)
-        if (result.tried > 0) {
-          console.info('[dev-agent] dispatch recovery:', result)
-        }
-      } catch (error) {
-        console.error('[dev-agent] dispatch recovery failed:', failureMessage(error))
+  async run({ to }) {
+    try {
+      const result = await recoverOpenDispatches(to)
+      if (result.tried > 0) {
+        console.info('[dev-agent] dispatch recovery:', result)
       }
+    } catch (error) {
+      console.error('[dev-agent] dispatch recovery failed:', failureMessage(error))
     }
-    waitUntil(recover())
   },
 })

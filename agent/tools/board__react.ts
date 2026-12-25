@@ -15,7 +15,7 @@ export default defineTool({
   }),
   async execute({ id, emoji, remove }, ctx) {
     const workspace = await openWorkspace(ctx)
-    const { message } = await threadIn(workspace, id, { limit: 1 })
+    const { message } = await threadIn(workspace, id)
     writableChannelIn(workspace, message.channel)
     await workspace.dev.react(id, emoji, { remove })
     return { ok: true }

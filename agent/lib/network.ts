@@ -20,16 +20,12 @@ export const brokerGitHubLease: GitHubLeaseBroker = async (sandbox, rules) => {
   if (!isVercelSandbox(sandbox)) {
     throw new Error('GitHub access needs a Vercel sandbox.')
   }
-  if (rules === null) {
-    await sandbox.setNetworkPolicy(baseNetworkPolicy, { persist: false })
-    return
-  }
   const leased: Record<string, readonly SandboxNetworkRule[]> = { ...allow }
-  for (const [host, hostRules] of Object.entries(rules)) {
+  for (const [host, hostRules] of Object.entries(rules ?? {})) {
     if (!hostRules.every(hasExactMatchers)) {
       throw new Error(`Ambiguous GitHub network rule for ${host}.`)
     }
-    leased[host] = [...hostRules, ...(allow[host] ?? [])]
+    leased[host] = hostRules
   }
   await sandbox.setNetworkPolicy({ allow: leased }, { persist: false })
 }
