@@ -2,9 +2,9 @@ import 'server-only'
 import { eq } from 'drizzle-orm'
 
 import { auth } from '@/lib/auth'
+import { revokeAgentAccess } from '@/lib/connections/revoke'
 import { db } from '@/lib/db'
 import { user } from '@/lib/db/schema'
-import { revokeAgentAccess } from '@/lib/mcp/revocation'
 import { demand, UserError } from '@/lib/user-error'
 
 import { MEMBER_ACTION_BUTTONS, memberAccessOptions } from './member-access'

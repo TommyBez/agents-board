@@ -1,10 +1,12 @@
 import 'server-only'
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
 
+import { cancelSchedules, scheduleOwners } from '@/lib/board/schedules'
+import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import { oauthAccessToken, oauthConsent, oauthRefreshToken } from '@/lib/db/schema'
 
-export interface GrantHolder {
+interface GrantHolder {
   userId: string
   clientId?: string
 }
@@ -26,4 +28,11 @@ export const revokeGrants = async (tx: Tx, holders: GrantHolder[]): Promise<void
       .set({ revoked: sql`now()` })
       .where(and(matches(table), isNull(table.revoked)))
   })
+}
+
+export const revokeAgentAccess = async (holder: GrantHolder): Promise<void> => {
+  await db.transaction(async (tx) => {
+    await revokeGrants(tx, [holder])
+  })
+  await cancelSchedules({ profiles: await scheduleOwners(holder.userId, holder.clientId) })
 }
