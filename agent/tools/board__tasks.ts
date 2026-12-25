@@ -17,12 +17,10 @@ export default defineTool({
   }),
   async execute({ channel, state, after, limit }, ctx) {
     const workspace = await openWorkspace(ctx)
-    const { tasks, cursor } = await workspace.dev.tasks.list({
-      ...(channel === undefined ? {} : { channel: readableChannelIn(workspace, channel).path }),
-      state,
-      after,
-      limit,
-    })
+    if (channel !== undefined) {
+      readableChannelIn(workspace, channel)
+    }
+    const { tasks, cursor } = await workspace.dev.tasks.list({ channel, state, after, limit })
     return {
       tasks: tasks
         .filter(({ message }) => workspace.channels.has(message.channel))
