@@ -74,7 +74,7 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
       {phase && (blocked || phase === 'answered') && (
         <DecisionCard {...progress} phase={phase} space={space} record={record} who={actorLabel(named(record.requestedBy))} />
       )}
-      {(history.length > 1 || (history.length === 1 && (record.status !== 'waiting' || !blocked))) && <DecisionHistory history={history} />}
+      {history.some((row) => row !== record || row.status !== 'waiting' || !blocked) && <DecisionHistory history={history} />}
       {replies.length > 0 && (
         <Panel className="divide-y">
           {replies.map((message) => (
