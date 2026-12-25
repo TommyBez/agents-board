@@ -1,10 +1,10 @@
 import 'server-only'
+import type { Account } from '@/lib/accounts/membership'
 import { isStalePage } from '@/lib/board/errors'
 import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { MAX_CURSOR } from '@/lib/inputs'
 import { getSessionUser } from '@/lib/session'
-import type { SessionMember } from '@/lib/session'
 import { openSpace } from '@/lib/spaces/access'
 
 const HEADERS = { 'Cache-Control': 'private, no-store' }
@@ -33,18 +33,15 @@ export const cursorParam = (query: URLSearchParams, name = 'after'): string | un
   return value === '' ? undefined : value
 }
 
-const memberRoute =
-  <Reach>(open: (member: SessionMember, query: URLSearchParams) => Promise<Reach>) =>
-  <Params = object>(
-    handler: (input: Reach & { request: Request; member: SessionMember; query: URLSearchParams }, params: Params) => unknown
-  ) =>
+const sessionRoute =
+  <Reach>(open: (account: Account, query: URLSearchParams) => Promise<Reach> | Reach) =>
+  <Params = object>(handler: (input: Reach & { request: Request; query: URLSearchParams }, params: Params) => unknown) =>
   async (request: Request, segment: { params: Promise<Params> }) => {
     try {
-      const member = await getSessionUser()
-      admit(member, 401)
-      admit(member.onboarded, 403)
+      const account = await getSessionUser()
+      admit(account, 401)
       const query = new URL(request.url).searchParams
-      const result = await handler({ ...(await open(member, query)), request, member, query }, await segment.params)
+      const result = await handler({ ...(await open(account, query)), request, query }, await segment.params)
       return result instanceof Response ? result : Response.json(result, { headers: HEADERS })
     } catch (error) {
       if (error instanceof RouteError || isStalePage(error)) {
@@ -54,21 +51,24 @@ const memberRoute =
     }
   }
 
-const openWorkspace = async (member: SessionMember) => {
+const openWorkspace = async (member: Account) => {
+  admit(member.onboarded, 403)
   admit(member.internal, 404)
-  return { access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
+  return { member, access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
 }
 
-const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParams) => {
+const openWorkspaceOrSpace = async (member: Account, query: URLSearchParams) => {
   const path = query.get('space')
   if (path === null) {
     return { ...(await openWorkspace(member)), space: null }
   }
+  admit(member.onboarded, 403)
   const space = await openSpace(member.userId, path)
   const access = space && (await channelAccess(db, member.userId, { organizationId: space.id }))
   admit(access?.canRead(path) === true, 404)
-  return { access, space }
+  return { member, access, space }
 }
 
-export const workspaceRoute = memberRoute(openWorkspace)
-export const workspaceOrSpaceRoute = memberRoute(openWorkspaceOrSpace)
+export const accountRoute = sessionRoute(() => ({}))
+export const workspaceRoute = sessionRoute(openWorkspace)
+export const workspaceOrSpaceRoute = sessionRoute(openWorkspaceOrSpace)
