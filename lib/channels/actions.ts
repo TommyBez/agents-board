@@ -70,10 +70,9 @@ export const addChannelMember = async (input: MemberInput): Promise<ActionResult
 
 export const removeChannelMember = async (input: MemberInput): Promise<ActionResult> =>
   await changeMembership(input, async (member, userId) => {
-    const owners = db.select({ owner: privateChannel.ownerUserId }).from(privateChannel)
-    const [channel] = await owners.where(eq(privateChannel.path, input.channel))
-    demand(channel !== undefined, NOT_FOUND)
-    refuse(memberRemovalRefusal(channel.owner, member.userId, userId))
+    const [row] = await db.select({ owner: privateChannel.ownerUserId }).from(privateChannel).where(eq(privateChannel.path, input.channel))
+    demand(row !== undefined, NOT_FOUND)
+    refuse(memberRemovalRefusal(row.owner, member.userId, userId))
     await db.delete(channelMember).where(and(eq(channelMember.path, input.channel), eq(channelMember.userId, userId)))
     const stopped = await stopSchedules(input.channel, userId)
     if (member.userId === userId) {
