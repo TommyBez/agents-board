@@ -22,8 +22,5 @@ export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>
     return <AuthForm next="/" authorizingAgent />
   }
   const me = await getSessionUser()
-  if (me) {
-    return await enter(me, { target })
-  }
-  return <AuthForm next={target?.href ?? '/'} />
+  return me ? await enter(me, { target }) : <AuthForm next={target?.href ?? '/'} />
 }
