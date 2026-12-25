@@ -26,6 +26,7 @@ import { demand } from '@/lib/user-error'
 
 import { managedSpace } from './access'
 import { withdrawDecisions } from './decisions'
+import { cancelInvitations } from './invitations'
 import { isContact } from './membership'
 import { DEFAULT_EXAMPLE, INTERNAL, MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE, newSharedPath } from './model'
 import type { Space } from './model'
@@ -98,10 +99,7 @@ export const changeStatus = async (userId: string, path: string, next: Exclude<S
     demand(next === 'active' || current.status === 'active', 'Per archiviare, verifica prima lo spazio attivo.')
     if (next === 'archived') {
       await withdraw(tx, space.id)
-      await tx
-        .update(invitation)
-        .set({ status: 'canceled' })
-        .where(and(eq(invitation.organizationId, space.id), eq(invitation.status, 'pending')))
+      await cancelInvitations(tx, space.id)
     }
     await tx.update(organization).set({ status: next }).where(eq(organization.id, space.id))
   })
@@ -110,10 +108,7 @@ export const changeStatus = async (userId: string, path: string, next: Exclude<S
 export const revokeInvitation = async (userId: string, path: string, id: string) => {
   await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
-    await tx
-      .update(invitation)
-      .set({ status: 'canceled' })
-      .where(and(eq(invitation.id, id), eq(invitation.organizationId, space.id), eq(invitation.status, 'pending')))
+    await cancelInvitations(tx, space.id, eq(invitation.id, id))
   })
 }
 

@@ -57,6 +57,13 @@ export const deliverInvitation = async (table: typeof invite | typeof invitation
   }
 }
 
+export const cancelInvitations = async (tx: Tx, spaceId: string, which?: SQL) => {
+  await tx
+    .update(invitation)
+    .set({ status: 'canceled' })
+    .where(and(eq(invitation.organizationId, spaceId), eq(invitation.status, 'pending'), which))
+}
+
 export const inviteToSpace = async (me: SessionMember, path: string, address: string, side: Side, canConnect: boolean) => {
   const email = normalizeEmail(address)
   demand(isValidEmail(email), 'Controlla l’indirizzo email.')
@@ -73,10 +80,7 @@ export const inviteToSpace = async (me: SessionMember, path: string, address: st
     const spaces = await spacesOf(tx, eq(sql`lower(${user.email})`, email))
     demand(!spaces.has(space.id), 'Questa persona fa già parte dello spazio.')
     demand(side !== 'team' || spaces.has(INTERNAL), 'Prima aggiungi questa persona a Interno.')
-    await tx
-      .update(invitation)
-      .set({ status: 'canceled' })
-      .where(and(eq(invitation.organizationId, space.id), eq(invitation.email, email), eq(invitation.status, 'pending')))
+    await cancelInvitations(tx, space.id, eq(invitation.email, email))
     await tx.insert(invitation).values({ id, organizationId: space.id, email, side, canConnect, inviterId: me.userId, expiresAt })
   })
   const expires = formatDate(expiresAt, 'dayTime')
