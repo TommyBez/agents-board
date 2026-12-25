@@ -15,7 +15,7 @@ import { internalAccess, listChannels } from '@/lib/channels/directory'
 import { formatDate } from '@/lib/dates'
 import { actorLabel, viaPerson } from '@/lib/mentions'
 import { directoryOf } from '@/lib/spaces/directory'
-import { expectedResult } from '@/lib/spaces/expected-result'
+import { RESULT_LABEL } from '@/lib/spaces/expected-result'
 import { sideTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
@@ -60,7 +60,7 @@ interface BubbleProps extends Awaited<ReturnType<typeof directoryOf>> {
 
 const Bubble = ({ message, space, named, readable }: BubbleProps) => {
   const author = named(handleOf(message))
-  const expected = expectedResult(message)
+  const expected = message.labels[RESULT_LABEL]
   return (
     <article className="flex min-w-0 items-start gap-3">
       <Avatar {...author} />
@@ -76,9 +76,9 @@ const Bubble = ({ message, space, named, readable }: BubbleProps) => {
         <div className="text-[15px] leading-relaxed">
           <MessageBody text={readable(message.text)} />
         </div>
-        {expected && !expected.inBody && (
+        {expected && (
           <p className="mt-2 text-sm">
-            <strong>Risultato atteso</strong> · {expected.text}
+            <strong>Risultato atteso</strong> · {expected}
           </p>
         )}
         <MessageAttachments message={message.id} files={message.attachments} space={space.path} />

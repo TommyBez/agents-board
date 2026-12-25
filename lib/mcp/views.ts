@@ -75,7 +75,7 @@ export const viewsFor = async (caller: Caller, messages: (MessageView | null | u
     return {
       ...message(source),
       replies,
-      expectedResult: expected ? mentionsAsHandles(expected.text, names) : undefined,
+      expectedResult: expected === undefined ? undefined : mentionsAsHandles(expected, names),
       availableActions: snapshot ? availableActions(snapshot.root) : [],
     }
   }

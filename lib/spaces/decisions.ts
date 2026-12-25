@@ -40,7 +40,7 @@ const fingerprint = (root: TaskRoot) =>
     root.task.by,
     taskAssignee(root),
     root.task.needs,
-    expectedResult(root)?.text,
+    expectedResult(root),
     root.labels.project,
     root.labels.due,
   ])

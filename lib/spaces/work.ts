@@ -17,7 +17,7 @@ import { demand } from '@/lib/user-error'
 
 import type { HumanActor } from './actor'
 import { sharedText } from './directory'
-import { assignmentText, expectedLabel } from './expected-result'
+import { assignmentText, RESULT_LABEL } from './expected-result'
 import { sharedThreadPath } from './routes'
 
 interface Post {
@@ -95,7 +95,7 @@ export const promoteRequest = async (actor: HumanActor, input: { message: string
   const { message, revision, to, expected } = input
   const original = await conversationAt(actor, message)
   demand(!original.task && original.revision === revision && handleOf(original) === actor.profile, stale)
-  const promoted = await promoteThread(actor, original, message, { needs: [], assignee: to, labels: expectedLabel(expected) })
+  const promoted = await promoteThread(actor, original, message, { needs: [], assignee: to, labels: { [RESULT_LABEL]: expected } })
   demand(promoted.labeled, 'Incarico creato. Verifica responsabile e risultato nel thread prima di continuare.')
 }
 

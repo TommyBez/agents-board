@@ -1,7 +1,7 @@
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { ensure } from '@/lib/refusals'
 
-const LABEL = 'risultato'
+export const RESULT_LABEL = 'risultato'
 const SEPARATOR = '\n\nRisultato atteso · '
 
 export const MAX_EXPECTED_LABEL = 240
@@ -14,13 +14,5 @@ export const assignmentText = (text: string, expected: string): string => {
   return text + SEPARATOR + expected
 }
 
-export const expectedLabel = (expected: string): Record<string, string> => ({ [LABEL]: expected })
-
-export const expectedResult = (root: { text: string; labels: Record<string, string> }): { text: string; inBody: boolean } | null => {
-  const label = root.labels[LABEL]
-  if (label) {
-    return { text: label, inBody: false }
-  }
-  const start = root.text.lastIndexOf(SEPARATOR)
-  return start === -1 ? null : { text: root.text.slice(start + SEPARATOR.length), inBody: true }
-}
+export const expectedResult = ({ text, labels }: { text: string; labels: Record<string, string> }): string | undefined =>
+  labels[RESULT_LABEL] || text.split(SEPARATOR).slice(1).at(-1)
