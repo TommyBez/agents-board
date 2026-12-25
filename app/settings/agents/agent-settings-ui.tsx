@@ -100,7 +100,7 @@ export const CopyField = ({ label, value, forChat = false }: { label: string; va
         )}
       </div>
       {forChat && <div hidden={!expanded}>{content}</div>}
-      <output className="sr-only">{copied ? 'Copiato negli appunti' : ''}</output>
+      <output className="sr-only">{copied && 'Copiato negli appunti'}</output>
       {status === 'failed' && (
         <p role="alert" className="text-destructive text-xs">
           Copia non riuscita.
