@@ -17,7 +17,7 @@ import type { Caller } from './context'
 
 const PREVIEW_LENGTH = 180
 
-const clip = (text: string | null) => (text === null || text === '' ? undefined : text.slice(0, PREVIEW_LENGTH))
+const clip = (text: string | null) => (text ?? '').slice(0, PREVIEW_LENGTH) || undefined
 
 export const nonEmpty = <Value extends object>(value: Value) => (Object.keys(value).length > 0 ? value : undefined)
 
@@ -37,18 +37,15 @@ export const viewsFor = async (caller: Caller, messages: (MessageView | null | u
   const textOf = ({ text, deleted }: MessageView) => (deleted ? '' : mentionsAsHandles(text, names))
   const preview = (source: MessageView) => textOf(source).slice(0, PREVIEW_LENGTH)
 
-  const taskOf = (source: MessageView) => {
-    const snapshot = taskSnapshot(source)
-    if (!snapshot) {
-      return null
-    }
-    const { root, id, channel, ...task } = snapshot
-    return { ...task, needs: task.needs.filter((need) => visibleNeeds.has(need)) }
-  }
+  const taskOf = ({ root, id, channel, ...task }: NonNullable<ReturnType<typeof taskSnapshot>>) => ({
+    ...task,
+    needs: task.needs.filter((need) => visibleNeeds.has(need)),
+  })
 
   const message = (source: MessageView) => {
     const handle = handleOf(source)
     const author = authorOf(handle, identities)
+    const snapshot = taskSnapshot(source)
     const reactions = Object.entries(source.reactions).map(([emoji, actors]) => [emoji, actors.length] as const)
     return {
       id: source.id,
@@ -62,7 +59,7 @@ export const viewsFor = async (caller: Caller, messages: (MessageView | null | u
       yours: isProfileAuthor(source.by, principal, caller.profile) ? true : undefined,
       labels: nonEmpty(Object.fromEntries(Object.entries(source.labels).filter(([key]) => !key.startsWith('board.')))),
       reactions: nonEmpty(Object.fromEntries(reactions.filter(([, count]) => count > 0))),
-      task: taskOf(source) ?? undefined,
+      task: snapshot ? taskOf(snapshot) : undefined,
       attachments: nonEmpty(source.attachments.map(({ id, name, type, size }) => ({ id, name, type, size }))),
     }
   }
