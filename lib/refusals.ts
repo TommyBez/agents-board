@@ -21,28 +21,24 @@ const BOARD_ERRORS = {
   task_blocked: 'Il task è bloccato.',
 }
 
+export type BoardCode = keyof typeof BOARD_ERRORS
+
 export const STALE_TASK = 'Il task è cambiato. Controlla chi lo ha in carico e riprova.'
 
 export const REFUSALS = {
+  ...BOARD_ERRORS,
   not_found: 'Task non trovato.',
   not_a_task: 'Task non trovato.',
   not_a_root: 'Task non trovato.',
   channel_unavailable: 'Canale non disponibile.',
-  already_a_task: BOARD_ERRORS.already_a_task,
   dev_admin_only: "Solo l'amministratore può gestire i task di Dev.",
   dev_needs_admin: 'Dev può lavorare solo sui task che hai creato tu.',
   dev_assigned: STALE_TASK,
-  task_assigned: BOARD_ERRORS.task_assigned,
   claim_assigned: BOARD_ERRORS.task_assigned,
   assignee_changed: 'Il responsabile è cambiato. Riapri il task prima di assegnarlo.',
   invalid_assignee: 'Assegnatario non disponibile in questo canale.',
   task_not_owned: STALE_TASK,
-  task_claimed: BOARD_ERRORS.task_claimed,
-  task_waiting: BOARD_ERRORS.task_waiting,
-  task_blocked: BOARD_ERRORS.task_blocked,
-  task_finished: BOARD_ERRORS.task_finished,
   task_not_failed: 'Si possono riaprire solo i task falliti.',
-  invalid_needs: BOARD_ERRORS.invalid_needs,
   need_is_reply: BOARD_ERRORS.invalid_needs,
   need_in_other_channel: BOARD_ERRORS.invalid_needs,
   duplicate_key: 'Due attività hanno lo stesso identificativo.',
@@ -83,7 +79,7 @@ export const ensure: (condition: boolean | object | null | undefined, code: Refu
   }
 }
 
-const isKnownBoardCode = (code: string): code is keyof typeof BOARD_ERRORS => Object.hasOwn(BOARD_ERRORS, code)
+const isKnownBoardCode = (code: string): code is BoardCode => Object.hasOwn(BOARD_ERRORS, code)
 
 export type Wording = Partial<Record<RefusalCode | 'otherwise', string>>
 

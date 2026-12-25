@@ -5,7 +5,7 @@ import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { databaseFailure } from '@/lib/db/failure'
 import { MentionError } from '@/lib/mentions'
 import { RefusalError } from '@/lib/refusals'
-import type { RefusalCode } from '@/lib/refusals'
+import type { BoardCode, RefusalCode } from '@/lib/refusals'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/model'
 import { MAX_PROJECT } from '@/lib/tasks/labels'
 import type { FieldKey } from '@/lib/tasks/labels'
@@ -68,12 +68,13 @@ export const FIELD_ISSUES: Record<FieldKey, string> = {
 
 type Wording = string | ((subject?: string) => string | undefined)
 
-const REFUSALS: Record<RefusalCode, [code: string, wording?: Wording]> = {
+type Refusal = [code: string, wording?: Wording]
+
+const REFUSALS: Record<Exclude<RefusalCode, BoardCode>, Refusal> & Partial<Record<BoardCode, Refusal>> = {
   not_found: ['not_found', (id) => notFound(`Message "${id}"`)],
   channel_unavailable: ['not_found', 'Channel unavailable.'],
   not_a_task: ['not_a_task', (id) => `Message ${id} is not a task: create_task can make a thread one.`],
   not_a_root: ['invalid_request', 'Use the ID of an existing thread root.'],
-  already_a_task: ['already_a_task'],
   dev_admin_only: ['dev_task', 'This task is assigned to the built-in dev agent: only the administrator can change it.'],
   dev_needs_admin: ['dev_task', 'Dev can only work on tasks created by the administrator.'],
   dev_assigned: ['task_assigned', 'This task is assigned to the built-in dev agent.'],
@@ -85,12 +86,7 @@ const REFUSALS: Record<RefusalCode, [code: string, wording?: Wording]> = {
     (handle) => `No active person or write-enabled external agent with handle "${handle}" in this channel (see list_people).`,
   ],
   task_not_owned: ['task_not_owned'],
-  task_claimed: ['task_claimed'],
-  task_waiting: ['task_waiting'],
-  task_blocked: ['task_blocked'],
-  task_finished: ['task_finished'],
   task_not_failed: ['task_not_failed', 'Only failed tasks can be reopened.'],
-  invalid_needs: ['invalid_needs'],
   need_is_reply: ['invalid_needs', 'Pass the root id of the task, not a reply.'],
   need_in_other_channel: ['invalid_needs', (id) => `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`],
   duplicate_key: ['invalid_needs', 'Each key must be unique within the plan.'],
@@ -141,7 +137,7 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
     return { code: error.code, message: error.message }
   }
   if (error instanceof RefusalError) {
-    const [code, wording] = REFUSALS[error.code]
+    const [code, wording]: Refusal = REFUSALS[error.code] ?? [error.code]
     const message = typeof wording === 'function' ? wording(error.subject) : wording
     return { code, message: message ?? messages[code] ?? MESSAGES[code] }
   }
