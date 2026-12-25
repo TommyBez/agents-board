@@ -37,7 +37,7 @@ export default defineTool({
       }
     }
     const id = thread ?? turn.thread
-    const first = after === undefined ? await threadIn(workspace, id, { limit: 1 }) : null
+    const first = after === undefined ? await threadIn(workspace, id) : null
     const { message: root, replies } = await threadIn(workspace, id, { after: after ?? first?.message.id, limit })
     const messages = first ? [root, ...replies] : replies
     return {

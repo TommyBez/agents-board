@@ -4,13 +4,13 @@ import { isDevActorId } from '../../lib/agents'
 import { sameActor } from '../../lib/board/connection'
 import { asBoardError } from '../../lib/board/errors'
 import type { Database } from '../../lib/db/database'
-import { databaseFailure, failureMessage } from '../../lib/db/failure'
+import { databaseFailure } from '../../lib/db/failure'
 import { claimForTask, dropClaim, renewedClaim, replaceExpiredClaim, saveClaim } from '../../lib/dev-agent/records'
 import type { AttemptRef, ClaimRecord } from '../../lib/dev-agent/records'
 import { LEASE_CHECK_MS } from '../../lib/dev-agent/timing'
 import { MAX_LEASE_SECONDS } from '../../lib/tasks/limits'
 import { currentTask } from '../../lib/tasks/state'
-import { devClient } from './board'
+import { bestEffort, devClient } from './board'
 import { database } from './db'
 import type { Turn } from './session'
 
@@ -47,13 +47,10 @@ const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRe
   if (record.until.getTime() <= Date.now()) {
     throw new ReleasedClaimError(claim.epoch, new Error('the lease ended before Board answered'))
   }
-  let saved: boolean
-  try {
-    saved = await save(record)
-  } catch (error) {
+  const saved = await save(record).catch(async (error: unknown) => {
     await claim.release()
     throw new ReleasedClaimError(claim.epoch, databaseFailure(error))
-  }
+  })
   if (!saved) {
     await claim.release()
     throw new Error('claim withdrawn or superseded before it could be saved')
@@ -73,17 +70,13 @@ const claimForTurn = async (turn: Turn): Promise<ClaimRecord | null> => {
 }
 
 export const renewClaim = async (turn: Turn): Promise<void> => {
-  try {
+  await bestEffort('claim renewal failed', async (dev) => {
     const claim = await claimForTurn(turn)
-    if (!claim || !claimDue(claim)) {
-      return
+    if (claim && claimDue(claim)) {
+      const renewed = await dev.tasks.held(claim.taskId, claim).renew(MAX_LEASE_SECONDS)
+      await renewedClaim(await database(), claim, new Date(renewed.until))
     }
-    const board = await devClient()
-    const renewed = await board.tasks.held(claim.taskId, claim).renew(MAX_LEASE_SECONDS)
-    await renewedClaim(await database(), claim, new Date(renewed.until))
-  } catch (error) {
-    console.warn('[dev-agent] claim renewal failed:', failureMessage(error))
-  }
+  })
 }
 
 export const settleClaim = async (db: Database, board: Board, claim: ClaimRecord, settlement: Settlement): Promise<boolean> => {
@@ -118,18 +111,7 @@ export const settle = async (turn: Turn, settlement: Settlement): Promise<boolea
 }
 
 export const releaseClaim = async (db: Database, claim: ClaimRecord): Promise<number | undefined> => {
-  let releasedEpoch: number | undefined
-  try {
-    const board = await devClient()
-    await board.tasks.held(claim.taskId, claim).release()
-    releasedEpoch = claim.epoch
-  } catch (error) {
-    console.warn('[dev-agent] claim release failed:', failureMessage(error))
-  }
-  try {
-    await dropClaim(db, claim)
-  } catch (error) {
-    console.warn('[dev-agent] claim record cleanup failed:', failureMessage(error))
-  }
-  return releasedEpoch
+  const released = await bestEffort('claim release failed', async (dev) => await dev.tasks.held(claim.taskId, claim).release())
+  await bestEffort('claim record cleanup failed', async () => await dropClaim(db, claim))
+  return released ? claim.epoch : undefined
 }
