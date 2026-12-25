@@ -8,12 +8,12 @@ import { mapInBatches } from '@/lib/batches'
 import { team } from '@/lib/board'
 import { actorHandle, boardPrincipal, namesProfile, sameActor } from '@/lib/board/connection'
 import { rootContaining } from '@/lib/board/threads'
-import { channelAccess, readableChannel } from '@/lib/channels/visibility'
+import { channelAccess } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { devActor } from '@/lib/dev-agent/tasks'
 import { keyedDigest } from '@/lib/digest'
-import { listMentionable, withExactMentions } from '@/lib/people'
+import { mentionableIn } from '@/lib/people'
 import { ensure } from '@/lib/refusals'
 import type { RefusalCode } from '@/lib/refusals'
 
@@ -236,18 +236,12 @@ export const blockTask = async (
 }
 
 const ownerQuestion = async (actor: TaskActor, root: TaskRoot, reason: string) => {
-  const scope = await readableChannel(db, root.channel, actor.person.userId, { organizationId: actor.organizationId })
-  ensure(scope, 'owner_unavailable')
+  const directory = await mentionableIn(actor.person, root.channel, actor.identities)
   const identities = await actor.identities()
   const author = actorHandle(root.task.by)
   const owner = identities.get(author)?.userHandle ?? author
-  const { people } = await listMentionable(actor.person, scope, actor.identities)
-  ensure(
-    people.some(({ handle }) => handle === owner),
-    'owner_unavailable'
-  )
-  const text = await withExactMentions(`@${owner} ${reason}`, actor.person, root.channel, { identities: actor.identities })
-  return { owner, text }
+  ensure(directory?.people.some(({ handle }) => handle === owner) === true, 'owner_unavailable')
+  return { owner, text: await actor.writeText(root.channel, `@${owner} ${reason}`) }
 }
 
 const postQuestion = async (board: Board, root: TaskRoot, { owner, text }: { owner: string; text: string }) => {

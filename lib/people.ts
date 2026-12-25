@@ -48,19 +48,23 @@ export const listMentionable = async (
   return { people, agents }
 }
 
+export const mentionableIn = async (viewer: TaskPerson, path: string, loadIdentities?: () => Promise<Identities>) => {
+  const channel = await readableChannel(db, path, viewer.userId, INTERNAL_SCOPE)
+  return channel && (await listMentionable(viewer, channel, loadIdentities))
+}
+
 export const withExactMentions = async (
   text: string,
   viewer: TaskPerson,
   path: string,
-  { to, identities = internalAgents }: { to?: string; identities?: () => Promise<Identities> } = {}
+  { to, identities }: { to?: string; identities?: () => Promise<Identities> } = {}
 ): Promise<string> => {
   if (to === undefined && !text.includes('@')) {
     return text
   }
-  const channel = await readableChannel(db, path, viewer.userId, INTERNAL_SCOPE)
-  if (!channel) {
+  const directory = await mentionableIn(viewer, path, identities)
+  if (!directory) {
     throw new MentionError('channel')
   }
-  const [{ people, agents }, principal] = await Promise.all([listMentionable(viewer, channel, identities), boardPrincipal(team)])
-  return resolveMentions(text, [...people, ...agents], principal, { to })
+  return resolveMentions(text, [...directory.people, ...directory.agents], await boardPrincipal(team), { to })
 }

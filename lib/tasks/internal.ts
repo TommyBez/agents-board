@@ -1,24 +1,22 @@
 import 'server-only'
 import { DEV_PROFILE } from '@/lib/agents'
-import { INTERNAL_SCOPE, readableChannel } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
 import { devTaskChanged } from '@/lib/dev-agent/app'
-import { listMentionable } from '@/lib/people'
+import { mentionableIn } from '@/lib/people'
+import { INTERNAL } from '@/lib/spaces/model'
 
 import type { TaskActor, TaskWriter } from './commands'
 import { actsInPerson } from './policy'
 
 export const internalActor = <W extends TaskWriter>(writer: W): W & TaskActor => ({
   ...writer,
-  organizationId: INTERNAL_SCOPE.organizationId,
+  organizationId: INTERNAL,
   async assignable(channel) {
-    const scope = await readableChannel(db, channel, writer.person.userId, INTERNAL_SCOPE)
-    if (!scope) {
+    const directory = await mentionableIn(writer.person, channel)
+    if (!directory) {
       return null
     }
-    const { people, agents } = await listMentionable(writer.person, scope)
-    const receiving = agents.filter((agent) => agent.canWrite !== false && (agent.handle !== DEV_PROFILE || actsInPerson(writer)))
-    return new Set([...people, ...receiving].map(({ handle }) => handle))
+    const receiving = directory.agents.filter((agent) => agent.canWrite !== false && (agent.handle !== DEV_PROFILE || actsInPerson(writer)))
+    return new Set([...directory.people, ...receiving].map(({ handle }) => handle))
   },
   taskChanged: devTaskChanged,
 })
