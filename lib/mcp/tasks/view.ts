@@ -6,12 +6,13 @@ import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { threadPath } from '@/lib/channels/routes'
 import { expectedResult } from '@/lib/spaces/expected-result'
 import { holdsClaim, taskCapabilities } from '@/lib/tasks/policy'
+import type { TaskRoot } from '@/lib/tasks/policy'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 
 import type { Caller } from '../context'
 import { messageView, viewContext } from '../views'
 import type { ViewContext } from '../views'
-import { callerActor, readTaskRoot } from './access'
+import { readTaskRoot } from './access'
 import { claimInfo } from './claims'
 
 export const PREVIEW_LENGTH = 180
@@ -21,7 +22,7 @@ const availableActions = (caller: Caller, message: MessageView, context: Pick<Vi
   if (!task) {
     return []
   }
-  const can = taskCapabilities(task.root, callerActor(caller), context.identities, context.principal)
+  const can = taskCapabilities(task.root, caller, context.identities, context.principal)
   return caller.tools.filter(({ capabilities }) => capabilities?.some((capability) => can[capability]) === true).map(({ name }) => name)
 }
 
@@ -30,25 +31,17 @@ export const compactTask = (caller: Caller, row: ThreadSummaryView, context: Pic
   if (!task) {
     return null
   }
-  const { root } = task
+  const { root, needs, claimedBy, claimUntil, blocked, reason, result, ...summary } = task
   return {
-    id: task.id,
-    channel: task.channel,
+    ...summary,
     url: APP_URL + threadPath(task.channel, task.id),
-    createdBy: task.createdBy,
-    ...(task.claimedBy !== null && { claimedBy: task.claimedBy }),
+    ...(claimedBy !== null && { claimedBy }),
     title: mentionsAsHandles(root.text, context.names).slice(0, PREVIEW_LENGTH),
-    project: task.project,
-    priority: task.priority,
-    due: task.due,
-    state: task.state,
-    epoch: task.epoch,
-    assignee: task.assignee,
     replies: row.replies,
-    ...(task.blocked && { blocked: task.blocked.reason.slice(0, PREVIEW_LENGTH) }),
-    ...(task.reason !== null && task.reason !== '' && { reason: task.reason.slice(0, PREVIEW_LENGTH) }),
-    ...(task.result !== null && task.result !== '' && { result: task.result.slice(0, PREVIEW_LENGTH) }),
-    ...(task.claimUntil !== null && holdsClaim(callerActor(caller), root) && { claim: claimInfo(task.claimUntil, task.epoch) }),
+    ...(blocked && { blocked: blocked.reason.slice(0, PREVIEW_LENGTH) }),
+    ...(reason !== null && reason !== '' && { reason: reason.slice(0, PREVIEW_LENGTH) }),
+    ...(result !== null && result !== '' && { result: result.slice(0, PREVIEW_LENGTH) }),
+    ...(claimUntil !== null && holdsClaim(caller, root) && { claim: claimInfo(claimUntil, task.epoch) }),
     availableActions: availableActions(caller, root, context),
   }
 }
@@ -66,4 +59,9 @@ export const taskResult = (caller: Caller, root: MessageView, context: ViewConte
 export const freshTask = async (caller: Caller, id: string) => {
   const root = await readTaskRoot(caller, id)
   return taskResult(caller, root, await viewContext(caller, [root]))
+}
+
+export const changeTask = async (caller: Caller, id: string, change: (root: TaskRoot) => Promise<unknown>) => {
+  await change(await readTaskRoot(caller, id))
+  return { task: await freshTask(caller, id) }
 }

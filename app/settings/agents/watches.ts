@@ -1,6 +1,7 @@
 import 'server-only'
 import { channelTitle } from '@/lib/channels/policy'
 import { threadPath, channelPath } from '@/lib/channels/routes'
+import { TASK_CHANGED } from '@/lib/mcp/events/contract'
 import { listWatches } from '@/lib/mcp/events/watches'
 import type { TaskState } from '@/lib/tasks/state'
 
@@ -25,11 +26,11 @@ const messageScope = ({ thread_id, roots_only }: Watch['filters']) => {
 
 const taskScope = ({ state }: Watch['filters']) => (state ? TASK_SCOPES[state] : 'Aggiornamenti task')
 
-const watchState = ({ readable, suspended, failing }: Watch) => {
+const watchState = ({ readable, suspended, lastError }: Watch) => {
   if (!readable || suspended) {
     return 'In pausa'
   }
-  return failing ? 'Consegna fallita' : 'Attiva'
+  return lastError === null ? 'Attiva' : 'Consegna fallita'
 }
 
 const watchedChannel = ({ filters: { channel, thread_id }, readable }: Watch) => {
@@ -49,9 +50,9 @@ export const agentWatches = async (userId: string) => {
     return {
       id: watch.id,
       clientId: watch.clientId,
-      organizationId: watch.organizationId,
+      organizationId: watch.owner.organizationId,
       target,
-      scope: watch.tasks ? taskScope(watch.filters) : messageScope(watch.filters),
+      scope: watch.name === TASK_CHANGED ? taskScope(watch.filters) : messageScope(watch.filters),
       href,
       thread: href === null ? undefined : watch.filters.thread_id,
       last: watch.last,

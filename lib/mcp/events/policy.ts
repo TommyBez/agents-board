@@ -10,8 +10,8 @@ import { db } from '@/lib/db'
 import { workspaceId } from '@/lib/queue'
 
 import { checkGrant, currentGrant, tokenOf } from '../grant'
-import { eventSchemas, isEventName, matches, MESSAGE_POSTED, parseFilters } from './contract'
-import type { Filters, PointerNotice } from './contract'
+import { EVENTS, parseFilters } from './contract'
+import type { Filters, Notice } from './contract'
 import { eventsEnabled } from './source'
 
 const principalSchema = z.strictObject({
@@ -53,18 +53,14 @@ export const getPrincipal = async (auth: AuthInfo) => {
   })
 }
 
-const currentOwner = async (principal: string) => {
+const ownerAccess = async (principal: string) => {
   const owner = eventOwner(principal)
   const grant = await currentGrant(owner.userId, owner.clientId)
   if (!grant.ok || !grant.member.onboarded || grant.space.id !== owner.organizationId) {
     return null
   }
-  return isCurrentConsent(owner, { id: grant.consentId, updatedAt: grant.authorizedAt }) ? owner : null
-}
-
-const ownerAccess = async (principal: string) => {
-  const owner = await currentOwner(principal)
-  return owner ? await channelAccess(db, owner.userId, owner) : null
+  const current = isCurrentConsent(owner, { id: grant.consentId, updatedAt: grant.authorizedAt })
+  return current ? await channelAccess(db, owner.userId, owner) : null
 }
 
 export const resolveFilters = async (principal: string, name: string, args: unknown): Promise<Filters | null> => {
@@ -83,11 +79,8 @@ export const resolveFilters = async (principal: string, name: string, args: unkn
   return { ...filters, thread_id: root.id, channel: root.channel }
 }
 
-export const mayDeliver = async (principal: string, args: unknown, notice: PointerNotice): Promise<boolean> => {
+export const mayDeliver = async (principal: string, args: unknown, notice: Notice): Promise<boolean> => {
   const filters = parseFilters(notice.name, args)
-  if (!matches(filters, notice)) {
-    return false
-  }
   const access = await ownerAccess(principal)
   const { channel_name, thread_id } = notice.data
   if (access?.canRead(channel_name) !== true) {
@@ -100,19 +93,8 @@ export const mayDeliver = async (principal: string, args: unknown, notice: Point
   return root?.id === thread_id && root.channel === channel_name
 }
 
-export const eventDefinition = (name: string): ExperimentalMcpEventDefinition => {
-  if (!isEventName(name)) {
-    throw new Error('Unsupported event')
-  }
-  const { input, payload } = eventSchemas(name)
-  return {
-    name,
-    description:
-      name === MESSAGE_POSTED
-        ? 'New messages and replies. Use read_thread with message_id for the content.'
-        : 'Task changes, including assignment and dependency readiness. Read the current task before acting.',
-    inputSchema: input,
-    payloadSchema: payload,
-    authorize: async (args, { principal }) => (await resolveFilters(principal, name, args)) !== null,
-  }
-}
+export const eventDefinitions: ExperimentalMcpEventDefinition[] = Object.entries(EVENTS).map(([name, event]) => ({
+  name,
+  ...event,
+  authorize: async (args, { principal }) => (await resolveFilters(principal, name, args)) !== null,
+}))

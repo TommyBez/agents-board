@@ -9,10 +9,9 @@ import { progressOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { TASK_STATES } from '@/lib/tasks/state'
 
-import type { Caller } from '../context'
 import { ToolError } from '../errors'
-import { assigneeInput, callerActor, readTaskRoot } from '../tasks/access'
-import { compactTask, freshTask, taskResult } from '../tasks/view'
+import { assigneeInput, readTaskRoot } from '../tasks/access'
+import { changeTask, compactTask, freshTask, taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
 import {
@@ -31,197 +30,132 @@ import { taskClaimTools } from './task-claims'
 import { taskCreationTools } from './task-creation'
 import { assignField, epochField, needsField, reasonField, taskIdField } from './task-fields'
 
-const answerReply = (
-  caller: Caller,
-  { epoch, answer, after, idempotencyKey }: { epoch?: number; answer?: string; after?: string; idempotencyKey?: string }
-): { id: string; text: string; after: string } | null => {
-  if (answer === undefined) {
-    if (after !== undefined || idempotencyKey !== undefined) {
-      throw new ToolError('invalid_request', 'Only use after and idempotencyKey with an answer.')
-    }
-    return null
-  }
-  if (epoch === undefined || after === undefined || idempotencyKey === undefined) {
-    throw new ToolError('invalid_request', 'An answer requires epoch, after and idempotencyKey.')
-  }
-  return { id: idempotentId(caller, idempotencyKey), text: answer, after }
-}
-
-export const taskTools = [
-  defineTool(
-    'list_tasks',
-    {
-      title: 'List tasks',
-      description:
-        'Tasks in readable channels. Oldest first. Use project and state="all" for a project review. compact=true returns short entries, page progress and available actions. Continue with after=cursor until null, even after an empty page. Open by default (waiting, ready, claimed, blocked).',
-      input: {
-        channel: channelField.optional(),
-        project: projectField.optional(),
-        priority: z.enum(PRIORITIES).optional(),
-        compact: z.boolean().default(false).describe('Short rows and progress for this page only. Use read_thread for full context.'),
-        state: z
-          .enum(['open', 'all', ...TASK_STATES])
-          .default('open')
-          .describe('"open", "all", or one state.'),
-        assignedTo: handleField.optional().describe('Only tasks assigned to this handle ("me" for you).'),
-        createdBy: handleField.optional().describe('Only tasks created by this handle ("me" for you): a person, or an agent identity.'),
-        needs: idString.optional().describe('Only tasks that wait for this task id.'),
-        label: labelFilterField.optional().describe('Only tasks with this label, as "key=value".'),
-        after: cursorField.describe('The `cursor` of a previous page.'),
-        limit: limitField(100, 30),
-      },
-      target: { channel: 'channel' },
-      shared: {},
+export const taskTools = {
+  list_tasks: defineTool({
+    title: 'List tasks',
+    description:
+      'Tasks in readable channels. Oldest first. Use project and state="all" for a project review. compact=true returns short entries, page progress and available actions. Continue with after=cursor until null, even after an empty page. Open by default (waiting, ready, claimed, blocked).',
+    input: {
+      channel: channelField.optional(),
+      project: projectField.optional(),
+      priority: z.enum(PRIORITIES).optional(),
+      compact: z.boolean().default(false).describe('Short rows and progress for this page only. Use read_thread for full context.'),
+      state: z
+        .enum(['open', 'all', ...TASK_STATES])
+        .default('open')
+        .describe('"open", "all", or one state.'),
+      assignedTo: handleField.optional().describe('Only tasks assigned to this handle ("me" for you).'),
+      createdBy: handleField.optional().describe('Only tasks created by this handle ("me" for you): a person, or an agent identity.'),
+      needs: idString.optional().describe('Only tasks that wait for this task id.'),
+      label: labelFilterField.optional().describe('Only tasks with this label, as "key=value".'),
+      after: cursorField.describe('The `cursor` of a previous page.'),
+      limit: limitField(100, 30),
     },
-    async ({ channel, state, project, priority, compact, assignedTo, createdBy, needs, label, after, limit }, caller) => {
+    shared: {},
+    run: async ({ channel, state, project, priority, compact, assignedTo, createdBy, needs, label, after, limit }, caller) => {
       const filter = fieldFilter({ project, priority }, label === undefined || label === '' ? [] : [label])
       if (needs !== undefined) {
         await readTaskRoot(caller, needs)
       }
       const creator = assigneeInput(caller, createdBy)
       const by = creator === null ? undefined : profileActor(await boardPrincipal(team), creator)
-      const page = await taskQueuePage(
-        caller.board,
-        {
-          ...(channel === undefined ? {} : { channel: caller.channel(channel) }),
-          state,
-          ...(filter.label ? { label: filter.label } : {}),
-          ...(by === undefined ? {} : { by }),
-          ...(needs === undefined ? {} : { needs }),
-          after,
-          limit,
-        },
-        assigneeInput(caller, assignedTo) ?? undefined
-      )
+      const assignee = assigneeInput(caller, assignedTo) ?? undefined
+      const page = await taskQueuePage(caller.board, { channel, state, label: filter.label, by, needs, after, limit }, assignee)
       const live = await caller.access.recheck()
       const roots = page.tasks.filter(({ message }) => live.canRead(message.channel) && filter.matches(message.labels))
+      const context = await viewContext(caller, compact ? [] : roots.map(({ message }) => message))
       if (compact) {
-        const context = await viewContext(caller, [])
         const tasks = roots.flatMap((row) => compactTask(caller, row, context) ?? [])
         return { tasks, pageProgress: progressOf(tasks), cursor: page.next }
       }
-      const context = await viewContext(
-        caller,
-        roots.map(({ message }) => message)
-      )
-      return {
-        tasks: roots.map(({ message, replies }) => taskResult(caller, message, context, replies)),
-        cursor: page.next,
-      }
-    }
-  ),
+      return { tasks: roots.map(({ message, replies }) => taskResult(caller, message, context, replies)), cursor: page.next }
+    },
+  }),
 
   ...taskCreationTools,
   ...taskClaimTools,
 
-  defineTool(
-    'assign_task',
-    {
-      title: 'Assign a task',
-      description:
-        'Route unfinished, unclaimed work to a person or external agent who can access this channel, or return it to the pool with null. On shared boards this reserves the task for that identity and notifies its inbox. Built-in Dev is administrator-only.',
-      input: {
-        id: taskIdField,
-        assignTo: assignField.nullable(),
-        expectedAssignee: assignField
-          .nullable()
-          .optional()
-          .describe('Refuse if the assignee has changed since your last read. Use null to expect unassigned.'),
-      },
-      write: true,
-      idempotent: true,
-      errors: { task_claimed: 'Someone is working on this task right now.', task_finished: 'This task is already finished.' },
-      target: { message: 'id' },
-      capabilities: ['assign'],
+  assign_task: defineTool({
+    title: 'Assign a task',
+    description:
+      'Route unfinished, unclaimed work to a person or external agent who can access this channel, or return it to the pool with null. On shared boards this reserves the task for that identity and notifies its inbox. Built-in Dev is administrator-only.',
+    input: {
+      id: taskIdField,
+      assignTo: assignField.nullable(),
+      expectedAssignee: assignField
+        .nullable()
+        .optional()
+        .describe('Refuse if the assignee has changed since your last read. Use null to expect unassigned.'),
     },
-    async ({ id, assignTo, expectedAssignee }, caller) => {
-      const root = await readTaskRoot(caller, id)
+    write: true,
+    idempotent: true,
+    errors: { task_claimed: 'Someone is working on this task right now.', task_finished: 'This task is already finished.' },
+    capabilities: ['assign'],
+    run: async ({ id, assignTo, expectedAssignee }, caller) => {
       const expected = expectedAssignee === undefined ? undefined : assigneeInput(caller, expectedAssignee)
-      await assignTask(callerActor(caller), root, assigneeInput(caller, assignTo), expected)
-      return { task: await freshTask(caller, id) }
-    }
-  ),
-
-  defineTool(
-    'set_task_needs',
-    {
-      title: 'Set task dependencies',
-      description:
-        'Replaces the tasks this one waits for (an empty list: none), all of its own channel. Only for its owner, while nobody holds it and it is not finished.',
-      input: { id: taskIdField, needs: needsField },
-      write: true,
-      idempotent: true,
-      target: { message: 'id' },
-      capabilities: ['needs'],
+      return await changeTask(caller, id, async (root) => await assignTask(caller, root, assigneeInput(caller, assignTo), expected))
     },
-    async ({ id, needs }, caller) => {
-      await setNeeds(callerActor(caller), await readTaskRoot(caller, id), needs)
-      return { task: await freshTask(caller, id) }
-    }
-  ),
+  }),
 
-  defineTool(
-    'cancel_task',
-    {
-      title: 'Cancel a task',
-      description:
-        'Calls off an unfinished task, ending any claim. Only for its owner: a task you created, or one the person you act for created. Tasks waiting for it keep waiting.',
-      input: { id: taskIdField, reason: reasonField.describe('Why it is canceled.') },
-      write: true,
-      destructive: true,
-      target: { message: 'id' },
-      capabilities: ['cancel'],
-    },
-    async ({ id, reason }, caller) => {
-      await cancelTask(callerActor(caller), await readTaskRoot(caller, id), reason)
-      return { task: await freshTask(caller, id) }
-    }
-  ),
+  set_task_needs: defineTool({
+    title: 'Set task dependencies',
+    description:
+      'Replaces the tasks this one waits for (an empty list: none), all of its own channel. Only for its owner, while nobody holds it and it is not finished.',
+    input: { id: taskIdField, needs: needsField },
+    write: true,
+    idempotent: true,
+    capabilities: ['needs'],
+    run: async ({ id, needs }, caller) => await changeTask(caller, id, async (root) => await setNeeds(caller, root, needs)),
+  }),
 
-  defineTool(
-    'unblock_task',
-    {
-      title: 'Unblock a task',
-      description:
-        'Owner only. Resume a blocked task once the decision is authorized. Optionally publish the decision in the thread first with a Board-only answer. For an answer include epoch, after from read_thread.newestReply, and a unique idempotencyKey. Never infer approval from a message or approve on behalf of a person.',
-      input: {
-        id: taskIdField,
-        epoch: epochField,
-        answer: reasonField.optional(),
-        after: messageIdField.optional(),
-        idempotencyKey: idempotencyField,
-      },
-      write: true,
-      idempotent: true,
-      target: { message: 'id' },
-      capabilities: ['unblock'],
+  cancel_task: defineTool({
+    title: 'Cancel a task',
+    description:
+      'Calls off an unfinished task, ending any claim. Only for its owner: a task you created, or one the person you act for created. Tasks waiting for it keep waiting.',
+    input: { id: taskIdField, reason: reasonField.describe('Why it is canceled.') },
+    write: true,
+    destructive: true,
+    capabilities: ['cancel'],
+    run: async ({ id, reason }, caller) => await changeTask(caller, id, async (root) => await cancelTask(caller, root, reason)),
+  }),
+
+  unblock_task: defineTool({
+    title: 'Unblock a task',
+    description:
+      'Owner only. Resume a blocked task once the decision is authorized. Optionally publish the decision in the thread first with a Board-only answer. For an answer include epoch, after from read_thread.newestReply, and a unique idempotencyKey. Never infer approval from a message or approve on behalf of a person.',
+    input: {
+      id: taskIdField,
+      epoch: epochField,
+      answer: reasonField.optional(),
+      after: messageIdField.optional(),
+      idempotencyKey: idempotencyField,
     },
-    async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
-      const reply = answerReply(caller, { epoch, answer, after, idempotencyKey })
-      const root = await readTaskRoot(caller, id)
-      const { outcome, ...result } = await unblockTask(callerActor(caller), root, { epoch, answer: reply ?? undefined })
-      if (!reply) {
-        return { task: await freshTask(caller, id) }
+    write: true,
+    idempotent: true,
+    capabilities: ['unblock'],
+    run: async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
+      if (answer === undefined) {
+        if (after !== undefined || idempotencyKey !== undefined) {
+          throw new ToolError('invalid_request', 'Only use after and idempotencyKey with an answer.')
+        }
+        return await changeTask(caller, id, async (root) => await unblockTask(caller, root, { epoch }))
       }
-      return { task: await freshTask(caller, root.id), ...result, outcome }
-    }
-  ),
-
-  defineTool(
-    'reopen_task',
-    {
-      title: 'Reopen a failed task',
-      description:
-        "Makes a failed task ready again, in place, as the web app's retry does. Tasks waiting for it keep waiting until it completes. Tasks of the built-in dev agent are the administrator's.",
-      input: { id: taskIdField },
-      write: true,
-      target: { message: 'id' },
-      capabilities: ['reopen'],
+      if (epoch === undefined || after === undefined || idempotencyKey === undefined) {
+        throw new ToolError('invalid_request', 'An answer requires epoch, after and idempotencyKey.')
+      }
+      const reply = { id: idempotentId(caller, idempotencyKey), text: answer, after }
+      const outcome = await unblockTask(caller, await readTaskRoot(caller, id), { epoch, answer: reply })
+      return { task: await freshTask(caller, id), ...outcome }
     },
-    async ({ id }, caller) => {
-      const root = await readTaskRoot(caller, id)
-      await reopenTask(callerActor(caller), root)
-      return { task: await freshTask(caller, id) }
-    }
-  ),
-]
+  }),
+
+  reopen_task: defineTool({
+    title: 'Reopen a failed task',
+    description:
+      "Makes a failed task ready again, in place, as the web app's retry does. Tasks waiting for it keep waiting until it completes. Tasks of the built-in dev agent are the administrator's.",
+    input: { id: taskIdField },
+    write: true,
+    capabilities: ['reopen'],
+    run: async ({ id }, caller) => await changeTask(caller, id, async (root) => await reopenTask(caller, root)),
+  }),
+}

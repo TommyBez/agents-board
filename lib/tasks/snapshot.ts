@@ -2,28 +2,10 @@ import type { MessageView } from '@vercel/board'
 
 import { actorHandle } from '../board/connection'
 import { taskFields } from './labels'
-import type { TaskFields } from './labels'
 import { isTaskRoot, taskAssignee } from './policy'
-import type { TaskRoot } from './policy'
 import { currentTask } from './state'
-import type { TaskState } from './state'
 
-interface TaskSnapshot extends TaskFields {
-  id: string
-  channel: string
-  state: TaskState
-  epoch: number
-  createdBy: string
-  assignee: string | null
-  claimedBy: string | null
-  claimUntil: string | null
-  needs: string[]
-  blocked: { kind: string | null; reason: string } | null
-  result: string | null
-  reason: string | null
-}
-
-export const taskSnapshot = (message: MessageView): (TaskSnapshot & { root: TaskRoot }) | null => {
+export const taskSnapshot = (message: MessageView) => {
   const root = currentTask(message)
   if (!isTaskRoot(root)) {
     return null

@@ -2,7 +2,7 @@ import 'server-only'
 import type { MessageView, ScheduleView, ThreadSummaryView } from '@vercel/board'
 
 import type { Identities } from '@/lib/agents'
-import { team } from '@/lib/board'
+import { actorNameMap, team } from '@/lib/board'
 import { authorOf, handleOf, scheduleAuthor } from '@/lib/board/actors'
 import { boardPrincipal, isProfileAuthor } from '@/lib/board/connection'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
@@ -11,22 +11,16 @@ import { taskSnapshot } from '@/lib/tasks/snapshot'
 
 import type { Caller } from './context'
 
-export interface ViewContext {
-  names: Map<string, string>
-  identities: Identities
-  principal: string
-  self: string
-  visibleNeeds: Map<string, MessageView>
-}
+export type ViewContext = Awaited<ReturnType<typeof viewContext>>
 
-export const viewContext = async (caller: Caller, messages: (MessageView | null | undefined)[]): Promise<ViewContext> => {
+export const viewContext = async (caller: Caller, messages: (MessageView | null | undefined)[]) => {
   const [names, identities, principal, visibleNeeds] = await Promise.all([
-    caller.actorNames(),
+    caller.shared ? new Map<string, string>() : actorNameMap(),
     caller.identities(),
     boardPrincipal(team),
     dependencyRoots(messages, caller.access),
   ])
-  return { names, identities, principal, self: caller.identity.profile, visibleNeeds }
+  return { names, identities, principal, self: caller.profile, visibleNeeds }
 }
 
 const authorView = (handle: string, identities: Identities) => {
@@ -35,25 +29,12 @@ const authorView = (handle: string, identities: Identities) => {
 }
 
 const taskView = (message: MessageView, visibleNeeds: Map<string, MessageView>) => {
-  const task = taskSnapshot(message)
-  if (!task) {
+  const snapshot = taskSnapshot(message)
+  if (!snapshot) {
     return null
   }
-  return {
-    state: task.state,
-    epoch: task.epoch,
-    project: task.project,
-    priority: task.priority,
-    due: task.due,
-    createdBy: task.createdBy,
-    assignee: task.assignee,
-    claimedBy: task.claimedBy,
-    claimUntil: task.claimUntil,
-    needs: task.needs.filter((id) => visibleNeeds.has(id)),
-    blocked: task.blocked,
-    result: task.result,
-    reason: task.reason,
-  }
+  const { root, id, channel, ...task } = snapshot
+  return { ...task, needs: task.needs.filter((need) => visibleNeeds.has(need)) }
 }
 
 export const messageView = (message: MessageView, context: ViewContext) => {

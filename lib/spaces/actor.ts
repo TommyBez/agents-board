@@ -39,7 +39,7 @@ const followTask = async (space: Space, { after }: TaskChange) => {
   }
 }
 
-export const spaceActor = (writer: Writer, space: Space, live: () => Promise<ChannelAccess>): SpaceActor => ({
+export const spaceActor = <W extends Writer>(writer: W, space: Space, live: () => Promise<ChannelAccess>): SpaceActor & W => ({
   ...writer,
   organizationId: space.id,
   shared: { space, live },

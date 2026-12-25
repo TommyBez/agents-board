@@ -10,7 +10,7 @@ import { actsInPerson } from './policy'
 
 type Writer = Pick<TaskActor, 'profile' | 'person' | 'board' | 'identities' | 'writeText'>
 
-export const internalActor = (writer: Writer): TaskActor => ({
+export const internalActor = <W extends Writer>(writer: W): W & TaskActor => ({
   ...writer,
   organizationId: INTERNAL_SCOPE.organizationId,
   async assignable(channel) {

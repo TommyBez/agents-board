@@ -5,7 +5,6 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { Database } from '../db/database'
 import { mcpAgentIdentity, oauthClient, oauthConsent, spaceConnection } from '../db/schema'
 import { activeMembership, spaceColumns } from '../spaces/membership'
-import type { Space } from '../spaces/model'
 import { MCP_RESOURCE_URL } from './resource'
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from './scopes'
 
@@ -64,19 +63,11 @@ export const identityUses = ({ userId, clientId, organizationId }: ConnectionCol
 export const contacted = (connection: ConnectionColumns & { authorizedAt: AnyPgColumn }) =>
   sql<boolean>`(${identityUses(connection)} and ${mcpAgentIdentity.deletedAt} is null and ${mcpAgentIdentity.lastSeenAt} >= ${connection.authorizedAt})`
 
-export interface LiveConnection {
-  clientName: string | null
-  scopes: string[]
-  consentId: string
-  authorizedAt: Date
-  space: Space
-}
-
-export const liveConnection = async (db: Database, userId: string, clientId: string): Promise<LiveConnection | null> => {
+export const liveConnection = async (db: Database, userId: string, clientId: string) => {
   const { clientName, scopes, consentId, authorizedAt, space } = grantedConnection
-  const [granted] = await db
+  const granted = await db
     .select({ clientName, scopes, consentId, authorizedAt, space })
     .from(grantedConnection)
     .where(and(grantedConnection.live, eq(grantedConnection.userId, userId), eq(grantedConnection.clientId, clientId)))
-  return granted ?? null
+  return granted.at(0)
 }

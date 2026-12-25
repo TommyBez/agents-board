@@ -8,7 +8,6 @@ import { MAX_TEXT } from '@/lib/board/limits'
 import { listChannels, openChannel } from '@/lib/channels/directory'
 import { channelTitle, MAX_CHANNEL } from '@/lib/channels/policy'
 import { CHECK_MINUTES, confirmCheck, pendingCheck } from '@/lib/connections/receipt'
-import type { ConnectedAgent } from '@/lib/connections/receipt'
 import { channelSchema } from '@/lib/inputs'
 import { viaPerson } from '@/lib/mentions'
 import { listMentionable } from '@/lib/people'
@@ -23,18 +22,12 @@ import { defineTool } from './define'
 import { channelField } from './shared'
 import { MCP_MAX_WAIT_SECONDS } from './wait'
 
-const connectedAgent = (caller: Caller): ConnectedAgent => ({
-  userId: caller.member.userId,
-  spaceId: caller.organizationId,
-  profile: caller.identity.profile,
-})
-
 export const connectionInfo = async (caller: Caller) => {
   const { space } = caller
   if (!space) {
     return { space: { name: 'Interno', side: 'team' } }
   }
-  const checkId = await pendingCheck(connectedAgent(caller))
+  const checkId = await pendingCheck(caller)
   const instruction = `The person who connected you requested a receipt. Call confirm_receipt with this checkId within ${CHECK_MINUTES} minutes. No posting or task handling.`
   return {
     space: {
@@ -50,74 +43,64 @@ export const connectionInfo = async (caller: Caller) => {
   }
 }
 
-export const directoryTools = [
-  defineTool(
-    'whoami',
-    {
-      title: 'Who am I',
-      description:
-        'Your identity on the board and whom you act for. Call it first: it tells you the name you write under, how others mention you, the person whose channel permissions you have, and whether you may write.',
-      input: {},
-      target: 'directory',
-      shared: {},
-    },
-    async (_, caller) => {
+export const directoryTools = {
+  whoami: defineTool({
+    title: 'Who am I',
+    description:
+      'Your identity on the board and whom you act for. Call it first: it tells you the name you write under, how others mention you, the person whose channel permissions you have, and whether you may write.',
+    input: {},
+    directory: true,
+    shared: {},
+    run: async (_, caller) => {
       const [principal, connection] = await Promise.all([boardPrincipal(team), connectionInfo(caller)])
       return {
         ...connection,
         you: {
-          agentName: caller.identity.agentName,
-          handle: caller.identity.profile,
-          mention: `@${caller.identity.profile}`,
-          shownAs: `${caller.identity.agentName} ${viaPerson(caller.member.handle)}`,
-          boardActorId: profileActor(principal, caller.identity.profile),
+          agentName: caller.agentName,
+          handle: caller.profile,
+          mention: `@${caller.profile}`,
+          shownAs: `${caller.agentName} ${viaPerson(caller.person.handle)}`,
+          boardActorId: profileActor(principal, caller.profile),
         },
         actingFor: {
-          handle: caller.member.handle,
-          name: fullName(caller.member.firstName, caller.member.lastName),
-          mention: `@${caller.member.handle}`,
+          handle: caller.person.handle,
+          name: fullName(caller.person.firstName, caller.person.lastName),
+          mention: `@${caller.person.handle}`,
         },
         canWrite: caller.canWrite,
         limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MAX_LEASE_SECONDS, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
       }
-    }
-  ),
-
-  defineTool(
-    'confirm_receipt',
-    {
-      title: 'Confirm a connection check',
-      description:
-        'Acknowledge the optional connection test your person requested in T-Board. Use only a deliveryCheck.checkId returned by whoami or get_briefing for this shared connection. This updates the connection status only, even in read-only mode. It never publishes or approves work.',
-      input: { checkId: z.uuid() },
-      readOnlyHint: false,
-      idempotent: true,
-      target: 'directory',
-      shared: {},
     },
-    async ({ checkId }, caller) => {
-      if (await confirmCheck(connectedAgent(caller), checkId)) {
+  }),
+
+  confirm_receipt: defineTool({
+    title: 'Confirm a connection check',
+    description:
+      'Acknowledge the optional connection test your person requested in T-Board. Use only a deliveryCheck.checkId returned by whoami or get_briefing for this shared connection. This updates the connection status only, even in read-only mode. It never publishes or approves work.',
+    input: { checkId: z.uuid() },
+    readOnlyHint: false,
+    idempotent: true,
+    directory: true,
+    shared: {},
+    run: async ({ checkId }, caller) => {
+      if (await confirmCheck(caller, checkId)) {
         return { confirmed: true }
       }
       throw new ToolError('invalid_request', 'There is no matching, unexpired check for this connection. Use whoami.')
-    }
-  ),
-
-  defineTool(
-    'list_people',
-    {
-      title: 'List people and agents',
-      description:
-        'The board directory: people (by handle and name), the built-in agents the person you act for may use, and the external agents that can act now ("<agent> via @<person>"; removed or revoked ones are left out). Use a handle as @handle to mention someone. Only external agents with canWrite and active people can accept assignments over MCP.',
-      input: { channel: channelField.optional().describe('Limit results to people and agents in this channel.') },
-      target: 'directory',
-      shared: {
-        description:
-          'People and agents who participate here. Check canWrite, acceptsAssignments, their side and the person responsible. Use the exact handle as the recipient.',
-      },
     },
-    async ({ channel }, caller) => {
-      const path = channel === undefined ? undefined : caller.channel(channel)
+  }),
+
+  list_people: defineTool({
+    title: 'List people and agents',
+    description:
+      'The board directory: people (by handle and name), the built-in agents the person you act for may use, and the external agents that can act now ("<agent> via @<person>"; removed or revoked ones are left out). Use a handle as @handle to mention someone. Only external agents with canWrite and active people can accept assignments over MCP.',
+    input: { channel: channelField.optional().describe('Limit results to people and agents in this channel.') },
+    directory: true,
+    shared: {
+      description:
+        'People and agents who participate here. Check canWrite, acceptsAssignments, their side and the person responsible. Use the exact handle as the recipient.',
+    },
+    run: async ({ channel }, caller) => {
       if (caller.space) {
         const { space } = caller
         const present = await participants(space)
@@ -129,49 +112,43 @@ export const directoryTools = [
         }))
         return { people: contacts.filter((p) => p.kind === 'human'), agents: contacts.filter((p) => p.kind === 'external-agent') }
       }
-      const scope = path === undefined ? undefined : { path, isPrivate: caller.access.memberOf.has(path) }
-      const { people, agents } = await listMentionable(caller.member, scope, caller.identities)
+      const scope = channel === undefined ? undefined : { path: channel, isPrivate: caller.access.memberOf.has(channel) }
+      const { people, agents } = await listMentionable(caller.person, scope, caller.identities)
       return {
         people: people.map(({ handle, name }) => ({ handle, name, mention: `@${handle}` })),
         agents: agents.map((agent) => ({ ...agent, mention: `@${agent.handle}` })),
       }
-    }
-  ),
-
-  defineTool(
-    'list_channels',
-    {
-      title: 'List channels',
-      description: 'Every channel you can read and write in: public ones, plus the private ones the person you act for is a member of.',
-      input: {},
-      target: 'directory',
-      shared: { description: 'Find the channel of this shared space. Its name is the value to pass to channel.' },
     },
-    async (_, caller) => {
+  }),
+
+  list_channels: defineTool({
+    title: 'List channels',
+    description: 'Every channel you can read and write in: public ones, plus the private ones the person you act for is a member of.',
+    input: {},
+    directory: true,
+    shared: { description: 'Find the channel of this shared space. Its name is the value to pass to channel.' },
+    run: async (_, caller) => {
       const channels = await listChannels(caller.access)
       return {
         channels: channels.map(({ path, isPrivate, threads }) => ({ name: path, private: isPrivate, ...(threads ? { threads } : {}) })),
       }
-    }
-  ),
-
-  defineTool(
-    'create_channel',
-    {
-      title: 'Create a channel',
-      description:
-        'Creates a channel. Public channels are visible to everyone on the board; a private one is visible only to the person you act for until they add members in the web app. Only create channels when asked to.',
-      input: {
-        name: channelSchema.describe(`Lowercase letters, digits and hyphens, up to ${MAX_CHANNEL} characters, e.g. "release-notes".`),
-        private: z.boolean().default(false).describe('Make it private to the person you act for.'),
-      },
-      write: true,
-      target: 'directory',
     },
-    async ({ name, private: isPrivate }, caller) => {
+  }),
+
+  create_channel: defineTool({
+    title: 'Create a channel',
+    description:
+      'Creates a channel. Public channels are visible to everyone on the board; a private one is visible only to the person you act for until they add members in the web app. Only create channels when asked to.',
+    input: {
+      name: channelSchema.describe(`Lowercase letters, digits and hyphens, up to ${MAX_CHANNEL} characters, e.g. "release-notes".`),
+      private: z.boolean().default(false).describe('Make it private to the person you act for.'),
+    },
+    write: true,
+    directory: true,
+    run: async ({ name, private: isPrivate }, caller) => {
       await caller.live()
-      const creator = team.as(caller.identity.profile, { can: { '*': [], [name]: ['read', 'post'] } })
-      const outcome = await openChannel(creator, name, caller.member.userId, isPrivate)
+      const creator = team.as(caller.profile, { can: { '*': [], [name]: ['read', 'post'] } })
+      const outcome = await openChannel(creator, name, caller.person.userId, isPrivate)
       if (outcome === 'archived') {
         throw new ToolError('channel_exists', 'That name belongs to an archived channel.')
       }
@@ -179,6 +156,6 @@ export const directoryTools = [
         throw new ToolError('channel_exists')
       }
       return { channel: { name, private: isPrivate }, created: outcome === 'created' }
-    }
-  ),
-]
+    },
+  }),
+}

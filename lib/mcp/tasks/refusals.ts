@@ -1,6 +1,6 @@
 import 'server-only'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
-import type { RefusalCode, RefusalError } from '@/lib/refusals'
+import type { RefusalCode } from '@/lib/refusals'
 import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
 import { FIELD_KEYS, MAX_PROJECT } from '@/lib/tasks/labels'
 import type { FieldKey } from '@/lib/tasks/labels'
@@ -19,7 +19,7 @@ const fieldIssue = (key?: string): string | undefined => {
 const DEV_TASK = 'dev_task'
 const SAME_CHANNEL = (id?: string) => `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`
 
-const REFUSALS: Record<RefusalCode, { code: string; message?: (subject?: string) => string | undefined }> = {
+export const REFUSALS: Record<RefusalCode, { code: string; message?: (subject?: string) => string | undefined }> = {
   not_found: { code: 'not_found', message: (id) => `Message "${id}" not found, or not readable by the person you act for.` },
   channel_unavailable: { code: 'not_found', message: () => 'Channel unavailable.' },
   not_a_task: { code: 'not_a_task', message: (id) => `Message ${id} is not a task: create_task can make a thread one.` },
@@ -75,9 +75,4 @@ const REFUSALS: Record<RefusalCode, { code: string; message?: (subject?: string)
     code: 'invalid_request',
     message: () => `Shorten text and expectedResult: together they must fit in ${MAX_TASK_TEXT} characters.`,
   },
-}
-
-export const taskRefusal = (refusal: RefusalError): { code: string; message?: string } => {
-  const { code, message } = REFUSALS[refusal.code]
-  return { code, message: message?.(refusal.subject) }
 }

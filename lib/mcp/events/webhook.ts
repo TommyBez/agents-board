@@ -1,7 +1,6 @@
 import 'server-only'
 import { randomBytes, randomUUID } from 'node:crypto'
-import type { LookupAddress } from 'node:dns'
-import { lookup } from 'node:dns/promises'
+import { lookup } from 'node:dns'
 import { request } from 'node:https'
 import { isIP } from 'node:net'
 import type { LookupFunction } from 'node:net'
@@ -48,28 +47,16 @@ export const publicAddress = (address: string) => {
   return ip.range() === 'unicast' && (ip.kind() === 'ipv4' || ip.match(GLOBAL_UNICAST))
 }
 
-const approvedAddresses = async (hostname: string): Promise<LookupAddress[] | Error> => {
-  try {
-    const records = await lookup(hostname, { all: true })
-    return records.length && records.every(({ address }) => publicAddress(address)) ? records : new Error('Invalid address')
-  } catch (error) {
-    return error instanceof Error ? error : new Error('Invalid address')
-  }
-}
-
-const answerWithApprovedAddresses = async (...[hostname, options, done]: Parameters<LookupFunction>) => {
-  const records = await approvedAddresses(hostname)
-  if (records instanceof Error) {
-    done(records, '', 0)
-  } else if (options.all === true) {
-    done(null, records)
-  } else {
-    done(null, records[0].address, records[0].family)
-  }
-}
-
-const connectOnlyToTheAddressesApproved: LookupFunction = (...query) => {
-  void answerWithApprovedAddresses(...query)
+const lookupPublic: LookupFunction = (hostname, options, done) => {
+  lookup(hostname, { all: true }, (failure, records) => {
+    if (failure || !records.length || !records.every(({ address }) => publicAddress(address))) {
+      done(failure ?? new Error('Invalid address'), '', 0)
+    } else if (options.all === true) {
+      done(null, records)
+    } else {
+      done(null, records[0].address, records[0].family)
+    }
+  })
 }
 
 export const postPublic: WebhookTransport = async (input, verification) => {
@@ -94,7 +81,7 @@ export const postPublic: WebhookTransport = async (input, verification) => {
       signal: input.signal,
       rejectUnauthorized: true,
       headers: { ...Object.fromEntries(input.headers), 'content-length': Buffer.byteLength(body) },
-      lookup: connectOnlyToTheAddressesApproved,
+      lookup: lookupPublic,
     },
     (res) => {
       const status = res.statusCode ?? 500
@@ -128,7 +115,7 @@ export const postPublic: WebhookTransport = async (input, verification) => {
   return await promise
 }
 
-export const failureOf = (error: unknown): ExperimentalMcpWebhookFailure => {
+const failureOf = (error: unknown): ExperimentalMcpWebhookFailure => {
   const code = error instanceof Error && 'code' in error ? String(error.code) : ''
   if (code === 'ABORT_ERR' || code === 'ETIMEDOUT') {
     return 'timeout'
@@ -142,12 +129,12 @@ export const signedPost = async (
   deliveryId: string,
   transport: WebhookTransport,
   signal?: AbortSignal
-) => {
-  const now = new Date()
-  const body = JSON.stringify(payload)
-  const timeout = AbortSignal.timeout(8000)
-  return await transport(
-    new Request(target.url, {
+): Promise<{ response?: Response; failure?: ExperimentalMcpWebhookFailure }> => {
+  try {
+    const now = new Date()
+    const body = JSON.stringify(payload)
+    const timeout = AbortSignal.timeout(8000)
+    const post = new Request(target.url, {
       method: 'POST',
       body,
       redirect: 'error',
@@ -159,9 +146,13 @@ export const signedPost = async (
         'webhook-timestamp': String(Math.floor(now.getTime() / 1000)),
         'webhook-signature': new Webhook(target.secret).sign(deliveryId, now, body),
       },
-    }),
-    'type' in payload && payload.type === 'verification'
-  )
+    })
+    const response = await transport(post, 'type' in payload && payload.type === 'verification')
+    const refusal = response.status >= 500 ? 'http_5xx' : 'http_4xx'
+    return { response, failure: response.status >= 400 ? refusal : undefined }
+  } catch (error) {
+    return { failure: failureOf(error) }
+  }
 }
 
 const challengeAnswerSchema = z.object({ challenge: z.string() })
@@ -174,23 +165,9 @@ export const webhookDelivery = (transport: WebhookTransport = postPublic): Exper
     await checkChallengeLimit(context.principal)
     context.signal.throwIfAborted()
     const challenge = randomBytes(32).toString('base64url')
-    try {
-      const response = await signedPost(target, { type: 'verification', challenge }, randomUUID(), transport, context.signal)
-      if (response.status >= 500) {
-        return { verified: false, reason: 'http_5xx' }
-      }
-      if (response.status >= 400) {
-        return { verified: false, reason: 'http_4xx' }
-      }
-      if (response.ok) {
-        const answer = challengeAnswerSchema.safeParse(await response.json().catch(() => null))
-        if (answer.data?.challenge === challenge) {
-          return { verified: true }
-        }
-      }
-      return { verified: false, reason: 'challenge_failed' }
-    } catch (error) {
-      return { verified: false, reason: failureOf(error) }
-    }
+    const message = { type: 'verification', challenge }
+    const { response, failure } = await signedPost(target, message, randomUUID(), transport, context.signal)
+    const answer = challengeAnswerSchema.safeParse(response?.ok === true && (await response.json().catch(() => null)))
+    return answer.data?.challenge === challenge ? { verified: true } : { verified: false, reason: failure ?? 'challenge_failed' }
   },
 })

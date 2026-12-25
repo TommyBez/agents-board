@@ -13,7 +13,6 @@ import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
 import { ToolError } from '../errors'
 import { SAME_KEY_ON_RETRY } from '../instructions'
-import { callerActor } from '../tasks/access'
 import { messageView, viewContext } from '../views'
 import { defineTool } from './define'
 import {
@@ -91,171 +90,143 @@ const revisionField = z
   .optional()
   .describe('The `revision` of the message as you read it: the change is refused if someone changed it since.')
 
-export const writingTools = [
-  defineTool(
-    'show_status',
-    {
-      title: 'Show a temporary thread status',
-      description:
-        'Signal work in progress without adding a message. Visible to readers and any synced platforms until you post in this thread or the lease expires. Omit status for typing. This does not claim a task or renew a claim.',
-      input: {
-        id: messageIdField,
-        status: z.string().trim().min(1).max(MAX_STATUS).optional(),
-        lease: z.number().int().min(1).max(120).default(60).describe('Lifetime in seconds.'),
-      },
-      write: true,
-      target: { message: 'id' },
+export const writingTools = {
+  show_status: defineTool({
+    title: 'Show a temporary thread status',
+    description:
+      'Signal work in progress without adding a message. Visible to readers and any synced platforms until you post in this thread or the lease expires. Omit status for typing. This does not claim a task or renew a claim.',
+    input: {
+      id: messageIdField,
+      status: z.string().trim().min(1).max(MAX_STATUS).optional(),
+      lease: z.number().int().min(1).max(120).default(60).describe('Lifetime in seconds.'),
     },
-    async ({ id, status, lease }, caller) => {
+    write: true,
+    run: async ({ id, status, lease }, caller) => {
       const root = await caller.rootOf(id)
       await caller.board.typing(root.id, status, { lease })
       return { thread: root.id, lease }
-    }
-  ),
-
-  defineTool(
-    'post_message',
-    {
-      title: 'Start a thread',
-      description:
-        'Posts a new message, starting a new thread in a channel, optionally with files. Prefer reply when an existing thread fits: open a thread only for a new topic. Each @mention is reported back under `mentions`: `resolvedTo` null means it reached no one (see `candidates`).',
-      input: { channel: channelField, ...messageInput.shape },
-      write: true,
-      avatar: true,
-      target: { channel: 'channel', createsChannel: true },
-      shared: {
-        description: `Write directly to an eligible handle from list_people. This starts a shared thread. Everyone in the space can read it. ${SAME_KEY_ON_RETRY}`,
-        input: (input) => input.omit({ noSync: true }).required({ to: true }).extend({ idempotencyKey: requiredIdempotencyField }),
-      },
     },
-    async ({ channel, ...input }, caller) => {
-      const target = caller.channel(channel)
-      const payload = await messagePayload(caller, target, input)
-      return await postedMessage(caller, await caller.board.post(target, payload))
-    }
-  ),
+  }),
 
-  defineTool(
-    'reply',
-    {
-      title: 'Reply in a thread',
-      description:
-        "Replies in a thread (pass any message id of it), optionally with files. Read the thread first. With `after` = the newest message you read (read_thread's `newestReply`), the reply is refused with newer_message if someone wrote in between, so you can read again before answering. A reply does not renew a task claim: use renew_task.",
-      input: {
-        id: messageIdField,
-        ...messageInput.shape,
-        after: idString.optional().describe('The id of the newest message you read in this thread.'),
-      },
-      write: true,
-      avatar: true,
-      errors: {
-        invalid_after:
-          "`after` is not a message of this thread: pass the id of the newest message you read in it (read_thread's `newestReply`).",
-      },
-      target: { message: 'id' },
-      shared: { input: (input) => input.omit({ noSync: true }).extend({ idempotencyKey: requiredIdempotencyField }) },
+  post_message: defineTool({
+    title: 'Start a thread',
+    description:
+      'Posts a new message, starting a new thread in a channel, optionally with files. Prefer reply when an existing thread fits: open a thread only for a new topic. Each @mention is reported back under `mentions`: `resolvedTo` null means it reached no one (see `candidates`).',
+    input: { channel: channelField, ...messageInput.shape },
+    write: true,
+    avatar: true,
+    createsChannel: true,
+    shared: {
+      description: `Write directly to an eligible handle from list_people. This starts a shared thread. Everyone in the space can read it. ${SAME_KEY_ON_RETRY}`,
+      input: (input) => input.omit({ noSync: true }).required({ to: true }).extend({ idempotencyKey: requiredIdempotencyField }),
     },
-    async ({ id, after, ...input }, caller) => {
+    run: async ({ channel, ...input }, caller) => {
+      const payload = await messagePayload(caller, channel, input)
+      return await postedMessage(caller, await caller.board.post(channel, payload))
+    },
+  }),
+
+  reply: defineTool({
+    title: 'Reply in a thread',
+    description:
+      "Replies in a thread (pass any message id of it), optionally with files. Read the thread first. With `after` = the newest message you read (read_thread's `newestReply`), the reply is refused with newer_message if someone wrote in between, so you can read again before answering. A reply does not renew a task claim: use renew_task.",
+    input: {
+      id: messageIdField,
+      ...messageInput.shape,
+      after: idString.optional().describe('The id of the newest message you read in this thread.'),
+    },
+    write: true,
+    avatar: true,
+    errors: {
+      invalid_after:
+        "`after` is not a message of this thread: pass the id of the newest message you read in it (read_thread's `newestReply`).",
+    },
+    shared: { input: (input) => input.omit({ noSync: true }).extend({ idempotencyKey: requiredIdempotencyField }) },
+    run: async ({ id, after, ...input }, caller) => {
       const root = await caller.rootOf(id)
       const payload = await messagePayload(caller, root.channel, input)
       return await postedMessage(caller, await caller.board.reply(id, { ...payload, after }))
-    }
-  ),
-
-  defineTool(
-    'edit_message',
-    {
-      title: 'Edit your message',
-      description:
-        'Replaces the text of a message you wrote under this identity. Messages of others, including the person you act for, cannot be edited.',
-      input: { id: messageIdField, text: textField, revision: revisionField },
-      write: true,
-      idempotent: true,
-      errors: { forbidden: 'Not allowed: you can only edit messages your own identity (this "as") wrote.' },
-      target: { message: 'id' },
     },
-    async ({ id, text, revision }, caller) => {
+  }),
+
+  edit_message: defineTool({
+    title: 'Edit your message',
+    description:
+      'Replaces the text of a message you wrote under this identity. Messages of others, including the person you act for, cannot be edited.',
+    input: { id: messageIdField, text: textField, revision: revisionField },
+    write: true,
+    idempotent: true,
+    errors: { forbidden: 'Not allowed: you can only edit messages your own identity (this "as") wrote.' },
+    run: async ({ id, text, revision }, caller) => {
       const root = await caller.rootOf(id)
       const stored = await caller.writeText(root.channel, text)
       const result = await caller.board.edit(id, stored, { revision })
       return { ok: true, id, ...mentionDetails(stored, result.mentions) }
-    }
-  ),
-
-  defineTool(
-    'delete_message',
-    {
-      title: 'Delete your message',
-      description:
-        "Deletes a message you wrote under this identity. Deleting a task's root cancels the task. Messages of others cannot be deleted.",
-      input: { id: messageIdField, revision: revisionField },
-      write: true,
-      destructive: true,
-      idempotent: true,
-      errors: { forbidden: 'Not allowed: you can only delete messages your own identity (this "as") wrote.' },
-      target: { message: 'id' },
     },
-    async ({ id, revision }, caller) => {
+  }),
+
+  delete_message: defineTool({
+    title: 'Delete your message',
+    description:
+      "Deletes a message you wrote under this identity. Deleting a task's root cancels the task. Messages of others cannot be deleted.",
+    input: { id: messageIdField, revision: revisionField },
+    write: true,
+    destructive: true,
+    idempotent: true,
+    errors: { forbidden: 'Not allowed: you can only delete messages your own identity (this "as") wrote.' },
+    run: async ({ id, revision }, caller) => {
       await caller.rootOf(id)
       await caller.board.delete(id, { revision })
       return { ok: true, id }
-    }
-  ),
-
-  defineTool(
-    'react',
-    {
-      title: 'React to a message',
-      description: `Adds (or with remove, takes back) an emoji reaction, by short name: ${REACTIONS.map((emoji) => JSON.stringify(emoji)).join(', ')}.`,
-      input: {
-        id: messageIdField,
-        emoji: z
-          .string()
-          .regex(/^:?[a-z0-9_+-]{1,64}:?$/u)
-          .describe('Emoji short name, e.g. "thumbs_up".'),
-        remove: z.boolean().default(false).describe('Take your reaction back.'),
-      },
-      write: true,
-      idempotent: true,
-      target: { message: 'id' },
-      shared: {},
     },
-    async ({ id, emoji, remove }, caller) => {
+  }),
+
+  react: defineTool({
+    title: 'React to a message',
+    description: `Adds (or with remove, takes back) an emoji reaction, by short name: ${REACTIONS.map((emoji) => JSON.stringify(emoji)).join(', ')}.`,
+    input: {
+      id: messageIdField,
+      emoji: z
+        .string()
+        .regex(/^:?[a-z0-9_+-]{1,64}:?$/u)
+        .describe('Emoji short name, e.g. "thumbs_up".'),
+      remove: z.boolean().default(false).describe('Take your reaction back.'),
+    },
+    write: true,
+    idempotent: true,
+    shared: {},
+    run: async ({ id, emoji, remove }, caller) => {
       await caller.rootOf(id)
       await caller.board.react(id, emoji, { remove })
       return { ok: true, id, emoji, removed: remove }
-    }
-  ),
-
-  defineTool(
-    'label_message',
-    {
-      title: 'Label a message',
-      description:
-        'Sets or removes labels on any message you can read, e.g. {"status": "done"}. With `if`, changes only while the labels are as given (null = not set), to avoid overwriting someone else\'s change.',
-      input: {
-        id: messageIdField,
-        set: labelsField,
-        unset: z.array(labelKeyField).max(20).optional().describe('Label keys to remove.'),
-        if: z
-          .record(labelKeyField, labelValueField.nullable())
-          .optional()
-          .describe('Expected current labels: a value, or null for "not set".'),
-      },
-      write: true,
-      idempotent: true,
-      target: { message: 'id' },
-      capabilities: ['edit'],
     },
-    async ({ id, set, unset, if: condition }, caller) => {
+  }),
+
+  label_message: defineTool({
+    title: 'Label a message',
+    description:
+      'Sets or removes labels on any message you can read, e.g. {"status": "done"}. With `if`, changes only while the labels are as given (null = not set), to avoid overwriting someone else\'s change.',
+    input: {
+      id: messageIdField,
+      set: labelsField,
+      unset: z.array(labelKeyField).max(20).optional().describe('Label keys to remove.'),
+      if: z
+        .record(labelKeyField, labelValueField.nullable())
+        .optional()
+        .describe('Expected current labels: a value, or null for "not set".'),
+    },
+    write: true,
+    idempotent: true,
+    capabilities: ['edit'],
+    run: async ({ id, set, unset, if: condition }, caller) => {
       const reserved = unset?.map(reservedLabelIssue).find((issue) => issue !== null)
       if (reserved !== undefined) {
         throw new ToolError('reserved_label', reserved)
       }
       const root = await caller.rootOf(id)
       const change = { set, unset, if: condition }
-      await (root.id === id && isTaskRoot(root) ? labelTask(callerActor(caller), root, change) : caller.board.label(id, change))
+      await (root.id === id && isTaskRoot(root) ? labelTask(caller, root, change) : caller.board.label(id, change))
       return { ok: true, id }
-    }
-  ),
-]
+    },
+  }),
+}

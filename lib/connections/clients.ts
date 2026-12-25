@@ -11,21 +11,7 @@ export const getOAuthClientInfo = async (clientId: string) => {
   return client ?? null
 }
 
-interface AuthorizedClient {
-  clientId: string
-  name: string | null
-  scopes: string[]
-  authorizedAt: Date
-  spaceId: string
-  spaceName: string
-  purpose: string
-  enabled: boolean
-  live: boolean
-  checkRequestedAt: Date | null
-  confirmedAt: Date | null
-}
-
-export const listAuthorizedClients = async (userId: string): Promise<AuthorizedClient[]> =>
+export const listAuthorizedClients = async (userId: string) =>
   await db
     .select({
       clientId: grantedConnection.clientId,

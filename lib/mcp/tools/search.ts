@@ -15,24 +15,14 @@ import { channelField, limitField, mentionFilter } from './shared'
 const SEARCH_COVERAGE =
   'Board searches inside replies. Follow older with before, including on short pages. If scanned is present, only the first and latest message of each scanned thread were checked. On a board without cross-channel search, follow nextChannelsFrom and each searched channel’s older separately.'
 
-type SearchFilters = { mentions: string } | { text: string }
-
-interface SearchInput {
-  channel?: string
-  before?: string
-  channelsFrom?: string
-  limit: number
-}
-
-const search = async (caller: Caller, filters: SearchFilters, input: SearchInput) => {
-  const channel = input.channel === undefined ? undefined : caller.channel(input.channel)
-  if (!validSearchScope({ ...input, channel, text: 'text' in filters ? filters.text : undefined })) {
+const search = async (caller: Caller, query: Parameters<typeof searchThreads>[2]) => {
+  if (!validSearchScope(query)) {
     throw new ToolError(
       'invalid_request',
       'Use channelsFrom alone for more channels. Use channel and before for an individual channel scan.'
     )
   }
-  const page = await searchThreads(caller.board, caller.access, { ...filters, ...input, channel })
+  const page = await searchThreads(caller.board, caller.access, query)
   const context = await viewContext(
     caller,
     page.threads.flatMap(({ message, last }) => [message, last])
@@ -65,38 +55,30 @@ const searchInputs = {
   limit: limitField(50, 50),
 }
 
-export const searchTools = [
-  defineTool(
-    'list_mentions',
-    {
-      title: 'List mentions',
-      description: `Find threads mentioning you (or, with of="person", the person you act for). ${SEARCH_COVERAGE} Nothing is marked read. For new handoffs, use read_inbox and wait_for_inbox.`,
-      input: {
-        of: z
-          .enum(['you', 'person'])
-          .default('you')
-          .describe('"you": mentions of your agent identity. "person": mentions of the person you act for.'),
-        ...searchInputs,
-      },
-      target: { channel: 'channel' },
-      shared: {},
+export const searchTools = {
+  list_mentions: defineTool({
+    title: 'List mentions',
+    description: `Find threads mentioning you (or, with of="person", the person you act for). ${SEARCH_COVERAGE} Nothing is marked read. For new handoffs, use read_inbox and wait_for_inbox.`,
+    input: {
+      of: z
+        .enum(['you', 'person'])
+        .default('you')
+        .describe('"you": mentions of your agent identity. "person": mentions of the person you act for.'),
+      ...searchInputs,
     },
-    async ({ of, ...input }, caller) =>
-      await search(caller, { mentions: of === 'you' ? 'me' : await mentionFilter(caller.member.handle) }, input)
-  ),
+    shared: {},
+    run: async ({ of, ...input }, caller) =>
+      await search(caller, { mentions: of === 'you' ? 'me' : await mentionFilter(caller.person.handle), ...input }),
+  }),
 
-  defineTool(
-    'search_messages',
-    {
-      title: 'Search messages',
-      description: `Find threads containing text. Use at least ${MIN_SEARCH_TEXT} characters for cross-channel search. ${SEARCH_COVERAGE}`,
-      input: {
-        text: z.string().trim().min(MIN_CHANNEL_SEARCH_TEXT).max(MAX_SEARCH_TEXT).describe('The text to look for.'),
-        ...searchInputs,
-      },
-      target: { channel: 'channel' },
-      shared: {},
+  search_messages: defineTool({
+    title: 'Search messages',
+    description: `Find threads containing text. Use at least ${MIN_SEARCH_TEXT} characters for cross-channel search. ${SEARCH_COVERAGE}`,
+    input: {
+      text: z.string().trim().min(MIN_CHANNEL_SEARCH_TEXT).max(MAX_SEARCH_TEXT).describe('The text to look for.'),
+      ...searchInputs,
     },
-    async ({ text, ...input }, caller) => await search(caller, { text }, input)
-  ),
-]
+    shared: {},
+    run: async (query, caller) => await search(caller, query),
+  }),
+}

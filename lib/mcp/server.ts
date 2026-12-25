@@ -1,12 +1,10 @@
 import 'server-only'
-import type { McpServer } from '@modelcontextprotocol/server'
 import { createMcpHandler, experimental_registerMcpEvents } from 'mcp-handler'
 
 import { MCP_SERVER_NAME } from '@/lib/connections/resource'
 
 import { activeConnection } from './context'
-import { MESSAGE_POSTED, TASK_CHANGED } from './events/contract'
-import { eventDefinition, getPrincipal } from './events/policy'
+import { eventDefinitions, getPrincipal } from './events/policy'
 import { eventsAvailable, eventsEnabled } from './events/source'
 import { subscriptionsStore } from './events/store'
 import { webhookDelivery } from './events/webhook'
@@ -23,13 +21,13 @@ import { readingTools } from './tools/reading'
 import { registerTools } from './tools/register'
 import { scheduleTools } from './tools/schedules'
 import { searchTools } from './tools/search'
-import { createTaskTool } from './tools/task-creation'
+import { taskCreationTools } from './tools/task-creation'
 import { taskTools } from './tools/tasks'
 import { writingTools } from './tools/writing'
 
 const MCP_SERVER_VERSION = '1.3.0'
 
-const TOOLS = [
+const TOOLS = Object.entries({
   ...briefingTools,
   ...directoryTools,
   ...readingTools,
@@ -40,32 +38,28 @@ const TOOLS = [
   ...scheduleTools,
   ...taskTools,
   ...projectTools,
-]
-
-const registerInstructions = (server: McpServer, events: boolean) => {
-  for (const method of ['initialize', 'server/discover']) {
-    server.server.use(method, async (request, ctx, next) => {
-      const connection = await activeConnection(ctx.http?.authInfo)
-      const instructions = instructionsFor({ ...connection, mayAssign: callable(createTaskTool, connection), events })
-      return { ...(await next(request, ctx)), instructions }
-    })
-  }
-}
+}).map(([name, tool]) => ({ name, ...tool }))
 
 export const createTBoardHandler = (transport?: WebhookTransport) => {
-  const enabled = eventsEnabled()
+  const events = eventsEnabled()
   return createMcpHandler(
     (server) => {
-      if (enabled) {
+      if (events) {
         server.server.registerCapabilities({ extensions: { 'io.modelcontextprotocol/events': {} } })
         experimental_registerMcpEvents(server, {
           getPrincipal,
-          events: async () => ((await eventsAvailable()) ? [eventDefinition(MESSAGE_POSTED), eventDefinition(TASK_CHANGED)] : []),
+          events: async () => ((await eventsAvailable()) ? eventDefinitions : []),
           subscriptions: subscriptionsStore,
           delivery: webhookDelivery(transport),
         })
       }
-      registerInstructions(server, enabled)
+      for (const method of ['initialize', 'server/discover']) {
+        server.server.use(method, async (request, ctx, next) => {
+          const connection = await activeConnection(ctx.http?.authInfo)
+          const instructions = instructionsFor({ ...connection, mayAssign: callable(taskCreationTools.create_task, connection), events })
+          return { ...(await next(request, ctx)), instructions }
+        })
+      }
       registerPrompts(server)
       registerTools(server, TOOLS)
     },

@@ -4,7 +4,7 @@ import { databaseFailure } from '@/lib/db/failure'
 import { MentionError } from '@/lib/mentions'
 import { RefusalError } from '@/lib/refusals'
 
-import { taskRefusal } from './tasks/refusals'
+import { REFUSALS } from './tasks/refusals'
 
 const RATE_LIMITED = 'Rate limited: wait a little and try again.'
 
@@ -77,8 +77,8 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
     return { code: error.code, message: error.message }
   }
   if (error instanceof RefusalError) {
-    const refusal = taskRefusal(error)
-    return { code: refusal.code, message: refusal.message ?? messages[refusal.code] ?? MESSAGES[refusal.code] }
+    const { code, message } = REFUSALS[error.code]
+    return { code, message: message?.(error.subject) ?? messages[code] ?? MESSAGES[code] }
   }
   if (error instanceof MentionError) {
     return error.reason === 'channel'
