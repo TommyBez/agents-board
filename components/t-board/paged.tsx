@@ -7,37 +7,29 @@ import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import type { Page } from '@/lib/types'
 
-type Fetched<T> = { ok: true; page: T } | { ok: false; denied: boolean }
+interface Fetched<T> {
+  page?: T
+  denied?: boolean
+}
 
 export interface Paged<T> {
-  url: (after?: string) => string
-  schema: z.ZodMiniType<T>
+  load: (after?: string) => Promise<Fetched<T>>
   pages: { after?: string; result: Promise<Fetched<T>> }[]
 }
 
-const fetchPage = async <T,>(url: string, schema: z.ZodMiniType<T>): Promise<Fetched<T>> => {
-  try {
-    const response = await fetch(url, { cache: 'no-store' })
-    if (response.ok) {
-      return { ok: true, page: schema.parse(await response.json()) }
-    }
-    return { ok: false, denied: [401, 403, 404].includes(response.status) }
-  } catch {
-    return { ok: false, denied: false }
-  }
-}
-
-const receivePage = async <T,>(page: T | Promise<T>): Promise<Fetched<T>> => {
-  try {
-    return { ok: true, page: await page }
-  } catch {
-    return { ok: false, denied: false }
-  }
-}
-
 export const paged = <T,>(url: (after?: string) => string, schema: z.ZodMiniType<T>, first?: T | Promise<T>): Paged<T> => {
-  const result = first === undefined ? fetchPage(url(), schema) : receivePage(first)
-  return { url, schema, pages: [{ result }] }
+  const load = async (after?: string, given?: T | Promise<T>): Promise<Fetched<T>> => {
+    try {
+      if (given !== undefined) {
+        return { page: await given }
+      }
+      const response = await fetch(url(after), { cache: 'no-store' })
+      return response.ok ? { page: schema.parse(await response.json()) } : { denied: [401, 403, 404].includes(response.status) }
+    } catch {
+      return { denied: false }
+    }
+  }
+  return { load, pages: [{ result: load(undefined, first) }] }
 }
 
 interface PagesProps<T> {
@@ -54,10 +46,10 @@ export const Pages = <T extends Page<unknown>>({ list, onChange, label, children
     results.push(use(page.result))
   }
   const last = results.at(-1)
-  const next = last?.ok === true ? last.page.next : null
+  const next = last?.page?.next ?? null
   const change = (after: string | undefined, keep: number) => {
     start(() => {
-      onChange({ ...list, pages: [...list.pages.slice(0, keep), { after, result: fetchPage(list.url(after), list.schema) }] })
+      onChange({ ...list, pages: [...list.pages.slice(0, keep), { after, result: list.load(after) }] })
     })
   }
   const retry = () => {
@@ -66,10 +58,10 @@ export const Pages = <T extends Page<unknown>>({ list, onChange, label, children
   return (
     <>
       {children(
-        results.flatMap((result) => (result.ok ? [result.page] : [])),
-        results.some((result) => !result.ok && result.denied)
+        results.flatMap((result) => result.page ?? []),
+        results.some((result) => result.denied === true)
       )}
-      {last && !last.ok && !last.denied && <ErrorNote error="Aggiornamento non riuscito." retry={retry} />}
+      {last?.denied === false && <ErrorNote error="Aggiornamento non riuscito." retry={retry} />}
       {next !== null && (
         <>
           <Button
