@@ -39,67 +39,59 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     setDraft(next)
     drafts.save(key(target), next)
   }
-  const field = (name: 'text' | 'expected' | 'project' | 'due') => ({
-    value: draft[name],
-    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      change({ [name]: event.target.value })
-    },
-  })
-  const select = (value: string, current: string) => {
-    const next = drafts.read(key(value))
-    const previous = drafts.read(key(target))
-    const carried = !target && !next && previous && previous.clientId === undefined ? previous : undefined
-    const restored = next ? 'Bozza ripristinata.' : ''
-    if (carried) {
-      drafts.remove(key(''))
-      drafts.save(key(value), carried)
-    }
-    const outcome = previous ? `Bozza salvata per ${current}.` : restored
-    setNotice(carried ? '' : outcome)
-    setDraft(carried ?? next ?? blank)
-    setTarget(value)
-    setProblem('')
-  }
-  const attach = (added: File[]) => {
-    const files = [...draft.files, ...added]
-    const issue = fileProblem(files)
-    setProblem(issue ?? '')
-    if (issue === null) {
-      change({ files })
-    }
-  }
-  const detach = (index: number) => {
-    setProblem('')
-    change({ files: draft.files.filter((_, position) => position !== index) })
-  }
-  const handleClear = () => {
-    drafts.remove(key(target))
-    setDraft(EMPTY)
-    setNotice('')
-    setProblem('')
-  }
-  const sending = (action: (message: Message) => Promise<ActionResult>) => async () => {
-    const sent = { ...draft, clientId: draft.clientId ?? crypto.randomUUID() }
-    setDraft(sent)
-    drafts.remove(key(target))
-    const result = await attempt(async () => await action({ ...sent, to: target }))
-    if (!result.ok) {
-      drafts.save(key(target), sent)
-    }
-    return result
-  }
   return {
     ...draft,
     target,
     reviewing,
     notice,
     problem,
-    field,
-    select,
-    attach,
-    detach,
-    sending,
-    handleClear,
+    field: (name: 'text' | 'expected' | 'project' | 'due') => ({
+      value: draft[name],
+      onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        change({ [name]: event.target.value })
+      },
+    }),
+    select(value: string, current: string) {
+      const next = drafts.read(key(value))
+      const previous = drafts.read(key(target))
+      const carried = !target && !next && previous && previous.clientId === undefined ? previous : undefined
+      const restored = next ? 'Bozza ripristinata.' : ''
+      if (carried) {
+        drafts.remove(key(''))
+        drafts.save(key(value), carried)
+      }
+      const outcome = previous ? `Bozza salvata per ${current}.` : restored
+      setNotice(carried ? '' : outcome)
+      setDraft(carried ?? next ?? blank)
+      setTarget(value)
+      setProblem('')
+    },
+    attach(added: File[]) {
+      const files = [...draft.files, ...added]
+      const issue = fileProblem(files)
+      setProblem(issue ?? '')
+      if (issue === null) {
+        change({ files })
+      }
+    },
+    detach(index: number) {
+      setProblem('')
+      change({ files: draft.files.filter((_, position) => position !== index) })
+    },
+    sending: (action: (message: Message) => Promise<ActionResult>) => async () => {
+      const sent = { ...draft, clientId: draft.clientId ?? crypto.randomUUID() }
+      setDraft(sent)
+      drafts.remove(key(target))
+      const result = await attempt(async () => await action({ ...sent, to: target }))
+      if (!result.ok) {
+        drafts.save(key(target), sent)
+      }
+      return result
+    },
+    handleClear: () => {
+      change(EMPTY)
+      setProblem('')
+    },
     handleReview: () => {
       setReviewing(!reviewing)
     },
