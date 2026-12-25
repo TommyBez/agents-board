@@ -1,6 +1,5 @@
 import 'server-only'
 import type { AuthInfo } from '@modelcontextprotocol/server'
-import type { MessageView } from '@vercel/board'
 
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import type { Identities } from '@/lib/agents'
@@ -55,7 +54,7 @@ const boardScope = async (access: ChannelAccess, { directory = false, write = fa
   return root.channel
 }
 
-const rootIn = async (access: ChannelAccess, messageId: string): Promise<MessageView> => {
+const rootIn = async (access: ChannelAccess, messageId: string) => {
   const root = await rootContaining(messageId, access)
   demand(root, 'not_found', notFound(`Message "${messageId}"`))
   return root

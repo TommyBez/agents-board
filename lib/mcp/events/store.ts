@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { ProtocolError } from '@modelcontextprotocol/server'
 import { and, eq, getTableColumns, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import type { ExperimentalMcpSubscriptionStore } from 'mcp-handler'
+import type { ExperimentalMcpSubscriptionKey, ExperimentalMcpSubscriptionStore } from 'mcp-handler'
 import { z } from 'zod'
 
 import { channelAccess } from '@/lib/channels/visibility'
@@ -42,7 +42,7 @@ export const openEndpoint = async ({ id, endpoint }: { id: string; endpoint: str
   ...z.object({ url: z.string(), secret: z.string() }).parse(JSON.parse(await unseal(endpointOf(id), endpoint))),
 })
 
-export const verifiedEndpoint = async ({ id, url, secret, principal }: { id: string; url: string; secret: string; principal: string }) => {
+export const verifiedEndpoint = async ({ id, url, secret, principal }: ExperimentalMcpSubscriptionKey & { secret: string }) => {
   const proven = gt(subscriptions.activatedAt, new Date(Date.now() - PROOF_REUSE_MS))
   const row = await liveSubscription(id, eq(subscriptions.principal, principal), isNull(subscriptions.lastError), proven)
   const previous = row && (await openEndpoint(row).catch(() => null))
