@@ -91,9 +91,8 @@ export const Directory = async (props: SpacePageProps) => {
   const people = await actor.people()
   return (
     <>
-      <DirectoryLayout
-        intro={<p className={`mt-2 mb-6 max-w-2xl ${body}`}>Messaggi e file di {space.name}, incluse le conversazioni precedenti.</p>}
-      >
+      <p className={`mt-2 mb-6 max-w-2xl ${body}`}>Messaggi e file di {space.name}, incluse le conversazioni precedenti.</p>
+      <DirectoryLayout>
         {SIDES.map((side) => {
           const members = people.filter((person) => person.side === side).toSorted((a, b) => Number(b.contact) - Number(a.contact))
           return (

@@ -1,16 +1,16 @@
 import { PopoverTrigger } from '@ui-sdk/react/popover'
 import { ChevronDown } from 'lucide-react'
 import { Suspense } from 'react'
-import type { ReactNode } from 'react'
 
 import { AccountPopover } from '@/components/account/account-popover'
 import { Avatar } from '@/components/ui/avatar'
+import { LiveUpdates } from '@/components/ui/live-updates'
 import { fullName } from '@/lib/accounts/profile'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { entryPath } from '@/lib/channels/routes'
 import { db } from '@/lib/db'
 import type { SessionMember } from '@/lib/session'
-import { openSpaces } from '@/lib/spaces/access'
+import { isOpen, openSpaces } from '@/lib/spaces/access'
 import type { Space } from '@/lib/spaces/model'
 import { agentSettingsPath } from '@/lib/spaces/routes'
 
@@ -21,17 +21,16 @@ import { SpaceTabs } from './tabs'
 interface FrameHeaderProps {
   me: SessionMember
   space?: Space
-  live?: ReactNode
 }
 
-const SpaceBar = async ({ me, space, live }: FrameHeaderProps) => {
+const SpaceBar = async ({ me, space }: FrameHeaderProps) => {
   const spaces = await openSpaces(db, me.userId)
   const items = spaces.map(({ id, name, path, side }) => ({ id, name, path, side }))
   return (
     <TopBar home={entryPath(items)}>
       <SpaceMenu key={space?.id ?? 'all'} items={items} current={space} />
       <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:gap-4">
-        {live}
+        {space && isOpen(space) && <LiveUpdates space={space.path} />}
         <AccountPopover
           handle={me.handle}
           isAdmin={me.isAdmin}

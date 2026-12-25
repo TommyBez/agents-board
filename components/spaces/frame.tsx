@@ -47,9 +47,9 @@ export const TabsSkeleton = () => (
   </div>
 )
 
-export const FrameHeaderSkeleton = ({ tabs = false }: { tabs?: boolean }) => (
+export const FrameHeaderSkeleton = () => (
   <>
     <TopBarSkeleton />
-    {tabs && <TabsSkeleton />}
+    <TabsSkeleton />
   </>
 )
