@@ -25,11 +25,6 @@ export type ChatMessage = ReturnType<typeof chatMessage>
 
 const chatMessage = (message: MessageView, viewer: TaskPerson, { names, authorNamed, principal }: RenderContext) => {
   const me = profileActor(principal, viewer.handle)
-  const reactions = Object.entries(message.reactions).map(([emoji, actors]) => ({
-    emoji,
-    count: actors.length,
-    mine: actors.some((actor) => sameActor(actor, me)),
-  }))
   const task = taskSnapshot(message)
   return {
     id: message.id,
@@ -42,7 +37,11 @@ const chatMessage = (message: MessageView, viewer: TaskPerson, { names, authorNa
     createdAt: message.createdAt,
     editedAt: message.editedAt,
     author: authorNamed(handleOf(message)),
-    reactions,
+    reactions: Object.entries(message.reactions).map(([emoji, actors]) => ({
+      emoji,
+      count: actors.length,
+      mine: actors.some((actor) => sameActor(actor, me)),
+    })),
     viewerMayEdit: mayEditMessage(viewer, message, principal),
     viewerMayHandToDev: mayInstructDev(viewer, message, principal),
     task: task && { state: task.state, assignee: task.assignee === null ? null : authorNamed(task.assignee), project: task.project },
