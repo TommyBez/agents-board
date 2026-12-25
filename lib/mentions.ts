@@ -69,5 +69,5 @@ export const unresolvedMentionsNotice = (handles: readonly string[] = []): strin
     return null
   }
   const names = list.map((handle) => `@${handle}`).join(', ')
-  return list.length === 1 ? `${names} non corrisponde a nessuno nel canale.` : `${names} non corrispondono a nessuno nel canale.`
+  return `${names} non ${list.length === 1 ? 'corrisponde' : 'corrispondono'} a nessuno nel canale.`
 }
