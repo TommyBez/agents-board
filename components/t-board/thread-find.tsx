@@ -10,11 +10,8 @@ export const useThreadFind = (data: ThreadData, initial?: string) => {
   const [position, setPosition] = useState(0)
   const term = query?.trim() ?? ''
   const matches = useMemo(() => {
-    if (!term) {
-      return []
-    }
     const needle = term.toLocaleLowerCase('it')
-    return [data.root, ...data.replies].filter((message) => message.text.toLocaleLowerCase('it').includes(needle))
+    return needle ? [data.root, ...data.replies].filter(({ text }) => text.toLocaleLowerCase('it').includes(needle)) : []
   }, [term, data])
   const index = Math.min(position, Math.max(0, matches.length - 1))
   const target = matches[index]?.id
@@ -23,15 +20,17 @@ export const useThreadFind = (data: ThreadData, initial?: string) => {
     setPosition(0)
     setQuery(value)
   }
-  const move = (offset: number) => {
+  const handleClose = () => {
+    update(null)
+  }
+  const move = (offset: number) => () => {
     if (matches.length) {
       setPosition((index + offset + matches.length) % matches.length)
     }
   }
-  return { query, term, index, length: matches.length, found, update, move }
+  const place = matches.length ? `${index + 1}/${matches.length}` : '0'
+  return { query, term, place, length: matches.length, found, update, handleClose, move }
 }
-
-const matchPosition = ({ index, length }: { index: number; length: number }) => (length ? `${index + 1}/${length}` : '0')
 
 export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFind>; more: boolean }) => {
   if (find.query === null) {
@@ -57,39 +56,19 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
           }
           if (event.key === 'Enter') {
             event.preventDefault()
-            find.move(event.shiftKey ? -1 : 1)
+            find.move(event.shiftKey ? -1 : 1)()
           }
           if (event.key === 'Escape') {
             event.preventDefault()
             event.stopPropagation()
-            find.update(null)
+            find.handleClose()
           }
         }}
       />
-      <output className="subtle shrink-0 tabular-nums">{find.term && (more ? '…' : matchPosition(find))}</output>
-      <Button
-        icon={ChevronUp}
-        title="Precedente"
-        disabled={find.length < 2}
-        onClick={() => {
-          find.move(-1)
-        }}
-      />
-      <Button
-        icon={ChevronDown}
-        title="Successivo"
-        disabled={find.length < 2}
-        onClick={() => {
-          find.move(1)
-        }}
-      />
-      <Button
-        icon={X}
-        title="Chiudi ricerca"
-        onClick={() => {
-          find.update(null)
-        }}
-      />
+      <output className="subtle shrink-0 tabular-nums">{find.term && (more ? '…' : find.place)}</output>
+      <Button icon={ChevronUp} title="Precedente" disabled={find.length < 2} onClick={find.move(-1)} />
+      <Button icon={ChevronDown} title="Successivo" disabled={find.length < 2} onClick={find.move(1)} />
+      <Button icon={X} title="Chiudi ricerca" onClick={find.handleClose} />
     </div>
   )
 }

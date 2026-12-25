@@ -134,6 +134,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
         </button>
         {snoozed === null ? (
           <Options
+            icon={AlarmClock}
             disabled={pending}
             title="Posticipa"
             items={[
@@ -159,9 +160,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
                 },
               },
             ]}
-          >
-            <AlarmClock />
-          </Options>
+          />
         ) : (
           <Button
             icon={AlarmClockOff}

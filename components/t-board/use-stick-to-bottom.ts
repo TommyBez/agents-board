@@ -3,16 +3,10 @@ import type { UIEvent } from 'react'
 
 const NEAR_BOTTOM = 72
 
-interface HeldPosition {
-  pages: number
-  top: number
-  height: number
-}
-
 export const useStickToBottom = (initial: boolean) => {
   const ref = useRef<HTMLDivElement>(null)
   const following = useRef(initial)
-  const held = useRef<HeldPosition | null>(null)
+  const held = useRef<{ pages: number; below: number } | null>(null)
   return useMemo(() => {
     const settle = () => {
       if (following.current && ref.current) {
@@ -22,26 +16,25 @@ export const useStickToBottom = (initial: boolean) => {
     return {
       ref,
       isFollowing: () => following.current,
-      follow: () => {
+      settle,
+      handleFollow: () => {
         following.current = true
         settle()
       },
-      settle,
+      reveal: (id: string) => {
+        ref.current?.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })
+      },
       holdPosition: (pages: number) => {
-        if (ref.current) {
-          held.current = { pages, top: ref.current.scrollTop, height: ref.current.scrollHeight }
-        }
+        held.current = ref.current && { pages, below: ref.current.scrollHeight - ref.current.scrollTop }
       },
       restorePosition: (pages: number) => {
-        if (!ref.current || !held.current || held.current.pages === pages) {
-          return
+        if (ref.current && held.current && held.current.pages !== pages) {
+          ref.current.scrollTop = ref.current.scrollHeight - held.current.below
+          held.current = null
         }
-        ref.current.scrollTop = held.current.top + (ref.current.scrollHeight - held.current.height)
-        held.current = null
       },
-      handleScroll: (event: UIEvent<HTMLElement>) => {
-        const el = event.currentTarget
-        following.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
+      handleScroll: ({ currentTarget: list }: UIEvent<HTMLElement>) => {
+        following.current = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM
       },
     }
   }, [])

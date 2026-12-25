@@ -1,5 +1,6 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { toast } from '@ui-sdk/react/toast'
+import { Ellipsis } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -10,34 +11,30 @@ export const copyWithNotice = async (text: string, done: string, failed: string)
   toast((await copyText(text)) ? done : failed)
 }
 
-export const copyLink = async (path: string) => {
-  await copyWithNotice(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
+export const copyLink = (path: string) => () => {
+  void copyWithNotice(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
 }
 
 interface Option {
   title: string
-  icon?: LucideIcon
+  icon: LucideIcon
   handleSelect: () => void
   danger?: boolean
   className?: string
 }
 
-export const Options = ({
-  title,
-  children,
-  items,
-  disabled,
-  header,
-}: {
+interface OptionsProps {
+  icon?: LucideIcon
   title: string
-  children: ReactNode
   items: (Option | false)[]
   header?: ReactNode
   disabled?: boolean
-}) => (
+}
+
+export const Options = ({ icon: Icon = Ellipsis, title, items, header, disabled }: OptionsProps) => (
   <Menu>
     <MenuTrigger aria-label={title} title={title} disabled={disabled} className="icon-btn">
-      {children}
+      <Icon />
     </MenuTrigger>
     <MenuContent className="surface menu" align="end" sideOffset={5} collisionPadding={8}>
       {header}
@@ -50,7 +47,7 @@ export const Options = ({
               onSelect={item.handleSelect}
               className={cn('menu-item', item.danger === true && 'text-destructive', item.className)}
             >
-              {item.icon && <item.icon />}
+              <item.icon />
               {item.title}
             </MenuItem>
           )
