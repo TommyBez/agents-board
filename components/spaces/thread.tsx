@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, LockKeyhole, MessageSquare } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
+import type { ComponentProps } from 'react'
 
 import type { SpaceRoute } from '@/app/spazi/[space]/space'
 import { spaceSession } from '@/app/spazi/[space]/space'
@@ -96,6 +97,13 @@ const Bubble = ({ message, space, named, readable }: BubbleProps) => {
   )
 }
 
+type InternalDiscussionProps = Omit<ComponentProps<typeof InternalComposer>, 'channels'> & { userId: string }
+
+const InternalDiscussion = async ({ userId, ...composer }: InternalDiscussionProps) => {
+  const channels = await listChannels(await internalAccess(userId))
+  return <InternalComposer {...composer} channels={channels} />
+}
+
 const Conversation = async ({ path, thread: id, query }: SpaceRoute) => {
   const { space, actor, me } = await spaceSession(path, query.preview, id)
   const [thread, people, identities] = await Promise.all([sharedThread(actor, me, id, query.after), actor.people(), actor.identities()])
@@ -147,11 +155,7 @@ const Conversation = async ({ path, thread: id, query }: SpaceRoute) => {
           )}
           {internal ? (
             <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
-              {internalAccess(me.userId)
-                .then(listChannels)
-                .then((channels) => (
-                  <InternalComposer channels={channels} thread={root.id} space={space.path} writer={me.handle} />
-                ))}
+              <InternalDiscussion userId={me.userId} thread={root.id} space={space.path} writer={me.handle} />
             </Suspense>
           ) : (
             <ReplyComposer
