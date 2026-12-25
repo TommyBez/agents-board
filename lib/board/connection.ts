@@ -67,16 +67,7 @@ export const namesProfile = (actor: string, handle: string): boolean => {
   return id === profileActor(LOCAL_PRINCIPAL, handle) || id.endsWith(`+${handle}`)
 }
 
-export const isProfileAuthor = (
-  author: { principal: string; profile: string | null },
-  principal: string | null,
-  handle: string | null
-): boolean => {
-  if (principal === null || handle === null) {
-    return false
-  }
-  if (isLocalPrincipal(principal)) {
-    return author.profile === null && sameActor(author.principal, profileActor(principal, handle))
-  }
-  return sameActor(author.principal, principal) && sameActor(author.profile, handle)
-}
+export const isProfileAuthor = (author: { principal: string; profile: string | null }, principal: string, handle: string): boolean =>
+  isLocalPrincipal(principal)
+    ? author.profile === null && sameActor(author.principal, profileActor(principal, handle))
+    : sameActor(author.principal, principal) && sameActor(author.profile, handle)
