@@ -87,7 +87,6 @@ const invitationsTo = async (userId: string, condition: SQL | undefined) =>
       path: organization.slug,
       purpose: organization.purpose,
       inviter: personName,
-      accepted: sql<boolean>`${invitation.status} = 'accepted'`,
     })
     .from(invitation)
     .innerJoin(organization, ofActiveSpace)

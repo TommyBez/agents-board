@@ -51,7 +51,7 @@ const Invite = async ({ token, userId, email }: { token: string; userId: string;
       </AuthCard>
     )
   }
-  if (invite.accepted) {
+  if (invite.status === 'accepted') {
     redirect(spacePath(invite.path))
   }
   return (

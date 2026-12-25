@@ -37,11 +37,8 @@ export const nextStep = async (me: Member | null, { authorization = null, target
       const [space] = spaces
       return { kind: 'onboarding', href: onboardingPath(space.path), space }
     }
-    if (!spaces.length) {
-      const invitations = await pendingInvitations(me.userId)
-      if (invitations.length) {
-        return { kind: 'enter', href: SPACES }
-      }
+    if (!spaces.length && (await pendingInvitations(me.userId)).length > 0) {
+      return { kind: 'enter', href: SPACES }
     }
   }
   return { kind: 'onboarding', href: withQuery(ACCOUNT_PATHS.onboarding, authorization), space: null }
