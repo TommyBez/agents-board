@@ -7,7 +7,7 @@ import type { InboxChange } from '@/lib/inbox/model'
 import { cursorSchema } from '@/lib/inputs'
 
 import { demand } from '../errors'
-import { messageView, viewContext } from '../views'
+import { viewsFor } from '../views'
 import { defineTool } from './define'
 import { channelField, cursorField, limitField, messageIdField } from './shared'
 import { waitInSlices, waitSecondsField } from './wait'
@@ -47,11 +47,11 @@ export const inboxTools = {
     run: async ({ channel, view, limit, before }, caller) => {
       caller.channel(channel)
       const { items, cursor, older } = await inboxPage(caller.board, caller.access, view, limit, before)
-      const context = await viewContext(
+      const views = await viewsFor(
         caller,
         items.flatMap((item) => [item.first, item.last])
       )
-      return { items: items.map((item) => inboxItem(item, (message) => messageView(message, context))), older, cursor }
+      return { items: items.map((item) => inboxItem(item, views.message)), older, cursor }
     },
   }),
 
@@ -94,19 +94,13 @@ export const inboxTools = {
       )
       for await (const { result: page, live } of slices) {
         demand(channel === undefined || live.canRead(channel), 'not_found', 'Channel unavailable.')
-        const arrivals = page.events.flatMap((event) =>
-          event.type === 'inbox.item' && (event.change === 'arrived' || event.change === 'woke') ? [event] : []
-        )
-        const handoff = arrivals.find(({ item }) => live.canRead(item.first.channel))
+        const handoff = page.events
+          .filter((event) => event.type === 'inbox.item')
+          .find(({ change, item }) => (change === 'arrived' || change === 'woke') && live.canRead(item.first.channel))
         if (handoff) {
           const { item, change } = handoff
-          const context = await viewContext(caller, [item.first, item.last])
-          return {
-            item: inboxItem(item, (message) => messageView(message, context)),
-            change,
-            after: handoff.cursor,
-            timedOut: false,
-          }
+          const views = await viewsFor(caller, [item.first, item.last])
+          return { item: inboxItem(item, views.message), change, after: handoff.cursor, timedOut: false }
         }
         ;({ cursor } = page)
       }

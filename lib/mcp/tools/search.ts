@@ -8,7 +8,7 @@ import { searchThreads, validSearchScope } from '@/lib/messages/search'
 
 import type { Caller } from '../context'
 import { demand, toFailure } from '../errors'
-import { threadSummaryView, viewContext } from '../views'
+import { nonEmpty, threadViews } from '../views'
 import { defineTool } from './define'
 import { channelField, limitField, mentionFilter } from './shared'
 
@@ -23,21 +23,18 @@ const search = async (caller: Caller, query: Parameters<typeof searchThreads>[2]
     'Use channelsFrom alone for more channels. Use channel and before for an individual channel scan.'
   )
   const page = await searchThreads(caller.board, caller.access, query)
-  const context = await viewContext(
-    caller,
-    page.threads.flatMap(({ message, last }) => [message, last])
-  )
-  const failed = page.failed.map(({ channel: path, error }) => {
-    const failure = toFailure(error)
-    return { channel: path, code: failure.code, message: failure.message }
+  const threads = await threadViews(caller, page.threads)
+  const failed = page.failed.map(({ channel, error }) => {
+    const { code, message } = toFailure(error)
+    return { channel, code, message }
   })
   return {
-    threads: page.threads.map((summary) => threadSummaryView(summary, context)),
+    threads,
     older: page.older,
     scanned: page.scanned,
     searched: page.searched,
-    ...(failed.length > 0 ? { failed } : {}),
-    ...(page.moreMatches ? { moreMatches: page.moreMatches } : {}),
+    failed: nonEmpty(failed),
+    moreMatches: page.moreMatches || undefined,
     nextChannelsFrom: page.nextChannelsFrom,
     complete: page.complete,
     coverage: SEARCH_COVERAGE,

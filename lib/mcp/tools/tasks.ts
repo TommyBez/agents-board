@@ -10,9 +10,8 @@ import { taskQueuePage } from '@/lib/tasks/queue'
 import { TASK_STATES } from '@/lib/tasks/state'
 
 import { demand } from '../errors'
-import { assigneeInput, readTaskRoot } from '../tasks/access'
-import { changeTask, compactTask, freshTask, taskResult } from '../tasks/view'
-import { viewContext } from '../views'
+import { assigneeInput, changeTask, freshTask, readTaskRoot } from '../tasks/access'
+import { viewsFor } from '../views'
 import { defineTool } from './define'
 import {
   channelField,
@@ -64,12 +63,12 @@ export const taskTools = {
       const page = await taskQueuePage(caller.board, query, assignee)
       const live = await caller.access.recheck()
       const roots = page.tasks.filter(({ message }) => live.canRead(message.channel) && filter.matches(message.labels))
-      const context = await viewContext(caller, compact ? [] : roots.map(({ message }) => message))
+      const views = await viewsFor(caller, compact ? [] : roots.map(({ message }) => message))
       if (compact) {
-        const tasks = roots.flatMap((row) => compactTask(caller, row, context) ?? [])
+        const tasks = views.compactTasks(roots)
         return { tasks, pageProgress: progressOf(tasks), cursor: page.next }
       }
-      return { tasks: roots.map(({ message, replies }) => taskResult(caller, message, context, replies)), cursor: page.next }
+      return { tasks: roots.map(({ message, replies }) => views.task(message, replies)), cursor: page.next }
     },
   }),
 

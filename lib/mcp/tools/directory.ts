@@ -39,7 +39,7 @@ export const connectionInfo = async (caller: Caller) => {
       tools: caller.tools.map(({ name }) => name),
       limits: SHARED_LIMITS,
     },
-    ...(checkId !== null && { deliveryCheck: { checkId, instruction } }),
+    deliveryCheck: checkId === null ? undefined : { checkId, instruction },
   }
 }
 
@@ -108,7 +108,7 @@ export const directoryTools = {
           ...contact,
           mention: `@${contact.handle}`,
           acceptsAssignments: acceptsAssignment(space, contact, true),
-          ...(seen !== undefined && { lastContact: seen }),
+          lastContact: seen,
         }))
         return { people: contacts.filter((p) => p.kind === 'human'), agents: contacts.filter((p) => p.kind === 'external-agent') }
       }
@@ -130,7 +130,7 @@ export const directoryTools = {
     run: async (_, caller) => {
       const channels = await listChannels(caller.access)
       return {
-        channels: channels.map(({ path, isPrivate, threads }) => ({ name: path, private: isPrivate, ...(threads ? { threads } : {}) })),
+        channels: channels.map(({ path, isPrivate, threads }) => ({ name: path, private: isPrivate, threads: threads || undefined })),
       }
     },
   }),

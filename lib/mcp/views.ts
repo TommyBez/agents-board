@@ -1,86 +1,127 @@
 import 'server-only'
-import type { MessageView, ScheduleView, ThreadSummaryView } from '@vercel/board'
+import type { MessageView, ThreadSummaryView } from '@vercel/board'
 
-import type { Identities } from '@/lib/agents'
+import { APP_URL } from '@/lib/app-url'
 import { actorNameMap, team } from '@/lib/board'
-import { authorOf, handleOf, scheduleAuthor } from '@/lib/board/actors'
+import { authorOf, handleOf } from '@/lib/board/actors'
 import { boardPrincipal, isProfileAuthor } from '@/lib/board/connection'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
-import { dependencyRoots } from '@/lib/tasks/dependencies'
+import { threadPath } from '@/lib/channels/routes'
+import { expectedResult } from '@/lib/spaces/expected-result'
+import { dependencyOutcomes, dependencyRoots } from '@/lib/tasks/dependencies'
+import { holdsClaim, taskCapabilities } from '@/lib/tasks/policy'
+import type { TaskRoot } from '@/lib/tasks/policy'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 
 import type { Caller } from './context'
 
-export type ViewContext = Awaited<ReturnType<typeof viewContext>>
+const PREVIEW_LENGTH = 180
 
-export const viewContext = async (caller: Caller, messages: (MessageView | null | undefined)[]) => {
+const clip = (text: string | null) => (text === null || text === '' ? undefined : text.slice(0, PREVIEW_LENGTH))
+
+export const nonEmpty = <Value extends object>(value: Value) => (Object.keys(value).length > 0 ? value : undefined)
+
+export const claimInfo = (until: string, epoch: number) => {
+  const seconds = Math.max(0, Math.round((new Date(until).getTime() - Date.now()) / 1000))
+  return { until, epoch, renewWithinSeconds: Math.floor(seconds * 0.6) }
+}
+
+export const viewsFor = async (caller: Caller, messages: (MessageView | null | undefined)[]) => {
   const [names, identities, principal, visibleNeeds] = await Promise.all([
     caller.shared ? new Map<string, string>() : actorNameMap(),
     caller.identities(),
     boardPrincipal(team),
     dependencyRoots(messages, caller.access),
   ])
-  return { names, identities, principal, self: caller.profile, visibleNeeds }
-}
 
-const authorView = (handle: string, identities: Identities) => {
-  const author = authorOf(handle, identities)
-  return { name: handle, ...author, kind: author.kind === 'human' ? 'person' : author.kind, mention: `@${handle}` }
-}
+  const textOf = ({ text, deleted }: MessageView) => (deleted ? '' : mentionsAsHandles(text, names))
+  const preview = (source: MessageView) => textOf(source).slice(0, PREVIEW_LENGTH)
 
-const taskView = (message: MessageView, visibleNeeds: Map<string, MessageView>) => {
-  const snapshot = taskSnapshot(message)
-  if (!snapshot) {
-    return null
+  const taskOf = (source: MessageView) => {
+    const snapshot = taskSnapshot(source)
+    if (!snapshot) {
+      return null
+    }
+    const { root, id, channel, ...task } = snapshot
+    return { ...task, needs: task.needs.filter((need) => visibleNeeds.has(need)) }
   }
-  const { root, id, channel, ...task } = snapshot
-  return { ...task, needs: task.needs.filter((need) => visibleNeeds.has(need)) }
+
+  const message = (source: MessageView) => {
+    const handle = handleOf(source)
+    const author = authorOf(handle, identities)
+    const reactions = Object.entries(source.reactions).map(([emoji, actors]) => [emoji, actors.length] as const)
+    return {
+      id: source.id,
+      thread: source.re ?? source.id,
+      channel: source.channel,
+      author: { name: handle, ...author, kind: author.kind === 'human' ? 'person' : author.kind, mention: `@${handle}` },
+      text: textOf(source),
+      createdAt: source.createdAt,
+      editedAt: source.editedAt ?? undefined,
+      revision: source.revision,
+      yours: isProfileAuthor(source.by, principal, caller.profile) ? true : undefined,
+      labels: nonEmpty(Object.fromEntries(Object.entries(source.labels).filter(([key]) => !key.startsWith('board.')))),
+      reactions: nonEmpty(Object.fromEntries(reactions.filter(([, count]) => count > 0))),
+      task: taskOf(source) ?? undefined,
+      attachments: nonEmpty(source.attachments.map(({ id, name, type, size }) => ({ id, name, type, size }))),
+    }
+  }
+
+  const availableActions = (root: TaskRoot) => {
+    const can = taskCapabilities(root, caller, identities, principal)
+    return caller.tools.filter(({ capabilities }) => capabilities?.some((capability) => can[capability]) === true).map(({ name }) => name)
+  }
+
+  const task = (source: MessageView, replies?: number) => {
+    const snapshot = taskSnapshot(source)
+    const expected = caller.space && expectedResult(source)
+    return {
+      ...message(source),
+      replies,
+      expectedResult: expected ? mentionsAsHandles(expected.text, names) : undefined,
+      availableActions: snapshot ? availableActions(snapshot.root) : [],
+    }
+  }
+
+  const compactTasks = (rows: ThreadSummaryView[]) =>
+    rows.flatMap((row) => {
+      const snapshot = row.message.deleted ? null : taskSnapshot(row.message)
+      if (!snapshot) {
+        return []
+      }
+      const { root, needs, claimedBy, claimUntil, blocked, reason, result, ...summary } = snapshot
+      return {
+        ...summary,
+        url: APP_URL + threadPath(summary.channel, summary.id),
+        claimedBy: claimedBy ?? undefined,
+        title: preview(root),
+        replies: row.replies,
+        blocked: blocked?.reason.slice(0, PREVIEW_LENGTH),
+        reason: clip(reason),
+        result: clip(result),
+        claim: claimUntil !== null && holdsClaim(caller, root) ? claimInfo(claimUntil, summary.epoch) : undefined,
+        availableActions: availableActions(root),
+      }
+    })
+
+  const dependencies = (root: MessageView) => dependencyOutcomes(root, visibleNeeds, names)
+  return { preview, message, task, compactTasks, dependencies }
 }
 
-export const messageView = (message: MessageView, context: ViewContext) => {
-  const handle = handleOf(message)
-  const labels = Object.fromEntries(Object.entries(message.labels).filter(([key]) => !key.startsWith('board.')))
-  const reactions = Object.fromEntries(
-    Object.entries(message.reactions)
-      .map(([emoji, actors]) => [emoji, actors.length] as const)
-      .filter(([, count]) => count > 0)
+export const messageView = async (caller: Caller, source: MessageView) => {
+  const views = await viewsFor(caller, [source])
+  return views.message(source)
+}
+
+export const taskView = async (caller: Caller, root: MessageView) => {
+  const views = await viewsFor(caller, [root])
+  return views.task(root)
+}
+
+export const threadViews = async (caller: Caller, threads: ThreadSummaryView[]) => {
+  const { message } = await viewsFor(
+    caller,
+    threads.flatMap((thread) => [thread.message, thread.last])
   )
-  const task = taskView(message, context.visibleNeeds)
-  return {
-    id: message.id,
-    thread: message.re ?? message.id,
-    channel: message.channel,
-    author: authorView(handle, context.identities),
-    text: message.deleted ? '' : mentionsAsHandles(message.text, context.names),
-    createdAt: message.createdAt,
-    ...(message.editedAt === null ? {} : { editedAt: message.editedAt }),
-    revision: message.revision,
-    ...(isProfileAuthor(message.by, context.principal, context.self) ? { yours: true as const } : {}),
-    ...(Object.keys(labels).length > 0 ? { labels } : {}),
-    ...(Object.keys(reactions).length > 0 ? { reactions } : {}),
-    ...(task ? { task } : {}),
-    ...(message.attachments.length > 0
-      ? { attachments: message.attachments.map(({ id, name, type, size }) => ({ id, name, type, size })) }
-      : {}),
-  }
+  return threads.map(({ message: root, replies, last }) => ({ root: message(root), replies, lastReply: last ? message(last) : null }))
 }
-
-export const threadSummaryView = (summary: ThreadSummaryView, context: ViewContext) => ({
-  root: messageView(summary.message, context),
-  replies: summary.replies,
-  lastReply: summary.last ? messageView(summary.last, context) : null,
-})
-
-export const scheduleView = (schedule: ScheduleView) => ({
-  id: schedule.id,
-  channel: schedule.channel,
-  thread: schedule.re,
-  text: mentionsAsHandles(schedule.text),
-  state: schedule.state,
-  next: schedule.next,
-  every: schedule.every,
-  until: schedule.until,
-  times: schedule.times,
-  sent: schedule.sent,
-  by: scheduleAuthor(schedule),
-})

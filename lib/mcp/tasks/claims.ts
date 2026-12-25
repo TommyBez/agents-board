@@ -16,11 +16,6 @@ const CLAIM_PAGE = 50
 const CLAIM_ATTEMPTS = 10
 const LOST_RACES = new Set(['task_claimed', 'task_assigned', 'task_waiting', 'task_blocked', 'task_finished'])
 
-export const claimInfo = (until: string, epoch: number) => {
-  const seconds = Math.max(0, Math.round((new Date(until).getTime() - Date.now()) / 1000))
-  return { until, epoch, renewWithinSeconds: Math.floor(seconds * 0.6) }
-}
-
 const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
   const queue = { channel, state: 'ready' as const, label: key === undefined || key === '' ? undefined : [key] }
   const mine = await taskQueuePage(caller.board, { ...queue, limit: CLAIM_ATTEMPTS }, caller.profile)

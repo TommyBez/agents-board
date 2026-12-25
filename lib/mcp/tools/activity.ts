@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { actorHandle } from '@/lib/board/connection'
 
 import { demand } from '../errors'
-import { messageView, viewContext } from '../views'
+import { messageView, nonEmpty } from '../views'
 import { defineTool } from './define'
 import { channelField, cursorField, messageIdField } from './shared'
 import { MCP_DEFAULT_WAIT_SECONDS, MCP_MAX_WAIT_SECONDS, waitInSlices, waitSecondsField } from './wait'
@@ -39,10 +39,7 @@ export const activityTools = {
       const scope = root?.channel ?? caller.channel(channel) ?? null
       const filters = { re: root?.id, channel: root ? undefined : channel, mentions: mentionsYou ? 'me' : undefined }
       const { signal } = ctx.mcpReq
-      let cursor = after
-      if (cursor === undefined) {
-        ;({ cursor } = await caller.board.poll({ ...filters, wait: 0 }, signal))
-      }
+      let { cursor } = after === undefined ? await caller.board.poll({ ...filters, wait: 0 }, signal) : { cursor: after }
       const slices = waitInSlices(
         caller,
         signal,
@@ -59,16 +56,14 @@ export const activityTools = {
         if (eventChannelName === null || !live.canRead(eventChannelName)) {
           continue
         }
-        const details = eventDetails(event)
-        const message = event.message ? messageView(event.message, await viewContext(caller, [event.message])) : undefined
         return {
           event: {
             type: event.type,
             createdAt: event.createdAt,
             channel: eventChannelName,
-            ...(event.actor ? { by: actorHandle(event.actor.handle) } : {}),
-            ...(message ? { message } : {}),
-            ...(Object.keys(details).length > 0 ? { details } : {}),
+            by: event.actor ? actorHandle(event.actor.handle) : undefined,
+            message: event.message ? await messageView(caller, event.message) : undefined,
+            details: nonEmpty(eventDetails(event)),
           },
           after: event.cursor,
         }
