@@ -2,7 +2,7 @@
 
 import { RefreshCw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { startTransition, useEffect, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { z } from 'zod/mini'
 
 import { linkTo } from '@/lib/links'
@@ -19,11 +19,6 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
   const router = useRouter()
   const [offline, setOffline] = useState(false)
   useEffect(() => {
-    const refresh = () => {
-      startTransition(() => {
-        router.refresh()
-      })
-    }
     let cursor = ''
     let failures = 0
     let controller = new AbortController()
@@ -42,25 +37,19 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
     const poll = async (signal: AbortSignal) => {
       try {
         const response = await fetch(linkTo('/api/activity', { space, after: cursor }), { signal, cache: 'no-store' })
-        signal.throwIfAborted()
-        if (response.status === 204) {
-          pollAfter(CHANGE_PAUSE_MS, signal)
-          return
-        }
         if (!response.ok) {
           if (!failures) {
-            refresh()
+            router.refresh()
           }
           backOff(signal)
           return
         }
         const page = activityPage.parse(await response.json())
-        signal.throwIfAborted()
         cursor = page.cursor ?? ''
         failures = 0
         setOffline(false)
         if (page.changed) {
-          refresh()
+          router.refresh()
         }
         pollAfter(page.changed ? CHANGE_PAUSE_MS : 0, signal)
       } catch {
@@ -83,7 +72,9 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
       if (navigator.onLine) {
         failures = 0
         controller = new AbortController()
-        sweep = setInterval(refresh, SWEEP_MS)
+        sweep = setInterval(() => {
+          router.refresh()
+        }, SWEEP_MS)
         void poll(controller.signal)
       }
     }

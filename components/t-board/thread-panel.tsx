@@ -5,7 +5,7 @@ import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, ExternalLi
 import { catchError } from 'next/error'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Fragment, startTransition, Suspense, use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { Fragment, Suspense, use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { MAX_THREAD_REPLIES } from '@/lib/board/limits'
@@ -257,9 +257,7 @@ export const MarkRead = ({ id, unread }: { id: string; unread: Promise<boolean> 
     if (handled.current !== unread) {
       handled.current = unread
       if ((await unread) && !keptUnread.has(id)) {
-        startTransition(() => {
-          updateInbox({ action: 'read', id }).catch(() => null)
-        })
+        await updateInbox({ action: 'read', id })
       }
     }
   })
