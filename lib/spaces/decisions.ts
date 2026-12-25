@@ -14,10 +14,11 @@ import { assertTaskAccess, blockTask, resumeTask, taskRootOf } from '@/lib/tasks
 import { actsInPerson, holdsClaim, mayRevise, taskAssignee } from '@/lib/tasks/policy'
 import type { TaskRoot } from '@/lib/tasks/policy'
 import { AWAITING_APPROVAL } from '@/lib/tasks/state'
+import type { TaskState } from '@/lib/tasks/state'
 import { demand, UserError } from '@/lib/user-error'
 
 import type { HumanActor, SpaceActor } from './actor'
-import { CHOICES, CLOSED_DECISIONS, isChoice, isOpenDecision, OPEN_DECISIONS } from './decision-state'
+import { CHOICES, CLOSED_DECISIONS, decisionPhase, isChoice, isOpenDecision, OPEN_DECISIONS } from './decision-state'
 import { expectedResult } from './expected-result'
 import { activeMembership } from './membership'
 import type { Side } from './model'
@@ -25,6 +26,7 @@ import { MAX_DECISION_TEXT } from './model'
 
 type DecisionRow = typeof decision.$inferSelect
 export type Decision = DecisionRow & { handle: string | null }
+export type RequestProgress = ReturnType<typeof requestProgress>
 
 const wrongPerson = 'Può rispondere solo il referente indicato, con il proprio account.'
 
@@ -86,6 +88,14 @@ export const waitingDecision = async (spaceId: string, taskId: string, epoch: nu
     .innerJoin(activeMembership, currentDecider)
     .where(and(topic(spaceId, taskId), waiting, eq(decision.epoch, epoch)))
   return rows.at(0)
+}
+
+export const requestProgress = (task: { state: TaskState } | null, asked: Decision | undefined, me: { userId: string } | null) => {
+  const state: TaskState | 'message' = task?.state ?? 'message'
+  const phase = asked ? decisionPhase(asked) : null
+  const open = phase === 'answered' || (state === 'blocked' && phase === 'waiting')
+  const stalled = state === 'blocked' && (phase === null || phase === 'expired' || phase === 'unassigned' || phase === 'superseded')
+  return { state, phase, stalled, decides: open && asked?.deciderId === me?.userId }
 }
 
 const current = async (actor: SpaceActor, id: string) => {

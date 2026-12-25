@@ -14,10 +14,8 @@ import type { TaskRoot } from '@/lib/tasks/policy'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 
 import type { HumanActor } from './actor'
-import { decisionHistory } from './decisions'
-import type { Decision } from './decisions'
-import { requestProgress } from './request-state'
-import type { RequestProgress } from './request-state'
+import { decisionHistory, requestProgress } from './decisions'
+import type { Decision, RequestProgress } from './decisions'
 
 const PAGE = 80
 export const MAX_REVISION = 320
