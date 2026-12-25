@@ -12,7 +12,7 @@ export const MAX_ATTEMPTS = 9
 
 const { VERCEL_REGION = '' } = process.env
 
-export const queue = new Queue({ routing: 'follow', ...(!VERCEL_REGION && { region: 'iad1' }) })
+export const queue = new Queue({ routing: 'follow', region: VERCEL_REGION || 'iad1' })
 
 const localQueueBroker = (): boolean => {
   const { VERCEL_DEPLOYMENT_ID = '', VERCEL_CLI_VERSION, VERCEL_QUEUE_BASE_URL, VERCEL_QUEUE_TOKEN } = process.env
