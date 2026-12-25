@@ -43,7 +43,7 @@ export const mayClaim = (viewer: TaskViewer, root: MessageView): boolean => {
 export const holdsClaim = (viewer: TaskViewer, root: TaskRoot): boolean =>
   namesProfile(currentTask(root).task.claim?.actor ?? '', viewer.profile)
 
-export const mayRevise = (viewer: TaskViewer, root: TaskRoot): boolean => {
+const mayRevise = (viewer: TaskViewer, root: TaskRoot): boolean => {
   const { state, blocked } = root.task
   return Boolean(viewer.shared) && state === 'blocked' && blocked?.kind === AWAITING_APPROVAL && taskAssignee(root) === viewer.profile
 }

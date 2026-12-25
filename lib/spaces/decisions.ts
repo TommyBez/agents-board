@@ -11,7 +11,7 @@ import { organization, profile, spaceDecision as decision, user } from '@/lib/db
 import { digestOf } from '@/lib/digest'
 import { ensure, RefusalError } from '@/lib/refusals'
 import { assertTaskAccess, blockTask, resumeTask, taskRootOf } from '@/lib/tasks/commands'
-import { actsInPerson, holdsClaim, mayRevise, taskAssignee } from '@/lib/tasks/policy'
+import { actsInPerson, holdsClaim, taskAssignee } from '@/lib/tasks/policy'
 import type { TaskRoot } from '@/lib/tasks/policy'
 import { AWAITING_APPROVAL } from '@/lib/tasks/state'
 import type { TaskState } from '@/lib/tasks/state'
@@ -118,7 +118,7 @@ const assertMayPropose = (actor: SpaceActor, root: TaskRoot, last: DecisionRow |
   ensure(root.task.epoch === epoch && taskAssignee(root) === actor.profile, 'decision_stale')
   if (root.task.state === 'blocked') {
     const replaceable = last?.requestedBy === actor.profile && last.status !== 'answered' && last.status !== 'resumed'
-    ensure(replaceable && replaces === last.version && mayRevise(actor, root), 'decision_stale')
+    ensure(replaceable && replaces === last.version && awaits(root), 'decision_stale')
   } else {
     ensure(holdsClaim(actor, root), 'request_not_held')
   }
