@@ -82,7 +82,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
       onError: ({ response, error: failure }: { response: Response; error: { code?: string; error?: string } }) => {
         const delay = Number(response.headers.get('Retry-After'))
         if (response.status === 429 && delay > 0) {
-          wait(Math.ceil(delay) + 1, request)
+          wait(delay + 1, request)
         }
         const code = failure.code ?? failure.error ?? ''
         setError(response.status === 429 ? tooMany : (errors[code] ?? 'Non è stato possibile continuare. Riprova tra poco.'))
