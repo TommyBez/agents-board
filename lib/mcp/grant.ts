@@ -3,7 +3,7 @@ import type { AuthInfo } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
 import { readAccount } from '@/lib/accounts/membership'
-import { liveConnection } from '@/lib/connections/live'
+import { grantedConnection, liveThrough } from '@/lib/connections/live'
 import { MCP_READ_SCOPE } from '@/lib/connections/scopes'
 import { db } from '@/lib/db'
 
@@ -13,7 +13,10 @@ type TokenFacts = z.infer<typeof tokenFacts>
 export const tokenOf = (authInfo: AuthInfo | undefined): TokenFacts => tokenFacts.parse(authInfo?.extra?.token)
 
 export const currentGrant = async (userId: string, clientId: string) => {
-  const [account, connection] = await Promise.all([readAccount(userId), liveConnection(db, userId, clientId)])
+  const [account, [connection]] = await Promise.all([
+    readAccount(userId),
+    db.select().from(grantedConnection).where(liveThrough(userId, clientId)),
+  ])
   if (!account) {
     return { ok: false as const, reason: 'The account that authorized this client no longer exists.' }
   }
@@ -21,7 +24,7 @@ export const currentGrant = async (userId: string, clientId: string) => {
   if (suspended) {
     return { ok: false as const, reason: 'The account that authorized this client is suspended.' }
   }
-  if (!connection) {
+  if (connection === undefined) {
     return { ok: false as const, reason: 'This client is no longer authorized to use the board: connect it again.' }
   }
   return { ok: true as const, member, ...connection }

@@ -3,7 +3,6 @@ import type { SQL } from 'drizzle-orm'
 import { QueryBuilder } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 
-import type { Database } from '../db/database'
 import { mcpAgentIdentity, oauthClient, oauthConsent, spaceConnection } from '../db/schema'
 import { activeMembership, spaceColumns } from '../spaces/membership'
 import { MCP_RESOURCE_URL } from './resource'
@@ -60,12 +59,3 @@ export const identityUses = ({ userId, clientId, organizationId }: ConnectionCol
 
 export const contacted = (connection: ConnectionColumns & { authorizedAt: AnyPgColumn }) =>
   sql<boolean>`(${identityUses(connection)} and ${mcpAgentIdentity.deletedAt} is null and ${mcpAgentIdentity.lastSeenAt} >= ${connection.authorizedAt})`
-
-export const liveConnection = async (db: Database, userId: string, clientId: string) => {
-  const { clientName, scopes, consentId, authorizedAt, space } = grantedConnection
-  const granted = await db
-    .select({ clientName, scopes, consentId, authorizedAt, space })
-    .from(grantedConnection)
-    .where(liveThrough(userId, clientId))
-  return granted.at(0)
-}
