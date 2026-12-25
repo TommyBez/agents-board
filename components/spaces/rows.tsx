@@ -1,5 +1,4 @@
 import { ArrowUpRight, CircleCheckBig, CircleDashed, CircleHelp, CirclePause, Inbox, MessageCircle, Timer } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 
 import { Avatar } from '@/components/ui/avatar'
@@ -33,7 +32,7 @@ const elapsed = (iso: string) => {
   return formatDate(new Date(iso), 'day')
 }
 
-const STATES: Record<RequestProgress['state'], { name: string; tone: string; Icon: LucideIcon }> = {
+const STATES = {
   message: { name: 'Messaggio', tone: 'bg-muted text-muted-foreground', Icon: MessageCircle },
   waiting: { ...TASK_STATE.waiting, Icon: CirclePause },
   ready: { ...TASK_STATE.ready, name: 'Da prendere', Icon: CircleDashed },
@@ -44,30 +43,28 @@ const STATES: Record<RequestProgress['state'], { name: string; tone: string; Ico
   canceled: { ...TASK_STATE.canceled, Icon: CirclePause },
 }
 
-const requestState = (progress: RequestProgress) => {
+const stateName = (progress: RequestProgress) => {
   const { state, phase, decides } = progress
-  const shown = STATES[state]
   if (isStalled(progress)) {
-    return { ...shown, name: 'Da rivedere' }
+    return 'Da rivedere'
   }
   if (phase === 'answered') {
-    return { ...shown, name: 'Ripresa in attesa', ...(decides && { tone: STATES.blocked.tone }) }
+    return 'Ripresa in attesa'
   }
   if (decides) {
-    return { ...shown, name: 'Decidi tu' }
+    return 'Decidi tu'
   }
-  if (state === 'blocked' && phase === 'revision') {
-    return { ...shown, name: 'Modifiche richieste' }
-  }
-  return shown
+  return state === 'blocked' && phase === 'revision' ? 'Modifiche richieste' : STATES[state].name
 }
 
 export const State = (progress: RequestProgress) => {
-  const { name, tone, Icon } = requestState(progress)
+  const { state, phase, decides } = progress
+  const { Icon } = STATES[state]
+  const { tone } = STATES[phase === 'answered' && decides ? 'blocked' : state]
   return (
     <span className={cn('inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-[12px] leading-4 font-medium', tone)}>
       <Icon aria-hidden size={14} className="shrink-0" />
-      {name}
+      {stateName(progress)}
     </span>
   )
 }
@@ -106,7 +103,7 @@ export const Rows = ({ items, showSpace = false, place }: { items: FeedItem[]; s
             </h3>
             {item.last && <p className="text-muted-foreground mt-1 line-clamp-1 text-sm">{item.last}</p>}
             <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <State state={item.state} phase={item.phase} decides={item.decides} />
+              <State {...item} />
               {item.assignee && (
                 <span>
                   {HANDOVER[item.state] ?? 'Per '}
