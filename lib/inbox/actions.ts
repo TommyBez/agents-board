@@ -26,12 +26,8 @@ export const updateInbox = async (input: InboxChange): Promise<ActionResult> =>
     demand(parsed.success, 'Richiesta non valida.')
     const change = parsed.data
     const access = await internalAccess(member.userId)
-    const root = 'channel' in change ? null : await rootContaining(change.id, access)
-    const channel = 'channel' in change ? change.channel : root?.channel
-    demand(
-      channel !== undefined && access.canRead(channel),
-      'channel' in change ? 'Canale non disponibile.' : 'Conversazione non disponibile.'
-    )
-    demand(await changeInbox(scopedBoard(access, member.handle, false, channel), change), 'Scegli una data futura.')
+    const place = 'channel' in change ? change : await rootContaining(change.id, access)
+    demand(place && access.canRead(place.channel), 'channel' in change ? 'Canale non disponibile.' : 'Conversazione non disponibile.')
+    demand(await changeInbox(scopedBoard(access, member.handle, false, place.channel), change), 'Scegli una data futura.')
     return { ok: true }
   })

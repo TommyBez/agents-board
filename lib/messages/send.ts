@@ -33,10 +33,9 @@ export const checkContent = (text: string, files: File[]) => {
 
 const placeFor = async (member: TaskPerson, target: MessageTarget) => {
   const access = await internalAccess(member.userId)
-  const root = 'thread' in target ? await rootContaining(target.thread, access) : null
-  const channel = 'thread' in target ? root?.channel : target.channel
-  demand(channel !== undefined && access.canRead(channel), 'Canale non trovato.')
-  return { access, channel, root: root?.id ?? null, board: scopedBoard(access, member.handle, true, channel) }
+  const place = 'thread' in target ? await rootContaining(target.thread, access) : { id: null, channel: target.channel }
+  demand(place && access.canRead(place.channel), 'Canale non trovato.')
+  return { access, channel: place.channel, root: place.id, board: scopedBoard(access, member.handle, true, place.channel) }
 }
 
 const exactText = async (member: TaskPerson, channel: string, { text, to }: MessageContent) => {
