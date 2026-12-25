@@ -64,13 +64,8 @@ export const inboxTools = {
     errors: INBOX_ERRORS,
     run: async (input, caller) => {
       const change = requestedChange(input)
-      if ('id' in change) {
-        await caller.rootOf(change.id)
-      } else {
-        caller.channel(change.channel)
-      }
-      const outcome = await changeInbox(caller.board, change)
-      demand(outcome.ok, 'invalid_request', SNOOZE_RULE)
+      await ('id' in change ? caller.rootOf(change.id) : caller.channel(change.channel))
+      demand(await changeInbox(caller.board, change), 'invalid_request', SNOOZE_RULE)
       return { ok: true, action: change.action }
     },
   }),

@@ -114,7 +114,7 @@ export const threadFollowed = async (member: Pick<TaskPerson, 'handle'>, access:
 
 export const changeInbox = async ({ inbox }: Board, input: InboxChange) => {
   if (input.action === 'snooze' && !isFuture(input.until)) {
-    return { ok: false }
+    return false
   }
   if ('channel' in input) {
     await inbox[input.action]({ channel: input.channel })
@@ -127,5 +127,5 @@ export const changeInbox = async ({ inbox }: Board, input: InboxChange) => {
   } else {
     await inbox.snooze(input.id, input.action === 'snooze' ? input.until : null)
   }
-  return { ok: true }
+  return true
 }
