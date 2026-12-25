@@ -73,16 +73,7 @@ interface ModalProps {
 export const Modal = ({ title, children, className, busy = false }: ModalProps) => {
   const { open, handleClose } = useDialogState()
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next, details) => {
-        if (busy) {
-          details.cancel()
-        } else if (!next) {
-          handleClose()
-        }
-      }}
-    >
+    <Dialog open={open} dismissible={!busy} onOpenChange={handleClose}>
       <DialogBackdrop className="overlay" />
       <DialogContent className={cn('modal surface', className)}>
         <div className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
