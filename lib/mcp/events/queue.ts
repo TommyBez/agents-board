@@ -26,9 +26,8 @@ const deliverySchema = z.object({
   generation: z.string(),
   notice: noticeSchema,
 })
-type Delivery = z.infer<typeof deliverySchema>
 
-export const decodeJob = async (payload: string): Promise<Delivery> => deliverySchema.parse(JSON.parse(await unseal(PURPOSE, payload)))
+export const decodeJob = async (payload: string) => deliverySchema.parse(JSON.parse(await unseal(PURPOSE, payload)))
 
 const noticeFor = (event: BoardEventView): Notice | null => {
   const { message, type } = event
@@ -48,10 +47,9 @@ const noticeFor = (event: BoardEventView): Notice | null => {
     return { ...envelope, name: MESSAGE_POSTED, data: { ...common, is_root: message.re === null } }
   }
   const kind = taskChange.safeParse(type)
-  if (!kind.success || !message.task) {
-    return null
-  }
-  return { ...envelope, name: TASK_CHANGED, data: { ...common, kind: kind.data, state: message.task.state } }
+  return kind.success && message.task
+    ? { ...envelope, name: TASK_CHANGED, data: { ...common, kind: kind.data, state: message.task.state } }
+    : null
 }
 
 export const publishBoardEvent = async (event: BoardEventView) => {
@@ -59,7 +57,6 @@ export const publishBoardEvent = async (event: BoardEventView) => {
   if (!notice) {
     return
   }
-  const pointer = notice.data
   const recipientPages = pages(async (after = '') => {
     const items = await db
       .select({ id: subscriptions.id, generation: sql<string>`${subscriptions.generation}` })
@@ -72,23 +69,23 @@ export const publishBoardEvent = async (event: BoardEventView) => {
       .where(
         and(
           liveSubscriptions(),
-          eq(channelMembership.path, pointer.channel_name),
+          eq(channelMembership.path, notice.data.channel_name),
           inArray(channelMembership.visibility, ['public', 'private']),
           gt(subscriptions.id, after),
           eq(subscriptions.name, notice.name),
-          lte(subscriptions.activatedAt, new Date(pointer.created_at)),
+          lte(subscriptions.activatedAt, new Date(notice.data.created_at)),
           prefilter(notice)
         )
       )
       .orderBy(subscriptions.id)
       .limit(RECIPIENT_PAGE)
-    return { items, next: items.length < RECIPIENT_PAGE ? null : items[RECIPIENT_PAGE - 1].id }
+    return { items, next: items.at(RECIPIENT_PAGE - 1)?.id ?? null }
   })
   for await (const { items: recipients } of recipientPages) {
     const batch = await Promise.all(
       recipients.map(async ({ id: subscriptionId, generation }) => {
         const id = digestOf([workspaceId(), subscriptionId, generation, notice.eventId])
-        const job: Delivery = { id, subscriptionId, generation, notice }
+        const job: z.infer<typeof deliverySchema> = { id, subscriptionId, generation, notice }
         return { payload: await seal(PURPOSE, JSON.stringify(job)), idempotencyKey: id }
       })
     )
