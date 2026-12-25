@@ -65,7 +65,7 @@ export const inbox = loader(async ({ member, access }, view: InboxView) => await
 export const schedules = loader(async ({ member, access }) => await listSchedules(access, member.handle))
 
 export const thread = loader(
-  async ({ member, access }, id: string, all: boolean, reveal?: string) => await readThread(id, member, access, { all, reveal })
+  async ({ member, access }, id: string, all: boolean, reveal?: string) => await readThread(id, member, access, all, reveal)
 )
 
 export const threadFollowing = loader(async ({ member, access }, id: string) => await threadFollowed(member, access, id))

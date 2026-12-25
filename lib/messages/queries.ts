@@ -90,12 +90,7 @@ export const threadPage = async (channel: string, viewer: TaskPerson, pages = 1)
 
 export type ThreadData = NonNullable<Awaited<ReturnType<typeof readThread>>>
 
-export const readThread = async (
-  id: string,
-  viewer: TaskPerson,
-  access: ChannelAccess,
-  { all = false, reveal }: { all?: boolean; reveal?: string } = {}
-) => {
+export const readThread = async (id: string, viewer: TaskPerson, access: ChannelAccess, all = false, reveal?: string) => {
   const latest = await readableThread(id, access, { limit: THREAD_WINDOW + 1 })
   if (!latest) {
     return null
