@@ -28,7 +28,7 @@ export const Bubble = ({ message, space, named, readable }: BubbleProps) => {
           {author.via !== undefined && <span className="rounded bg-violet-50 px-1.5 text-violet-800">Agente {viaPerson(author.via)}</span>}
           <span>{author.side ? sideTitle(author.side, space.name) : 'Non più attivo'}</span>
           <time dateTime={message.createdAt} className="text-xs">
-            {formatDate(new Date(message.createdAt))}
+            {formatDate(message.createdAt)}
           </time>
         </div>
         <div className="text-[15px] leading-relaxed">

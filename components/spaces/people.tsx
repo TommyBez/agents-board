@@ -66,7 +66,7 @@ const Entry = ({ person, space, me }: Reader & { person: Participant }) => {
         </details>
       )}
       {person.purpose && <p className="text-foreground mt-3 text-sm">{person.purpose}</p>}
-      {person.seen !== undefined && <p className="mt-1">Ultimo contatto · {formatDate(new Date(person.seen))}</p>}
+      {person.seen !== undefined && <p className="mt-1">Ultimo contatto · {formatDate(person.seen)}</p>}
       {me && person.canWrite && !self && (
         <div className="mt-3 flex flex-wrap gap-2">
           <Link className="button small" href={spacePath(space.path, { write: 'post', to: person.handle })}>

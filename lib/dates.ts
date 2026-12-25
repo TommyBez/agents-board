@@ -6,8 +6,8 @@ const formatters = {
   dayTime: new Intl.DateTimeFormat('it-IT', { ...zone, dateStyle: 'long', timeStyle: 'short' }),
 }
 
-export const formatDate = (date: Date | null, style: keyof typeof formatters = 'short'): string =>
-  date ? formatters[style].format(date) : '—'
+export const formatDate = (date: Date | string | null, style: keyof typeof formatters = 'short'): string =>
+  date === null ? '—' : formatters[style].format(new Date(date))
 
 export const MINUTE = 60 * 1000
 export const HOUR = 60 * MINUTE

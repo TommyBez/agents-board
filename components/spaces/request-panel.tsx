@@ -65,12 +65,12 @@ const Assignment = ({ task, progress, owner }: AssignmentProps) => (
       <State {...progress} />
       {task.assignee !== null && <span className="font-medium">{owner ? nameVia(owner) : `@${task.assignee}`}</span>}
       {task.project && <span className={body}>· {task.project}</span>}
-      {task.due && <span className={body}>Entro il {formatDate(new Date(task.due), 'day')}</span>}
+      {task.due && <span className={body}>Entro il {formatDate(task.due, 'day')}</span>}
     </div>
     {task.claimUntil !== null && (
       <p className={`flex items-start gap-2 ${body}`}>
         <Timer size={16} aria-hidden className="mt-1 shrink-0" />
-        Presa in carico fino al {formatDate(new Date(task.claimUntil))}
+        Presa in carico fino al {formatDate(task.claimUntil)}
       </p>
     )}
     {task.state === 'ready' && !owner && (

@@ -29,7 +29,7 @@ const elapsed = (iso: string) => {
   if (age < 2880) {
     return 'ieri'
   }
-  return formatDate(new Date(iso), 'day')
+  return formatDate(iso, 'day')
 }
 
 const STATES = {
@@ -93,7 +93,7 @@ export const Rows = ({ items, showSpace = false, place }: { items: FeedItem[]; s
               {showSpace && <span className="text-primary font-semibold">{spaceTitle(item.space)}</span>}
               <span>{nameVia(item.author)}</span>
               <span aria-hidden>·</span>
-              <time dateTime={item.activity} title={formatDate(new Date(item.activity))}>
+              <time dateTime={item.activity} title={formatDate(item.activity)}>
                 {elapsed(item.activity)}
               </time>
               {item.project && <span className="rounded border px-1.5">{item.project}</span>}
@@ -110,7 +110,7 @@ export const Rows = ({ items, showSpace = false, place }: { items: FeedItem[]; s
                   {nameVia(item.assignee)}
                 </span>
               )}
-              {item.due && <span>Entro il {formatDate(new Date(item.due), 'day')}</span>}
+              {item.due && <span>Entro il {formatDate(item.due, 'day')}</span>}
               {item.replies > 0 && <span>{plural(item.replies, 'risposta', 'risposte')}</span>}
             </div>
           </div>
