@@ -1,17 +1,19 @@
+import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, CheckCircle2, ChevronRight, CirclePlus, LockKeyhole, UsersRound } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { AuthCard, PRIMARY_BUTTON } from '@/components/account/form-ui'
+import { AuthCard, FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 import { SkeletonStatus } from '@/components/skeleton'
 import { Frame } from '@/components/spaces/frame'
 import { FrameHeader } from '@/components/spaces/header'
 import { SPACE_ROW, body, heading, link, Panel, subheading } from '@/components/spaces/layouts'
 import { Empty, Rows } from '@/components/spaces/rows'
 import { RequestRowsSkeleton, SpacesSkeleton } from '@/components/spaces/skeletons'
-import { SpaceDraftForm } from '@/components/spaces/space-draft-form'
 import { ActionForm } from '@/components/ui/action-form'
+import { TextArea } from '@/components/ui/text-area'
+import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { nextStep } from '@/lib/accounts/entry'
 import { invitePath } from '@/lib/accounts/routes'
 import { spaceEntry } from '@/lib/channels/routes'
@@ -20,12 +22,13 @@ import { db } from '@/lib/db'
 import { getSessionUser } from '@/lib/session'
 import type { SessionMember } from '@/lib/session'
 import { reachableSpaces } from '@/lib/spaces/access'
-import { acceptInvite } from '@/lib/spaces/actions'
+import { acceptInvite, openSpaceDraft } from '@/lib/spaces/actions'
 import { teamOverview } from '@/lib/spaces/feed'
 import { isShared } from '@/lib/spaces/identity'
 import { invitationFor, pendingInvitations } from '@/lib/spaces/invitations'
 import type { SpaceInvitation } from '@/lib/spaces/invitations'
-import { sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
+import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
+import { DEFAULT_EXAMPLE, sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { ACCEPT_PARAM, spacePath } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
@@ -95,7 +98,30 @@ const NewSpace = ({ owner }: { owner: string }) => (
       <ChevronRight className="ml-auto group-open:rotate-90" size={16} aria-hidden />
     </summary>
     <div className="px-5 pb-5">
-      <SpaceDraftForm owner={owner} />
+      <ActionForm action={openSpaceDraft} className="flex flex-col gap-4">
+        <p className={body}>Referente del team · @{owner}</p>
+        <label className="label">
+          Nome del cliente
+          <Input className={FIELD_CLASS} name="name" required maxLength={MAX_SPACE_NAME} placeholder="Aurora" />
+        </label>
+        <TextArea
+          label="Su cosa lavorerete?"
+          rows={3}
+          name="purpose"
+          required
+          maxLength={MAX_SPACE_PURPOSE}
+          placeholder="Rivediamo insieme i testi prima della pubblicazione."
+        />
+        <label className="label">
+          Email del primo contatto (facoltativa)
+          <Input name="email" type="email" className={FIELD_CLASS} placeholder="nome@azienda.it" maxLength={EMAIL_MAX_LENGTH} />
+        </label>
+        <TextArea label="Primo messaggio suggerito" name="example" rows={3} defaultValue={DEFAULT_EXAMPLE} maxLength={MAX_EXAMPLE} />
+        <button type="submit" className={PRIMARY_BUTTON}>
+          Salva bozza <ArrowRight />
+        </button>
+        <p className="text-muted-foreground text-xs">La bozza non invia inviti.</p>
+      </ActionForm>
     </div>
   </details>
 )
