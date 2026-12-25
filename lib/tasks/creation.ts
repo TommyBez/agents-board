@@ -16,14 +16,13 @@ import { ASSIGNEE_LABEL, currentLabels } from './labels'
 import { MAX_NEEDS } from './limits'
 import { actsInPerson, mayInstructDev } from './policy'
 
-interface StepInput {
-  key?: string
-  text: string
+interface Placement {
   needs: string[]
   assignee: string | null
   labels?: Record<string, string>
-  noSync?: boolean
 }
+
+type StepInput = Placement & Pick<TaskInBatch, 'key' | 'text' | 'noSync'>
 
 const assignment = async (writer: Board, assignee: string | null, labels?: Record<string, string>) => {
   const record = await assigneeRecord(team, writer, assignee)
@@ -98,12 +97,7 @@ const tasksCreated = async (actor: TaskActor, roots: MessageView[]): Promise<boo
   return !failed
 }
 
-interface NewTask {
-  needs: string[]
-  assignee: string | null
-  labels?: Record<string, string>
-  claim?: number
-}
+type NewTask = Placement & { claim?: number }
 
 const routing = async (actor: TaskActor, channel: string, input: NewTask) => {
   const { assignee } = input
