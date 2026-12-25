@@ -22,7 +22,7 @@ export const GET = workspaceOrSpaceRoute(async ({ request, member, query, access
       const currentAccess = await access.recheck()
       admit(currentAccess.canRead(space.path), 404)
     }
-    const changed = Boolean(after) && pages.some((page) => page.events.length > 0)
+    const changed = after !== undefined && pages.some((page) => page.events.length > 0)
     return { cursor: nextPosition(pages.map((page) => page.cursor)), changed }
   } catch (error) {
     if (request.signal.aborted) {

@@ -18,7 +18,7 @@ export const internalAccess = async (userId: string) => await channelAccess(db, 
 export const listChannels = async (access: ChannelAccess) => {
   const channels = await boardChannels()
   const live = await access.recheck()
-  const threads = new Map(channels.map((channel) => [channel.path, channel.threads ?? 0]))
+  const threads = new Map(channels.map((channel) => [channel.path, channel.threads]))
   return [...new Set([...threads.keys(), HOME_CHANNEL, ...live.memberOf])]
     .filter(live.canRead)
     .map((path) => ({ path, threads: threads.get(path) ?? 0, isPrivate: live.memberOf.has(path) }))
@@ -32,7 +32,7 @@ export const channelDirectory = async (viewer: TaskPerson, access: ChannelAccess
   const closed = channels.filter((channel) => channel.isPrivate)
   const [everyone, ...members] = await Promise.all([
     listMentionable(viewer, undefined, load),
-    ...closed.map(async ({ path, isPrivate }) => await listMentionable(viewer, { path, isPrivate }, load)),
+    ...closed.map(async (channel) => await listMentionable(viewer, channel, load)),
   ])
   return { viewer: viewer.handle, channels, everyone, private: Object.fromEntries(closed.map(({ path }, i) => [path, members[i]])) }
 }

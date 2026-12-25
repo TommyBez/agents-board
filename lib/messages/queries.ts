@@ -84,7 +84,7 @@ export const threadPage = async (channel: string, viewer: TaskPerson, pages = 1)
       { maxPages: pages }
     ),
   ])
-  const items = threads.map(({ message, replies, last }) => ({ root: render(message), replies, last: last ? render(last) : null }))
+  const items = threads.map(({ message, replies, last }) => ({ root: render(message), replies, last: last && render(last) }))
   return { items, next }
 }
 

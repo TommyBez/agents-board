@@ -11,7 +11,7 @@ export const useThreadFind = (data: ThreadData, initial?: string) => {
   const term = query?.trim() ?? ''
   const needle = term.toLocaleLowerCase('it')
   const matches = needle ? [data.root, ...data.replies].filter(({ text }) => text.toLocaleLowerCase('it').includes(needle)) : []
-  const index = Math.min(position, Math.max(0, matches.length - 1))
+  const index = Math.min(position, matches.length - 1)
   const target = matches[index]?.id
   const found = useMemo(() => (target ? { id: target, term } : null), [target, term])
   const update = (value: string | null) => {

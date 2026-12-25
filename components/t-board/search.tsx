@@ -230,7 +230,7 @@ const Matches = ({ text, list, onChange }: { text: string; list: Paged<SearchPag
               )}
             </Group>
             {pages.length > 0 && !rows.length && (
-              <p className="subtle p-3">Nessun messaggio trovato{(pages.at(-1)?.next ?? null) === null ? '' : ' in questa pagina'}.</p>
+              <p className="subtle p-3">Nessun messaggio trovato{pages.at(-1)?.next === null ? '' : ' in questa pagina'}.</p>
             )}
           </>
         )
