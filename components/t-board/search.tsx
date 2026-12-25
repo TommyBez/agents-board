@@ -2,6 +2,7 @@
 
 import { Command, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command'
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import { useShortcut, useShortcutHint } from '@ui-sdk/react/shortcuts'
 import { Hash, LockKeyhole, MessageSquare, Plus, Search as SearchIcon, X } from 'lucide-react'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
@@ -10,14 +11,14 @@ import { z } from 'zod/mini'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import type { ButtonProps } from '@/components/ui/button'
-import { useDialog, useDialogState } from '@/components/ui/dialog'
+import { DialogButton, useDialog, useDialogState } from '@/components/ui/dialog'
 import { highlighted } from '@/components/ui/message-body'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { channelPath, personPath, threadIn } from '@/lib/channels/routes'
 import { linkTo } from '@/lib/links'
 import { rankActors } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
-import { plural } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 
 import { useDates } from './dates'
 import { DESTINATIONS } from './destinations'
@@ -63,9 +64,13 @@ const SearchDialog = ({ scoped, onNewTask }: { scoped: boolean; onNewTask: () =>
   )
   const q = query.trim()
   const filter = q.toLocaleLowerCase('it').replace(/^[@#]/u, '')
+  const handleNewTask = () => {
+    handleClose()
+    onNewTask()
+  }
   const actions = [
     ...DESTINATIONS.map(({ href, ...page }) => ({ ...page, handleSelect: leaveTo(href) })),
-    { key: 'nuovo', title: 'Nuovo task', icon: Plus, handleSelect: onNewTask },
+    { key: 'nuovo', title: 'Nuovo task', icon: Plus, handleSelect: handleNewTask },
   ].filter(({ title }) => title.toLowerCase().includes(filter))
   const find = (text: string, where: string) => {
     clearTimeout(timer.current)
@@ -235,35 +240,45 @@ const Matches = ({ text, list, onChange }: { text: string; list: Paged<SearchPag
   )
 }
 
-export const useSearch = (scoped = false) => {
-  const { handleShow, handleClose, show } = useDialog()
+export const SearchButton = ({ scoped = false, ...button }: ButtonProps & { scoped?: boolean }) => {
+  const [composer, compose] = useTaskComposer()
+  return (
+    <>
+      <DialogButton icon={SearchIcon} {...button} dialog={<SearchDialog scoped={scoped} onNewTask={compose} />} />
+      {composer}
+    </>
+  )
+}
+
+export const SidebarCommands = () => {
+  const { handleShow, show } = useDialog()
   const [composer, compose] = useTaskComposer()
   const create = () => {
     compose()
   }
-  const dialogs = (
-    <>
-      {show(
-        <SearchDialog
-          scoped={scoped}
-          onNewTask={() => {
-            handleClose()
-            compose()
-          }}
-        />
-      )}
-      {composer}
-    </>
-  )
-  return { search: handleShow, create, dialogs }
-}
-
-export const SearchButton = ({ scoped, ...button }: ButtonProps & { scoped?: boolean }) => {
-  const { search, dialogs } = useSearch(scoped)
+  const hint = useShortcutHint('mod+k')
+  useShortcut('mod+k', handleShow, { description: 'Cerca in T-Board' })
+  useShortcut('mod+shift+enter', create, { description: 'Crea un task' })
   return (
     <>
-      <Button icon={SearchIcon} aria-haspopup="dialog" {...button} onClick={search} />
-      {dialogs}
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-keyshortcuts={hint.ariaKeyshortcuts}
+        onClick={handleShow}
+        className={cn(
+          'border-sidebar-border bg-card text-muted-foreground mb-4 flex h-9 w-full items-center gap-2 rounded-lg border px-2.5 text-sm',
+          'hover:border-input hover:text-foreground shadow-[0_1px_2px_#10255308]'
+        )}
+      >
+        <SearchIcon size={16} />
+        <span>Cerca</span>
+        <kbd className="kbd ml-auto" aria-hidden>
+          {hint.text}
+        </kbd>
+      </button>
+      {show(<SearchDialog scoped={false} onNewTask={create} />)}
+      {composer}
     </>
   )
 }
