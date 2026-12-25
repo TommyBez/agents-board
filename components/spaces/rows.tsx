@@ -50,9 +50,8 @@ const stateName = ({ state, phase, stalled, decides }: RequestProgress) => {
 }
 
 export const State = (progress: RequestProgress) => {
-  const { state, phase, decides } = progress
-  const { Icon } = STATES[state]
-  const { tone } = STATES[phase === 'answered' && decides ? 'blocked' : state]
+  const { Icon } = STATES[progress.state]
+  const { tone } = STATES[progress.phase === 'answered' && progress.decides ? 'blocked' : progress.state]
   return (
     <span className={`inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-[12px] leading-4 font-medium ${tone}`}>
       <Icon size={14} className="shrink-0" />
