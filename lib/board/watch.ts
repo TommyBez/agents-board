@@ -24,11 +24,7 @@ const registrationSchema = z.object({
 })
 
 export const registerWatcher = async (board: Pick<Board, 'fetch' | 'me'>) => {
-  const { watchers, hosted } = boardDeployment()
-  if (!watchers) {
-    return false
-  }
-  if (!hosted) {
+  if (!boardDeployment().hosted) {
     await board.me()
     return true
   }
