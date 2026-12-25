@@ -2,7 +2,7 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 
 import { and, desc, eq, exists, getTableColumns, gt, inArray, sql } from 'drizzle-orm'
-import type { Column } from 'drizzle-orm'
+import type { Column, SQL } from 'drizzle-orm'
 
 import { asBoardError } from '@/lib/board/errors'
 import { readableRoot } from '@/lib/board/threads'
@@ -57,6 +57,11 @@ const contactIn = (space: string | Column, side: Side | Column) =>
   and(eq(activeMembership.status, 'active'), eq(activeMembership.id, space), eq(activeMembership.side, side), activeMembership.contact)
 const currentDecider = and(contactIn(decision.organizationId, decision.side), eq(activeMembership.userId, decision.deciderId))
 const validContact = exists(db.select({ id: activeMembership.id }).from(activeMembership).where(currentDecider))
+
+const update = async (writer: Database, values: Partial<DecisionRow>, where: SQL | undefined) => {
+  const { rowCount } = await writer.update(decision).set(values).where(where)
+  return rowCount === 1
+}
 
 const columns = { ...getTableColumns(decision), handle: profile.handle }
 
@@ -137,7 +142,7 @@ const prepareDecision = async (actor: SpaceActor, root: TaskRoot, input: Decisio
     }
     assertMayPropose(actor, root, last, input)
     if (last && isOpenDecision(last.status)) {
-      await tx.update(decision).set({ status: 'superseded' }).where(eq(decision.id, last.id))
+      await update(tx, { status: 'superseded' }, eq(decision.id, last.id))
     }
     const [created] = await tx
       .insert(decision)
@@ -166,10 +171,7 @@ const openDecision = async (actor: SpaceActor, prepared: DecisionRow) => {
     root = taskRootOf(task)
   }
   ensure(awaits(root) && taskAssignee(root) === actor.profile && fingerprint(root) === prepared.fingerprint, 'decision_stale')
-  await db
-    .update(decision)
-    .set({ status: 'waiting', epoch: root.task.epoch })
-    .where(and(eq(decision.id, prepared.id), eq(decision.status, 'preparing')))
+  await update(db, { status: 'waiting', epoch: root.task.epoch }, and(eq(decision.id, prepared.id), eq(decision.status, 'preparing')))
   return root
 }
 
@@ -218,11 +220,10 @@ export const answerDecision = async (actor: HumanActor, id: string, version: num
   demand(row, wrongPerson)
   await actor.writeText(actor.shared.space.path, answer)
   ensure(row.version === version && row.status === 'waiting' && matches(row, await current(actor, row.taskId)), 'decision_stale')
-  const { rowCount } = await db
-    .update(decision)
-    .set({ status: 'answered', answer, choice, decidedAt: new Date() })
-    .where(and(addressedTo(actor, id), waiting, validContact))
-  ensure(rowCount === 1, 'decision_stale')
+  ensure(
+    await update(db, { status: 'answered', answer, choice, decidedAt: new Date() }, and(addressedTo(actor, id), waiting, validContact)),
+    'decision_stale'
+  )
   return await deliverDecision(actor, id)
 }
 
@@ -250,7 +251,7 @@ const resumeWhileTheAnswerStands = async (actor: HumanActor, row: DecisionRow, r
       return await outcomeOfAnotherDelivery(tx, row.id)
     }
     await resumeTask(actor, root)
-    await tx.update(decision).set({ status: 'resumed' }).where(eq(decision.id, row.id))
+    await update(tx, { status: 'resumed' }, eq(decision.id, row.id))
     return 'resumed' as const
   })
 
@@ -261,10 +262,8 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
     .from(decision)
     .where(and(addressedTo(actor, id), answered(id), validContact))
   ensure(row?.choice !== null && row?.choice !== undefined, 'decision_stale')
-  const finish = async (status: (typeof CLOSED_DECISIONS)[number]) => {
-    const { rowCount } = await db.update(decision).set({ status }).where(answered(id))
-    return rowCount === 1 ? status : await outcomeOfAnotherDelivery(db, id)
-  }
+  const finish = async (status: (typeof CLOSED_DECISIONS)[number]) =>
+    (await update(db, { status }, answered(id))) ? status : await outcomeOfAnotherDelivery(db, id)
   const finishMoved = async (root: TaskRoot) => {
     if (['blocked', 'canceled'].includes(root.task.state) || row.choice === 'revise' || fingerprint(root) !== row.fingerprint) {
       return await finish('superseded')
@@ -285,11 +284,7 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
       text: await actor.writeText(root.channel, text),
       noSync: true,
     })
-    const { rowCount } = await db
-      .update(decision)
-      .set({ replyId: reply.id })
-      .where(and(answered(id), validContact))
-    if (rowCount !== 1) {
+    if (!(await update(db, { replyId: reply.id }, and(answered(id), validContact)))) {
       return await outcomeOfAnotherDelivery(db, id)
     }
     if (row.choice === 'revise') {
@@ -309,8 +304,6 @@ export const deliverDecision = async (actor: HumanActor, id: string) => {
 }
 
 export const withdrawDecisions = async (writer: Database, spaceId: string, field: 'taskId' | 'side' | 'deciderId', value: string) => {
-  await writer
-    .update(decision)
-    .set({ status: 'superseded' })
-    .where(and(eq(decision.organizationId, spaceId), inArray(decision.status, OPEN_DECISIONS), eq(decision[field], value)))
+  const open = and(eq(decision.organizationId, spaceId), inArray(decision.status, OPEN_DECISIONS), eq(decision[field], value))
+  await update(writer, { status: 'superseded' }, open)
 }
