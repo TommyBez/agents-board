@@ -235,7 +235,7 @@ const MessageField = ({ composer, field: given, className, available = true, ech
         </Suspense>
       )}
       <form
-        className={cn('safe-bottom shrink-0 px-3 pt-2', className)}
+        className={cn('safe-bottom shrink-0 space-y-2 px-3 pt-2', className)}
         onSubmit={(event) => {
           event.preventDefault()
           submit()
@@ -357,11 +357,7 @@ const MessageField = ({ composer, field: given, className, available = true, ech
             </div>
           </FileInputDropzone>
         </FileInput>
-        {error !== null && (
-          <div className="mt-2">
-            <ErrorNote error={error} />
-          </div>
-        )}
+        <ErrorNote error={error} />
       </form>
     </>
   )
