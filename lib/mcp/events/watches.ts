@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray } from 'drizzle-orm'
 
 import { channelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
@@ -12,19 +12,7 @@ import { activeSubscriptions } from './store'
 
 export const listWatches = async (userId: string) => {
   const rows = await db
-    .select({
-      id: subscriptions.id,
-      name: subscriptions.name,
-      consentId: oauthConsent.id,
-      clientId: oauthConsent.clientId,
-      authorizedAt: oauthConsent.updatedAt,
-      principal: subscriptions.principal,
-      args: subscriptions.arguments,
-      last: subscriptions.lastDeliveryAt,
-      expires: subscriptions.expiresAt,
-      suspended: subscriptions.suspended,
-      lastError: subscriptions.lastError,
-    })
+    .select({ ...getTableColumns(subscriptions), clientId: oauthConsent.clientId, authorizedAt: oauthConsent.updatedAt })
     .from(subscriptions)
     .innerJoin(oauthConsent, eq(subscriptions.consentId, oauthConsent.id))
     .where(and(eq(oauthConsent.userId, userId), activeSubscriptions()))
@@ -32,7 +20,7 @@ export const listWatches = async (userId: string) => {
   const current = rows.map((row) => ({ ...row, owner: eventOwner(row.principal) })).filter((watch) => isCurrentConsent(watch.owner, watch))
   return await Promise.all(
     current.map(async (watch) => {
-      const filters = parseFilters(watch.name, watch.args)
+      const filters = parseFilters(watch.name, watch.arguments)
       const access = await channelAccess(db, userId, watch.owner)
       return { ...watch, filters, readable: filters.channel === undefined ? access.allowed.size > 0 : access.canRead(filters.channel) }
     })

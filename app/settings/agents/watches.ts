@@ -51,8 +51,8 @@ export const agentWatches = async (userId: string) => {
     clientId: watch.clientId,
     organizationId: watch.owner.organizationId,
     scope: watch.name === TASK_CHANGED ? taskScope(watch.filters) : messageScope(watch.filters),
-    last: watch.last,
-    expires: watch.expires,
+    last: watch.lastDeliveryAt,
+    expires: watch.expiresAt,
     state: watchState(watch),
   }))
 }
