@@ -1,8 +1,7 @@
 import 'server-only'
 import { and, eq } from 'drizzle-orm'
 
-import { listChannels } from '@/lib/channels/directory'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
+import { internalAccess, listChannels } from '@/lib/channels/directory'
 import { db } from '@/lib/db'
 import { spaceDiscussion } from '@/lib/db/schema'
 
@@ -10,8 +9,7 @@ import type { HumanActor } from './actor'
 import { activeMembership } from './membership'
 import { sharedThreadPath } from './routes'
 
-export const discussionChannels = async (actor: HumanActor) =>
-  await listChannels(await channelAccess(db, actor.person.userId, INTERNAL_SCOPE))
+export const discussionChannels = async (actor: HumanActor) => await listChannels(await internalAccess(actor.person.userId))
 
 export const discussionSource = async (internalId: string, userId: string) => {
   const [source] = await db

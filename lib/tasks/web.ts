@@ -6,8 +6,7 @@ import type { ActionResult } from '@/lib/action-result'
 import { team } from '@/lib/board'
 import { MAX_TASK_RESULT, MAX_TASK_TEXT } from '@/lib/board/limits'
 import { readableRoot } from '@/lib/board/threads'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
+import { internalAccess } from '@/lib/channels/directory'
 import { channelSchema, CLIENT_ID_PATTERN, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
 import { internalAgents, withExactMentions } from '@/lib/people'
 import { ensure, RefusalError, REFUSALS, STALE_TASK } from '@/lib/refusals'
@@ -111,7 +110,7 @@ export const planTasks = async (input: PlanInput, member: TaskPerson): Promise<A
 const UNAVAILABLE = 'Conversazione non disponibile o già convertita.'
 
 export const convertToTask = async (input: { id: string; assignee: string | null }, member: TaskPerson): Promise<ActionResult> => {
-  const original = await readableRoot(input.id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
+  const original = await readableRoot(input.id, await internalAccess(member.userId))
   demand(original, UNAVAILABLE)
   return await refusedAs(
     {

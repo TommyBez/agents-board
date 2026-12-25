@@ -2,8 +2,7 @@
 
 import type { ActionResult } from '@/lib/action-result'
 import { readableRoot } from '@/lib/board/threads'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
+import { internalAccess } from '@/lib/channels/directory'
 import { REFUSALS } from '@/lib/refusals'
 import { memberAction } from '@/lib/run-action'
 import type { SessionMember } from '@/lib/session'
@@ -17,7 +16,7 @@ import * as web from './web'
 
 const onTask = async (id: string, change: (root: TaskRoot, member: SessionMember) => Promise<ActionResult>): Promise<ActionResult> =>
   await memberAction(async (member) => {
-    const root = await readableRoot(id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
+    const root = await readableRoot(id, await internalAccess(member.userId))
     demand(isTaskRoot(root), 'Task non trovato.')
     return await change(root, member)
   })
