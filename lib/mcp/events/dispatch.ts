@@ -13,7 +13,7 @@ import type { WebhookTransport } from './webhook'
 
 const FINAL_STATUSES = new Set([410, 413])
 
-export const dispatch = async (payload: string, attempt: number, transport: WebhookTransport = postPublic) => {
+export const dispatch = async (payload: string, { deliveryCount }: { deliveryCount: number }, transport: WebhookTransport = postPublic) => {
   const { id, subscriptionId, generation, notice } = await decodeJob(payload)
   if (!eventsEnabled()) {
     return
@@ -32,7 +32,7 @@ export const dispatch = async (payload: string, attempt: number, transport: Webh
   const sameTarget = and(liveSubscriptions(), eq(subscriptions.id, subscriptionId), sameGeneration, eq(subscriptions.endpoint, endpoint))
   const { response, failure = 'http_4xx' } = await signedPost(target, notice, id, transport)
   const delivered = response?.ok === true
-  const exhausted = attempt >= MAX_ATTEMPTS
+  const exhausted = deliveryCount >= MAX_ATTEMPTS
   const outcome = delivered
     ? { lastDeliveryAt: new Date(), lastError: null, failedSince: null }
     : { lastError: failure, failedSince: sql`coalesce(${subscriptions.failedSince}, now())`, suspended: exhausted }

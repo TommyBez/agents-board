@@ -33,17 +33,12 @@ export const sendAll = async (topic: string, batch: { payload: string; idempoten
   }
 }
 
-export const queueRoute = (handle: (payload: string, attempt: number) => Promise<void>) =>
-  queue.handleCallback<string>(
-    async (payload, { deliveryCount }) => {
-      await handle(payload, deliveryCount)
-    },
-    {
-      visibilityTimeoutSeconds: 90,
-      retry: (_error, { deliveryCount }) =>
-        deliveryCount >= MAX_ATTEMPTS ? { acknowledge: true } : { afterSeconds: Math.min(300, 2 ** deliveryCount) },
-    }
-  )
+export const queueRoute = (handle: (payload: string, delivery: { deliveryCount: number }) => Promise<void>) =>
+  queue.handleCallback(handle, {
+    visibilityTimeoutSeconds: 90,
+    retry: (_error, { deliveryCount }) =>
+      deliveryCount >= MAX_ATTEMPTS ? { acknowledge: true } : { afterSeconds: Math.min(300, 2 ** deliveryCount) },
+  })
 
 export const workspaceId = () => {
   const { VERCEL_TARGET_ENV = '', VERCEL_GIT_COMMIT_REF = '' } = process.env
