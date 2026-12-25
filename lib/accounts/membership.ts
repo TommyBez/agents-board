@@ -18,12 +18,7 @@ export const suspended = sql<boolean>`${not(activeAccount)}`
 export const personName = sql<string>`concat(${profile.firstName}, ' ', ${profile.lastName})`
 export const profileColumns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName }
 
-export type Account = { userId: string; email: string; isAdmin: boolean; suspended: boolean; internal: boolean } & (
-  | ({ onboarded: true } & Pick<typeof profile.$inferSelect, keyof typeof profileColumns>)
-  | { onboarded: false; handle: null; firstName: null; lastName: null }
-)
-
-export const readAccount = async (userId: string): Promise<Account | null> => {
+export const readAccount = async (userId: string) => {
   const [row] = await db
     .select({ email: user.email, suspended, internal: sql<boolean>`${member.id} is not null`, profile: profileColumns })
     .from(user)
@@ -35,8 +30,12 @@ export const readAccount = async (userId: string): Promise<Account | null> => {
   }
   const { profile: person, ...account } = row
   const base = { userId, isAdmin: isAdministrator(account.email), ...account }
-  return person ? { ...base, onboarded: true, ...person } : { ...base, onboarded: false, handle: null, firstName: null, lastName: null }
+  return person
+    ? { ...base, onboarded: true as const, ...person }
+    : { ...base, onboarded: false as const, handle: null, firstName: null, lastName: null }
 }
+
+export type Account = NonNullable<Awaited<ReturnType<typeof readAccount>>>
 
 export const accountByEmail = async (reader: Database, email: string): Promise<{ id: string; suspended: boolean } | null> => {
   const [account] = await reader
