@@ -68,8 +68,5 @@ export const instructionsFor = ({ space, canWrite, mayAssign, events }: Audience
         mayAssign ? [shared.assigning] : [],
       ]
     : INTERNAL
-  return [...paragraphs, events ? [EVENTS] : []]
-    .filter((sentences) => sentences.length)
-    .map((sentences) => sentences.join(' '))
-    .join('\n\n')
+  return [...paragraphs, events ? [EVENTS] : []].flatMap((sentences) => sentences.join(' ') || []).join('\n\n')
 }
