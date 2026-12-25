@@ -1,6 +1,7 @@
-import { unstable_rethrow } from 'next/navigation'
 import { useState } from 'react'
+import type { ChangeEvent } from 'react'
 
+import { attempt } from '@/components/ui/action-form'
 import { draftsFor } from '@/components/ui/drafts'
 import type { ActionResult } from '@/lib/action-result'
 import { fileProblem } from '@/lib/messages/attachments'
@@ -36,6 +37,12 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     setNotice('')
     save({ ...draft, ...changes, clientId: undefined })
   }
+  const field = (name: 'text' | 'expected' | 'project' | 'due') => ({
+    value: draft[name],
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      change({ [name]: event.target.value })
+    },
+  })
   const select = (value: string, current: string) => {
     const next = drafts.read(key(value))
     const previous = drafts.read(key(target))
@@ -76,25 +83,14 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     setReviewing(false)
   }
   const sending = (action: () => Promise<ActionResult>) => async () => {
-    const result = action()
+    const result = attempt(action)
     const kept = drafts.read(key(target))
     drafts.remove(key(target))
-    const restore = () => {
-      if (kept) {
-        drafts.save(key(target), kept)
-      }
+    const done = await result
+    if (!done.ok && kept) {
+      drafts.save(key(target), kept)
     }
-    try {
-      const done = await result
-      if (!done.ok) {
-        restore()
-      }
-      return done
-    } catch (error) {
-      unstable_rethrow(error)
-      restore()
-      throw error
-    }
+    return done
   }
   return {
     ...draft,
@@ -102,7 +98,7 @@ export const useSpaceDraft = (place: string[], { to = '', suggestion = '' }: { t
     reviewing,
     notice,
     problem,
-    change,
+    field,
     select,
     attach,
     detach,

@@ -17,8 +17,7 @@ import { accessPath, feedFields, FILTERS, SEARCH_PARAM, sharedThreadPath, spaceP
 import type { Filter, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
-import { AssignmentComposer } from './composer/assignment'
-import { MessageComposer } from './composer/message'
+import { RequestComposer } from './composer/request'
 import { FeedLayout, TOOLBAR, heading, link, Panel, subheading } from './layouts'
 import { Lookup } from './people'
 import { Empty, Rows } from './rows'
@@ -176,12 +175,12 @@ const NewRequest = async ({
   }
   const recipient = query.to ? recipients.find((person) => person.handle === query.to) : introduction(space.side, people).first
   const suggest = space.side === 'client' && (query.example || (mode === 'assign' && !space.welcomed))
-  const Composer = mode === 'assign' ? AssignmentComposer : MessageComposer
   return (
-    <Composer
-      key={recipient?.handle}
+    <RequestComposer
+      key={[mode, recipient?.handle].join('/')}
       space={space}
       writer={writer}
+      mode={mode}
       to={recipient?.handle}
       recipients={recipients}
       suggestion={suggest ? space.example : undefined}
