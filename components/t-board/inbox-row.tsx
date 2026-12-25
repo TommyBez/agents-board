@@ -10,7 +10,7 @@ import { updateInbox } from '@/lib/inbox/actions'
 import type { InboxRow as Row } from '@/lib/inbox/board'
 import { changedRow, isUnread } from '@/lib/inbox/model'
 import type { InboxChange, InboxView } from '@/lib/inbox/model'
-import { viaPerson } from '@/lib/mentions'
+import { nameVia } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
 import { cn } from '@/lib/utils'
 
@@ -103,8 +103,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
             {snippet(row.first.text) || 'Messaggio rimosso'}
           </span>
           <span className="text-muted-foreground truncate text-sm">
-            {author.name}
-            {author.via !== undefined && ` ${viaPerson(author.via)}`}
+            {nameVia(author)}
             {row.last.id !== row.first.id && ` · ${snippet(row.last.text)}`}
           </span>
           {snoozed !== null && (

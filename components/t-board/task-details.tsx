@@ -10,7 +10,7 @@ import { useOpenDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
 import { projectPath } from '@/lib/channels/routes'
-import { viaPerson } from '@/lib/mentions'
+import { nameVia } from '@/lib/mentions'
 import type { ThreadData } from '@/lib/messages/queries'
 import { snippet } from '@/lib/messages/snippet'
 import { retryTask, taskWork } from '@/lib/tasks/actions'
@@ -106,10 +106,7 @@ export const TaskDetails = ({ task, dependencies, tasks, onAnswer }: TaskDetails
         )}
         <TaskMeta task={task} />
       </div>
-      <p className="subtle text-[12px]">
-        Creato da {task.creator.name}
-        {task.creator.via !== undefined && ` ${viaPerson(task.creator.via)}`}
-      </p>
+      <p className="subtle text-[12px]">Creato da {nameVia(task.creator)}</p>
       {task.claimUntil !== null && <Lease until={task.claimUntil} />}
       {dependencies.length > 0 && <TaskDependencies dependencies={dependencies} />}
       {blocked && (
