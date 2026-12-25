@@ -80,9 +80,9 @@ export const getSessionMember = async (): Promise<SessionMember | null> => {
   return user?.onboarded === true ? user : null
 }
 
-export const requireOnboardedUser = async (target?: ReturnTarget): Promise<SessionMember> => {
+export const requireOnboardedUser = async (arrival?: Arrival): Promise<SessionMember> => {
   const user = await getSessionUser()
-  return user?.onboarded === true ? user : await enter(user, { target })
+  return user?.onboarded === true ? user : await enter(user, arrival)
 }
 
 export const requireInternalUser = async (): Promise<SessionMember> => {

@@ -5,7 +5,7 @@ import { FieldsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
 import { fullName } from '@/lib/accounts/profile'
 import { clientName, connectionChoice } from '@/lib/connections/consent'
-import { enter, getSessionUser, readAuthorization } from '@/lib/session'
+import { readAuthorization, requireOnboardedUser } from '@/lib/session'
 
 import { ConsentForm } from './consent-form'
 
@@ -39,11 +39,7 @@ const Consent = async ({ searchParams }: PageProps<'/consent'>) => {
   }
 
   const query = new URLSearchParams(signed)
-  const user = await getSessionUser()
-  if (user?.onboarded !== true) {
-    return await enter(user, { authorization: signed })
-  }
-
+  const user = await requireOnboardedUser({ authorization: signed })
   const clientId = query.get('client_id') ?? ''
   const { client, spaces } = await connectionChoice(user.userId, clientId)
   const scopes = [...new Set((query.get('scope') ?? '').split(' ').filter(Boolean))]

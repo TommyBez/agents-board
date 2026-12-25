@@ -125,7 +125,7 @@ const Watches = async ({ userId, spaces, clientNames, filtered }: WatchesProps) 
 const AgentSettings = async ({ searchParams }: PageProps<'/settings/agents'>) => {
   const query = await searchParams
   const path = String(query[RETURN_PARAM] ?? '')
-  const me = await requireOnboardedUser(returnTo(path, { agents: true }))
+  const me = await requireOnboardedUser({ target: returnTo(path, { agents: true }) })
   const [spaces, allClients, allIdentities] = await Promise.all([
     reachableSpaces(me.userId),
     listAuthorizedClients(me.userId),

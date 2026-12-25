@@ -28,7 +28,7 @@ export const spaceSession = cache(async (path: string, preview: boolean, thread:
   if (!target) {
     notFound()
   }
-  const me = await requireOnboardedUser(target)
+  const me = await requireOnboardedUser({ target })
   const space = await spaceOf(me.userId, path)
   if (!space || !isOpen(space)) {
     notFound()
