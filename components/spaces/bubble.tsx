@@ -3,6 +3,7 @@ import type { MessageView } from '@vercel/board'
 import { Avatar } from '@/components/ui/avatar'
 import { MessageBody } from '@/components/ui/message-body'
 import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts'
+import { handleOf } from '@/lib/board/actors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { formatDate } from '@/lib/dates'
 import { viaPerson } from '@/lib/mentions'
@@ -13,13 +14,16 @@ import type { NamedActor } from '@/lib/types'
 
 interface BubbleProps {
   message: MessageView
-  author: NamedActor
-  person?: Participant
   space: SpaceIntro
+  people: Participant[]
+  named: (handle: string) => NamedActor
   mentions: Map<string, string>
 }
 
-export const Bubble = ({ message, author, person, space, mentions }: BubbleProps) => {
+export const Bubble = ({ message, space, people, named, mentions }: BubbleProps) => {
+  const handle = handleOf(message)
+  const author = named(handle)
+  const person = people.find((participant) => participant.handle === handle)
   const expected = expectedResult(message)
   return (
     <article className="flex min-w-0 items-start gap-3">

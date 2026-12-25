@@ -1,4 +1,3 @@
-import type { MessageView } from '@vercel/board'
 import { ArrowLeft, ArrowRight, LockKeyhole, MessageSquare } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -6,7 +5,6 @@ import { Suspense } from 'react'
 
 import { spaceSession } from '@/app/spazi/[space]/space'
 import { Skeleton } from '@/components/skeleton'
-import { handleOf } from '@/lib/board/actors'
 import { actorLabel } from '@/lib/mentions'
 import { agentMentions, nameDirectory } from '@/lib/spaces/directory'
 import { discussionChannels } from '@/lib/spaces/discussions'
@@ -61,21 +59,10 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
   }
   const { root, task, replies, history, progress, more } = thread
   const here = { preview: me === null, ...query.filters }
-  const present = new Map(people.map((person) => [person.handle, person]))
   const named = nameDirectory(people, identities)
   const team = space.side === 'team'
   const internal = query.internal && team
-  const mentions = await agentMentions(identities)
-  const bubble = (message: MessageView) => (
-    <Bubble
-      key={message.id}
-      message={message}
-      author={named(handleOf(message))}
-      person={present.get(handleOf(message))}
-      space={space}
-      mentions={mentions}
-    />
-  )
+  const context = { space, people, named, mentions: await agentMentions(identities) }
   const [record] = history
   const { phase, decides } = progress
   const blocked = task?.state === 'blocked'
@@ -83,7 +70,7 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
     <>
       <Panel className={CONVERSATION}>
         <p className="text-muted-foreground mb-4 text-[13px] font-medium">Condiviso · {space.name}</p>
-        {bubble(root)}
+        <Bubble message={root} {...context} />
         <RequestPanel space={space} thread={thread} people={people} />
       </Panel>
       {phase && (blocked || phase === 'answered') && (
@@ -94,7 +81,7 @@ const Conversation = async ({ path, id, query }: ThreadPanelProps) => {
         <Panel className="divide-y">
           {replies.map((message) => (
             <div className="p-5 sm:px-6" key={message.id}>
-              {bubble(message)}
+              <Bubble message={message} {...context} />
             </div>
           ))}
           {more !== null && (

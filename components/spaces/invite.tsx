@@ -113,7 +113,7 @@ export const InviteForm = ({ space, name, email = '', side = 'client', canConnec
       <div className="bg-sidebar rounded-xl p-4 text-sm leading-relaxed">
         <h3 className="font-semibold">{invite.email}</h3>
         <p className="mt-1">
-          {name} · {invite.side === 'team' ? sideTitle('team', name) : 'Cliente'}
+          {name} · {sideTitle(invite.side, 'Cliente')}
         </p>
         <p className="mt-2">Accesso alla cronologia e ai file, scrittura{invite.canConnect ? ' e collegamento agenti' : ''}.</p>
         <p className="mt-2">Valido {durationInItalian(INVITE_TTL_MS)}. Sostituisce eventuali inviti precedenti a questo spazio.</p>
