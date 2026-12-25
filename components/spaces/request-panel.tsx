@@ -5,18 +5,7 @@ import { ActionForm } from '@/components/ui/action-form'
 import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/dates'
 import { nameVia } from '@/lib/mentions'
-import {
-  askDecision,
-  cancelRequest,
-  deliverResult,
-  reassignRequest,
-  releaseRequest,
-  renewRequest,
-  reportObstacle,
-  retryRequest,
-  takeRequest,
-  turnIntoRequest,
-} from '@/lib/spaces/actions'
+import { askDecision, reassignRequest, settleRequest, turnIntoRequest, workOnRequest } from '@/lib/spaces/actions'
 import type { Participant, SpaceIntro } from '@/lib/spaces/model'
 import type { SharedThread } from '@/lib/spaces/thread'
 
@@ -101,27 +90,27 @@ export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
       {task.reason !== null && <p className="bg-sidebar rounded-lg p-3 text-sm whitespace-pre-line">{task.reason}</p>}
       <div className="flex flex-wrap gap-2 empty:hidden">
         {can.claim && (
-          <ActionForm action={takeRequest.bind(null, target)}>
+          <ActionForm action={workOnRequest.bind(null, { ...target, step: 'take' })}>
             <Button icon={Hand} label="Prendi in carico" type="submit" className="primary" />
           </ActionForm>
         )}
         {can.held && (
           <>
-            <ActionForm action={renewRequest.bind(null, target)}>
+            <ActionForm action={workOnRequest.bind(null, { ...target, step: 'renew' })}>
               <Button label="Rinnova" type="submit" />
             </ActionForm>
-            <ActionForm action={releaseRequest.bind(null, target)}>
+            <ActionForm action={workOnRequest.bind(null, { ...target, step: 'release' })}>
               <Button label="Rimetti in coda" type="submit" />
             </ActionForm>
           </>
         )}
         {can.reopen && (
-          <ActionForm action={retryRequest.bind(null, target)}>
+          <ActionForm action={workOnRequest.bind(null, { ...target, step: 'retry' })}>
             <Button label="Riprova" type="submit" />
           </ActionForm>
         )}
       </div>
-      {can.held && <DeliveryForm action={deliverResult.bind(null, target)} />}
+      {can.held && <DeliveryForm action={settleRequest.bind(null, { ...target, outcome: 'deliver' })} />}
       {can.ask && (
         <details key={previous?.id ?? 'ask'}>
           <summary className={link}>
@@ -146,12 +135,12 @@ export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
       )}
       {can.held && (
         <Operation label="Segnala impedimento">
-          <ReasonForm action={reportObstacle.bind(null, target)} submit="Segnala impedimento" />
+          <ReasonForm action={settleRequest.bind(null, { ...target, outcome: 'fail' })} submit="Segnala impedimento" />
         </Operation>
       )}
       {can.cancel && (
         <Operation label="Annulla incarico">
-          <ReasonForm action={cancelRequest.bind(null, target)} submit="Annulla incarico" danger />
+          <ReasonForm action={settleRequest.bind(null, { ...target, outcome: 'cancel' })} submit="Annulla incarico" danger />
         </Operation>
       )}
     </div>

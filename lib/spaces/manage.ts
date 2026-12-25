@@ -39,29 +39,22 @@ const missing = 'Spazio non disponibile.'
 
 export const createSpace = async (
   viewer: Pick<SessionMember, 'userId' | 'isAdmin'>,
-  name: string,
-  purpose: string,
-  example: string,
-  address = ''
+  { name, purpose, example, email }: Record<'name' | 'purpose' | 'example' | 'email', string>
 ) => {
   demand(viewer.isAdmin, missing)
   demand(
-    name.trim() !== '' &&
-      name.length <= MAX_SPACE_NAME &&
-      purpose.trim() !== '' &&
-      purpose.length <= MAX_SPACE_PURPOSE &&
-      example.length <= MAX_EXAMPLE,
+    name !== '' && name.length <= MAX_SPACE_NAME && purpose !== '' && purpose.length <= MAX_SPACE_PURPOSE && example.length <= MAX_EXAMPLE,
     'Indica il nome del cliente e lo scopo della collaborazione.'
   )
-  const email = normalizeEmail(address)
-  demand(!email || isValidEmail(email), 'Controlla l’indirizzo del primo contatto.')
+  const firstContactEmail = normalizeEmail(email) || null
+  demand(firstContactEmail === null || isValidEmail(firstContactEmail), 'Controlla l’indirizzo del primo contatto.')
   const slug = newSharedPath()
   const space = await auth.api.createOrganization({
-    body: { name: name.trim(), slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
+    body: { name, slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
   })
   await db
     .update(organization)
-    .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE, firstContactEmail: email || null })
+    .set({ purpose, example: example || DEFAULT_EXAMPLE, firstContactEmail })
     .where(eq(organization.id, space.id))
   return slug
 }
