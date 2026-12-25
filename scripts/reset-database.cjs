@@ -2,58 +2,46 @@ const { spawnSync } = require('node:child_process')
 const path = require('node:path')
 const { Client } = require('pg')
 
-const confirmed = process.argv.slice(2).includes('--yes')
+const EMPTY_DATABASE = `
+  DROP SCHEMA IF EXISTS public CASCADE;
+  DROP SCHEMA IF EXISTS drizzle CASCADE;
+  CREATE SCHEMA public;
+  COMMENT ON SCHEMA public IS 'standard public schema';
+  GRANT USAGE ON SCHEMA public TO PUBLIC;
+  DO $$ BEGIN ALTER SCHEMA public OWNER TO pg_database_owner; EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+`
 
-const target = (connectionString) => {
-  try {
-    const url = new URL(connectionString)
-    return `${url.hostname}${url.port ? `:${url.port}` : ''}${url.pathname}`
-  } catch {
-    return 'the database in DATABASE_URL'
-  }
-}
-
-const main = async () => {
-  if (!process.env.DATABASE_URL) {
+const reset = async () => {
+  const { DATABASE_URL } = process.env
+  if (!DATABASE_URL) {
     throw new Error('DATABASE_URL is not set.')
   }
-  const where = target(process.env.DATABASE_URL)
-  if (!confirmed) {
-    console.error(`db:reset deletes every table and row of ${where}, then creates the schema again.`)
-    console.error('Run it again with --yes (pnpm db:reset -- --yes) to go ahead.')
-    process.exit(1)
+  const url = URL.parse(DATABASE_URL)
+  const target = url ? `${url.host}${url.pathname}` : 'the database in DATABASE_URL'
+  if (!process.argv.includes('--yes')) {
+    throw new Error(
+      `db:reset deletes every table and row of ${target}, then creates the schema again.\nRun it again with --yes (pnpm db:reset -- --yes) to go ahead.`
+    )
   }
 
-  const client = new Client({ connectionString: process.env.DATABASE_URL })
+  const client = new Client({ connectionString: DATABASE_URL })
   await client.connect()
   try {
-    await client.query('BEGIN')
-    await client.query('DROP SCHEMA IF EXISTS public CASCADE')
-    await client.query('DROP SCHEMA IF EXISTS drizzle CASCADE')
-    await client.query('CREATE SCHEMA public')
-    await client.query(`COMMENT ON SCHEMA public IS 'standard public schema'`)
-    await client.query('GRANT USAGE ON SCHEMA public TO PUBLIC')
-    await client.query(
-      `DO $$ BEGIN ALTER SCHEMA public OWNER TO pg_database_owner; EXCEPTION WHEN insufficient_privilege THEN NULL; END $$`
-    )
-    await client.query('COMMIT')
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => null)
-    throw error
+    await client.query(EMPTY_DATABASE)
   } finally {
     await client.end()
   }
-  console.log(`emptied the public schema of ${where}`)
+  console.log(`emptied the public schema of ${target}`)
 
-  const result = spawnSync('pnpm', ['db:migrate'], { cwd: path.join(__dirname, '..'), stdio: 'inherit', env: process.env })
-  if (result.status !== 0) {
-    throw new Error(`migrate failed (exit ${result.status ?? result.signal})`)
+  const { status, signal } = spawnSync('pnpm', ['db:migrate'], { cwd: path.join(__dirname, '..'), stdio: 'inherit' })
+  if (status !== 0) {
+    throw new Error(`migrate failed (exit ${status ?? signal})`)
   }
 }
 
 const run = async () => {
   try {
-    await main()
+    await reset()
   } catch (error) {
     console.error(error.message)
     process.exit(1)
