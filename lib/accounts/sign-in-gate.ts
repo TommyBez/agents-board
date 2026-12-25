@@ -7,7 +7,7 @@ import { db } from '@/lib/db'
 import { emailConfigured } from '@/lib/email'
 
 import { ACCOUNT_SUSPENDED, EMAIL_UNAVAILABLE, INVITE_REQUIRED, isValidEmail, normalizeEmail } from './credentials'
-import { invitationKind, isInvitationToken } from './invitation-token'
+import { isSpaceToken } from './invitation-token'
 import { isInvited } from './invitations'
 import { accountByEmail, readAccount } from './membership'
 import { rateLimited } from './rate-limit'
@@ -17,45 +17,24 @@ const SEND_CODE = '/email-otp/send-verification-otp'
 const SIGN_IN = '/sign-in/email-otp'
 
 const codeRequest = z.object({ type: z.literal('sign-in'), email: z.string().refine(isValidEmail) })
-const signInRequest = z.object({ email: z.string() })
+const invitedRequest = z.object({ inviteToken: z.string().min(1).max(128), email: z.string().catch('') })
 
-const inviteTokenOf = (body: unknown): string | null => {
-  const token = typeof body === 'object' && body !== null && 'inviteToken' in body ? body.inviteToken : null
-  return isInvitationToken(token) ? token : null
-}
+const inviteTokenOf = (body: unknown) => invitedRequest.safeParse(body).data?.inviteToken
 
-const inviteRequired = () => APIError.from('BAD_REQUEST', INVITE_REQUIRED)
-
-const mayReceiveCode = async (email: string, token: string | null) => {
-  if (token !== null) {
-    return await isInvited(token, email)
-  }
-  const account = await accountByEmail(db, email)
-  return account !== null && !account.suspended
-}
-
-const requireInvitation = async (account: { email: string }, body: unknown) => {
-  const token = inviteTokenOf(body)
-  if (token === null || !(await isInvited(token, account.email))) {
-    throw inviteRequired()
+const requireInvitation = async (token: string | undefined, email: string) => {
+  if (token === undefined || !(await isInvited(token, email))) {
+    throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
   }
 }
 
 const admit = async (userId: string, body: unknown) => {
   const account = await readAccount(userId)
-  if (!account) {
-    return
-  }
-  if (account.suspended) {
+  if (account?.suspended === true) {
     throw APIError.from('FORBIDDEN', ACCOUNT_SUSPENDED)
   }
   const token = inviteTokenOf(body)
-  if (
-    token !== null &&
-    invitationKind(token) === 'workspace' &&
-    !(await acceptWorkspaceInvitation(token, { userId, email: account.email }))
-  ) {
-    throw inviteRequired()
+  if (account && token !== undefined && !isSpaceToken(token) && !(await acceptWorkspaceInvitation(token, account))) {
+    throw APIError.from('BAD_REQUEST', INVITE_REQUIRED)
   }
 }
 
@@ -68,7 +47,7 @@ export const signInGate = () =>
           user: {
             create: {
               before: async (account: { email: string }, ctx) => {
-                await requireInvitation(account, ctx?.body)
+                await requireInvitation(inviteTokenOf(ctx?.body), account.email)
               },
             },
           },
@@ -99,23 +78,20 @@ export const signInGate = () =>
               throw APIError.fromStatus('TOO_MANY_REQUESTS', { message: 'Troppi invii. Riprova tra qualche minuto.' })
             }
             const token = inviteTokenOf(ctx.body)
-            const allowed = await mayReceiveCode(email, token)
-            if (!allowed && token !== null) {
-              throw inviteRequired()
+            if (token !== undefined) {
+              await requireInvitation(token, email)
+              return null
             }
-            return allowed ? undefined : await ctx.json({ success: true })
+            const account = await accountByEmail(db, email)
+            return account?.suspended === false ? null : await ctx.json({ success: true })
           }),
         },
         {
           matcher: (ctx) => ctx.path === SIGN_IN,
           handler: createAuthMiddleware(async (ctx) => {
-            const token = inviteTokenOf(ctx.body)
-            if (token === null) {
-              return
-            }
-            const { success, data } = signInRequest.safeParse(ctx.body)
-            if (!success || !(await isInvited(token, data.email))) {
-              throw inviteRequired()
+            const { data } = invitedRequest.safeParse(ctx.body)
+            if (data) {
+              await requireInvitation(data.inviteToken, data.email)
             }
           }),
         },
