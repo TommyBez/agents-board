@@ -11,7 +11,7 @@ export type TaskRoot = MessageView & { task: TaskView }
 
 export const isTaskRoot = (root: MessageView | null | undefined): root is TaskRoot => Boolean(root?.task)
 
-export const taskAssignee = (root: Pick<MessageView, 'labels' | 'task'>): string | null => {
+export const taskAssignee = (root: MessageView): string | null => {
   const actor = root.task?.for
   if (isDevActorId(actor)) {
     return DEV_PROFILE
@@ -20,12 +20,11 @@ export const taskAssignee = (root: Pick<MessageView, 'labels' | 'task'>): string
   return profile ?? root.labels[ASSIGNEE_LABEL] ?? null
 }
 
-export const isDevTask = (root: Pick<MessageView, 'labels' | 'task'>): boolean => taskAssignee(root) === DEV_PROFILE
+export const isDevTask = (root: MessageView): boolean => taskAssignee(root) === DEV_PROFILE
 
-export const mayManageTask = (person: { isAdmin: boolean }, root: Pick<MessageView, 'labels' | 'task'>): boolean =>
-  person.isAdmin || !isDevTask(root)
+export const mayManageTask = (person: TaskPerson, root: MessageView): boolean => person.isAdmin || !isDevTask(root)
 
-export const mayEditMessage = (person: TaskPerson, message: Pick<MessageView, 'by' | 'labels' | 'task'>, principal: string): boolean =>
+export const mayEditMessage = (person: TaskPerson, message: MessageView, principal: string): boolean =>
   isProfileAuthor(message.by, principal, person.handle) && mayManageTask(person, message)
 
 export interface TaskPerson {
@@ -35,26 +34,14 @@ export interface TaskPerson {
 }
 
 export interface TaskViewer {
-  organizationId: string
   shared?: { space: { path: string; manager: boolean } }
   profile: string
   person: TaskPerson
 }
 
-export const actsInPerson = (viewer: Pick<TaskViewer, 'profile' | 'person'>): boolean => viewer.profile === viewer.person.handle
+export const actsInPerson = (viewer: TaskViewer): boolean => viewer.profile === viewer.person.handle
 
-const ownsTask = (viewer: TaskViewer, root: TaskRoot, identities: Identities): boolean => {
-  const creator = actorHandle(root.task.by)
-  if (creator === viewer.profile || creator === viewer.person.handle || isDevTask(root)) {
-    return true
-  }
-  if (!actsInPerson(viewer)) {
-    return false
-  }
-  return creator === DEV_PROFILE ? viewer.person.isAdmin : identities.get(creator)?.userId === viewer.person.userId
-}
-
-export const mayClaim = (viewer: TaskViewer, root: Pick<MessageView, 'labels' | 'task'>): boolean => {
+export const mayClaim = (viewer: TaskViewer, root: MessageView): boolean => {
   const assignee = taskAssignee(root)
   return assignee !== DEV_PROFILE && ((!viewer.shared && assignee === null) || assignee === viewer.profile)
 }
@@ -69,22 +56,27 @@ export const mayRevise = (viewer: TaskViewer, root: TaskRoot): boolean => {
   return Boolean(viewer.shared) && state === 'blocked' && blocked?.kind === AWAITING_APPROVAL && taskAssignee(root) === viewer.profile
 }
 
-export const mayInstructDev = (person: TaskPerson, message: Pick<MessageView, 'by'>, principal: string): boolean =>
+export const mayInstructDev = (person: TaskPerson, message: MessageView, principal: string): boolean =>
   person.isAdmin && isProfileAuthor(message.by, principal, person.handle)
 
 const standingOn = (root: TaskRoot, viewer: TaskViewer, identities: Identities, principal: string) => {
-  const manage = mayManageTask(viewer.person, root)
+  const { profile, person, shared } = viewer
+  const manage = mayManageTask(person, root)
   const inPerson = actsInPerson(viewer)
+  const dev = isDevTask(root)
+  const creator = actorHandle(root.task.by)
+  const ownAgent = creator === DEV_PROFILE ? person.isAdmin : identities.get(creator)?.userId === person.userId
+  const inCharge = inPerson && (ownAgent || shared?.space.manager === true)
   return {
     state: root.task.state,
-    dev: isDevTask(root),
-    shared: Boolean(viewer.shared),
+    dev,
+    shared: Boolean(shared),
     inPerson,
     manage,
-    owner: manage && (ownsTask(viewer, root, identities) || (viewer.shared?.space.manager === true && inPerson)),
+    owner: manage && (dev || inCharge || creator === profile || creator === person.handle),
     held: manage && holdsClaim(viewer, root),
-    claimant: manage && mayClaim(viewer, root),
-    handToDev: viewer.person.isAdmin && ownsTaskInstructions(root, principal, viewer.person.handle),
+    claimant: mayClaim(viewer, root),
+    handToDev: person.isAdmin && ownsTaskInstructions(root, principal, person.handle),
   }
 }
 
@@ -109,8 +101,8 @@ const planningCapabilities = ({ state, shared, inPerson, manage, owner }: Standi
   cancel: owner && !isFinished(state) && (!shared || inPerson),
 })
 
-const retryCapabilities = ({ state, dev, shared, inPerson, manage, owner, handToDev }: Standing) => {
-  const reopen = manage && (!shared || (owner && inPerson)) && state === 'failed' && (!dev || handToDev)
+const retryCapabilities = ({ state, dev, shared, inPerson, owner, handToDev }: Standing) => {
+  const reopen = (!shared || (owner && inPerson)) && state === 'failed' && (!dev || handToDev)
   return { reopen, redispatch: dev && handToDev && (state === 'ready' || reopen) }
 }
 

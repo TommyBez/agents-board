@@ -8,7 +8,6 @@ import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
 import { scopedBoard } from '@/lib/board/scope'
 import { readableRoot } from '@/lib/board/threads'
-import { INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { knownAuthors } from '@/lib/people'
 import type { Page } from '@/lib/types'
@@ -59,7 +58,7 @@ export type TaskContext = Awaited<ReturnType<typeof taskContext>>
 
 export const taskContext = async (member: TaskPerson, access: ChannelAccess, messages: MessageView[]) => {
   const [authors, principal, visible] = await Promise.all([knownAuthors(member), boardPrincipal(team), dependencyRoots(messages, access)])
-  return { ...authors, principal, visible, viewer: { ...INTERNAL_SCOPE, profile: member.handle, person: member } }
+  return { ...authors, principal, visible, viewer: { profile: member.handle, person: member } }
 }
 
 export type ChatTask = NonNullable<ReturnType<typeof projectTask>>

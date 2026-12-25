@@ -6,7 +6,7 @@ import type { SQL } from 'drizzle-orm'
 
 import { db } from '@/lib/db'
 import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
-import type { TaskViewer } from '@/lib/tasks/policy'
+import type { TaskActor } from '@/lib/tasks/commands'
 
 import { contacted, grantedConnection } from './live'
 
@@ -31,7 +31,7 @@ const answering = (...conditions: (SQL | undefined)[]) =>
     .innerJoin(mcpAgentIdentity, and(contacted(grantedConnection), eq(mcpAgentIdentity.profile, grantedConnection.profile)))
     .where(and(grantedConnection.live, ...conditions))
 
-const requestedOf = ({ person, organizationId, profile }: TaskViewer) =>
+const requestedOf = ({ person, organizationId, profile }: TaskActor) =>
   and(
     eq(grantedConnection.userId, person.userId),
     eq(grantedConnection.organizationId, organizationId),
@@ -54,12 +54,12 @@ export const beginCheck = async (userId: string, clientId: string): Promise<bool
   return rowCount === 1
 }
 
-export const pendingCheck = async (agent: TaskViewer): Promise<string | null> => {
+export const pendingCheck = async (agent: TaskActor): Promise<string | null> => {
   const [pending] = await answering(requestedOf(agent), isNull(grantedConnection.confirmedAt))
   return pending?.checkId ?? null
 }
 
-export const confirmCheck = async (agent: TaskViewer, checkId: string): Promise<boolean> => {
+export const confirmCheck = async (agent: TaskActor, checkId: string): Promise<boolean> => {
   const { rowCount } = await db
     .update(spaceConnection)
     .set({ confirmedAt: sql`coalesce(${spaceConnection.confirmedAt}, now())` })

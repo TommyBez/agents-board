@@ -52,9 +52,7 @@ export const channelMembers = channelLoader(async ({ member }, channel) => await
 
 export const channelTasks = channelLoader(async ({ member, access }, channel) => await taskList(member, access, { channel }))
 
-export const workspaceTasks = loader(
-  async ({ member, access }, project: string) => await taskList(member, access, { project: project || undefined })
-)
+export const workspaceTasks = loader(async ({ member, access }, project: string) => await taskList(member, access, { project }))
 
 export const followed = loader(async ({ member, access }) => await followedChannels(member.handle, access))
 

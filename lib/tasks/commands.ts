@@ -26,6 +26,7 @@ import type { TaskCapabilities, TaskRoot, TaskViewer } from './policy'
 import type { TaskState } from './state'
 
 export interface TaskActor extends TaskViewer {
+  organizationId: string
   shared?: NonNullable<TaskViewer['shared']> & { live: () => Promise<ChannelAccess> }
   board: Board
   identities: () => Promise<Identities>
@@ -73,7 +74,7 @@ export const checkAssignee = (directory: ReadonlySet<string> | null, assignee: s
   ensure(assignee === null || directory?.has(assignee) === true, 'invalid_assignee', assignee ?? undefined)
 }
 
-export const checkNeeds = async (actor: TaskViewer, channel: string, needs: string[], self?: string): Promise<string[]> => {
+export const checkNeeds = async (actor: TaskActor, channel: string, needs: string[], self?: string): Promise<string[]> => {
   const unique = [...new Set(needs)]
   if (!unique.length) {
     return unique
