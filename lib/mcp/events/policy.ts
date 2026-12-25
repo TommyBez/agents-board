@@ -79,16 +79,12 @@ export const getPrincipal = async (auth: AuthInfo) => {
   })
 }
 
-const ownerAccess = async (principal: string) => {
+export const resolveFilters = async (principal: string, name: string, args: unknown) => {
+  const filters = parseFilters(name, args)
   const owner = eventOwner(principal)
   const grant = await currentGrant(owner.userId, owner.clientId)
   const current = grant.ok && grant.member.onboarded && grant.space.id === owner.organizationId && isCurrentConsent(owner, grant)
-  return current ? await channelAccess(db, owner.userId, owner) : null
-}
-
-export const resolveFilters = async (principal: string, name: string, args: unknown) => {
-  const filters = parseFilters(name, args)
-  const access = await ownerAccess(principal)
+  const access = current ? await channelAccess(db, owner.userId, owner) : null
   if (!access || (filters.channel !== undefined && !access.canRead(filters.channel))) {
     return null
   }
