@@ -13,7 +13,7 @@ import { MAX_CURSOR } from '@/lib/inputs'
 import type { SessionMember } from '@/lib/session'
 import { activity, visibleIn } from '@/lib/spaces/feed'
 import type { Participant, Space } from '@/lib/spaces/model'
-import { accessPath, feedFields, FILTERS, SEARCH_PARAM, sharedThreadPath, spacePath } from '@/lib/spaces/routes'
+import { accessPath, feedFields, FILTERS, SEARCH_PARAM, spacePath } from '@/lib/spaces/routes'
 import type { FeedView, Filter, SpaceQuery, SpaceLink, WriteMode } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
@@ -44,8 +44,8 @@ const FILTER_NAMES: Record<Filter, string> = {
 
 const PERSONAL = new Set<Filter>(['decision', 'mine'])
 
-const recipientsFor = (people: Participant[], me: SessionMember | null) =>
-  me ? people.filter(({ canWrite, handle }) => canWrite && handle !== me.handle) : []
+const recipientsFor = (people: Participant[], me: SessionMember) =>
+  people.filter(({ canWrite, handle }) => canWrite && handle !== me.handle)
 
 const connectLabel = (clients: { enabled: boolean }[]): string => {
   if (clients.some((client) => client.enabled)) {
@@ -116,7 +116,7 @@ export const Requests = async ({ path, query }: { path: string; query: SpaceQuer
       >
         {me && query.write && (
           <Suspense fallback={<Skeleton className="h-80 rounded-2xl" />}>
-            <NewRequest {...props} writer={me.handle} mode={query.write} />
+            <NewRequest {...props} me={me} mode={query.write} />
           </Suspense>
         )}
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
@@ -130,7 +130,7 @@ export const Requests = async ({ path, query }: { path: string; query: SpaceQuer
                 </div>
               }
             >
-              <WriteLinks {...props} />
+              <WriteLinks {...props} me={me} />
             </Suspense>
           )}
         </div>
@@ -151,15 +151,7 @@ export const Requests = async ({ path, query }: { path: string; query: SpaceQuer
   )
 }
 
-const NewRequest = async ({
-  space,
-  me,
-  query,
-  destination,
-  writer,
-  mode,
-  ...data
-}: RequestsProps & { writer: string; mode: WriteMode }) => {
+const NewRequest = async ({ space, me, query, destination, mode, ...data }: RequestsProps & { me: SessionMember; mode: WriteMode }) => {
   const people = await data.people
   const recipients = recipientsFor(people, me)
   if (!recipients.length) {
@@ -171,7 +163,7 @@ const NewRequest = async ({
     <RequestComposer
       key={[mode, recipient?.handle].join('/')}
       space={space}
-      writer={writer}
+      writer={me.handle}
       mode={mode}
       to={recipient?.handle}
       recipients={recipients}
@@ -181,7 +173,7 @@ const NewRequest = async ({
   )
 }
 
-const WriteLinks = async ({ me, destination, people }: RequestsProps) => {
+const WriteLinks = async ({ me, destination, people }: RequestsProps & { me: SessionMember }) => {
   if (!recipientsFor(await people, me).length) {
     return null
   }
@@ -287,7 +279,7 @@ const List = async ({ space, me, query, destination, ...data }: RequestsProps) =
   return (
     <>
       {items.length > 0 ? (
-        <Rows items={items} href={({ id }) => sharedThreadPath(space.path, id, { preview: me === null, ...query.filters })} />
+        <Rows items={items} place={{ preview: me === null, ...query.filters }} />
       ) : (
         <Empty>
           {emptyText(query.filters, me === null, unreachable)}

@@ -5,16 +5,16 @@ import { useSearchParams, useSelectedLayoutSegment } from 'next/navigation'
 
 import { spaceState } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
-import { accessPath, isPreview, peoplePath, spacePath } from '@/lib/spaces/routes'
+import { accessPath, parseSpaceQuery, peoplePath, spacePath } from '@/lib/spaces/routes'
 
 import { TABS_BAR } from './layouts'
 
 export const SpaceTabs = ({ space }: { space: Space }) => {
   const segment = useSelectedLayoutSegment()
-  const query = Object.fromEntries(useSearchParams())
+  const query = parseSpaceQuery(Object.fromEntries(useSearchParams()))
   const people = segment === 'persone'
   const access = segment === 'accessi'
-  const preview = !access && space.manager && isPreview(query)
+  const preview = !access && space.manager && query.preview
   const active = space.status === 'active'
   return (
     <nav aria-label="Spazio" className={TABS_BAR}>

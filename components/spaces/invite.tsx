@@ -19,14 +19,12 @@ interface Props {
   name: string
   email?: string
   side?: Side
-  agents?: boolean
+  canConnect?: boolean
   resend?: boolean
 }
 
-export const InviteForm = ({ space, name, email = '', side = 'client', agents = true, resend = false }: Props) => {
-  const [address, setAddress] = useState(email)
-  const [part, setPart] = useState<Side>(side)
-  const [allowed, setAllowed] = useState(agents)
+export const InviteForm = ({ space, name, email = '', side = 'client', canConnect = true, resend = false }: Props) => {
+  const [invite, setInvite] = useState({ email, side, canConnect })
   const [review, setReview] = useState(false)
   const [sent, setSent] = useState<string>()
   if (sent !== undefined) {
@@ -39,7 +37,7 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
             type="button"
             className="font-semibold underline"
             onClick={() => {
-              setAddress('')
+              setInvite({ ...invite, email: '' })
               setSent(undefined)
               setReview(false)
             }}
@@ -66,10 +64,10 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
             type="email"
             placeholder="nome@azienda.it"
             required
-            value={address}
+            value={invite.email}
             readOnly={resend}
             onChange={(e) => {
-              setAddress(e.target.value)
+              setInvite({ ...invite, email: e.target.value })
             }}
             maxLength={EMAIL_MAX_LENGTH}
           />
@@ -78,9 +76,9 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
           Parte
           <select
             className={FIELD_CLASS}
-            value={part}
+            value={invite.side}
             onChange={(e) => {
-              setPart(e.target.value === 'team' ? 'team' : 'client')
+              setInvite({ ...invite, side: e.target.value === 'team' ? 'team' : 'client' })
             }}
           >
             <option value="client">Cliente · {name}</option>
@@ -91,9 +89,9 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
           <input
             type="checkbox"
             className="mt-1 size-4 shrink-0"
-            checked={allowed}
+            checked={invite.canConnect}
             onChange={(e) => {
-              setAllowed(e.target.checked)
+              setInvite({ ...invite, canConnect: e.target.checked })
             }}
           />
           Può collegare il proprio agente
@@ -106,18 +104,18 @@ export const InviteForm = ({ space, name, email = '', side = 'client', agents = 
   }
   return (
     <ActionForm
-      action={async () => await inviteParticipant({ space, email: address, side: part, canConnect: allowed })}
+      action={async () => await inviteParticipant({ space, ...invite })}
       className="flex flex-col gap-3"
       onSuccess={({ notice }) => {
         setSent(notice)
       }}
     >
       <div className="bg-sidebar rounded-xl p-4 text-sm leading-relaxed">
-        <h3 className="font-semibold">{address}</h3>
+        <h3 className="font-semibold">{invite.email}</h3>
         <p className="mt-1">
-          {name} · {part === 'team' ? sideTitle(part, name) : 'Cliente'}
+          {name} · {sideTitle(invite.side, 'Cliente')}
         </p>
-        <p className="mt-2">Accesso alla cronologia e ai file, scrittura{allowed ? ' e collegamento agenti' : ''}.</p>
+        <p className="mt-2">Accesso alla cronologia e ai file, scrittura{invite.canConnect ? ' e collegamento agenti' : ''}.</p>
         <p className="mt-2">Valido {durationInItalian(INVITE_TTL_MS)}. Sostituisce eventuali inviti precedenti a questo spazio.</p>
       </div>
       <div className="flex flex-wrap gap-2">

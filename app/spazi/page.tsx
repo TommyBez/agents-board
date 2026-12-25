@@ -14,7 +14,7 @@ import { RequestRowsSkeleton, SpacesSkeleton } from '@/components/spaces/skeleto
 import { ActionForm } from '@/components/ui/action-form'
 import { TextArea } from '@/components/ui/text-area'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
-import { nextStep } from '@/lib/accounts/entry'
+import { enter } from '@/lib/accounts/entry'
 import { invitePath } from '@/lib/accounts/routes'
 import { spaceEntry } from '@/lib/channels/routes'
 import { formatDate } from '@/lib/dates'
@@ -165,16 +165,11 @@ const Spaces = async ({ searchParams }: PageProps<'/spazi'>) => {
     }
     return <Invite token={token} userId={me.userId} email={me.email} />
   }
-  if (!me) {
-    const { href } = await nextStep(me)
-    redirect(href)
+  const [pending, spaces] = me ? await Promise.all([pendingInvitations(me.userId), reachableSpaces(me.userId)]) : [[], []]
+  if (!me || (!me.onboarded && !pending.length)) {
+    return await enter(me)
   }
-  const [pending, spaces] = await Promise.all([pendingInvitations(me.userId), reachableSpaces(me.userId)])
   if (!me.onboarded) {
-    if (!pending.length) {
-      const { href } = await nextStep(me)
-      redirect(href)
-    }
     return (
       <AuthCard title="I tuoi inviti">
         <Invitations pending={pending} email={me.email} />

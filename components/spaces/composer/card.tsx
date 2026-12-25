@@ -8,14 +8,14 @@ import { MessageBody } from '@/components/ui/message-body'
 import type { ActionResult } from '@/lib/action-result'
 
 import { AttachedFiles } from './attachments'
-import type { SpaceDraft } from './draft'
+import type { Message, SpaceDraft } from './draft'
 
 interface ComposerCardProps {
   label: string
   title: string
   close?: string
   draft: SpaceDraft
-  action: () => Promise<ActionResult>
+  action: (message: Message) => Promise<ActionResult>
   complete: boolean
   warning?: ReactNode
   review?: { to: string; details?: ReactNode }
@@ -72,12 +72,7 @@ export const ComposerCard = ({
           </p>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {reviewing ? (
-              <Button
-                label="Modifica"
-                onClick={() => {
-                  draft.review(false)
-                }}
-              />
+              <Button label="Modifica" onClick={draft.handleReview} />
             ) : (
               draft.text && (
                 <button
@@ -90,15 +85,7 @@ export const ComposerCard = ({
               )
             )}
             {review && !reviewing ? (
-              <button
-                key="review"
-                type="button"
-                className="button primary min-h-10"
-                disabled={disabled}
-                onClick={() => {
-                  draft.review(true)
-                }}
-              >
+              <button key="review" type="button" className="button primary min-h-10" disabled={disabled} onClick={draft.handleReview}>
                 <Eye />
                 Verifica invio <ArrowRight />
               </button>

@@ -25,7 +25,7 @@ export const InternalComposer = ({ space, writer, thread, channels }: InternalCo
       label="Discussione interna"
       title="Discuti in Interno"
       draft={draft}
-      action={async () => await writeInternally({ space, thread, clientId: draft.sendId(), text: draft.text, channel: draft.target })}
+      action={async ({ clientId, text, to }) => await writeInternally({ space, thread, clientId, text, channel: to })}
       complete={Boolean(channel)}
       warning={<p className="bg-sidebar rounded-lg p-3 text-sm">Solo per il team. Testo e file del cliente restano separati.</p>}
       review={{ to: audience }}

@@ -41,13 +41,11 @@ const field = (query: Query, name: keyof typeof PARAMS): string => {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-export const isPreview = (query: Query): boolean => field(query, 'preview') === ON
-
 export const parseSpaceQuery = (query: Query) => {
   const search = field(query, 'search').slice(0, MAX_SEARCH_TEXT)
   const project = field(query, 'project')
   return {
-    preview: isPreview(query),
+    preview: field(query, 'preview') === ON,
     filters: {
       search: search.length < MIN_CHANNEL_SEARCH_TEXT ? '' : search,
       before: field(query, 'before'),
