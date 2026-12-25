@@ -98,9 +98,6 @@ export const publishBoardEvent = async (event: BoardEventView) => {
     return { items, next: items.length < RECIPIENT_PAGE ? null : items[RECIPIENT_PAGE - 1].id }
   })
   for await (const { items: recipients } of recipientPages) {
-    if (!recipients.length) {
-      return
-    }
     const batch = await Promise.all(
       recipients.map(async ({ id: subscriptionId, generation }) => {
         const id = digestOf([sourceId, subscriptionId, generation, notice.eventId])

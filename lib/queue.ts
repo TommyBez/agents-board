@@ -24,7 +24,7 @@ const localQueueBroker = (): boolean => {
 export const queuesAvailable = () => boardDeployment().hosted || localQueueBroker()
 
 export const sendAll = async (topic: string, batch: { payload: string; idempotencyKey: string }[]): Promise<void> => {
-  if (batch.length === 1 || localQueueBroker()) {
+  if (batch.length < 2 || localQueueBroker()) {
     await Promise.all(batch.map(async ({ payload, idempotencyKey }) => await queue.send(topic, payload, { idempotencyKey })))
     return
   }
