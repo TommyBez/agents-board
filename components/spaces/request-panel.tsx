@@ -111,13 +111,13 @@ const DecisionRequest = ({ action, client, previous }: { action: FormAction; cli
   </details>
 )
 
-const Operation = ({ label, action, danger, children }: { label: string; action: FormAction; danger?: boolean; children?: ReactNode }) => (
+const Operation = ({ label, action, tone, children }: { label: string; action: FormAction; tone?: string; children?: ReactNode }) => (
   <details>
     <summary className="text-muted-foreground cursor-pointer text-sm font-medium">{label}</summary>
     <ActionForm action={action} className="mt-3 space-y-3">
       {children}
       <TextArea label="Motivo" name="note" required maxLength={MAX_TASK_RESULT} />
-      <Button label={label} type="submit" className={danger === true ? 'danger' : undefined} />
+      <Button label={label} type="submit" className={tone} />
     </ActionForm>
   </details>
 )
@@ -186,7 +186,7 @@ export const RequestPanel = ({ space, thread, people }: RequestPanelProps) => {
         </Operation>
       )}
       {can.held && <Operation label="Segnala impedimento" action={settleRequest.bind(null, target, 'fail')} />}
-      {can.cancel && <Operation label="Annulla incarico" action={settleRequest.bind(null, target, 'cancel')} danger />}
+      {can.cancel && <Operation label="Annulla incarico" action={settleRequest.bind(null, target, 'cancel')} tone="danger" />}
     </div>
   )
 }
