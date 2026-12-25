@@ -4,7 +4,6 @@ import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 
 import { inbox } from '@/app/(interno)/workspace'
-import type { InboxRow as Row } from '@/lib/inbox/board'
 import { INBOX_LIMIT } from '@/lib/inbox/model'
 import type { InboxView } from '@/lib/inbox/model'
 
