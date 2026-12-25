@@ -4,7 +4,7 @@ What a person sees while the two protocols with the most states run. The names i
 
 ## A client request and its decision
 
-Labels come from `requestState` in [lib/spaces/request-state.ts](../lib/spaces/request-state.ts).
+Labels come from `requestState` in [components/spaces/rows.tsx](../components/spaces/rows.tsx).
 
 ```mermaid
 stateDiagram-v2
