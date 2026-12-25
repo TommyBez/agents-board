@@ -1,6 +1,6 @@
 import 'server-only'
 import type { BoardEventView } from '@vercel/board'
-import { and, eq, exists, gt, inArray, lte, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { pages } from '@/lib/board/pages'
@@ -62,31 +62,20 @@ export const publishBoardEvent = async (event: BoardEventView) => {
   }
   const sourceId = workspaceId()
   const pointer = notice.data
-  const readsChannel = exists(
-    db
-      .select({ consentId: grantedConnection.consentId })
-      .from(grantedConnection)
+  const recipientPages = pages(async (after = '') => {
+    const items = await db
+      .select({ id: subscriptions.id, generation: sql<string>`${subscriptions.generation}` })
+      .from(subscriptions)
+      .innerJoin(grantedConnection, and(grantedConnection.live, eq(grantedConnection.consentId, subscriptions.consentId)))
       .innerJoin(
         channelMembership,
         and(eq(channelMembership.userId, grantedConnection.userId), eq(channelMembership.organizationId, grantedConnection.organizationId))
       )
       .where(
         and(
-          grantedConnection.live,
-          eq(grantedConnection.consentId, subscriptions.consentId),
-          eq(channelMembership.path, pointer.channel_name),
-          inArray(channelMembership.visibility, ['public', 'private'])
-        )
-      )
-  )
-  const recipientPages = pages(async (after = '') => {
-    const items = await db
-      .select({ id: subscriptions.id, generation: sql<string>`${subscriptions.generation}` })
-      .from(subscriptions)
-      .where(
-        and(
           liveSubscriptions(),
-          readsChannel,
+          eq(channelMembership.path, pointer.channel_name),
+          inArray(channelMembership.visibility, ['public', 'private']),
           gt(subscriptions.id, after),
           eq(subscriptions.name, notice.name),
           lte(subscriptions.activatedAt, new Date(pointer.created_at)),

@@ -30,7 +30,7 @@ export const grantedConnection = new QueryBuilder()
     space: spaceColumns,
     connectionPurpose: sql<string>`${purpose}`.as('connectionPurpose'),
     clientName: sql<string | null>`${oauthClient.name}`.as('clientName'),
-    consentId: sql<string>`${oauthConsent.id}`.as('consentId'),
+    consentId: sql<string>`${oauthConsent.id}`.as('consent'),
     scopes: oauthConsent.scopes,
     authorizedAt: oauthConsent.updatedAt,
     canWrite: grantsWrite.as('canWrite'),
