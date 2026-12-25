@@ -1,8 +1,8 @@
 import 'server-only'
-import { desc, eq } from 'drizzle-orm'
+import { desc, eq, sql } from 'drizzle-orm'
 
 import { suspended } from '@/lib/accounts/membership'
-import { isAdministrator } from '@/lib/accounts/status'
+import { adminEmail } from '@/lib/accounts/status'
 import { db } from '@/lib/db'
 import { archivedChannel, invite, inviteRequest, profile, user } from '@/lib/db/schema'
 
@@ -20,49 +20,35 @@ export const pendingRequests = async () =>
     .orderBy(desc(inviteRequest.createdAt))
     .limit(500)
 
-const inviteStatus = (row: {
-  usedAt: Date | null
-  revokedAt: Date | null
-  expiresAt: Date
-}): 'pending' | 'used' | 'revoked' | 'expired' => {
-  if (row.usedAt) {
-    return 'used'
-  }
-  if (row.revokedAt) {
-    return 'revoked'
-  }
-  if (row.expiresAt.getTime() <= Date.now()) {
-    return 'expired'
-  }
-  return 'pending'
-}
+const inviteStatus = sql<'pending' | 'used' | 'revoked' | 'expired'>`case
+  when ${invite.usedAt} is not null then 'used'
+  when ${invite.revokedAt} is not null then 'revoked'
+  when ${invite.expiresAt} <= now() then 'expired'
+  else 'pending'
+end`
 
-export const listInvites = async () => {
-  const rows = await db
+export const listInvites = async () =>
+  await db
     .select({
       id: invite.id,
       email: invite.email,
+      status: inviteStatus,
       createdAt: invite.createdAt,
       expiresAt: invite.expiresAt,
       usedAt: invite.usedAt,
-      revokedAt: invite.revokedAt,
       sentAt: invite.sentAt,
     })
     .from(invite)
     .orderBy(desc(invite.createdAt))
     .limit(500)
-  return rows.map((row) => {
-    const { revokedAt: _, ...fields } = row
-    return { ...fields, status: inviteStatus(row) }
-  })
-}
 
-export const listMembers = async () => {
-  const rows = await db
+export const listMembers = async () =>
+  await db
     .select({
       id: user.id,
       email: user.email,
       name: user.name,
+      isAdmin: sql<boolean>`lower(${user.email}) = ${adminEmail()}`,
       suspended,
       createdAt: user.createdAt,
       handle: profile.handle,
@@ -71,8 +57,6 @@ export const listMembers = async () => {
     .leftJoin(profile, eq(profile.userId, user.id))
     .orderBy(desc(user.createdAt))
     .limit(500)
-  return rows.map((row) => ({ ...row, isAdmin: isAdministrator(row.email) }))
-}
 
 export const archivedChannels = async () =>
   await db

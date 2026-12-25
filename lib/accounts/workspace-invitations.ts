@@ -25,13 +25,13 @@ const open = and(isNull(invite.usedAt), isNull(invite.revokedAt))
 const usable = and(open, gt(invite.expiresAt, sql`now()`))
 
 export const findWorkspaceInvitation = async (token: string) => {
-  const [found] = await db
+  const found = await db
     .select({ email: invite.email, inviter: sql<string | null>`${profile.firstName} || ' ' || ${profile.lastName}` })
     .from(invite)
     .leftJoin(profile, eq(profile.userId, invite.invitedBy))
     .where(and(eq(invite.tokenHash, digestOf(token)), usable))
     .limit(1)
-  return found ?? null
+  return found.at(0) ?? null
 }
 
 export const acceptWorkspaceInvitation = async (token: string, account: { userId: string; email: string }): Promise<boolean> =>
