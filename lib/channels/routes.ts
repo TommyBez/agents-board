@@ -13,10 +13,7 @@ export const WORK_PATH = '/lavoro'
 export const PROJECTS_PATH = '/progetti'
 export const SCHEDULED_PATH = '/programmati'
 
-const CHANNELS = '/c'
-const PEOPLE = '/persone'
-
-export const channelPath = (channel: string): string => (isInternalChannel(channel) ? `${CHANNELS}/${channel}` : spacePath(channel))
+export const channelPath = (channel: string): string => (isInternalChannel(channel) ? `/c/${channel}` : spacePath(channel))
 
 export const HOME_PATH = channelPath(HOME_CHANNEL)
 const NOTICE = { param: 'avviso', schedules: 'programmati' } as const
@@ -27,7 +24,7 @@ export const channelTasksPath = (channel: string): string => `${channelPath(chan
 export const projectPath = (project: string, channel = HOME_CHANNEL): string =>
   isInternalChannel(channel) ? `${PROJECTS_PATH}/${encodeURIComponent(project)}` : spacePath(channel, { project })
 
-export const personPath = (handle: string): string => `${PEOPLE}/${encodeURIComponent(handle)}`
+export const personPath = (handle: string): string => `/persone/${encodeURIComponent(handle)}`
 
 export type ThreadJump = Partial<ReturnType<typeof parseJump>>
 

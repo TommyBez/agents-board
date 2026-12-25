@@ -7,8 +7,7 @@ const REACTION_DISPLAY = {
   thinking_face: ['🤔', 'Ci penso'],
 } as const
 
-type Reaction = keyof typeof REACTION_DISPLAY
-export const isReaction = (emoji: string): emoji is Reaction => Object.hasOwn(REACTION_DISPLAY, emoji)
+export const isReaction = (emoji: string): emoji is keyof typeof REACTION_DISPLAY => Object.hasOwn(REACTION_DISPLAY, emoji)
 export const REACTIONS = Object.keys(REACTION_DISPLAY).filter(isReaction)
 
 export const reactionDisplay = (emoji: string) => {
