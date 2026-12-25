@@ -2,7 +2,7 @@ import 'server-only'
 import type { ClaimedTask, MessageView } from '@vercel/board'
 import { z } from 'zod'
 
-import { asBoardError } from '@/lib/board/errors'
+import { orNull } from '@/lib/board/errors'
 import { collectPages } from '@/lib/board/pages'
 import { spaceActor } from '@/lib/spaces/actor'
 import { requestDecision } from '@/lib/spaces/decisions'
@@ -45,7 +45,7 @@ const decisionInput = blockInput
 const CLAIM_SCAN_PAGES = 10
 const CLAIM_PAGE = 50
 const CLAIM_ATTEMPTS = 10
-const LOST_RACES = new Set(['task_claimed', 'task_assigned', 'task_waiting', 'task_blocked', 'task_finished'])
+const LOST_RACES = ['task_claimed', 'task_assigned', 'task_waiting', 'task_blocked', 'task_finished']
 
 const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
   const queue = { channel, state: 'ready' as const, label: key === undefined || key === '' ? undefined : [key] }
@@ -82,15 +82,7 @@ const firstClaimed = async (caller: Caller, roots: MessageView[], lease: number)
   if (!root) {
     return null
   }
-  try {
-    return await claimTask(caller, root, lease)
-  } catch (error) {
-    const board = asBoardError(error)
-    if (!board || !LOST_RACES.has(board.code)) {
-      throw error
-    }
-  }
-  return await firstClaimed(caller, roots.slice(1), lease)
+  return (await orNull(claimTask(caller, root, lease), LOST_RACES)) ?? (await firstClaimed(caller, roots.slice(1), lease))
 }
 
 const claimNext = async (caller: Caller, input: { id?: string; channel?: string; label?: string; lease: number }) => {

@@ -2,7 +2,7 @@ import 'server-only'
 import type { MessageView } from '@vercel/board'
 
 import { handleOf } from '@/lib/board/actors'
-import { needsChannel } from '@/lib/board/errors'
+import { NEEDS_CHANNEL, orNull } from '@/lib/board/errors'
 import { inboxItem, inboxPage } from '@/lib/inbox/board'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { holdsClaim, isTaskRoot } from '@/lib/tasks/policy'
@@ -34,25 +34,16 @@ export const briefingTools = {
       const target = caller.channel(channel) ?? caller.space?.path
       const handle = caller.profile
       const filter = { channel: target, label: fieldFilter({ project }).label }
-      const readQueues = async () => {
-        try {
-          return await Promise.all([
-            taskQueuePage(caller.board, { ...filter, state: 'open', limit, after: afterAssigned }, handle),
-            taskQueuePage(caller.board, { ...filter, state: 'claimed', limit, after: afterClaims }),
-            caller.board
-              .me()
-              .then(async ({ actor }) => await decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
-          ])
-        } catch (error) {
-          if (target === undefined && needsChannel(error)) {
-            return null
-          }
-          throw error
-        }
-      }
+      const queues = Promise.all([
+        taskQueuePage(caller.board, { ...filter, state: 'open', limit, after: afterAssigned }, handle),
+        taskQueuePage(caller.board, { ...filter, state: 'claimed', limit, after: afterClaims }),
+        caller.board
+          .me()
+          .then(async ({ actor }) => await decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
+      ])
       const [page, tasks, views, connection] = await Promise.all([
         inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
-        readQueues(),
+        orNull(queues, target === undefined ? NEEDS_CHANNEL : []),
         viewsFor(caller, []),
         connectionInfo(caller),
       ])

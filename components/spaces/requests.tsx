@@ -6,7 +6,7 @@ import { Suspense } from 'react'
 import { spaceSession } from '@/app/spazi/[space]/space'
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { Button, ButtonLink } from '@/components/ui/button'
-import { asBoardError, isStalePage } from '@/lib/board/errors'
+import { orNull, STALE_PAGE } from '@/lib/board/errors'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
 import { listAuthorizedClients } from '@/lib/connections/clients'
 import { MAX_CURSOR } from '@/lib/inputs'
@@ -87,16 +87,7 @@ export const Requests = async ({ path, query }: { path: string; query: SpaceQuer
   if (filters.before.length > MAX_CURSOR) {
     recover()
   }
-  const readFeed = async () => {
-    try {
-      return await activity(actor, filters, me)
-    } catch (error) {
-      if (filters.before && (isStalePage(error) || asBoardError(error)?.status === 400)) {
-        return recover()
-      }
-      throw error
-    }
-  }
+  const readFeed = async () => (await orNull(activity(actor, filters, me), filters.before ? [400, ...STALE_PAGE] : [])) ?? recover()
   const props = { space, me, query, destination, people: actor.people(), feed: readFeed() }
   const greeting = await welcome(props)
   const banner = greeting && <Welcome space={space} me={me} {...greeting} />

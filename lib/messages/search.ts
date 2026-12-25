@@ -1,7 +1,7 @@
 import 'server-only'
 import type { Board, ThreadSummaryView } from '@vercel/board'
 
-import { asBoardError } from '@/lib/board/errors'
+import { orNull } from '@/lib/board/errors'
 import { MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { listChannels } from '@/lib/channels/directory'
 import type { ChannelAccess } from '@/lib/channels/visibility'
@@ -54,18 +54,15 @@ const searchByChannel = async (board: Board, access: ChannelAccess, { channelsFr
 export const searchThreads = async (board: Board, access: ChannelAccess, input: ThreadQuery, channelsPerPage = 20) => {
   const { channelsFrom, ...query } = input
   if (query.channel !== undefined || (channelsFrom === undefined && ('mentions' in query || query.text.length >= MIN_SEARCH_TEXT))) {
-    try {
-      const { threads: found, scanned, older = null } = await board.threads(query)
+    const page = await orNull(board.threads(query), (query.channel ?? query.before) === undefined ? ['not_supported'] : [])
+    if (page) {
+      const { threads: found, scanned, older = null } = page
       const live = await access.recheck()
       const threads = found.filter(({ message }) => live.canRead(message.channel)).toSorted(newestFirst)
       const searched = [{ channel: query.channel ?? '*', matches: threads.length, scanned: scanned ?? null, older }]
       const partial = scanned !== undefined
       const complete = !partial && older === null
       return { threads, older, scanned, searched, failed: [], moreMatches: 0, nextChannelsFrom: null, partial, complete }
-    } catch (error) {
-      if (query.channel !== undefined || query.before !== undefined || asBoardError(error)?.code !== 'not_supported') {
-        throw error
-      }
     }
   }
 

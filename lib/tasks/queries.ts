@@ -3,7 +3,7 @@ import type { MessageView } from '@vercel/board'
 
 import { team } from '@/lib/board'
 import { boardPrincipal } from '@/lib/board/connection'
-import { needsChannel } from '@/lib/board/errors'
+import { NEEDS_CHANNEL, orNull } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
 import { scopedBoard } from '@/lib/board/scope'
@@ -74,16 +74,10 @@ export const taskList = async (
   access: ChannelAccess,
   { channel, project }: { channel?: string; project?: string }
 ): Promise<TasksPage> => {
-  try {
-    return await collectPages(
-      async (after, collected) =>
-        await taskPage(member, access, { channel, project, after, limit: Math.min(TASK_PAGE, TASK_LIMIT - collected) }),
-      { maxItems: TASK_LIMIT }
-    )
-  } catch (error) {
-    if (needsChannel(error)) {
-      return { items: [], next: null, channelRequired: true }
-    }
-    throw error
-  }
+  const tasks = collectPages(
+    async (after, collected) =>
+      await taskPage(member, access, { channel, project, after, limit: Math.min(TASK_PAGE, TASK_LIMIT - collected) }),
+    { maxItems: TASK_LIMIT }
+  )
+  return (await orNull(tasks, NEEDS_CHANNEL)) ?? { items: [], next: null, channelRequired: true }
 }

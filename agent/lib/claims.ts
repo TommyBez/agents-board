@@ -2,7 +2,7 @@ import type { Board, HeldTask, MessageView } from '@vercel/board'
 
 import { isDevActorId } from '../../lib/agents'
 import { sameActor } from '../../lib/board/connection'
-import { asBoardError } from '../../lib/board/errors'
+import { orNull } from '../../lib/board/errors'
 import type { Database } from '../../lib/db/database'
 import { databaseFailure } from '../../lib/db/failure'
 import { claimForTask, dropClaim, renewedClaim, replaceExpiredClaim, saveClaim } from '../../lib/dev-agent/records'
@@ -78,12 +78,8 @@ export const renewClaim = async (turn: Turn): Promise<void> => {
 
 export const settleClaim = async (db: Database, board: Board, claim: ClaimRecord, settlement: Settlement): Promise<boolean> => {
   let current = claim
-  try {
-    await settlement(board.tasks.held(claim.taskId, claim))
-  } catch (error) {
-    if (asBoardError(error)?.code !== 'claim_lost') {
-      throw error
-    }
+  const settled = await orNull(settlement(board.tasks.held(claim.taskId, claim)), ['claim_lost'])
+  if (!settled) {
     const { message } = await board.thread(claim.taskId, { limit: 1 })
     const root = currentTask(message)
     const { task } = root

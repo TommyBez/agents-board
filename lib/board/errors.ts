@@ -4,11 +4,12 @@ const isBoardError = (error: unknown): error is BoardError => error instanceof E
 
 export const asBoardError = (error: unknown): BoardError | null => (isBoardError(error) ? error : null)
 
-export const orNull = async <Result>(request: Promise<Result>, missing = [404]): Promise<Result | null> => {
+export const orNull = async <Result>(request: Promise<Result>, missing: (number | string)[] = [404]): Promise<Result | null> => {
   try {
     return await request
   } catch (error) {
-    if (missing.includes(asBoardError(error)?.status ?? 0)) {
+    const failure = asBoardError(error)
+    if (failure && (missing.includes(failure.status) || missing.includes(failure.code))) {
       return null
     }
     throw error
@@ -18,7 +19,7 @@ export const orNull = async <Result>(request: Promise<Result>, missing = [404]):
 export const isTasksInChunksError = (error: unknown): error is TasksInChunksError =>
   error instanceof Error && error.name === 'TasksInChunksError' && 'created' in error && Array.isArray(error.created)
 
-export const needsChannel = (error: unknown) => ['channel_tree_too_large', 'not_supported'].includes(asBoardError(error)?.code ?? '')
+export const NEEDS_CHANNEL = ['channel_tree_too_large', 'not_supported']
+export const STALE_PAGE = ['invalid_cursor', 'invalid_after', 'cursor_expired']
 
-export const isStalePage = (error: unknown) =>
-  ['invalid_cursor', 'invalid_after', 'cursor_expired'].includes(asBoardError(error)?.code ?? '')
+export const isStalePage = (error: unknown) => STALE_PAGE.includes(asBoardError(error)?.code ?? '')

@@ -1,6 +1,6 @@
 import type { SearchPage } from '@/components/t-board/search'
 import { admit, cursorParam, workspaceRoute } from '@/lib/api-route'
-import { needsChannel } from '@/lib/board/errors'
+import { NEEDS_CHANNEL, orNull } from '@/lib/board/errors'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
 import { threadSummary } from '@/lib/messages/queries'
@@ -16,23 +16,18 @@ export const GET = workspaceRoute(async ({ member, query, access }): Promise<Sea
   const channel = (query.get('channel') ?? '') || undefined
   admit(text.length >= MIN_SEARCH_TEXT && text.length <= MAX_SEARCH_TEXT, 400)
   admit(channel === undefined || access.canRead(channel), 404)
-  try {
-    const page = await searchThreads(
-      scopedBoard(access, member.handle, false, channel),
-      access,
-      { text, channel, ...position(cursorParam(query)), limit: 25 },
-      8
-    )
-    admit(!page.failed.length || page.searched.length > 0, 503)
-    return {
-      items: page.threads.map((item) => threadSummary(item, text)),
-      next: page.older ?? (page.nextChannelsFrom === null ? null : FROM_CHANNEL + page.nextChannelsFrom),
-      partial: page.partial,
-    }
-  } catch (error) {
-    if (needsChannel(error)) {
-      return { items: [], next: null, channelRequired: true }
-    }
-    throw error
+  const search = async () => {
+    const board = scopedBoard(access, member.handle, false, channel)
+    return await searchThreads(board, access, { text, channel, ...position(cursorParam(query)), limit: 25 }, 8)
+  }
+  const page = await orNull(search(), NEEDS_CHANNEL)
+  if (!page) {
+    return { items: [], next: null, channelRequired: true }
+  }
+  admit(!page.failed.length || page.searched.length > 0, 503)
+  return {
+    items: page.threads.map((item) => threadSummary(item, text)),
+    next: page.older ?? (page.nextChannelsFrom === null ? null : FROM_CHANNEL + page.nextChannelsFrom),
+    partial: page.partial,
   }
 })
