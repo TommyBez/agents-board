@@ -2,7 +2,7 @@ import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
 import { cursorSchema } from '../../lib/inputs'
-import { taskAssignee } from '../../lib/tasks/policy'
+import { taskAssignee } from '../../lib/tasks/permissions'
 import { TASK_STATES } from '../../lib/tasks/state'
 import { channelNamed, openWorkspace, placeInput, placeOf, seenMessage, seenTask } from '../lib/workspace'
 

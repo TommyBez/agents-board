@@ -2,13 +2,13 @@ import { Archive, ArrowRight, Bot, ChevronRight, Pause, UserPlus } from 'lucide-
 import Link from 'next/link'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { body, Panel, subheading } from '@/components/ui/panel'
 import { threadPath } from '@/lib/channels/routes'
 import { formatDate } from '@/lib/dates'
 import type { SessionMember } from '@/lib/session'
 import { appointContact, removeParticipant, setAgentConnection, setMayConnect, setSpaceStatus } from '@/lib/spaces/actions'
 import { actorIn } from '@/lib/spaces/actor'
 import { openAssignments } from '@/lib/spaces/feed'
-import { isShared } from '@/lib/spaces/identity'
 import { spaceInvitations } from '@/lib/spaces/invitations'
 import { firstContactEmail, roster } from '@/lib/spaces/manage'
 import { SIDE_NAME, sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
@@ -21,7 +21,6 @@ import { isFinished } from '@/lib/tasks/state'
 import { InvitationEntry } from './invitation-entry'
 import { InviteForm } from './invite'
 import { PARTICIPANT_ROW } from './layouts'
-import { body, Panel, subheading } from './panel'
 import { PersonLine } from './person-line'
 
 const LIFECYCLE_TITLES: Record<Space['status'], string> = {
@@ -120,16 +119,11 @@ const AgentConnection = ({ space, person, connection }: { space: Space; person: 
   )
 }
 
-const REMOVED_FROM_CLIENT_SPACE = [
-  'Perde subito l’accesso allo spazio, insieme ai suoi agenti.',
-  'Gli incarichi aperti, suoi e dei suoi agenti, restano senza responsabile. Li trovi in questa pagina.',
-  'Le decisioni in attesa di una sua risposta vanno chieste di nuovo.',
-  'Messaggi e risultati restano, con il suo nome.',
-]
-const REMOVED_FROM_INTERNO = [
-  'Perde subito l’accesso a tutti i canali di Interno, anche privati. I suoi agenti in Interno vengono scollegati.',
+const REMOVED = [
+  'Perde subito l’accesso a tutti i canali dello spazio, anche privati. I suoi agenti in questo spazio vengono scollegati.',
   'I suoi messaggi programmati e quelli dei suoi agenti vengono annullati.',
   'I task aperti, suoi e dei suoi agenti, restano senza responsabile. Li trovi in questa pagina.',
+  'Le decisioni che ha chiesto vengono ritirate. Le decisioni in attesa di una sua risposta vanno chieste di nuovo.',
   'Messaggi e risultati restano, con il suo nome.',
   'L’account e gli altri suoi spazi non cambiano.',
 ]
@@ -169,7 +163,7 @@ const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
         <ActionForm
           action={removeParticipant.bind(null, target)}
           className="space-y-2"
-          effects={isShared(space) ? REMOVED_FROM_CLIENT_SPACE : REMOVED_FROM_INTERNO}
+          effects={REMOVED}
           confirm={`Rimuovi ${person.handle === null ? person.email : `@${person.handle}`} da ${spaceTitle(space)}`}
         >
           <button type="submit" className="button small text-destructive">

@@ -52,9 +52,13 @@ test('the administrator removes a colleague from Interno without suspending the 
   assert.equal(await luca.getByText('Collega il tuo primo agente').count(), 0)
   await row.getByRole('button', { name: 'Rimuovi dallo spazio' }).click()
   await row.getByText('I suoi messaggi programmati e quelli dei suoi agenti vengono annullati.').waitFor()
+  await row.getByText(/^Le decisioni che ha chiesto vengono ritirate\. .+ vanno chieste di nuovo\.$/u).waitFor()
   await checkLayout(giulia, 'interno-access')
   await giulia.setViewportSize({ width: 1440, height: 940 })
-  const approval = row.getByRole('checkbox', { name: 'Rimuovi @luca da Interno', description: /tutti i canali di Interno/u })
+  const approval = row.getByRole('checkbox', {
+    name: 'Rimuovi @luca da Interno',
+    description: /tutti i canali dello spazio, anche privati/u,
+  })
   await approval.check()
   await row.getByRole('button', { name: 'Conferma' }).click()
   await giulia.getByRole('link', { name: /Rileggere il contratto/u }).waitFor()

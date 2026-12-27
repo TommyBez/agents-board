@@ -2,8 +2,8 @@ import 'server-only'
 import { z } from 'zod'
 
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
-import { assignmentText, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
 import { createPlan, createTask, planBatch, promoteThread } from '@/lib/tasks/creation'
+import { expectedLabel, MAX_ASSIGNMENT_INPUT, MAX_EXPECTED_LABEL, taskText } from '@/lib/tasks/expected-result'
 import { MAX_ATOMIC_PLAN, MAX_RESUMABLE_PLAN, PLAN_KEY_PATTERN } from '@/lib/tasks/limits'
 
 import { attachmentsField, uploadAttachments } from '../attachments'
@@ -32,6 +32,7 @@ const taskTextField = z
   .min(1)
   .max(MAX_TASK_TEXT)
   .describe(`What to do, up to ${MAX_TASK_TEXT} characters: the instructions for whoever claims it.`)
+const expectedResultField = taskTextField.optional()
 const recipientField = assignField
   .refine((handle) => handle.trim() !== '', 'Choose a recipient from list_people.')
   .describe('Exact handle of a recipient with acceptsAssignments from list_people.')
@@ -67,16 +68,18 @@ const taskSource = ({
   )
 }
 
-export const createTaskTool = defineTool(
+const createTaskTool = defineTool(
   'create_task',
   {
     title: 'Create a task',
     description:
-      "Makes a task: work for someone (or some agent) to claim and finish. Either a new thread in `channel` with `text` (and optional files), or an existing thread made a task as it is, with `thread` (its text stays its author's). With `needs` it waits until those tasks (of the same channel) complete. With claim=true you take it at once and must settle it (complete_task, fail_task, block_task or release_task).",
+      "Makes a task: work for someone (or some agent) to claim and finish. Either a new thread in `channel` with `text` (and optional files), or an existing thread made a task as it is, with `thread` (its text stays its author's). With `needs` it waits until those tasks (of the same channel) complete. With claim=true you take it at once and must settle it (complete_task, fail_task, block_task, request_decision or release_task).",
     input: {
       channel: channelField.optional().describe('Where to start the new task thread (with `text`).'),
       text: taskTextField.optional(),
-      expectedResult: taskTextField.optional().describe('Required in shared spaces. Give a specific, verifiable deliverable.'),
+      expectedResult: expectedResultField.describe(
+        `The specific, verifiable deliverable. Required in shared spaces. Up to ${MAX_EXPECTED_LABEL} characters with \`thread\`, otherwise ${MAX_ASSIGNMENT_INPUT} together with \`text\`.`
+      ),
       thread: messageIdField.optional().describe('Instead of channel and text: the id of an existing thread root to make a task.'),
       needs: needsField.optional(),
       assignTo: assignField.optional(),
@@ -91,7 +94,6 @@ export const createTaskTool = defineTool(
     avatar: true,
     target: { channel: 'channel', message: 'thread', createsChannel: true },
     shared: {
-      side: 'client',
       description: `Assign one bounded task to a team member or agent with acceptsAssignments. Give a clear objective, constraints and verifiable expectedResult (max ${MAX_ASSIGNMENT_INPUT} characters for text and expectedResult together). ${SAME_KEY_ON_RETRY}`,
       input: (input) =>
         input
@@ -107,7 +109,13 @@ export const createTaskTool = defineTool(
     let created
     let warning: string | undefined
     if ('thread' in source) {
-      created = await promoteThread(actor, await caller.rootOf(source.thread), source.thread, task)
+      if (expectedResult !== undefined && expectedResult.length > MAX_EXPECTED_LABEL) {
+        throw new ToolError('invalid_request', `With thread, expectedResult can have up to ${MAX_EXPECTED_LABEL} characters.`)
+      }
+      created = await promoteThread(actor, await caller.rootOf(source.thread), source.thread, {
+        ...task,
+        labels: { ...labels, ...expectedLabel(expectedResult) },
+      })
       if (!created.labeled) {
         warning =
           'The thread is now a task. Some labels could not be applied. Check the task and assignee before editing. Do not create it again.'
@@ -115,7 +123,7 @@ export const createTaskTool = defineTool(
     } else {
       created = await createTask(actor, caller.channel(source.channel), {
         ...task,
-        text: expectedResult === undefined ? source.text : assignmentText(source.text, expectedResult),
+        text: taskText(source.text, expectedResult),
         id: idempotencyKey === undefined ? undefined : idempotentId(caller, idempotencyKey),
         noSync,
         attachments: async () => await uploadAttachments(caller, attachments),
@@ -147,6 +155,9 @@ export const taskCreationTools = [
             z.object({
               key: z.string().regex(PLAN_KEY_PATTERN).optional().describe('A name for this task within the plan.'),
               text: taskTextField,
+              expectedResult: expectedResultField.describe(
+                `The specific, verifiable deliverable. Up to ${MAX_ASSIGNMENT_INPUT} characters together with \`text\`.`
+              ),
               needs: needsField.optional().describe('Keys of tasks in this plan, or ids of existing tasks, that must complete first.'),
               assignTo: assignField.optional(),
               labels: taskLabelsField,
@@ -177,7 +188,13 @@ export const taskCreationTools = [
       const batch = await planBatch(
         actor,
         target,
-        tasks.map((task) => ({ ...task, needs: task.needs ?? [], assignee: assigneeInput(caller, task.assignTo), noSync }))
+        tasks.map(({ text, expectedResult, ...task }) => ({
+          ...task,
+          text: taskText(text, expectedResult),
+          needs: task.needs ?? [],
+          assignee: assigneeInput(caller, task.assignTo),
+          noSync,
+        }))
       )
       if (mode === 'resumable' && id !== undefined) {
         return await writeResumablePlan(caller, target, batch, id)

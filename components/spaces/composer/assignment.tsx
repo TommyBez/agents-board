@@ -3,8 +3,8 @@
 import { UsersRound } from 'lucide-react'
 
 import { writeAssignment } from '@/lib/spaces/actions'
-import { assignmentRoom, MAX_ASSIGNMENT_INPUT } from '@/lib/spaces/expected-result'
 import { spaceTitle } from '@/lib/spaces/model'
+import { assignmentRoom, MAX_ASSIGNMENT_INPUT } from '@/lib/tasks/expected-result'
 import { MAX_PROJECT } from '@/lib/tasks/labels'
 import { cn } from '@/lib/utils'
 

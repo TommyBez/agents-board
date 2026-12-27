@@ -14,10 +14,10 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
-import { OPEN_DECISIONS } from '../spaces/decision-state'
-import type { Choice, DecisionStatus } from '../spaces/decision-state'
 import { INTERNAL, SHARED_PATH, SIDES } from '../spaces/identity'
 import type { Side } from '../spaces/identity'
+import { OPEN_DECISIONS } from '../tasks/decision-state'
+import type { Choice, DecisionStatus } from '../tasks/decision-state'
 
 const internal = sql.raw(`'${INTERNAL}'`)
 const sharedPath = sql.raw(`'${SHARED_PATH.source}'`)
@@ -605,8 +605,10 @@ export const spaceDecision = pgTable(
     fingerprint: text('fingerprint').notNull(),
     replyId: text('replyId'),
     requestedBy: text('requestedBy').notNull(),
-    deciderId: text('deciderId').references(() => user.id),
-    side: text('side').$type<Side>().notNull().default('client'),
+    deciderId: text('deciderId')
+      .notNull()
+      .references(() => user.id),
+    side: text('side').$type<Side>().notNull(),
     choice: text('choice').$type<Choice>(),
     question: text('question').notNull(),
     consequence: text('consequence').notNull(),

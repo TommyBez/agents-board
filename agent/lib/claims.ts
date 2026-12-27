@@ -3,6 +3,7 @@ import type { Board, MessageView } from '@vercel/board'
 import { isDevActorId } from '../../lib/agents'
 import { sameActor } from '../../lib/board/connection'
 import { asBoardError } from '../../lib/board/errors'
+import { INTERNAL_SCOPE, readableChannel } from '../../lib/channels/visibility'
 import type { Database } from '../../lib/db/database'
 import { databaseFailure, failureMessage } from '../../lib/db/failure'
 import { claimForTask, dropClaim, renewedClaim, replaceExpiredClaim, saveClaim } from '../../lib/dev-agent/records'
@@ -11,8 +12,12 @@ import { LEASE_CHECK_MS } from '../../lib/dev-agent/timing'
 import { MAX_LEASE_SECONDS } from '../../lib/tasks/limits'
 import { currentTask } from '../../lib/tasks/state'
 import type { AWAITING_APPROVAL } from '../../lib/tasks/state'
+import { ANSWERER_LABEL } from '../../lib/tasks/stops'
+import { adminFacts, hasAdmin } from './admin'
+import type { ActiveAdmin } from './admin'
 import { devClient } from './board'
 import { database } from './db'
+import { withMentions } from './recipients'
 import type { Turn } from './session'
 
 export type Settlement =
@@ -68,7 +73,7 @@ const takeClaim = async (board: Board, root: MessageView, save: (record: ClaimRe
 export const claimTask = async (db: Database, board: Board, root: MessageView, attempt: AttemptRef): Promise<ClaimRecord> =>
   await takeClaim(board, root, async (record) => await saveClaim(db, record, attempt))
 
-const claimForTurn = async (turn: Turn): Promise<ClaimRecord | null> => {
+export const claimForTurn = async (turn: Turn): Promise<ClaimRecord | null> => {
   if (turn.claimEpoch === null) {
     return null
   }
@@ -130,6 +135,39 @@ export const settleClaim = async (db: Database, board: Board, claim: ClaimRecord
 export const settle = async (turn: Turn, settlement: Settlement): Promise<boolean> => {
   const claim = await claimForTurn(turn)
   return claim ? await settleClaim(await database(), await devClient(), claim, settlement) : false
+}
+
+const tellAnswerer = async (step: string, tell: (facts: ActiveAdmin) => Promise<unknown>): Promise<void> => {
+  try {
+    const facts = await adminFacts()
+    if (hasAdmin(facts)) {
+      await tell(facts)
+    }
+  } catch (error) {
+    console.warn(`[dev-agent] question ${step} failed:`, failureMessage(error))
+  }
+}
+
+export const askQuestion = async (turn: Turn, question: string): Promise<boolean> => {
+  const claim = await claimForTurn(turn)
+  if (!claim) {
+    return false
+  }
+  const [db, dev] = await Promise.all([database(), devClient()])
+  await tellAnswerer('label', async ({ adminHandle }) => {
+    await dev.label(turn.thread, { set: { [ANSWERER_LABEL]: adminHandle } })
+  })
+  if (!(await settleClaim(db, dev, claim, { action: 'block', kind: 'needs_input', text: question }))) {
+    return false
+  }
+  await tellAnswerer('message', async ({ adminHandle, adminUserId }) => {
+    const channel = await readableChannel(db, turn.channel, adminUserId, INTERNAL_SCOPE)
+    if (channel) {
+      const text = await withMentions({ dev }, channel, `@${adminHandle} ${question}`)
+      await dev.reply(turn.thread, { text, noSync: true })
+    }
+  })
+  return true
 }
 
 export const releaseClaim = async (db: Database, claim: ClaimRecord): Promise<number | undefined> => {

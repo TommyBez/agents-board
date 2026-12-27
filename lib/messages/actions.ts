@@ -9,6 +9,7 @@ import { boardPrincipal } from '@/lib/board/connection'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
 import { findMessage, rootContaining } from '@/lib/board/threads'
+import { db } from '@/lib/db'
 import { channelSchema, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
 import { REACTIONS } from '@/lib/messages/reactions'
 import { REPEATS } from '@/lib/messages/repeats'
@@ -17,7 +18,9 @@ import { postMessage, scheduleMessage } from '@/lib/messages/send'
 import { runInSpace } from '@/lib/run-action'
 import { withExactMentions } from '@/lib/spaces/directory'
 import { INTERNAL } from '@/lib/spaces/identity'
-import { mayEditMessage } from '@/lib/tasks/policy'
+import { isUnderEvaluation } from '@/lib/tasks/decisions'
+import { TaskRefusalError } from '@/lib/tasks/outcomes'
+import { mayEditMessage } from '@/lib/tasks/permissions'
 
 type SendResult = ActionResult & { unresolvedMentions?: string[] }
 
@@ -80,8 +83,11 @@ export const editMessage = async (input: { id: string; revision: number; text: s
       return { ok: false, error: 'Messaggio non disponibile.' }
     }
     const message = await findMessage(team, root, input.id)
-    if (!message || !mayEditMessage(member, message, await boardPrincipal(team))) {
+    if (!message || !mayEditMessage({ person: member, agents }, message, await boardPrincipal(team))) {
       return { ok: false, error: 'Puoi modificare solo i tuoi messaggi.' }
+    }
+    if (await isUnderEvaluation(db, space.id, message)) {
+      throw new TaskRefusalError('proposal_frozen')
     }
     const edited = await withExactMentions(text, space, access.at(root.channel), { agents })
     await scopedBoard(access, member.handle, true, root.channel).edit(input.id, edited, { revision: input.revision })

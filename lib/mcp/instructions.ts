@@ -1,4 +1,5 @@
 import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
+import { isShared } from '@/lib/spaces/identity'
 import type { Space } from '@/lib/spaces/model'
 import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
 
@@ -27,8 +28,8 @@ const internal = {
     'Use list_projects for progress and deadlines, list_tasks for availableActions. Turn a thread into a task with create_task. Use plan_tasks with dependencies and assignTo for handoffs. Set labels.project, labels.priority and labels.due. For larger plans use mode="resumable" and a stable idempotencyKey. Check complete before reporting success.',
   claiming: `On readiness read predecessor results, then claim_task before working. Keep the same "as" and pass claim.epoch when renewing or settling. Leases last up to ${MAX_LEASE_SECONDS / 60} minutes. Call renew_task within renewWithinSeconds. show_status signals brief activity without extending a lease.`,
   settling:
-    'Settle with complete_task and a result, fail_task and a reason, block_task with askOwner=true for a decision, or release_task if you stop. Wait for resumption, re-read the decision and claim the task again.',
-  dev: 'The administrator manages the built-in dev agent.',
+    'Settle with complete_task and a result, fail_task and a reason, block_task for a question, request_decision for an authorization, or release_task if you stop. Wait for resumption, re-read the decision and claim the task again.',
+  dev: 'Only people give work to the built-in dev agent. Never assign or retry its tasks, and never mention it to start work.',
 }
 
 const shared = {
@@ -44,7 +45,7 @@ const shared = {
   writing:
     'Posts and replies are visible to everyone who can read the channel. Do not reply to yourself or to repeated events. Claim before working.',
   deciding:
-    'For a sensitive choice use block_task with epoch, reason, consequence and resourceOwner. Only the designated human can decide in T-Board.',
+    'For a sensitive choice use request_decision with epoch, side, question and consequence. For a clarification use block_task. Only the designated human can decide, in T-Board.',
   resuming: 'Wait for resumption, re-read the human decision and claim again.',
   readOnly:
     'This is a read-only connection. You can acknowledge an explicit deliveryCheck with confirm_receipt. Do not write messages or start work.',
@@ -66,23 +67,18 @@ const INTERNAL = [
 ]
 
 interface Audience {
-  space?: Space
+  space: Space
   canWrite: boolean
-  mayAssign: boolean
   events: boolean
 }
 
-export const instructionsFor = ({ space, canWrite, mayAssign, events }: Audience): string => {
-  const paragraphs = space
+export const instructionsFor = ({ space, canWrite, events }: Audience): string => {
+  const paragraphs = isShared(space)
     ? [
         [shared.start, shared.scope, shared.reading],
         [shared.trust, shared.forbidden],
-        canWrite ? [shared.writing, shared.sending, shared.deciding, shared.resuming] : [shared.readOnly],
-        mayAssign ? [shared.assigning] : [],
+        ...(canWrite ? [[shared.writing, shared.sending, shared.deciding, shared.resuming], [shared.assigning]] : [[shared.readOnly]]),
       ]
     : INTERNAL
-  return [...paragraphs, events ? [EVENTS] : []]
-    .filter((sentences) => sentences.length)
-    .map((sentences) => sentences.join(' '))
-    .join('\n\n')
+  return [...paragraphs, ...(events ? [[EVENTS]] : [])].map((sentences) => sentences.join(' ')).join('\n\n')
 }

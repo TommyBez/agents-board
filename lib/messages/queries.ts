@@ -11,40 +11,45 @@ import { collectPages } from '@/lib/board/pages'
 import { scopedBoard } from '@/lib/board/scope'
 import { readableThread } from '@/lib/board/threads'
 import type { Channel, ChannelAccess } from '@/lib/channels/visibility'
+import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
+import { actorLabel } from '@/lib/mentions'
 import { participants } from '@/lib/spaces/directory'
 import { discussionSource } from '@/lib/spaces/discussions'
 import type { SpaceSession } from '@/lib/spaces/session'
+import { decisionHistory, decisionSides, latestDecisions } from '@/lib/tasks/decisions'
+import type { Decision } from '@/lib/tasks/decisions'
 import { dependencyOutcomes } from '@/lib/tasks/dependencies'
-import { mayEditMessage, mayInstructDev } from '@/lib/tasks/policy'
+import { isFrozen, isTaskRoot, mayEditMessage, stoppedTasks } from '@/lib/tasks/permissions'
+import type { TaskViewer } from '@/lib/tasks/permissions'
 import { projectTask, taskContext } from '@/lib/tasks/queries'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
+import { stopOf } from '@/lib/tasks/stops'
 import type { ChatAuthor, ChatMessage, ChatThread, Page, ThreadData } from '@/lib/types'
 
 import { searchThreads } from './search'
 import type { SearchPage } from './search'
 
-interface Reader {
-  userId: string
-  handle: string
-  isAdmin: boolean
-}
+type Reader = Pick<TaskViewer, 'person' | 'agents'>
 
 interface RenderContext {
   access: ChannelAccess
   names: Map<string, string>
   author: (handle: string) => ChatAuthor
   principal: string
+  decisions: ReadonlyMap<string, Decision>
 }
 
-const chatMessage = (message: MessageView, viewer: Reader, { access, names, author: named, principal }: RenderContext): ChatMessage => {
-  const me = profileActor(principal, viewer.handle)
+const chatMessage = (message: MessageView, viewer: Reader, context: RenderContext): ChatMessage => {
+  const { access, names, author: named, principal, decisions } = context
+  const me = profileActor(principal, viewer.person.handle)
   const reactions = Object.entries(message.reactions).map(([emoji, actors]) => ({
     emoji,
     count: actors.length,
     mine: actors.some((actor) => sameActor(actor, me)),
   }))
   const task = taskSnapshot(message)
+  const stop = task && stopOf(task.root, decisions.get(message.id))
   const author = named(handleOf(message))
   return {
     id: message.id,
@@ -58,20 +63,30 @@ const chatMessage = (message: MessageView, viewer: Reader, { access, names, auth
     editedAt: message.editedAt,
     author,
     reactions,
-    viewerMayEdit: mayEditMessage(viewer, message, principal),
-    viewerMayHandToDev: mayInstructDev(viewer, message, principal),
-    task: task && { state: task.state, assignee: task.assignee === null ? null : named(task.assignee), project: task.project },
+    viewerMayEdit: mayEditMessage(viewer, message, principal) && !(task && isFrozen(task.root, decisions.get(message.id))),
+    task: task && {
+      state: task.state,
+      stop,
+      waitsForYou: stop?.waitsFor === viewer.person.handle,
+      assignee: task.assignee === null ? null : named(task.assignee),
+      project: task.project,
+    },
   }
 }
 
-export const messageRenderer = async ({ member: viewer, space, access, agents }: SpaceSession) => {
+export const messageRenderer = async ({ member, space, access, agents }: SpaceSession) => {
   const [names, actors, identities, principal] = await Promise.all([
     actorNameMap(),
     participants(space, { agents }),
     listExternalAgentIdentities(space.id),
     boardPrincipal(team),
   ])
-  return (message: MessageView) => chatMessage(message, viewer, { access, names, author: namedAuthors(actors, identities), principal })
+  const viewer = { person: member, agents }
+  const author = namedAuthors(actors, identities)
+  return async (messages: MessageView[]) => {
+    const decisions = await latestDecisions(db, space.id, stoppedTasks(messages))
+    return (message: MessageView) => chatMessage(message, viewer, { access, names, author, principal, decisions })
+  }
 }
 
 const threadSummary = ({ message, replies, last }: ThreadSummaryView, search: string, access: ChannelAccess) => {
@@ -123,7 +138,7 @@ export const searchMessages = async (
 }
 
 export const threadPage = async (session: SpaceSession, { path }: Channel, pages = 1): Promise<Page<ChatThread>> => {
-  const [render, { items: threads, next }] = await Promise.all([
+  const [rendererOf, { items: threads, next }] = await Promise.all([
     messageRenderer(session),
     collectPages(
       async (before) => {
@@ -133,6 +148,7 @@ export const threadPage = async (session: SpaceSession, { path }: Channel, pages
       { maxPages: pages }
     ),
   ])
+  const render = await rendererOf(threads.map(({ message }) => message))
   const items = threads.map(({ message, replies, last }) => ({ root: render(message), replies, last: last ? render(last) : null }))
   return { items, next }
 }
@@ -161,7 +177,7 @@ export const readThread = async (
   id: string,
   { all = false, reveal }: ReadOptions = {}
 ): Promise<ThreadData | null> => {
-  const { member } = session
+  const { member, space } = session
   const latest = await readableThread(id, session.access, { limit: THREAD_WINDOW + 1 })
   if (!latest) {
     return null
@@ -173,20 +189,31 @@ export const readThread = async (
   const read = whole
     ? { ...(await everyReply(message.id)), earlier: false }
     : { replies: window, truncated: false, earlier: latest.replies.length > THREAD_WINDOW }
-  const [names, context, source] = await Promise.all([
+  const [names, context, source, history] = await Promise.all([
     actorNameMap(),
     taskContext(session, [message]),
     discussionSource(message.id, member.userId),
+    message.task ? decisionHistory(db, space.id, message.id) : [],
   ])
-  const render = (item: MessageView) => chatMessage(item, member, { names, ...context })
+  const render = (item: MessageView) => chatMessage(item, context.viewer, { names, ...context })
   const replies = read.replies.filter((reply) => !reply.deleted)
+  const task = projectTask(message, context, replies.length)
+  const stopOn = (dependency: string) => {
+    const needed = context.visible.get(dependency)
+    return needed && isTaskRoot(needed) ? stopOf(needed, context.decisions.get(dependency)) : null
+  }
   return {
     root: render(message),
     source,
     replies: replies.map(render),
     earlier: read.earlier,
     truncated: read.truncated,
-    task: projectTask(message, context, replies.length),
-    dependencies: dependencyOutcomes(message, context.visible, names),
+    task,
+    decisions: {
+      history,
+      sides: task?.can.ask === true ? await decisionSides(db, space.id, message.channel) : [],
+      askedBy: history.length ? actorLabel(context.author(history[0].requestedBy)) : null,
+    },
+    dependencies: dependencyOutcomes(message, context.visible, names).map((outcome) => ({ ...outcome, stop: stopOn(outcome.id) })),
   }
 }

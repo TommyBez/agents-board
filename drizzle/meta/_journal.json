@@ -99,6 +99,13 @@
       "when": 1798128498839,
       "tag": "0013_channel_names",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798135817392,
+      "tag": "0014_mandatory_decider",
+      "breakpoints": true
     }
   ]
 }

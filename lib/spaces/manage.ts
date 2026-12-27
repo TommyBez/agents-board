@@ -24,9 +24,9 @@ import {
   user,
 } from '@/lib/db/schema'
 import type { SessionMember } from '@/lib/session'
+import { closeDecisions } from '@/lib/tasks/decisions'
 
 import { managedSpace } from './access'
-import { withdrawDecisions } from './decisions'
 import { openWork, settleDeparture, silenceAgents } from './departure'
 import type { ChannelWork } from './departure'
 import { isShared, newSharedPath } from './identity'
@@ -191,7 +191,7 @@ export const appointLead = async (userId: string, path: string, target: string) 
       throw new SpaceError(missing)
     }
     if (space.lead !== target) {
-      await withdrawDecisions(tx, space.id, { side: 'client' })
+      await closeDecisions(tx, space.id, { side: 'client' })
     }
     await tx.update(organization).set({ clientLeadId: target }).where(eq(organization.id, space.id))
   })
@@ -219,10 +219,10 @@ export const removeMember = async (userId: string, path: string, target: string)
     }
     await leavePrivateChannels(tx, space.id, target)
     await tx.delete(member).where(eq(member.id, entry.id))
-    await withdrawDecisions(tx, space.id, { deciderId: target })
+    await closeDecisions(tx, space.id, { deciderId: target })
     return space.id
   })
-  return await settleDeparture(spaceId, target)
+  return await settleDeparture({ id: spaceId, path }, target)
 }
 
 export const roster = async (space: Space) => {

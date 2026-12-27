@@ -12,6 +12,9 @@ interface Rules {
   readonly closesOnlyAnswered: boolean
   readonly recognizesAResumedTask: boolean
   readonly boardRefusesACanceledTask: boolean
+  readonly refusesOtherUnblocks: boolean
+  readonly freezesTheProposal: boolean
+  readonly withdrawalWaitsForTheAnswer: boolean
 }
 
 const rules: Rules = {
@@ -26,6 +29,9 @@ const rules: Rules = {
   closesOnlyAnswered: true,
   recognizesAResumedTask: true,
   boardRefusesACanceledTask: true,
+  refusesOtherUnblocks: true,
+  freezesTheProposal: true,
+  withdrawalWaitsForTheAnswer: true,
 }
 
 type Status = DecisionStatus | 'absent'
@@ -62,7 +68,9 @@ let nextText: Text = 'original'
 
 let steps: Record<Delivery, Step> = { first: 'idle', second: 'idle' }
 
-let unblocked = false
+let unblockedBy: 'nobody' | 'answer' | 'withdrawal' = 'nobody'
+let resumedOtherwise = false
+let editedWhileValued = false
 let answeredWrongly = false
 let reopened = false
 let startedOnAChangedTask = false
@@ -71,6 +79,8 @@ let forgotTheUnblock = false
 const isOpen = (value: Status): boolean => value === 'preparing' || value === 'waiting' || value === 'answered'
 
 const matches = (): boolean => task === 'blocked' && taskEpoch === 1 && taskText === decisionText
+
+const isFrozen = (): boolean => task === 'blocked' && ((isOpen(status) && !expired) || isOpen(nextStatus))
 
 const go = (delivery: Delivery, step: Step): void => {
   steps = { ...steps, [delivery]: step }
@@ -86,22 +96,22 @@ const close = (closed: 'revision' | 'resumed' | 'superseded'): void => {
     return
   }
   reopened ||= status !== 'answered'
-  forgotTheUnblock ||= closed === 'superseded' && unblocked && movedOn()
+  forgotTheUnblock ||= closed === 'superseded' && unblockedBy === 'answer' && movedOn()
   status = closed
 }
 
-const withdrawDecisions = (): void => {
+const closeDecisions = (closed: 'superseded' | 'withdrawn'): void => {
   if (isOpen(status)) {
-    status = 'superseded'
+    status = closed
     expired = false
   }
   if (isOpen(nextStatus)) {
-    nextStatus = 'superseded'
+    nextStatus = closed
   }
 }
 
 export const prepareDecision = (): void => {
-  if (status !== 'absent' || task !== 'claimed') {
+  if (status !== 'absent' || task !== 'claimed' || !contact) {
     return
   }
   status = 'preparing'
@@ -110,7 +120,7 @@ export const prepareDecision = (): void => {
 
 export const prepareNextDecision = (root: 'current' | 'readBeforeBlocking'): void => {
   const claimed = task === 'claimed' || (root === 'readBeforeBlocking' && task === 'blocked' && taskText === 'original')
-  const mayReplace = task === 'blocked' && status !== 'answered' && status !== 'resumed'
+  const mayReplace = task === 'blocked' && status !== 'answered' && status !== 'resumed' && status !== 'withdrawn'
   if (status === 'absent' || nextStatus !== 'absent' || !(claimed || mayReplace) || answerIsLocked()) {
     return
   }
@@ -246,7 +256,7 @@ export const resumeTask = (delivery: Delivery): void => {
     return
   }
   if (task === 'blocked') {
-    unblocked = true
+    unblockedBy = 'answer'
     task = 'ready'
   }
   go(delivery, 'recording')
@@ -254,7 +264,8 @@ export const resumeTask = (delivery: Delivery): void => {
 
 export const finishDelivery = (delivery: Delivery): void => {
   if (steps[delivery] === 'recording') {
-    close('resumed')
+    reopened ||= status !== 'answered'
+    status = 'resumed'
     go(delivery, 'idle')
     return
   }
@@ -281,9 +292,48 @@ export const claimTask = (): void => {
   }
 }
 
-export const editTask = (): void => {
+export const editOnBoard = (): void => {
   if (task !== 'canceled') {
     taskText = 'edited'
+  }
+}
+
+export const editInTBoard = (): void => {
+  if (task === 'canceled' || (isFrozen() && rules.freezesTheProposal)) {
+    return
+  }
+  editedWhileValued ||= isFrozen()
+  taskText = 'edited'
+}
+
+export const unblockOtherwise = (): void => {
+  if (task === 'blocked' && !rules.refusesOtherUnblocks) {
+    resumedOtherwise = true
+    task = 'ready'
+  }
+}
+
+const mayWithdraw = (): boolean => task === 'blocked' && !(answerIsLocked() && rules.withdrawalWaitsForTheAnswer)
+
+export const loseWithdrawal = (): void => {
+  if (mayWithdraw() && isOpen(status)) {
+    unblockedBy = status === 'answered' ? 'withdrawal' : unblockedBy
+    task = 'ready'
+    expired = false
+  }
+}
+
+const forgetTheAnswer = (): void => {
+  choice = 'none'
+  receipt = false
+  decisionText = 'original'
+}
+
+export const withdrawDecision = (): void => {
+  if (mayWithdraw()) {
+    closeDecisions('withdrawn')
+    task = 'ready'
+    forgetTheAnswer()
   }
 }
 
@@ -304,14 +354,14 @@ export const cancelTask = (): void => {
 
 export const followCanceledTask = (): void => {
   if (task === 'canceled' && !answerIsLocked()) {
-    withdrawDecisions()
+    closeDecisions('superseded')
   }
 }
 
 export const replaceContact = (): void => {
   if (contact && !answerIsLocked()) {
     contact = false
-    withdrawDecisions()
+    closeDecisions('superseded')
   }
 }
 
@@ -326,13 +376,16 @@ export const neverAcceptsALateOrForeignAnswer = (): boolean => !answeredWrongly
 export const neverResumesOnRevision = (): boolean => !resuming() || choice !== 'revise'
 export const neverReopensADecision = (): boolean => !reopened
 export const postsTheReplyOnce = (): boolean => replies <= 1
-export const recordsAsResumedOnlyAnUnblockedTask = (): boolean => status !== 'resumed' || unblocked
+export const recordsAsResumedOnlyAnUnblockedTask = (): boolean => status !== 'resumed' || unblockedBy !== 'nobody'
 export const startsResumingOnlyTheAnsweredTask = (): boolean => !startedOnAChangedTask
 export const neverForgetsThatItUnblockedTheTask = (): boolean => !forgotTheUnblock
 export const unblocksOnlyWhileTheAnswerStands = (): boolean => !resuming() || status === 'answered'
 export const unblocksOnlyForAnActiveContact = (): boolean => !resuming() || contact
+export const resumesOnlyByAnswerOrWithdrawal = (): boolean => !resumedOtherwise
+export const keepsTheProposalWhileItIsValued = (): boolean => !editedWhileValued
 
 export const unblocksOnlyTheAnsweredTask = (): boolean => !resuming() || matches()
 
-export const isNeverResumed = (): boolean => status !== 'resumed'
+export const isNeverResumedByAnAnswer = (): boolean => status !== 'resumed' || unblockedBy !== 'answer'
+export const isNeverWithdrawn = (): boolean => status !== 'withdrawn'
 export const neverAsksAgain = (): boolean => nextStatus !== 'waiting'

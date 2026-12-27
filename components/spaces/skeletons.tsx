@@ -1,4 +1,5 @@
 import { Skeleton, SkeletonList, SkeletonRow, SkeletonStatus } from '@/components/skeleton'
+import { Panel } from '@/components/ui/panel'
 import { cn } from '@/lib/utils'
 
 import { Frame, FrameHeaderSkeleton } from './frame'
@@ -13,7 +14,6 @@ import {
   ThreadColumn,
   TOOLBAR,
 } from './layouts'
-import { Panel } from './panel'
 
 export const RequestRowsSkeleton = () => (
   <div className="divide-y">

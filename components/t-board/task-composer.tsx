@@ -17,6 +17,7 @@ import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { channelTasksPath, threadIn } from '@/lib/channels/routes'
 import { snippet } from '@/lib/messages/snippet'
 import { planTasks } from '@/lib/tasks/actions'
+import { assignmentRoom, MAX_ASSIGNMENT_INPUT } from '@/lib/tasks/expected-result'
 import { DEFAULT_FIELDS } from '@/lib/tasks/labels'
 import { MAX_ATOMIC_PLAN as MAX_PLAN, MAX_NEEDS } from '@/lib/tasks/limits'
 import { withoutStep } from '@/lib/tasks/plan-step'
@@ -59,7 +60,9 @@ const composing = (seed: TaskSeed, known?: TasksPage | Promise<TasksPage>): Comp
   const draft = drafts.read(draftKey(seed)) ?? {
     channel: seed.channel,
     active: 0,
-    steps: [{ ...DEFAULT_FIELDS, key: 's1', text: '', needs: [], project: seed.project ?? '', assignee: seed.assignee ?? null }],
+    steps: [
+      { ...DEFAULT_FIELDS, key: 's1', text: '', expected: '', needs: [], project: seed.project ?? '', assignee: seed.assignee ?? null },
+    ],
   }
   return { seed, draft, tasks: draft.channel === seed.channel ? taskList(seed.channel, known) : taskList(draft.channel) }
 }
@@ -129,11 +132,20 @@ const stepOwner = ({ assignee, needs }: PlanStep) => {
   return needs.length ? 'Dopo le dipendenze' : 'Indipendente'
 }
 
+const problemOf = ({ text, expected, needs }: PlanStep) => {
+  if (needs.length > MAX_NEEDS) {
+    return `massimo ${MAX_NEEDS} dipendenze`
+  }
+  const room = assignmentRoom(text, expected)
+  return expected.trim() && room < 0 ? `accorcia il testo di ${-room} caratteri` : null
+}
+
 const differsFromSeed = ({ channel, steps, active }: PlanDraft, seed: TaskSeed) => {
   const step = steps[active]
   return (
     steps.length > 1 ||
     !!step.text.trim() ||
+    !!step.expected.trim() ||
     !!step.needs.length ||
     !!step.due ||
     step.priority !== 'normal' ||
@@ -152,7 +164,8 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
   const step = steps[active]
   const multi = steps.length > 1
   const hasDraft = differsFromSeed(draft, seed)
-  const tooMany = steps.findIndex((item) => item.needs.length > MAX_NEEDS)
+  const problems = steps.map(problemOf)
+  const wrong = problems.findIndex((problem) => problem !== null)
 
   const keep = (next: PlanDraft) => {
     drafts.save(key, next)
@@ -195,7 +208,10 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
     }
     const nextKey = `s${Number(last.key.slice(1)) + 1}`
     update({
-      steps: [...steps, { ...DEFAULT_FIELDS, key: nextKey, text: '', assignee: null, project: last.project, needs: [last.key] }],
+      steps: [
+        ...steps,
+        { ...DEFAULT_FIELDS, key: nextKey, text: '', expected: '', assignee: null, project: last.project, needs: [last.key] },
+      ],
       active: steps.length,
     })
   }
@@ -222,11 +238,11 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
   }
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     const empty = steps.findIndex((item) => !item.text.trim())
-    if (empty === -1 && tooMany === -1) {
+    if (empty === -1 && wrong === -1) {
       return
     }
     event.preventDefault()
-    update({ active: empty === -1 ? tooMany : empty })
+    update({ active: empty === -1 ? wrong : empty })
   }
   const submitLabel = multi ? `Crea ${steps.length} task` : 'Crea task'
   const earlier = steps
@@ -294,6 +310,19 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
                   }}
                   index={multi ? active + 1 : 0}
                 />
+                <label className="label">
+                  Risultato atteso (facoltativo)
+                  <textarea
+                    className="field"
+                    rows={2}
+                    maxLength={MAX_ASSIGNMENT_INPUT}
+                    value={step.expected}
+                    onChange={(event) => {
+                      change({ expected: event.target.value })
+                    }}
+                    placeholder="Tre correzioni motivate"
+                  />
+                </label>
                 <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
                   {(items) => (
                     <>
@@ -331,16 +360,12 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
           </fieldset>
         </div>
         <div className="shrink-0 space-y-3 border-t bg-white px-5 py-4">
-          <ErrorNote error={tooMany === -1 ? error : `Passaggio ${tooMany + 1} · massimo ${MAX_NEEDS} dipendenze.`} />
+          <ErrorNote error={wrong === -1 ? error : `Passaggio ${wrong + 1} · ${problems[wrong]}.`} />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" className="button" disabled={pending} onClick={discard}>
               {hasDraft ? 'Elimina bozza' : 'Annulla'}
             </button>
-            <button
-              type="submit"
-              className="button primary"
-              disabled={pending || tooMany !== -1 || steps.some((item) => !item.text.trim())}
-            >
+            <button type="submit" className="button primary" disabled={pending || wrong !== -1 || steps.some((item) => !item.text.trim())}>
               {pending ? 'Creazione…' : submitLabel}
             </button>
           </div>
@@ -415,7 +440,7 @@ const StepText = ({
             onChange={(e) => {
               onChange(e.target.value)
             }}
-            placeholder="Risultato atteso…"
+            placeholder="Obiettivo e contesto…"
             className="field max-h-56 min-h-24 resize-y pt-2.5 pr-10 text-[15px]"
           />
         </MentionMenu>

@@ -1,7 +1,7 @@
 import { MAX_TASK_TEXT } from '../board/limits'
-import { SpaceRefusalError } from './refusals'
+import { TaskRefusalError } from './outcomes'
 
-const LABEL = 'risultato'
+export const EXPECTED_LABEL = 'risultato'
 const SEPARATOR = '\n\nRisultato atteso · '
 
 export const MAX_EXPECTED_LABEL = 240
@@ -11,15 +11,22 @@ export const assignmentRoom = (text: string, expected: string): number => MAX_AS
 
 export const assignmentText = (text: string, expected: string): string => {
   if (!text.trim() || !expected.trim() || assignmentRoom(text, expected) < 0) {
-    throw new SpaceRefusalError('assignment_too_long')
+    throw new TaskRefusalError('assignment_too_long')
   }
   return text.trim() + SEPARATOR + expected.trim()
 }
 
-export const expectedLabel = (expected: string): Record<string, string> => ({ [LABEL]: expected })
+export const taskText = (text: string, expected = ''): string => (expected ? assignmentText(text, expected) : text)
 
-export const expectedResult = (root: { text: string; labels: Record<string, string> }): { text: string; inBody: boolean } | null => {
-  const label = root.labels[LABEL]
+export const expectedLabel = (expected = ''): Record<string, string> => (expected ? { [EXPECTED_LABEL]: expected } : {})
+
+export interface ExpectedResult {
+  text: string
+  inBody: boolean
+}
+
+export const expectedResult = (root: { text: string; labels: Record<string, string> }): ExpectedResult | null => {
+  const label = root.labels[EXPECTED_LABEL]
   if (label) {
     return { text: label, inBody: false }
   }

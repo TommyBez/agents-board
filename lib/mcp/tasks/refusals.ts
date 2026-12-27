@@ -1,9 +1,8 @@
 import 'server-only'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
-import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
-import type { SpaceRefusalCode } from '@/lib/spaces/refusals'
 import { FIELD_KEYS, MAX_PROJECT } from '@/lib/tasks/labels'
 import type { FieldKey } from '@/lib/tasks/labels'
+import { MAX_DECISION_TEXT } from '@/lib/tasks/limits'
 import type { TaskRefusalError, TaskRefusalCode } from '@/lib/tasks/outcomes'
 
 export const FIELD_ISSUES: Record<FieldKey, string> = {
@@ -17,7 +16,6 @@ const fieldIssue = (key?: string): string | undefined => {
   return field && FIELD_ISSUES[field]
 }
 
-const DEV_TASK = 'dev_task'
 const SAME_CHANNEL = (id?: string) => `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`
 
 const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: string) => string | undefined }> = {
@@ -26,13 +24,22 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
   not_a_task: { code: 'not_a_task', message: (id) => `Message ${id} is not a task: create_task can make a thread one.` },
   not_a_root: { code: 'invalid_request', message: () => 'Use the ID of an existing thread root.' },
   already_a_task: { code: 'already_a_task' },
-  dev_admin_only: {
-    code: DEV_TASK,
-    message: () => 'This task is assigned to the built-in dev agent: only the administrator can change it.',
+  dev_takes_no_work: {
+    code: 'dev_task',
+    message: () =>
+      'The built-in dev agent takes work only from people, in T-Board. A connected agent cannot assign, retry or edit its tasks.',
   },
-  dev_needs_admin: { code: DEV_TASK, message: () => 'Dev can only work on tasks created by the administrator.' },
-  dev_assigned: { code: 'task_assigned', message: () => 'This task is assigned to the built-in dev agent.' },
-  task_assigned: { code: 'task_assigned', message: (assignee) => `This task is assigned to @${assignee}.` },
+  dev_assigned: {
+    code: 'task_assigned',
+    message: () => 'This task is assigned to the built-in dev agent. It resumes when a person who may give it work replies in the thread.',
+  },
+  task_assigned: {
+    code: 'task_assigned',
+    message: (assignee) =>
+      assignee === undefined
+        ? 'The client side takes only the tasks assigned to it. A team member can take this one.'
+        : `This task is assigned to @${assignee}.`,
+  },
   claim_assigned: { code: 'task_assigned', message: () => 'You cannot claim work assigned to someone else.' },
   assignee_changed: { code: 'assignee_changed', message: () => 'This task has a different assignee. Read it again before reassigning.' },
   invalid_assignee: {
@@ -59,29 +66,45 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
   not_blocked: { code: 'task_changed', message: () => 'The task is no longer blocked. Check the existing replies.' },
   owner_unavailable: {
     code: 'owner_unavailable',
-    message: () => 'No active human owner in this channel. The task is unchanged. Choose a contact from list_people and use reply.',
+    message: () => 'Neither the creator nor the space manager reads this channel. The task is unchanged.',
   },
   invalid_field: { code: 'invalid_request', message: fieldIssue },
   fields_changed: { code: 'task_changed', message: () => 'The planning fields changed. Read the task again before editing them.' },
+  decision_pending: {
+    code: 'decision_pending',
+    message: () =>
+      'This task waits for a formal decision. Only the designated person can answer it, in T-Board. The requester or the space manager can withdraw it with request_decision.',
+  },
+  proposal_frozen: {
+    code: 'proposal_frozen',
+    message: () =>
+      'The task cannot change while its proposal is being evaluated. Wait for the answer, or withdraw it with request_decision.',
+  },
+  decision_stale: {
+    code: 'task_changed',
+    message: () => 'The task or its decision changed. Read the thread again and check the current decision version.',
+  },
+  decision_contact_missing: {
+    code: 'decision_contact_missing',
+    message: () => 'That side has no designated person yet. The space manager can appoint one. Use block_task to ask a question instead.',
+  },
+  decision_contact_outside: {
+    code: 'decision_contact_outside',
+    message: () =>
+      'The designated person does not read this private channel. A team member of the channel can add them. Use block_task to ask a question instead.',
+  },
+  decision_own_side: { code: 'invalid_request' },
+  question_invalid: {
+    code: 'invalid_request',
+    message: () => `Give question and consequence, each up to ${MAX_DECISION_TEXT} characters.`,
+  },
+  assignment_too_long: {
+    code: 'invalid_request',
+    message: () => `Shorten text and expectedResult: together they must fit in ${MAX_TASK_TEXT} characters.`,
+  },
 }
 
 export const taskRefusal = (refusal: TaskRefusalError): { code: string; message?: string } => {
   const { code, message } = REFUSALS[refusal.code]
   return { code, message: message?.(refusal.subject) }
-}
-
-export const SPACE_REFUSALS: Record<SpaceRefusalCode, { code: string; message: string }> = {
-  decision_stale: {
-    code: 'task_changed',
-    message: 'The task or its decision changed. Read the thread again and check the current decision version.',
-  },
-  claim_not_held: { code: 'claim_not_held', message: 'Claim the task first, then ask for the decision.' },
-  question_invalid: {
-    code: 'invalid_request',
-    message: `State the question in reason and its effect in consequence, each up to ${MAX_DECISION_TEXT} characters.`,
-  },
-  assignment_too_long: {
-    code: 'invalid_request',
-    message: `Shorten text and expectedResult: together they must fit in ${MAX_TASK_TEXT} characters.`,
-  },
 }

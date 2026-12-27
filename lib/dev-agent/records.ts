@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, notLike, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notLike, or, sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 
 import { MESSAGE_ID_PATTERN } from '../board/limits'
@@ -179,6 +179,17 @@ export const pendingTaskDispatches = async (db: Database, channel: string): Prom
     .where(and(isNotNull(devAgentDispatch.taskEpoch), eq(devAgentDispatch.status, 'pending'), eq(devAgentDispatch.channel, channel)))
     .orderBy(asc(devAgentDispatch.createdAt))
     .limit(20)
+
+export const lastGiver = async (db: Database, taskId: string): Promise<string | null> => {
+  const { adminUserId, createdAt, taskEpoch, threadId } = devAgentDispatch
+  const given = await db
+    .select({ adminUserId })
+    .from(devAgentDispatch)
+    .where(and(eq(threadId, taskId), isNotNull(taskEpoch)))
+    .orderBy(desc(createdAt))
+    .limit(1)
+  return given.at(0)?.adminUserId ?? null
+}
 
 export const retryTaskDispatch = async (db: Database, taskId: string, epoch: number): Promise<void> => {
   await db

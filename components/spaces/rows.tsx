@@ -71,7 +71,8 @@ interface RowsProps {
 export const Rows = ({ items, showSpace = false, href = sharedHref }: RowsProps) => (
   <ul className="divide-y">
     {items.map((item) => {
-      const { author, assignee } = item
+      const { author, assignee, stop } = item
+      const awaited = stop?.waitsFor ?? null
       return (
         <li key={`${item.space.id}/${item.id}`}>
           <Link href={href(item)} className={cn('group hover:bg-sidebar rounded-xl', REQUEST_ROW)}>
@@ -95,8 +96,8 @@ export const Rows = ({ items, showSpace = false, href = sharedHref }: RowsProps)
               </h3>
               {item.last && <p className="text-muted-foreground mt-1 line-clamp-1 text-sm">{item.last}</p>}
               <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <State state={item.state} phase={item.phase} decides={item.decides} />
-                {assignee && (
+                <State state={item.state} stop={stop} decides={item.decides} />
+                {assignee && awaited === null && (
                   <span>
                     {HANDOVER[item.state] ?? 'Per '}
                     {nameVia(assignee)}

@@ -18,6 +18,7 @@ import {
   authorizeThread,
   createDispatch,
   isThreadAuthorized,
+  lastGiver,
   pendingForEvent,
   pendingTaskDispatches,
   retryTaskDispatch,
@@ -57,6 +58,24 @@ export const devMessagePosted = async (author: DevAuthor, message: MessageView):
     }
   } catch (error) {
     console.error('[t-board] dev agent authorization failed:', failureMessage(error))
+  }
+}
+
+export const devDecisionAnswered = async ({ id, channel, task }: MessageView, replyId: string): Promise<void> => {
+  if (!isDevActorId(task?.for)) {
+    return
+  }
+  try {
+    const adminUserId = await lastGiver(db, id)
+    if (adminUserId === null) {
+      return
+    }
+    const record = await createDispatch(db, { kind: 'message', adminUserId, messageId: replyId, threadId: id, channel })
+    if (record) {
+      runAfterResponse(nudgeDevAgent(record.id))
+    }
+  } catch (error) {
+    console.error('[t-board] dev agent was not told of a decision:', failureMessage(error))
   }
 }
 

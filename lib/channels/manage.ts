@@ -2,18 +2,29 @@ import 'server-only'
 import { aliasedTable, and, asc, eq, inArray, isNull } from 'drizzle-orm'
 
 import { personName } from '@/lib/accounts/membership'
+import { DEV_PROFILE } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { cancelSchedules } from '@/lib/board/schedules'
 import { db } from '@/lib/db'
 import { archivedChannel, channelMember, member, privateChannel, profile, spaceChannel } from '@/lib/db/schema'
+import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { confirmed, openWork, settleDeparture } from '@/lib/spaces/departure'
+import { participants } from '@/lib/spaces/directory'
 import { randomHex } from '@/lib/spaces/identity'
 import type { Side } from '@/lib/spaces/identity'
 import { activeMembership } from '@/lib/spaces/membership'
 import { SpaceError } from '@/lib/spaces/model'
-import type { Space } from '@/lib/spaces/model'
+import type { Participant, Space } from '@/lib/spaces/model'
+import type { SpaceSession } from '@/lib/spaces/session'
+import { taskViewer } from '@/lib/tasks/actor'
+import { latestDecisions } from '@/lib/tasks/decisions'
+import { stoppedTasks, taskPermissions } from '@/lib/tasks/permissions'
+import type { TaskPermissions } from '@/lib/tasks/permissions'
 import { taskTitle } from '@/lib/tasks/snapshot'
+import type { TaskSnapshot } from '@/lib/tasks/snapshot'
 import type { TaskState } from '@/lib/tasks/state'
+import { stopOf } from '@/lib/tasks/stops'
+import type { Stop } from '@/lib/tasks/stops'
 
 import { HOME_CHANNEL, homePath, mayAddToChannel, mayArchiveChannel, mayOpenChannel, mayRemoveFromChannel } from './policy'
 import type { Channel } from './visibility'
@@ -122,7 +133,7 @@ export const removeFromChannel = async (
     throw new SpaceError('Solo chi ha creato il canale e il gestore possono rimuovere altre persone.')
   }
   await db.delete(channelMember).where(and(eq(channelMember.path, path), eq(channelMember.userId, target)))
-  return { left: target === userId, stopped: await settleDeparture(space.id, target, new Set([path])) }
+  return { left: target === userId, stopped: await settleDeparture(space, target, new Set([path])) }
 }
 
 const managedChannel = async (space: Place, name: string): Promise<string> => {
@@ -161,13 +172,17 @@ export interface OpenTask {
   id: string
   title: string
   state: TaskState
+  epoch: number
   assignee: string | null
+  stop: Stop | null
+  can: Pick<TaskPermissions, 'assign' | 'unblock' | 'withdraw' | 'cancel'>
 }
 
 export interface PrivateChannelRow {
   name: string
   owner: string | null
   members: { handle: string; name: string; side: Side }[]
+  receivers: Participant[]
   tasks: OpenTask[]
 }
 
@@ -193,10 +208,16 @@ const membersByChannel = async (spaceId: string, paths: string[]) => {
   return Map.groupBy(members, ({ path }) => path)
 }
 
+const receiversAmong = (present: Participant[], members: readonly { handle: string }[], reads: boolean): Participant[] => {
+  const inside = new Set(members.map(({ handle }) => handle))
+  return present.filter(({ handle, via, canWrite }) => canWrite && (handle === DEV_PROFILE ? reads : inside.has(via ?? handle)))
+}
+
 export const channelsForManager = async (
-  space: Pick<Place, 'id'>
+  session: SpaceSession
 ): Promise<{ closed: PrivateChannelRow[]; archived: ArchivedChannelRow[] }> => {
-  const [channels, work] = await Promise.all([
+  const { space, access, agents } = session
+  const [channels, work, identities] = await Promise.all([
     db
       .select({
         path: spaceChannel.path,
@@ -214,20 +235,45 @@ export const channelsForManager = async (
       .where(eq(spaceChannel.organizationId, space.id))
       .orderBy(spaceChannel.name),
     openWork(space.id),
+    listExternalAgentIdentities(space.id),
   ])
   const tasksIn = new Map(work.map(({ path, tasks }) => [path, tasks]))
   const closed = channels.filter(({ privatePath, archivedAt }) => privatePath !== null && archivedAt === null)
-  const people = await membersByChannel(
-    space.id,
-    closed.map(({ path }) => path)
-  )
+  const stopped = stoppedTasks(closed.flatMap(({ path }) => (tasksIn.get(path) ?? []).map(({ root }) => root)))
+  const [people, present, decisions] = await Promise.all([
+    membersByChannel(
+      space.id,
+      closed.map(({ path }) => path)
+    ),
+    participants(space, { agents, identities: async () => await Promise.resolve(identities) }),
+    latestDecisions(db, space.id, stopped),
+  ])
+  const viewer = taskViewer(session)
+  const openTask = ({ id, root, state, epoch, assignee }: TaskSnapshot, reads: boolean): OpenTask => {
+    const decision = decisions.get(id)
+    const { assign, unblock, withdraw, cancel } = taskPermissions(root, viewer, { identities, decision, reads })
+    return {
+      id,
+      title: taskTitle(root),
+      state,
+      epoch,
+      assignee,
+      stop: stopOf(root, decision),
+      can: { assign, unblock, withdraw, cancel },
+    }
+  }
   return {
-    closed: closed.map(({ path, name, owner: handle }) => ({
-      name,
-      owner: handle,
-      members: (people.get(path) ?? []).map(({ handle: person, name: full, side }) => ({ handle: person, name: full, side })),
-      tasks: (tasksIn.get(path) ?? []).map(({ id, root, state, assignee }) => ({ id, title: taskTitle(root), state, assignee })),
-    })),
+    closed: closed.map(({ path, name, owner: handle }) => {
+      const reads = access.canRead(path)
+      const members = (people.get(path) ?? []).map(({ handle: person, name: full, side }) => ({ handle: person, name: full, side }))
+      return {
+        name,
+        owner: handle,
+        members,
+        receivers: receiversAmong(present, members, reads),
+        tasks: (tasksIn.get(path) ?? []).map((task) => openTask(task, reads)),
+      }
+    }),
     archived: channels
       .flatMap(({ path, name, privatePath, archivedAt, archivedBy }) =>
         archivedAt ? [{ name, isPrivate: privatePath !== null, archivedAt, archivedBy, openTasks: tasksIn.get(path)?.length ?? 0 }] : []

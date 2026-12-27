@@ -1,22 +1,24 @@
+import type { DecisionRecord } from '../tasks/decision-state'
+import type { TaskRoot } from '../tasks/permissions'
 import { TASK_STATE } from '../tasks/state'
 import type { TaskState } from '../tasks/state'
-import { decisionPhase } from './decision-state'
-import type { DecisionPhase, DecisionRecord } from './decision-state'
+import { stopOf, stopState } from '../tasks/stops'
+import type { Stop } from '../tasks/stops'
 
 export interface RequestProgress {
   state: TaskState | 'message'
-  phase: DecisionPhase | null
+  stop: Stop | null
   decides: boolean
 }
 
 export const requestProgress = (
-  state: RequestProgress['state'],
-  decision: (DecisionRecord & { deciderId: string | null }) | undefined,
+  root: TaskRoot | undefined,
+  decision: (DecisionRecord & { deciderId: string; handle: string }) | undefined,
   viewer: string | null
 ): RequestProgress => {
-  const phase = decision ? decisionPhase(decision) : null
-  const open = phase === 'answered' || (state === 'blocked' && phase === 'waiting')
-  return { state, phase, decides: open && decision?.deciderId === viewer }
+  const stop = root ? stopOf(root, decision) : null
+  const answerable = decision?.status === 'answered' || (decision?.status === 'waiting' && stop?.kind === 'decision')
+  return { state: root?.task.state ?? 'message', stop, decides: answerable && decision.deciderId === viewer }
 }
 
 const STATES = {
@@ -24,7 +26,7 @@ const STATES = {
   waiting: { label: TASK_STATE.waiting.name, tone: TASK_STATE.waiting.tone, icon: 'paused' },
   ready: { label: 'Da prendere', tone: TASK_STATE.ready.tone, icon: 'ready' },
   claimed: { label: 'In lavorazione', tone: TASK_STATE.claimed.tone, icon: 'working' },
-  blocked: { label: 'Attende decisione', tone: 'bg-amber-50 text-amber-900', icon: 'question' },
+  blocked: { label: TASK_STATE.blocked.name, tone: TASK_STATE.blocked.tone, icon: 'question' },
   completed: { label: 'Consegnata', tone: TASK_STATE.completed.tone, icon: 'delivered' },
   failed: { label: TASK_STATE.failed.name, tone: TASK_STATE.failed.tone, icon: 'paused' },
   canceled: { label: TASK_STATE.canceled.name, tone: TASK_STATE.canceled.tone, icon: 'paused' },
@@ -32,23 +34,9 @@ const STATES = {
 
 export type RequestIcon = (typeof STATES)[RequestProgress['state']]['icon']
 
-export const isStalled = ({ state, phase }: Pick<RequestProgress, 'state' | 'phase'>): boolean =>
-  state === 'blocked' && (phase === null || phase === 'expired' || phase === 'unassigned' || phase === 'superseded')
+export const isStalled = ({ stop }: Pick<RequestProgress, 'stop'>): boolean => stop?.kind === 'proposal'
 
-export const requestState = (progress: RequestProgress): { label: string; tone: string; icon: RequestIcon } => {
-  const { state, phase, decides } = progress
+export const requestState = ({ state, stop, decides }: RequestProgress): { label: string; tone: string; icon: RequestIcon } => {
   const shown = STATES[state]
-  if (isStalled(progress)) {
-    return { ...shown, label: 'Da rivedere' }
-  }
-  if (phase === 'answered') {
-    return { ...shown, label: 'Ripresa in attesa', ...(decides && { tone: STATES.blocked.tone }) }
-  }
-  if (decides) {
-    return { ...shown, label: 'Decidi tu' }
-  }
-  if (state === 'blocked' && phase === 'revision') {
-    return { ...shown, label: 'Modifiche richieste' }
-  }
-  return shown
+  return stop ? { ...shown, ...stopState(stop, decides) } : shown
 }

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { toast, visible, workspace } from './helpers.mjs'
+import { board } from '@vercel/board'
+
+import { channelPathOf } from '../../lib/testing/workspace.mjs'
+import { checkLayout, db, toast, visible, workspace } from './helpers.mjs'
 
 const CHANNEL = 'riservato'
 const ACCESS = '/spazi/interno/accessi'
@@ -33,6 +36,33 @@ const refused = async (page) => {
   await page.goto(`/c/${CHANNEL}`)
   await visible(page.getByText('Il canale non è più disponibile.', { exact: true })).waitFor()
   assert.equal(await sidebarLink(page).count(), 0)
+}
+
+const openTasksOf = async (app) => {
+  process.env.BOARD_URL = app.boardUrl
+  const { tasks } = board({}).as('elisa')
+  const path = await channelPathOf(db, 'interno', CHANNEL)
+  const { task: stopped } = await tasks.create(path, { text: 'Scegliere la sede\nIl canone è segreto' })
+  await tasks.block(stopped.id, 'Va bene il canone segreto?', { kind: 'needs_input' })
+}
+
+const operateFromOutside = async (page) => {
+  await page.goto(ACCESS)
+  const row = page.getByRole('listitem').filter({ hasText: /^Scegliere la sede/u })
+  await row.getByText('Attende risposta · Senza responsabile', { exact: true }).waitFor()
+  assert.equal(await page.getByText(/segreto/u).count(), 0)
+  await row.locator('summary').click()
+  await row.getByLabel('Affida a').selectOption({ label: 'elisa Test · Team' })
+  await checkLayout(page, 'private-channel-tasks')
+  await page.setViewportSize({ width: 1440, height: 940 })
+  await button(row, 'Riassegna').click()
+  await row.getByText('Attende risposta · @elisa', { exact: true }).waitFor()
+  await button(row, 'Sblocca Scegliere la sede').click()
+  await row.getByText('Da fare · @elisa', { exact: true }).waitFor()
+  await button(row, 'Annulla Scegliere la sede').click()
+  await row.getByRole('checkbox', { name: 'Annulla Scegliere la sede' }).check()
+  await button(row, 'Conferma').click()
+  await row.waitFor({ state: 'detached' })
 }
 
 test('a private channel is created, shared, followed, left, archived and restored', { timeout: 240_000 }, async (t) => {
@@ -112,7 +142,8 @@ test('a private channel is created, shared, followed, left, archived and restore
   await button(dialog, 'Esci').waitFor()
   assert.equal(await dialog.getByText('Creatore', { exact: true }).count(), 0)
 
-  await giulia.goto(ACCESS)
+  await openTasksOf(app)
+  await operateFromOutside(giulia)
   await button(giulia, 'Rimuovi @elisa').click()
   await giulia.getByRole('checkbox', { name: `Rimuovi @elisa da #${CHANNEL}` }).check()
   await button(giulia, 'Conferma').click()

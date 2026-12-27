@@ -1,7 +1,6 @@
 import 'server-only'
 import { APP_URL } from '@/lib/app-url'
 import { projectPath } from '@/lib/channels/routes'
-import { INTERNAL } from '@/lib/spaces/identity'
 import { fieldFilter, validProject } from '@/lib/tasks/labels'
 import { projectsOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
@@ -46,7 +45,7 @@ export const projectTools = [
       return {
         projects: projectsOf(tasks).map((summary) => ({
           ...summary,
-          url: APP_URL + projectPath(caller.space?.path ?? INTERNAL, summary.name),
+          url: APP_URL + projectPath(caller.space.path, summary.name),
         })),
         cursor: page.next,
         partial: after !== undefined || page.next !== null,

@@ -2,62 +2,80 @@
 
 import { refresh } from 'next/cache'
 
+import { formValues, keepValues } from '@/lib/action-result'
 import type { ActionResult } from '@/lib/action-result'
-import { readableRoot } from '@/lib/board/threads'
-import { runInSpace } from '@/lib/run-action'
+import { runAction, runInSpace } from '@/lib/run-action'
 import { INTERNAL } from '@/lib/spaces/identity'
-import type { SpaceSession } from '@/lib/spaces/session'
 
+import { taskFor } from './actor'
+import type { TaskActor } from './actor'
 import type { TaskFields } from './labels'
-import { isTaskRoot } from './policy'
-import type { TaskRoot } from './policy'
+import { isTaskRoot } from './permissions'
+import type { TaskRoot } from './permissions'
 import * as web from './web'
 
-const changeTask = async (id: string, change: (root: TaskRoot, session: SpaceSession) => Promise<ActionResult>): Promise<ActionResult> =>
-  await runInSpace(INTERNAL, async (session) => {
-    const root = await readableRoot(id, session.access)
-    if (!root || !isTaskRoot(root)) {
+const refreshed = async (change: Promise<ActionResult>): Promise<ActionResult> => {
+  const result = await change
+  if (result.ok) {
+    refresh()
+  }
+  return result
+}
+
+const changeTask = async (
+  id: string,
+  change: (actor: TaskActor, root: TaskRoot, reads: boolean) => Promise<ActionResult>
+): Promise<ActionResult> =>
+  await runAction('onboarded', async (me) => {
+    const found = await taskFor(me, id)
+    if (!found || !isTaskRoot(found.root)) {
       return { ok: false, error: 'Task non trovato.' }
     }
-    const result = await change(root, session)
-    if (result.ok) {
-      refresh()
-    }
-    return result
+    return await refreshed(change(found.actor, found.root, found.reads))
   })
 
 export const planTasks = async (input: web.PlanInput): Promise<ActionResult> =>
-  await runInSpace(INTERNAL, async (session) => {
-    const result = await web.planTasks(input, session)
-    if (result.ok) {
-      refresh()
-    }
-    return result
-  })
+  await runInSpace(INTERNAL, async (session) => await refreshed(web.planTasks(input, session)))
 
-export const convertToTask = async (input: { id: string; assignee: string | null }): Promise<ActionResult> =>
-  await runInSpace(INTERNAL, async (session) => {
-    const result = await web.convertToTask(input, session)
-    if (result.ok) {
-      refresh()
+export const convertToTask = async (input: { id: string; assignee: string | null; expected: string }): Promise<ActionResult> =>
+  await runAction('onboarded', async (me) => {
+    const found = await taskFor(me, input.id)
+    if (found?.reads !== true) {
+      return { ok: false, error: web.UNAVAILABLE }
     }
-    return result
+    return await refreshed(web.convertToTask(found.actor, found.root, input))
   })
 
 export const assignTask = async (input: { id: string; assignee: string | null; expected: string | null }): Promise<ActionResult> =>
-  await changeTask(input.id, async (root, session) => await web.assign(root, input, session))
+  await changeTask(input.id, async (actor, root, reads) => await web.assign(actor, root, input, reads))
 
 export const taskWork = async (input: web.WorkInput): Promise<ActionResult> =>
-  await changeTask(input.id, async (root, session) => await web.workOnTask(root, session, input))
+  await changeTask(input.id, async (actor, root, reads) => await web.workOnTask(actor, root, input, reads))
 
 export const updateTaskFields = async (input: { id: string; fields: TaskFields; expected: TaskFields }): Promise<ActionResult> =>
-  await changeTask(input.id, async (root, session) => await web.updateFields(root, input, session))
+  await changeTask(input.id, async (actor, root) => await web.updateFields(actor, root, input))
 
 export const setTaskNeeds = async (input: { id: string; needs: string[] }): Promise<ActionResult> =>
-  await changeTask(input.id, async (root, session) => await web.updateNeeds(root, input.needs, session))
+  await changeTask(input.id, async (actor, root) => await web.updateNeeds(actor, root, input.needs))
 
-export const cancelTask = async ({ id }: { id: string }): Promise<ActionResult> =>
-  await changeTask(id, async (root, session) => await web.cancel(root, session))
+export const cancelTask = async ({ id }: { id: string }): Promise<ActionResult> => await changeTask(id, web.cancel)
 
-export const retryTask = async ({ id }: { id: string }): Promise<ActionResult> =>
-  await changeTask(id, async (root, session) => await web.retry(root, session))
+export const retryTask = async ({ id }: { id: string }): Promise<ActionResult> => await changeTask(id, web.retry)
+
+export const requestDecision = async (request: web.DecisionRequest, form: FormData): Promise<ActionResult> =>
+  await keepValues(
+    form,
+    changeTask(request.id, async (actor, root) => await web.ask(actor, root, request, formValues(form)))
+  )
+
+export const withdrawDecision = async ({ id, epoch }: { id: string; epoch: number }): Promise<ActionResult> =>
+  await changeTask(id, async (actor, root, reads) => await web.withdraw(actor, root, epoch, reads))
+
+export const sendDecision = async (answer: web.DecisionAnswer, form: FormData): Promise<ActionResult> =>
+  await keepValues(
+    form,
+    changeTask(answer.id, async (actor) => await web.decide(actor, answer, formValues(form)))
+  )
+
+export const retryDecisionDelivery = async ({ id, decision }: { id: string; decision: string }): Promise<ActionResult> =>
+  await changeTask(id, async (actor) => await web.retryDelivery(actor, decision))

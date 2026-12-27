@@ -3,6 +3,7 @@ import type { TaskFields } from './labels'
 export interface PlanStep extends TaskFields {
   key: string
   text: string
+  expected: string
   assignee: string | null
   needs: string[]
 }

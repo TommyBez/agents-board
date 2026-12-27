@@ -5,6 +5,8 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { Skeleton } from '@/components/skeleton'
+import { TaskDecisions } from '@/components/ui/decision'
+import { link, Panel } from '@/components/ui/panel'
 import { handleOf } from '@/lib/board/actors'
 import { actorLabel } from '@/lib/mentions'
 import type { HumanActor } from '@/lib/spaces/actor'
@@ -15,15 +17,14 @@ import { sharedThreadPath, spacePath } from '@/lib/spaces/routes'
 import type { ThreadQuery } from '@/lib/spaces/routes'
 import { sharedThread } from '@/lib/spaces/thread'
 import type { SpaceViewer } from '@/lib/spaces/viewer'
+import { isStopped } from '@/lib/tasks/permissions'
 
 import { Bubble } from './bubble'
 import { InternalComposer } from './composer/internal'
 import { ReplyComposer } from './composer/reply'
 import { CopyLink } from './copy-link'
-import { DecisionCard, DecisionHistory } from './decision'
 import { CONVERSATION, ThreadColumn } from './layouts'
 import { MarkSeen } from './mark-seen'
-import { link, Panel } from './panel'
 import { RequestPanel } from './request-panel'
 import { ConversationSkeleton } from './skeletons'
 
@@ -38,7 +39,7 @@ interface ThreadPanelProps {
 
 const InternalDiscussion = async ({ actor, thread }: { actor: HumanActor; thread: string }) => {
   const channels = await discussionChannels(actor)
-  return <InternalComposer channels={channels} thread={thread} space={actor.shared.space.path} writer={actor.profile} />
+  return <InternalComposer channels={channels} thread={thread} space={actor.space.path} writer={actor.profile} />
 }
 
 const ShareLink = async ({ path, id, session }: Omit<ThreadPanelProps, 'query'>) => {
@@ -80,7 +81,7 @@ const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
   if (!thread) {
     notFound()
   }
-  const { root, task, replies, history, progress, more } = thread
+  const { root, replies, more, task, history, can } = thread
   const here = { preview: viewer.preview, ...query.filters }
   const present = new Map(people.map((person) => [person.handle, person]))
   const named = nameDirectory(people, identities)
@@ -97,20 +98,25 @@ const Conversation = async ({ id, query, session }: ThreadPanelProps) => {
       mentions={mentions}
     />
   )
-  const [record] = history
-  const { phase, decides } = progress
-  const blocked = task?.state === 'blocked'
   return (
     <>
       <Panel className={CONVERSATION}>
         <p className="text-muted-foreground mb-4 text-[13px] font-medium">Condiviso · {space.name}</p>
         {bubble(root)}
-        <RequestPanel space={space} thread={thread} people={people} />
+        <RequestPanel space={space} thread={thread} people={people} writer={actor.profile} />
       </Panel>
-      {phase && (blocked || phase === 'answered') && (
-        <DecisionCard space={space} record={record} phase={phase} decides={decides} who={actorLabel(named(record.requestedBy))} />
+      {task && (
+        <TaskDecisions
+          id={task.id}
+          epoch={task.epoch}
+          client={space.name}
+          history={history}
+          stopped={isStopped(task.root)}
+          can={can}
+          viewer={viewer.person?.handle ?? null}
+          who={history.length ? actorLabel(named(history[0].requestedBy)) : null}
+        />
       )}
-      {(history.length > 1 || (history.length === 1 && (record.status !== 'waiting' || !blocked))) && <DecisionHistory history={history} />}
       {replies.length > 0 && (
         <Panel className="divide-y">
           {replies.map((message) => (

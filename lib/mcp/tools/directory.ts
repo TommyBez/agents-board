@@ -14,8 +14,8 @@ import type { ConnectedAgent } from '@/lib/connections/receipt'
 import { channelSchema } from '@/lib/inputs'
 import { viaPerson } from '@/lib/mentions'
 import { mentionable } from '@/lib/spaces/directory'
-import { INTERNO } from '@/lib/spaces/identity'
-import { acceptsAssignment } from '@/lib/spaces/model'
+import { isShared } from '@/lib/spaces/identity'
+import { spaceTitle, takesWorkFromAgents } from '@/lib/spaces/model'
 import type { Participant } from '@/lib/spaces/model'
 import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
 
@@ -28,14 +28,14 @@ import { MCP_MAX_WAIT_SECONDS } from './wait'
 
 const connectedAgent = (caller: Caller): ConnectedAgent => ({
   userId: caller.member.userId,
-  spaceId: caller.organizationId,
+  spaceId: caller.space.id,
   profile: caller.identity.profile,
 })
 
 export const connectionInfo = async (caller: Caller) => {
   const { space } = caller
-  if (!space) {
-    return { space: { name: 'Interno', side: 'team' } }
+  if (!isShared(space)) {
+    return { space: { name: spaceTitle(space), side: space.side } }
   }
   const checkId = await pendingCheck(connectedAgent(caller))
   const instruction = `The person who connected you requested a receipt. Call confirm_receipt with this checkId within ${CHECK_MINUTES} minutes. No posting or task handling.`
@@ -51,6 +51,13 @@ export const connectionInfo = async (caller: Caller) => {
     ...(checkId !== null && { deliveryCheck: { checkId, instruction } }),
   }
 }
+
+const contact = ({ seen, ...participant }: Participant) => ({
+  ...participant,
+  mention: `@${participant.handle}`,
+  acceptsAssignments: takesWorkFromAgents(participant),
+  ...(seen !== undefined && { lastContact: seen }),
+})
 
 const additionRefusal = (reason: Extract<Addition, { ok: false }>['reason'], channel: string): ToolError =>
   ({
@@ -128,17 +135,11 @@ export const directoryTools = [
     },
     async ({ channel }, caller) => {
       const { space, access, identities } = caller
-      const { people, agents } = await mentionable(
-        { id: caller.organizationId },
-        { channel: channel === undefined ? undefined : access.at(caller.channel(channel)), identities }
-      )
-      if (space) {
-        const contact = ({ seen, ...participant }: Participant) => ({
-          ...participant,
-          mention: `@${participant.handle}`,
-          acceptsAssignments: acceptsAssignment(space, participant, true),
-          ...(seen !== undefined && { lastContact: seen }),
-        })
+      const { people, agents } = await mentionable(space, {
+        channel: channel === undefined ? undefined : access.at(caller.channel(channel)),
+        identities,
+      })
+      if (isShared(space)) {
         return { people: people.map(contact), agents: agents.map(contact) }
       }
       return {
@@ -176,7 +177,7 @@ export const directoryTools = [
     },
     async ({ name, private: isPrivate }, caller) => {
       await caller.live()
-      const opening = await openChannel(INTERNO, name, { userId: caller.member.userId, isPrivate })
+      const opening = await openChannel(caller.space, name, { userId: caller.member.userId, isPrivate })
       if (!opening.ok) {
         throw opening.reason === 'team_only'
           ? new ToolError('forbidden', 'Only team members can open private channels.')
@@ -203,7 +204,7 @@ export const directoryTools = [
     async ({ channel, handle: typed }, caller) => {
       await caller.live()
       const handle = normalizeHandle(typed)
-      const addition = await addToChannel(caller.member.userId, caller.space ?? INTERNO, channel, handle)
+      const addition = await addToChannel(caller.member.userId, caller.space, channel, handle)
       if (!addition.ok) {
         throw additionRefusal(addition.reason, channel)
       }

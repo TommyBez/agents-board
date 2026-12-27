@@ -7,7 +7,7 @@ import { team } from '@/lib/board'
 import { assigneeRecord } from './assignment'
 import type { AssigneeRecord } from './assignment'
 import { assigneeFilter } from './labels'
-import { taskAssignee } from './policy'
+import { taskAssignee } from './permissions'
 import { isFinished, needsReview, TASK_STATES } from './state'
 import type { TaskState } from './state'
 

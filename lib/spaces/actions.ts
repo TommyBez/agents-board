@@ -16,14 +16,13 @@ import { clientIdSchema, messageIdSchema } from '@/lib/inputs'
 import { runAction } from '@/lib/run-action'
 import type { Gates } from '@/lib/run-action'
 import { cancelTask, claimTask, completeTask, failTask, releaseTask, renewTask, retryTask } from '@/lib/tasks/commands'
+import { MAX_EXPECTED_LABEL } from '@/lib/tasks/expected-result'
 import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
-import type { TaskRoot } from '@/lib/tasks/policy'
+import type { TaskRoot } from '@/lib/tasks/permissions'
 
 import { humanActor } from './actor'
 import type { HumanActor } from './actor'
-import { answerDecision, deliverDecision, requestDecision } from './decisions'
-import { MAX_EXPECTED_LABEL } from './expected-result'
-import { INTERNAL, SIDES } from './identity'
+import { INTERNAL } from './identity'
 import { acceptInvitation, invitationDraft, resendInvitation, revokeInvitation, sendInvitation } from './invitations'
 import type { InvitationDraft, SentInvitation } from './invitations'
 import { appointLead, changeStatus, createSpace, removeMember, setCanConnect, setConnection } from './manage'
@@ -339,51 +338,3 @@ export const reassignRequest = async (target: z.infer<typeof assignedSchema>, fo
       return { notice: 'Responsabile aggiornato.' }
     })
   )
-
-const proposalSchema = requestSchema.extend({ replaces: z.number().optional() })
-const questionSchema = proposalSchema.extend({
-  question: text,
-  consequence: text,
-  side: z.enum(SIDES, 'Indica a chi spetta la decisione.'),
-})
-
-export const askDecision = async (target: z.infer<typeof proposalSchema>, form: FormData): Promise<ActionResult> =>
-  await keepValues(
-    form,
-    requestAction(questionSchema, withFields(target, form), async (actor, root, values) => {
-      const { decision, notified } = await requestDecision(actor, root, values)
-      if (!notified) {
-        return { notice: 'Decisione richiesta. Avviso nel thread da verificare.' }
-      }
-      return {
-        notice:
-          decision.handle === null
-            ? 'Lavoro sospeso. Il gestore deve indicare un referente prima di riproporre la domanda.'
-            : 'Incarico sospeso fino alla decisione.',
-      }
-    })
-  )
-
-const DECISION_NOTICE = {
-  revision: 'Modifiche richieste. L’incarico resta fermo.',
-  resumed: 'Risposta registrata. L’incarico può ripartire.',
-  answered: 'Decisione registrata · ripresa in attesa',
-  superseded: 'Il contenuto è cambiato. Serve una nuova decisione.',
-}
-
-const decisionSchema = spaceSchema.extend({ decision: z.string() })
-const versionSchema = decisionSchema.extend({ version: z.number() })
-const answerSchema = versionSchema.extend({ choice: text, detail: text })
-
-export const sendDecision = async (target: z.infer<typeof versionSchema>, form: FormData): Promise<ActionResult> =>
-  await keepValues(
-    form,
-    participantAction(answerSchema, withFields(target, form), async (actor, { decision, version, choice, detail }) => ({
-      notice: DECISION_NOTICE[await answerDecision(actor, decision, version, choice, detail)],
-    }))
-  )
-
-export const retryDecisionDelivery = async (input: z.infer<typeof decisionSchema>): Promise<ActionResult> =>
-  await participantAction(decisionSchema, input, async (actor, { decision }) => ({
-    notice: DECISION_NOTICE[await deliverDecision(actor, decision)],
-  }))

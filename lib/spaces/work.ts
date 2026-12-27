@@ -12,12 +12,11 @@ import { checkContent, postMessage } from '@/lib/messages/send'
 import type { SessionMember } from '@/lib/session'
 import { assignTask, taskRootOf } from '@/lib/tasks/commands'
 import { createTask, promoteThread } from '@/lib/tasks/creation'
+import { assignmentText, expectedLabel } from '@/lib/tasks/expected-result'
 import { fieldLabels, validFields } from '@/lib/tasks/labels'
-import type { TaskRoot } from '@/lib/tasks/policy'
+import type { TaskRoot } from '@/lib/tasks/permissions'
 
 import type { HumanActor } from './actor'
-import { withExactMentions } from './directory'
-import { assignmentText, expectedLabel } from './expected-result'
 import { INTERNAL } from './identity'
 import { SpaceError } from './model'
 import { sharedThreadPath } from './routes'
@@ -35,15 +34,15 @@ export const dismissWelcome = async (actor: HumanActor) => {
   await db
     .update(member)
     .set({ welcomedAt: sql`now()` })
-    .where(and(eq(member.userId, actor.person.userId), eq(member.organizationId, actor.shared.space.id)))
+    .where(and(eq(member.userId, actor.person.userId), eq(member.organizationId, actor.space.id)))
 }
 
-const spaceMessageId = ({ person, shared }: HumanActor, kind: 'post' | 'assign' | 'reply' | 'internal', clientId: string, thread = '') =>
-  idempotentMessageId(`${shared.space.id}:${person.userId}:${kind}:${thread}`, clientId)
+const spaceMessageId = ({ person, space }: HumanActor, kind: 'post' | 'assign' | 'reply' | 'internal', clientId: string, thread = '') =>
+  idempotentMessageId(`${space.id}:${person.userId}:${kind}:${thread}`, clientId)
 
 const conversationAt = async (actor: HumanActor, id: string) => {
-  const root = await readableRoot(id, await actor.shared.live())
-  if (!root || root.channel !== actor.shared.space.path) {
+  const root = await readableRoot(id, await actor.live())
+  if (!root || root.channel !== actor.space.path) {
     throw new SpaceError(stale)
   }
   return root
@@ -53,23 +52,21 @@ const upload = async ({ board }: HumanActor, files: File[]) =>
   files.length ? await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file }))) : undefined
 
 const contents = async (actor: HumanActor, id: string, { text, files, to }: Post & { to?: string }) => {
-  const { access, identities } = actor
-  const { space } = actor.shared
-  const body = await withExactMentions(text, space, access.at(space.path), { to, identities })
+  const body = await actor.writeText(actor.space.path, text, to)
   const attachments = await upload(actor, files)
-  await actor.shared.live()
+  await actor.live()
   return { id: `space-${id}`, text: body, attachments, noSync: true }
 }
 
 const posted = async (actor: HumanActor, thread: string) => {
   await dismissWelcome(actor)
-  return sharedThreadPath(actor.shared.space.path, thread)
+  return sharedThreadPath(actor.space.path, thread)
 }
 
 export const startConversation = async (actor: HumanActor, input: Post & { to: string }) => {
   checkContent(input.text, input.files)
   const id = spaceMessageId(actor, 'post', input.clientId)
-  const message = await actor.board.post(actor.shared.space.path, await contents(actor, id, input))
+  const message = await actor.board.post(actor.space.path, await contents(actor, id, input))
   return await posted(actor, message.id)
 }
 
@@ -86,7 +83,7 @@ export const discussInternally = async (
   person: SessionMember,
   input: { clientId: string; thread: string; channel: string; text: string }
 ) => {
-  const { space, live } = actor.shared
+  const { space, live } = actor
   const { clientId, channel, text } = input
   const root = await conversationAt(actor, input.thread)
   if (space.side !== 'team') {
@@ -113,7 +110,7 @@ export const assignRequest = async (actor: HumanActor, input: Post & { to: strin
   if (!validFields(fields)) {
     throw new SpaceError('Controlla il progetto e la scadenza.')
   }
-  const { task } = await createTask(actor, actor.shared.space.path, {
+  const { task } = await createTask(actor, actor.space.path, {
     id: `space-${spaceMessageId(actor, 'assign', clientId)}`,
     needs: [],
     assignee: to,
@@ -145,9 +142,7 @@ export const requestAt = async (actor: HumanActor, id: string, epoch: number): P
 }
 
 export const handOver = async (actor: HumanActor, root: TaskRoot, input: { to: string; reason: string; expected: string | null }) => {
-  const { access, identities } = actor
-  const note = `Cambio di responsabile · ${input.reason}`
-  const text = await withExactMentions(note, actor.shared.space, access.at(root.channel), { to: input.to, identities })
+  const text = await actor.writeText(root.channel, `Cambio di responsabile · ${input.reason}`, input.to)
   await assignTask(actor, root, input.to, input.expected)
   await actor.board.reply(root.id, { text, noSync: true })
 }

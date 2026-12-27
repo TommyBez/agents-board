@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { organization, profile } from '../lib/db/schema.ts'
 import { expireInvitation } from '../lib/testing/time.mjs'
 import { connect } from '../lib/testing/web/agent.mjs'
-import { openStudio, seedAurora } from '../lib/testing/web/pilot.mjs'
+import { openStudio, prepareRequest, seedAurora } from '../lib/testing/web/pilot.mjs'
 import { button, draft, inviteToInterno, send } from '../lib/testing/web/space-fixtures.mjs'
 import { archiveChannel, createMember, joinChannel, makePrivate, registerChannel } from '../lib/testing/workspace.mjs'
 
@@ -33,7 +33,7 @@ const channelTasks = async ({ app }) => {
   await create('Preparare la demo', false)
   await create('Registrare il video')
   const blocked = await create('Pubblicare il listino')
-  await agent('block_task', { id: blocked.task.id, epoch: blocked.claim.epoch, reason: 'Serve il via libera sui prezzi' })
+  await agent('block_task', { id: blocked.task.id, epoch: blocked.claim.epoch, question: 'Serve il via libera sui prezzi' })
   const failed = await create('Importare i contatti')
   await agent('fail_task', { id: failed.task.id, epoch: failed.claim.epoch, reason: 'Il file dei contatti è vuoto' })
   return { page, route: '/c/generale/task' }
@@ -46,6 +46,43 @@ const inbox = async ({ app }) => {
   await agent('post_message', { channel: 'generale', text: 'Ci sono novità sul rilascio.', to: 'giulia' })
   await agent('create_task', { channel: 'generale', text: 'Rileggere le note di rilascio', assignTo: 'giulia' })
   return { page, route: '/posta' }
+}
+
+const internoDecision = async ({ app }) => {
+  const page = await app.signIn('giulia')
+  const agent = await connect(app, await app.signIn('elisa'), 'collaudo')
+  const text = 'Pubblicare il listino di gennaio'
+  const { task, claim } = await agent('create_task', { channel: 'generale', text, claim: true })
+  const first = await agent('request_decision', {
+    id: task.id,
+    epoch: claim.epoch,
+    side: 'team',
+    question: 'Pubblico anche i prezzi per i rivenditori?',
+    consequence: 'La pagina del listino li mostra a tutti da oggi.',
+  })
+  await agent('request_decision', {
+    id: task.id,
+    epoch: first.task.task.epoch,
+    side: 'team',
+    question: 'Pubblico i prezzi per i rivenditori solo nell’area riservata?',
+    consequence: 'Li vede chi ha un accesso da rivenditore, da oggi.',
+    replaces: first.decision.version,
+  })
+  return { page, route: `/c/generale/conversazione/${task.id}` }
+}
+
+const spaceQuestion = async ({ app, db }) => {
+  const { reviewer, customer, path, id, epoch } = await prepareRequest(app, db, await openStudio(app), {
+    name: 'Aurora',
+    handle: 'anna',
+    first: 'Anna',
+    surname: 'Rossi',
+    agent: 'atlante',
+    objective: 'Controlla le note della versione 2.4',
+    expected: 'Tre correzioni prima della pubblicazione',
+  })
+  await reviewer('block_task', { id, epoch, question: 'Quale delle due versioni devo controllare, italiana o inglese?' })
+  return { page: customer, route: `${path}/conversazione/${id}` }
 }
 
 const spaceDecision = async ({ app, db }) => {
@@ -82,6 +119,8 @@ const internoAccess = async ({ app }) => {
   await agent('create_task', { channel: 'generale', text: 'Rileggere le note di rilascio' })
   await agent('create_channel', { name: 'colloqui', private: true })
   await agent('create_task', { channel: 'colloqui', text: 'Scegliere le domande\nLe risposte restano qui.', assignTo: 'elisa' })
+  const { task, claim } = await agent('create_task', { channel: 'colloqui', text: 'Fissare gli orari', claim: true })
+  await agent('block_task', { id: task.id, epoch: claim.epoch, question: 'Possiamo farli tutti di mattina?' })
   await agent('create_task', { channel: 'vecchio-listino', text: 'Archiviare i prezzi del 2025' })
   await page.goto('/c/vecchio-listino')
   await button(page, 'Archivia #vecchio-listino').click()
@@ -194,6 +233,23 @@ export const screens = {
     seed: inbox,
     ready: ['article:has-text("Ci sono novità"):has-text("Menzione")', 'article:has-text("Rileggere le note"):has-text("Assegnato a te")'],
   },
+  'interno-decision': {
+    shows: 'Interno task where Giulia, the manager, has a decision to make on the second version of an agent’s proposal',
+    members: ['giulia', 'elisa'],
+    seed: internoDecision,
+    ready: [
+      'text="Decidi tu"',
+      'text="Pubblico i prezzi per i rivenditori solo nell’area riservata?"',
+      'role=button[name="Rispondi e riprendi"]',
+      'text="Storico decisioni · 2"',
+    ],
+  },
+  'space-question': {
+    shows: 'Aurora request where an agent of the team asks Anna a question',
+    members: ['giulia'],
+    seed: spaceQuestion,
+    ready: ['text="Attende risposta da @anna"', 'text=Quale delle due versioni', 'role=button[name="Rispondi e sblocca"]'],
+  },
   'space-decision': {
     shows: 'Aurora request where Anna has a decision to make',
     members: ['giulia'],
@@ -226,6 +282,7 @@ export const screens = {
       'text="Inviato · Team"',
       'text="#colloqui"',
       'text="Scegliere le domande"',
+      'text=Attende risposta da @elisa',
       'text="#vecchio-listino"',
     ],
   },

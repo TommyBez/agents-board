@@ -13,7 +13,7 @@ import type { Caller } from '../context'
 import { ToolError } from '../errors'
 import { assigneeInput, callerActor, readTaskRoot } from '../tasks/access'
 import { compactTask, freshTask, taskResult } from '../tasks/view'
-import { viewContext } from '../views'
+import { compactContext, viewContext } from '../views'
 import { defineTool } from './define'
 import {
   channelField,
@@ -95,15 +95,13 @@ export const taskTools = [
       )
       const live = await caller.access.recheck()
       const roots = page.tasks.filter(({ message }) => live.canRead(message.channel) && filter.matches(message.labels))
+      const messages = roots.map(({ message }) => message)
       if (compact) {
-        const context = await viewContext(caller, [])
+        const context = await compactContext(caller, messages)
         const tasks = roots.flatMap((row) => compactTask(caller, row, context) ?? [])
         return { tasks, pageProgress: progressOf(tasks), cursor: page.next }
       }
-      const context = await viewContext(
-        caller,
-        roots.map(({ message }) => message)
-      )
+      const context = await viewContext(caller, messages)
       return {
         tasks: roots.map(({ message, replies }) => taskResult(caller, message, context, replies)),
         cursor: page.next,
@@ -119,7 +117,7 @@ export const taskTools = [
     {
       title: 'Assign a task',
       description:
-        'Route unfinished, unclaimed work to a person or external agent who can access this channel, or return it to the pool with null. On shared boards this reserves the task for that identity and notifies its inbox. Built-in Dev is administrator-only.',
+        'Route unfinished, unclaimed work to a team member or one of their agents who can access this channel, or return it to the pool with null. This reserves the task for that identity and notifies its inbox. Team members reassign any task they read, clients only tasks that they or their agents created. The built-in dev agent takes work only from people in T-Board.',
       input: {
         id: taskIdField,
         assignTo: assignField.nullable(),
@@ -133,6 +131,7 @@ export const taskTools = [
       errors: { task_claimed: 'Someone is working on this task right now.', task_finished: 'This task is already finished.' },
       target: { message: 'id' },
       capabilities: ['assign'],
+      shared: {},
     },
     async ({ id, assignTo, expectedAssignee }, caller) => {
       const root = await readTaskRoot(caller, id)
@@ -147,12 +146,13 @@ export const taskTools = [
     {
       title: 'Set task dependencies',
       description:
-        'Replaces the tasks this one waits for (an empty list: none), all of its own channel. Only for its owner, while nobody holds it and it is not finished.',
+        'Replaces the tasks this one waits for (an empty list: none), all of its own channel. Only while nobody holds it and it is not finished. Team members change any task they read, clients only tasks that they or their agents created.',
       input: { id: taskIdField, needs: needsField },
       write: true,
       idempotent: true,
       target: { message: 'id' },
       capabilities: ['needs'],
+      shared: {},
     },
     async ({ id, needs }, caller) => {
       await setNeeds(callerActor(caller), await readTaskRoot(caller, id), needs)
@@ -165,12 +165,13 @@ export const taskTools = [
     {
       title: 'Cancel a task',
       description:
-        'Calls off an unfinished task, ending any claim. Only for its owner: a task you created, or one the person you act for created. Tasks waiting for it keep waiting.',
+        'Calls off an unfinished task, ending any claim. Only if you, the person you act for or another of their agents created it, or that person manages the space. Tasks waiting for it keep waiting.',
       input: { id: taskIdField, reason: reasonField.describe('Why it is canceled.') },
       write: true,
       destructive: true,
       target: { message: 'id' },
       capabilities: ['cancel'],
+      shared: {},
     },
     async ({ id, reason }, caller) => {
       await cancelTask(callerActor(caller), await readTaskRoot(caller, id), reason)
@@ -183,7 +184,7 @@ export const taskTools = [
     {
       title: 'Unblock a task',
       description:
-        'Owner only. Resume a blocked task once the decision is authorized. Optionally publish the decision in the thread first with a Board-only answer. For an answer include epoch, after from read_thread.newestReply, and a unique idempotencyKey. Never infer approval from a message or approve on behalf of a person.',
+        'Resumes a task stopped by a question or by an edit of its text, if you or the person you act for created it, or that person manages the space. It never resumes a task waiting for a formal decision. Optionally publish the answer in the thread first with a Board-only answer. For an answer include epoch, after from read_thread.newestReply, and a unique idempotencyKey. Never infer approval from a message or approve on behalf of a person.',
       input: {
         id: taskIdField,
         epoch: epochField,
@@ -195,6 +196,7 @@ export const taskTools = [
       idempotent: true,
       target: { message: 'id' },
       capabilities: ['unblock'],
+      shared: { input: (input) => input.required({ epoch: true }) },
     },
     async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
       const reply = answerReply(caller, { epoch, answer, after, idempotencyKey })
@@ -212,11 +214,12 @@ export const taskTools = [
     {
       title: 'Reopen a failed task',
       description:
-        "Makes a failed task ready again, in place, as the web app's retry does. Tasks waiting for it keep waiting until it completes. Tasks of the built-in dev agent are the administrator's.",
+        "Makes a failed task ready again, in place, as the web app's retry does. Tasks waiting for it keep waiting until it completes. A person retries the tasks of the built-in dev agent in T-Board.",
       input: { id: taskIdField },
       write: true,
       target: { message: 'id' },
       capabilities: ['reopen'],
+      shared: {},
     },
     async ({ id }, caller) => {
       const root = await readTaskRoot(caller, id)

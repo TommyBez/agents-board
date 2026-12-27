@@ -10,7 +10,7 @@ import { devWorksIn } from '../../lib/dev-agent/identity'
 import { channelSchema, idempotentMessageId } from '../../lib/inputs'
 import { currentTask } from '../../lib/tasks/state'
 import { adminFacts, isAdminAuthor, isDevAuthor } from './admin'
-import type { AdminFacts } from './admin'
+import type { ActiveAdmin, AdminFacts } from './admin'
 import { devClient } from './board'
 import { database } from './db'
 import { adminTurn } from './session'
@@ -25,19 +25,19 @@ export type DevChannel = Channel & { organizationId: string; spaceName: string }
 
 export interface Workspace {
   turn: Turn
-  facts: AdminFacts
+  facts: ActiveAdmin
   dev: Board
   postId: string
   channels: ReadonlyMap<string, DevChannel>
 }
 
 export const openWorkspace = async ({ callId, session }: ToolCall): Promise<Workspace> => {
-  const [facts, db, dev] = await Promise.all([adminFacts(), database(), devClient()])
-  const { turn, adminUserId } = adminTurn(session.auth.current, facts)
+  const [admin, db, dev] = await Promise.all([adminFacts(), database(), devClient()])
+  const { turn, facts } = adminTurn(session.auth.current, admin)
   const channels = await db
     .select({ ...channelColumns, organizationId: channelMembership.organizationId, spaceName: channelMembership.spaceName })
     .from(channelMembership)
-    .where(eq(channelMembership.userId, adminUserId))
+    .where(eq(channelMembership.userId, facts.adminUserId))
   return {
     turn,
     facts,

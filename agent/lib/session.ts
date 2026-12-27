@@ -94,10 +94,10 @@ export const admittedTurn = (caller: CallerLike | null | undefined): Turn => {
   return turn
 }
 
-export const adminTurn = (caller: CallerLike | null | undefined, facts: AdminFacts): { turn: Turn; adminUserId: string } => {
+export const adminTurn = (caller: CallerLike | null | undefined, facts: AdminFacts): { turn: Turn; facts: ActiveAdmin } => {
   const turn = authorizedTurn(caller)
   if (!turn || !isAdminCaller(caller, facts)) {
     throw new Error(ADMIN_ONLY)
   }
-  return { turn, adminUserId: facts.adminUserId }
+  return { turn, facts }
 }

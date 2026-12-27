@@ -1,39 +1,42 @@
 import { CircleHelp } from 'lucide-react'
 
-import { ActionForm } from '@/components/ui/action-form'
 import { formatDate } from '@/lib/dates'
-import { retryDecisionDelivery } from '@/lib/spaces/actions'
-import { decisionOutcome } from '@/lib/spaces/decision-state'
-import type { DecisionPhase } from '@/lib/spaces/decision-state'
-import type { Decision } from '@/lib/spaces/decisions'
 import { sideTitle } from '@/lib/spaces/model'
-import type { SpaceIntro } from '@/lib/spaces/model'
+import { decisionOutcome, decisionPhase } from '@/lib/tasks/decision-state'
+import type { DecisionPhase } from '@/lib/tasks/decision-state'
+import type { Decision } from '@/lib/tasks/decisions'
+import type { TaskPermissions } from '@/lib/tasks/permissions'
 
-import { DecisionForm } from './decision-form'
+import { DecisionForm, RetryForm, WithdrawForm } from './decision-form'
 import { body, Panel, subheading } from './panel'
 
 const TITLES: Record<DecisionPhase, string> = {
   preparing: 'Decisione in attesa',
   waiting: 'Decisione in attesa',
-  unassigned: 'Decisione in attesa',
   answered: 'Decisione registrata · ripresa in attesa',
   resumed: 'Decisione in attesa',
   revision: 'Modifiche richieste',
   expired: 'Serve una nuova proposta',
   superseded: 'Serve una nuova proposta',
+  withdrawn: 'Serve una nuova proposta',
 }
 
-interface DecisionCardProps {
-  space: SpaceIntro
-  record: Decision
-  phase: DecisionPhase
-  decides: boolean
-  who: string
+interface TaskDecisionsProps {
+  id: string
+  epoch: number
+  client: string | null
+  history: Decision[]
+  stopped: boolean
+  can: Pick<TaskPermissions, 'frozen' | 'withdraw'> | null
+  viewer: string | null
+  who: string | null
 }
 
-const decider = ({ handle }: Decision) => (handle === null ? 'Referente da indicare' : `@${handle}`)
+type DecisionCardProps = Omit<TaskDecisionsProps, 'history' | 'stopped'> & { record: Decision }
 
-export const DecisionCard = ({ space, record, phase, decides, who }: DecisionCardProps) => {
+const DecisionCard = ({ id, epoch, client, record, can, viewer, who }: DecisionCardProps) => {
+  const phase = decisionPhase(record)
+  const decides = record.handle === viewer
   const asked = decides && phase === 'waiting'
   return (
     <Panel className="space-y-4 border-amber-200 bg-amber-50/60 p-5 sm:p-6">
@@ -54,31 +57,25 @@ export const DecisionCard = ({ space, record, phase, decides, who }: DecisionCar
         <div>
           <dt className="text-muted-foreground text-xs">Chi decide</dt>
           <dd>
-            {decider(record)} · {sideTitle(record.side, space.name)}
+            @{record.handle} · {sideTitle(record.side, client)}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground text-xs">Visibile a</dt>
-          <dd>{space.name} e il team</dd>
+          <dd>Chi legge questo canale</dd>
         </div>
         <div>
           <dt className="text-muted-foreground text-xs">Entro il</dt>
           <dd>{formatDate(record.expiresAt)}</dd>
         </div>
       </dl>
-      {(phase === 'expired' || phase === 'unassigned' || phase === 'superseded') && (
-        <p className={body}>Incarico sospeso fino alla nuova proposta.</p>
+      {(phase === 'expired' || phase === 'superseded' || phase === 'withdrawn') && (
+        <p className={body}>Task fermo fino alla nuova proposta.</p>
       )}
       {phase === 'answered' && (
         <>
           <p className={body}>Risposta salvata. Consegna non confermata.</p>
-          {decides && (
-            <ActionForm action={retryDecisionDelivery.bind(null, { space: space.path, decision: record.id })}>
-              <button type="submit" className="button">
-                Riprova consegna
-              </button>
-            </ActionForm>
-          )}
+          {decides && <RetryForm id={id} decision={record.id} />}
         </>
       )}
       {phase === 'revision' && (
@@ -86,12 +83,14 @@ export const DecisionCard = ({ space, record, phase, decides, who }: DecisionCar
           Serve una nuova proposta da {who}. {record.answer}
         </p>
       )}
-      {asked && <DecisionForm space={space.path} key={record.id} id={record.id} version={record.version} />}
+      {asked && <DecisionForm key={record.id} answer={{ id, decision: record.id, version: record.version }} />}
+      {can?.frozen === true && <p className={body}>Il task non si può modificare finché la proposta è in valutazione.</p>}
+      {can?.withdraw === true && <WithdrawForm id={id} epoch={epoch} />}
     </Panel>
   )
 }
 
-export const DecisionHistory = ({ history }: { history: Decision[] }) => (
+const DecisionHistory = ({ history }: { history: Decision[] }) => (
   <details className="rounded-xl border bg-white p-4 text-sm">
     <summary className="font-medium">Storico decisioni · {history.length}</summary>
     {history.map((record) => (
@@ -101,10 +100,23 @@ export const DecisionHistory = ({ history }: { history: Decision[] }) => (
         </p>
         <p>{record.consequence}</p>
         <p className={body}>
-          {decider(record)} · {decisionOutcome(record)} · {formatDate(record.decidedAt ?? record.createdAt)}
+          @{record.handle} · {decisionOutcome(record)} · {formatDate(record.decidedAt ?? record.createdAt)}
         </p>
         {record.answer !== null && record.answer !== '' && <p>{record.answer}</p>}
       </div>
     ))}
   </details>
 )
+
+export const TaskDecisions = ({ history, stopped, ...shown }: TaskDecisionsProps) => {
+  const record = history.at(0)
+  if (!record) {
+    return stopped && shown.can?.withdraw === true && <WithdrawForm id={shown.id} epoch={shown.epoch} />
+  }
+  return (
+    <>
+      {(stopped || record.status === 'answered') && <DecisionCard {...shown} record={record} />}
+      {(history.length > 1 || record.status !== 'waiting' || !stopped) && <DecisionHistory history={history} />}
+    </>
+  )
+}

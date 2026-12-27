@@ -18,9 +18,9 @@ import { MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
 import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
 import { withExactMentions } from '@/lib/spaces/directory'
-import { INTERNO, isShared } from '@/lib/spaces/identity'
+import { isShared } from '@/lib/spaces/identity'
 import type { Space } from '@/lib/spaces/model'
-import type { TaskCapabilities } from '@/lib/tasks/policy'
+import type { TaskPermissions } from '@/lib/tasks/permissions'
 
 import { ToolError, notFound } from './errors'
 import { checkGrant, tokenOf } from './grant'
@@ -30,12 +30,11 @@ import { AGENT_NAME_PATTERN, IdentityError } from './identity-name'
 
 export interface CallableTool {
   name: string
-  capabilities?: readonly (keyof TaskCapabilities)[]
+  capabilities?: readonly (keyof TaskPermissions)[]
 }
 
 export interface Caller {
-  organizationId: string
-  space?: Space
+  space: Space
   member: Member & { handle: string }
   canWrite: boolean
   tools: readonly CallableTool[]
@@ -77,8 +76,7 @@ export const activeConnection = async (authInfo: AuthInfo | undefined) => {
     token,
     member,
     clientName,
-    organizationId: space.id,
-    space: isShared(space) ? space : undefined,
+    space,
     canWrite: scopes.includes(MCP_WRITE_SCOPE),
   }
 }
@@ -108,14 +106,14 @@ const rootIn = async (access: ChannelAccess, messageId: string): Promise<Message
   return root
 }
 
-const accessFor = async ({ token, organizationId, space, member: { userId } }: Connection, target: CallTarget): Promise<ChannelAccess> => {
-  const scope = { organizationId, clientId: token.clientId }
+const accessFor = async ({ token, space, member: { userId } }: Connection, target: CallTarget): Promise<ChannelAccess> => {
+  const scope = { organizationId: space.id, clientId: token.clientId }
   const access = await channelAccess(db, userId, scope)
-  const name = !space && target !== 'directory' && target.createsChannel === true ? target.channel : undefined
+  const name = !isShared(space) && target !== 'directory' && target.createsChannel === true ? target.channel : undefined
   if (name === undefined || access.named(name) || !CHANNEL_PATTERN.test(name)) {
     return access
   }
-  const opening = await openChannel(INTERNO, name, { userId, isPrivate: false })
+  const opening = await openChannel(space, name, { userId, isPrivate: false })
   if (!opening.ok) {
     throw new ToolError('channel_exists')
   }
@@ -123,7 +121,7 @@ const accessFor = async ({ token, organizationId, space, member: { userId } }: C
 }
 
 export const buildCaller = async (connection: Connection, options: CallerOptions): Promise<Caller> => {
-  const { token, organizationId, space, canWrite, member, clientName } = connection
+  const { token, space, canWrite, member, clientName } = connection
   const { target, tools } = options
   if (options.write && !canWrite) {
     throw new ToolError('insufficient_scope', `This tool needs the ${MCP_WRITE_SCOPE} scope. Reconnect and grant it.`)
@@ -139,7 +137,7 @@ export const buildCaller = async (connection: Connection, options: CallerOptions
       userHandle: member.handle,
       agentName: options.as ?? clientName ?? '',
       clientId: token.clientId,
-      organizationId,
+      organizationId: space.id,
       avatar: options.avatar,
     })
   } catch (error) {
@@ -154,19 +152,18 @@ export const buildCaller = async (connection: Connection, options: CallerOptions
   const channel = await channelInScope(target, access, options.write)
   let directory: Promise<Identities> | undefined
   let names: ReturnType<typeof actorNameMap> | undefined
-  const identities = async () => await (directory ??= listExternalAgentIdentities(organizationId))
+  const identities = async () => await (directory ??= listExternalAgentIdentities(space.id))
   return {
-    organizationId,
     space,
-    member: { ...member, isAdmin: !space && member.isAdmin },
+    member,
     canWrite,
     tools,
     identity,
     access,
     board: scopedBoard(access, profile, options.write, channel),
     identities,
-    actorNames: async () => await (names ??= space ? Promise.resolve(new Map<string, string>()) : actorNameMap()),
-    writeText: async (path, text, to) => await withExactMentions(text, { id: organizationId }, access.at(path), { to, identities }),
+    actorNames: async () => await (names ??= isShared(space) ? Promise.resolve(new Map<string, string>()) : actorNameMap()),
+    writeText: async (path, text, to) => await withExactMentions(text, space, access.at(path), { to, identities }),
     channel(name) {
       const named = access.named(name)
       if (!named) {
@@ -180,7 +177,7 @@ export const buildCaller = async (connection: Connection, options: CallerOptions
       if (!grant.ok) {
         throw new ToolError('unauthorized', `${grant.reason} Nothing more is returned on this call.`)
       }
-      if (space && !current.canRead(space.path)) {
+      if (isShared(space) && !current.canRead(space.path)) {
         throw new ToolError('forbidden')
       }
       if (options.write && !grant.scopes.includes(MCP_WRITE_SCOPE)) {

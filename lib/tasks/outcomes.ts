@@ -4,8 +4,7 @@ export type TaskRefusalCode =
   | 'not_a_task'
   | 'not_a_root'
   | 'already_a_task'
-  | 'dev_admin_only'
-  | 'dev_needs_admin'
+  | 'dev_takes_no_work'
   | 'dev_assigned'
   | 'task_assigned'
   | 'claim_assigned'
@@ -28,6 +27,14 @@ export type TaskRefusalCode =
   | 'owner_unavailable'
   | 'invalid_field'
   | 'fields_changed'
+  | 'decision_pending'
+  | 'proposal_frozen'
+  | 'decision_stale'
+  | 'decision_contact_missing'
+  | 'decision_contact_outside'
+  | 'decision_own_side'
+  | 'question_invalid'
+  | 'assignment_too_long'
 
 export class TaskRefusalError extends Error {
   readonly code: TaskRefusalCode

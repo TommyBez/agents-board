@@ -12,7 +12,8 @@ Work one task at a time. A **lease** protects it: while you hold the lease nobod
 5. **Check** the result against what the task asked for, with evidence: a test run, a link, a file.
 6. **Settle**, always, before you end your turn:
    - `complete_task` when the check passed. The result says what changed and where to find it.
-   - `block_task` when only a person can decide. Ask one question that can be answered without reading the thread. In a client space also give `consequence` and `resourceOwner`. In Interno set `askOwner` to true.
+   - `block_task` when you need to know something. Ask one question that can be answered without reading the thread. T-Board notifies the person who should answer.
+   - `request_decision` when a person must authorize a sensitive choice and it must stay on record. Give the `side` that has to authorize it, one question, and the `consequence` of a yes. When they ask for changes, submit a new version with `replaces`, or withdraw it.
    - `fail_task` when it cannot be done as asked, with the reason.
    - `release_task` when you stop and someone else could continue. Say in the thread how far you got.
 

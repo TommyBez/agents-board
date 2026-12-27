@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { before, test } from 'node:test'
+import { before, mock, test } from 'node:test'
 
 import { authorizeThread, beginDelivery, createDispatch, finishDelivery, pendingTaskDispatches } from '../../lib/dev-agent/records.ts'
 import { ADMIN, storeClaim } from '../../lib/testing/claims.mjs'
 import { testDatabase } from '../../lib/testing/database.mjs'
-import { archiveChannel, createMember, joinChannel, makePrivate, registerChannel } from '../../lib/testing/workspace.mjs'
+import { archiveChannel, createMember, joinChannel, makePrivate, registerChannel, storeDecision } from '../../lib/testing/workspace.mjs'
 import { prepareDispatch, workContext } from './work.ts'
 
 const facts = { adminUserId: ADMIN, adminHandle: 'anna', appPrincipal: 'team' }
@@ -53,10 +53,20 @@ test('only the authorized epoch of a ready task may be claimed', async () => {
   assert.equal(lapsed.task, 'claim')
   assert.equal(await dispatchStatus(claimUntil(Date.now() + 60_000), assignment), 'refused')
   await Promise.all(
-    [{ epoch: 3 }, { state: 'claimed' }, { state: 'blocked' }, { for: 'other+dev' }].map(async (change) => {
+    [{ epoch: 3 }, { state: 'claimed' }, { state: 'completed' }, { for: 'other+dev' }].map(async (change) => {
       assert.equal(await dispatchStatus(changedTo(change), assignment), 'refused', JSON.stringify(change))
     })
   )
+})
+
+test('Dev works on a task whose text someone else wrote, while a message wakes it only from the administrator', async () => {
+  const written = { ...root, by: { principal: 'team', profile: 'mara' }, task: { ...task, by: 'team+mara' } }
+  const assignment = { ...request, kind: 'task', messageId: written.id, taskEpoch: task.epoch }
+  const work = await prepareDispatch(db, board(written), assignment, facts)
+  assert.equal(work.status, 'ready')
+  assert.equal(work.task, 'claim')
+  assert.equal(work.trigger.text, written.text)
+  assert.equal(await dispatchStatus(board(written), { ...request, messageId: written.id }), 'refused')
 })
 
 test('a mention grants authority only for the actual admin message in its original thread', async () => {
@@ -128,9 +138,95 @@ test('a second reply to a blocked task steers the turn that the first one resume
   assert.equal(blockedAgain.task, null)
 })
 
+const STOPPED = { state: 'blocked', blocked: { kind: 'awaiting_approval', reason: 'In attesa del referente.' } }
+
+const threadOf = (id, changes, ...replies) => {
+  const opened = { ...root, id, task: { ...task, ...changes } }
+  const unblock = mock.fn()
+  return { unblock, team: { ...board(opened, ...replies), tasks: { unblock } } }
+}
+
+const received = async (id, text) => {
+  const message = { ...reply, id: `${id}-r`, text }
+  const input = { ...request, threadId: id, messageId: message.id }
+  await authorizeThread(db, input)
+  const { id: dispatch } = await createDispatch(db, input)
+  return { message, attempt: await beginDelivery(db, dispatch) }
+}
+
+test('a reply does not resume a task waiting for a decision, and Dev still answers', async () => {
+  const id = 'm30'
+  const { message, attempt } = await received(id, 'Sì, procedi')
+  const { team, unblock } = threadOf(id, STOPPED, message)
+  await storeDecision(db, { taskId: id, deciderId: ADMIN, version: 2 })
+  await Array.fromAsync([null, task.epoch], async (taskEpoch) => {
+    const work = await prepareDispatch(db, team, { ...attempt, taskEpoch }, facts)
+    assert.equal(work.status, 'ready')
+    assert.equal(work.task, null)
+    assert.equal(work.trigger.text, message.text)
+    assert.equal(workContext(work, facts).at(-1), 'Il task m30 è fermo: aspetta la decisione formale v2 di @admin.')
+  })
+  assert.equal(unblock.mock.callCount(), 0)
+})
+
+test('the receipt of a confirmed decision resumes the task at its epoch', async () => {
+  const id = 'm40'
+  const { message, attempt } = await received(id, 'Decisione v1 · Procediamo?')
+  await storeDecision(db, { taskId: id, deciderId: ADMIN, status: 'resumed', choice: 'accept', replyId: message.id })
+  const { team: ready, unblock } = threadOf(id, { state: 'ready' }, message)
+  const work = await prepareDispatch(db, ready, attempt, facts)
+  assert.equal(work.task, 'claim')
+  assert.equal(work.trigger.text, message.text)
+  await finishDelivery(db, attempt, { status: 'pending' })
+  const pending = await pendingTaskDispatches(db, request.channel)
+  const { taskEpoch } = pending.find(({ threadId }) => threadId === id)
+  assert.equal(taskEpoch, task.epoch)
+  assert.equal(unblock.mock.callCount(), 0)
+})
+
+test('the receipt of a confirmed decision never answers a later question', async () => {
+  const id = 'm50'
+  const { message, attempt } = await received(id, 'Decisione v1 · Procediamo?')
+  await storeDecision(db, { taskId: id, deciderId: ADMIN, status: 'resumed', choice: 'accept', replyId: message.id })
+  const { team, unblock } = threadOf(id, { state: 'blocked', blocked: { kind: 'needs_input', reason: 'Quale titolo?' } }, message)
+  const work = await prepareDispatch(db, team, attempt, facts)
+  assert.equal(work.status, 'ready')
+  assert.equal(work.task, null)
+  assert.equal(unblock.mock.callCount(), 0)
+})
+
+test('the receipt of a requested change opens a conversation without the task', async () => {
+  const id = 'm60'
+  const { message, attempt } = await received(id, 'Decisione v1 · Procediamo?')
+  await storeDecision(db, { taskId: id, deciderId: ADMIN, status: 'revision', choice: 'revise', replyId: message.id })
+  await Array.fromAsync([STOPPED, { state: 'ready' }], async (state) => {
+    const { team, unblock } = threadOf(id, state, message)
+    const work = await prepareDispatch(db, team, attempt, facts)
+    assert.equal(work.status, 'ready')
+    assert.equal(work.task, null)
+    assert.equal(unblock.mock.callCount(), 0)
+  })
+  const { team } = threadOf(id, STOPPED, message)
+  const stopped = await prepareDispatch(db, team, attempt, facts)
+  assert.equal(workContext(stopped, facts).at(-1), 'Il task m60 è fermo: serve una nuova proposta dopo la v1.')
+})
+
+test('a dispatch stored before the unblock waits for it', async () => {
+  const id = 'm70'
+  const dispatch = await createDispatch(db, { ...request, kind: 'task', threadId: id, messageId: id, taskEpoch: task.epoch })
+  const attempt = await beginDelivery(db, dispatch.id)
+  const { team: stopped } = threadOf(id, STOPPED)
+  const early = await prepareDispatch(db, stopped, attempt, facts)
+  assert.deepEqual(early, { status: 'deferred', note: 'blocked', boardWillWakeIt: true })
+  await finishDelivery(db, attempt, early)
+  const { team: ready } = threadOf(id, { state: 'ready' })
+  const work = await prepareDispatch(db, ready, await beginDelivery(db, dispatch.id), facts)
+  assert.equal(work.task, 'claim')
+})
+
 test('a reply waits while the claim of another delivery is not stored yet, and takes the task once that claim has lapsed', async () => {
-  const opened = { ...root, id: 'm30' }
-  const again = { ...reply, id: 'm31' }
+  const opened = { ...root, id: 'm80' }
+  const again = { ...reply, id: 'm81' }
   const record = { ...request, threadId: opened.id, messageId: again.id }
   await authorizeThread(db, record)
   const claimedUntil = (until) => ({

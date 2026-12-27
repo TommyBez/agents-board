@@ -1,4 +1,4 @@
-import type { Board, MessageView } from '@vercel/board'
+import type { Board, MessageView, TaskView } from '@vercel/board'
 
 import { INTERNAL_SCOPE, readableChannel } from '../../lib/channels/visibility'
 import type { Channel } from '../../lib/channels/visibility'
@@ -7,6 +7,10 @@ import { mentionsDev } from '../../lib/dev-agent/identity'
 import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../../lib/dev-agent/records'
 import type { DeliveryAttempt } from '../../lib/dev-agent/records'
 import { devTaskOf } from '../../lib/dev-agent/tasks'
+import { INTERNAL } from '../../lib/spaces/identity'
+import { currentDecision, decisionReceipt } from '../../lib/tasks/decisions'
+import type { Decision } from '../../lib/tasks/decisions'
+import { isFrozen, isStopped, isTaskRoot } from '../../lib/tasks/permissions'
 import { currentTask, isOpen } from '../../lib/tasks/state'
 import { isAdminAuthor } from './admin'
 import type { ActiveAdmin } from './admin'
@@ -15,26 +19,26 @@ type Assignment = {
   status: 'ready'
   root: MessageView
   trigger: MessageView
-} & ({ task: 'claim' | null } | { task: 'held'; epoch: number })
+} & ({ task: 'claim' } | { task: null; decision?: Decision } | { task: 'held'; epoch: number })
 
 type Work = Assignment & { channel: Channel }
 
-type Decision<Ready = Assignment> =
+type Verdict<Ready = Assignment> =
   | Ready
   | { status: 'refused' | 'expired'; note: string }
   | { status: 'deferred'; note: string; boardWillWakeIt: boolean }
   | { status: 'failed'; error: unknown }
 
-const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, facts: ActiveAdmin): Decision => {
-  const task = devTaskOf(currentTask(root), facts)
+const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, facts: ActiveAdmin): Verdict => {
+  const task = devTaskOf(currentTask(root), facts.appPrincipal)
   if (root.deleted || !task) {
-    return { status: 'refused', note: 'not a task the administrator gave Dev' }
+    return { status: 'refused', note: 'not a task of Dev' }
   }
   if (task.epoch !== epoch) {
     return { status: 'refused', note: 'task changed since authorization' }
   }
-  if (task.state === 'waiting') {
-    return { status: 'deferred', note: 'waiting', boardWillWakeIt: true }
+  if (task.state === 'waiting' || task.state === 'blocked') {
+    return { status: 'deferred', note: task.state, boardWillWakeIt: true }
   }
   if (task.state !== 'ready') {
     return { status: 'refused', note: `task is ${task.state}` }
@@ -48,15 +52,15 @@ const replyWork = async (
   trigger: MessageView,
   resumesTask: boolean,
   facts: ActiveAdmin
-): Promise<Decision> => {
-  const task = devTaskOf(root, facts)
+): Promise<Verdict> => {
+  const task = devTaskOf(root, facts.appPrincipal)
   if (task?.state === 'claimed') {
     const claim = await claimForTask(db, root.id)
     if (claim?.epoch === task.epoch) {
       return { status: 'ready', root, trigger, task: 'held', epoch: task.epoch }
     }
   }
-  const current = devTaskOf(currentTask(root), facts)
+  const current = devTaskOf(currentTask(root), facts.appPrincipal)
   if (current?.state === 'claimed') {
     return { status: 'deferred', note: 'another delivery is claiming the task', boardWillWakeIt: false }
   }
@@ -66,6 +70,13 @@ const replyWork = async (
   return { status: 'ready', root, trigger, task: null }
 }
 
+const restarts = (task: TaskView, { taskEpoch }: DeliveryAttempt, receipt: Pick<Decision, 'choice'> | undefined): boolean => {
+  if (receipt) {
+    return taskEpoch === null && receipt.choice !== 'revise' && isOpen(task.state) && task.state !== 'blocked'
+  }
+  return task.state === 'blocked' && (taskEpoch === null || taskEpoch === task.epoch)
+}
+
 const authorizedWork = async (
   db: Database,
   team: Board,
@@ -73,16 +84,20 @@ const authorizedWork = async (
   trigger: MessageView,
   record: DeliveryAttempt,
   facts: ActiveAdmin
-): Promise<Decision> => {
-  const task = devTaskOf(root, facts)
-  if (task?.state !== 'blocked' || (record.taskEpoch !== null && record.taskEpoch !== task.epoch)) {
+): Promise<Verdict> => {
+  const task = devTaskOf(root, facts.appPrincipal)
+  if (task && isStopped({ task })) {
+    return { status: 'ready', root, trigger, task: null, decision: await currentDecision(db, INTERNAL, root.id) }
+  }
+  if (!task || !restarts(task, record, await decisionReceipt(db, trigger.id))) {
     return await replyWork(db, root, trigger, record.taskEpoch !== null, facts)
   }
   try {
     if (!(await bindTaskResume(db, record, task.epoch))) {
       return { status: 'refused', note: 'dispatch withdrawn' }
     }
-    return await replyWork(db, await team.tasks.unblock(root.id), trigger, true, facts)
+    const resumed = task.state === 'blocked' ? await team.tasks.unblock(root.id) : root
+    return await replyWork(db, resumed, trigger, true, facts)
   } catch (error) {
     return { status: 'failed', error }
   }
@@ -94,7 +109,7 @@ const messageWork = async (
   { root, replies }: { root: MessageView; replies: MessageView[] },
   record: DeliveryAttempt,
   facts: ActiveAdmin
-): Promise<Decision> => {
+): Promise<Verdict> => {
   const trigger = root.id === record.messageId ? root : replies.find((message) => message.id === record.messageId)
   if (!trigger || trigger.deleted) {
     return { status: 'refused', note: 'message not found' }
@@ -108,7 +123,7 @@ const messageWork = async (
   return await authorizedWork(db, team, root, trigger, record, facts)
 }
 
-export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Decision<Work>> => {
+export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Verdict<Work>> => {
   if (isExpired(record)) {
     return { status: 'expired', note: 'expired' }
   }
@@ -130,6 +145,14 @@ export const prepareDispatch = async (db: Database, team: Board, record: Deliver
   return decision.status === 'ready' ? { ...decision, channel } : decision
 }
 
+const stoppedLine = (root: MessageView, { version, handle, ...decision }: Decision): string => {
+  const reason =
+    isTaskRoot(root) && isFrozen(root, decision)
+      ? `aspetta la decisione formale v${version} di @${handle}`
+      : `serve una nuova proposta dopo la v${version}`
+  return `Il task ${root.id} è fermo: ${reason}.`
+}
+
 export const workContext = (work: Work, facts: ActiveAdmin): string[] => {
   const where = `nel canale #${work.channel.name}, thread ${work.root.id}`
   if (work.task === 'claim' && work.trigger.id === work.root.id) {
@@ -138,5 +161,8 @@ export const workContext = (work: Work, facts: ActiveAdmin): string[] => {
     ]
   }
   const message = `Messaggio di @${facts.adminHandle} (amministratore) ${where}, messaggio ${work.trigger.id}.`
-  return [work.task ? `${message} Lavori sul task ${work.root.id}, già preso a tuo nome.` : message]
+  if (work.task === null) {
+    return [message, ...(work.decision ? [stoppedLine(work.root, work.decision)] : [])]
+  }
+  return [`${message} Lavori sul task ${work.root.id}, già preso a tuo nome.`]
 }

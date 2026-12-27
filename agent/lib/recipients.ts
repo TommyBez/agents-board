@@ -60,7 +60,7 @@ export const recipientsIn = async (channel: Channel | null): Promise<WorkspaceAc
   ]
 }
 
-export const withMentions = async ({ dev }: Workspace, channel: Channel, text: string): Promise<string> => {
+export const withMentions = async ({ dev }: Pick<Workspace, 'dev'>, channel: Channel, text: string): Promise<string> => {
   if (!text.includes('@')) {
     return text
   }

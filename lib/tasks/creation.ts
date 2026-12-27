@@ -2,19 +2,19 @@ import 'server-only'
 import { BoardError, createTasksInChunks } from '@vercel/board'
 import type { Board, MessageView, NewTaskOptions, TaskInBatch } from '@vercel/board'
 
-import { DEV_PROFILE } from '@/lib/agents'
 import { mapInBatches } from '@/lib/batches'
 import { team } from '@/lib/board'
-import { boardPrincipal } from '@/lib/board/connection'
 import { asBoardError } from '@/lib/board/errors'
+import { isShared } from '@/lib/spaces/identity'
 
+import { receiversIn } from './actor'
+import type { TaskActor } from './actor'
 import { assigneeRecord } from './assignment'
-import { assertTaskAccess, checkAssignee, checkNeeds, claimToken } from './commands'
-import type { TaskActor } from './commands'
+import { assertTaskAccess, checkAssignee, checkNeeds, claimToken, followTask } from './commands'
 import { ASSIGNEE_LABEL } from './labels'
 import { MAX_NEEDS } from './limits'
 import { TaskRefusalError } from './outcomes'
-import { actsInPerson, mayInstructDev } from './policy'
+import { actsInPerson } from './permissions'
 
 interface StepInput {
   key?: string
@@ -34,7 +34,7 @@ const assignment = async (writer: Board, assignee: string | null, labels?: Recor
 }
 
 export const planBatch = async (actor: TaskActor, channel: string, steps: StepInput[]): Promise<TaskInBatch[]> => {
-  const directory = await actor.assignable(channel)
+  const receivers = await receiversIn(actor, channel)
   const keys = new Set(steps.flatMap((step) => (step.key === undefined ? [] : [step.key])))
   if (keys.size !== steps.filter((step) => step.key !== undefined).length) {
     throw new TaskRefusalError('duplicate_key')
@@ -49,7 +49,7 @@ export const planBatch = async (actor: TaskActor, channel: string, steps: StepIn
   )
   for (const { assignee } of steps) {
     if (assignee !== null) {
-      checkAssignee(directory, assignee)
+      checkAssignee(receivers, assignee)
     }
   }
   return await mapInBatches(steps, 8, async (step) => {
@@ -92,7 +92,7 @@ const tasksCreated = async (actor: TaskActor, roots: MessageView[]): Promise<boo
   const handedBy = actsInPerson(actor) ? actor.person.userId : undefined
   const followUps = await Promise.allSettled(
     roots.map(async (after) => {
-      await actor.taskChanged({ before: null, after, handedBy })
+      await followTask(actor.space, { before: null, after, handedBy })
     })
   )
   const failed = followUps.find((result) => result.status === 'rejected')
@@ -111,12 +111,12 @@ interface NewTask {
 
 const routing = async (actor: TaskActor, channel: string, input: NewTask) => {
   const { assignee } = input
-  const [needs, directory] = await Promise.all([
+  const [needs, receivers] = await Promise.all([
     checkNeeds(actor, channel, input.needs),
-    assignee === null ? null : actor.assignable(channel),
+    assignee === null ? null : receiversIn(actor, channel),
   ])
-  if (assignee !== null && directory) {
-    checkAssignee(directory, assignee)
+  if (assignee !== null && receivers) {
+    checkAssignee(receivers, assignee)
   }
   if (input.claim !== undefined && assignee !== null && assignee !== actor.profile) {
     throw new TaskRefusalError('claim_assigned')
@@ -144,7 +144,7 @@ export const createTask = async (
     labels,
     id: input.id,
     ...(attachments ? { attachments } : {}),
-    ...(actor.shared || input.noSync === true ? { noSync: true } : {}),
+    ...(isShared(actor.space) || input.noSync === true ? { noSync: true } : {}),
     ...claim,
   })
   await tasksCreated(actor, [created.claim?.task ?? created.task])
@@ -159,9 +159,6 @@ export const promoteThread = async (actor: TaskActor, original: MessageView, id:
     throw new TaskRefusalError('already_a_task')
   }
   const route = await routing(actor, original.channel, input)
-  if (input.assignee === DEV_PROFILE && !mayInstructDev(actor.person, original, await boardPrincipal(team))) {
-    throw new TaskRefusalError('dev_needs_admin')
-  }
   await assertTaskAccess(actor, original.channel)
   const created = await actor.board.tasks.create({ re: original.id }, { needs: route.needs, for: route.for, ...route.claim })
   const devStarted = await tasksCreated(actor, [created.task])

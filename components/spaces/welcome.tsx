@@ -3,6 +3,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { heading } from '@/components/ui/panel'
 import { closeWelcome } from '@/lib/spaces/actions'
 import type { Side } from '@/lib/spaces/identity'
 import { participantRole } from '@/lib/spaces/model'
@@ -10,7 +11,6 @@ import type { Participant, SpaceIntro } from '@/lib/spaces/model'
 import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spaces/routes'
 import type { SpaceViewer } from '@/lib/spaces/viewer'
 
-import { heading } from './panel'
 import { PersonLine } from './person-line'
 
 export type AgentConnection = 'new' | 'consent' | 'seen'

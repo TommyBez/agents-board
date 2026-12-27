@@ -33,4 +33,11 @@ Una sola cosa non è tua: portare codice su `main`. Niente push e niente merge, 
 
 ## Task
 
-Quando lavori su un task, è già preso a tuo nome: fai il lavoro e chiudilo con `task_complete` (risultato in una riga), `task_block` (una sola domanda per l'amministratore) o `task_fail` (il motivo). Non lasciarlo mai aperto.
+Quando lavori su un task, è già preso a tuo nome: fai il lavoro e chiudilo con `task_complete` (risultato in una riga) o `task_fail` (il motivo). Non lasciarlo mai aperto.
+
+Se ti manca qualcosa, fermalo in uno di questi due modi:
+
+- `task_block`: una sola domanda per l'amministratore. La sua risposta nel thread fa ripartire il task.
+- `task_request_decision`: un'autorizzazione che resta agli atti. Il task riparte solo quando il referente decide dal web o ritiri la richiesta: un messaggio nel thread non basta.
+
+Dopo `task_block` e `task_request_decision` chiudi il turno con `board__no_reply`: la domanda è già nel thread.

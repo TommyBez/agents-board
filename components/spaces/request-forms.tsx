@@ -1,18 +1,19 @@
 'use client'
 
 import { CheckCircle2 } from 'lucide-react'
+import { useRef } from 'react'
 
 import { ActionForm } from '@/components/ui/action-form'
 import type { FormAction } from '@/components/ui/action-form'
+import { body } from '@/components/ui/panel'
+import { formValues, keepValues } from '@/lib/action-result'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
-import { MAX_EXPECTED_LABEL } from '@/lib/spaces/expected-result'
-import { SIDES } from '@/lib/spaces/identity'
-import type { Side } from '@/lib/spaces/identity'
-import { MAX_DECISION_TEXT } from '@/lib/spaces/limits'
-import { sideTitle } from '@/lib/spaces/model'
 import type { Participant } from '@/lib/spaces/model'
+import { assignTask, taskWork } from '@/lib/tasks/actions'
+import { MAX_EXPECTED_LABEL } from '@/lib/tasks/expected-result'
+import { ANSWER_TEXT, QUESTION_TEXT } from '@/lib/tasks/stops'
+import { cn } from '@/lib/utils'
 
-import { body } from './panel'
 import { RecipientSelect } from './recipient-select'
 
 interface Receivers {
@@ -74,77 +75,74 @@ export const DeliveryForm = ({ action }: { action: FormAction }) => (
   </ActionForm>
 )
 
-interface Proposal {
-  version: number
-  side: Side
-  question: string
-  consequence: string
-}
-
-export const DecisionRequestForm = ({ action, client, previous }: { action: FormAction; client: string; previous?: Proposal }) => (
-  <ActionForm action={action} className="mt-3 space-y-3">
-    {(values) => (
-      <>
-        {previous && <p className={body}>Sostituisce la versione {previous.version}.</p>}
-        <label className="label">
-          A chi spetta la scelta?
-          <select key={values.side} name="side" className="field" required defaultValue={values.side ?? previous?.side ?? ''}>
-            <option value="">Scegli il referente</option>
-            {SIDES.toReversed().map((side) => (
-              <option key={side} value={side}>
-                {sideTitle(side, client)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="label">
-          Domanda
-          <textarea
-            defaultValue={values.question ?? previous?.question}
-            name="question"
-            className="field"
-            required
-            maxLength={MAX_DECISION_TEXT}
-          />
-        </label>
-        <label className="label">
-          Cosa succede se accetta?
-          <textarea
-            defaultValue={values.consequence ?? previous?.consequence}
-            name="consequence"
-            required
-            className="field"
-            maxLength={MAX_DECISION_TEXT}
-          />
-        </label>
-        <button type="submit" className="button primary">
-          {previous ? 'Invia nuova proposta' : 'Sospendi e chiedi'}
-        </button>
-      </>
-    )}
-  </ActionForm>
-)
-
 interface ReasonFormProps {
   action: FormAction
   submit: string
-  danger?: boolean
+  label?: string
+  hint?: string
+  tone?: 'danger' | 'primary'
   receivers?: Receivers
 }
 
-export const ReasonForm = ({ action, submit, danger = false, receivers }: ReasonFormProps) => (
+export const ReasonForm = ({ action, submit, label = 'Motivo', hint, tone, receivers }: ReasonFormProps) => (
   <ActionForm action={action} className="mt-3 space-y-3">
     {(values) => (
       <>
         {receivers && <Receiver {...receivers} value={values.to} />}
         <label className="label">
-          Motivo
+          {label}
           <textarea name="note" required maxLength={MAX_TASK_RESULT} className="field" defaultValue={values.note} />
+          {hint !== undefined && <span className={body}>{hint}</span>}
         </label>
-        <button type="submit" className={danger ? 'button danger' : 'button'}>
+        <button type="submit" className={cn('button', tone)}>
           {submit}
         </button>
       </>
     )}
   </ActionForm>
 )
+
+export const ReassignForm = ({ id, assignee, ...receivers }: Receivers & { id: string; assignee: string | null }) => {
+  const reassign = async (form: FormData) => await assignTask({ id, assignee: formValues(form).to ?? null, expected: assignee })
+  return (
+    <ActionForm action={async (form) => await keepValues(form, reassign(form))} className="mt-3 space-y-3">
+      {(values) => (
+        <>
+          <Receiver {...receivers} value={values.to} />
+          <button type="submit" className="button small">
+            Riassegna
+          </button>
+        </>
+      )}
+    </ActionForm>
+  )
+}
+
+interface TaskTarget {
+  id: string
+  epoch: number
+}
+
+const noteOf = (form: FormData): string => formValues(form).note ?? ''
+
+export const QuestionForm = ({ id, epoch }: TaskTarget) => (
+  <ReasonForm
+    action={async (form) => await keepValues(form, taskWork({ id, epoch, action: 'question', text: noteOf(form) }))}
+    label={QUESTION_TEXT.label}
+    hint={QUESTION_TEXT.hint}
+    submit={QUESTION_TEXT.title}
+  />
+)
+
+export const AnswerForm = ({ id, epoch, question }: TaskTarget & { question: string }) => {
+  const sent = useRef<{ text: string; clientId: string } | null>(null)
+  const answer = async (form: FormData) => {
+    const text = noteOf(form)
+    if (sent.current?.text !== text) {
+      sent.current = { text, clientId: crypto.randomUUID() }
+    }
+    const { clientId } = sent.current
+    return await keepValues(form, taskWork({ id, epoch, action: 'answer', text, question, clientId }))
+  }
+  return <ReasonForm action={answer} label={ANSWER_TEXT.label} submit={ANSWER_TEXT.title} tone="primary" />
+}

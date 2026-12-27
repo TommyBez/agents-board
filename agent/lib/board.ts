@@ -16,10 +16,15 @@ export const boardClient = async (): Promise<Board | null> => {
   return (client = board(sharedBoardOptions()))
 }
 
-export const devClient = async (): Promise<Board> => {
+export const appClient = async (): Promise<Board> => {
   const team = await boardClient()
   if (!team) {
     throw new Error('Il board non è raggiungibile.')
   }
+  return team
+}
+
+export const devClient = async (): Promise<Board> => {
+  const team = await appClient()
   return team.as(DEV_PROFILE)
 }

@@ -150,7 +150,7 @@ test('late settlement leaves a new holder, live lease, blocked task or reassignm
   )
 })
 
-test('blocking preserves the approval reason and both blocking and failing relinquish the claim', async () => {
+test('blocking keeps the kind of the stop, and both blocking and failing relinquish the claim', async () => {
   const events = []
   const board = {
     tasks: {
@@ -160,15 +160,17 @@ test('blocking preserves the approval reason and both blocking and failing relin
       }),
     },
   }
-  const block = { action: 'block', text: 'Publish?', kind: 'awaiting_approval' }
+  const question = { action: 'block', text: 'Which title?', kind: 'needs_input' }
+  const decision = { action: 'block', text: 'Publish?', kind: 'awaiting_approval' }
   const fail = { action: 'fail', text: 'No permission' }
-  await Array.fromAsync([block, fail], async (outcome) => {
-    const claim = await storeClaim(db, proof(outcome.action))
+  await Array.fromAsync([question, decision, fail], async (outcome) => {
+    const claim = await storeClaim(db, proof(outcome.kind ?? outcome.action))
     assert.equal(await settleClaim(db, board, claim, outcome), true)
     assert.equal(await claimForTask(db, claim.taskId), null)
   })
   assert.deepEqual(events, [
-    { id: 'block', text: 'Publish?', kind: 'awaiting_approval' },
+    { id: 'needs_input', text: 'Which title?', kind: 'needs_input' },
+    { id: 'awaiting_approval', text: 'Publish?', kind: 'awaiting_approval' },
     { id: 'fail', text: 'No permission' },
   ])
 })

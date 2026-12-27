@@ -56,8 +56,8 @@ export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProp
             key={task.id}
           >
             <span className="flex w-full items-center justify-between gap-2">
-              <TaskStateBadge state={task.state} />
-              <ChevronRight size={14} className="text-muted-foreground" />
+              <TaskStateBadge {...task} />
+              <ChevronRight size={14} className="text-muted-foreground shrink-0" />
             </span>
             <span className="line-clamp-2 text-[14px] leading-5 font-medium wrap-anywhere">{snippet(task.text)}</span>
             <TaskPerson task={task} />

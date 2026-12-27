@@ -31,12 +31,12 @@ export const agentMentions = async (identities: Identities) => {
 }
 
 interface Presence {
-  channel?: Channel
+  channel?: Pick<Channel, 'path' | 'isPrivate'>
   agents?: ReadonlySet<string>
   identities?: () => Promise<Identities>
 }
 
-const membersIn = async (spaceId: string, channel: Channel | undefined) => {
+const membersIn = async (spaceId: string, channel: Presence['channel']) => {
   const inside = channel?.isPrivate === true ? await memberIds(channel.path) : undefined
   return await db
     .select({

@@ -6,12 +6,12 @@ import { needsChannel } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { inboxItem, inboxPage } from '@/lib/inbox/board'
 import { fieldFilter } from '@/lib/tasks/labels'
-import { holdsClaim, isTaskRoot } from '@/lib/tasks/policy'
+import { holdsClaim, isTaskRoot } from '@/lib/tasks/permissions'
 import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
 
 import { callerActor } from '../tasks/access'
 import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
-import { viewContext } from '../views'
+import { compactContext } from '../views'
 import { defineTool } from './define'
 import { connectionInfo } from './directory'
 import { INBOX_ERRORS } from './inbox'
@@ -58,10 +58,10 @@ export const briefingTools = [
         }
       }
       const queues = readQueues()
-      const [page, tasks, context, connection] = await Promise.all([
+      const [page, tasks, names, connection] = await Promise.all([
         inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
         queues,
-        viewContext(caller, []),
+        caller.actorNames(),
         connectionInfo(caller),
       ])
       const live = await caller.access.recheck()
@@ -75,7 +75,7 @@ export const briefingTools = [
             const { id, thread, first, last, at, reasons, unread, unreadTask } = inboxItem(raw, (message) => ({
               channel: caller.access.at(message.channel).name,
               from: handleOf(message),
-              preview: message.deleted ? '' : mentionsAsHandles(message.text, context.names).slice(0, PREVIEW_LENGTH),
+              preview: message.deleted ? '' : mentionsAsHandles(message.text, names).slice(0, PREVIEW_LENGTH),
             }))
             return { id, thread, channel: first.channel, from: last.from, at, reasons, unread, unreadTask, preview: last.preview }
           }),
@@ -91,13 +91,18 @@ export const briefingTools = [
       const assignments = assigned.tasks.filter(visible)
       const actor = callerActor(caller)
       const claims = claimed.tasks.filter(visible).filter(({ message }) => isTaskRoot(message) && holdsClaim(actor, message))
+      const blocked = decisions.tasks.filter(visible)
+      const context = await compactContext(
+        caller,
+        [...assignments, ...blocked].map(({ message }) => message)
+      )
       return {
         ...result,
         assigned: assignments.map((row) => compactTask(caller, row, context)).filter(Boolean),
         afterAssigned: assigned.next,
         claims: claims.map((row) => compactTask(caller, row, context)).filter(Boolean),
         afterClaims: claimed.next,
-        decisions: decisions.tasks.filter(visible).flatMap((row) => compactTask(caller, row, context) ?? []),
+        decisions: blocked.flatMap((row) => compactTask(caller, row, context) ?? []),
         afterDecisions: decisions.next,
       }
     }

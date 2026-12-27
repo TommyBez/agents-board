@@ -6,9 +6,9 @@ import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { formatDate } from '@/lib/dates'
 import { viaPerson } from '@/lib/mentions'
-import { expectedResult } from '@/lib/spaces/expected-result'
 import { sideTitle } from '@/lib/spaces/model'
 import type { Participant, SpaceIntro } from '@/lib/spaces/model'
+import { expectedResult } from '@/lib/tasks/expected-result'
 import type { NamedActor } from '@/lib/types'
 
 interface BubbleProps {

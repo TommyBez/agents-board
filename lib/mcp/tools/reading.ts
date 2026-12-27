@@ -119,7 +119,7 @@ export const readingTools = [
       ])
       const visible = page.filter((reply) => !reply.deleted)
       return {
-        ...(caller.space && thread.message.task ? { decision: await publicDecision(caller.space.id, root.id) } : {}),
+        ...(thread.message.task ? { decision: await publicDecision(caller.space.id, root.id) } : {}),
         root: thread.message.task ? taskResult(caller, thread.message, context) : messageView(thread.message, context),
         url: APP_URL + threadPath(channel.space, channel.name, root.id),
         ...(after === undefined && thread.message.task

@@ -30,12 +30,12 @@ const outcome = {
 }
 
 const askAgain = async ({ reviewer, id }, { epoch }) => {
-  const changed = await reviewer('block_task', {
+  const changed = await reviewer('request_decision', {
     id,
     epoch,
     replaces: 1,
-    reason: revisedQuestion,
-    resourceOwner: 'client',
+    side: 'client',
+    question: revisedQuestion,
     consequence: 'Le funzioni beta resteranno fuori dalla bozza.',
   })
   return changed.decision?.version === 2 ? 'revised' : 'unavailable'

@@ -7,8 +7,8 @@ import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { Invitations, Lifecycle, OpenWork, Participants, UnassignedTasks } from '@/components/spaces/access'
 import { ArchivedChannels, PrivateChannels } from '@/components/spaces/channels'
 import { AccessLayout } from '@/components/spaces/layouts'
-import { heading, link, Panel, subheading } from '@/components/spaces/panel'
 import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
+import { heading, link, Panel, subheading } from '@/components/ui/panel'
 import { channelsForManager } from '@/lib/channels/manage'
 import { requireOnboardedUser } from '@/lib/session'
 import type { SessionMember } from '@/lib/session'
@@ -16,6 +16,7 @@ import { isShared } from '@/lib/spaces/identity'
 import { spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { agentSettingsPath, spacePath } from '@/lib/spaces/routes'
+import { sessionIn } from '@/lib/spaces/session'
 
 import { spaceOf } from '../space'
 
@@ -196,7 +197,7 @@ const SpaceChannels = async ({ params }: { params: Params }) => {
 }
 
 const ChannelPanels = async ({ me, space }: { me: SessionMember; space: Space }) => {
-  const { closed, archived } = await channelsForManager(space)
+  const { closed, archived } = await channelsForManager(await sessionIn(me, space))
   return (
     <>
       <PrivateChannels space={space} viewer={me.handle} channels={closed} />

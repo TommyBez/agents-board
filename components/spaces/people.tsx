@@ -2,6 +2,7 @@ import { Bot, ChevronRight, ClipboardList, MessageSquare, ShieldCheck } from 'lu
 import Link from 'next/link'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { body, link, Panel, subheading } from '@/components/ui/panel'
 import { formatDate } from '@/lib/dates'
 import { setEmailReminders } from '@/lib/spaces/actions'
 import { SIDES } from '@/lib/spaces/identity'
@@ -13,7 +14,6 @@ import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spac
 import type { SpaceViewer } from '@/lib/spaces/viewer'
 
 import { DirectoryLayout, PERSON_ROW } from './layouts'
-import { body, link, Panel, subheading } from './panel'
 import { PersonLine } from './person-line'
 
 interface PeopleProps {

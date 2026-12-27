@@ -3,12 +3,11 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
 import { messageIdSchema } from '@/lib/inputs'
+import { isShared } from '@/lib/spaces/identity'
 
 import { handoffBrief, inspectTaskBrief, inspectWorkBrief, sharedHandoffBrief } from './briefs'
 import { activeConnection } from './context'
 import { AGENT_NAME_PATTERN } from './identity-name'
-import { callable } from './tools/define'
-import { createTaskTool } from './tools/task-creation'
 
 const agent = z.string().regex(AGENT_NAME_PATTERN).optional().describe('Stable agent name for this connection.')
 const id = messageIdSchema.describe('Task or message ID in T-Board.')
@@ -44,11 +43,11 @@ export const registerPrompts = (server: McpServer) => {
       argsSchema: z.object({ id, as: agent }),
     },
     async (args, ctx) => {
-      const connection = await activeConnection(ctx.http?.authInfo)
-      if (!connection.space) {
+      const { space, canWrite } = await activeConnection(ctx.http?.authInfo)
+      if (!isShared(space)) {
         return prompt(handoffBrief(args.id, args.as))
       }
-      return prompt(sharedHandoffBrief(args.id, callable(createTaskTool, connection), args.as))
+      return prompt(sharedHandoffBrief(args.id, canWrite, args.as))
     }
   )
 }

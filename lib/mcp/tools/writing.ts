@@ -4,10 +4,14 @@ import { mentionedActors } from '@vercel/board/schemas'
 import { z } from 'zod'
 
 import { actorHandle } from '@/lib/board/connection'
+import { db } from '@/lib/db'
 import { REACTIONS } from '@/lib/messages/reactions'
 import { MAX_STATUS } from '@/lib/messages/typing'
-import { labelTask } from '@/lib/tasks/commands'
-import { isTaskRoot } from '@/lib/tasks/policy'
+import { isShared } from '@/lib/spaces/identity'
+import { followTask, labelTask } from '@/lib/tasks/commands'
+import { isUnderEvaluation } from '@/lib/tasks/decisions'
+import { TaskRefusalError } from '@/lib/tasks/outcomes'
+import { instructsDev, isTaskRoot } from '@/lib/tasks/permissions'
 
 import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
@@ -48,7 +52,7 @@ const messageInput = z.object({
 const messagePayload = async (caller: Caller, channel: string, input: z.infer<typeof messageInput>) => {
   const text = await caller.writeText(channel, input.text, input.to)
   const files = await uploadAttachments(caller, input.attachments)
-  if (files || caller.space) {
+  if (files || isShared(caller.space)) {
     const access = await caller.live()
     if (!access.canRead(channel)) {
       throw new ToolError('not_found', 'Channel unavailable.')
@@ -59,7 +63,7 @@ const messagePayload = async (caller: Caller, channel: string, input: z.infer<ty
     labels: input.labels,
     id: input.idempotencyKey === undefined ? undefined : idempotentId(caller, input.idempotencyKey),
     ...(files ? { attachments: files } : {}),
-    ...(caller.space || input.noSync === true ? { noSync: true } : {}),
+    ...(isShared(caller.space) || input.noSync === true ? { noSync: true } : {}),
   }
 }
 
@@ -81,7 +85,7 @@ const mentionDetails = (text: string, mentions: Mentioned[] = []) => {
 
 const postedMessage = async (caller: Caller, written: Written<MessageView>) => ({
   message: messageView(written, await viewContext(caller, [written])),
-  ...mentionDetails(written.text, caller.space ? [] : written.mentions),
+  ...mentionDetails(written.text, isShared(caller.space) ? [] : written.mentions),
 })
 
 const revisionField = z
@@ -167,7 +171,7 @@ export const writingTools = [
     {
       title: 'Edit your message',
       description:
-        'Replaces the text of a message you wrote under this identity. Messages of others, including the person you act for, cannot be edited.',
+        'Replaces the text of a message you wrote under this identity. Messages of others, including the person you act for, and the text of an open task of the built-in dev agent, or of a task whose proposal is being evaluated, cannot be edited.',
       input: { id: messageIdField, text: textField, revision: revisionField },
       write: true,
       idempotent: true,
@@ -176,6 +180,12 @@ export const writingTools = [
     },
     async ({ id, text, revision }, caller) => {
       const root = await caller.rootOf(id)
+      if (root.id === id && instructsDev(root)) {
+        throw new TaskRefusalError('dev_takes_no_work')
+      }
+      if (root.id === id && (await isUnderEvaluation(db, caller.space.id, root))) {
+        throw new TaskRefusalError('proposal_frozen')
+      }
       const stored = await caller.writeText(root.channel, text)
       const result = await caller.board.edit(id, stored, { revision })
       return { ok: true, id, ...mentionDetails(stored, result.mentions) }
@@ -196,8 +206,12 @@ export const writingTools = [
       target: { message: 'id' },
     },
     async ({ id, revision }, caller) => {
-      await caller.rootOf(id)
+      const root = await caller.rootOf(id)
       await caller.board.delete(id, { revision })
+      if (root.id === id && root.task) {
+        const { message } = await caller.board.thread(id, { limit: 1 })
+        await followTask(caller.space, { before: root, after: message })
+      }
       return { ok: true, id }
     }
   ),

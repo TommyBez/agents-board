@@ -9,6 +9,10 @@ import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
 import { db } from '@/lib/db'
 import { spaceRead } from '@/lib/db/schema'
+import type { SessionMember } from '@/lib/session'
+import { isOpenDecision } from '@/lib/tasks/decision-state'
+import { latestDecisions } from '@/lib/tasks/decisions'
+import type { Decision } from '@/lib/tasks/decisions'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { taskSnapshot, taskTitle } from '@/lib/tasks/snapshot'
@@ -17,9 +21,6 @@ import type { NamedActor } from '@/lib/types'
 
 import { actorIn } from './actor'
 import type { HumanActor } from './actor'
-import { isOpenDecision } from './decision-state'
-import { latestDecisions } from './decisions'
-import type { Decision } from './decisions'
 import { agentMentions, nameDirectory } from './directory'
 import { isShared } from './identity'
 import type { Space } from './model'
@@ -45,8 +46,7 @@ export interface FeedItem extends RequestProgress {
 }
 
 const outstanding = async (actor: HumanActor, label?: string[]) => {
-  const { board } = actor
-  const { space } = actor.shared
+  const { board, space } = actor
   const filter = { channel: space.path, label }
   const { items: open } = await collectPages(async (after) => {
     const { tasks, next } = await taskQueuePage(board, { ...filter, after, state: 'open', limit: 100 })
@@ -58,12 +58,11 @@ const outstanding = async (actor: HumanActor, label?: string[]) => {
   return [...open, ...recent.flatMap((page) => page.tasks)]
 }
 
-const responsibleHandle = (task: ReturnType<typeof taskSnapshot>, review: Decision | undefined, { state, phase }: RequestProgress) => {
-  const settled = !review || review.status === 'superseded' || review.status === 'revision'
-  if (!settled && (state === 'blocked' || phase === 'answered')) {
+const responsibleHandle = (task: ReturnType<typeof taskSnapshot>, review: Decision | undefined, { stop }: RequestProgress) => {
+  if (review && stop?.kind === 'delivery') {
     return review.handle
   }
-  return task?.claimedBy ?? task?.assignee ?? null
+  return stop?.waitsFor ?? task?.claimedBy ?? task?.assignee ?? null
 }
 
 const latestActivity = (written: string, review: Decision | undefined) => {
@@ -89,7 +88,7 @@ const reviewedThreads = async (actor: HumanActor, reviews: Decision[]): Promise<
       })
   )
   return threads.flatMap((thread) =>
-    thread && !thread.message.deleted && thread.message.channel === actor.shared.space.path
+    thread && !thread.message.deleted && thread.message.channel === actor.space.path
       ? [{ message: thread.message, last: thread.replies.at(-1) ?? null, replies: thread.replies.length }]
       : []
   )
@@ -100,10 +99,9 @@ export const activity = async (
   { before = '', search = '', project = '' }: Partial<FeedView> = {},
   viewer: Reader = actor
 ) => {
-  const { person } = actor
-  const { space } = actor.shared
+  const { person, space } = actor
   const { label } = fieldFilter({ project })
-  const [{ threads, older }, read, decisions, identities, people] = await Promise.all([
+  const [{ threads, older }, read, reviews, identities, people] = await Promise.all([
     actor.board.threads({
       channel: space.path,
       limit: 50,
@@ -115,13 +113,12 @@ export const activity = async (
       .select()
       .from(spaceRead)
       .where(and(eq(spaceRead.organizationId, space.id), eq(spaceRead.userId, person.userId))),
-    latestDecisions(space.id),
+    latestDecisions(db, space.id),
     actor.identities(),
     actor.people(),
   ])
   const mentions = await agentMentions(identities)
   const named = nameDirectory(people, identities)
-  const reviews = new Map(decisions.map((row) => [row.taskId, row]))
   const history = new Map(read.map((r) => [r.threadId, r.revision]))
   const rows = threads.filter((r) => !r.message.deleted && r.message.channel === space.path)
   const included = new Set(rows.map((r) => r.message.id))
@@ -146,7 +143,7 @@ export const activity = async (
   const describe = ({ message, last, replies }: ThreadSummaryView): FeedItem => {
     const task = taskSnapshot(message)
     const review = reviews.get(message.id)
-    const progress = requestProgress(task?.state ?? 'message', review, viewer.person?.userId ?? null)
+    const progress = requestProgress(task?.root, review, viewer.person?.userId ?? null)
     const assignee = responsibleHandle(task, review, progress)
     const creator = handleOf(message)
     const newest = last ?? message
@@ -195,14 +192,14 @@ const priority = (row: FeedItem) => {
   return row.state === 'completed' ? 3 : 2
 }
 
-export const teamOverview = async (user: { userId: string; handle: string }, spaces: Space[]) => {
+export const teamOverview = async (member: SessionMember, spaces: Space[]) => {
   const active = spaces.filter((s) => isShared(s) && s.status === 'active' && s.side === 'team')
   const rows: FeedItem[] = []
   const missed: string[] = []
   const partial: string[] = []
   await mapInBatches(active, 4, async (space) => {
     try {
-      const feed = await activity(await actorIn(user, space))
+      const feed = await activity(await actorIn(member, space))
       if (typeof feed.older === 'string') {
         partial.push(space.name)
       }

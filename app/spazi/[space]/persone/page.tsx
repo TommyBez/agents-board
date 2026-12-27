@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
 
-import { heading } from '@/components/spaces/panel'
 import { Directory } from '@/components/spaces/people'
 import { DirectorySkeleton } from '@/components/spaces/skeletons'
+import { heading } from '@/components/ui/panel'
 import { isPreview } from '@/lib/spaces/routes'
 
 import { SpacePreview } from '../preview'

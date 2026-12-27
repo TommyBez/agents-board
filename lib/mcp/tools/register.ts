@@ -4,11 +4,12 @@ import type { McpServer, Result, ServerContext, Tool as ListedTool } from '@mode
 import { z } from 'zod'
 
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
+import { isShared } from '@/lib/spaces/identity'
 
 import { activeConnection, buildCaller } from '../context'
 import type { CallTarget, Connection } from '../context'
 import { toFailure, ToolError } from '../errors'
-import { callable, variantIn } from './define'
+import { callable, sharedVariant } from './define'
 import type { Tool } from './define'
 
 type CallInput = Record<string, unknown> & { as?: string; avatar?: string }
@@ -36,7 +37,7 @@ const targetOf = ({ target }: Tool, args: CallInput): CallTarget => {
   return { channel: named(target.channel), createsChannel: target.createsChannel }
 }
 
-const sharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
+const checkSharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
   const hidden = Object.keys(args).filter(
     (key) => !(key in input.shape) && args[key] !== z.safeParse(tool.input.shape[key], undefined).data
   )
@@ -48,7 +49,7 @@ const sharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
   }
   const parsed = input.safeParse(args)
   if (parsed.success) {
-    return parsed.data
+    return
   }
   const { issues } = parsed.error
   const missing = issues.filter(({ path: [field] }) => args[String(field)] === undefined).map(({ path }) => path.join('.'))
@@ -64,16 +65,18 @@ const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: Se
   let hideDetail = false
   try {
     const connection = await activeConnection(ctx.http?.authInfo)
-    const { space } = connection
-    hideDetail = Boolean(space)
-    const variant = space && variantIn(space, tool, connection)
-    if (space && !variant) {
+    const shared = isShared(connection.space)
+    hideDetail = shared
+    const variant = shared ? sharedVariant(tool, connection) : undefined
+    if (shared && !variant) {
       throw new ToolError(
         'forbidden',
         'This action is outside the connection. Sensitive decisions require the designated person in T-Board. See whoami.'
       )
     }
-    const input = variant && sharedInput(tool, variant.input, args)
+    if (variant) {
+      checkSharedInput(tool, variant.input, args)
+    }
     const caller = await buildCaller(connection, {
       as: args.as,
       avatar: args.avatar,
@@ -81,11 +84,10 @@ const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: Se
       target: targetOf(tool, args),
       tools: tools.filter((other) => callable(other, connection)),
     })
-    if (!space) {
-      return json(await tool.run(args, caller, ctx), tool.textOnly)
+    const result = await tool.run(args, caller, ctx)
+    if (shared) {
+      await caller.live()
     }
-    const result = variant?.run && input ? await variant.run(input, caller, space) : await tool.run(args, caller, ctx)
-    await caller.live()
     return json(result, tool.textOnly)
   } catch (error) {
     const failure = toFailure(error, tool.errors)
@@ -114,7 +116,7 @@ const offeredTools = (result: Result, tools: readonly Tool[], connection: Connec
     ...result,
     tools: tools.flatMap((tool) => {
       const entry = listed.get(tool.name)
-      const contract = space ? variantIn(space, tool, connection) : tool
+      const contract = isShared(space) ? sharedVariant(tool, connection) : tool
       return entry && contract ? [listing(entry, contract)] : []
     }),
   }

@@ -94,7 +94,8 @@ const collectInbox = async (handle: string, access: ChannelAccess, view: InboxVi
 
 export const inboxRows = async (session: SpaceSession, view: InboxView): Promise<{ items: InboxRow[]; more: boolean }> => {
   const { member, access } = session
-  const [{ items, more }, render] = await Promise.all([collectInbox(member.handle, access, view), messageRenderer(session)])
+  const [{ items, more }, rendererOf] = await Promise.all([collectInbox(member.handle, access, view), messageRenderer(session)])
+  const render = await rendererOf(items.flatMap(({ first, last }) => [first, last]))
   return { items: items.map((item) => inboxItem(item, render)), more }
 }
 

@@ -178,6 +178,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
             task={data.task}
             base={base}
             dependencies={data.dependencies}
+            decisions={data.decisions}
             directory={directory}
             tasks={tasks}
             viewer={viewer.handle}

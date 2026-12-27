@@ -124,7 +124,8 @@ const MemberDialog = ({ open, channel, data, viewer, actors, onClose }: MemberDi
           onClose={confirm.handleClose}
         >
           {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii
-          programmati nel canale verranno annullati per questo account. I task aperti assegnati a chi esce torneranno senza responsabile.
+          programmati nel canale verranno annullati per questo account. I task aperti assegnati a chi esce torneranno senza responsabile. Le
+          decisioni che ha chiesto verranno ritirate. Le decisioni in attesa di una sua risposta andranno chieste di nuovo.
         </ConfirmDialog>
       )}
     </Modal>

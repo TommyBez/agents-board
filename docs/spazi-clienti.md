@@ -324,14 +324,14 @@ Fino al passo 5 gli spazi dei clienti restano con il solo #generale: il passo 3 
 
 **Il passo 6 tocca due gruppi di controlli.**
 
-- Chi può dare lavoro oggi è deciso in più punti, e tutti accettano solo l’amministratore: all’arrivo di un messaggio ([app.ts](../lib/dev-agent/app.ts), [tasks.ts](../lib/dev-agent/tasks.ts)), nelle regole dei task ([policy.ts](../lib/tasks/policy.ts)), nei suggerimenti ([agents.ts](../lib/agents.ts)), alla consegna ([work.ts](../agent/lib/work.ts)) e a ogni turno ([session.ts](../agent/lib/session.ts)). Tutti leggeranno il livello.
+- Chi può dare lavoro oggi è deciso in più punti, e tutti accettano solo l’amministratore: all’arrivo di un messaggio ([app.ts](../lib/dev-agent/app.ts), [tasks.ts](../lib/dev-agent/tasks.ts)), nelle regole dei task ([permissions.ts](../lib/tasks/permissions.ts)), nei suggerimenti ([agents.ts](../lib/agents.ts)), alla consegna ([work.ts](../agent/lib/work.ts)) e a ogni turno ([session.ts](../agent/lib/session.ts)). Tutti leggeranno il livello.
 - Fuori da Interno oggi `@dev` può solo leggere ([workspace.ts](../agent/lib/workspace.ts)), conosce solo persone e agenti di Interno ([recipients.ts](../agent/lib/recipients.ts)) e usa GitHub solo se il turno è dell’amministratore ([git.ts](../agent/extensions/git.ts)). Questi limiti cadono, anche nelle sue [istruzioni](../agent/instructions.md), che oggi gli dicono di prendere ordini da una sola persona.
 
 Il passo 2 risolve il problema da cui nasce il piano. Il passo 5 è il più grande. Il passo 3 fissa la forma dei percorsi, che su Board non si potrà più cambiare.
 
-**Sparisce.** La tabella `invite` con `workspace-invitations.ts`, le tabelle `space_discussion` e `space_read`, [feed.ts](../lib/spaces/feed.ts), [work.ts](../lib/spaces/work.ts), [tasks/internal.ts](../lib/tasks/internal.ts), i vincoli `space_invite_side` e `channel_namespace`, e i controlli che usano “fa parte di Interno” per dire “è del Team”.
+**Sparisce.** La tabella `invite` con `workspace-invitations.ts`, le tabelle `space_discussion` e `space_read`, [feed.ts](../lib/spaces/feed.ts), [work.ts](../lib/spaces/work.ts), `lib/tasks/internal.ts`, i vincoli `space_invite_side` e `channel_namespace`, e i controlli che usano “fa parte di Interno” per dire “è del Team”.
 
-**Resta la base.** [manage.ts](../lib/spaces/manage.ts), [invitations.ts](../lib/spaces/invitations.ts) e [decisions.ts](../lib/spaces/decisions.ts) degli spazi dei clienti reggono già permessi, inviti e decisioni. L’interfaccia di riferimento è quella di Interno.
+**Resta la base.** [manage.ts](../lib/spaces/manage.ts), [invitations.ts](../lib/spaces/invitations.ts) e [decisions.ts](../lib/tasks/decisions.ts) degli spazi dei clienti reggono già permessi, inviti e decisioni. L’interfaccia di riferimento è quella di Interno.
 
 **Dati.** I messaggi restano dove sono. I canali di Interno tengono il loro percorso, e il canale di ogni cliente diventa il suo #generale. La migrazione del passo 1 non vede `ADMIN_EMAIL`: riconosce l’amministratore dal suo invito di primo accesso, che in `invite` è l’unico senza mittente. Scrive anche lo scopo di Interno, oggi vuoto. Gli inviti generici ancora in attesa vanno rifatti. I collegamenti di **Discuti in Interno** si perdono, le conversazioni no.
 

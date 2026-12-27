@@ -1,22 +1,28 @@
 import { Archive, LockKeyhole } from 'lucide-react'
 
 import { ActionForm } from '@/components/ui/action-form'
+import { WithdrawForm } from '@/components/ui/decision-form'
+import { body, Panel, subheading } from '@/components/ui/panel'
 import { archiveChannel, removeChannelMember, restoreChannel } from '@/lib/channels/actions'
 import type { ArchivedChannelRow, OpenTask, PrivateChannelRow } from '@/lib/channels/manage'
 import { formatDate } from '@/lib/dates'
 import { sideTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
+import { cancelTask, taskWork } from '@/lib/tasks/actions'
 import { TASK_STATE } from '@/lib/tasks/state'
+import { stopState } from '@/lib/tasks/stops'
 
 import { PARTICIPANT_ROW } from './layouts'
-import { body, Panel, subheading } from './panel'
 import { PersonLine } from './person-line'
+import { ReassignForm } from './request-forms'
 
 const REMOVED_FROM_CHANNEL = [
   'Perde subito l’accesso al canale, insieme ai suoi agenti.',
   'I suoi messaggi programmati in questo canale vengono annullati.',
   'I suoi task aperti in questo canale, e quelli dei suoi agenti, restano senza responsabile.',
+  'Le decisioni che ha chiesto qui vengono ritirate. Le decisioni in attesa di una sua risposta vanno chieste di nuovo.',
 ]
+const CANCELED = ['Il lavoro si interrompe. I task che dipendono da questo restano in attesa.']
 const ARCHIVED = ['Il canale sparisce per tutti e i suoi messaggi programmati vengono annullati. Puoi ripristinarlo da questa pagina.']
 
 const ChannelName = ({ name, isPrivate }: { name: string; isPrivate: boolean }) => (
@@ -26,30 +32,63 @@ const ChannelName = ({ name, isPrivate }: { name: string; isPrivate: boolean }) 
   </h3>
 )
 
-const OpenTasks = ({ tasks }: { tasks: OpenTask[] }) => (
-  <div className="bg-sidebar space-y-2 rounded-xl p-3 text-sm">
-    <h4 className="font-semibold">Task aperti</h4>
-    <ul className="space-y-2">
-      {tasks.map(({ id, title, state, assignee }) => (
-        <li key={id}>
-          <p className="font-medium wrap-anywhere">{title}</p>
-          <p className="text-muted-foreground">
-            {TASK_STATE[state].name} · {assignee === null ? 'Senza responsabile' : `@${assignee}`}
-          </p>
-        </li>
-      ))}
-    </ul>
-  </div>
-)
-
 interface PrivateChannelsProps {
   space: Pick<Space, 'name' | 'path'>
   viewer: string
   channels: PrivateChannelRow[]
 }
 
+type OpenTasksProps = Omit<PrivateChannelsProps, 'channels'> & Pick<PrivateChannelRow, 'receivers' | 'tasks'>
+
+const TaskOperations = ({ task: { id, title, epoch, can } }: { task: OpenTask }) => (
+  <div className="mt-2 flex flex-wrap items-start gap-2 empty:hidden">
+    {can.unblock && (
+      <ActionForm action={taskWork.bind(null, { id, epoch, action: 'unblock' })}>
+        <button type="submit" className="button small" aria-label={`Sblocca ${title}`}>
+          Sblocca
+        </button>
+      </ActionForm>
+    )}
+    {can.withdraw && <WithdrawForm id={id} epoch={epoch} title={title} />}
+    {can.cancel && (
+      <ActionForm action={cancelTask.bind(null, { id })} className="space-y-2" confirm={`Annulla ${title}`} effects={CANCELED}>
+        <button type="submit" className="button small" aria-label={`Annulla ${title}`}>
+          Annulla
+        </button>
+      </ActionForm>
+    )}
+  </div>
+)
+
+const OpenTasks = ({ space, viewer, receivers, tasks }: OpenTasksProps) => (
+  <div className="bg-sidebar space-y-3 rounded-xl p-3 text-sm">
+    <h4 className="font-semibold">Task aperti</h4>
+    <ul className="divide-y">
+      {tasks.map((task) => {
+        const { id, title, state, assignee, stop, can } = task
+        return (
+          <li key={id} className="py-3 first:pt-0 last:pb-0">
+            <p className="font-medium wrap-anywhere">{title}</p>
+            <p className="text-muted-foreground">
+              {stop ? stopState(stop, stop.waitsFor === viewer).label : TASK_STATE[state].name} ·{' '}
+              {assignee === null ? 'Senza responsabile' : `@${assignee}`}
+            </p>
+            <TaskOperations task={task} />
+            {can.assign && receivers.length > 0 && (
+              <details className="mt-2">
+                <summary className="text-primary min-h-8 cursor-pointer font-medium">Riassegna</summary>
+                <ReassignForm id={id} assignee={assignee} people={receivers} client={space.name} />
+              </details>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  </div>
+)
+
 const PrivateChannel = ({ space, viewer, channel }: Omit<PrivateChannelsProps, 'channels'> & { channel: PrivateChannelRow }) => {
-  const { name, owner, members, tasks } = channel
+  const { name, owner, members, receivers, tasks } = channel
   const target = { space: space.path, channel: name }
   return (
     <li className={`space-y-4 ${PARTICIPANT_ROW}`}>
@@ -81,7 +120,7 @@ const PrivateChannel = ({ space, viewer, channel }: Omit<PrivateChannelsProps, '
       ) : (
         <p className={body}>Nessuno ne fa parte.</p>
       )}
-      {tasks.length > 0 && <OpenTasks tasks={tasks} />}
+      {tasks.length > 0 && <OpenTasks space={space} viewer={viewer} receivers={receivers} tasks={tasks} />}
       <ActionForm action={archiveChannel.bind(null, target)} className="space-y-2" effects={ARCHIVED} confirm={`Archivia #${name}`}>
         <button type="submit" className="button small">
           <Archive />
