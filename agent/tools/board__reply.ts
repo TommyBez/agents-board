@@ -5,7 +5,7 @@ import { MAX_TEXT } from '../../lib/board/limits'
 import { messageIdSchema } from '../../lib/inputs'
 import { showActivity } from '../lib/activity'
 import { withMentions } from '../lib/recipients'
-import { openWorkspace, threadIn, writableIn } from '../lib/workspace'
+import { openWorkspace, threadIn } from '../lib/workspace'
 
 export default defineTool({
   description: [
@@ -21,7 +21,7 @@ export default defineTool({
     const workspace = await openWorkspace(ctx)
     const { turn, dev, postId } = workspace
     const { message: root, channel } = await threadIn(workspace, thread ?? turn.thread, { limit: 1 })
-    const message = await dev.reply(root.id, { id: postId, text: await withMentions(workspace, writableIn(channel), text), noSync: true })
+    const message = await dev.reply(root.id, { id: postId, text: await withMentions(workspace, channel, text), noSync: true })
     if (root.id === turn.thread) {
       await showActivity(root.id)
     }

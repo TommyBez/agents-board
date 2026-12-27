@@ -7,12 +7,12 @@ import { NOT_YOURS, taskAnswer } from '../lib/task-tools'
 
 export default defineTool({
   description: [
-    'Ferma il task di questo thread con una sola domanda per l’amministratore.',
-    'La domanda viene pubblicata nel thread e lo menziona. La sua risposta nel thread fa ripartire il task.',
+    'Ferma il task di questo thread con una sola domanda, pubblicata nel thread con la menzione di chi ti ha dato il lavoro.',
+    'La risposta di chiunque possa darti lavoro lo riprende.',
     'Poi chiudi il turno con board__no_reply: la domanda è già nel thread.',
   ].join(' '),
   label: { start: () => 'Fa una domanda' },
-  inputSchema: z.object({ question: taskAnswer.describe('La domanda per l’amministratore.') }),
+  inputSchema: z.object({ question: taskAnswer.describe('La domanda per chi ti ha dato il lavoro.') }),
   async execute({ question }, ctx) {
     return (await askQuestion(admittedTurn(ctx.session.auth.current), question)) ? { ok: true } : NOT_YOURS
   },

@@ -1,7 +1,9 @@
 import { board } from '@vercel/board'
 import { eq } from 'drizzle-orm'
 
+import { DEV_PROFILE } from '../lib/agents.ts'
 import { organization, profile } from '../lib/db/schema.ts'
+import { setLevel } from '../lib/spaces/internal-agents.ts'
 import { expireInvitation } from '../lib/testing/time.mjs'
 import { connect } from '../lib/testing/web/agent.mjs'
 import { openStudio, prepareRequest, seedAurora } from '../lib/testing/web/pilot.mjs'
@@ -125,6 +127,17 @@ const spaceAccess = async ({ app, db }) => {
   await open(old, 'vecchia-campagna')
   await team.as('giulia').tasks.create(old, { text: 'Raccogliere le foto' })
   await archiveChannel(db, old)
+  return { page: studio, route: `${path}/accessi` }
+}
+
+const internalAgents = async ({ app, db }) => {
+  const studio = await openStudio(app)
+  const { path } = await seedAurora(app, db, studio)
+  const [aurora] = await db
+    .select({ id: organization.id })
+    .from(organization)
+    .where(eq(organization.slug, path.split('/').at(-1)))
+  await setLevel(db, aurora.id, DEV_PROFILE, 'team')
   return { page: studio, route: `${path}/accessi` }
 }
 
@@ -308,6 +321,15 @@ export const screens = {
       'text="Preparare il preventivo"',
       'text="1 task ancora aperto"',
     ],
+  },
+  'internal-agents': {
+    shows: 'Aurora access page as its administrator, with Dev open to the Team',
+    members: ['giulia'],
+    seed: internalAgents,
+    act: async (page) => {
+      await button(page, 'Salva').scrollIntoViewIfNeeded()
+    },
+    ready: ['text="Agenti interni"', 'text="@dev · Sviluppatore"', 'role=radio[name=/^Team ?Le persone/][checked]', 'text="Salva"'],
   },
   'interno-access': {
     shows:

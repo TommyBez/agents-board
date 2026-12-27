@@ -1,7 +1,6 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 
-import { DEV_PROFILE } from '@/lib/agents'
 import { channelAccess, publicOnly } from '@/lib/channels/visibility'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
@@ -9,6 +8,7 @@ import type { SessionMember } from '@/lib/session'
 
 import { isOpen, isReachable, membership } from './access'
 import { isShared } from './identity'
+import { agentsFor, levelsIn } from './internal-agents'
 import type { Space } from './model'
 
 export interface SpaceSession {
@@ -21,13 +21,13 @@ export interface SpaceSession {
 
 export const PREVIEW_COOKIE = 'anteprima'
 
-export const sessionIn = async (member: SessionMember, space: Space): Promise<SpaceSession> => ({
-  member,
-  space,
-  access: await channelAccess(db, member.userId, { organizationId: space.id }),
-  agents: new Set(member.isAdmin && !isShared(space) ? [DEV_PROFILE] : []),
-  preview: false,
-})
+export const sessionIn = async (member: SessionMember, space: Space): Promise<SpaceSession> => {
+  const [access, agents] = await Promise.all([
+    channelAccess(db, member.userId, { organizationId: space.id }),
+    agentsFor(db, member.userId, space.id),
+  ])
+  return { member, space, access, agents, preview: false }
+}
 
 export const reachSession = async (member: SessionMember, slug: string): Promise<SpaceSession | null> => {
   const space = await membership(db, member.userId, slug)
@@ -45,5 +45,10 @@ export const viewSession = async (member: SessionMember, slug: string): Promise<
     return session
   }
   const store = await cookies()
-  return store.get(PREVIEW_COOKIE)?.value === slug ? { ...session, preview: true, access: publicOnly(session.access) } : session
+  if (store.get(PREVIEW_COOKIE)?.value !== slug) {
+    return session
+  }
+  const levels = await levelsIn(db, session.space.id)
+  const agents = new Set([...levels].flatMap(([agent, level]) => (level === 'everyone' ? [agent] : [])))
+  return { ...session, preview: true, access: publicOnly(session.access), agents }
 }

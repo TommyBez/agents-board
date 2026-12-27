@@ -1,6 +1,6 @@
 # T-Board · Spazi e inviti
 
-Piano di prodotto, 24 dicembre 2026. Descrive il modello **da realizzare**. Quello in uso oggi è nel [README](../README.md) e nella [guida del pilota](pilota-spazi.md). I nomi degli esempi sono fittizi: Giulia gestisce T-Board, Luca è un collega, Anna lavora per il cliente Aurora.
+Piano di prodotto, 24 dicembre 2026. **I sei passi sono realizzati.** Come funziona ora è nel [README](../README.md) e nella [guida del pilota](pilota-spazi.md). Nel testo “oggi” è il giorno del piano, prima del passo 1. I nomi degli esempi sono fittizi: Giulia gestisce T-Board, Luca è un collega, Anna lavora per il cliente Aurora.
 
 **Il problema.** Oggi T-Board contiene due prodotti. Interno ha canali, progetti, posta e messaggi programmati. Lo spazio di un cliente ha un solo canale e regole sue. Anche gli inviti sono due, e quello di `/admin` porta sempre in Interno senza dirlo: chi viene invitato lì per lavorare come cliente si ritrova tra i canali del team.
 
@@ -309,7 +309,7 @@ Il piano usa le funzioni native e aggiunge solo ciò che manca. Versioni install
 
 ## Che cosa cambia nel codice
 
-Sei passi. Ognuno si può pubblicare da solo e aggiorna i propri test, il README e la guida del pilota.
+Sei passi, tutti realizzati. Ognuno si può pubblicare da solo e aggiorna i propri test, il README e la guida del pilota.
 
 | Passo | Che cosa fa | È finito quando |
 | --- | --- | --- |

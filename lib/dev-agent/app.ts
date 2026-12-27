@@ -6,24 +6,27 @@ import { runAfterResponse } from '@/lib/after-response'
 import { DEV_PROFILE, isDevActorId } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { boardDeployment } from '@/lib/board/connection'
+import { asBoardError } from '@/lib/board/errors'
 import { db } from '@/lib/db'
 import { failureMessage } from '@/lib/db/failure'
 import type { TaskChange } from '@/lib/tasks/commands'
+import type { TaskRoot } from '@/lib/tasks/permissions'
 import { isFinished } from '@/lib/tasks/state'
 
 import { mentionsDev } from './identity'
 import { dispatchUrl } from './nudge'
 import type { Nudge } from './nudge'
 import {
-  authorizeThread,
-  createDispatch,
-  isThreadAuthorized,
+  claimForTask,
+  handTask,
+  hasOpened,
   lastGiver,
   pendingForEvent,
   pendingTaskDispatches,
-  retryTaskDispatch,
+  recordMessage,
   withdrawTaskDispatches,
 } from './records'
+import { awaitsAnswer } from './tasks'
 import { NUDGE_TIMEOUT_MS } from './timing'
 
 interface DevAuthor {
@@ -31,28 +34,20 @@ interface DevAuthor {
   agents: ReadonlySet<string>
 }
 
-export const startsDev = async (author: DevAuthor, message: Pick<MessageView, 'text' | 're' | 'channel'>): Promise<boolean> => {
-  if (!author.agents.has(DEV_PROFILE)) {
+export const startsDev = async ({ userId, agents }: DevAuthor, text: string, root: MessageView | null): Promise<boolean> => {
+  if (!agents.has(DEV_PROFILE)) {
     return false
   }
-  if (mentionsDev(message.text)) {
-    return true
-  }
-  return (
-    message.re !== null && (await isThreadAuthorized(db, { adminUserId: author.userId, threadId: message.re, channel: message.channel }))
-  )
+  return mentionsDev(text) || (root !== null && (awaitsAnswer(root) || (await hasOpened(db, { threadId: root.id, userId }))))
 }
 
-export const devMessagePosted = async (author: DevAuthor, message: MessageView): Promise<void> => {
-  const thread = { adminUserId: author.userId, threadId: message.re ?? message.id, channel: message.channel }
+export const devMessagePosted = async (author: DevAuthor, message: MessageView, root: MessageView | null): Promise<void> => {
+  const { id, channel, text } = message
   try {
-    if (!(await startsDev(author, message))) {
+    if (!(await startsDev(author, text, root))) {
       return
     }
-    if (mentionsDev(message.text)) {
-      await authorizeThread(db, thread)
-    }
-    const record = await createDispatch(db, { ...thread, kind: 'message', messageId: message.id })
+    const record = await recordMessage(db, { userId: author.userId, messageId: id, threadId: root?.id ?? id, channel })
     if (record) {
       runAfterResponse(nudgeDevAgent(record.id))
     }
@@ -66,11 +61,11 @@ export const devDecisionAnswered = async ({ id, channel, task }: MessageView, re
     return
   }
   try {
-    const adminUserId = await lastGiver(db, id)
-    if (adminUserId === null) {
+    const userId = await lastGiver(db, id)
+    if (userId === null) {
       return
     }
-    const record = await createDispatch(db, { kind: 'message', adminUserId, messageId: replyId, threadId: id, channel })
+    const record = await recordMessage(db, { userId, messageId: replyId, threadId: id, channel })
     if (record) {
       runAfterResponse(nudgeDevAgent(record.id))
     }
@@ -82,31 +77,43 @@ export const devDecisionAnswered = async ({ id, channel, task }: MessageView, re
 export const devTaskChanged = async ({ before, after, handedBy }: TaskChange): Promise<void> => {
   const { task } = after
   if (handedBy !== undefined && task && isDevActorId(task.for)) {
-    await authorizeDevTask(handedBy, { ...after, task })
+    await startTask(handedBy, { ...after, task })
   } else if (isDevActorId(before?.task?.for) && !(task && isDevActorId(task.for) && !isFinished(task.state))) {
-    await withdrawDevTask(after.id, task && isFinished(task.state) ? `task ${task.state}` : 'task reassigned')
+    await withdrawTaskDispatches(db, after.id, task && isFinished(task.state) ? `task ${task.state}` : 'task reassigned')
   }
   wakeWithoutWatcher(after.channel)
 }
 
-export const authorizeDevTask = async (adminUserId: string, root: MessageView & { task: TaskView }): Promise<void> => {
-  const thread = { adminUserId, threadId: root.id, channel: root.channel }
-  await authorizeThread(db, thread)
-  await retryTaskDispatch(db, root.id, root.task.epoch)
-  const record = await createDispatch(db, { ...thread, kind: 'task', messageId: root.id, taskEpoch: root.task.epoch })
-  if (!record) {
-    return
-  }
-  if (root.task.state === 'ready') {
-    runAfterResponse(nudgeDevAgent(record.id))
-  }
-  if (root.task.state === 'waiting') {
-    runAfterResponse(checkReadiness(root.id, root.task.epoch, record.id))
+const unlessAlready = async (code: 'claim_lost' | 'task_finished', change: Promise<unknown>): Promise<void> => {
+  try {
+    await change
+  } catch (error) {
+    if (asBoardError(error)?.code !== code) {
+      throw error
+    }
   }
 }
 
-export const withdrawDevTask = async (taskId: string, note: string): Promise<void> => {
-  await withdrawTaskDispatches(db, taskId, note)
+export const takeFromDev = async ({ id }: TaskRoot): Promise<void> => {
+  const claim = await claimForTask(db, id)
+  await withdrawTaskDispatches(db, id, 'task taken back')
+  if (claim) {
+    await unlessAlready('claim_lost', team.as(DEV_PROFILE).tasks.held(id, claim).release())
+  }
+  await unlessAlready('task_finished', team.tasks.assign(id, null))
+}
+
+const startTask = async (userId: string, { id, channel, task }: MessageView & { task: TaskView }): Promise<void> => {
+  const record = await handTask(db, { userId, taskId: id, channel, taskEpoch: task.epoch })
+  if (!record) {
+    return
+  }
+  if (task.state === 'ready') {
+    runAfterResponse(nudgeDevAgent(record.id))
+  }
+  if (task.state === 'waiting') {
+    runAfterResponse(checkReadiness(id, task.epoch, record.id))
+  }
 }
 
 const checkReadiness = async (taskId: string, epoch: number, dispatchId: string) => {

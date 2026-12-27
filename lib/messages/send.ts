@@ -40,7 +40,7 @@ const placeFor = async ({ member, access }: SpaceSession, target: MessageTarget)
   if (!channel) {
     throw new MessageRefusalError('Canale non trovato.')
   }
-  return { channel, root: root?.id ?? null, board: scopedBoard(access, member.handle, true, channel.path) }
+  return { channel, root, board: scopedBoard(access, member.handle, true, channel.path) }
 }
 
 const exactText = async ({ space, agents }: SpaceSession, channel: Channel, { text, to }: MessageContent) =>
@@ -62,11 +62,11 @@ const devAuthor = ({ member: { userId }, agents }: SpaceSession) => ({ userId, a
 
 export const postMessage = async (session: SpaceSession, target: MessageTarget, content: MessageContent & { id: string }) => {
   checkContent(content.text, content.files)
-  const { channel, board } = await placeFor(session, target)
+  const { channel, root, board } = await placeFor(session, target)
   const text = await exactText(session, channel, content)
   const payload = { id: content.id, text, noSync: content.noSync, ...(await upload(session, board, channel, content.files)) }
   const message = 'thread' in target ? await board.reply(target.thread, payload) : await board.post(channel.path, payload)
-  await devMessagePosted(devAuthor(session), message)
+  await devMessagePosted(devAuthor(session), message, root)
   return message
 }
 
@@ -86,7 +86,7 @@ export const scheduleMessage = async (
     throw new MessageRefusalError('Per programmare il messaggio, rimuovi gli allegati.')
   }
   const text = await exactText(session, channel, content)
-  if (await startsDev(devAuthor(session), { text, re: root, channel: channel.path })) {
+  if (await startsDev(devAuthor(session), text, root)) {
     throw new MessageRefusalError('Per avviare Dev invia subito il messaggio.')
   }
   const payload = { text, noSync: content.noSync, ...(await upload(session, board, channel, content.files)) }

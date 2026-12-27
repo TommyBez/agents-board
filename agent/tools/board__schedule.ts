@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { MAX_TEXT } from '../../lib/board/limits'
 import { messageIdSchema } from '../../lib/inputs'
 import { withMentions } from '../lib/recipients'
-import { channelNamed, openWorkspace, placeInput, seenSchedule, threadIn, writableIn } from '../lib/workspace'
+import { channelNamed, openWorkspace, placeInput, seenSchedule, threadIn } from '../lib/workspace'
 import type { Workspace } from '../lib/workspace'
 
 const duration = z.string().regex(/^\d{1,5}(?:s|m|h|d)$/u, 'Una durata come "10m", "2h" o "1d".')
@@ -48,7 +48,7 @@ export default defineTool({
     const { channel: target, to } = await destination(workspace, { space, channel, thread })
     const schedule = await workspace.dev.schedule(to, {
       ...timing,
-      text: await withMentions(workspace, writableIn(target), text),
+      text: await withMentions(workspace, target, text),
       noSync: true,
     })
     return seenSchedule(schedule, target)

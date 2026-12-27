@@ -6,6 +6,7 @@ import { cache, Suspense } from 'react'
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { Invitations, Participants, SpaceState } from '@/components/spaces/access'
 import { ArchivedChannels, PrivateChannels } from '@/components/spaces/channels'
+import { InternalAgents } from '@/components/spaces/internal-agents'
 import { SPACE_PAGE } from '@/components/spaces/layouts'
 import { OpenWork } from '@/components/spaces/open-work'
 import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
@@ -70,6 +71,15 @@ const Access = async ({ slug }: { slug: string }) => {
         }
       >
         <Participants space={space} />
+      </Suspense>
+      <Suspense
+        fallback={
+          <SkeletonStatus label="Caricamento degli agenti interni…">
+            <Skeleton className="h-96 rounded-2xl" />
+          </SkeletonStatus>
+        }
+      >
+        <InternalAgents space={space} />
       </Suspense>
       <Suspense fallback={null}>
         <Work slug={slug} />

@@ -175,6 +175,30 @@ test('blocking keeps the kind of the stop, and both blocking and failing relinqu
   ])
 })
 
+test('a cancelled turn gives the task back once, even after its claim is gone', async () => {
+  const claim = await storeClaim(db, proof('cancelled'))
+  const released = []
+  const board = {
+    tasks: {
+      held: (id, { epoch }) => ({
+        release: async () => {
+          if (released.length > 0) {
+            await lost()
+          }
+          released.push({ id, epoch })
+        },
+      }),
+    },
+  }
+  assert.equal(await settleClaim(db, board, claim, { action: 'release' }), true)
+  assert.equal(await claimForTask(db, claim.taskId), null)
+  assert.equal(await settleClaim(db, board, claim, { action: 'release' }), false)
+  const lapsed = await storeClaim(db, proof('lapsed'))
+  assert.equal(await settleClaim(db, board, lapsed, { action: 'release' }), false)
+  assert.equal(await claimForTask(db, lapsed.taskId), null)
+  assert.deepEqual(released, [{ id: claim.taskId, epoch: claim.epoch }])
+})
+
 test('a late turn cannot reclaim a withdrawn reservation after reassignment at the same epoch', async () => {
   const id = 'returned'
   const previous = await storeClaim(db, proof(id))

@@ -5,10 +5,14 @@ import Link from 'next/link'
 import { actors, workspaceSession } from '@/app/spazi/[space]/workspace'
 import { ActionForm } from '@/components/ui/action-form'
 import { body, link, Panel, subheading } from '@/components/ui/panel'
+import { INTERNAL_AGENTS } from '@/lib/agents'
+import type { AgentLevel } from '@/lib/agents'
 import { formatDate } from '@/lib/dates'
+import { db } from '@/lib/db'
 import { viaPerson } from '@/lib/mentions'
 import { setEmailReminders } from '@/lib/spaces/actions'
 import { SIDES } from '@/lib/spaces/identity'
+import { levelsIn } from '@/lib/spaces/internal-agents'
 import { REMINDER_DELAY_HOURS } from '@/lib/spaces/limits'
 import { sideTitle } from '@/lib/spaces/model'
 import type { Participant } from '@/lib/spaces/model'
@@ -17,6 +21,8 @@ import { personPath } from '@/lib/spaces/routes'
 
 import { PARTICIPANT_ROW } from './layouts'
 import { PersonLine } from './person-line'
+
+const PANEL_TITLE = `border-b p-5 sm:px-6 ${subheading}`
 
 const TasksLink = ({ space, handle }: { space: string; handle: string }) => (
   <Link className={link} href={personPath(space, handle)}>
@@ -40,6 +46,43 @@ const Agent = ({ space, agent }: { space: string; agent: Participant }) => (
   </PersonLine>
 )
 
+const WHO_GIVES_WORK: Record<Exclude<AgentLevel, 'disabled'>, string> = {
+  administrator: 'Può dargli lavoro solo l’amministratore.',
+  team: 'Può dargli lavoro il Team.',
+  everyone: 'Può dargli lavoro chiunque partecipi allo spazio.',
+}
+
+interface InternalAgentsProps {
+  space: string
+  levels: ReadonlyMap<string, AgentLevel>
+  yours: ReadonlySet<string>
+}
+
+const InternalAgents = ({ space, levels, yours }: InternalAgentsProps) => {
+  const enabled = INTERNAL_AGENTS.flatMap((agent) => {
+    const level = levels.get(agent.handle)
+    return level === undefined || level === 'disabled' ? [] : [{ agent, level }]
+  })
+  if (enabled.length === 0) {
+    return null
+  }
+  return (
+    <Panel>
+      <h2 className={PANEL_TITLE}>Agenti interni</h2>
+      <ul className="divide-y">
+        {enabled.map(({ agent, level }) => (
+          <li key={agent.handle} className={PARTICIPANT_ROW}>
+            <PersonLine person={agent} detail={`@${agent.handle} · ${agent.role}`}>
+              <p>{WHO_GIVES_WORK[level]}</p>
+              {yours.has(agent.handle) && <TasksLink space={space} handle={agent.handle} />}
+            </PersonLine>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
 const Reminders = ({ space, active }: { space: string; active: boolean }) => (
   <Panel className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
     <div className="min-w-0 flex-1 basis-64 space-y-1.5">
@@ -55,8 +98,12 @@ const Reminders = ({ space, active }: { space: string; active: boolean }) => (
 )
 
 export const People = async ({ space }: { space: string }) => {
-  const [{ space: current, preview }, everyone] = await Promise.all([workspaceSession(space), actors(space)])
-  const groups = SIDES.map((side) => ({ side, members: everyone.filter((participant) => participant.side === side) }))
+  const [{ space: current, preview, agents: yours }, everyone] = await Promise.all([workspaceSession(space), actors(space)])
+  const levels = await levelsIn(db, current.id)
+  const groups = SIDES.map((side) => ({
+    side,
+    members: everyone.filter((participant) => participant.kind !== 'agent' && participant.side === side),
+  }))
   return (
     <>
       <p className={body}>
@@ -66,22 +113,17 @@ export const People = async ({ space }: { space: string }) => {
         .filter(({ members }) => members.length > 0)
         .map(({ side, members }) => (
           <Panel key={side}>
-            <h2 className={`border-b p-5 sm:px-6 ${subheading}`}>{sideTitle(side, current.name)}</h2>
+            <h2 className={PANEL_TITLE}>{sideTitle(side, current.name)}</h2>
             <ul className="divide-y">
               {members
-                .filter(({ via }) => via === undefined)
-                .toSorted((a, b) => Number(b.kind === 'human') - Number(a.kind === 'human'))
+                .filter(({ kind }) => kind === 'human')
                 .map((person) => {
                   const agents = members.filter(({ via }) => via === person.handle)
                   return (
                     <li key={person.handle} className={`space-y-4 ${PARTICIPANT_ROW}`}>
-                      {person.kind === 'human' ? (
-                        <PersonLine person={person} detail={roles(person)}>
-                          <TasksLink space={space} handle={person.handle} />
-                        </PersonLine>
-                      ) : (
-                        <Agent space={space} agent={person} />
-                      )}
+                      <PersonLine person={person} detail={roles(person)}>
+                        <TasksLink space={space} handle={person.handle} />
+                      </PersonLine>
                       {agents.length > 0 && (
                         <ul className="space-y-4 pl-4 sm:pl-12" aria-label={`Agenti di ${person.name}`}>
                           {agents.map((agent) => (
@@ -97,6 +139,7 @@ export const People = async ({ space }: { space: string }) => {
             </ul>
           </Panel>
         ))}
+      <InternalAgents space={space} levels={levels} yours={yours} />
       {!preview && remindersAvailable() && <Reminders space={space} active={current.reminders} />}
     </>
   )

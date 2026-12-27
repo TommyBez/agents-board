@@ -1,27 +1,29 @@
 import type { Board, MessageView, TaskView } from '@vercel/board'
 
-import { INTERNAL_SCOPE, readableChannel } from '../../lib/channels/visibility'
-import type { Channel } from '../../lib/channels/visibility'
+import { handleOf } from '../../lib/board/actors'
+import { boardPrincipal } from '../../lib/board/connection'
 import type { Database } from '../../lib/db/database'
-import { mentionsDev } from '../../lib/dev-agent/identity'
-import { bindTaskResume, claimForTask, isExpired, isThreadAuthorized } from '../../lib/dev-agent/records'
+import { bindTaskResume, claimForTask, isExpired } from '../../lib/dev-agent/records'
 import type { DeliveryAttempt } from '../../lib/dev-agent/records'
-import { devTaskOf } from '../../lib/dev-agent/tasks'
-import { INTERNAL } from '../../lib/spaces/identity'
+import { awaitsAnswer, devTaskOf } from '../../lib/dev-agent/tasks'
 import { currentDecision, decisionReceipt } from '../../lib/tasks/decisions'
 import type { Decision } from '../../lib/tasks/decisions'
 import { isFrozen, isStopped, isTaskRoot } from '../../lib/tasks/permissions'
 import { currentTask, isOpen } from '../../lib/tasks/state'
-import { isAdminAuthor } from './admin'
-import type { ActiveAdmin } from './admin'
+import { withReaders } from './recipients'
+import { standingOf } from './standing'
+import type { DevChannel, Giver } from './standing'
+
+type DecisionReceipt = Pick<Decision, 'id' | 'choice'>
 
 type Assignment = {
   status: 'ready'
   root: MessageView
   trigger: MessageView
+  receipt?: DecisionReceipt
 } & ({ task: 'claim' } | { task: null; decision?: Decision } | { task: 'held'; epoch: number })
 
-type Work = Assignment & { channel: Channel }
+type Work = Assignment & { giver: Giver; place: DevChannel; readers: string }
 
 type Verdict<Ready = Assignment> =
   | Ready
@@ -29,8 +31,8 @@ type Verdict<Ready = Assignment> =
   | { status: 'deferred'; note: string; boardWillWakeIt: boolean }
   | { status: 'failed'; error: unknown }
 
-const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, facts: ActiveAdmin): Verdict => {
-  const task = devTaskOf(currentTask(root), facts.appPrincipal)
+const taskWork = (root: MessageView, trigger: MessageView, epoch: number | null, principal: string): Verdict => {
+  const task = devTaskOf(currentTask(root), principal)
   if (root.deleted || !task) {
     return { status: 'refused', note: 'not a task of Dev' }
   }
@@ -51,30 +53,30 @@ const replyWork = async (
   root: MessageView,
   trigger: MessageView,
   resumesTask: boolean,
-  facts: ActiveAdmin
+  principal: string
 ): Promise<Verdict> => {
-  const task = devTaskOf(root, facts.appPrincipal)
+  const task = devTaskOf(root, principal)
   if (task?.state === 'claimed') {
     const claim = await claimForTask(db, root.id)
     if (claim?.epoch === task.epoch) {
       return { status: 'ready', root, trigger, task: 'held', epoch: task.epoch }
     }
   }
-  const current = devTaskOf(currentTask(root), facts.appPrincipal)
+  const current = devTaskOf(currentTask(root), principal)
   if (current?.state === 'claimed') {
     return { status: 'deferred', note: 'another delivery is claiming the task', boardWillWakeIt: false }
   }
   if (resumesTask && (!current || isOpen(current.state)) && current?.state !== 'blocked') {
-    return taskWork(root, trigger, current?.epoch ?? null, facts)
+    return taskWork(root, trigger, current?.epoch ?? null, principal)
   }
   return { status: 'ready', root, trigger, task: null }
 }
 
-const restarts = (task: TaskView, { taskEpoch }: DeliveryAttempt, receipt: Pick<Decision, 'choice'> | undefined): boolean => {
+const restarts = (task: TaskView, { taskEpoch }: DeliveryAttempt, receipt: DecisionReceipt | undefined): boolean => {
   if (receipt) {
     return taskEpoch === null && receipt.choice !== 'revise' && isOpen(task.state) && task.state !== 'blocked'
   }
-  return task.state === 'blocked' && (taskEpoch === null || taskEpoch === task.epoch)
+  return awaitsAnswer({ task }) && (taskEpoch === null || taskEpoch === task.epoch)
 }
 
 const authorizedWork = async (
@@ -83,21 +85,23 @@ const authorizedWork = async (
   root: MessageView,
   trigger: MessageView,
   record: DeliveryAttempt,
-  facts: ActiveAdmin
+  receipt: DecisionReceipt | undefined,
+  { organizationId }: DevChannel
 ): Promise<Verdict> => {
-  const task = devTaskOf(root, facts.appPrincipal)
+  const principal = await boardPrincipal(team)
+  const task = devTaskOf(root, principal)
   if (task && isStopped({ task })) {
-    return { status: 'ready', root, trigger, task: null, decision: await currentDecision(db, INTERNAL, root.id) }
+    return { status: 'ready', root, trigger, task: null, decision: await currentDecision(db, organizationId, root.id) }
   }
-  if (!task || !restarts(task, record, await decisionReceipt(db, trigger.id))) {
-    return await replyWork(db, root, trigger, record.taskEpoch !== null, facts)
+  if (!task || !restarts(task, record, receipt)) {
+    return await replyWork(db, root, trigger, record.taskEpoch !== null, principal)
   }
   try {
     if (!(await bindTaskResume(db, record, task.epoch))) {
       return { status: 'refused', note: 'dispatch withdrawn' }
     }
     const resumed = task.state === 'blocked' ? await team.tasks.unblock(root.id) : root
-    return await replyWork(db, resumed, trigger, true, facts)
+    return await replyWork(db, resumed, trigger, true, principal)
   } catch (error) {
     return { status: 'failed', error }
   }
@@ -108,32 +112,26 @@ const messageWork = async (
   team: Board,
   { root, replies }: { root: MessageView; replies: MessageView[] },
   record: DeliveryAttempt,
-  facts: ActiveAdmin
+  place: DevChannel
 ): Promise<Verdict> => {
   const trigger = root.id === record.messageId ? root : replies.find((message) => message.id === record.messageId)
   if (!trigger || trigger.deleted) {
     return { status: 'refused', note: 'message not found' }
   }
-  if (!isAdminAuthor(trigger.by, facts)) {
-    return { status: 'refused', note: 'not written by the administrator' }
-  }
-  if (!mentionsDev(trigger.text) && !(await isThreadAuthorized(db, record))) {
-    return { status: 'refused', note: 'thread not opened to Dev' }
-  }
-  return await authorizedWork(db, team, root, trigger, record, facts)
+  const receipt = await decisionReceipt(db, trigger.id)
+  const work = await authorizedWork(db, team, root, trigger, record, receipt, place)
+  return work.status === 'ready' ? { ...work, receipt } : work
 }
 
-export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt, facts: ActiveAdmin): Promise<Verdict<Work>> => {
+export const prepareDispatch = async (db: Database, team: Board, record: DeliveryAttempt): Promise<Verdict<Work>> => {
   if (isExpired(record)) {
     return { status: 'expired', note: 'expired' }
   }
-  if (record.adminUserId !== facts.adminUserId) {
-    return { status: 'refused', note: 'written for another administrator' }
+  const standing = await standingOf(db, record.userId, record.channel)
+  if (!standing.ok) {
+    return { status: 'refused', note: standing.reason }
   }
-  const channel = await readableChannel(db, record.channel, facts.adminUserId, INTERNAL_SCOPE)
-  if (!channel) {
-    return { status: 'refused', note: 'channel archived or no longer readable by the administrator' }
-  }
+  const { giver, place } = standing
 
   const { message: root, replies } = await team.thread(record.threadId)
   if (root.id !== record.threadId || root.channel !== record.channel || root.deleted) {
@@ -141,28 +139,55 @@ export const prepareDispatch = async (db: Database, team: Board, record: Deliver
   }
 
   const decision =
-    record.kind === 'task' ? taskWork(root, root, record.taskEpoch, facts) : await messageWork(db, team, { root, replies }, record, facts)
-  return decision.status === 'ready' ? { ...decision, channel } : decision
+    record.kind === 'task'
+      ? taskWork(root, root, record.taskEpoch, await boardPrincipal(team))
+      : await messageWork(db, team, { root, replies }, record, place)
+  if (decision.status !== 'ready') {
+    return decision
+  }
+  const [{ readers }] = await withReaders(db, [place])
+  return { ...decision, giver, place, readers }
 }
 
-const stoppedLine = (root: MessageView, { version, handle, ...decision }: Decision): string => {
-  const reason =
-    isTaskRoot(root) && isFrozen(root, decision)
-      ? `aspetta la decisione formale v${version} di @${handle}`
-      : `serve una nuova proposta dopo la v${version}`
-  return `Il task ${root.id} è fermo: ${reason}.`
+const statusOf = (work: Assignment): string => {
+  const { id } = work.root
+  if (work.task === 'claim') {
+    return ` Il task ${id} è già preso a tuo nome.`
+  }
+  if (work.task === 'held') {
+    return ` Riguarda il task ${id}.`
+  }
+  if (!work.decision) {
+    return ''
+  }
+  return isTaskRoot(work.root) && isFrozen(work.root, work.decision)
+    ? ` Il task ${id} aspetta una decisione formale e questo messaggio non lo fa ripartire.`
+    : ` Il task ${id} è fermo: serve una nuova proposta dopo la v${work.decision.version}.`
 }
 
-export const workContext = (work: Work, facts: ActiveAdmin): string[] => {
-  const where = `nel canale #${work.channel.name}, thread ${work.root.id}`
-  if (work.task === 'claim' && work.trigger.id === work.root.id) {
-    return [
-      `@${facts.adminHandle} (amministratore) ti ha assegnato il task ${work.root.id} ${where}; il suo testo è il messaggio che segue. Il task è già preso a tuo nome.`,
-    ]
+const answerLine = (work: Assignment, receipt: DecisionReceipt): string => {
+  const author = `@${handleOf(work.trigger)}`
+  const { id } = work.root
+  if (work.task !== null) {
+    return `${author} ha risposto alla decisione che avevi chiesto per il task ${id}. Il task è già preso a tuo nome.`
   }
-  const message = `Messaggio di @${facts.adminHandle} (amministratore) ${where}, messaggio ${work.trigger.id}.`
-  if (work.task === null) {
-    return [message, ...(work.decision ? [stoppedLine(work.root, work.decision)] : [])]
+  if (receipt.choice === 'revise' && work.decision?.id === receipt.id) {
+    return `${author} ha chiesto modifiche alla decisione del task ${id}. Proponi una nuova versione o ritirala con task_request_decision.`
   }
-  return [`${message} Lavori sul task ${work.root.id}, già preso a tuo nome.`]
+  return `Messaggio ${work.trigger.id} di ${author}.${statusOf(work)}`
+}
+
+const requestLine = ({ giver, ...work }: Work): string => {
+  const { root, trigger, receipt } = work
+  if (receipt) {
+    return `${answerLine(work, receipt)} Lavori per conto di @${giver.handle}.`
+  }
+  return work.task === 'claim' && trigger.id === root.id
+    ? `@${giver.handle} ti ha dato il task ${root.id}: il suo testo è il messaggio che segue. È già preso a tuo nome. Se ci avevi già lavorato, rileggi il thread e riparti da lì.`
+    : `Messaggio ${trigger.id} di @${giver.handle}.${statusOf(work)}`
+}
+
+export const workContext = (work: Work): string[] => {
+  const { place, readers, root } = work
+  return [`Spazio ${place.spaceName}, canale #${place.name} (${readers}), thread ${root.id}.`, requestLine(work)]
 }

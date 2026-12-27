@@ -1,20 +1,30 @@
-import type { ThreadView } from '@vercel/board'
+import type { MessageView, ThreadView } from '@vercel/board'
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
 import { cursorSchema, messageIdSchema } from '../../lib/inputs'
-import type { AdminFacts } from '../lib/admin'
-import { channelNamed, openWorkspace, placeInput, placeOf, seenMessage, seenTask, threadIn } from '../lib/workspace'
-import type { DevChannel, Workspace } from '../lib/workspace'
+import type { DevChannel } from '../lib/standing'
+import { channelNamed, openWorkspace, placeInput, placeOf, rolesIn, seenMessage, seenTask, threadIn } from '../lib/workspace'
+import type { Workspace } from '../lib/workspace'
 
-const seenThread = (view: Pick<ThreadView, 'message' | 'replies'> & { channel: DevChannel }, facts: AdminFacts, isFirstPage: boolean) => ({
-  ...placeOf(view.channel),
-  thread: view.message.id,
-  task: seenTask(view.message),
-  messages: [...(isFirstPage ? [view.message] : []), ...view.replies]
-    .filter((message) => !message.deleted)
-    .map((message) => seenMessage(message, facts)),
-})
+const seenWithRole = async (workspace: Workspace, channel: DevChannel) => {
+  const roleOf = await rolesIn(workspace, channel)
+  return (message: MessageView) => ({ ...seenMessage(message), role: roleOf(message) })
+}
+
+const seenThread = async (
+  view: Pick<ThreadView, 'message' | 'replies'> & { channel: DevChannel },
+  workspace: Workspace,
+  isFirstPage: boolean
+) => {
+  const seen = await seenWithRole(workspace, view.channel)
+  return {
+    ...placeOf(view.channel),
+    thread: view.message.id,
+    task: seenTask(view.message),
+    messages: [...(isFirstPage ? [view.message] : []), ...view.replies].filter((message) => !message.deleted).map(seen),
+  }
+}
 
 const rootIdOf = async (workspace: Workspace, id: string): Promise<string> => {
   const { message } = await threadIn(workspace, id, { limit: 1 })
@@ -22,14 +32,17 @@ const rootIdOf = async (workspace: Workspace, id: string): Promise<string> => {
 }
 
 const recentThreads = async (workspace: Workspace, channel: DevChannel, page: { before?: string; limit: number }) => {
-  const { threads, older } = await workspace.dev.threads({ channel: channel.path, ...page })
+  const [{ threads, older }, seen] = await Promise.all([
+    workspace.dev.threads({ channel: channel.path, ...page }),
+    seenWithRole(workspace, channel),
+  ])
   return {
     ...placeOf(channel),
     threads: threads.map(({ message, replies, last }) => ({
-      ...seenMessage(message, workspace.facts),
+      ...seen(message),
       task: seenTask(message),
       replies,
-      last: last ? seenMessage(last, workspace.facts) : null,
+      last: last ? seen(last) : null,
     })),
     older: older ?? null,
   }
@@ -39,8 +52,7 @@ export default defineTool({
   description: [
     'Legge T-Board. Senza parametri legge il thread su cui stai lavorando, dal messaggio più vecchio;',
     'con `thread` un altro thread, da un ID qualsiasi dei suoi messaggi; con `channel` gli ultimi thread di un canale.',
-    "Leggi ciò che può leggere l'amministratore, spazi dei clienti compresi.",
-    "trusted=true segna i messaggi dell'amministratore e i tuoi.",
+    'role dice chi può darti lavoro in quello spazio (gives_work) e quali messaggi sono tuoi (you).',
   ].join(' '),
   label: { start: () => 'Legge la conversazione' },
   inputSchema: z.object({
@@ -58,6 +70,6 @@ export default defineTool({
     }
     const id = thread ?? workspace.turn.thread
     const start = after ?? (await rootIdOf(workspace, id))
-    return seenThread(await threadIn(workspace, id, { after: start, limit }), workspace.facts, after === undefined)
+    return await seenThread(await threadIn(workspace, id, { after: start, limit }), workspace, after === undefined)
   },
 })

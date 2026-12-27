@@ -9,12 +9,16 @@ import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { keepValues } from '@/lib/action-result'
 import type { ActionResult } from '@/lib/action-result'
 import { runAfterResponse } from '@/lib/after-response'
+import { AGENT_LEVELS, INTERNAL_AGENTS } from '@/lib/agents'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { db } from '@/lib/db'
 import { followHome } from '@/lib/inbox/board'
 import { runAction, runInSpace } from '@/lib/run-action'
 import type { Gates } from '@/lib/run-action'
 
+import { managedSpace } from './access'
+import { settleInternalAgents } from './departure'
+import { setLevel } from './internal-agents'
 import { acceptInvitation, invitationDraft, resendInvitation, revokeInvitation, sendInvitation } from './invitations'
 import type { InvitationDraft, SentInvitation } from './invitations'
 import { appointLead, changeStatus, createSpace, removeMember, setCanConnect, setConnection } from './manage'
@@ -28,7 +32,7 @@ interface Done {
   notice?: string
   warning?: string
 }
-type Gate = 'account' | 'onboarded'
+type Gate = keyof Gates
 
 const unconfirmed = (confirmed: boolean, warning: string): Done => (confirmed ? {} : { warning })
 
@@ -165,6 +169,24 @@ export const removeParticipant = async (input: PersonTarget): Promise<ActionResu
   await spaceAction('onboarded', personSchema, input, async ({ userId }, { space, person }) => {
     const confirmed = await removeMember(userId, space, person)
     return unconfirmed(confirmed, 'Accesso rimosso. Controlla i suoi task aperti: alcuni messaggi programmati potrebbero ancora partire.')
+  })
+
+const agentLevelSchema = spaceSchema.extend({
+  agent: z.enum(INTERNAL_AGENTS.map(({ handle }) => handle)),
+  level: z.enum(AGENT_LEVELS),
+})
+
+const STILL_ASSIGNED = 'Livello aggiornato. Controlla i task aperti di Dev: qualcuno potrebbe risultare ancora assegnato.'
+
+export const setAgentLevel = async (target: SpaceTarget & { agent: string }, form: FormData): Promise<ActionResult> =>
+  await spaceAction('administrator', agentLevelSchema, withFields(target, form), async ({ userId }, { space: path, agent, level }) => {
+    const space = await managedSpace(db, userId, path)
+    if (!space) {
+      throw new SpaceError('Spazio non disponibile.')
+    }
+    await setLevel(db, space.id, agent, level)
+    const confirmed = await settleInternalAgents(space)
+    return confirmed ? { notice: 'Livello aggiornato.' } : { warning: STILL_ASSIGNED }
   })
 
 export const startPreview = async ({ space }: SpaceTarget): Promise<ActionResult> =>

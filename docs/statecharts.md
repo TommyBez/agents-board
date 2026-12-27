@@ -83,11 +83,11 @@ stateDiagram-v2
     state "Fallito, con il codice dev-…" as failed
     state "Annullato o riassegnato" as withdrawn
 
-    [*] --> assigned: l’amministratore assegna il task
+    [*] --> assigned: chi può dargli lavoro assegna il task
     assigned --> assigned: la consegna fallisce, fino a 3 tentativi
     assigned --> working: Dev prende il task
     working --> question: fa una domanda o si ferma
-    question --> working: l’amministratore risponde
+    question --> working: chi può dargli lavoro risponde
     working --> decision: chiede una decisione
     decision --> working: Confermo la proposta, Procedi con limiti
     decision --> proposal: Chiedi modifiche, sette giorni, cambia il referente
@@ -99,7 +99,9 @@ stateDiagram-v2
     released --> assigned: Riprova con Dev
     working --> done: chiude il task
     working --> failed: il turno fallisce
+    working --> released: il turno viene interrotto
     failed --> assigned: Riprova con Dev
+    failed --> withdrawn: Riapri, di chi non può dargli lavoro
     assigned --> withdrawn
     working --> withdrawn
     question --> withdrawn
@@ -114,7 +116,12 @@ stateDiagram-v2
 - A task whose lease has lapsed counts as `Da fare` at once, for the interface and for a new delivery of the task, even if Board has not freed it yet.
 - While a formal decision is open a reply reaches Dev, who answers in the conversation without taking the task. Only the answer of the referente, or a withdrawal, frees it.
 - The answer of the referente is a message in the thread, and Dev starts again from it in the name of the last person who gave it the task. **Chiedi modifiche** starts a turn without the task: Dev sends a new version or withdraws the request.
-- A task given to Dev while a question stops it waits for whoever gave it: their reply in the thread starts Dev.
-- Two replies to a task that waits for an answer resume it once. The second one joins the turn that the first one started, and waits while Dev is still taking the task.
+- A task given to Dev while a question stops it waits for an answer: the reply in the thread of anyone who may give Dev work starts it.
+- Two replies to a task that waits for an answer resume it once. The second one waits while Dev is still taking the task. From the same person it then joins the turn that the first one started; from another person it waits for that turn to end and becomes a turn of its own.
+- A task that another person gives to Dev while it is busy in that thread waits for that turn to end. After five minutes it shows `Da fare` again, with **Riprova con Dev**. Dev still does it, and a retry would make Dev do it twice.
+- Each turn acts for the person who asked for it. When that person can no longer give Dev work in the space, or read the channel, the turn stops at its next model request. A turn that is interrupted gives its task back: it is `Da fare` again, and **Riprova con Dev** hands it over in the name of whoever presses it.
+- When Dev fails a task, whoever may edit it can reopen it. Those who can give Dev work find **Riprova con Dev**. The others find **Riapri**, and connected agents `reopen_task`: the task is `Da fare` again, without assignee.
+- When someone reassigns a task of Dev that a question stops, the task stays `Attende risposta`. The question passes to the manager, unless the person it waits for created the task or manages the space: T-Board repeats it in the thread, mentioning the manager, when they read the channel.
+- An open task is taken back from Dev when the last person who gave it can no longer do so: the administrator lowers the level or turns Dev off, or that person leaves the space or the private channel. It ends as `riassegnato`: `Da fare` without assignee, or still `Attende risposta` if a question stops it. The question then passes to the manager by the same rule. A decision it waited for is withdrawn. A paused space keeps its tasks with Dev.
 
 Checked by [lifecycle.property.test.mjs](../lib/dev-agent/lifecycle.property.test.mjs) on the real code.

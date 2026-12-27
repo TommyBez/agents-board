@@ -54,6 +54,14 @@ export const speaksFor =
   (author: string): boolean =>
     author === profile || author === person.handle || identities.get(author)?.userId === person.userId
 
+export const creatorOf = ({ task }: Pick<TaskRoot, 'task'>, identities: Identities): string => {
+  const author = actorHandle(task.by)
+  return identities.get(author)?.userHandle ?? author
+}
+
+export const mayAnswer = (root: TaskRoot, handle: string, manager: string, identities: Identities): boolean =>
+  handle === manager || handle === creatorOf(root, identities)
+
 export const holdsClaim = ({ profile }: Pick<TaskViewer, 'profile'>, root: TaskRoot): boolean => {
   const { claim } = currentTask(root).task
   return Boolean(claim && namesProfile(claim.actor, profile))
@@ -123,7 +131,7 @@ const planningPermissions = ({ state, manager, owner, editor, frozen }: Standing
 const retryPermissions = ({ state, dev, editor, handToDev }: Standing) => {
   const failed = state === 'failed'
   return {
-    reopen: failed && editor && (!dev || handToDev),
+    reopen: failed && editor,
     redispatch: dev && handToDev && (failed || state === 'ready'),
   }
 }

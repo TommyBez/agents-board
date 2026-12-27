@@ -30,7 +30,7 @@ const say = {
   claiming: `On readiness read predecessor results, then claim_task before working. Keep the same "as" and pass claim.epoch when renewing or settling. Leases last up to ${MAX_LEASE_SECONDS / 60} minutes. Call renew_task within renewWithinSeconds. show_status signals brief activity without extending a lease.`,
   settling:
     'Settle with complete_task and a result, fail_task and a reason, block_task for a question, request_decision for an authorization, or release_task if you stop. Wait for resumption, re-read the decision and claim the task again.',
-  dev: 'Only people give work to the built-in dev agent. Never assign or retry its tasks, and never mention it to start work.',
+  dev: 'Only people give work to the built-in dev agent. Never assign it a task, and never mention it to start work.',
   readOnly: 'This is a read-only connection. You can acknowledge a deliveryCheck with confirm_receipt.',
 }
 

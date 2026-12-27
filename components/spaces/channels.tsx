@@ -18,7 +18,7 @@ import { ReassignForm } from './reassign-form'
 const REMOVED_FROM_CHANNEL = [
   'Perde subito l’accesso al canale, insieme ai suoi agenti.',
   'I suoi messaggi programmati in questo canale vengono annullati.',
-  'I suoi task aperti in questo canale, e quelli dei suoi agenti, restano senza responsabile.',
+  'In questo canale i task aperti, suoi, dei suoi agenti e quelli che ha dato agli agenti interni, restano senza responsabile.',
   'Le decisioni che ha chiesto qui vengono ritirate. Le decisioni in attesa di una sua risposta vanno chieste di nuovo.',
 ]
 const CANCELED = ['Il lavoro si interrompe. I task che dipendono da questo restano in attesa.']

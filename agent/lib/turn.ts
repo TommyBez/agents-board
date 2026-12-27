@@ -19,9 +19,13 @@ export const finishTurn = async (turn: Turn, outcome: Outcome): Promise<void> =>
       await askQuestion(turn, LEFT_OPEN)
       return
     }
+    if (outcome === 'cancelled') {
+      await settle(turn, { action: 'release' })
+      return
+    }
     const text = `Dev non è riuscito a finire il lavoro. Codice diagnostico: ${diagnostic}.`
     if (await settle(turn, { action: 'fail', text })) {
-      console.error(`[dev-agent] ${diagnostic} turn ${outcome} in thread ${turn.thread}: task failed`)
+      console.error(`[dev-agent] ${diagnostic} turn failed in thread ${turn.thread}: task failed`)
     }
   } catch (error) {
     console.error(`[dev-agent] ${diagnostic} could not settle the task:`, failureMessage(error))

@@ -3,6 +3,7 @@ import { and, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
 
 import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { personName, suspended } from '@/lib/accounts/membership'
+import { INTERNAL_AGENTS } from '@/lib/agents'
 import { auth } from '@/lib/auth'
 import { team } from '@/lib/board'
 import { HOME_CHANNEL, homePath } from '@/lib/channels/policy'
@@ -19,6 +20,7 @@ import {
   oauthConsent,
   organization,
   profile,
+  spaceAgent,
   spaceChannel,
   spaceConnection,
   user,
@@ -71,6 +73,7 @@ export const createSpace = async (
       .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE, firstContactEmail: email || null })
       .where(eq(organization.id, space.id))
     await tx.insert(spaceChannel).values({ path: homePath(slug), organizationId: space.id, name: HOME_CHANNEL })
+    await tx.insert(spaceAgent).values(INTERNAL_AGENTS.map(({ handle }) => ({ organizationId: space.id, agent: handle })))
   })
   return slug
 }

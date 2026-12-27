@@ -3,16 +3,18 @@ import { createHmac } from 'node:crypto'
 
 import type { Board, HeldTask, MessageView } from '@vercel/board'
 
-import { DEV_PROFILE } from '@/lib/agents'
+import { DEV_PROFILE, SYSTEM_HANDLE } from '@/lib/agents'
 import { mapInBatches } from '@/lib/batches'
 import { team } from '@/lib/board'
 import { actorHandle, sameActor } from '@/lib/board/connection'
 import { rootContaining } from '@/lib/board/threads'
-import { channelAccess } from '@/lib/channels/visibility'
+import { channelAccess, readableChannel } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { devTaskChanged } from '@/lib/dev-agent/app'
 import { devActor } from '@/lib/dev-agent/identity'
-import { participants } from '@/lib/spaces/directory'
+import { participants, withExactMentions } from '@/lib/spaces/directory'
+import { contactOf } from '@/lib/spaces/membership'
+import type { Contact } from '@/lib/spaces/membership'
 import type { Participant, Space } from '@/lib/spaces/model'
 import { planReminder } from '@/lib/spaces/reminders'
 
@@ -27,7 +29,18 @@ import type { TaskFields } from './labels'
 import { DIRECT_COMPLETION_LEASE_SECONDS, MAX_NEEDS } from './limits'
 import { TaskRefusalError } from './outcomes'
 import type { TaskRefusalCode } from './outcomes'
-import { actsInPerson, holdsClaim, isDevTask, isStopped, isTaskRoot, speaksFor, taskAssignee, taskPermissions } from './permissions'
+import {
+  actsInPerson,
+  creatorOf,
+  holdsClaim,
+  isDevTask,
+  isStopped,
+  isTaskRoot,
+  mayAnswer,
+  speaksFor,
+  taskAssignee,
+  taskPermissions,
+} from './permissions'
 import type { TaskPermissions, TaskRoot, TaskViewer } from './permissions'
 import { AWAITING_APPROVAL, isFinished, isOpen } from './state'
 import type { TaskState } from './state'
@@ -165,7 +178,31 @@ export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: str
   if (assignee === DEV_PROFILE) {
     return await handToDev(actor, root)
   }
-  return await changed(actor, root, await recordAssignee(actor, root, await assigneeRecord(team, actor.board, assignee)))
+  const task = await recordAssignee(actor, root, await assigneeRecord(team, actor.board, assignee))
+  if (isDevTask(root)) {
+    await takeQuestionFromDev(actor, root)
+  }
+  return await changed(actor, root, task)
+}
+
+const takeQuestionFromDev = async ({ space, identities }: TaskActor, root: TaskRoot) => {
+  const { waitsFor = null } = stopOf(root) ?? {}
+  if (waitsFor === null) {
+    return
+  }
+  const [manager, known] = await Promise.all([contactOf(db, space.id, 'team'), identities()])
+  if (manager && !mayAnswer(root, waitsFor, manager.handle, known)) {
+    await passQuestion(space, root, manager)
+  }
+}
+
+export const passQuestion = async (space: Pick<Space, 'id'>, { id, channel: path, task }: TaskRoot, manager: Contact) => {
+  await team.label(id, { set: { [ANSWERER_LABEL]: manager.handle } })
+  const channel = await readableChannel(db, path, manager.userId, { organizationId: space.id })
+  if (channel && task.blocked) {
+    const text = await withExactMentions(task.blocked.reason, space, channel, { to: manager.handle })
+    await team.as(SYSTEM_HANDLE).reply(id, { text, noSync: true })
+  }
 }
 
 export const recordAssignee = async (actor: Pick<TaskActor, 'board'>, root: TaskRoot, record: AssigneeRecord): Promise<MessageView> => {
@@ -237,10 +274,10 @@ export const cancelTask = async (actor: TaskActor, root: TaskRoot, reason: strin
 }
 
 const retryRefusal = ({ handToDev: givesDevWork }: TaskPermissions, root: TaskRoot): TaskRefusalCode => {
-  if (isDevTask(root) && !givesDevWork) {
-    return 'dev_takes_no_work'
+  if (root.task.state === 'failed') {
+    return 'task_not_owned'
   }
-  return root.task.state === 'failed' ? 'task_not_owned' : 'task_not_failed'
+  return isDevTask(root) && !givesDevWork ? 'dev_takes_no_work' : 'task_not_failed'
 }
 
 export const reopenTask = async (actor: TaskActor, root: TaskRoot) => {
@@ -260,10 +297,14 @@ export const retryTask = async (actor: TaskActor, root: TaskRoot) => {
 }
 
 const reopen = async (actor: TaskActor, root: TaskRoot) => {
-  if (isDevTask(root)) {
+  if (!isDevTask(root)) {
+    return await changed(actor, root, await team.tasks.reopen(root.id))
+  }
+  if (actor.agents.has(DEV_PROFILE)) {
     return await handToDev(actor, root)
   }
-  return await changed(actor, root, await team.tasks.reopen(root.id))
+  const reopened = taskRootOf(await team.tasks.reopen(root.id))
+  return await changed(actor, root, await recordAssignee(actor, reopened, { for: null, label: null }))
 }
 
 const refuseClaim: (actor: TaskActor, root: TaskRoot) => never = (actor, root) => {
@@ -354,8 +395,7 @@ const answererOf = async (actor: TaskActor, root: TaskRoot): Promise<string> => 
   const [access, identities] = await Promise.all([actor.live(), actor.identities()])
   const present = await participants(actor.space, { channel: access.at(root.channel), identities: actor.identities })
   const people = present.filter(({ kind }) => kind === 'human')
-  const author = actorHandle(root.task.by)
-  const creator = identities.get(author)?.userHandle ?? author
+  const creator = creatorOf(root, identities)
   const readers = [people.find(({ handle }) => handle === creator), people.find(({ side, contact }) => side === 'team' && contact)].flatMap(
     (person) => (person ? [person.handle] : [])
   )

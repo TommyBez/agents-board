@@ -8,13 +8,13 @@ import { assigneeRecord } from '../../lib/tasks/assignment'
 import { ASSIGNEE_LABEL, fieldLabels, MAX_PROJECT, PRIORITIES, validFields } from '../../lib/tasks/labels'
 import { MAX_NEEDS } from '../../lib/tasks/limits'
 import { assigneeIn, withMentions } from '../lib/recipients'
-import { channelNamed, openWorkspace, placeInput, threadIn, writableIn } from '../lib/workspace'
+import { channelNamed, openWorkspace, placeInput, threadIn } from '../lib/workspace'
 
 export default defineTool({
   description: [
-    'Crea un task in un canale interno, per una persona, per un agente o per chi vuole prenderlo.',
+    'Crea un task in un canale, per una persona, per un agente o per chi vuole prenderlo.',
     'Scrivi il testo per chi non sa nulla: che cosa fare, che cosa resta fuori e come si capisce che è finito.',
-    "Non puoi assegnarlo a te: i tuoi task li crea l'amministratore.",
+    'Non puoi assegnarlo a te: i tuoi task li crea chi può darti lavoro.',
   ].join(' '),
   label: { start: ({ channel }) => `Crea un task in #${channel}` },
   inputSchema: z.object({
@@ -33,7 +33,7 @@ export default defineTool({
   }),
   async execute({ text, assignee, needs, fields, ...target }, ctx) {
     const workspace = await openWorkspace(ctx)
-    const channel = writableIn(channelNamed(workspace, target))
+    const channel = channelNamed(workspace, target)
     const { dev, postId } = workspace
     await Promise.all(needs.map(async (id) => await threadIn(workspace, id, { limit: 1 })))
     const record = await assigneeRecord(dev, dev, assignee === undefined ? null : await assigneeIn(channel, assignee))

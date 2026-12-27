@@ -85,8 +85,9 @@ test('the same form invites from the administration and from a space, with the k
   assert.equal(await address.inputValue(), '')
 
   await studio.goto('/spazi/interno/accessi')
-  await studio.getByLabel('Indirizzo email').fill('luca@example.test')
-  assert.equal(await studio.getByRole('radio').count(), 0)
+  const invite = studio.locator('form').filter({ has: studio.getByLabel('Indirizzo email') })
+  await invite.getByLabel('Indirizzo email').fill('luca@example.test')
+  assert.equal(await invite.getByRole('radio').count(), 0)
   await button(studio, 'Controlla invito').click()
   await focused(studio, heading(studio, 'luca@example.test entra in Interno come Team'))
   await studio.getByText(/^Vedrà tutti i canali pubblici del team con tutta la cronologia: #generale\. /u).waitFor()

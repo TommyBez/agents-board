@@ -5,10 +5,11 @@ import { z } from 'zod'
 import { TASK_REFUSALS } from '../../lib/action-errors'
 import { DEV_PROFILE } from '../../lib/agents'
 import type { Database } from '../../lib/db/database'
-import { createDispatch } from '../../lib/dev-agent/records'
+import { handTask } from '../../lib/dev-agent/records'
 import type { ClaimRecord } from '../../lib/dev-agent/records'
+import { SIDES } from '../../lib/spaces/identity'
 import { askDecision, currentDecision, withdrawDecision } from '../../lib/tasks/decisions'
-import type { Asker, Decision } from '../../lib/tasks/decisions'
+import type { Asker, Decision, Proposal } from '../../lib/tasks/decisions'
 import { MAX_DECISION_TEXT } from '../../lib/tasks/limits'
 import { TaskRefusalError } from '../../lib/tasks/outcomes'
 import { isStopped, isTaskRoot } from '../../lib/tasks/permissions'
@@ -18,9 +19,10 @@ import { appClient } from '../lib/board'
 import { claimForTurn, settle } from '../lib/claims'
 import { database } from '../lib/db'
 import { withMentions } from '../lib/recipients'
+import type { DevChannel } from '../lib/standing'
 import { NOT_YOURS } from '../lib/task-tools'
 import { openWorkspace, threadIn } from '../lib/workspace'
-import type { DevChannel, Workspace } from '../lib/workspace'
+import type { Workspace } from '../lib/workspace'
 
 interface Stop {
   db: Database
@@ -45,12 +47,11 @@ const askerFor = ({ db, workspace, channel }: Stop, claim: ClaimRecord | null): 
   writeText: async (_channel, text) => await withMentions(workspace, channel, text),
 })
 
-const ask = async (stop: Stop, proposal: { question: string; consequence: string }) => {
+const ask = async (stop: Stop, proposal: Pick<Proposal, 'side' | 'question' | 'consequence'>) => {
   const { root, last, workspace } = stop
   const { decision, notified } = await askDecision(askerFor(stop, await claimForTurn(workspace.turn)), root, {
     ...proposal,
     epoch: root.task.epoch,
-    side: 'team',
     replaces: isStopped(root) ? last?.version : undefined,
   })
   const { version, handle } = decision
@@ -61,11 +62,9 @@ const withdraw = async ({ db, workspace, channel, root, last }: Stop, team: Boar
   if (!isStopped(root) || last?.requestedBy !== DEV_PROFILE) {
     return { ok: false, error: 'Questo task non aspetta una decisione chiesta da te.' }
   }
-  await createDispatch(db, {
-    kind: 'task',
-    adminUserId: workspace.facts.adminUserId,
-    messageId: root.id,
-    threadId: root.id,
+  await handTask(db, {
+    userId: workspace.turn.giver.userId,
+    taskId: root.id,
     channel: root.channel,
     taskEpoch: root.task.epoch,
   })
@@ -84,21 +83,23 @@ const proposalText = z.string().trim().min(1).max(MAX_DECISION_TEXT).optional()
 
 export default defineTool({
   description: [
-    'Ferma il task finché il referente non decide dal web. Usalo quando serve un’autorizzazione che resti agli atti.',
+    'Ferma il task finché il referente della parte che scegli non decide dal web. Usalo quando serve un’autorizzazione che resti agli atti.',
     'Se il referente chiede modifiche o la richiesta scade, richiamalo con la nuova proposta.',
     'Con withdraw ritiri la richiesta e il task riparte.',
     'Poi chiudi il turno con board__no_reply: la domanda è già nel thread.',
   ].join(' '),
   label: { start: ({ withdraw: withdraws }) => (withdraws ? 'Ritira la richiesta' : 'Chiede una decisione') },
   inputSchema: z.object({
+    side: z.enum(SIDES).optional().describe('Di quale parte serve l’autorizzazione.'),
     question: proposalText.describe('Che cosa deve decidere il referente.'),
     consequence: proposalText.describe('Che cosa succede se conferma.'),
-    withdraw: z.boolean().default(false).describe('Ritira la richiesta in corso, senza question e consequence.'),
+    withdraw: z.boolean().default(false).describe('Ritira la richiesta in corso, senza altri campi.'),
   }),
-  async execute({ question, consequence, withdraw: withdraws }, ctx) {
-    const proposal = !withdraws && question !== undefined && consequence !== undefined ? { question, consequence } : null
+  async execute({ side, question, consequence, withdraw: withdraws }, ctx) {
+    const proposal =
+      !withdraws && side !== undefined && question !== undefined && consequence !== undefined ? { side, question, consequence } : null
     if (!withdraws && !proposal) {
-      return { ok: false, error: 'Indica question e consequence, oppure withdraw.' }
+      return { ok: false, error: 'Indica side, question e consequence, oppure withdraw.' }
     }
     const [db, team, workspace] = await Promise.all([database(), appClient(), openWorkspace(ctx)])
     const { message, channel } = await threadIn(workspace, workspace.turn.thread, { limit: 1 })

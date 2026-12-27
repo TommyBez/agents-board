@@ -3,7 +3,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm'
 
 import { isMentionableHandle } from '@/lib/accounts/handles'
 import { personName } from '@/lib/accounts/membership'
-import { BUILT_IN_AGENTS } from '@/lib/agents'
+import { INTERNAL_AGENTS } from '@/lib/agents'
 import type { Identities } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { externalAuthor } from '@/lib/board/actors'
@@ -53,7 +53,7 @@ export const participants = async (
       { handle, name, firstName, kind: 'human', side, canWrite: true, purpose: '', contact, manager },
     ])
   )
-  const builtIn = BUILT_IN_AGENTS.filter(({ handle }) => agents?.has(handle) === true).map((agent): Participant => ({
+  const builtIn = INTERNAL_AGENTS.filter(({ handle }) => agents?.has(handle) === true).map((agent): Participant => ({
     ...agent,
     firstName: agent.name,
     side: 'team',

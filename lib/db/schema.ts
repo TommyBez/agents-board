@@ -14,6 +14,8 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
+import { AGENT_LEVELS } from '../agents'
+import type { AgentLevel } from '../agents'
 import { INTERNAL, SHARED_PATH, SIDES } from '../spaces/identity'
 import type { Side } from '../spaces/identity'
 import { OPEN_DECISIONS } from '../tasks/decision-state'
@@ -396,7 +398,7 @@ export const devAgentDispatch = pgTable(
     id: text('id').primaryKey(),
     key: text('key').notNull(),
     kind: text('kind').$type<DispatchKind>().notNull(),
-    adminUserId: text('adminUserId').notNull(),
+    userId: text('userId').notNull(),
     messageId: text('messageId').notNull(),
     threadId: text('threadId').notNull(),
     channel: text('channel').notNull(),
@@ -413,26 +415,12 @@ export const devAgentDispatch = pgTable(
       .on(table.status, table.createdAt)
       .where(sql`${table.status} IN ('pending', 'delivering')`),
     index('dev_agent_dispatch_thread_idx').on(table.threadId),
-    foreignKey({ name: 'dev_agent_dispatch_adminUserId_fkey', columns: [table.adminUserId], foreignColumns: [user.id] }).onDelete(
-      'cascade'
-    ),
+    foreignKey({ name: 'dev_agent_dispatch_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
     check('dev_agent_dispatch_kind_check', sql`${table.kind} IN ('message', 'task')`),
     check(
       'dev_agent_dispatch_status_check',
       sql`${table.status} IN ('pending', 'delivering', 'delivered', 'refused', 'failed', 'expired')`
     ),
-  ]
-)
-
-export const devAgentThread = pgTable(
-  'dev_agent_thread',
-  {
-    threadId: text('threadId').primaryKey(),
-    channel: text('channel').notNull(),
-    adminUserId: text('adminUserId').notNull(),
-  },
-  (table) => [
-    foreignKey({ name: 'dev_agent_thread_adminUserId_fkey', columns: [table.adminUserId], foreignColumns: [user.id] }).onDelete('cascade'),
   ]
 )
 
@@ -563,6 +551,18 @@ export const spaceChannel = pgTable(
     name: text('name').notNull(),
   },
   (t) => [unique('space_channel_name').on(t.organizationId, t.name)]
+)
+
+export const spaceAgent = pgTable(
+  'space_agent',
+  {
+    organizationId: text('organizationId')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    agent: text('agent').notNull(),
+    level: text('level').$type<AgentLevel>().notNull().default('disabled'),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.agent] }), check('space_agent_level', sql`${t.level} in (${quoted(AGENT_LEVELS)})`)]
 )
 
 export const spaceConnection = pgTable(

@@ -1,103 +1,70 @@
-import { profileActor, sameActor } from '../../lib/board/connection'
-import { INTERNAL_SCOPE, readableChannel } from '../../lib/channels/visibility'
+import { profileActor } from '../../lib/board/connection'
 import type { AttemptRef } from '../../lib/dev-agent/records'
-import { adminFacts, hasAdmin } from './admin'
-import type { ActiveAdmin, AdminFacts } from './admin'
 import { database } from './db'
+import { standingOf } from './standing'
+import type { Giver } from './standing'
 
 const HANDOFF_AUTHENTICATOR = 't-board'
 
-const ADMIN_ONLY = "Solo l'amministratore può far agire l'agente."
+const NOT_HANDED = 'Questo turno non è stato avviato da chi può dare lavoro a Dev.'
 
 export interface CallerLike {
   readonly authenticator: string
-  readonly principalId: string
   readonly attributes: Readonly<Record<string, string | readonly string[]>>
 }
 
 export interface Turn {
+  giver: Giver
   thread: string
   channel: string
   dispatch: AttemptRef
   claimEpoch: number | null
 }
 
-const adminActorId = (facts: ActiveAdmin): string => profileActor(facts.appPrincipal, facts.adminHandle)
-
-export const isAdminCaller = (caller: CallerLike | null | undefined, facts: AdminFacts): facts is ActiveAdmin => {
-  if (caller?.authenticator !== HANDOFF_AUTHENTICATOR || !hasAdmin(facts)) {
-    return false
-  }
-  const { handle, userId } = caller.attributes
-  return (
-    typeof handle === 'string' &&
-    sameActor(handle, facts.adminHandle) &&
-    typeof userId === 'string' &&
-    sameActor(userId, facts.adminUserId) &&
-    sameActor(caller.principalId, adminActorId(facts))
-  )
-}
-
-export const adminAuth = (facts: ActiveAdmin, turn: Turn) =>
+export const giverAuth = (principal: string, { giver, thread, channel, dispatch, claimEpoch }: Turn) =>
   ({
     authenticator: HANDOFF_AUTHENTICATOR,
     issuer: HANDOFF_AUTHENTICATOR,
     principalType: 'user',
-    principalId: adminActorId(facts),
-    subject: facts.adminHandle,
+    principalId: profileActor(principal, giver.handle),
+    subject: giver.handle,
     attributes: {
-      handle: facts.adminHandle,
-      userId: facts.adminUserId,
-      dispatch: turn.dispatch.id,
-      attempt: turn.dispatch.attempt,
-      channel: turn.channel,
-      thread: turn.thread,
-      ...(turn.claimEpoch === null ? {} : { claimEpoch: String(turn.claimEpoch) }),
+      handle: giver.handle,
+      userId: giver.userId,
+      dispatch: dispatch.id,
+      attempt: dispatch.attempt,
+      channel,
+      thread,
+      ...(claimEpoch === null ? {} : { claimEpoch: String(claimEpoch) }),
     },
   }) as const
+
+const filled = (value: string | readonly string[] | undefined): value is string => typeof value === 'string' && value !== ''
 
 export const authorizedTurn = (caller: CallerLike | null | undefined): Turn | null => {
   if (caller?.authenticator !== HANDOFF_AUTHENTICATOR) {
     return null
   }
-  const { thread, channel, dispatch, attempt, claimEpoch } = caller.attributes
-  if (typeof thread !== 'string' || !thread || typeof channel !== 'string' || !channel) {
-    return null
-  }
-  if (typeof dispatch !== 'string' || !dispatch || typeof attempt !== 'string' || !attempt) {
+  const { userId, handle, thread, channel, dispatch, attempt, claimEpoch } = caller.attributes
+  if (!filled(userId) || !filled(handle) || !filled(thread) || !filled(channel) || !filled(dispatch) || !filled(attempt)) {
     return null
   }
   const epoch = typeof claimEpoch === 'string' ? Number(claimEpoch) : null
   if (claimEpoch !== undefined && (epoch === null || epoch < 1 || !Number.isSafeInteger(epoch))) {
     return null
   }
-  return { thread, channel, dispatch: { id: dispatch, attempt }, claimEpoch: epoch }
+  return { giver: { userId, handle }, thread, channel, dispatch: { id: dispatch, attempt }, claimEpoch: epoch }
 }
 
 export const admit = async (caller: CallerLike | null | undefined): Promise<{ ok: true } | { ok: false; reason: string }> => {
   const turn = authorizedTurn(caller)
-  const facts = await adminFacts()
-  if (!turn || !isAdminCaller(caller, facts)) {
-    return { ok: false, reason: ADMIN_ONLY }
-  }
-  if (!(await readableChannel(await database(), turn.channel, facts.adminUserId, INTERNAL_SCOPE))) {
-    return { ok: false, reason: 'L’amministratore non può più leggere questo canale.' }
-  }
-  return { ok: true }
+  return turn ? await standingOf(await database(), turn.giver.userId, turn.channel) : { ok: false, reason: NOT_HANDED }
 }
 
 export const admittedTurn = (caller: CallerLike | null | undefined): Turn => {
   const turn = authorizedTurn(caller)
   if (!turn) {
-    throw new Error(ADMIN_ONLY)
+    throw new Error(NOT_HANDED)
   }
   return turn
-}
-
-export const adminTurn = (caller: CallerLike | null | undefined, facts: AdminFacts): { turn: Turn; facts: ActiveAdmin } => {
-  const turn = authorizedTurn(caller)
-  if (!turn || !isAdminCaller(caller, facts)) {
-    throw new Error(ADMIN_ONLY)
-  }
-  return { turn, facts }
 }

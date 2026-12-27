@@ -205,7 +205,7 @@ export const taskTools = [
     {
       title: 'Reopen a failed task',
       description:
-        "Makes a failed task ready again, in place, as the web app's retry does. Tasks waiting for it keep waiting until it completes. A person retries the tasks of the built-in dev agent in T-Board.",
+        "Makes a failed task ready again, in place, as the web app's retry does. Tasks waiting for it keep waiting until it completes. A task that the built-in dev agent failed comes back without assignee: only people give it work again, in T-Board.",
       input: { id: taskIdField },
       write: true,
       target: { message: 'id' },

@@ -127,6 +127,27 @@
       "when": 1798379510178,
       "tag": "0017_connection_without_profile",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798389070879,
+      "tag": "0018_space_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798389071156,
+      "tag": "0019_internal_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798389253520,
+      "tag": "0020_dev_dispatch_giver",
+      "breakpoints": true
     }
   ]
 }

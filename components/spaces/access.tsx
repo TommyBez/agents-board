@@ -138,7 +138,7 @@ const AgentConnection = ({ space, person, connection }: { space: Space; person: 
 const REMOVED = [
   'Perde subito l’accesso a tutti i canali dello spazio, anche privati. I suoi agenti in questo spazio vengono scollegati.',
   'I suoi messaggi programmati e quelli dei suoi agenti vengono annullati.',
-  'I task aperti, suoi e dei suoi agenti, restano senza responsabile. Li trovi in questa pagina.',
+  'I task aperti, suoi, dei suoi agenti e quelli che ha dato agli agenti interni, restano senza responsabile. Li trovi in questa pagina.',
   'Le decisioni che ha chiesto vengono ritirate. Le decisioni in attesa di una sua risposta vanno chieste di nuovo.',
   'Messaggi e risultati restano, con il suo nome.',
   'L’account e gli altri suoi spazi non cambiano.',

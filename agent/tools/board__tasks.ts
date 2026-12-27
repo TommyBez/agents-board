@@ -30,7 +30,7 @@ export default defineTool({
         return where
           ? [
               {
-                ...seenMessage(message, workspace.facts),
+                ...seenMessage(message),
                 ...placeOf(where),
                 task: seenTask(message),
                 assignee: taskAssignee(message),

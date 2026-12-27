@@ -4,7 +4,6 @@ import { QueryBuilder } from 'drizzle-orm/pg-core'
 import { grantedConnection } from '../connections/live'
 import type { Database } from '../db/database'
 import { archivedChannel, channelMember, privateChannel, spaceChannel } from '../db/schema'
-import { INTERNAL } from '../spaces/identity'
 import { activeMembership } from '../spaces/membership'
 
 export interface Channel {
@@ -19,8 +18,6 @@ export interface AccessScope {
   clientId?: string
 }
 
-export const INTERNAL_SCOPE: AccessScope = { organizationId: INTERNAL }
-
 export const channelMembership = new QueryBuilder()
   .select({
     path: spaceChannel.path,
@@ -30,6 +27,7 @@ export const channelMembership = new QueryBuilder()
     space: sql<string>`${activeMembership.path}`.as('space'),
     spaceName: sql<string>`${activeMembership.name}`.as('spaceName'),
     userId: activeMembership.userId,
+    side: activeMembership.side,
   })
   .from(activeMembership)
   .innerJoin(spaceChannel, eq(spaceChannel.organizationId, activeMembership.id))

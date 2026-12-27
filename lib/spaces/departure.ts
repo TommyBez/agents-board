@@ -1,29 +1,27 @@
 import 'server-only'
 import { eq, isNotNull } from 'drizzle-orm'
 
-import { DEV_PROFILE, SYSTEM_HANDLE } from '@/lib/agents'
+import { DEV_PROFILE, isDevActorId } from '@/lib/agents'
 import { settleAll } from '@/lib/batches'
 import { team } from '@/lib/board'
 import { collectPages } from '@/lib/board/pages'
 import { cancelSchedules } from '@/lib/board/schedules'
-import { readableChannel } from '@/lib/channels/visibility'
 import type { GrantHolder } from '@/lib/connections/revoke'
 import { db } from '@/lib/db'
 import { archivedChannel, spaceChannel } from '@/lib/db/schema'
-import { claimForTask } from '@/lib/dev-agent/records'
-import { profilesOf } from '@/lib/external-agents'
-import { claimToken, recordAssignee } from '@/lib/tasks/commands'
+import { takeFromDev } from '@/lib/dev-agent/app'
+import { lastGiver } from '@/lib/dev-agent/records'
+import { listExternalAgentIdentities, profilesOf } from '@/lib/external-agents'
+import { claimToken, passQuestion, recordAssignee } from '@/lib/tasks/commands'
 import { closeDecisions, latestDecisions, withdrawDecision } from '@/lib/tasks/decisions'
-import type { Decision } from '@/lib/tasks/decisions'
-import { isStopped, stoppedTasks } from '@/lib/tasks/permissions'
+import { isStopped, mayAnswer, stoppedTasks } from '@/lib/tasks/permissions'
 import { taskQueuePage } from '@/lib/tasks/queue'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 import type { TaskSnapshot } from '@/lib/tasks/snapshot'
-import { ANSWERER_LABEL, stopOf } from '@/lib/tasks/stops'
+import { stopOf } from '@/lib/tasks/stops'
 
-import { withExactMentions } from './directory'
+import { allowedByLevel } from './internal-agents'
 import { contactOf } from './membership'
-import type { Contact } from './membership'
 import type { Space } from './model'
 import { planReminder } from './reminders'
 
@@ -61,57 +59,56 @@ export const openWork = async (spaceId: string): Promise<ChannelWork[]> => {
     .filter((channel) => channel.tasks.length > 0)
 }
 
-interface Departure {
-  space: Pick<Space, 'id' | 'path'>
-  userId: string
+type SettledSpace = Pick<Space, 'id' | 'path'>
+
+interface Exclusion {
   leaves: (profile: string | null | undefined) => boolean
+  mayGiveDev: (giver: string | null) => boolean
 }
 
-const handBack = async ({ root, epoch, claimedBy, assignee }: TaskSnapshot, { leaves }: Departure) => {
+const handBack = async ({ root, epoch, claimedBy, assignee }: TaskSnapshot, { leaves }: Exclusion) => {
   if (claimedBy !== null && leaves(claimedBy)) {
-    const claim = claimedBy === DEV_PROFILE ? await claimForTask(db, root.id) : { epoch, token: claimToken({ profile: claimedBy }) }
-    if (claim !== null) {
-      await team.as(claimedBy).tasks.held(root.id, claim).release()
-    }
+    await team
+      .as(claimedBy)
+      .tasks.held(root.id, { epoch, token: claimToken({ profile: claimedBy }) })
+      .release()
   }
   if (leaves(assignee)) {
     await recordAssignee({ board: team }, root, { for: null, label: null })
   }
 }
 
-const settleDecision = async ({ id, assignee }: TaskSnapshot, { space, userId, leaves }: Departure, decision: Decision | undefined) => {
-  if (leaves(assignee) || leaves(decision?.requestedBy)) {
-    await withdrawDecision(db, team, space.id, id)
-  } else if (decision?.deciderId === userId) {
-    await closeDecisions(db, space.id, { taskId: id })
-  }
-}
+const isTakenFromDev = async ({ root }: TaskSnapshot, { mayGiveDev }: Exclusion): Promise<boolean> =>
+  isDevActorId(root.task.for) && !mayGiveDev(await lastGiver(db, root.id))
 
-const passQuestion = async ({ id, root, blocked }: TaskSnapshot, { space }: Departure, manager: Contact) => {
-  await team.label(id, { set: { [ANSWERER_LABEL]: manager.handle } })
-  planReminder(space, id)
-  const channel = await readableChannel(db, root.channel, manager.userId, { organizationId: space.id })
-  if (channel && blocked) {
-    const text = await withExactMentions(blocked.reason, space, channel, { to: manager.handle })
-    await team.as(SYSTEM_HANDLE).reply(id, { text, noSync: true })
-  }
-}
-
-const handBackTasks = async (channels: ReadonlySet<string>, departure: Departure) => {
-  const { space, leaves } = departure
+const settleTasks = async (space: SettledSpace, channels: ReadonlySet<string>, exclusion: Exclusion) => {
+  const { leaves } = exclusion
   const tasks = await openTasks(channels)
-  const [decisions, manager] = await Promise.all([
+  const [decisions, manager, identities] = await Promise.all([
     latestDecisions(db, space.id, stoppedTasks(tasks.map(({ root }) => root))),
     contactOf(db, space.id, 'team'),
+    listExternalAgentIdentities(space.id),
   ])
   await settleAll(
     tasks.map(async (task) => {
-      const { id, root } = task
-      await handBack(task, departure)
-      if (isStopped(root)) {
-        await settleDecision(task, departure, decisions.get(id))
-      } else if (manager && leaves(stopOf(root)?.waitsFor)) {
-        await passQuestion(task, departure, manager)
+      const { id, root, assignee } = task
+      const decision = decisions.get(id)
+      const takenFromDev = await isTakenFromDev(task, exclusion)
+      await (takenFromDev ? takeFromDev(root) : handBack(task, exclusion))
+      if (!isStopped(root)) {
+        const { waitsFor = null } = stopOf(root) ?? {}
+        if (
+          manager &&
+          waitsFor !== null &&
+          (leaves(waitsFor) || (takenFromDev && !mayAnswer(root, waitsFor, manager.handle, identities)))
+        ) {
+          await passQuestion(space, root, manager)
+          planReminder(space, id)
+        }
+      } else if (takenFromDev || leaves(assignee) || leaves(decision?.requestedBy)) {
+        await withdrawDecision(db, team, space.id, id)
+      } else if (leaves(decision?.handle)) {
+        await closeDecisions(db, space.id, { taskId: id })
       }
     })
   )
@@ -141,9 +138,26 @@ export const silenceSpace = async (spaceId: string): Promise<boolean> =>
     await cancelSchedules({ channels: await channelsOf(spaceId) })
   })
 
-export const settleDeparture = async (space: Departure['space'], userId: string, paths?: ReadonlySet<string>): Promise<boolean> =>
+export const settleDeparture = async (space: SettledSpace, userId: string, paths?: ReadonlySet<string>): Promise<boolean> =>
   await confirmed(async () => {
     const [channels, profiles] = await Promise.all([paths ?? channelsOf(space.id), profilesOf(userId)])
-    const leaves: Departure['leaves'] = (profile) => typeof profile === 'string' && profiles.has(profile)
-    await settleAll([cancelSchedules({ channels, profiles }), handBackTasks(channels, { space, userId, leaves })])
+    const exclusion: Exclusion = {
+      leaves: (profile) => typeof profile === 'string' && profiles.has(profile),
+      mayGiveDev: (giver) => giver !== userId,
+    }
+    await settleAll([cancelSchedules({ channels, profiles }), settleTasks(space, channels, exclusion)])
+  })
+
+export const settleInternalAgents = async (space: SettledSpace): Promise<boolean> =>
+  await confirmed(async () => {
+    const [channels, allowed] = await Promise.all([channelsOf(space.id), allowedByLevel(db, DEV_PROFILE, space.id)])
+    const exclusion: Exclusion = {
+      leaves: () => false,
+      mayGiveDev: (giver) => giver !== null && allowed.has(giver),
+    }
+    const work = [settleTasks(space, channels, exclusion)]
+    if (allowed.size === 0) {
+      work.push(cancelSchedules({ channels, profiles: new Set([DEV_PROFILE]) }))
+    }
+    await settleAll(work)
   })

@@ -1,39 +1,32 @@
-import { and, eq, exists, isNull } from 'drizzle-orm'
-import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 
 import { normalizeHandle } from '../../lib/accounts/handles'
 import { fullName } from '../../lib/accounts/profile'
-import { activeAccount } from '../../lib/accounts/status'
 import { boardPrincipal } from '../../lib/board/connection'
 import { resolveMentions } from '../../lib/board/mention-text'
+import { audienceLine } from '../../lib/channels/audience'
+import { channelMembership } from '../../lib/channels/visibility'
 import type { Channel } from '../../lib/channels/visibility'
 import { grantedConnection, identityUses } from '../../lib/connections/live'
 import type { Database } from '../../lib/db/database'
-import { channelMember, mcpAgentIdentity, member, profile, user } from '../../lib/db/schema'
-import { INTERNAL } from '../../lib/spaces/identity'
+import { mcpAgentIdentity, profile } from '../../lib/db/schema'
+import type { Side } from '../../lib/spaces/identity'
 import type { WorkspaceActor } from '../../lib/types'
 import { database } from './db'
+import type { DevChannel } from './standing'
 import type { Workspace } from './workspace'
 
-const mayEnter = (db: Database, channel: Channel | null, userId: AnyPgColumn) =>
-  channel?.isPrivate === true
-    ? exists(
-        db
-          .select({ userId: channelMember.userId })
-          .from(channelMember)
-          .where(and(eq(channelMember.path, channel.path), eq(channelMember.userId, userId)))
-      )
-    : undefined
+type Recipient = WorkspaceActor & { side: Side }
 
-export const recipientsIn = async (channel: Channel | null): Promise<WorkspaceActor[]> => {
+export const recipientsIn = async ({ path }: Channel): Promise<Recipient[]> => {
   const db = await database()
+  const { side } = channelMembership
   const [people, agents] = await Promise.all([
     db
-      .select({ handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName })
-      .from(profile)
-      .innerJoin(user, eq(user.id, profile.userId))
-      .innerJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, INTERNAL)))
-      .where(and(activeAccount, mayEnter(db, channel, profile.userId)))
+      .select({ handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName, side })
+      .from(channelMembership)
+      .innerJoin(profile, eq(profile.userId, channelMembership.userId))
+      .where(eq(channelMembership.path, path))
       .orderBy(profile.handle),
     db
       .select({
@@ -41,23 +34,42 @@ export const recipientsIn = async (channel: Channel | null): Promise<WorkspaceAc
         name: mcpAgentIdentity.agentName,
         via: profile.handle,
         canWrite: grantedConnection.canWrite,
+        side,
       })
-      .from(mcpAgentIdentity)
-      .innerJoin(grantedConnection, and(grantedConnection.live, identityUses(grantedConnection)))
-      .innerJoin(profile, eq(profile.userId, mcpAgentIdentity.userId))
-      .where(
+      .from(channelMembership)
+      .innerJoin(
+        mcpAgentIdentity,
         and(
-          eq(mcpAgentIdentity.organizationId, INTERNAL),
-          isNull(mcpAgentIdentity.deletedAt),
-          mayEnter(db, channel, mcpAgentIdentity.userId)
+          eq(mcpAgentIdentity.userId, channelMembership.userId),
+          eq(mcpAgentIdentity.organizationId, channelMembership.organizationId),
+          isNull(mcpAgentIdentity.deletedAt)
         )
       )
+      .innerJoin(grantedConnection, and(grantedConnection.live, identityUses(grantedConnection)))
+      .innerJoin(profile, eq(profile.userId, channelMembership.userId))
+      .where(eq(channelMembership.path, path))
       .orderBy(mcpAgentIdentity.profile),
   ])
   return [
-    ...people.map(({ handle, firstName, lastName }) => ({ handle, name: fullName(firstName, lastName), kind: 'human' as const })),
+    ...people.map(({ firstName, lastName, ...person }) => ({ ...person, name: fullName(firstName, lastName), kind: 'human' as const })),
     ...agents.map((agent) => ({ ...agent, kind: 'external-agent' as const })),
   ]
+}
+
+export const withReaders = async (db: Database, channels: DevChannel[]): Promise<(DevChannel & { readers: string })[]> => {
+  const closed = channels.filter(({ isPrivate }) => isPrivate).map(({ path }) => path)
+  const members = await db
+    .select({ path: channelMembership.path, firstName: profile.firstName, lastName: profile.lastName })
+    .from(channelMembership)
+    .innerJoin(profile, eq(profile.userId, channelMembership.userId))
+    .where(inArray(channelMembership.path, closed))
+  return channels.map((channel) => {
+    const inside = members
+      .filter(({ path }) => path === channel.path)
+      .map(({ firstName, lastName }) => ({ firstName, name: fullName(firstName, lastName) }))
+    const space = { id: channel.organizationId, name: channel.spaceName }
+    return { ...channel, readers: audienceLine(space, channel.isPrivate ? inside : null) }
+  })
 }
 
 export const withMentions = async ({ dev }: Pick<Workspace, 'dev'>, channel: Channel, text: string): Promise<string> => {
