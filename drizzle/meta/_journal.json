@@ -106,6 +106,27 @@
       "when": 1798135817392,
       "tag": "0014_mandatory_decider",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798375380517,
+      "tag": "0015_interno_welcomed",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798377469137,
+      "tag": "0016_one_set_of_screens",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798379510178,
+      "tag": "0017_connection_without_profile",
+      "breakpoints": true
     }
   ]
 }

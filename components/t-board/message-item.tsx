@@ -13,17 +13,17 @@ import { FormDialog, useDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
 import { MessageAttachments, ReactionLabel } from '@/components/ui/message-parts'
 import { MAX_TEXT } from '@/lib/board/limits'
-import { INBOX_PATHS, personPath, threadIn, threadPath } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { viaPerson } from '@/lib/mentions'
 import { editMessage, toggleReaction } from '@/lib/messages/actions'
 import { reactionDisplay, REACTIONS, toggledReaction } from '@/lib/messages/reactions'
 import { snippet } from '@/lib/messages/snippet'
 import type { TypingActor } from '@/lib/messages/typing'
-import { INTERNAL } from '@/lib/spaces/identity'
+import { inboxPath, openPath, personPath, threadIn } from '@/lib/spaces/routes'
 import type { ChatMessage, ChatThread, Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
+import { useAudience } from './audience-line'
 import { useDates } from './dates'
 import { plural } from './format'
 import { MESSAGE_ROW } from './row-layout'
@@ -33,12 +33,17 @@ import { ConvertToTaskDialog } from './task-dialogs'
 import { ThreadLink } from './thread-link'
 import { TypingStatus } from './typing'
 import { copyLink, Options } from './ui'
+import { useSpace } from './use-space'
 
 interface Reader {
   directory: Promise<Directory>
 }
 
-interface FeedMessageProps extends Reader {
+interface RowReader extends Reader {
+  readOnly: boolean
+}
+
+interface FeedMessageProps extends RowReader {
   summary: ChatThread
   typing: TypingActor[]
   base: string
@@ -71,7 +76,7 @@ export const FeedMessage = ({ summary, typing, pages, ...reader }: FeedMessagePr
   )
 }
 
-interface ThreadMessageProps extends Reader {
+interface ThreadMessageProps extends RowReader {
   message: ChatMessage
   highlight: boolean
   match?: string
@@ -90,7 +95,7 @@ const HOVER_TOOLBAR = [
   'group-has-aria-expanded:pointer-events-auto group-has-aria-expanded:opacity-100',
 ]
 
-interface MessageRowProps extends Reader {
+interface MessageRowProps extends RowReader {
   message: ChatMessage
   place: MessagePlace
   highlight: boolean
@@ -100,7 +105,8 @@ interface MessageRowProps extends Reader {
   children?: ReactNode
 }
 
-const MessageRow = ({ message, place, highlight, match, base, onReply, children, directory }: MessageRowProps) => {
+const MessageRow = ({ message, place, highlight, match, base, onReply, children, directory, readOnly }: MessageRowProps) => {
+  const space = useSpace()
   const { time, fullDate } = useDates()
   const { pending, save: saveToInbox } = useSaveToInbox()
   const [editing, setEditing] = useState<'edit' | 'convert' | null>(null)
@@ -110,7 +116,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
     dialog.handleShow()
   }
   const [showReactions, setShowReactions] = useState(false)
-  const { author, id, text, channel } = message
+  const { author, id, text } = message
   const label = useId()
   const reactions = useReactions(id, message.reactions)
   const mine = new Set(reactions.shown.filter((row) => row.mine).map((row) => row.emoji))
@@ -193,7 +199,7 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                       key={emoji}
                       type="button"
                       title={name}
-                      disabled={!supported}
+                      disabled={!supported || readOnly}
                       aria-label={`${name} · ${count}`}
                       aria-pressed={mine.has(emoji)}
                       onClick={() => {
@@ -210,93 +216,97 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                 })}
               </div>
             )}
-            <div className={cn('absolute top-1.5 right-2 z-10 flex items-center', HOVER_TOOLBAR)}>
-              <div className="desktop:contents hidden">
-                <Popover open={showReactions} onOpenChange={setShowReactions}>
-                  <PopoverTrigger title="Aggiungi reazione" aria-label="Aggiungi reazione" className="icon-btn" disabled={pending}>
-                    <SmilePlus />
-                  </PopoverTrigger>
-                  <PopoverContent className="surface z-50 flex rounded-xl p-1" side="top" sideOffset={6} aria-label="Reazioni">
-                    {choices.map(({ emoji, glyph, name }) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => {
-                          react(emoji)
-                        }}
-                        className="icon-btn size-9 text-lg"
-                        title={name}
-                        aria-label={name}
-                        aria-pressed={mine.has(emoji)}
-                      >
-                        {glyph}
-                      </button>
-                    ))}
-                  </PopoverContent>
-                </Popover>
-                {quick.map(({ title, icon: Icon, handleSelect }) => (
-                  <button
-                    key={title}
-                    type="button"
-                    className="icon-btn"
-                    title={title}
-                    aria-label={title}
-                    disabled={pending}
-                    onClick={handleSelect}
-                  >
-                    <Icon />
-                  </button>
-                ))}
+            {!readOnly && (
+              <div className={cn('absolute top-1.5 right-2 z-10 flex items-center', HOVER_TOOLBAR)}>
+                <div className="desktop:contents hidden">
+                  <Popover open={showReactions} onOpenChange={setShowReactions}>
+                    <PopoverTrigger title="Aggiungi reazione" aria-label="Aggiungi reazione" className="icon-btn" disabled={pending}>
+                      <SmilePlus />
+                    </PopoverTrigger>
+                    <PopoverContent className="surface z-50 flex rounded-xl p-1" side="top" sideOffset={6} aria-label="Reazioni">
+                      {choices.map(({ emoji, glyph, name }) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => {
+                            react(emoji)
+                          }}
+                          className="icon-btn size-9 text-lg"
+                          title={name}
+                          aria-label={name}
+                          aria-pressed={mine.has(emoji)}
+                        >
+                          {glyph}
+                        </button>
+                      ))}
+                    </PopoverContent>
+                  </Popover>
+                  {quick.map(({ title, icon: Icon, handleSelect }) => (
+                    <button
+                      key={title}
+                      type="button"
+                      className="icon-btn"
+                      title={title}
+                      aria-label={title}
+                      disabled={pending}
+                      onClick={handleSelect}
+                    >
+                      <Icon />
+                    </button>
+                  ))}
+                </div>
+                <Options
+                  title="Altre azioni"
+                  disabled={pending}
+                  header={
+                    <MenuGroup className="desktop:hidden mb-1.5 flex border-b pb-1.5" aria-label="Reazioni">
+                      {choices.map(({ emoji, glyph, name }) => (
+                        <MenuItem
+                          key={emoji}
+                          value={emoji}
+                          onSelect={() => {
+                            react(emoji)
+                          }}
+                          className={cn(
+                            'data-highlighted:bg-muted grid size-10 place-items-center rounded-lg text-xl outline-none',
+                            mine.has(emoji) && 'bg-accent ring-primary/30 ring-1'
+                          )}
+                          aria-label={name}
+                        >
+                          {glyph}
+                        </MenuItem>
+                      ))}
+                    </MenuGroup>
+                  }
+                  items={[
+                    ...quick.map((item) => ({ ...item, className: 'desktop:hidden' })),
+                    {
+                      title: 'Copia link',
+                      icon: Copy,
+                      handleSelect: () => {
+                        void copyLink(openPath(space, id))
+                      },
+                    },
+                    message.viewerMayEdit && {
+                      title: 'Modifica messaggio',
+                      icon: Pencil,
+                      handleSelect: () => {
+                        open('edit')
+                      },
+                    },
+                  ]}
+                >
+                  <Ellipsis />
+                </Options>
               </div>
-              <Options
-                title="Altre azioni"
-                disabled={pending}
-                header={
-                  <MenuGroup className="desktop:hidden mb-1.5 flex border-b pb-1.5" aria-label="Reazioni">
-                    {choices.map(({ emoji, glyph, name }) => (
-                      <MenuItem
-                        key={emoji}
-                        value={emoji}
-                        onSelect={() => {
-                          react(emoji)
-                        }}
-                        className={cn(
-                          'data-highlighted:bg-muted grid size-10 place-items-center rounded-lg text-xl outline-none',
-                          mine.has(emoji) && 'bg-accent ring-primary/30 ring-1'
-                        )}
-                        aria-label={name}
-                      >
-                        {glyph}
-                      </MenuItem>
-                    ))}
-                  </MenuGroup>
-                }
-                items={[
-                  ...quick.map((item) => ({ ...item, className: 'desktop:hidden' })),
-                  {
-                    title: 'Copia link',
-                    icon: Copy,
-                    handleSelect: () => {
-                      void copyLink(threadPath(INTERNAL, channel, id))
-                    },
-                  },
-                  message.viewerMayEdit && {
-                    title: 'Modifica messaggio',
-                    icon: Pencil,
-                    handleSelect: () => {
-                      open('edit')
-                    },
-                  },
-                ]}
-              >
-                <Ellipsis />
-              </Options>
-            </div>
+            )}
           </>
         )}
         {children}
       </div>
-      {editing === 'edit' && <EditMessageDialog key={dialog.key} open={dialog.open} message={message} onClose={dialog.handleClose} />}
+      {editing === 'edit' && (
+        <EditMessageDialog key={dialog.key} open={dialog.open} message={message} directory={directory} onClose={dialog.handleClose} />
+      )}
       {editing === 'convert' && (
         <ConvertToTaskDialog
           key={dialog.key}
@@ -312,11 +322,12 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
 }
 
 const useReactions = (id: string, reactions: ChatMessage['reactions']) => {
+  const space = useSpace()
   const [shown, toggleShown] = useOptimistic(reactions, toggledReaction)
   const toggle = (emoji: string, remove: boolean) => {
     startTransition(async () => {
       toggleShown(emoji)
-      const result = await attempt(async () => await toggleReaction({ id, emoji, remove }))
+      const result = await attempt(async () => await toggleReaction({ space, id, emoji, remove }))
       if (!result.ok) {
         toast(result.error)
       }
@@ -346,7 +357,15 @@ const RepliesLink = ({ summary, href }: { summary: ChatThread; href: string }) =
   )
 }
 
-const EditMessageDialog = ({ open, message, onClose }: { open: boolean; message: ChatMessage; onClose: () => void }) => {
+interface EditMessageDialogProps extends Reader {
+  open: boolean
+  message: ChatMessage
+  onClose: () => void
+}
+
+const EditMessageDialog = ({ open, message, directory, onClose }: EditMessageDialogProps) => {
+  const space = useSpace()
+  const audience = useAudience({ directory, channel: message.channel })
   const [text, setText] = useState(message.text)
   return (
     <FormDialog
@@ -354,11 +373,13 @@ const EditMessageDialog = ({ open, message, onClose }: { open: boolean; message:
       title="Modifica messaggio"
       submit="Salva"
       disabled={!text.trim() || text === message.text}
-      action={async () => await editMessage({ id: message.id, revision: message.revision, text })}
+      audience={audience}
+      action={async () => await editMessage({ space, id: message.id, revision: message.revision, text })}
       onClose={onClose}
     >
       <textarea
         aria-label="Testo del messaggio"
+        aria-describedby={audience.id}
         className="field min-h-32"
         data-autofocus
         maxLength={MAX_TEXT}
@@ -372,17 +393,18 @@ const EditMessageDialog = ({ open, message, onClose }: { open: boolean; message:
 }
 
 export const useSaveToInbox = () => {
+  const space = useSpace()
   const router = useRouter()
   const [pending, start] = useTransition()
   const save = (id: string) => {
     start(async () => {
-      const result = await attempt(async () => await updateInbox({ id, action: 'add' }))
+      const result = await attempt(async () => await updateInbox({ space, id, action: 'add' }))
       if (result.ok) {
         toast('Salvato in posta', {
           action: {
             label: 'Apri',
             onAction: () => {
-              router.push(INBOX_PATHS.all)
+              router.push(inboxPath(space, 'all'))
             },
           },
         })
@@ -395,6 +417,7 @@ export const useSaveToInbox = () => {
 }
 
 const AuthorAvatar = ({ author }: { author: ChatMessage['author'] }) => {
+  const space = useSpace()
   if (!author.listed) {
     return (
       <span className="mt-0.5 inline-flex shrink-0 self-start">
@@ -404,7 +427,7 @@ const AuthorAvatar = ({ author }: { author: ChatMessage['author'] }) => {
   }
   return (
     <Link
-      href={personPath(author.handle)}
+      href={personPath(space, author.handle)}
       className="mt-0.5 inline-flex shrink-0 self-start rounded-lg"
       aria-label={`Task di @${author.handle}`}
       title={`Task di @${author.handle}`}

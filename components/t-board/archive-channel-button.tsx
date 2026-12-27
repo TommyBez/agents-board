@@ -4,15 +4,18 @@ import { Archive } from 'lucide-react'
 
 import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
 import { archiveChannel } from '@/lib/channels/actions'
-import { INTERNAL } from '@/lib/spaces/identity'
+import { cn } from '@/lib/utils'
 
-export const ArchiveChannelButton = ({ channel }: { channel: string }) => {
+import { useSpace } from './use-space'
+
+export const ArchiveChannelButton = ({ channel, className }: { channel: string; className?: string }) => {
+  const space = useSpace()
   const dialog = useDialog()
   return (
     <>
       <button
         type="button"
-        className="icon-btn"
+        className={cn('icon-btn', className)}
         onClick={dialog.handleShow}
         aria-label={`Archivia #${channel}`}
         title="Archivia canale"
@@ -26,7 +29,7 @@ export const ArchiveChannelButton = ({ channel }: { channel: string }) => {
           open={dialog.open}
           title={`Archiviare #${channel}?`}
           confirm="Archivia canale"
-          action={async () => await archiveChannel({ space: INTERNAL, channel, leaving: true })}
+          action={async () => await archiveChannel({ space, channel, leaving: true })}
           onClose={dialog.handleClose}
         >
           Il canale sarà nascosto a tutti. Gli invii programmati verranno annullati.

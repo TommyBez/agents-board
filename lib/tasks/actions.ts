@@ -5,7 +5,6 @@ import { refresh } from 'next/cache'
 import { formValues, keepValues } from '@/lib/action-result'
 import type { ActionResult } from '@/lib/action-result'
 import { runAction, runInSpace } from '@/lib/run-action'
-import { INTERNAL } from '@/lib/spaces/identity'
 
 import { taskFor } from './actor'
 import type { TaskActor } from './actor'
@@ -34,8 +33,8 @@ const changeTask = async (
     return await refreshed(change(found.actor, found.root, found.reads))
   })
 
-export const planTasks = async (input: web.PlanInput): Promise<ActionResult> =>
-  await runInSpace(INTERNAL, async (session) => await refreshed(web.planTasks(input, session)))
+export const planTasks = async ({ space, ...input }: web.PlanInput & { space: string }): Promise<ActionResult> =>
+  await runInSpace(space, async (session) => await refreshed(web.planTasks(input, session)))
 
 export const convertToTask = async (input: { id: string; assignee: string | null; expected: string }): Promise<ActionResult> =>
   await runAction('onboarded', async (me) => {

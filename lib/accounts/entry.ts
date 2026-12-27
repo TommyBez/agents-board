@@ -1,10 +1,9 @@
 import 'server-only'
-import { entryPath } from '@/lib/channels/routes'
 import { db } from '@/lib/db'
 import { openSpaces } from '@/lib/spaces/access'
 import type { Space } from '@/lib/spaces/model'
-import type { ReturnTarget } from '@/lib/spaces/return'
-import { onboardingPath, SPACES } from '@/lib/spaces/routes'
+import type { ReturnTarget } from '@/lib/spaces/routes'
+import { entryPath, onboardingPath, SPACES } from '@/lib/spaces/routes'
 
 import type { Member } from './membership'
 import { ACCOUNT_PATHS, withQuery } from './routes'

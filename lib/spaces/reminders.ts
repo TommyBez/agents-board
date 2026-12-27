@@ -6,7 +6,6 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { runAfterResponse } from '@/lib/after-response'
 import { APP_URL } from '@/lib/app-url'
 import { readableRoot } from '@/lib/board/threads'
-import { threadPath } from '@/lib/channels/routes'
 import { readableChannel } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { databaseFailure } from '@/lib/db/failure'
@@ -19,12 +18,13 @@ import type { TaskRoot } from '@/lib/tasks/permissions'
 import { stopOf } from '@/lib/tasks/stops'
 
 import { membership } from './access'
-import type { HumanActor } from './actor'
 import { participants } from './directory'
 import { reminderEmail } from './emails'
 import { REMINDER_DELAY_HOURS } from './limits'
 import { activeMembership } from './membership'
 import type { Space } from './model'
+import { openPath } from './routes'
+import type { SpaceSession } from './session'
 
 export const MAX_REMINDER_ATTEMPTS = 9
 const delay = REMINDER_DELAY_HOURS * 60 * 60
@@ -36,13 +36,13 @@ interface Awaited {
   stamp: string
 }
 
-type Target = Omit<Awaited, 'handle'> & { userId: string; channel: string }
+type Target = Omit<Awaited, 'handle'> & { userId: string }
 
 const purpose = () => `space-reminder:${workspaceId()}`
 
 export const remindersAvailable = () => queuesAvailable() && emailConfigured()
 
-export const setReminders = async ({ person, space }: HumanActor, reminders: boolean) => {
+export const setReminders = async ({ member: person, space }: SpaceSession, reminders: boolean) => {
   await db
     .update(member)
     .set({ reminders })
@@ -87,7 +87,7 @@ const waitingFor = async (space: Place, taskId: string): Promise<Target | null> 
     membership(db, userId, space.path),
     readableChannel(db, root.channel, userId, { organizationId: space.id }),
   ])
-  return place?.reminders === true && channel ? { userId, kind, stamp, channel: channel.name } : null
+  return place?.reminders === true && channel ? { userId, kind, stamp } : null
 }
 
 const key = (spaceId: string, task: string, target: Target) =>
@@ -160,7 +160,7 @@ export const deliverReminder = async (payload: string): Promise<void> => {
     if (!recipient) {
       return
     }
-    await sendEmail(reminderEmail(recipient.email, APP_URL + threadPath(space.path, target.channel, task)), id)
+    await sendEmail(reminderEmail(recipient.email, APP_URL + openPath(space.path, task)), id)
     await tx.update(spaceReminder).set({ sentAt: new Date() }).where(eq(spaceReminder.id, id))
   })
 }

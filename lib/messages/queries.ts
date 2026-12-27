@@ -13,9 +13,8 @@ import { readableThread } from '@/lib/board/threads'
 import type { Channel, ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
-import { actorLabel } from '@/lib/mentions'
+import { actorLabel, nameVia } from '@/lib/mentions'
 import { participants } from '@/lib/spaces/directory'
-import { discussionSource } from '@/lib/spaces/discussions'
 import type { SpaceSession } from '@/lib/spaces/session'
 import { decisionHistory, decisionSides, latestDecisions } from '@/lib/tasks/decisions'
 import type { Decision } from '@/lib/tasks/decisions'
@@ -33,6 +32,7 @@ import type { SearchPage } from './search'
 type Reader = Pick<TaskViewer, 'person' | 'agents'>
 
 interface RenderContext {
+  preview: boolean
   access: ChannelAccess
   names: Map<string, string>
   author: (handle: string) => ChatAuthor
@@ -41,7 +41,7 @@ interface RenderContext {
 }
 
 const chatMessage = (message: MessageView, viewer: Reader, context: RenderContext): ChatMessage => {
-  const { access, names, author: named, principal, decisions } = context
+  const { preview, access, names, author: named, principal, decisions } = context
   const me = profileActor(principal, viewer.person.handle)
   const reactions = Object.entries(message.reactions).map(([emoji, actors]) => ({
     emoji,
@@ -63,18 +63,18 @@ const chatMessage = (message: MessageView, viewer: Reader, context: RenderContex
     editedAt: message.editedAt,
     author,
     reactions,
-    viewerMayEdit: mayEditMessage(viewer, message, principal) && !(task && isFrozen(task.root, decisions.get(message.id))),
+    viewerMayEdit: !preview && mayEditMessage(viewer, message, principal) && !(task && isFrozen(task.root, decisions.get(message.id))),
     task: task && {
       state: task.state,
       stop,
-      waitsForYou: stop?.waitsFor === viewer.person.handle,
+      waitsForYou: !preview && stop?.waitsFor === viewer.person.handle,
       assignee: task.assignee === null ? null : named(task.assignee),
       project: task.project,
     },
   }
 }
 
-export const messageRenderer = async ({ member, space, access, agents }: SpaceSession) => {
+export const messageRenderer = async ({ member, space, access, agents, preview }: SpaceSession) => {
   const [names, actors, identities, principal] = await Promise.all([
     actorNameMap(),
     participants(space, { agents }),
@@ -85,11 +85,15 @@ export const messageRenderer = async ({ member, space, access, agents }: SpaceSe
   const author = namedAuthors(actors, identities)
   return async (messages: MessageView[]) => {
     const decisions = await latestDecisions(db, space.id, stoppedTasks(messages))
-    return (message: MessageView) => chatMessage(message, viewer, { access, names, author, principal, decisions })
+    return (message: MessageView) => chatMessage(message, viewer, { preview, access, names, author, principal, decisions })
   }
 }
 
-const threadSummary = ({ message, replies, last }: ThreadSummaryView, search: string, access: ChannelAccess) => {
+const threadSummary = (
+  { message, replies, last }: ThreadSummaryView,
+  search: string,
+  { access, author }: Pick<RenderContext, 'access' | 'author'>
+) => {
   const lower = search.toLocaleLowerCase('it')
   const lastText = last && !last.deleted ? mentionsAsHandles(last.text) : ''
   const source = last && lastText.toLocaleLowerCase('it').includes(lower) ? last : message
@@ -100,7 +104,7 @@ const threadSummary = ({ message, replies, last }: ThreadSummaryView, search: st
     id: message.id,
     channel: access.at(message.channel).name,
     text: (offset ? '…' : '') + body.slice(offset, offset + 320),
-    author: handleOf(source),
+    author: nameVia(author(handleOf(source))),
     replies,
     at: source.createdAt,
   }
@@ -115,17 +119,21 @@ const SEARCH_LIMIT = 25
 const SEARCHED_CHANNELS = 8
 
 export const searchMessages = async (
-  { member, access }: SpaceSession,
+  { member, space, access }: SpaceSession,
   { text, channel, after }: { text: string; channel?: Channel; after?: string }
 ): Promise<SearchPage | null> => {
   const query = { text, channel: channel?.path, ...searchPosition(after), limit: SEARCH_LIMIT }
   try {
-    const page = await searchThreads(scopedBoard(access, member.handle, false, channel?.path), access, query, SEARCHED_CHANNELS)
+    const [page, identities] = await Promise.all([
+      searchThreads(scopedBoard(access, member.handle, false, channel?.path), access, query, SEARCHED_CHANNELS),
+      listExternalAgentIdentities(space.id),
+    ])
     if (page.failed.length && !page.searched.length) {
       return null
     }
+    const author = namedAuthors([], identities)
     return {
-      items: page.threads.map((item) => threadSummary(item, text, access)),
+      items: page.threads.map((item) => threadSummary(item, text, { access, author })),
       next: page.older ?? (page.nextChannelsFrom === null ? null : FROM_CHANNEL + page.nextChannelsFrom),
       partial: page.partial,
     }
@@ -177,7 +185,7 @@ export const readThread = async (
   id: string,
   { all = false, reveal }: ReadOptions = {}
 ): Promise<ThreadData | null> => {
-  const { member, space } = session
+  const { space } = session
   const latest = await readableThread(id, session.access, { limit: THREAD_WINDOW + 1 })
   if (!latest) {
     return null
@@ -189,10 +197,9 @@ export const readThread = async (
   const read = whole
     ? { ...(await everyReply(message.id)), earlier: false }
     : { replies: window, truncated: false, earlier: latest.replies.length > THREAD_WINDOW }
-  const [names, context, source, history] = await Promise.all([
+  const [names, context, history] = await Promise.all([
     actorNameMap(),
     taskContext(session, [message]),
-    discussionSource(message.id, member.userId),
     message.task ? decisionHistory(db, space.id, message.id) : [],
   ])
   const render = (item: MessageView) => chatMessage(item, context.viewer, { names, ...context })
@@ -204,12 +211,12 @@ export const readThread = async (
   }
   return {
     root: render(message),
-    source,
     replies: replies.map(render),
     earlier: read.earlier,
     truncated: read.truncated,
     task,
     decisions: {
+      client: space.name,
       history,
       sides: task?.can.ask === true ? await decisionSides(db, space.id, message.channel) : [],
       askedBy: history.length ? actorLabel(context.author(history[0].requestedBy)) : null,

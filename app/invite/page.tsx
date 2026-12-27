@@ -13,14 +13,13 @@ import { FocusedTitle } from '@/components/ui/focus'
 import { isInvitationToken } from '@/lib/accounts/invitation-token'
 import { accountByEmail } from '@/lib/accounts/membership'
 import { ACCOUNT_PATHS, invitePath, TOKEN_PARAM, withQuery } from '@/lib/accounts/routes'
-import { spaceEntry } from '@/lib/channels/routes'
 import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
 import { getSessionUser } from '@/lib/session'
 import { findInvitation, invitationProblem, UNKNOWN_INVITATION } from '@/lib/spaces/invitations'
 import type { Invitation } from '@/lib/spaces/invitations'
 import { spaceTitle } from '@/lib/spaces/model'
-import { returnTo } from '@/lib/spaces/return'
+import { returnTo, spaceEntry } from '@/lib/spaces/routes'
 
 export const metadata: Metadata = { title: 'Il tuo invito — T-Board', referrer: 'no-referrer' }
 

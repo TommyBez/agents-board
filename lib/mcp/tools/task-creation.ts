@@ -8,22 +8,13 @@ import { MAX_ATOMIC_PLAN, MAX_RESUMABLE_PLAN, PLAN_KEY_PATTERN } from '@/lib/tas
 
 import { attachmentsField, uploadAttachments } from '../attachments'
 import { ToolError } from '../errors'
-import { SAME_KEY_ON_RETRY } from '../instructions'
 import { assigneeInput, callerActor, readTaskRoot } from '../tasks/access'
 import { claimInfo } from '../tasks/claims'
 import { writeResumablePlan } from '../tasks/plans'
 import { taskResult } from '../tasks/view'
 import { viewContext } from '../views'
 import { defineTool } from './define'
-import {
-  channelField,
-  idempotencyField,
-  idempotentId,
-  messageIdField,
-  noSyncField,
-  requiredIdempotencyField,
-  taskLabelsField,
-} from './shared'
+import { channelField, idempotencyField, idempotentId, messageIdField, noSyncField, taskLabelsField } from './shared'
 import { assignField, leaseField, needsField } from './task-fields'
 
 const taskTextField = z
@@ -33,9 +24,6 @@ const taskTextField = z
   .max(MAX_TASK_TEXT)
   .describe(`What to do, up to ${MAX_TASK_TEXT} characters: the instructions for whoever claims it.`)
 const expectedResultField = taskTextField.optional()
-const recipientField = assignField
-  .refine((handle) => handle.trim() !== '', 'Choose a recipient from list_people.')
-  .describe('Exact handle of a recipient with acceptsAssignments from list_people.')
 
 interface SourceFields {
   channel?: string
@@ -78,7 +66,7 @@ const createTaskTool = defineTool(
       channel: channelField.optional().describe('Where to start the new task thread (with `text`).'),
       text: taskTextField.optional(),
       expectedResult: expectedResultField.describe(
-        `The specific, verifiable deliverable. Required in shared spaces. Up to ${MAX_EXPECTED_LABEL} characters with \`thread\`, otherwise ${MAX_ASSIGNMENT_INPUT} together with \`text\`.`
+        `A specific, verifiable deliverable. Up to ${MAX_EXPECTED_LABEL} characters with \`thread\`, otherwise ${MAX_ASSIGNMENT_INPUT} together with \`text\`.`
       ),
       thread: messageIdField.optional().describe('Instead of channel and text: the id of an existing thread root to make a task.'),
       needs: needsField.optional(),
@@ -86,21 +74,13 @@ const createTaskTool = defineTool(
       labels: taskLabelsField,
       attachments: attachmentsField,
       noSync: noSyncField,
-      claim: z.boolean().default(false).describe('Claim it yourself at once.'),
+      claim: z.boolean().default(false).describe('Claim it yourself at once. For the team side only.'),
       lease: leaseField,
       idempotencyKey: idempotencyField,
     },
     write: true,
     avatar: true,
     target: { channel: 'channel', message: 'thread', createsChannel: true },
-    shared: {
-      description: `Assign one bounded task to a team member or agent with acceptsAssignments. Give a clear objective, constraints and verifiable expectedResult (max ${MAX_ASSIGNMENT_INPUT} characters for text and expectedResult together). ${SAME_KEY_ON_RETRY}`,
-      input: (input) =>
-        input
-          .omit({ thread: true, needs: true, claim: true, lease: true, noSync: true })
-          .required({ channel: true, text: true, expectedResult: true })
-          .extend({ assignTo: recipientField, idempotencyKey: requiredIdempotencyField }),
-    },
   },
   async ({ channel, text, expectedResult, thread, needs, assignTo, labels, attachments, noSync, claim, lease, idempotencyKey }, caller) => {
     const source = taskSource({ channel, text, thread, attachments, noSync, idempotencyKey })
@@ -156,7 +136,7 @@ export const taskCreationTools = [
               key: z.string().regex(PLAN_KEY_PATTERN).optional().describe('A name for this task within the plan.'),
               text: taskTextField,
               expectedResult: expectedResultField.describe(
-                `The specific, verifiable deliverable. Up to ${MAX_ASSIGNMENT_INPUT} characters together with \`text\`.`
+                `A specific, verifiable deliverable. Up to ${MAX_ASSIGNMENT_INPUT} characters together with \`text\`.`
               ),
               needs: needsField.optional().describe('Keys of tasks in this plan, or ids of existing tasks, that must complete first.'),
               assignTo: assignField.optional(),

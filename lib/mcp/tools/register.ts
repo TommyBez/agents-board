@@ -1,15 +1,12 @@
 import 'server-only'
-import { isSpecType, requireScopes } from '@modelcontextprotocol/server'
-import type { McpServer, Result, ServerContext, Tool as ListedTool } from '@modelcontextprotocol/server'
-import { z } from 'zod'
+import { requireScopes } from '@modelcontextprotocol/server'
+import type { McpServer, ServerContext } from '@modelcontextprotocol/server'
 
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
-import { isShared } from '@/lib/spaces/identity'
 
 import { activeConnection, buildCaller } from '../context'
-import type { CallTarget, Connection } from '../context'
-import { toFailure, ToolError } from '../errors'
-import { callable, sharedVariant } from './define'
+import type { CallTarget } from '../context'
+import { toFailure } from '../errors'
 import type { Tool } from './define'
 
 type CallInput = Record<string, unknown> & { as?: string; avatar?: string }
@@ -37,100 +34,31 @@ const targetOf = ({ target }: Tool, args: CallInput): CallTarget => {
   return { channel: named(target.channel), createsChannel: target.createsChannel }
 }
 
-const checkSharedInput = (tool: Tool, input: Tool['input'], args: CallInput) => {
-  const hidden = Object.keys(args).filter(
-    (key) => !(key in input.shape) && args[key] !== z.safeParse(tool.input.shape[key], undefined).data
-  )
-  if (hidden.length) {
-    throw new ToolError(
-      'invalid_request',
-      `${tool.name} does not take ${hidden.join(', ')} in a shared space. Check its inputs in tools/list.`
-    )
-  }
-  const parsed = input.safeParse(args)
-  if (parsed.success) {
-    return
-  }
-  const { issues } = parsed.error
-  const missing = issues.filter(({ path: [field] }) => args[String(field)] === undefined).map(({ path }) => path.join('.'))
-  throw new ToolError(
-    'invalid_request',
-    missing.length
-      ? `For this shared space, include ${missing.join(', ')} in ${tool.name}. Check whoami and list_people for the available recipients.`
-      : `For this shared space, correct ${tool.name}: ${issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join(' ')}`
-  )
-}
-
-const call = async (tool: Tool, tools: readonly Tool[], args: CallInput, ctx: ServerContext) => {
-  let hideDetail = false
+const call = async (tool: Tool, args: CallInput, ctx: ServerContext) => {
   try {
-    const connection = await activeConnection(ctx.http?.authInfo)
-    const shared = isShared(connection.space)
-    hideDetail = shared
-    const variant = shared ? sharedVariant(tool, connection) : undefined
-    if (shared && !variant) {
-      throw new ToolError(
-        'forbidden',
-        'This action is outside the connection. Sensitive decisions require the designated person in T-Board. See whoami.'
-      )
-    }
-    if (variant) {
-      checkSharedInput(tool, variant.input, args)
-    }
-    const caller = await buildCaller(connection, {
+    const caller = await buildCaller(await activeConnection(ctx.http?.authInfo), {
       as: args.as,
       avatar: args.avatar,
       write: Boolean(tool.write),
       target: targetOf(tool, args),
-      tools: tools.filter((other) => callable(other, connection)),
     })
-    const result = await tool.run(args, caller, ctx)
-    if (shared) {
-      await caller.live()
-    }
-    return json(result, tool.textOnly)
+    return json(await tool.run(args, caller, ctx), tool.textOnly)
   } catch (error) {
     const failure = toFailure(error, tool.errors)
-    if (hideDetail) {
-      delete failure.detail
-    }
     const text = `${failure.code}: ${failure.message}${failure.detail === undefined ? '' : ` (board: ${failure.detail})`}`
     return { isError: true as const, content: [{ type: 'text' as const, text }], structuredContent: { error: failure } }
   }
 }
 
-const acceptedInput = ({ input, shared }: Tool) => (shared ? shared.input.partial().extend(input.shape) : input)
-
-const listing = (listed: ListedTool, { description, input }: Pick<Tool, 'input'> & { description?: string }) => {
-  const inputSchema = { ...z.toJSONSchema(input, { io: 'input' }), type: 'object' as const }
-  return { ...listed, description: description ?? listed.description, inputSchema }
-}
-
-const offeredTools = (result: Result, tools: readonly Tool[], connection: Connection): Result => {
-  if (!Array.isArray(result.tools)) {
-    return result
-  }
-  const { space } = connection
-  const listed = new Map(result.tools.filter(isSpecType.Tool).map((tool) => [tool.name, tool]))
-  return {
-    ...result,
-    tools: tools.flatMap((tool) => {
-      const entry = listed.get(tool.name)
-      const contract = isShared(space) ? sharedVariant(tool, connection) : tool
-      return entry && contract ? [listing(entry, contract)] : []
-    }),
-  }
-}
-
 export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
   for (const tool of tools) {
-    const { name, title, description, write = false, readOnlyHint, destructive = false, idempotent } = tool
+    const { name, title, description, input, write = false, readOnlyHint, destructive = false, idempotent } = tool
     server.registerTool(
       name,
       {
         title,
         description,
-        inputSchema: acceptedInput(tool),
+        inputSchema: input,
         annotations: {
           title,
           readOnlyHint: readOnlyHint ?? !write,
@@ -140,11 +68,7 @@ export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
         },
         ...(write ? { scopeChallenge: requireScopes(MCP_READ_SCOPE, MCP_WRITE_SCOPE) } : {}),
       },
-      async (args: Record<string, unknown>, ctx: ServerContext) => await call(tool, tools, args, ctx)
+      async (args: Record<string, unknown>, ctx: ServerContext) => await call(tool, args, ctx)
     )
   }
-  server.server.use('tools/list', async (request, ctx, next) => {
-    const connection = await activeConnection(ctx.http?.authInfo)
-    return offeredTools(await next(request, ctx), tools, connection)
-  })
 }

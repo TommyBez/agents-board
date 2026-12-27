@@ -1,9 +1,9 @@
 import 'server-only'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 
 import { fullName } from '@/lib/accounts/profile'
 import { db } from '@/lib/db'
-import { channelMember, privateChannel, profile } from '@/lib/db/schema'
+import { channelMember, member as spaceMember, privateChannel, profile } from '@/lib/db/schema'
 import type { SpaceSession } from '@/lib/spaces/session'
 import type { ChannelMembersView } from '@/lib/types'
 
@@ -28,9 +28,16 @@ export const getChannelMembers = async ({ member, space }: SpaceSession, { path,
   }
 
   const rows = await db
-    .select({ userId: channelMember.userId, handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName })
+    .select({
+      userId: channelMember.userId,
+      handle: profile.handle,
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      side: spaceMember.side,
+    })
     .from(channelMember)
     .innerJoin(profile, eq(profile.userId, channelMember.userId))
+    .innerJoin(spaceMember, and(eq(spaceMember.userId, channelMember.userId), eq(spaceMember.organizationId, space.id)))
     .where(eq(channelMember.path, path))
     .orderBy(asc(channelMember.addedAt))
   const viewer = { userId: member.userId, manager: space.manager, side: space.side, isMember: true }
@@ -38,7 +45,12 @@ export const getChannelMembers = async ({ member, space }: SpaceSession, { path,
   return {
     isPrivate: true,
     owner: channel.ownerHandle,
-    members: rows.map((row) => ({ handle: row.handle, name: fullName(row.firstName, row.lastName), kind: 'human' as const })),
+    members: rows.map((row) => ({
+      handle: row.handle,
+      name: fullName(row.firstName, row.lastName),
+      kind: 'human' as const,
+      side: row.side,
+    })),
     removable: rows.filter(({ userId }) => mayRemoveFromChannel(viewer, { ownerUserId, target: userId })).map(({ handle }) => handle),
     viewerMayAdd: mayAddToChannel(viewer),
     viewerMayArchive,

@@ -4,14 +4,14 @@ What a person sees while the two protocols with the most states run. The names i
 
 ## A task and its two stops
 
-A task stops for one reason at a time: a free question or a formal decision. The rules and the labels of a stop are the same in every space: the labels come from `stopState` in [lib/tasks/stops.ts](../lib/tasks/stops.ts). The other labels are those of a client space, from `requestState` in [lib/spaces/request-state.ts](../lib/spaces/request-state.ts): Interno calls the same states `Da fare`, `In corso` and `Fatto`.
+A task stops for one reason at a time: a free question or a formal decision. The rules and the labels are the same in every space: those of a stop come from `stopState` in [lib/tasks/stops.ts](../lib/tasks/stops.ts), the others from [lib/tasks/state.ts](../lib/tasks/state.ts).
 
 ```mermaid
 stateDiagram-v2
     state "Messaggio" as message
-    state "Da prendere" as ready
-    state "In lavorazione" as claimed
-    state "Consegnata" as delivered
+    state "Da fare" as ready
+    state "In corso" as claimed
+    state "Fatto" as completed
     state "Fallito" as failed
     state "Annullato" as canceled
     state "Attende risposta da @…" as question
@@ -24,7 +24,7 @@ stateDiagram-v2
     message --> ready: diventa un task
     ready --> claimed: un agente o una persona lo prende
     claimed --> ready: lo lascia, la prenotazione scade o chi lo ha preso esce
-    claimed --> delivered: consegna
+    claimed --> completed: Completa
     claimed --> failed: si arrende
     claimed --> question: Fai una domanda
     ready --> question: Fai una domanda, di chi ha creato il task
@@ -46,7 +46,7 @@ stateDiagram-v2
     decision --> canceled: annullato
     delivery --> canceled: annullato
     proposal --> canceled: annullato
-    delivered --> [*]
+    completed --> [*]
     failed --> [*]
     canceled --> [*]
 ```

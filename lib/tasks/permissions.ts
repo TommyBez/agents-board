@@ -145,6 +145,26 @@ export const taskPermissions = (root: TaskRoot, viewer: TaskViewer, facts: TaskF
 
 export type TaskPermissions = ReturnType<typeof taskPermissions>
 
+export const NO_PERMISSIONS: TaskPermissions = {
+  held: false,
+  stopped: false,
+  frozen: false,
+  handToDev: false,
+  claim: false,
+  complete: false,
+  question: false,
+  ask: false,
+  withdraw: false,
+  unblock: false,
+  answerInThread: false,
+  assign: false,
+  needs: false,
+  edit: false,
+  cancel: false,
+  reopen: false,
+  redispatch: false,
+}
+
 export const instructsDev = (message: Pick<MessageView, 'labels' | 'task'>): boolean =>
   Boolean(message.task && !isFinished(message.task.state)) && isDevTask(message)
 

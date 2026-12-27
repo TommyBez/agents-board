@@ -1,6 +1,7 @@
 import { AlarmClock, CheckCheck, Search } from 'lucide-react'
 import { Suspense } from 'react'
 
+import { Skeleton } from '@/components/skeleton'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { INBOX_LIMIT } from '@/lib/inbox/model'
 import type { InboxRow as Row, InboxView } from '@/lib/inbox/model'
@@ -16,11 +17,12 @@ import { ROW_LIST } from './row-layout'
 import { SearchButton } from './search'
 
 interface InboxHeaderProps {
+  space: Promise<string>
   actors: Promise<WorkspaceActor[]>
   directory: Promise<Directory>
 }
 
-export const InboxHeader = ({ actors, directory }: InboxHeaderProps) => (
+export const InboxHeader = ({ space, actors, directory }: InboxHeaderProps) => (
   <>
     <PanelHeader {...PAGES.posta}>
       <SearchButton scope="" channel={HOME_CHANNEL} actors={actors} directory={directory} className="icon-btn ml-auto" aria-label="Cerca">
@@ -28,8 +30,12 @@ export const InboxHeader = ({ actors, directory }: InboxHeaderProps) => (
       </SearchButton>
     </PanelHeader>
     <div className="mx-auto w-full max-w-[980px] px-4 pt-5 sm:px-7">
-      <Suspense fallback={<InboxTabsShell />}>
-        <InboxTabs />
+      <Suspense fallback={<Skeleton className="h-10 w-72 rounded-lg" />}>
+        {space.then((slug) => (
+          <Suspense fallback={<InboxTabsShell space={slug} />}>
+            <InboxTabs space={slug} />
+          </Suspense>
+        ))}
       </Suspense>
     </div>
   </>

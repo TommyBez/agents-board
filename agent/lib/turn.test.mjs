@@ -5,7 +5,7 @@ import { devTurns } from '../../lib/testing/dev-turns.mjs'
 import { createMember, testWorkspace } from '../../lib/testing/workspace.mjs'
 
 const { db, team } = await testWorkspace({ sharedBoard: true, channels: ['prodotto'] })
-const admin = { userId: await createMember(db, 'admin', { manager: true }), handle: 'admin', isAdmin: true, internal: true }
+const admin = { userId: await createMember(db, 'admin', { manager: true }), handle: 'admin', isAdmin: true }
 const { callTool, giveTask, nextTurn, write } = await devTurns(db, admin)
 const { authorizedTurn } = await import('./session.ts')
 const { finishTurn } = await import('./turn.ts')

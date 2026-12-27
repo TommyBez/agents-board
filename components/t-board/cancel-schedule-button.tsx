@@ -7,6 +7,7 @@ import { ConfirmDialog, useDialog } from '@/components/ui/dialog'
 import { cancelScheduledMessage } from '@/lib/messages/actions'
 
 import { useDates } from './dates'
+import { useSpace } from './use-space'
 
 interface CancelScheduleButtonProps {
   id: string
@@ -16,6 +17,7 @@ interface CancelScheduleButtonProps {
 }
 
 export const CancelScheduleButton = ({ id, next, channel, repeats }: CancelScheduleButtonProps) => {
+  const space = useSpace()
   const dialog = useDialog()
   const { fullDate } = useDates()
   return (
@@ -37,7 +39,7 @@ export const CancelScheduleButton = ({ id, next, channel, repeats }: CancelSched
           title="Annullare l’invio?"
           confirm="Annulla invio"
           cancel="Indietro"
-          action={async () => await cancelScheduledMessage(id)}
+          action={async () => await cancelScheduledMessage({ space, id })}
           onSuccess={() => {
             toast('Invio annullato')
           }}

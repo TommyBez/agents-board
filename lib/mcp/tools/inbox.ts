@@ -58,7 +58,6 @@ export const inboxTools = [
       input: { channel: channelField.optional(), view: z.enum(INBOX_VIEWS).default('all'), limit: limitField(50, 20), before: cursorField },
       errors: INBOX_ERRORS,
       target: { channel: 'channel' },
-      shared: {},
     },
     async ({ channel, view, limit, before }, caller) => {
       if (channel !== undefined) {
@@ -111,7 +110,6 @@ export const inboxTools = [
       input: { channel: channelField.optional(), after: cursorSchema, timeoutSeconds: waitSecondsField },
       errors: INBOX_ERRORS,
       target: { channel: 'channel' },
-      shared: {},
     },
     async ({ channel, after, timeoutSeconds }, caller, ctx) => {
       const watched = channel === undefined ? undefined : caller.channel(channel)

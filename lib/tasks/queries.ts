@@ -21,9 +21,9 @@ import { taskViewer } from './actor'
 import { latestDecisions } from './decisions'
 import type { Decision } from './decisions'
 import { dependencyRoots } from './dependencies'
-import { expectedResult } from './expected-result'
+import { expectedResult, withoutExpectedResult } from './expected-result'
 import { fieldFilter } from './labels'
-import { speaksFor, stoppedTasks, taskPermissions } from './permissions'
+import { isStopped, NO_PERMISSIONS, speaksFor, stoppedTasks, taskPermissions } from './permissions'
 import type { TaskViewer } from './permissions'
 import { dashboardPage } from './queue'
 import { taskSnapshot } from './snapshot'
@@ -38,6 +38,7 @@ export interface TasksPage extends Page<ChatTask> {
 }
 
 interface TaskContext {
+  preview: boolean
   access: ChannelAccess
   viewer: TaskViewer
   identities: Identities
@@ -48,7 +49,7 @@ interface TaskContext {
 }
 
 export const taskContext = async (session: SpaceSession, messages: (MessageView | null | undefined)[]): Promise<TaskContext> => {
-  const { space, access, agents } = session
+  const { space, access, agents, preview } = session
   const visible = await dependencyRoots(messages, access)
   const [identities, actors, principal, decisions] = await Promise.all([
     listExternalAgentIdentities(space.id),
@@ -56,7 +57,16 @@ export const taskContext = async (session: SpaceSession, messages: (MessageView 
     boardPrincipal(team),
     latestDecisions(db, space.id, stoppedTasks([...visible.values()])),
   ])
-  return { access, viewer: taskViewer(session), identities, author: namedAuthors(actors, identities), principal, visible, decisions }
+  return {
+    preview,
+    access,
+    viewer: taskViewer(session),
+    identities,
+    author: namedAuthors(actors, identities),
+    principal,
+    visible,
+    decisions,
+  }
 }
 
 const belongsTo = (viewer: TaskViewer, creator: string, identities: Identities): boolean =>
@@ -68,16 +78,17 @@ export const projectTask = (message: MessageView, context: TaskContext, replies:
     return null
   }
   const { root, needs, createdBy, assignee, claimedBy, blocked, ...task } = snapshot
-  const { access, viewer, identities, author, visible } = context
+  const { preview, access, viewer, identities, author, visible } = context
   const decision = context.decisions.get(root.id)
   const stop = stopOf(root, decision)
   const awaited = stop?.waitsFor ?? null
   const responsible = stop?.kind === 'proposal' && decision ? decision.requestedBy : createdBy
+  const waits = awaited === null ? needsReview(task.state) && belongsTo(viewer, responsible, identities) : awaited === viewer.profile
   const expected = expectedResult(root)
   return {
     ...task,
     channel: access.at(root.channel).name,
-    text: mentionsAsHandles(root.text),
+    text: mentionsAsHandles(withoutExpectedResult(root.text)),
     createdAt: root.createdAt,
     creator: author(createdBy),
     assignee: assignee === null ? null : author(assignee),
@@ -87,8 +98,8 @@ export const projectTask = (message: MessageView, context: TaskContext, replies:
     blocked: blocked && { reason: decision?.question ?? blocked.reason },
     stop,
     expected: expected && { ...expected, text: mentionsAsHandles(expected.text) },
-    waitsForYou: awaited === null ? needsReview(task.state) && belongsTo(viewer, responsible, identities) : awaited === viewer.profile,
-    can: taskPermissions(root, viewer, { identities, decision }),
+    waitsForYou: !preview && waits,
+    can: preview ? { ...NO_PERMISSIONS, stopped: isStopped(root) } : taskPermissions(root, viewer, { identities, decision }),
   }
 }
 

@@ -23,5 +23,5 @@ export const leaseField = z
   .describe(`Lease in seconds (${MIN_LEASE_SECONDS}-${MAX_LEASE_SECONDS}). Renew before it ends, or the task becomes claimable again.`)
 export const needsField = z.array(idString).max(MAX_NEEDS).describe('Ids of tasks that must complete first.')
 export const assignField = handleField.describe(
-  'Handle of a person or external agent in the channel ("me" for you). Shared boards reserve the task and notify that exact identity. Use the handle from list_people.'
+  'Handle of someone with acceptsAssignments in list_people ("me" for you, on the team side). The task is reserved for that exact identity, which is notified.'
 )

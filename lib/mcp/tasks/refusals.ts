@@ -44,7 +44,8 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
   assignee_changed: { code: 'assignee_changed', message: () => 'This task has a different assignee. Read it again before reassigning.' },
   invalid_assignee: {
     code: 'invalid_assignee',
-    message: (handle) => `No active person or write-enabled external agent with handle "${handle}" in this channel (see list_people).`,
+    message: (handle) =>
+      `"${handle}" cannot be assigned work in this channel. Choose someone with acceptsAssignments in list_people: agents assign only to the team side, with write access.`,
   },
   task_not_owned: { code: 'task_not_owned' },
   task_claimed: { code: 'task_claimed' },

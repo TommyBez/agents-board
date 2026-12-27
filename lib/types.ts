@@ -1,4 +1,5 @@
 import type { PeopleResponse } from './mentions'
+import type { Side } from './spaces/identity'
 import type { Decision, DecisionSide } from './tasks/decisions'
 import type { ExpectedResult } from './tasks/expected-result'
 import type { TaskFields } from './tasks/labels'
@@ -71,12 +72,17 @@ export interface ChatTask extends TaskFields {
 export interface ChannelSummary {
   name: string
   isPrivate: boolean
+  audience: string
+}
+
+export interface ChannelMember extends NamedActor {
+  side: Side
 }
 
 export interface ChannelMembersView {
   isPrivate: boolean
   owner: string | null
-  members: NamedActor[]
+  members: ChannelMember[]
   removable: string[]
   viewerMayAdd: boolean
   viewerMayArchive: boolean
@@ -88,13 +94,13 @@ export interface Page<T> {
 }
 
 export interface ThreadDecisions {
+  client: string
   history: Decision[]
   sides: DecisionSide[]
   askedBy: string | null
 }
 
 export interface ThreadData {
-  source?: { name: string; href: string }
   root: ChatMessage
   replies: ChatMessage[]
   earlier: boolean

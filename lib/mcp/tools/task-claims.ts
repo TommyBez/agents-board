@@ -23,7 +23,7 @@ export const taskClaimTools = [
     {
       title: 'Claim a task',
       description:
-        'Takes a task to work on: by id, or from a channel\'s queue (optionally with a label): the oldest ready task assigned to you first, then the oldest unassigned one (tasks assigned to someone else are left to them). The claim is a lease: post progress with reply and renew_task before `renewWithinSeconds` (a reply does not renew it), then settle it with complete_task, fail_task, block_task, request_decision or release_task, always with the same "as". From a queue, claimed=false comes with a `reason`: "queue_empty" (nothing ready), "none_for_you" (ready tasks are all assigned to others), "contention" (others were faster: try again), or "scan_limit" (the first tasks looked at were not claimable: narrow with a label).',
+        'Takes a task to work on: by id, or from a channel\'s queue (optionally with a label): the oldest ready task assigned to you first, then, on the team side, the oldest unassigned one (tasks assigned to someone else are left to them). The claim is a lease: post progress with reply and renew_task before `renewWithinSeconds` (a reply does not renew it), then settle it with complete_task, fail_task, block_task, request_decision or release_task, always with the same "as". From a queue, claimed=false comes with a `reason`: "queue_empty" (nothing ready), "none_for_you" (there are ready tasks, but none you can take: they are assigned to others or, on the client side, not assigned to you), "contention" (others were faster: try again), or "scan_limit" (the first tasks looked at were not claimable: narrow with a label).',
       input: {
         id: taskIdField.optional(),
         channel: channelField.optional().describe('Without id: claim the next ready task of this channel.'),
@@ -32,11 +32,6 @@ export const taskClaimTools = [
       },
       write: true,
       target: { channel: 'channel', message: 'id' },
-      capabilities: ['claim'],
-      shared: {
-        description:
-          'Take an assignment addressed to you by id or take the next one in this channel. Keep the claim epoch and renew before expiry. Read the current thread before working.',
-      },
     },
     async ({ id, channel, label, lease }, caller) => {
       const outcome = await claimNext(caller, { id, channel, label, lease })
@@ -61,8 +56,6 @@ export const taskClaimTools = [
       write: true,
       idempotent: true,
       target: { message: 'id' },
-      capabilities: ['held'],
-      shared: { input: (input) => input.required({ epoch: true }) },
     },
     async ({ id, lease, epoch }, caller) => {
       const root = await readTaskRoot(caller, id)
@@ -80,12 +73,6 @@ export const taskClaimTools = [
       input: { id: taskIdField, epoch: epochField, result: reasonField.optional().describe('What came of it, in one or two sentences.') },
       write: true,
       target: { message: 'id' },
-      capabilities: ['held'],
-      shared: {
-        description:
-          'Deliver the result of the assignment you hold. Respect the current decision. Include the outcome here and post supporting files in the thread first.',
-        input: (input) => input.required({ epoch: true, result: true }),
-      },
     },
     async ({ id, result, epoch }, caller) => {
       await completeTask(callerActor(caller), await readTaskRoot(caller, id), result, epoch)
@@ -101,11 +88,6 @@ export const taskClaimTools = [
       input: { id: taskIdField, epoch: epochField, reason: reasonField.describe('Why it failed.') },
       write: true,
       target: { message: 'id' },
-      capabilities: ['held'],
-      shared: {
-        description: 'Report why the assignment you hold could not be completed. A person can review and reopen it.',
-        input: (input) => input.required({ epoch: true }),
-      },
     },
     async ({ id, reason, epoch }, caller) => {
       await failTask(callerActor(caller), await readTaskRoot(caller, id), reason, epoch)
@@ -122,8 +104,6 @@ export const taskClaimTools = [
       input: { id: taskIdField, epoch: epochField, question: reasonField.describe('What you need to know.') },
       write: true,
       target: { message: 'id' },
-      capabilities: ['question'],
-      shared: { input: (input) => input.required({ epoch: true }) },
     },
     async ({ id, epoch, question }, caller) => {
       const { waitsFor, reply } = await askQuestion(callerActor(caller), await readTaskRoot(caller, id), { question, epoch })
@@ -157,8 +137,6 @@ export const taskClaimTools = [
       },
       write: true,
       target: { message: 'id' },
-      capabilities: ['ask', 'withdraw'],
-      shared: {},
     },
     async ({ id, epoch, side, question, consequence, replaces, withdraw }, caller) => {
       const [actor, root] = [callerActor(caller), await readTaskRoot(caller, id)]
@@ -185,8 +163,6 @@ export const taskClaimTools = [
       input: { id: taskIdField, epoch: epochField },
       write: true,
       target: { message: 'id' },
-      capabilities: ['held'],
-      shared: { input: (input) => input.required({ epoch: true }) },
     },
     async ({ id, epoch }, caller) => {
       await releaseTask(callerActor(caller), await readTaskRoot(caller, id), epoch)

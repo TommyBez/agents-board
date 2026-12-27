@@ -1,13 +1,14 @@
 import 'server-only'
 import { Suspense } from 'react'
 
-import { channelThreads, directory, viewerActor } from '@/app/(interno)/workspace'
-import { channelPath } from '@/lib/channels/routes'
+import { channelThreads, directory, previewing, viewerActor } from '@/app/spazi/[space]/workspace'
+import { channelPath } from '@/lib/spaces/routes'
 
 import { ChannelMessages } from '../channel-messages'
 import { MessagesSkeleton } from '../skeletons'
 
 interface Feed {
+  space: string
   channel: string
   pages: number
 }
@@ -20,7 +21,17 @@ export const FeedStream = ({ feed }: { feed: Promise<Feed> }) => (
   </Suspense>
 )
 
-const StreamSection = async ({ channel, pages }: Feed) => {
-  const [page, viewer] = await Promise.all([channelThreads(channel, pages), viewerActor()])
-  return <ChannelMessages channel={channel} page={page} pages={pages} directory={directory()} base={channelPath(channel)} viewer={viewer} />
+const StreamSection = async ({ space, channel, pages }: Feed) => {
+  const [page, viewer, readOnly] = await Promise.all([channelThreads(space, channel, pages), viewerActor(space), previewing(space)])
+  return (
+    <ChannelMessages
+      channel={channel}
+      page={page}
+      pages={pages}
+      directory={directory(space)}
+      base={channelPath(space, channel)}
+      viewer={viewer}
+      readOnly={readOnly}
+    />
+  )
 }

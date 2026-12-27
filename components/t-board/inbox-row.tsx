@@ -6,12 +6,13 @@ import { useOptimistic, useTransition } from 'react'
 
 import { attempt } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
-import { INBOX_PATHS, threadIn } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { changedRow, isUnread } from '@/lib/inbox/model'
 import type { InboxChange, InboxRow as Row, InboxView } from '@/lib/inbox/model'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
+import { inboxPath, threadIn } from '@/lib/spaces/routes'
+import { withoutExpectedResult } from '@/lib/tasks/expected-result'
 import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'
@@ -20,6 +21,7 @@ import { keptUnread } from './kept-unread'
 import { INBOX_ROW } from './row-layout'
 import { ThreadLink } from './thread-link'
 import { Options } from './ui'
+import { useSpace } from './use-space'
 
 const REASONS = [
   ['mention', 'Menzione'],
@@ -35,6 +37,7 @@ const kindOf = ({ unreadTask, reasons }: Row) =>
   unreadTask ? UNREAD_TASKS[unreadTask] : REASONS.find(([key]) => reasons.includes(key))?.[1]
 
 export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
+  const space = useSpace()
   const [pending, start] = useTransition()
   const { fullDate, shortDate } = useDates()
   const [shown, apply] = useOptimistic({ unread: isUnread(row), snoozed: row.snoozed, gone: false }, (state, change: InboxChange) =>
@@ -51,7 +54,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
     }
     start(async () => {
       apply(input)
-      const result = await attempt(async () => await updateInbox(input))
+      const result = await attempt(async () => await updateInbox({ space, ...input }))
       if (!result.ok) {
         toast(result.error)
       } else if (input.action === 'remove' || input.action === 'snooze') {
@@ -60,7 +63,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
           action: {
             label: removed ? 'Riaggiungi' : 'Annulla',
             onAction: async () => {
-              const outcome = await attempt(async () => await updateInbox({ id: row.id, action: removed ? 'add' : 'unsnooze' }))
+              const outcome = await attempt(async () => await updateInbox({ space, id: row.id, action: removed ? 'add' : 'unsnooze' }))
               if (!outcome.ok) {
                 toast(outcome.error)
               }
@@ -87,7 +90,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
       <ThreadLink
         id={row.id}
         href={threadIn(
-          INBOX_PATHS[view],
+          inboxPath(space, view),
           row.id,
           row.unreadFrom !== null && row.id === row.thread ? { unread: row.unreadFrom } : undefined
         )}
@@ -114,7 +117,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
             </time>
           </span>
           <span className={cn('line-clamp-2 text-[15px] wrap-anywhere', unread ? 'font-semibold' : 'font-medium')}>
-            {snippet(row.first.text) || 'Messaggio rimosso'}
+            {snippet(withoutExpectedResult(row.first.text)) || 'Messaggio rimosso'}
           </span>
           <span className="text-muted-foreground truncate text-sm">
             {author.name}

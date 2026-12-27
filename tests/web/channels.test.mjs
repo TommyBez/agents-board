@@ -12,7 +12,7 @@ const button = (scope, name) => visible(scope.getByRole('button', { name, exact:
 const sidebarLink = (page) => visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /riservato$/u }))
 const heading = (page, name) => visible(page.getByRole('heading', { name, exact: typeof name === 'string', level: 1 })).first()
 const TITLE = /riservato$/u
-const home = (url) => url.pathname === '/c/generale' && url.search === ''
+const home = (url) => url.pathname === '/spazi/interno/c/generale' && url.search === ''
 
 const members = async (page, count) => {
   await button(page, `Membri di #${CHANNEL} (${count})`).click()
@@ -33,7 +33,7 @@ const confirm = async (page, title, action) => {
 }
 
 const refused = async (page) => {
-  await page.goto(`/c/${CHANNEL}`)
+  await page.goto(`/spazi/interno/c/${CHANNEL}`)
   await visible(page.getByText('Il canale non è più disponibile.', { exact: true })).waitFor()
   assert.equal(await sidebarLink(page).count(), 0)
 }
@@ -52,7 +52,7 @@ const operateFromOutside = async (page) => {
   await row.getByText('Attende risposta · Senza responsabile', { exact: true }).waitFor()
   assert.equal(await page.getByText(/segreto/u).count(), 0)
   await row.locator('summary').click()
-  await row.getByLabel('Affida a').selectOption({ label: 'elisa Test · Team' })
+  await row.getByLabel('Assegna a').selectOption({ label: 'elisa Test · Team' })
   await checkLayout(page, 'private-channel-tasks')
   await page.setViewportSize({ width: 1440, height: 940 })
   await button(row, 'Riassegna').click()
@@ -76,7 +76,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   await create.getByRole('checkbox').check()
   await create.getByText('Solo invitati e relativi agenti', { exact: true }).waitFor()
   await button(create, 'Crea canale').click()
-  await giulia.waitForURL((url) => url.pathname === `/c/${CHANNEL}`)
+  await giulia.waitForURL((url) => url.pathname === `/spazi/interno/c/${CHANNEL}`)
   await heading(giulia, TITLE).waitFor()
   await sidebarLink(giulia).getByLabel('Privato').waitFor()
   assert.equal(await sidebarLink(giulia).getAttribute('aria-current'), 'page')
@@ -92,7 +92,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   await dialog.getByText('Creatore', { exact: true }).waitFor()
   await addElisa(giulia, dialog)
   await button(giulia, `Membri di #${CHANNEL} (2)`).waitFor()
-  await elisa.goto(`/c/${CHANNEL}`)
+  await elisa.goto(`/spazi/interno/c/${CHANNEL}`)
   await heading(elisa, TITLE).waitFor()
   await sidebarLink(elisa).waitFor()
 
@@ -103,7 +103,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   await dialog.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
 
-  await elisa.goto(`/c/${CHANNEL}`)
+  await elisa.goto(`/spazi/interno/c/${CHANNEL}`)
   dialog = await members(elisa, 2)
   await button(dialog, 'Esci').click()
   await confirm(elisa, `Uscire da #${CHANNEL}?`, 'Esci dal canale')
@@ -126,9 +126,9 @@ test('a private channel is created, shared, followed, left, archived and restore
   await restore.click()
   await giulia.getByText('Nessun canale archiviato.', { exact: true }).waitFor()
   await giulia.getByText('Creato da @giulia', { exact: true }).waitFor()
-  await giulia.goto('/c/generale')
+  await giulia.goto('/spazi/interno/c/generale')
   await sidebarLink(giulia).click()
-  await giulia.waitForURL((url) => url.pathname === `/c/${CHANNEL}`)
+  await giulia.waitForURL((url) => url.pathname === `/spazi/interno/c/${CHANNEL}`)
   await heading(giulia, TITLE).waitFor()
 
   dialog = await members(giulia, 1)
@@ -137,7 +137,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   await confirm(giulia, `Uscire da #${CHANNEL}?`, 'Esci dal canale')
   await giulia.waitForURL(home)
   await refused(giulia)
-  await elisa.goto(`/c/${CHANNEL}`)
+  await elisa.goto(`/spazi/interno/c/${CHANNEL}`)
   dialog = await members(elisa, 1)
   await button(dialog, 'Esci').waitFor()
   assert.equal(await dialog.getByText('Creatore', { exact: true }).count(), 0)

@@ -9,13 +9,16 @@ import { FieldsSkeleton } from '@/components/account/skeletons'
 import { AdminAccessRequestForm } from '@/components/onboarding/request-invite-form'
 import { nextStep } from '@/lib/accounts/entry'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
+import { db } from '@/lib/db'
 import { getSessionUser } from '@/lib/session'
+import { membership } from '@/lib/spaces/access'
+import { INTERNAL } from '@/lib/spaces/identity'
 
 export const metadata: Metadata = { title: 'Accesso amministratore — T-Board' }
 
 const AccessForm = async () => {
   const me = await getSessionUser()
-  if (me && (me.internal || !me.isAdmin)) {
+  if (me && (!me.isAdmin || (await membership(db, me.userId, INTERNAL)))) {
     const { href } = await nextStep(me)
     redirect(href)
   }

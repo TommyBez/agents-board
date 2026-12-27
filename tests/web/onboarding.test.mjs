@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { connect } from '../../lib/testing/web/agent.mjs'
 import { inviteToInterno } from '../../lib/testing/web/space-fixtures.mjs'
-import { visible, workspace } from './helpers.mjs'
+import { checkLayout, focused, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
@@ -25,10 +26,26 @@ test('an invited colleague confirms, completes and edits the profile, and signs 
   await handle.fill('luca')
   await member.getByText('@luca è disponibile.').waitFor()
   await button(member, 'Entra in Interno').click()
-  await member.waitForURL((url) => url.pathname === '/c/generale')
+  await member.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
   await visible(member.getByRole('heading', { name: 'generale', level: 1 }))
     .first()
     .waitFor()
+
+  await t.test('a newcomer of Interno reads the welcome once', async () => {
+    const welcome = visible(member.getByRole('region', { name: 'Benvenuto' }))
+    await welcome.getByRole('heading', { name: 'Ciao Luca', exact: true }).waitFor()
+    const contact = welcome.getByRole('listitem').filter({ hasText: 'giulia Test' })
+    await contact.getByText('Gestore').waitFor()
+    await checkLayout(member, 'welcome-interno')
+    await member.setViewportSize({ width: 1440, height: 940 })
+    await button(welcome, 'Scrivi tu').click()
+    await focused(member, visible(member.getByRole('textbox', { name: 'Scrivi in #generale…' })))
+    await button(welcome, 'Chiudi benvenuto').click()
+    await welcome.waitFor({ state: 'detached' })
+    await member.reload()
+    await visible(member.getByRole('textbox', { name: 'Scrivi in #generale…' })).waitFor()
+    assert.equal(await welcome.count(), 0)
+  })
 
   await member.goto('/profile')
   await member.getByLabel('Nome', { exact: true }).fill('Lucio')
@@ -49,18 +66,18 @@ test('an invited colleague confirms, completes and edits the profile, and signs 
   await member.getByLabel('Bio').fill('Rilasci')
   await saved.waitFor({ state: 'detached' })
 
-  await member.goto('/c/generale')
+  await member.goto('/spazi/interno/c/generale')
   const sidebar = member.getByRole('navigation', { name: 'Navigazione' })
   const composer = visible(member.getByRole('textbox', { name: 'Scrivi in #generale…' })).first()
   await composer.fill('Bozza da non tenere')
   await visible(sidebar.getByRole('link', { name: /^In arrivo/u }))
     .first()
     .click()
-  await member.waitForURL((url) => url.pathname === '/posta')
+  await member.waitForURL((url) => url.pathname === '/spazi/interno/posta')
   await visible(sidebar.getByRole('link', { name: 'generale', exact: true }))
     .first()
     .click()
-  await member.waitForURL((url) => url.pathname === '/c/generale')
+  await member.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
   assert.equal(await composer.inputValue(), 'Bozza da non tenere')
 
   await visible(sidebar.getByRole('button', { name: /^Menu account/u }))
@@ -69,7 +86,30 @@ test('an invited colleague confirms, completes and edits the profile, and signs 
   await button(member, 'Esci').click()
   await member.waitForURL((url) => url.pathname === '/sign-in')
   await app.enterCode(member, 'luca')
-  await member.waitForURL((url) => url.pathname === '/c/generale')
+  await member.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
   assert.equal(await composer.inputValue(), '')
+  assert.deepEqual(app.errors, [])
+})
+
+test('a link to a message survives sign-in and opens its thread', { timeout: 240_000 }, async (t) => {
+  const app = await workspace(t, ['olivia', 'piero'])
+  const agent = await connect(app, await app.signIn('olivia'), 'penna')
+  const { message: root } = await agent('post_message', { channel: 'generale', text: 'Rivediamo il listino?' })
+  const { message: reply } = await agent('reply', { id: root.id, text: 'Ho corretto la terza riga.' })
+  const { url } = await agent('read_thread', { id: reply.id })
+  assert.equal(url, `${app.origin}/spazi/interno/apri/${root.id}`)
+
+  const visitor = await app.openPage()
+  await visitor.goto(`/spazi/interno/apri/${reply.id}`)
+  await visitor.waitForURL((address) => address.pathname === '/sign-in')
+  assert.equal(new URL(visitor.url()).search, `?spazio=interno&messaggio=${reply.id}`)
+  await app.enterCode(visitor, 'piero')
+  await visitor.waitForURL((address) => address.pathname === `/spazi/interno/c/generale/conversazione/${reply.id}`)
+  const thread = visible(visitor.getByRole('region', { name: 'Conversazione' }))
+  await thread.getByText('Rivediamo il listino?').first().waitFor()
+  await thread.getByText('Ho corretto la terza riga.').first().waitFor()
+
+  await visitor.goto('/spazi/interno/apri/m-missing')
+  await visitor.getByRole('heading', { name: 'Pagina non disponibile' }).waitFor()
   assert.deepEqual(app.errors, [])
 })

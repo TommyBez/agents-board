@@ -10,7 +10,7 @@ export const SpaceUnavailable = ({ retry }: { retry?: () => void }) => (
     <section className="w-full max-w-[440px] rounded-2xl border bg-white p-6 shadow-sm sm:p-8">
       <h1 className="text-xl font-semibold tracking-tight">{retry ? 'Connessione interrotta' : 'Pagina non disponibile'}</h1>
       <p className="text-muted-foreground mt-3 text-[15px] leading-relaxed">
-        {retry ? 'Controlla la conversazione prima di ripetere un invio.' : 'Controlla il link e l’account attivo.'}
+        {retry ? 'Riprova tra poco.' : 'Controlla il link e l’account attivo.'}
       </p>
       <div className="mt-6 flex flex-wrap gap-2">
         {retry && (

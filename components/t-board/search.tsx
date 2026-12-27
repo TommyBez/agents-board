@@ -12,25 +12,26 @@ import { Avatar } from '@/components/ui/avatar'
 import { useDialog } from '@/components/ui/dialog'
 import { highlighted } from '@/components/ui/message-body'
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from '@/lib/board/limits'
-import { channelPath, personPath, threadIn } from '@/lib/channels/routes'
 import { rankActors } from '@/lib/mentions'
 import type { SearchPage } from '@/lib/messages/search'
 import { snippet } from '@/lib/messages/snippet'
+import { channelPath, personPath, threadIn } from '@/lib/spaces/routes'
 import type { Directory, WorkspaceActor } from '@/lib/types'
 
 import { DirectoryChannelSelect } from './channel-select'
 import { useDates } from './dates'
-import { DESTINATIONS } from './destinations'
+import { destinations } from './destinations'
 import { plural } from './format'
 import { paged, Pages } from './paged'
 import type { Paged } from './paged'
 import { closeNavigation } from './sidebar-nav'
 import { ResultsSkeleton } from './skeletons'
 import { useTaskComposer } from './task-composer'
+import { useSpace } from './use-space'
 
 const SEARCH_DELAY = 230
 
-const searchUrl = (text: string, channel: string, after?: string) => {
+const searchUrl = (space: string, text: string, channel: string, after?: string) => {
   const query = new URLSearchParams({ q: text })
   if (channel) {
     query.set('channel', channel)
@@ -38,7 +39,7 @@ const searchUrl = (text: string, channel: string, after?: string) => {
   if (after !== undefined) {
     query.set('after', after)
   }
-  return `/api/search?${query}`
+  return `/api/spazi/${space}/search?${query}`
 }
 
 const searchPage: z.ZodMiniType<SearchPage> = z.object({
@@ -56,10 +57,10 @@ interface Searched {
   list: Paged<SearchPage>
 }
 
-const searching = (text: string, scope: string): Searched => ({
+const searching = (space: string, text: string, scope: string): Searched => ({
   key: `${scope}/${text}`,
   text,
-  list: paged((after) => searchUrl(text, scope, after), searchPage),
+  list: paged((after) => searchUrl(space, text, scope, after), searchPage),
 })
 
 interface SearchDialogProps {
@@ -67,12 +68,16 @@ interface SearchDialogProps {
   scope: string
   actors: Promise<WorkspaceActor[]>
   directory: Promise<Directory>
+  readOnly?: Promise<boolean>
   onClose: () => void
   onNewTask: () => void
 }
 
-const SearchDialog = ({ open, scope: initialScope, actors, directory, onClose, onNewTask }: SearchDialogProps) => {
+const SearchDialog = ({ open, scope: initialScope, actors, directory, readOnly: resolving, onClose, onNewTask }: SearchDialogProps) => {
+  const readOnly = resolving !== undefined && use(resolving)
   const router = useRouter()
+  const space = useSpace()
+  const pages = destinations(space, readOnly)
   const [scope, setScope] = useState(initialScope)
   const [query, setQuery] = useState('')
   const [searched, setSearched] = useState<Searched | null>(null)
@@ -85,12 +90,12 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, onClose, o
   )
   const q = query.trim()
   const filter = q.toLocaleLowerCase('it').replace(/^[@#]/u, '')
-  const actions = [...DESTINATIONS, { key: 'nuovo', title: 'Nuovo task', icon: Plus } as const].filter((action) =>
+  const actions = [...pages, ...(readOnly ? [] : [{ key: 'nuovo', title: 'Nuovo task', icon: Plus }])].filter((action) =>
     action.title.toLowerCase().includes(filter)
   )
   const find = (text: string, where: string) => {
     clearTimeout(timer.current)
-    setSearched(text.length >= MIN_SEARCH_TEXT ? searching(text, where) : null)
+    setSearched(text.length >= MIN_SEARCH_TEXT ? searching(space, text, where) : null)
   }
   return (
     <Dialog
@@ -123,14 +128,14 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, onClose, o
             }
             closeNavigation()
             if (value.startsWith('#')) {
-              router.push(channelPath(value.slice(1)))
+              router.push(channelPath(space, value.slice(1)))
             } else if (value.startsWith('@')) {
-              router.push(personPath(value.slice(1)))
+              router.push(personPath(space, value.slice(1)))
             } else if (value.startsWith('/')) {
               const [channel, id] = value.slice(1).split('/')
-              router.push(threadIn(channelPath(channel), id, { find: q }), { scroll: false })
+              router.push(threadIn(channelPath(space, channel), id, { find: q }), { scroll: false })
             } else {
-              const match = DESTINATIONS.find((page) => page.key === value)
+              const match = pages.find((page) => page.key === value)
               if (match) {
                 router.push(match.href)
               }
@@ -277,7 +282,7 @@ const Matches = ({ text, list, onChange }: MatchesProps) => {
                     <div className="min-w-0 flex-1">
                       <div className="text-muted-foreground flex items-center gap-2 text-xs">
                         <strong className="text-primary font-medium">#{row.channel}</strong>
-                        <span className="truncate">@{row.author}</span>
+                        <span className="truncate">{row.author}</span>
                         <span className="ml-auto shrink-0">{shortDate(row.at)}</span>
                       </div>
                       <p className="mt-1 line-clamp-2 wrap-anywhere">{highlighted(snippet(row.text), text)}</p>
@@ -304,26 +309,30 @@ interface SearchOwner {
   channel: string
   actors: Promise<WorkspaceActor[]>
   directory: Promise<Directory>
+  readOnly?: Promise<boolean>
 }
 
-export const useSearch = ({ scope, channel, actors, directory }: SearchOwner) => {
+export const useSearch = ({ scope, channel, actors, directory, readOnly }: SearchOwner) => {
   const dialog = useDialog()
   const composer = useTaskComposer(directory)
   const create = () => {
     composer.create({ channel })
   }
-  const dialogs = (
+  const dialogs = (dialog.key > 0 || composer.element) && (
     <>
       {dialog.key > 0 && (
-        <SearchDialog
-          key={dialog.key}
-          open={dialog.open}
-          scope={scope}
-          actors={actors}
-          directory={directory}
-          onClose={dialog.handleClose}
-          onNewTask={create}
-        />
+        <Suspense fallback={null}>
+          <SearchDialog
+            key={dialog.key}
+            open={dialog.open}
+            scope={scope}
+            actors={actors}
+            directory={directory}
+            readOnly={readOnly}
+            onClose={dialog.handleClose}
+            onNewTask={create}
+          />
+        </Suspense>
       )}
       {composer.element}
     </>
@@ -333,8 +342,8 @@ export const useSearch = ({ scope, channel, actors, directory }: SearchOwner) =>
 
 type SearchButtonProps = SearchOwner & Omit<ComponentProps<'button'>, 'type' | 'onClick'>
 
-export const SearchButton = ({ scope, channel, actors, directory, ...button }: SearchButtonProps) => {
-  const { search, dialogs } = useSearch({ scope, channel, actors, directory })
+export const SearchButton = ({ scope, channel, actors, directory, readOnly, ...button }: SearchButtonProps) => {
+  const { search, dialogs } = useSearch({ scope, channel, actors, directory, readOnly })
   return (
     <>
       <button type="button" aria-haspopup="dialog" {...button} onClick={search} />

@@ -136,6 +136,11 @@ export const silenceAgents = async (spaceId: string, withdrawn: GrantHolder[]): 
     await cancelSchedules({ channels, profiles: new Set(profiles.flatMap((names) => [...names])) })
   })
 
+export const silenceSpace = async (spaceId: string): Promise<boolean> =>
+  await confirmed(async () => {
+    await cancelSchedules({ channels: await channelsOf(spaceId) })
+  })
+
 export const settleDeparture = async (space: Departure['space'], userId: string, paths?: ReadonlySet<string>): Promise<boolean> =>
   await confirmed(async () => {
     const [channels, profiles] = await Promise.all([paths ?? channelsOf(space.id), profilesOf(userId)])

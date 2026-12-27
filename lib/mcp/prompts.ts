@@ -3,10 +3,8 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
 import { messageIdSchema } from '@/lib/inputs'
-import { isShared } from '@/lib/spaces/identity'
 
-import { handoffBrief, inspectTaskBrief, inspectWorkBrief, sharedHandoffBrief } from './briefs'
-import { activeConnection } from './context'
+import { handoffBrief, inspectTaskBrief, inspectWorkBrief } from './briefs'
 import { AGENT_NAME_PATTERN } from './identity-name'
 
 const agent = z.string().regex(AGENT_NAME_PATTERN).optional().describe('Stable agent name for this connection.')
@@ -42,12 +40,6 @@ export const registerPrompts = (server: McpServer) => {
       description: 'Draft a handoff for this conversation using only eligible recipients. No changes until requested.',
       argsSchema: z.object({ id, as: agent }),
     },
-    async (args, ctx) => {
-      const { space, canWrite } = await activeConnection(ctx.http?.authInfo)
-      if (!isShared(space)) {
-        return prompt(handoffBrief(args.id, args.as))
-      }
-      return prompt(sharedHandoffBrief(args.id, canWrite, args.as))
-    }
+    (args) => prompt(handoffBrief(args.id, args.as))
   )
 }

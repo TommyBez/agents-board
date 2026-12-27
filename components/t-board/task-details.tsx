@@ -10,15 +10,15 @@ import { useDialog } from '@/components/ui/dialog'
 import { MessageBody } from '@/components/ui/message-body'
 import { StopNotice } from '@/components/ui/stop-notice'
 import type { ActionResult } from '@/lib/action-result'
-import { projectPath, threadIn } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
-import { INTERNAL } from '@/lib/spaces/identity'
+import { projectPath, threadIn } from '@/lib/spaces/routes'
 import { retryTask, taskWork } from '@/lib/tasks/actions'
 import { askTitle } from '@/lib/tasks/decision-state'
 import type { TasksPage } from '@/lib/tasks/queries'
 import type { ChatTask, Directory, ThreadData } from '@/lib/types'
 
+import { useAudience } from './audience-line'
 import { useDates } from './dates'
 import { TaskActions } from './task-actions'
 import type { ClaimChange } from './task-actions'
@@ -29,6 +29,7 @@ import { taskList } from './task-fields'
 import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
 import { Options } from './ui'
+import { useSpace } from './use-space'
 
 interface TaskDetailsProps {
   task: ChatTask
@@ -38,10 +39,13 @@ interface TaskDetailsProps {
   directory: Promise<Directory>
   tasks: Promise<TasksPage>
   viewer: string
+  readOnly: boolean
   onAnswer: () => void
 }
 
-export const TaskDetails = ({ task, base, dependencies, decisions, directory, tasks, viewer, onAnswer }: TaskDetailsProps) => {
+export const TaskDetails = ({ task, base, dependencies, decisions, directory, tasks, viewer, readOnly, onAnswer }: TaskDetailsProps) => {
+  const space = useSpace()
+  const audience = useAudience({ directory, channel: task.channel })
   const [pending, start] = useTransition()
   const run = (call: () => Promise<ActionResult>, done?: string) => {
     start(async () => {
@@ -60,7 +64,7 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
     dialog.handleShow()
   }
   const open = (edit: TaskEdit) => {
-    show({ edit, task, tasks: taskList(task.channel, tasks), decisions })
+    show({ edit, task, tasks: taskList(space, task.channel, tasks), decisions })
   }
   const answer = (question: string) => {
     show({ edit: 'answer', task, question })
@@ -129,7 +133,7 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
       <div className="flex items-center gap-2">
         <TaskStateBadge {...task} />
         {task.project && (
-          <Link className="text-primary truncate text-[13px] font-medium hover:underline" href={projectPath(INTERNAL, task.project)}>
+          <Link className="text-primary truncate text-[13px] font-medium hover:underline" href={projectPath(space, task.project)}>
             {task.project}
           </Link>
         )}
@@ -176,12 +180,13 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
       <TaskDecisions
         id={task.id}
         epoch={task.epoch}
-        client={null}
+        client={decisions.client}
         history={decisions.history}
         stopped={can.stopped}
         can={can}
-        viewer={viewer}
+        viewer={readOnly ? null : viewer}
         who={decisions.askedBy}
+        audience={audience}
       />
       {task.result !== null && (
         <div className="rounded-lg bg-emerald-50 p-3 text-emerald-900">

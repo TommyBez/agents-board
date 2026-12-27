@@ -9,7 +9,7 @@ export const MAX_ASSIGNMENT_INPUT = MAX_TASK_TEXT - SEPARATOR.length
 
 export const assignmentRoom = (text: string, expected: string): number => MAX_ASSIGNMENT_INPUT - text.trim().length - expected.trim().length
 
-export const assignmentText = (text: string, expected: string): string => {
+const assignmentText = (text: string, expected: string): string => {
   if (!text.trim() || !expected.trim() || assignmentRoom(text, expected) < 0) {
     throw new TaskRefusalError('assignment_too_long')
   }
@@ -19,6 +19,8 @@ export const assignmentText = (text: string, expected: string): string => {
 export const taskText = (text: string, expected = ''): string => (expected ? assignmentText(text, expected) : text)
 
 export const expectedLabel = (expected = ''): Record<string, string> => (expected ? { [EXPECTED_LABEL]: expected } : {})
+
+export const withoutExpectedResult = (text: string): string => text.split(SEPARATOR, 1)[0]
 
 export interface ExpectedResult {
   text: string

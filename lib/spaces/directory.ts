@@ -6,29 +6,17 @@ import { personName } from '@/lib/accounts/membership'
 import { BUILT_IN_AGENTS } from '@/lib/agents'
 import type { Identities } from '@/lib/agents'
 import { team } from '@/lib/board'
-import { authorOf, externalAuthor } from '@/lib/board/actors'
-import { boardPrincipal, profileActor } from '@/lib/board/connection'
+import { externalAuthor } from '@/lib/board/actors'
+import { boardPrincipal } from '@/lib/board/connection'
 import { resolveMentions } from '@/lib/board/mention-text'
 import { memberIds } from '@/lib/channels/members'
 import type { Channel } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { profile } from '@/lib/db/schema'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
-import { viaPerson } from '@/lib/mentions'
-import type { NamedActor } from '@/lib/types'
 
 import { activeMembership } from './membership'
 import type { Participant, Space } from './model'
-
-export const agentMentions = async (identities: Identities) => {
-  const principal = await boardPrincipal(team)
-  return new Map(
-    [...identities.values()].map(({ profile: handle, agentName, userHandle }) => [
-      profileActor(principal, handle),
-      agentName + (userHandle === null ? '' : ` (${viaPerson(userHandle)})`),
-    ])
-  )
-}
 
 interface Presence {
   channel?: Pick<Channel, 'path' | 'isPrivate'>
@@ -43,8 +31,10 @@ const membersIn = async (spaceId: string, channel: Presence['channel']) => {
       userId: profile.userId,
       handle: profile.handle,
       name: personName,
+      firstName: profile.firstName,
       side: activeMembership.side,
       contact: activeMembership.contact,
+      manager: activeMembership.manager,
     })
     .from(activeMembership)
     .innerJoin(profile, eq(profile.userId, activeMembership.userId))
@@ -58,27 +48,32 @@ export const participants = async (
 ): Promise<Participant[]> => {
   const [members, known] = await Promise.all([membersIn(id, channel), identities()])
   const people = new Map(
-    members.map(({ userId, handle, name, side, contact }): [string, Participant] => [
+    members.map(({ userId, handle, name, firstName, side, contact, manager }): [string, Participant] => [
       userId,
-      { handle, name, kind: 'human', side, canWrite: true, purpose: '', contact },
+      { handle, name, firstName, kind: 'human', side, canWrite: true, purpose: '', contact, manager },
     ])
   )
   const builtIn = BUILT_IN_AGENTS.filter(({ handle }) => agents?.has(handle) === true).map((agent): Participant => ({
     ...agent,
+    firstName: agent.name,
     side: 'team',
     canWrite: true,
     purpose: '',
     contact: false,
+    manager: false,
   }))
   const external = [...known.values()].flatMap((identity): Participant[] => {
     const person = people.get(identity.userId)
     if (!person || !identity.active) {
       return []
     }
+    const author = externalAuthor(identity)
     return [
       {
-        ...externalAuthor(identity),
+        ...author,
+        firstName: author.name,
         contact: false,
+        manager: false,
         side: person.side,
         canWrite: identity.canWrite,
         purpose: identity.purpose,
@@ -111,16 +106,4 @@ export const withExactMentions = async (
   }
   const [{ people, agents }, principal] = await Promise.all([mentionable(space, { ...presence, channel }), boardPrincipal(team)])
   return resolveMentions(text, [...people, ...agents], principal, { to })
-}
-
-export const nameDirectory = (people: Participant[], identities: Identities): ((handle: string) => NamedActor) => {
-  const present = new Map(people.map((person) => [person.handle, person]))
-  return (handle) => {
-    const person = present.get(handle)
-    if (person) {
-      return person
-    }
-    const author = authorOf(handle, identities)
-    return { ...author, name: author.kind === 'external-agent' && author.via !== undefined ? author.name : `@${handle}` }
-  }
 }

@@ -23,15 +23,16 @@ import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
 import { MessageBody } from '@/components/ui/message-body'
 import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT } from '@/lib/board/limits'
-import { channelPath, SCHEDULED_PATH, threadIn } from '@/lib/channels/routes'
 import { peopleIn, unresolvedMentionsNotice } from '@/lib/mentions'
 import { sendMessage } from '@/lib/messages/actions'
 import { fileProblem, MAX_FILES_SIZE } from '@/lib/messages/attachments'
 import { REPEATS, scheduleProblem } from '@/lib/messages/repeats'
 import type { Repeat } from '@/lib/messages/repeats'
+import { channelPath, scheduledPath, threadIn } from '@/lib/spaces/routes'
 import type { Directory, NamedActor, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
+import { useAudience } from './audience-line'
 import { DirectoryChannelSelect } from './channel-select'
 import { Choice } from './choice'
 import { localInput, tomorrow } from './format'
@@ -41,6 +42,9 @@ import type { MessagePlace } from './row-layout'
 import { closeNavigation } from './sidebar-nav'
 import { ComposerSkeleton } from './skeletons'
 import { signalTyping } from './typing'
+import { useSpace } from './use-space'
+import { Welcome } from './welcome'
+import type { Greeting } from './welcome'
 
 interface Draft {
   text: string
@@ -72,20 +76,37 @@ interface Echo {
 interface ChannelComposerProps extends Writer {
   channel: string
   viewer: Promise<NamedActor>
+  greeting: Promise<Greeting | null>
 }
 
-export const ChannelComposer = ({ channel, viewer, ...writer }: ChannelComposerProps) => {
+export const ChannelComposer = ({ channel, viewer, greeting, ...writer }: ChannelComposerProps) => {
   const composer = useDraft({ channel })
   const field = useRef<HTMLTextAreaElement>(null)
+  const write = () => {
+    field.current?.focus()
+  }
   return (
-    <MessageField
-      {...writer}
-      composer={composer}
-      field={field}
-      placeholder={`Scrivi in #${composer.channel}…`}
-      className="sm:px-6"
-      echo={{ place: 'feed', author: viewer }}
-    />
+    <>
+      <Suspense fallback={null}>
+        <Welcome
+          greeting={greeting}
+          started={composer.draft.text !== ''}
+          onWrite={write}
+          onPrepare={(text) => {
+            composer.change({ text })
+            write()
+          }}
+        />
+      </Suspense>
+      <MessageField
+        {...writer}
+        composer={composer}
+        field={field}
+        placeholder={`Scrivi in #${composer.channel}…`}
+        className="sm:px-6"
+        echo={{ place: 'feed', author: viewer }}
+      />
+    </>
   )
 }
 
@@ -98,6 +119,7 @@ interface ReplyComposerProps extends Writer {
 }
 
 export const ReplyComposer = ({ channel, thread, field, viewer, onPosted, ...writer }: ReplyComposerProps) => {
+  const space = useSpace()
   const composer = useDraft({ channel, re: thread })
   const { noSync, at } = composer.draft
   return (
@@ -110,7 +132,7 @@ export const ReplyComposer = ({ channel, thread, field, viewer, onPosted, ...wri
       echo={{ place: 'thread', author: viewer }}
       onType={(text) => {
         if (!noSync && (at ?? '') === '' && text.trim()) {
-          signalTyping(channel, thread)
+          signalTyping(space, channel, thread)
         }
       }}
       onSending={onPosted}
@@ -128,6 +150,7 @@ interface DirectMessageDialogProps extends Writer {
 
 export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...writer }: DirectMessageDialogProps) => {
   const router = useRouter()
+  const space = useSpace()
   const composer = useDraft({ channel, to: actor.handle })
   return (
     <Modal open={open} title="Nuovo messaggio" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
@@ -159,7 +182,7 @@ export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...wr
               onClose()
               closeNavigation()
               if (id !== undefined && !scheduled) {
-                router.push(threadIn(base ?? channelPath(composer.channel), id), { scroll: false })
+                router.push(threadIn(base ?? channelPath(space, composer.channel), id), { scroll: false })
               }
             }}
           />
@@ -203,7 +226,8 @@ const DirectMessageField = ({ recipient, composer, onSent, ...writer }: DirectMe
 type Composer = ReturnType<typeof useDraft>
 
 const useDraft = ({ channel, re, to }: { channel: string; re?: string; to?: string }) => {
-  const key = JSON.stringify([channel, re, to])
+  const space = useSpace()
+  const key = JSON.stringify([space, channel, re, to])
   const [draft, setDraft] = useState(() => drafts.read(key) ?? EMPTY)
   const [shown, show] = useOptimistic(draft)
   const [error, setError] = useState<string | null>(null)
@@ -260,9 +284,11 @@ const MessageField = ({
   onSent?: (id: string | undefined, scheduled: boolean) => void
 }) => {
   const router = useRouter()
+  const space = useSpace()
   const { key, draft, channel, re, to, change, error, setError, pending, start } = composer
   const [sending, addSending] = useOptimistic<Sending[], Sending>([], (list, message) => [...list, message])
   const { text, files, noSync, at, every } = draft
+  const audience = useAudience({ directory, channel })
   const menu = useMemo(() => createTriggerMenuController(), [])
   const compositionEnd = useRef(Number.NEGATIVE_INFINITY)
   const confirmsComposition = ({ timeStamp }: { timeStamp: number }) => timeStamp - compositionEnd.current < COMPOSITION_CONFIRM_MS
@@ -310,6 +336,7 @@ const MessageField = ({
       }
       try {
         const outcome = await sendMessage({
+          space,
           channel,
           text,
           re,
@@ -340,7 +367,7 @@ const MessageField = ({
             action: {
               label: 'Vedi',
               onAction: () => {
-                router.push(SCHEDULED_PATH)
+                router.push(scheduledPath(space))
               },
             },
           })
@@ -417,6 +444,7 @@ const MessageField = ({
                 ref={field}
                 data-autofocus={autoFocus ? true : undefined}
                 aria-label={placeholder}
+                aria-describedby={audience.id}
                 placeholder={placeholder}
                 value={text}
                 rows={2}
@@ -450,7 +478,7 @@ const MessageField = ({
               />
             </MentionMenu>
             {noSync && <span className="subtle text-primary px-4 pb-1">Solo su T-Board</span>}
-            <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
+            <div className="@container flex flex-wrap items-center gap-0.5 px-2 pb-2">
               <FileInputTrigger
                 className="icon-btn"
                 title={filesDisabled ? 'Allegati solo per invio immediato' : `Allega file (${MAX_FILES_SIZE} in totale)`}
@@ -474,6 +502,7 @@ const MessageField = ({
               >
                 <ShieldCheck />
               </button>
+              {audience.line}
               <SendControls draft={draft} pending={pending} canSend={canSend} scheduledFiles={scheduledFiles} onChange={change} />
             </div>
           </FileInputDropzone>

@@ -12,7 +12,6 @@ import { Skeleton } from '@/components/skeleton'
 import { APP_URL } from '@/lib/app-url'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { rootContaining } from '@/lib/board/threads'
-import { spaceEntry } from '@/lib/channels/routes'
 import { channelAccess } from '@/lib/channels/visibility'
 import { mayConnect } from '@/lib/connections/choice'
 import { listAuthorizedClients } from '@/lib/connections/clients'
@@ -26,11 +25,9 @@ import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
 import { requireOnboardedUser } from '@/lib/session'
 import { reachableSpaces } from '@/lib/spaces/access'
-import { isShared } from '@/lib/spaces/identity'
 import { spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
-import { returnTo } from '@/lib/spaces/return'
-import { RETURN_PARAM, spacePath } from '@/lib/spaces/routes'
+import { RETURN_PARAM, returnTo, spaceEntry } from '@/lib/spaces/routes'
 
 import { checkReceipt, deleteAgentIdentity, revokeClient, stopWatch } from './actions'
 import { ConfirmAction } from './agent-settings-ui'
@@ -146,18 +143,13 @@ const Watches = async ({ userId, spaces, clients, filtered }: WatchesProps) => {
   )
 }
 
-const SharedSpaceBar = ({ space, connected }: { space: Space; connected: boolean }) => (
-  <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
-    <Link className="text-primary inline-flex min-h-9 items-center gap-1 font-semibold hover:underline" href={spaceEntry(space)}>
-      <ArrowLeft className="size-4 shrink-0" aria-hidden /> {spaceTitle(space)}
-    </Link>
-    {space.status === 'draft' && <p>In attesa di attivazione</p>}
-    {connected && space.status === 'active' && (
-      <Link className="button small primary" href={spacePath(space.path, { write: 'assign' })}>
-        Nuovo incarico
-      </Link>
-    )}
-  </section>
+const BackToSpace = ({ space }: { space: Space }) => (
+  <Link
+    className="text-primary inline-flex min-h-9 items-center gap-1 self-start text-sm font-semibold hover:underline"
+    href={spaceEntry(space)}
+  >
+    <ArrowLeft className="size-4 shrink-0" aria-hidden /> Torna a {spaceTitle(space)}
+  </Link>
 )
 
 const ConnectionLimits = ({ spaces }: { spaces: Space[] }) => {
@@ -181,9 +173,9 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   if (path && !space) {
     notFound()
   }
-  const shared = space && isShared(space) ? space : undefined
   const connectable = space ? [space] : spaces
   const clients = allClients.filter((c) => !space || c.spaceId === space.id)
+  const server = space && clients.length < allClients.length ? `${MCP_SERVER_NAME}-${space.path.slice(-8)}` : MCP_SERVER_NAME
   const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
   const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
   const contacts = identities.filter((identity) => identity.contacted)
@@ -192,13 +184,13 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
 
   return (
     <>
-      {shared && <SharedSpaceBar space={shared} connected={latest !== undefined} />}
+      {space && <BackToSpace space={space} />}
       {connectable.some(mayConnect) && (
         <ConnectAgent
-          destination={shared ? spaceTitle(shared) : undefined}
-          resumeUrl={shared && destination ? APP_URL + destination.href : undefined}
+          destination={space && spaceTitle(space)}
+          resumeUrl={space && destination ? APP_URL + destination.href : undefined}
           url={MCP_RESOURCE_URL}
-          server={shared ? `${MCP_SERVER_NAME}-${shared.path.slice(-8)}` : MCP_SERVER_NAME}
+          server={server}
           hasClients={clients.length > 0}
           lastContact={latest ? `@${latest.agentName} ${viaPerson(me.handle)} · ${formatDate(latest.lastSeenAt)}` : null}
         />
@@ -235,7 +227,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                         <p>Autorizzata il {formatDate(client.authorizedAt)}</p>
                         <ul className="mt-1 list-disc pl-4">
                           {client.scopes.map((scope) => (
-                            <li key={scope}>{scopeLabel(scope, isShared(client.spaceId))}</li>
+                            <li key={scope}>{scopeLabel(scope)}</li>
                           ))}
                         </ul>
                       </details>
@@ -248,7 +240,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                       action={revokeClient.bind(null, client.clientId)}
                     />
                   </div>
-                  {isShared(client.spaceId) && client.live && contact && (
+                  {client.live && contact && (
                     <ReceiptCheck
                       agent={contact.agentName}
                       state={check.state}

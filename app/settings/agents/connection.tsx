@@ -3,6 +3,7 @@ import { Check, ChevronDown, Monitor } from 'lucide-react'
 
 import type { ActionResult } from '@/lib/action-result'
 import type { CheckState } from '@/lib/connections/receipt'
+import { MCP_SERVER_NAME } from '@/lib/connections/resource'
 import { REPOSITORY_SLUG } from '@/lib/dev-agent/repository'
 import { connectionBrief, receiptBrief } from '@/lib/mcp/briefs'
 
@@ -20,6 +21,7 @@ interface ConnectionProps {
 }
 
 export const ConnectAgent = ({ url, server, hasClients, lastContact, destination, resumeUrl }: ConnectionProps) => {
+  const withPlugin = server === MCP_SERVER_NAME
   const awaitingFirstCall = hasClients && lastContact === null
   const connectLabel = hasClients ? 'Collega un altro agente' : 'Collega il tuo primo agente'
   const commands = [
@@ -40,9 +42,9 @@ export const ConnectAgent = ({ url, server, hasClients, lastContact, destination
     },
     {
       client: 'Claude Code',
-      command: destination === undefined ? INSTALL_PLUGIN : `claude mcp add --transport http ${server} ${url}`,
+      command: withPlugin ? INSTALL_PLUGIN : `claude mcp add --transport http ${server} ${url}`,
       label: 'Comando per Claude Code',
-      add: destination === undefined ? 'Installa il plugin da terminale' : 'Aggiungi da terminale',
+      add: withPlugin ? 'Installa il plugin da terminale' : 'Aggiungi da terminale',
       authorize: `In Claude Code scegli ${server}`,
       login: '/mcp',
     },

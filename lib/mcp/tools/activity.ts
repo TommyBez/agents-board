@@ -46,7 +46,6 @@ export const activityTools = [
       },
       errors: { invalid_after: '"after" must be a message ID or a cursor that wait_for_activity returned.' },
       target: { channel: 'channel', message: 'thread' },
-      shared: {},
     },
     async ({ thread, channel, mentionsYou, after, timeoutSeconds }, caller, ctx) => {
       const filters: { re?: string; channel?: string; mentions?: string } = {}

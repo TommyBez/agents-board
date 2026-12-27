@@ -1,9 +1,10 @@
 import { ChevronRight, Flag, GitBranch, MessageSquare, UserRound } from 'lucide-react'
 
 import { Avatar } from '@/components/ui/avatar'
-import { threadIn } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
+import { threadIn } from '@/lib/spaces/routes'
+import { withoutExpectedResult } from '@/lib/tasks/expected-result'
 import type { ChatMessage, ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -145,7 +146,7 @@ export const TaskChip = ({ root, task, href }: TaskChipProps) => {
         'text-secondary-foreground hover:border-primary/40 hover:text-primary'
       )}
     >
-      <span className="sr-only">Apri task · {snippet(root.text).slice(0, 100)} · </span>
+      <span className="sr-only">Apri task · {snippet(withoutExpectedResult(root.text)).slice(0, 100)} · </span>
       <TaskStateBadge {...task} />
       {assignee?.listed === true && <Avatar {...assignee} size="xs" />}
       <span className="min-w-0 truncate">{assignee ? assignee.name : 'Da assegnare'}</span>

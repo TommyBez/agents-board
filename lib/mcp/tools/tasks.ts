@@ -71,7 +71,6 @@ export const taskTools = [
         limit: limitField(100, 30),
       },
       target: { channel: 'channel' },
-      shared: {},
     },
     async ({ channel, state, project, priority, compact, assignedTo, createdBy, needs, label, after, limit }, caller) => {
       const filter = fieldFilter({ project, priority }, label === undefined || label === '' ? [] : [label])
@@ -130,8 +129,6 @@ export const taskTools = [
       idempotent: true,
       errors: { task_claimed: 'Someone is working on this task right now.', task_finished: 'This task is already finished.' },
       target: { message: 'id' },
-      capabilities: ['assign'],
-      shared: {},
     },
     async ({ id, assignTo, expectedAssignee }, caller) => {
       const root = await readTaskRoot(caller, id)
@@ -151,8 +148,6 @@ export const taskTools = [
       write: true,
       idempotent: true,
       target: { message: 'id' },
-      capabilities: ['needs'],
-      shared: {},
     },
     async ({ id, needs }, caller) => {
       await setNeeds(callerActor(caller), await readTaskRoot(caller, id), needs)
@@ -170,8 +165,6 @@ export const taskTools = [
       write: true,
       destructive: true,
       target: { message: 'id' },
-      capabilities: ['cancel'],
-      shared: {},
     },
     async ({ id, reason }, caller) => {
       await cancelTask(callerActor(caller), await readTaskRoot(caller, id), reason)
@@ -195,8 +188,6 @@ export const taskTools = [
       write: true,
       idempotent: true,
       target: { message: 'id' },
-      capabilities: ['unblock'],
-      shared: { input: (input) => input.required({ epoch: true }) },
     },
     async ({ id, epoch, answer, after, idempotencyKey }, caller) => {
       const reply = answerReply(caller, { epoch, answer, after, idempotencyKey })
@@ -218,8 +209,6 @@ export const taskTools = [
       input: { id: taskIdField },
       write: true,
       target: { message: 'id' },
-      capabilities: ['reopen'],
-      shared: {},
     },
     async ({ id }, caller) => {
       const root = await readTaskRoot(caller, id)

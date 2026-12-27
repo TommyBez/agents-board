@@ -27,8 +27,8 @@ test('messages, typing, reconnection and space updates reach the viewer without 
   const giulia = await app.signIn('giulia')
   const elisa = await app.signIn('elisa')
   const status = (label) => visible(giulia.getByText(label, { exact: true }))
-  const polled = async () =>
-    await giulia.waitForResponse((response) => new URL(response.url()).pathname === '/api/activity' && response.ok())
+  const polled = async (space = '/spazi/interno') =>
+    await giulia.waitForResponse((response) => new URL(response.url()).pathname === `/api${space}/activity` && response.ok())
   await polled()
   await giulia.evaluate(() => Object.assign(window, { notReloaded: true }))
 
@@ -36,7 +36,7 @@ test('messages, typing, reconnection and space updates reach the viewer without 
   const root = article(giulia, 'Arriva senza ricaricare')
   await root.waitFor()
 
-  await elisa.goto(`/c/generale/conversazione/${await root.getAttribute('data-message-id')}`)
+  await elisa.goto(`/spazi/interno/c/generale/conversazione/${await root.getAttribute('data-message-id')}`)
   await visible(elisa.getByRole('textbox', { name: 'Rispondi nella conversazione…' })).fill('Sto per rispondere')
   await visible(giulia.getByRole('status').filter({ hasText: /elisa.* sta scrivendo…/u })).waitFor()
 
@@ -64,7 +64,7 @@ test('messages, typing, reconnection and space updates reach the viewer without 
 
   let polls = 0
   giulia.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/api/activity') {
+    if (new URL(request.url()).pathname === '/api/spazi/interno/activity') {
       polls += 1
     }
   })
@@ -72,24 +72,19 @@ test('messages, typing, reconnection and space updates reach the viewer without 
   polls = 0
   await giulia.waitForTimeout(5000)
   assert.equal(polls, 0, 'A hidden tab does not poll')
-  const resumed = giulia.waitForRequest((request) => new URL(request.url()).pathname === '/api/activity')
+  const resumed = giulia.waitForRequest((request) => new URL(request.url()).pathname === '/api/spazi/interno/activity')
   await setVisibility(giulia, 'visible')
   await resumed
 
   assert.equal(await giulia.evaluate(() => window.notReloaded), true)
 
   const path = await draft(giulia, 'Aurora', 'marta')
-  await giulia.goto(path)
-  const refresh = button(giulia, 'Aggiorna attività')
-  await refresh.waitFor()
-
+  const polledThere = polled(path)
+  await giulia.goto(`${path}/c/generale`)
+  await polledThere
   await giulia.context().setOffline(true)
-  await visible(giulia.getByRole('status').filter({ hasText: 'Aggiornamenti in pausa' })).waitFor()
+  await status('Riconnessione…').waitFor()
   await giulia.context().setOffline(false)
-  await visible(giulia.getByText('Aggiornamenti in pausa', { exact: true })).waitFor({ state: 'hidden' })
-
-  const refreshed = giulia.waitForRequest((request) => request.headers().rsc === '1' && new URL(request.url()).pathname === path)
-  await refresh.click()
-  await refreshed
+  await status('Riconnessione…').waitFor({ state: 'hidden' })
   assert.deepEqual(app.errors, [])
 })

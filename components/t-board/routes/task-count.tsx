@@ -1,9 +1,9 @@
 import 'server-only'
-import { channelTasks } from '@/app/(interno)/workspace'
+import { channelTasks } from '@/app/spazi/[space]/workspace'
 import { isFinished } from '@/lib/tasks/state'
 
-export const TaskCount = async ({ channel }: { channel: string }) => {
-  const tasks = await channelTasks(channel)
+export const TaskCount = async ({ space, channel }: { space: string; channel: string }) => {
+  const tasks = await channelTasks(space, channel)
   const count = tasks.items.filter((task) => !isFinished(task.state)).length
   if (!count) {
     return null

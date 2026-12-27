@@ -9,7 +9,7 @@ test('visitors sign in, clients and non-admins stay out, the admin changes acces
   await createMember(db, 'cliente', { internal: false })
 
   const visitor = await app.openPage()
-  await visitor.goto('/c/generale')
+  await visitor.goto('/spazi/interno/c/generale')
   await visitor.waitForURL((url) => url.pathname === '/sign-in')
   await visitor.getByRole('button', { name: 'Invia il codice', exact: true }).waitFor()
 
@@ -17,15 +17,15 @@ test('visitors sign in, clients and non-admins stay out, the admin changes acces
   await client.goto('/sign-in')
   await app.enterCode(client, 'cliente')
   await client.waitForURL((url) => url.pathname === '/spazi')
-  await client.goto('/c/generale')
-  await client.waitForURL((url) => url.pathname === '/spazi')
+  await client.goto('/spazi/interno/c/generale')
+  await visible(client.getByRole('heading', { name: 'Pagina non disponibile', exact: true })).waitFor()
 
   const elisa = await app.signIn('elisa')
   await elisa.goto('/admin')
   await elisa.getByRole('heading', { name: 'Pagina non disponibile' }).waitFor()
   assert.equal(await elisa.getByRole('heading', { name: /^Account/u }).count(), 0)
 
-  await elisa.goto('/c/generale/conversazione/missing-thread')
+  await elisa.goto('/spazi/interno/c/generale/conversazione/missing-thread')
   await visible(elisa.getByRole('region', { name: 'Conversazione' }).getByText('Conversazione non disponibile.'))
     .first()
     .waitFor()

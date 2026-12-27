@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { button, draft, review } from '../../lib/testing/web/space-fixtures.mjs'
-import { checkLayout, db, workspace } from './helpers.mjs'
+import { checkLayout, db, visible, workspace } from './helpers.mjs'
 
 test('a public request opens the one space the administrator chooses, and never Interno', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
@@ -49,8 +49,10 @@ test('a public request opens the one space the administrator chooses, and never 
   await visitor.getByText('@anna-de-rossi è disponibile.').waitFor()
   await button(visitor, 'Salva e collega un agente').click()
   await visitor.waitForURL(`**/settings/agents?spazio=${aurora.split('/').at(-1)}`)
-  await visitor.goto('/c/generale')
-  await visitor.waitForURL(app.origin + aurora)
+  await visitor.goto('/spazi/interno/c/generale')
+  await visible(visitor.getByRole('heading', { name: 'Pagina non disponibile', exact: true })).waitFor()
+  await visitor.goto('/')
+  await visitor.waitForURL(`${app.origin + aurora}/c/generale`)
   const { rows } = await db.$client.query(
     `SELECT o.name, m.side FROM member m JOIN organization o ON o.id = m."organizationId" JOIN "user" u ON u.id = m."userId" WHERE u.email = $1`,
     [email]

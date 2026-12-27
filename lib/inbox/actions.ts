@@ -8,7 +8,6 @@ import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
 import { channelSchema, messageIdSchema } from '@/lib/inputs'
 import { runInSpace } from '@/lib/run-action'
-import { INTERNAL } from '@/lib/spaces/identity'
 
 import { changeInbox } from './board'
 import { FOLLOW_ACTIONS, INBOX_ACTIONS } from './model'
@@ -20,8 +19,8 @@ const changeSchema: z.ZodType<InboxChange> = z.union([
   z.strictObject({ action: z.enum(FOLLOW_ACTIONS), channel: channelSchema }),
 ])
 
-export const updateInbox = async (input: InboxChange): Promise<ActionResult> =>
-  await runInSpace(INTERNAL, async ({ member, access }) => {
+export const updateInbox = async ({ space, ...input }: InboxChange & { space: string }): Promise<ActionResult> =>
+  await runInSpace(space, async ({ member, access }) => {
     const parsed = changeSchema.safeParse(input)
     if (!parsed.success) {
       return { ok: false, error: 'Richiesta non valida.' }

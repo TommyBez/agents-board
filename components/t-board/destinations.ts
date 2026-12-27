@@ -1,14 +1,28 @@
-import { CalendarClock, FolderKanban, Inbox, ListChecks } from 'lucide-react'
+import { CalendarClock, FolderKanban, Inbox, KeyRound, ListChecks, UsersRound } from 'lucide-react'
 
-import { INBOX_PATHS, PROJECTS_PATH, SCHEDULED_PATH, WORK_PATH } from '@/lib/channels/routes'
+import { inboxPath, peoplePath, projectsPath, scheduledPath, workPath } from '@/lib/spaces/routes'
 
 export const PAGES = {
-  posta: { title: 'In arrivo', icon: Inbox, href: INBOX_PATHS.all },
-  lavoro: { title: 'Il mio lavoro', icon: ListChecks, href: WORK_PATH },
-  progetti: { title: 'Progetti', icon: FolderKanban, href: PROJECTS_PATH },
-  programmati: { title: 'Programmati', icon: CalendarClock, href: SCHEDULED_PATH },
+  posta: { title: 'In arrivo', icon: Inbox },
+  lavoro: { title: 'Il mio lavoro', icon: ListChecks },
+  progetti: { title: 'Progetti', icon: FolderKanban },
+  programmati: { title: 'Programmati', icon: CalendarClock },
+  persone: { title: 'Persone e agenti', icon: UsersRound },
+  accessi: { title: 'Accessi', icon: KeyRound },
 }
 
-export const DESTINATIONS = Object.entries(PAGES).map(([key, page]) => ({ key, ...page }))
+export const destinations = (space: string, readOnly: boolean) => {
+  const projects = { key: 'progetti', href: projectsPath(space), ...PAGES.progetti }
+  const people = { key: 'persone', href: peoplePath(space), ...PAGES.persone }
+  return readOnly
+    ? [projects, people]
+    : [
+        { key: 'posta', href: inboxPath(space, 'all'), ...PAGES.posta },
+        { key: 'lavoro', href: workPath(space), ...PAGES.lavoro },
+        projects,
+        { key: 'programmati', href: scheduledPath(space), ...PAGES.programmati },
+        people,
+      ]
+}
 
 export const within = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)

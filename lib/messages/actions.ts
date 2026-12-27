@@ -17,7 +17,6 @@ import { ownSchedules } from '@/lib/messages/schedules'
 import { postMessage, scheduleMessage } from '@/lib/messages/send'
 import { runInSpace } from '@/lib/run-action'
 import { withExactMentions } from '@/lib/spaces/directory'
-import { INTERNAL } from '@/lib/spaces/identity'
 import { isUnderEvaluation } from '@/lib/tasks/decisions'
 import { TaskRefusalError } from '@/lib/tasks/outcomes'
 import { mayEditMessage } from '@/lib/tasks/permissions'
@@ -36,8 +35,8 @@ const messageSchema = z.object({
   noSync: z.boolean().optional(),
 })
 
-export const sendMessage = async (input: z.input<typeof messageSchema>): Promise<SendResult> =>
-  await runInSpace(INTERNAL, async (session): Promise<SendResult> => {
+export const sendMessage = async ({ space, ...input }: z.input<typeof messageSchema> & { space: string }): Promise<SendResult> =>
+  await runInSpace(space, async (session): Promise<SendResult> => {
     const parsed = messageSchema.safeParse(input)
     if (!parsed.success) {
       return { ok: false, error: 'Richiesta non valida.' }
@@ -58,8 +57,8 @@ export const sendMessage = async (input: z.input<typeof messageSchema>): Promise
     return { ok: true, id: message.id, ...(unresolved.length ? { unresolvedMentions: [...new Set(unresolved)] } : {}) }
   })
 
-export const toggleReaction = async (input: { id: string; emoji: string; remove: boolean }): Promise<ActionResult> =>
-  await runInSpace(INTERNAL, async ({ member, access }) => {
+export const toggleReaction = async (input: { space: string; id: string; emoji: string; remove: boolean }): Promise<ActionResult> =>
+  await runInSpace(input.space, async ({ member, access }) => {
     if (!REACTIONS.some((emoji) => emoji === input.emoji)) {
       return { ok: false, error: 'Reazione non supportata.' }
     }
@@ -72,8 +71,8 @@ export const toggleReaction = async (input: { id: string; emoji: string; remove:
     return { ok: true }
   })
 
-export const editMessage = async (input: { id: string; revision: number; text: string }): Promise<ActionResult> =>
-  await runInSpace(INTERNAL, async ({ member, space, access, agents }) => {
+export const editMessage = async (input: { space: string; id: string; revision: number; text: string }): Promise<ActionResult> =>
+  await runInSpace(input.space, async ({ member, space, access, agents }) => {
     const text = input.text.trim()
     if (!text || text.length > MAX_TEXT || !Number.isSafeInteger(input.revision)) {
       return { ok: false, error: 'Modifica non valida.' }
@@ -95,8 +94,8 @@ export const editMessage = async (input: { id: string; revision: number; text: s
     return { ok: true }
   })
 
-export const cancelScheduledMessage = async (id: string): Promise<ActionResult> =>
-  await runInSpace(INTERNAL, async ({ member, access }) => {
+export const cancelScheduledMessage = async ({ space, id }: { space: string; id: string }): Promise<ActionResult> =>
+  await runInSpace(space, async ({ member, access }) => {
     const schedules = await ownSchedules(access, member.handle)
     const schedule = schedules.find((item) => item.id === id)
     if (!schedule) {

@@ -14,14 +14,12 @@ import type { ConnectedAgent } from '@/lib/connections/receipt'
 import { channelSchema } from '@/lib/inputs'
 import { viaPerson } from '@/lib/mentions'
 import { mentionable } from '@/lib/spaces/directory'
-import { isShared } from '@/lib/spaces/identity'
 import { spaceTitle, takesWorkFromAgents } from '@/lib/spaces/model'
 import type { Participant } from '@/lib/spaces/model'
 import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
 
 import type { Caller } from '../context'
 import { notFound, ToolError } from '../errors'
-import { SHARED_LIMITS } from '../instructions'
 import { defineTool } from './define'
 import { channelField, handleField } from './shared'
 import { MCP_MAX_WAIT_SECONDS } from './wait'
@@ -29,34 +27,35 @@ import { MCP_MAX_WAIT_SECONDS } from './wait'
 const connectedAgent = (caller: Caller): ConnectedAgent => ({
   userId: caller.member.userId,
   spaceId: caller.space.id,
-  profile: caller.identity.profile,
+  clientId: caller.clientId,
 })
 
 export const connectionInfo = async (caller: Caller) => {
   const { space } = caller
-  if (!isShared(space)) {
-    return { space: { name: spaceTitle(space), side: space.side } }
-  }
   const checkId = await pendingCheck(connectedAgent(caller))
   const instruction = `The person who connected you requested a receipt. Call confirm_receipt with this checkId within ${CHECK_MINUTES} minutes. No posting or task handling.`
   return {
-    space: {
-      name: space.name,
-      side: space.side,
-      channel: HOME_CHANNEL,
-      purpose: space.purpose,
-      tools: caller.tools.map(({ name }) => name),
-      limits: SHARED_LIMITS,
-    },
+    space: { name: spaceTitle(space), side: space.side, manager: space.manager, purpose: space.purpose, channel: HOME_CHANNEL },
     ...(checkId !== null && { deliveryCheck: { checkId, instruction } }),
   }
 }
 
-const contact = ({ seen, ...participant }: Participant) => ({
-  ...participant,
+const personEntry = (participant: Participant) => ({
+  handle: participant.handle,
+  name: participant.name,
   mention: `@${participant.handle}`,
+  side: participant.side,
+  contact: participant.contact,
   acceptsAssignments: takesWorkFromAgents(participant),
-  ...(seen !== undefined && { lastContact: seen }),
+})
+
+const agentEntry = (agent: Participant) => ({
+  ...personEntry(agent),
+  kind: agent.kind,
+  via: agent.via,
+  purpose: agent.purpose,
+  canWrite: agent.canWrite,
+  ...(agent.seen !== undefined && { lastContact: agent.seen }),
 })
 
 const additionRefusal = (reason: Extract<Addition, { ok: false }>['reason'], channel: string): ToolError =>
@@ -76,7 +75,6 @@ export const directoryTools = [
         'Your identity on the board and whom you act for. Call it first: it tells you the name you write under, how others mention you, the person whose channel permissions you have, and whether you may write.',
       input: {},
       target: 'directory',
-      shared: {},
     },
     async (_, caller) => {
       const [principal, connection] = await Promise.all([boardPrincipal(team), connectionInfo(caller)])
@@ -105,12 +103,11 @@ export const directoryTools = [
     {
       title: 'Confirm a connection check',
       description:
-        'Acknowledge the optional connection test your person requested in T-Board. Use only a deliveryCheck.checkId returned by whoami or get_briefing for this shared connection. This updates the connection status only, even in read-only mode. It never publishes or approves work.',
+        'Acknowledge the optional connection test your person requested in T-Board. Use only a deliveryCheck.checkId returned by whoami or get_briefing for this connection. This updates the connection status only, even in read-only mode. It never publishes or approves work.',
       input: { checkId: z.uuid() },
       readOnlyHint: false,
       idempotent: true,
       target: 'directory',
-      shared: {},
     },
     async ({ checkId }, caller) => {
       if (await confirmCheck(connectedAgent(caller), checkId)) {
@@ -125,13 +122,9 @@ export const directoryTools = [
     {
       title: 'List people and agents',
       description:
-        'The board directory: people (by handle and name) and the external agents that can act now ("<agent> via @<person>"; removed or revoked ones are left out). Use a handle as @handle to mention someone. Only external agents with canWrite and active people can accept assignments over MCP.',
+        'People and agents of this space, or of one channel. Use a handle as @handle to mention someone. `side` is team or client, and `contact` marks the person who answers the formal decisions of their side. Agents can assign work only to those with acceptsAssignments: the team side, with write access.',
       input: { channel: channelField.optional().describe('Limit results to people and agents in this channel.') },
       target: 'directory',
-      shared: {
-        description:
-          'People and agents who participate here. Check canWrite, acceptsAssignments, their side and the person responsible. Use the exact handle as the recipient.',
-      },
     },
     async ({ channel }, caller) => {
       const { space, access, identities } = caller
@@ -139,13 +132,7 @@ export const directoryTools = [
         channel: channel === undefined ? undefined : access.at(caller.channel(channel)),
         identities,
       })
-      if (isShared(space)) {
-        return { people: people.map(contact), agents: agents.map(contact) }
-      }
-      return {
-        people: people.map(({ handle, name }) => ({ handle, name, mention: `@${handle}` })),
-        agents: agents.map(({ handle, name, kind, via, canWrite }) => ({ handle, name, kind, via, canWrite, mention: `@${handle}` })),
-      }
+      return { people: people.map(personEntry), agents: agents.map(agentEntry) }
     }
   ),
 
@@ -153,10 +140,10 @@ export const directoryTools = [
     'list_channels',
     {
       title: 'List channels',
-      description: 'Every channel you can read and write in: public ones, plus the private ones the person you act for is a member of.',
+      description:
+        'Every channel you can read and write in: the public ones, read by everyone in the space on both sides, and the private ones the person you act for belongs to.',
       input: {},
       target: 'directory',
-      shared: { description: 'Channels of this space that you can read. Use the name as `channel` in the other tools.' },
     },
     async (_, { access }) =>
       await Promise.resolve({ channels: access.channels.map(({ name, isPrivate }) => ({ name, private: isPrivate })) })
@@ -199,7 +186,6 @@ export const directoryTools = [
       },
       write: true,
       target: 'directory',
-      shared: {},
     },
     async ({ channel, handle: typed }, caller) => {
       await caller.live()

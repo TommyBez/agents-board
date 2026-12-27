@@ -7,7 +7,6 @@ import { actorHandle } from '@/lib/board/connection'
 import { db } from '@/lib/db'
 import { REACTIONS } from '@/lib/messages/reactions'
 import { MAX_STATUS } from '@/lib/messages/typing'
-import { isShared } from '@/lib/spaces/identity'
 import { followTask, labelTask } from '@/lib/tasks/commands'
 import { isUnderEvaluation } from '@/lib/tasks/decisions'
 import { TaskRefusalError } from '@/lib/tasks/outcomes'
@@ -16,7 +15,6 @@ import { instructsDev, isTaskRoot } from '@/lib/tasks/permissions'
 import { attachmentsField, uploadAttachments } from '../attachments'
 import type { Caller } from '../context'
 import { ToolError } from '../errors'
-import { SAME_KEY_ON_RETRY } from '../instructions'
 import { callerActor } from '../tasks/access'
 import { messageView, viewContext } from '../views'
 import { defineTool } from './define'
@@ -29,7 +27,6 @@ import {
   handleField,
   messageIdField,
   noSyncField,
-  requiredIdempotencyField,
   reservedLabelIssue,
   textField,
   labelKeyField,
@@ -52,7 +49,7 @@ const messageInput = z.object({
 const messagePayload = async (caller: Caller, channel: string, input: z.infer<typeof messageInput>) => {
   const text = await caller.writeText(channel, input.text, input.to)
   const files = await uploadAttachments(caller, input.attachments)
-  if (files || isShared(caller.space)) {
+  if (files) {
     const access = await caller.live()
     if (!access.canRead(channel)) {
       throw new ToolError('not_found', 'Channel unavailable.')
@@ -63,7 +60,7 @@ const messagePayload = async (caller: Caller, channel: string, input: z.infer<ty
     labels: input.labels,
     id: input.idempotencyKey === undefined ? undefined : idempotentId(caller, input.idempotencyKey),
     ...(files ? { attachments: files } : {}),
-    ...(isShared(caller.space) || input.noSync === true ? { noSync: true } : {}),
+    ...(input.noSync === true ? { noSync: true } : {}),
   }
 }
 
@@ -85,7 +82,7 @@ const mentionDetails = (text: string, mentions: Mentioned[] = []) => {
 
 const postedMessage = async (caller: Caller, written: Written<MessageView>) => ({
   message: messageView(written, await viewContext(caller, [written])),
-  ...mentionDetails(written.text, isShared(caller.space) ? [] : written.mentions),
+  ...mentionDetails(written.text, written.mentions),
 })
 
 const revisionField = z
@@ -127,10 +124,6 @@ export const writingTools = [
       write: true,
       avatar: true,
       target: { channel: 'channel', createsChannel: true },
-      shared: {
-        description: `Write directly to an eligible handle from list_people. This starts a shared thread. Everyone in the space can read it. ${SAME_KEY_ON_RETRY}`,
-        input: (input) => input.omit({ noSync: true }).required({ to: true }).extend({ idempotencyKey: requiredIdempotencyField }),
-      },
     },
     async ({ channel, ...input }, caller) => {
       const target = caller.channel(channel)
@@ -157,7 +150,6 @@ export const writingTools = [
           "`after` is not a message of this thread: pass the id of the newest message you read in it (read_thread's `newestReply`).",
       },
       target: { message: 'id' },
-      shared: { input: (input) => input.omit({ noSync: true }).extend({ idempotencyKey: requiredIdempotencyField }) },
     },
     async ({ id, after, ...input }, caller) => {
       const root = await caller.rootOf(id)
@@ -232,7 +224,6 @@ export const writingTools = [
       write: true,
       idempotent: true,
       target: { message: 'id' },
-      shared: {},
     },
     async ({ id, emoji, remove }, caller) => {
       await caller.rootOf(id)
@@ -259,7 +250,6 @@ export const writingTools = [
       write: true,
       idempotent: true,
       target: { message: 'id' },
-      capabilities: ['edit'],
     },
     async ({ id, set, unset, if: condition }, caller) => {
       const reserved = unset?.map(reservedLabelIssue).find((issue) => issue !== null)

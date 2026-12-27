@@ -12,7 +12,7 @@ import { nextStep } from '@/lib/accounts/entry'
 import { suggestedName } from '@/lib/accounts/profiles'
 import { getSessionUser } from '@/lib/session'
 import { spaceTitle } from '@/lib/spaces/model'
-import { spaceReturn } from '@/lib/spaces/return'
+import { spaceReturn } from '@/lib/spaces/routes'
 
 import { completeOnboarding } from './actions'
 

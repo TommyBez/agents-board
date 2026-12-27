@@ -35,13 +35,13 @@ test('a thread stays unread when it is marked while open and is read when it ope
   }
   const close = async () => {
     await panel.getByRole('link', { name: /^Chiudi/u }).click()
-    await page.waitForURL((url) => url.pathname === '/posta')
+    await page.waitForURL((url) => url.pathname === '/spazi/interno/posta')
   }
 
   await visible(elisa.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(MENTION)
   await button(elisa, 'Invia').click()
   await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
-  await page.goto('/posta')
+  await page.goto('/spazi/interno/posta')
   await markRead.click()
   await isRead()
 
@@ -54,11 +54,11 @@ test('a thread stays unread when it is marked while open and is read when it ope
 
   await t.test('switched to another folder', async () => {
     await visible(folders.getByRole('link', { name: 'Da leggere', exact: true })).click()
-    await page.waitForURL((url) => url.pathname.startsWith('/posta/da-leggere/conversazione/'))
+    await page.waitForURL((url) => url.pathname.startsWith('/spazi/interno/posta/da-leggere/conversazione/'))
     await loaded()
     await staysUnread('switching folder')
     await visible(folders.getByRole('link', { name: 'Tutti', exact: true })).click()
-    await page.waitForURL((url) => url.pathname.startsWith('/posta/conversazione/'))
+    await page.waitForURL((url) => url.pathname.startsWith('/spazi/interno/posta/conversazione/'))
   })
 
   await t.test('opened again', async () => {
@@ -70,6 +70,20 @@ test('a thread stays unread when it is marked while open and is read when it ope
     await staysUnread('closed')
     await open()
     await isRead()
+  })
+
+  await t.test('opened from the page of all the spaces', async () => {
+    await visible(elisa.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill('Un’altra notizia per @giulia')
+    await button(elisa, 'Invia').click()
+    await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
+    await page.goto('/spazi')
+    const unread = page.getByRole('region', { name: 'Da leggere' })
+    await unread.getByRole('link', { name: /Un’altra notizia per/u }).click()
+    await page.waitForURL((url) => url.pathname.startsWith('/spazi/interno/posta/conversazione/'))
+    await visible(panel.getByText('Un’altra notizia per')).first().waitFor()
+    await inbox.filter({ hasNotText: /non letti/u }).waitFor()
+    await page.goto('/spazi')
+    await unread.waitFor({ state: 'detached' })
   })
   assert.deepEqual(app.errors, [])
 })

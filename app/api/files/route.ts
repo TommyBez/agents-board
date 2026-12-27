@@ -1,10 +1,13 @@
-import { sameAsMissing, workspaceOrSpaceRoute } from '@/lib/api-route'
+import { memberRoute, sameAsMissing } from '@/lib/api-route'
 import { scopedBoard } from '@/lib/board/scope'
 import { findMessage, rootContaining } from '@/lib/board/threads'
+import { channelAccess } from '@/lib/channels/visibility'
+import { db } from '@/lib/db'
 
-export const GET = workspaceOrSpaceRoute(async ({ member, query, access }) => {
+export const GET = memberRoute(async ({ member, query }) => {
   const id = query.get('message') ?? ''
   const attachmentId = query.get('file')
+  const access = await channelAccess(db, member.userId, {})
   const root = await rootContaining(id, access)
   if (!root || attachmentId === null) {
     throw sameAsMissing()

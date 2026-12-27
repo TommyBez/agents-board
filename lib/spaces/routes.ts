@@ -1,50 +1,18 @@
 import { ACCOUNT_PATHS, withQuery } from '../accounts/routes'
-import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '../board/limits'
-import { validProject } from '../tasks/labels'
-import { isShared } from './identity'
+import { MAX_STREAM_PAGES, MESSAGE_ID_PATTERN } from '../board/limits'
+import { HOME_CHANNEL } from '../channels/policy'
+import type { InboxView } from '../inbox/model'
+import { SPACE_SLUG } from './identity'
 
 export const SPACES = '/spazi'
 export const RETURN_PARAM = 'spazio'
-export const SEARCH_PARAM = 'q'
 
 const ON = '1'
 const NEW_SPACE_PARAM = 'nuovo'
-const PREVIEW_PARAM = 'anteprima'
 export const CONVERSATION = 'conversazione'
-const FEED_QUERY = { search: SEARCH_PARAM, before: 'prima', project: 'progetto', filter: 'filtro' } as const
-const COMPOSE_QUERY = { write: 'scrivi', to: 'a', example: 'esempio', page: 'pagina' } as const
-const REPLY_QUERY = { after: 'dopo', internal: 'interno', fromInside: 'risposta' } as const
-const EXPIRED = 'scaduta'
-const WRITE = { post: 'messaggio', assign: 'incarico' } as const
-
-export const FILTERS = ['all', 'decision', 'ready', 'mine', 'results', 'projects'] as const
-export type Filter = (typeof FILTERS)[number]
-export type WriteMode = keyof typeof WRITE
-
-export interface FeedView {
-  search: string
-  before: string
-  project: string
-  filter: Filter
-}
-
-interface SpaceQuery {
-  preview: boolean
-  filters: FeedView
-}
-
-export interface RequestsQuery extends SpaceQuery {
-  expired: boolean
-  write?: WriteMode
-  to: string
-  example: boolean
-}
-
-export interface ThreadQuery extends SpaceQuery {
-  after?: string
-  internal: boolean
-  fromInside: boolean
-}
+const THREAD_QUERY = { find: 'cerca', unread: 'da-leggere', all: 'tutte', pages: 'pagine' } as const
+const NOTICE = { param: 'avviso', schedules: 'programmati' } as const
+const RETURN_QUERY = { message: 'messaggio', agents: 'agenti' } as const
 
 type Query = Readonly<Record<string, unknown>>
 
@@ -54,46 +22,6 @@ const field = (query: Query, name: string): string => {
 }
 
 export const createsSpace = (query: Query): boolean => field(query, NEW_SPACE_PARAM) === ON
-
-export const isPreview = (query: Query): boolean => field(query, PREVIEW_PARAM) === ON
-
-const spaceQuery = (query: Query): SpaceQuery => {
-  const search = field(query, FEED_QUERY.search).slice(0, MAX_SEARCH_TEXT)
-  const project = field(query, FEED_QUERY.project)
-  return {
-    preview: isPreview(query),
-    filters: {
-      search: search.length < MIN_CHANNEL_SEARCH_TEXT ? '' : search,
-      before: field(query, FEED_QUERY.before),
-      project: validProject(project) ? project : '',
-      filter: FILTERS.find((filter) => filter === field(query, FEED_QUERY.filter)) ?? 'all',
-    },
-  }
-}
-
-const composition = (write: string): RequestsQuery['write'] => {
-  if (write === WRITE.assign) {
-    return 'assign'
-  }
-  return write === WRITE.post ? 'post' : undefined
-}
-
-export const parseRequestsQuery = (query: Query): RequestsQuery => ({
-  ...spaceQuery(query),
-  expired: field(query, COMPOSE_QUERY.page) === EXPIRED,
-  write: composition(field(query, COMPOSE_QUERY.write)),
-  to: field(query, COMPOSE_QUERY.to),
-  example: field(query, COMPOSE_QUERY.example) === ON,
-})
-
-export const parseThreadQuery = (query: Query): ThreadQuery => ({
-  ...spaceQuery(query),
-  after: field(query, REPLY_QUERY.after) || undefined,
-  internal: field(query, REPLY_QUERY.internal) === ON,
-  fromInside: field(query, REPLY_QUERY.fromInside) === ON,
-})
-
-type FeedLink = Partial<FeedView> & { preview?: boolean }
 
 const parameters = (values: Record<string, string | boolean | undefined>): URLSearchParams => {
   const query = new URLSearchParams()
@@ -105,58 +33,111 @@ const parameters = (values: Record<string, string | boolean | undefined>): URLSe
   return query
 }
 
-const feedParameters = ({ preview, search, before, project, filter }: FeedLink) => ({
-  [PREVIEW_PARAM]: preview,
-  [FEED_QUERY.search]: search,
-  [FEED_QUERY.before]: before,
-  [FEED_QUERY.project]: project,
-  [FEED_QUERY.filter]: filter !== 'all' && filter,
-})
-
 export const NEW_SPACE_PATH = withQuery(SPACES, parameters({ [NEW_SPACE_PARAM]: true }).toString())
 
-const pathOf = (space: string): string => `${SPACES}/${encodeURIComponent(space)}`
+export const spacePath = (space: string): string => `${SPACES}/${encodeURIComponent(space)}`
 
-export interface SpaceLink extends FeedLink {
-  expired?: boolean
-  write?: WriteMode
-  to?: string
-  example?: boolean
+export const peoplePath = (space: string): string => `${spacePath(space)}/persone`
+
+export const accessPath = (space: string): string => `${spacePath(space)}/accessi`
+
+export const channelPath = (space: string, channel: string): string => `${spacePath(space)}/c/${channel}`
+
+export const channelTasksPath = (space: string, channel: string): string => `${channelPath(space, channel)}/task`
+
+export const schedulesNoticePath = (space: string): string =>
+  withQuery(channelPath(space, HOME_CHANNEL), parameters({ [NOTICE.param]: NOTICE.schedules }).toString())
+
+const INBOX_FOLDERS = { all: '', unread: '/da-leggere', snoozed: '/posticipate' } as const satisfies Record<InboxView, string>
+
+export const inboxPath = (space: string, view: InboxView): string => `${spacePath(space)}/posta${INBOX_FOLDERS[view]}`
+
+export const workPath = (space: string): string => `${spacePath(space)}/lavoro`
+
+export const projectsPath = (space: string): string => `${spacePath(space)}/progetti`
+
+export const projectPath = (space: string, project: string): string => `${projectsPath(space)}/${encodeURIComponent(project)}`
+
+export const scheduledPath = (space: string): string => `${spacePath(space)}/programmati`
+
+export const personPath = (space: string, handle: string): string => `${peoplePath(space)}/${encodeURIComponent(handle)}`
+
+export const openPath = (space: string, message: string): string => `${spacePath(space)}/apri/${encodeURIComponent(message)}`
+
+export interface ThreadJump {
+  find?: string
+  unread?: string
+  all?: boolean
+  pages?: number
 }
 
-export const spacePath = (space: string, link: SpaceLink = {}): string => {
-  const { write, to, example, expired } = link
-  const compose = {
-    [COMPOSE_QUERY.write]: write && WRITE[write],
-    [COMPOSE_QUERY.to]: to,
-    [COMPOSE_QUERY.example]: example,
-    [COMPOSE_QUERY.page]: expired === true && EXPIRED,
+const deeper = (pages: number) => ({ [THREAD_QUERY.pages]: pages > 1 && String(pages) })
+
+export const threadIn = (view: string, id: string, { find, unread, all, pages = 1 }: ThreadJump = {}): string => {
+  const jump = { [THREAD_QUERY.find]: find, [THREAD_QUERY.unread]: unread, [THREAD_QUERY.all]: all, ...deeper(pages) }
+  return withQuery(`${view}/${CONVERSATION}/${encodeURIComponent(id)}`, parameters(jump).toString())
+}
+
+export const threadPath = (space: string, channel: string, id: string): string => threadIn(channelPath(space, channel), id)
+
+export const pagedPath = (view: string, pages = 1): string => withQuery(view, parameters(deeper(pages)).toString())
+
+const first = (query: Query, name: string): string | undefined => {
+  const value = query[name]
+  const text: unknown = Array.isArray(value) ? value[0] : value
+  return typeof text === 'string' && text !== '' ? text : undefined
+}
+
+export const hasSchedulesNotice = (query: Query): boolean => first(query, NOTICE.param) === NOTICE.schedules
+
+export const parsePages = (query: Query): number => {
+  const pages = Number(first(query, THREAD_QUERY.pages))
+  return Number.isInteger(pages) ? Math.min(Math.max(pages, 1), MAX_STREAM_PAGES) : 1
+}
+
+export const parseJump = (query: Query): ThreadJump => {
+  const all = first(query, THREAD_QUERY.all) === ON
+  const pages = parsePages(query)
+  return {
+    find: first(query, THREAD_QUERY.find),
+    unread: first(query, THREAD_QUERY.unread),
+    ...(all ? { all } : {}),
+    ...(pages > 1 ? { pages } : {}),
   }
-  return withQuery(pathOf(space), parameters({ ...feedParameters(link), ...compose }).toString())
 }
 
-export const feedFields = (link: FeedLink): [string, string][] => [...parameters(feedParameters(link))]
+export const spaceEntry = ({ path, status = 'active' }: { path: string; status?: string }): string =>
+  status === 'active' ? channelPath(path, HOME_CHANNEL) : accessPath(path)
 
-export interface ThreadLink extends FeedLink {
-  after?: string
-  internal?: boolean
-  fromInside?: boolean
-}
-
-export const sharedThreadPath = (space: string, thread: string, link: ThreadLink = {}): string => {
-  const { after, internal, fromInside } = link
-  const replies = { [REPLY_QUERY.after]: after, [REPLY_QUERY.internal]: internal, [REPLY_QUERY.fromInside]: fromInside }
-  const path = `${pathOf(space)}/${CONVERSATION}/${encodeURIComponent(thread)}`
-  return withQuery(path, parameters({ ...feedParameters(link), ...replies }).toString())
-}
-
-export const peoplePath = (space: string, preview = false): string =>
-  withQuery(`${pathOf(space)}/persone`, parameters({ [PREVIEW_PARAM]: preview }).toString())
-
-export const accessPath = (space: string): string => `${pathOf(space)}/accessi`
+export const entryPath = (spaces: { path: string }[]): string => (spaces.length === 1 ? spaceEntry(spaces[0]) : SPACES)
 
 const forSpace = (path: string, space: string) => withQuery(path, new URLSearchParams({ [RETURN_PARAM]: space }).toString())
 
 export const onboardingPath = (space: string): string => forSpace(ACCOUNT_PATHS.onboarding, space)
 
-export const agentSettingsPath = (space: string): string => (isShared(space) ? forSpace(ACCOUNT_PATHS.agents, space) : ACCOUNT_PATHS.agents)
+export const agentSettingsPath = (space: string): string => forSpace(ACCOUNT_PATHS.agents, space)
+
+export interface ReturnTarget {
+  space: string
+  href: string
+  query: string
+}
+
+export const returnTo = (space: unknown, { message, agents }: { message?: unknown; agents?: boolean } = {}): ReturnTarget | null => {
+  if (typeof space !== 'string' || !SPACE_SLUG.test(space)) {
+    return null
+  }
+  const query = new URLSearchParams({ [RETURN_PARAM]: space })
+  let href = spaceEntry({ path: space })
+  if (typeof message === 'string' && MESSAGE_ID_PATTERN.test(message)) {
+    query.set(RETURN_QUERY.message, message)
+    href = openPath(space, message)
+  } else if (agents === true) {
+    query.set(RETURN_QUERY.agents, ON)
+    href = agentSettingsPath(space)
+  }
+  return { space, href, query: query.toString() }
+}
+
+export const spaceReturn = (params: Query): ReturnTarget | null =>
+  returnTo(params[RETURN_PARAM], { message: params[RETURN_QUERY.message], agents: params[RETURN_QUERY.agents] === ON })

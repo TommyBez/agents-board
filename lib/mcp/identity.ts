@@ -7,9 +7,8 @@ import type { SQL } from 'drizzle-orm'
 import { cancelSchedules } from '@/lib/board/schedules'
 import { ensureBoardActor } from '@/lib/bootstrap'
 import { contacted, grantedConnection, identityUses } from '@/lib/connections/live'
-import { CLEARED_CHECK } from '@/lib/connections/receipt'
 import { db } from '@/lib/db'
-import { mcpAgentIdentity, spaceConnection } from '@/lib/db/schema'
+import { mcpAgentIdentity } from '@/lib/db/schema'
 import { isShared } from '@/lib/spaces/identity'
 
 import { agentIdentityName, IdentityError } from './identity-name'
@@ -34,31 +33,9 @@ export const upsertAgentIdentity = async (input: {
   avatar?: string
 }): Promise<AgentIdentity> => {
   const { organizationId } = input
-  const shared = isShared(organizationId)
-  const suffix = shared ? `-${createHash('sha256').update(organizationId).digest('hex').slice(0, 8)}` : ''
+  const suffix = isShared(organizationId) ? `-${createHash('sha256').update(organizationId).digest('hex').slice(0, 8)}` : ''
   const { agentName, profile } = agentIdentityName(input.agentName, input.userHandle + suffix)
   const outcome = await db.transaction(async (tx) => {
-    const bindIdentity = async () => {
-      if (!shared) {
-        return
-      }
-      const bound = await tx
-        .update(spaceConnection)
-        .set({ profile })
-        .where(
-          and(
-            eq(spaceConnection.userId, input.userId),
-            eq(spaceConnection.clientId, input.clientId),
-            eq(spaceConnection.organizationId, organizationId),
-            eq(spaceConnection.enabled, true),
-            sql`(${spaceConnection.profile} is null or ${spaceConnection.profile} = ${profile})`
-          )
-        )
-        .returning({ profile: spaceConnection.profile })
-      if (!bound.length) {
-        throw new IdentityError('Use the same agent name on this space connection.')
-      }
-    }
     const insertedRows = await tx
       .insert(mcpAgentIdentity)
       .values({ profile, organizationId, userId: input.userId, agentName, avatar: input.avatar, clientId: input.clientId })
@@ -66,7 +43,6 @@ export const upsertAgentIdentity = async (input: {
       .returning(fields)
     const inserted = insertedRows.at(0)
     if (inserted) {
-      await bindIdentity()
       return { row: inserted, register: true }
     }
 
@@ -86,27 +62,13 @@ export const upsertAgentIdentity = async (input: {
     if (!owner || owner.organizationId !== organizationId || owner.userId !== input.userId || owner.name !== agentName) {
       throw new IdentityError(`The name "${agentName}" is taken. Pick another "as".`)
     }
-    if (owner.clientId !== input.clientId && (shared || !owner.deletedAt) && owner.authorized) {
+    if (owner.clientId !== input.clientId && !owner.deletedAt && owner.authorized) {
       throw new IdentityError(
         `The name "${agentName}" belongs to another connection (OAuth client) of @${input.userHandle}. Each connection has its own identities: pick another "as" for this one.`
       )
     }
 
-    if (shared && owner.clientId !== input.clientId) {
-      await tx
-        .update(spaceConnection)
-        .set({ profile: null, ...CLEARED_CHECK })
-        .where(
-          and(
-            eq(spaceConnection.userId, input.userId),
-            eq(spaceConnection.clientId, owner.clientId),
-            eq(spaceConnection.organizationId, organizationId),
-            eq(spaceConnection.profile, profile)
-          )
-        )
-    }
-    await bindIdentity()
-    if (!shared && (owner.deletedAt || owner.clientId !== input.clientId)) {
+    if (owner.deletedAt || owner.clientId !== input.clientId) {
       await cancelSchedules({ profiles: new Set([profile]) })
     }
 
@@ -117,7 +79,7 @@ export const upsertAgentIdentity = async (input: {
       .returning(fields)
     return { row, register: owner.deletedAt !== null }
   })
-  if (outcome.register && !shared) {
+  if (outcome.register) {
     try {
       await ensureBoardActor(profile, { avatar: outcome.row.avatar ?? undefined })
     } catch (error) {

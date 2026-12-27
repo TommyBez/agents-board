@@ -3,9 +3,10 @@ import type { MessageView, ThreadSummaryView } from '@vercel/board'
 
 import { APP_URL } from '@/lib/app-url'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
-import { threadPath } from '@/lib/channels/routes'
+import { openPath } from '@/lib/spaces/routes'
 import { expectedResult } from '@/lib/tasks/expected-result'
 import { holdsClaim, taskPermissions } from '@/lib/tasks/permissions'
+import type { TaskPermissions } from '@/lib/tasks/permissions'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
 
 import type { Caller } from '../context'
@@ -16,13 +17,29 @@ import { claimInfo } from './claims'
 
 export const PREVIEW_LENGTH = 180
 
+const ACTIONS: Record<string, readonly (keyof TaskPermissions)[]> = {
+  label_message: ['edit'],
+  claim_task: ['claim'],
+  renew_task: ['held'],
+  complete_task: ['held'],
+  fail_task: ['held'],
+  block_task: ['question'],
+  request_decision: ['ask', 'withdraw'],
+  release_task: ['held'],
+  assign_task: ['assign'],
+  set_task_needs: ['needs'],
+  cancel_task: ['cancel'],
+  unblock_task: ['unblock'],
+  reopen_task: ['reopen'],
+}
+
 const availableActions = (caller: Caller, message: MessageView, { identities, decisions }: CompactContext): string[] => {
   const task = taskSnapshot(message)
-  if (!task) {
+  if (!task || !caller.canWrite) {
     return []
   }
   const can = taskPermissions(task.root, callerActor(caller), { identities, decision: decisions.get(task.id) })
-  return caller.tools.filter(({ capabilities }) => capabilities?.some((capability) => can[capability]) === true).map(({ name }) => name)
+  return Object.entries(ACTIONS).flatMap(([tool, capabilities]) => (capabilities.some((capability) => can[capability]) ? [tool] : []))
 }
 
 export const compactTask = (caller: Caller, row: ThreadSummaryView, context: CompactContext) => {
@@ -35,7 +52,7 @@ export const compactTask = (caller: Caller, row: ThreadSummaryView, context: Com
   return {
     id: task.id,
     channel: channel.name,
-    url: APP_URL + threadPath(channel.space, channel.name, task.id),
+    url: APP_URL + openPath(channel.space, task.id),
     createdBy: task.createdBy,
     ...(task.claimedBy !== null && { claimedBy: task.claimedBy }),
     title: mentionsAsHandles(root.text, context.names).slice(0, PREVIEW_LENGTH),

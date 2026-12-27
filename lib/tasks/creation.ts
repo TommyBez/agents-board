@@ -5,7 +5,6 @@ import type { Board, MessageView, NewTaskOptions, TaskInBatch } from '@vercel/bo
 import { mapInBatches } from '@/lib/batches'
 import { team } from '@/lib/board'
 import { asBoardError } from '@/lib/board/errors'
-import { isShared } from '@/lib/spaces/identity'
 
 import { receiversIn } from './actor'
 import type { TaskActor } from './actor'
@@ -111,6 +110,9 @@ interface NewTask {
 
 const routing = async (actor: TaskActor, channel: string, input: NewTask) => {
   const { assignee } = input
+  if (input.claim !== undefined && assignee === null && actor.space.side === 'client') {
+    throw new TaskRefusalError('task_assigned')
+  }
   const [needs, receivers] = await Promise.all([
     checkNeeds(actor, channel, input.needs),
     assignee === null ? null : receiversIn(actor, channel),
@@ -144,7 +146,7 @@ export const createTask = async (
     labels,
     id: input.id,
     ...(attachments ? { attachments } : {}),
-    ...(isShared(actor.space) || input.noSync === true ? { noSync: true } : {}),
+    ...(input.noSync === true ? { noSync: true } : {}),
     ...claim,
   })
   await tasksCreated(actor, [created.claim?.task ?? created.task])

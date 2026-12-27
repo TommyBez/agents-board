@@ -7,7 +7,6 @@ import { authClient } from '@/lib/auth-client'
 import { MAX_PURPOSE } from '@/lib/connections/choice'
 import type { ConsentChoice } from '@/lib/connections/consent'
 import { scopeLabel } from '@/lib/connections/scopes'
-import { isShared } from '@/lib/spaces/identity'
 import { spaceTitle } from '@/lib/spaces/model'
 import type { SpaceOption } from '@/lib/spaces/model'
 
@@ -22,7 +21,6 @@ interface ConsentFormProps {
 export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpose, pinned }: ConsentFormProps) => {
   const [spaceId, setSpaceId] = useState(choices.length === 1 ? choices[0].id : '')
   const [purpose, setPurpose] = useState(initialPurpose ?? '')
-  const shared = !!spaceId && isShared(spaceId)
   const [allowWrite, setAllowWrite] = useState(false)
   const [pending, setPending] = useState<'accept' | 'deny' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -92,7 +90,7 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
                   setPurpose(event.target.value)
                 }}
               />
-              {shared && <p className="text-muted-foreground text-xs">Visibile ai partecipanti.</p>}
+              <p className="text-muted-foreground text-xs">Visibile ai partecipanti.</p>
             </>
           )}
           <p className="text-muted-foreground text-xs">Solo in questo spazio, fino alla revoca in Agenti collegati.</p>
@@ -113,7 +111,7 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
               .map((scope) => (
                 <li key={scope} className="flex gap-2">
                   <span aria-hidden className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
-                  {scopeLabel(scope, shared)}
+                  {scopeLabel(scope)}
                 </li>
               ))}
           </ul>
@@ -130,7 +128,7 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
               />
               <span>
                 <strong className="block font-medium">Consenti anche la scrittura</strong>
-                {scopeLabel(writeScope, shared)}
+                {scopeLabel(writeScope)}
               </span>
             </label>
           )}

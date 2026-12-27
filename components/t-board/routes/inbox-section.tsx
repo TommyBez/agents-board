@@ -1,10 +1,10 @@
 import 'server-only'
-import { inbox } from '@/app/(interno)/workspace'
+import { inbox } from '@/app/spazi/[space]/workspace'
 import type { InboxView } from '@/lib/inbox/model'
 
 import { Inbox } from '../inbox'
 
-export const InboxSection = async ({ view }: { view: InboxView }) => {
-  const { items, more } = await inbox(view)
+export const InboxSection = async ({ space, view }: { space: string; view: InboxView }) => {
+  const { items, more } = await inbox(space, view)
   return <Inbox view={view} rows={items} more={more} />
 }

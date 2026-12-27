@@ -27,7 +27,7 @@ import type { SessionMember } from '@/lib/session'
 import { closeDecisions } from '@/lib/tasks/decisions'
 
 import { managedSpace } from './access'
-import { openWork, settleDeparture, silenceAgents } from './departure'
+import { openWork, settleDeparture, silenceAgents, silenceSpace } from './departure'
 import type { ChannelWork } from './departure'
 import { isShared, newSharedPath } from './identity'
 import { cancelInvitations } from './invitations'
@@ -106,7 +106,11 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
 
 const counted = ({ name, archived, tasks }: ChannelWork): string => `#${name}${archived ? ', archiviato' : ''} (${tasks.length})`
 
-export const changeStatus = async (userId: string, path: string, next: Exclude<SpaceStatus, 'draft'>): Promise<{ opened: boolean }> => {
+export const changeStatus = async (
+  userId: string,
+  path: string,
+  next: Exclude<SpaceStatus, 'draft'>
+): Promise<{ opened: boolean; silenced: boolean }> => {
   const space = await managedSpace(db, userId, path)
   if (!space || !isShared(space)) {
     throw new SpaceError(missing)
@@ -138,7 +142,7 @@ export const changeStatus = async (userId: string, path: string, next: Exclude<S
     }
     await tx.update(organization).set({ status: next }).where(eq(organization.id, space.id))
   })
-  return { opened }
+  return { opened, silenced: next === 'active' || (await silenceSpace(space.id)) }
 }
 
 export const setConnection = async (userId: string, path: string, target: string, clientId: string, enabled: boolean): Promise<boolean> => {

@@ -29,7 +29,6 @@ export const grantedConnection = new QueryBuilder()
     clientId: spaceConnection.clientId,
     organizationId: spaceConnection.organizationId,
     connectionPurpose: sql<string>`${spaceConnection.purpose}`.as('connectionPurpose'),
-    profile: spaceConnection.profile,
     checkId: spaceConnection.checkId,
     checkRequestedAt: spaceConnection.checkRequestedAt,
     confirmedAt: spaceConnection.confirmedAt,

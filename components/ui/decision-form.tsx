@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 
 import { ActionForm } from './action-form'
 import type { ActionDone, FormAction } from './action-form'
+import type { Audience } from './audience'
 import { body } from './panel'
 
 const announce = ({ notice }: ActionDone) => {
@@ -51,7 +52,7 @@ export const RetryForm = ({ id, decision }: { id: string; decision: string }) =>
   </ActionForm>
 )
 
-export const DecisionForm = ({ answer }: { answer: DecisionAnswer }) => {
+export const DecisionForm = ({ answer, audience }: { answer: DecisionAnswer; audience?: Audience }) => {
   const [selected, setSelected] = useState<Choice | null>(null)
   const [later, setLater] = useState(false)
   if (later) {
@@ -105,6 +106,7 @@ export const DecisionForm = ({ answer }: { answer: DecisionAnswer }) => {
             <label className="label">
               {CHOICES[selected].detail}
               <textarea
+                aria-describedby={audience?.id}
                 className="field"
                 rows={2}
                 name="detail"
@@ -119,7 +121,8 @@ export const DecisionForm = ({ answer }: { answer: DecisionAnswer }) => {
               {selected === 'revise' ? 'Il task resta fermo.' : 'Solo per questo task. Sono esclusi pubblicazioni, spese e nuovi accessi.'}
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className="@container flex flex-wrap items-center justify-end gap-3">
+            {audience?.line}
             <button
               className="button"
               type="button"
@@ -150,7 +153,7 @@ type AskableSide = DecisionSide & { contact: Contact }
 
 const isAskable = (asked: DecisionSide): asked is AskableSide => asked.contact !== null && asked.reads
 
-const Unavailable = ({ side, contact, client }: DecisionSide & { client: string | null }) => (
+const Unavailable = ({ side, contact, client }: DecisionSide & { client: string }) => (
   <p className={body}>
     {contact
       ? `Il referente @${contact.handle} non legge questo canale privato. Per chiedergli una decisione, una persona del Team deve aggiungerlo.`
@@ -160,7 +163,7 @@ const Unavailable = ({ side, contact, client }: DecisionSide & { client: string 
 
 interface SideSelectProps {
   sides: DecisionSide[]
-  client: string | null
+  client: string
   value?: string
 }
 
@@ -180,15 +183,25 @@ const SideSelect = ({ sides, client, value = '' }: SideSelectProps) => (
 
 interface DecisionRequestFormProps {
   action: FormAction
-  client: string | null
+  client: string
   sides: DecisionSide[]
   writer: string
+  audience?: Audience
   previous?: Proposal
   onQuestion?: () => void
   onSuccess?: () => void
 }
 
-export const DecisionRequestForm = ({ action, client, sides, writer, previous, onQuestion, onSuccess }: DecisionRequestFormProps) => {
+export const DecisionRequestForm = ({
+  action,
+  client,
+  sides,
+  writer,
+  audience,
+  previous,
+  onQuestion,
+  onSuccess,
+}: DecisionRequestFormProps) => {
   const others = sides.filter(({ contact }) => contact?.handle !== writer).toReversed()
   const askable = others.filter(isAskable)
   const unavailable = others.filter((other) => !isAskable(other))
@@ -230,6 +243,7 @@ export const DecisionRequestForm = ({ action, client, sides, writer, previous, o
                 <textarea
                   defaultValue={values.question ?? previous?.question}
                   name="question"
+                  aria-describedby={audience?.id}
                   data-autofocus
                   className="field"
                   required
@@ -241,14 +255,18 @@ export const DecisionRequestForm = ({ action, client, sides, writer, previous, o
                 <textarea
                   defaultValue={values.consequence ?? previous?.consequence}
                   name="consequence"
+                  aria-describedby={audience?.id}
                   required
                   className="field"
                   maxLength={MAX_DECISION_TEXT}
                 />
               </label>
-              <button type="submit" className="button primary">
-                {previous ? 'Invia nuova proposta' : 'Chiedi e sospendi il task'}
-              </button>
+              <div className="@container flex flex-wrap items-center justify-end gap-2">
+                {audience?.line}
+                <button type="submit" className="button primary">
+                  {previous ? 'Invia nuova proposta' : 'Chiedi e sospendi il task'}
+                </button>
+              </div>
             </>
           )}
         </ActionForm>

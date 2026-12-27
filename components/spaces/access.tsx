@@ -1,84 +1,100 @@
-import { Archive, ArrowRight, Bot, ChevronRight, Pause, UserPlus } from 'lucide-react'
-import Link from 'next/link'
+import { Archive, ArrowRight, Bot, ChevronRight, Eye, Pause, UserPlus } from 'lucide-react'
 
 import { ActionForm } from '@/components/ui/action-form'
-import { body, Panel, subheading } from '@/components/ui/panel'
-import { threadPath } from '@/lib/channels/routes'
+import { body, link, Panel, subheading } from '@/components/ui/panel'
 import { formatDate } from '@/lib/dates'
-import type { SessionMember } from '@/lib/session'
-import { appointContact, removeParticipant, setAgentConnection, setMayConnect, setSpaceStatus } from '@/lib/spaces/actions'
-import { actorIn } from '@/lib/spaces/actor'
-import { openAssignments } from '@/lib/spaces/feed'
+import { appointContact, removeParticipant, setAgentConnection, setMayConnect, startPreview } from '@/lib/spaces/actions'
 import { spaceInvitations } from '@/lib/spaces/invitations'
 import { firstContactEmail, roster } from '@/lib/spaces/manage'
 import { SIDE_NAME, sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
-import { sharedThreadPath } from '@/lib/spaces/routes'
-import { sessionIn } from '@/lib/spaces/session'
-import { taskList } from '@/lib/tasks/queries'
-import { isFinished } from '@/lib/tasks/state'
 
 import { InvitationEntry } from './invitation-entry'
 import { InviteForm } from './invite'
 import { PARTICIPANT_ROW } from './layouts'
+import { OPEN_WORK } from './open-work'
 import { PersonLine } from './person-line'
+import { StatusForm } from './status-form'
 
-const LIFECYCLE_TITLES: Record<Space['status'], string> = {
-  draft: 'Apri la collaborazione',
-  active: 'Gestione dello spazio',
-  paused: spaceState.paused,
-  archived: spaceState.archived,
+const SCHEDULES_CANCELED = 'I messaggi programmati vengono annullati e non tornano alla riapertura.'
+
+const OpenSpaceControls = ({ path, openTasks }: { path: string; openTasks: number }) => (
+  <>
+    <div className="flex flex-wrap items-start gap-2">
+      <ActionForm action={startPreview.bind(null, { space: path })}>
+        <button type="submit" className="button">
+          <Eye />
+          Vedi come il cliente
+        </button>
+      </ActionForm>
+      <StatusForm
+        space={path}
+        status="paused"
+        className="space-y-2"
+        confirm={`Sospendi per entrambe le parti accessi e notifiche. Le attività già avviate altrove possono continuare. ${SCHEDULES_CANCELED}`}
+      >
+        <button type="submit" className="button">
+          <Pause />
+          Sospendi spazio
+        </button>
+      </StatusForm>
+      {openTasks === 0 && (
+        <StatusForm
+          space={path}
+          status="archived"
+          className="space-y-2"
+          confirm={`Chiudi lo spazio e revoca inviti e collegamenti. La cronologia resta salvata. ${SCHEDULES_CANCELED}`}
+        >
+          <button type="submit" className="button text-destructive">
+            <Archive />
+            Archivia spazio
+          </button>
+        </StatusForm>
+      )}
+    </div>
+    {openTasks > 0 && (
+      <p className={body}>
+        Per archiviare, concludi o annulla {openTasks === 1 ? 'il task aperto' : `i ${openTasks} task aperti`}.{' '}
+        <a className={link} href={`#${OPEN_WORK}`}>
+          Vedi i task aperti
+        </a>
+      </p>
+    )}
+  </>
+)
+
+const OPENING: Record<Exclude<Space['status'], 'active'>, { effect: string; submit: string }> = {
+  draft: { effect: 'Nessun invito automatico.', submit: 'Attiva spazio' },
+  paused: { effect: 'La riattivazione ripristina gli accessi validi.', submit: 'Riattiva spazio' },
+  archived: { effect: 'I vecchi collegamenti resteranno disabilitati.', submit: 'Riattiva spazio' },
 }
 
-export const Lifecycle = ({ space: { status, path } }: { space: Space }) => {
-  const draft = status === 'draft'
-  const reopening =
-    status === 'paused' ? 'La riattivazione ripristina gli accessi validi.' : 'I vecchi collegamenti resteranno disabilitati.'
+const ClosedSpaceControls = ({ path, status }: { path: string; status: keyof typeof OPENING }) => {
+  const { effect, submit } = OPENING[status]
   return (
-    <Panel className="space-y-4 p-5">
-      <h2 className={subheading}>{LIFECYCLE_TITLES[status]}</h2>
-      {status === 'active' ? (
-        <div className="space-y-2">
-          <ActionForm
-            action={setSpaceStatus.bind(null, { space: path, status: 'paused' })}
-            className="space-y-2"
-            confirm="Sospendi per entrambe le parti accessi e notifiche. Le attività già avviate altrove possono continuare."
-          >
-            <button type="submit" className="button">
-              <Pause />
-              Sospendi spazio
-            </button>
-          </ActionForm>
-          <ActionForm
-            action={setSpaceStatus.bind(null, { space: path, status: 'archived' })}
-            className="space-y-2"
-            confirm="Chiudi lo spazio e revoca inviti e collegamenti. La cronologia resta salvata."
-          >
-            <button type="submit" className="button text-destructive">
-              <Archive />
-              Archivia spazio
-            </button>
-          </ActionForm>
-        </div>
-      ) : (
-        <>
-          <p className={body}>{draft ? 'Nessun invito automatico.' : reopening}</p>
-          <ActionForm action={setSpaceStatus.bind(null, { space: path, status: 'active' })} className="space-y-3">
-            {!draft && (
-              <label className="flex gap-2 text-sm">
-                <input className="mt-1 size-4 shrink-0" type="checkbox" required />
-                Ho controllato partecipanti, agenti e cronologia condivisa.
-              </label>
-            )}
-            <button type="submit" className="button primary min-h-10 w-full">
-              {draft ? 'Attiva spazio' : 'Riattiva spazio'} <ArrowRight />
-            </button>
-          </ActionForm>
-        </>
-      )}
-    </Panel>
+    <>
+      <p className={body}>{effect}</p>
+      <StatusForm space={path} status="active" className="space-y-3">
+        {status !== 'draft' && (
+          <label className="flex gap-2 text-sm">
+            <input className="mt-1 size-4 shrink-0" type="checkbox" required />
+            Ho controllato partecipanti, agenti e cronologia condivisa.
+          </label>
+        )}
+        <button type="submit" className="button primary min-h-10">
+          {submit} <ArrowRight />
+        </button>
+      </StatusForm>
+    </>
   )
 }
+
+export const SpaceState = ({ space: { status, path }, openTasks }: { space: Space; openTasks: number }) => (
+  <Panel className="space-y-4 p-5 sm:p-6">
+    <h2 className={subheading}>Stato dello spazio · {spaceState[status]}</h2>
+    {status === 'active' ? <OpenSpaceControls path={path} openTasks={openTasks} /> : <ClosedSpaceControls path={path} status={status} />}
+  </Panel>
+)
 
 type Roster = Awaited<ReturnType<typeof roster>>
 type Person = Roster['people'][number]
@@ -215,49 +231,6 @@ export const Participants = async ({ space }: { space: Space }) => {
   )
 }
 
-export const OpenWork = async ({ me, space }: { me: SessionMember; space: Space }) => {
-  const actor = await actorIn(me, space)
-  const [people, open] = await Promise.all([actor.people(), openAssignments(actor)])
-  if (!open.length) {
-    return null
-  }
-  return (
-    <Panel className="space-y-2 p-5">
-      <h2 className={subheading}>Incarichi aperti</h2>
-      {open.map((row) => (
-        <Link className="hover:bg-muted block rounded-lg px-2 py-2 text-sm" key={row.id} href={sharedThreadPath(space.path, row.id)}>
-          <span className="font-medium">{row.title}</span>
-          <span className="text-muted-foreground block">
-            {people.some((p) => p.handle === row.assignee?.handle && p.canWrite) ? `@${row.assignee?.handle}` : 'Da riassegnare'} · Apri →
-          </span>
-        </Link>
-      ))}
-    </Panel>
-  )
-}
-
-export const UnassignedTasks = async ({ me, space }: { me: SessionMember; space: Space }) => {
-  const { items, channelRequired } = await taskList(await sessionIn(me, space), {})
-  const waiting = items.filter(({ state, workingBy, assignee }) => !isFinished(state) && workingBy === null && assignee?.listed !== true)
-  if (!waiting.length && channelRequired !== true) {
-    return null
-  }
-  return (
-    <Panel className="space-y-2 p-5">
-      <h2 className={subheading}>Task senza responsabile</h2>
-      {channelRequired === true && (
-        <p className={body}>I canali sono troppi per un solo elenco. Controlla i task aperti nei singoli canali.</p>
-      )}
-      {waiting.map(({ id, channel, text }) => (
-        <Link className="hover:bg-muted block rounded-lg px-2 py-2 text-sm" key={id} href={threadPath(space.path, channel, id)}>
-          <span className="line-clamp-2 font-medium">{text}</span>
-          <span className="text-muted-foreground block">#{channel} · Apri →</span>
-        </Link>
-      ))}
-    </Panel>
-  )
-}
-
 type Invitation = Awaited<ReturnType<typeof spaceInvitations>>[number]
 
 const invitationState = ({ status, sentAt }: Invitation, expired: boolean): string => {
@@ -281,7 +254,7 @@ export const Invitations = async ({ space }: { space: Space }) => {
   return (
     <>
       {active && (
-        <Panel className="space-y-4 p-5">
+        <Panel className="space-y-4 p-5 sm:p-6">
           <h2 className={`flex items-center gap-2 ${subheading}`}>
             <UserPlus className="text-primary" size={18} />
             Invita una persona
@@ -290,7 +263,7 @@ export const Invitations = async ({ space }: { space: Space }) => {
         </Panel>
       )}
       {(prepared !== null || invitations.length > 0) && (
-        <Panel className="p-5">
+        <Panel className="p-5 sm:p-6">
           <h2 className={`mb-2 ${subheading}`}>Inviti</h2>
           <ul className="divide-y">
             {prepared !== null && (

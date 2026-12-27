@@ -10,7 +10,7 @@ const button = (scope, name) => visible(scope.getByRole('button', { name, exact:
 const menuItem = (page, name) => page.getByRole('menuitem', { name, exact: true })
 
 const openTask = async (page, id, channel = 'generale') => {
-  await page.goto(`/c/${channel}/task/conversazione/${id}`)
+  await page.goto(`/spazi/interno/c/${channel}/task/conversazione/${id}`)
   return page.getByRole('region', { name: 'Dettagli task' })
 }
 
@@ -128,7 +128,7 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
     const { id, revision } = await team.as('elisa').post('generale', 'Controllare i prezzi di gennaio')
     await team.as('giulia').tasks.create({ re: id })
     await team.as('elisa').edit(id, 'Controllare i prezzi di febbraio', { revision })
-    await manager.goto('/c/generale/task')
+    await manager.goto('/spazi/interno/c/generale/task')
     const card = visible(manager.getByRole('link', { name: /Controllare i prezzi di febbraio/u })).first()
     await card.getByText('Testo modificato', { exact: true }).waitFor()
     assert.doesNotMatch(await card.textContent(), /edited/u)

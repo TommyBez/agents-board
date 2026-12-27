@@ -2,7 +2,6 @@ import 'server-only'
 import { and, eq } from 'drizzle-orm'
 
 import type { Database } from '../db/database'
-import { isShared } from './identity'
 import { activeMembership, spaceColumns, spacesOf } from './membership'
 import type { Space, SpaceOption } from './model'
 
@@ -15,11 +14,6 @@ export const membership = async (db: Database, userId: string, path: string): Pr
     .from(activeMembership)
     .where(and(eq(activeMembership.userId, userId), eq(activeMembership.path, path)))
   return space ?? null
-}
-
-export const openSpace = async (db: Database, userId: string, path: string): Promise<Space | null> => {
-  const space = await membership(db, userId, path)
-  return space && isShared(space) && isOpen(space) ? space : null
 }
 
 export const managedSpace = async (db: Database, userId: string, path: string): Promise<Space | null> => {

@@ -14,8 +14,8 @@ import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
 import type { ActionResult } from '@/lib/action-result'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
-import { channelTasksPath, threadIn } from '@/lib/channels/routes'
 import { snippet } from '@/lib/messages/snippet'
+import { channelTasksPath, threadIn } from '@/lib/spaces/routes'
 import { planTasks } from '@/lib/tasks/actions'
 import { assignmentRoom, MAX_ASSIGNMENT_INPUT } from '@/lib/tasks/expected-result'
 import { DEFAULT_FIELDS } from '@/lib/tasks/labels'
@@ -27,11 +27,12 @@ import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { AssigneeSelect } from './assignee-select'
+import { useAudience } from './audience-line'
 import { DirectoryChannelSelect } from './channel-select'
 import { MentionButton, MentionMenu } from './mention-menu'
 import { closeNavigation } from './sidebar-nav'
 import { ChannelTasks, FieldInputs, NeedsInput, taskList } from './task-fields'
-import type { TaskList } from './task-fields'
+import { useSpace } from './use-space'
 
 interface PlanDraft {
   channel: string
@@ -50,28 +51,22 @@ export interface TaskSeed {
 
 interface Composing {
   seed: TaskSeed
-  draft: PlanDraft
-  tasks: TaskList
+  known?: TasksPage | Promise<TasksPage>
 }
 
-const draftKey = (seed: TaskSeed) => JSON.stringify([seed.channel, seed.project, seed.assignee])
+const draftKey = (space: string, seed: TaskSeed) => JSON.stringify([space, seed.channel, seed.project, seed.assignee])
 
-const composing = (seed: TaskSeed, known?: TasksPage | Promise<TasksPage>): Composing => {
-  const draft = drafts.read(draftKey(seed)) ?? {
-    channel: seed.channel,
-    active: 0,
-    steps: [
-      { ...DEFAULT_FIELDS, key: 's1', text: '', expected: '', needs: [], project: seed.project ?? '', assignee: seed.assignee ?? null },
-    ],
-  }
-  return { seed, draft, tasks: draft.channel === seed.channel ? taskList(seed.channel, known) : taskList(draft.channel) }
-}
+const blank = ({ channel, project, assignee }: TaskSeed): PlanDraft => ({
+  channel,
+  active: 0,
+  steps: [{ ...DEFAULT_FIELDS, key: 's1', text: '', expected: '', needs: [], project: project ?? '', assignee: assignee ?? null }],
+})
 
 export const useTaskComposer = (directory: Promise<Directory>, base?: string) => {
   const dialog = useDialog()
   const [composer, setComposer] = useState<Composing | null>(null)
-  const create = (seed: TaskSeed, known?: TasksPage | Promise<TasksPage>) => {
-    setComposer(composing(seed, known))
+  const create = (seed: TaskSeed, known?: Composing['known']) => {
+    setComposer({ seed, known })
     dialog.handleShow()
   }
   const element = composer && (
@@ -155,13 +150,15 @@ const differsFromSeed = ({ channel, steps, active }: PlanDraft, seed: TaskSeed) 
   )
 }
 
-const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base, onClose, onReopen }: TaskComposerDialogProps) => {
+const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReopen }: TaskComposerDialogProps) => {
   const router = useRouter()
-  const key = draftKey(seed)
-  const [draft, setDraft] = useState(initial)
-  const [list, setList] = useState(tasks)
+  const space = useSpace()
+  const key = draftKey(space, seed)
+  const [draft, setDraft] = useState(() => drafts.read(key) ?? blank(seed))
+  const [list, setList] = useState(() => taskList(space, draft.channel, draft.channel === seed.channel ? known : undefined))
   const { channel, steps, active } = draft
   const step = steps[active]
+  const audience = useAudience({ directory, channel })
   const multi = steps.length > 1
   const hasDraft = differsFromSeed(draft, seed)
   const problems = steps.map(problemOf)
@@ -176,7 +173,7 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
       async () => {
         const clientId = draft.clientId ?? crypto.randomUUID()
         keep({ ...draft, clientId })
-        const result = await planTasks({ channel, clientId, steps })
+        const result = await planTasks({ space, channel, clientId, steps })
         if (result.ok && drafts.read(key)?.clientId === clientId) {
           drafts.remove(key)
         }
@@ -186,7 +183,7 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
         onClose()
         closeNavigation()
         if (result.id !== undefined) {
-          router.push(threadIn(base ?? channelTasksPath(channel), result.id), { scroll: false })
+          router.push(threadIn(base ?? channelTasksPath(space, channel), result.id), { scroll: false })
         }
       }
     ),
@@ -267,7 +264,7 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
                 compact
                 className="min-w-0 flex-1 sm:max-w-[245px]"
                 onChange={(next) => {
-                  setList(taskList(next))
+                  setList(taskList(space, next))
                   update({
                     channel: next,
                     steps: steps.map((item) => ({
@@ -302,6 +299,7 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
               )}
               <div className="min-w-0 space-y-4" key={step.key}>
                 <StepText
+                  describedBy={audience.id}
                   directory={directory}
                   channel={channel}
                   value={step.text}
@@ -323,28 +321,26 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
                     placeholder="Tre correzioni motivate"
                   />
                 </label>
+                <div className="grid gap-3.5 min-[460px]:grid-cols-2">
+                  <AssigneeSelect
+                    directory={directory}
+                    channel={channel}
+                    value={step.assignee}
+                    onChange={(assignee) => {
+                      change({ assignee })
+                    }}
+                  />
+                  <FieldInputs fields={step} onChange={change} list={list} />
+                </div>
                 <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
                   {(items) => (
-                    <>
-                      <div className="grid gap-3.5 min-[460px]:grid-cols-2">
-                        <AssigneeSelect
-                          directory={directory}
-                          channel={channel}
-                          value={step.assignee}
-                          onChange={(assignee) => {
-                            change({ assignee })
-                          }}
-                        />
-                        <FieldInputs fields={step} onChange={change} tasks={items} />
-                      </div>
-                      <NeedsInput
-                        choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
-                        value={step.needs}
-                        onChange={(needs) => {
-                          change({ needs })
-                        }}
-                      />
-                    </>
+                    <NeedsInput
+                      choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
+                      value={step.needs}
+                      onChange={(needs) => {
+                        change({ needs })
+                      }}
+                    />
                   )}
                 </ChannelTasks>
                 {multi && (
@@ -361,7 +357,8 @@ const TaskComposerDialog = ({ open, seed, draft: initial, tasks, directory, base
         </div>
         <div className="shrink-0 space-y-3 border-t bg-white px-5 py-4">
           <ErrorNote error={wrong === -1 ? error : `Passaggio ${wrong + 1} · ${problems[wrong]}.`} />
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="@container flex flex-wrap items-center justify-end gap-2">
+            {audience.line}
             <button type="button" className="button" disabled={pending} onClick={discard}>
               {hasDraft ? 'Elimina bozza' : 'Annulla'}
             </button>
@@ -409,19 +406,16 @@ const PlanSteps = ({ steps, active, onSelect }: PlanStepsProps) => (
   </div>
 )
 
-const StepText = ({
-  directory,
-  channel,
-  value,
-  onChange,
-  index,
-}: {
+interface StepTextProps {
   directory: Promise<Directory>
   channel: string
+  describedBy: string
   value: string
   onChange: (value: string) => void
   index: number
-}) => {
+}
+
+const StepText = ({ directory, channel, describedBy, value, onChange, index }: StepTextProps) => {
   const menu = useMemo(() => createTriggerMenuController(), [])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   return (
@@ -433,6 +427,7 @@ const StepText = ({
             render={<Textarea />}
             ref={inputRef}
             id="step-text"
+            aria-describedby={describedBy}
             value={value}
             data-autofocus
             rows={3}

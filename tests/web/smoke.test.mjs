@@ -26,13 +26,14 @@ test(
 
     const returnFromSpaces = async () => {
       await page.waitForURL((url) => url.pathname === '/spazi')
-      await visible(page.getByRole('main').getByRole('link', { name: /Interno.*Solo il team/u })).click()
-      await page.waitForURL((url) => url.pathname === '/c/generale')
+      await visible(page.getByRole('main').getByRole('link', { name: /^Interno/u })).click()
+      await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
       await heading('generale').waitFor()
       await visible(page.getByRole('article').filter({ hasText: 'Prima prova del giorno' })).waitFor()
       assert.deepEqual(app.errors, [])
     }
-    await sidebar.getByRole('link', { name: 'Interno Spazi', exact: true }).click()
+    await sidebar.getByRole('button', { name: /^Cambia spazio Interno/u }).click()
+    await page.getByRole('link', { name: 'Tutti gli spazi', exact: true }).click()
     await returnFromSpaces()
     await page.goto('/spazi')
     await returnFromSpaces()
@@ -40,13 +41,13 @@ test(
     await page.getByRole('button', { name: 'Nuovo canale', exact: true }).click()
     await page.getByRole('dialog').getByLabel('Nome del canale').fill('lancio-app')
     await page.getByRole('dialog').getByRole('button', { name: 'Crea canale', exact: true }).click()
-    await page.waitForURL((url) => url.pathname === '/c/lancio-app')
+    await page.waitForURL((url) => url.pathname === '/spazi/interno/c/lancio-app')
     await heading('lancio-app').waitFor()
     await channelLink('lancio-app').waitFor()
 
     await visible(page.getByRole('button', { name: 'Archivia #lancio-app', exact: true })).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Archivia canale', exact: true }).click()
-    await page.waitForURL((url) => url.pathname === '/c/generale' && url.search === '')
+    await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale' && url.search === '')
     await heading('generale').waitFor()
     await channelLink('generale').waitFor()
     assert.equal(await channelLink('lancio-app').count(), 0)

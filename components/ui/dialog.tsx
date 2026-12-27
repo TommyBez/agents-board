@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 
 import { submitted } from './action-form'
 import type { ActionDone, FormAction } from './action-form'
+import type { Audience } from './audience'
 import { ErrorNote } from './error-note'
 
 export const useDialog = () => {
@@ -70,6 +71,7 @@ export interface FormDialogProps {
   cancel?: string
   danger?: boolean
   disabled?: boolean
+  audience?: Audience
   action: FormAction
   onSuccess?: (result: ActionDone) => void
   onClose: () => void
@@ -81,6 +83,7 @@ export const FormDialog = ({
   cancel = 'Annulla',
   danger = false,
   disabled = false,
+  audience,
   action,
   onSuccess,
   ...modal
@@ -100,7 +103,8 @@ export const FormDialog = ({
           {children}
         </fieldset>
         <ErrorNote error={state?.ok === false ? state.error : null} />
-        <div className="flex justify-end gap-2">
+        <div className="@container flex flex-wrap items-center justify-end gap-2">
+          {audience?.line}
           <button type="button" className="button" disabled={pending} onClick={onClose}>
             {cancel}
           </button>

@@ -55,6 +55,13 @@ export const spacesOf = async (db: Database, userId: string): Promise<Space[]> =
     .where(eq(activeMembership.userId, userId))
     .orderBy(desc(eq(activeMembership.id, INTERNAL)), sql`lower(${activeMembership.name})`, activeMembership.id)
 
+export const dismissWelcome = async (db: Database, userId: string, organizationId: string) => {
+  await db
+    .update(member)
+    .set({ welcomedAt: sql`now()` })
+    .where(and(eq(member.userId, userId), eq(member.organizationId, organizationId)))
+}
+
 export interface Contact {
   userId: string
   handle: string

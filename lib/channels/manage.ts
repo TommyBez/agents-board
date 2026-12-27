@@ -168,13 +168,16 @@ export const restoreChannel = async (space: Place, name: string): Promise<void> 
   }
 }
 
-export interface OpenTask {
+export interface ListedTask {
   id: string
   title: string
   state: TaskState
-  epoch: number
   assignee: string | null
   stop: Stop | null
+}
+
+export interface OpenTask extends ListedTask {
+  epoch: number
   can: Pick<TaskPermissions, 'assign' | 'unblock' | 'withdraw' | 'cancel'>
 }
 
@@ -192,6 +195,13 @@ export interface ArchivedChannelRow {
   archivedAt: Date
   archivedBy: string | null
   openTasks: number
+}
+
+export interface ChannelWorkRow {
+  name: string
+  archived: boolean
+  reads: boolean
+  tasks: (ListedTask & { covered: boolean })[]
 }
 
 const owner = aliasedTable(profile, 'owner')
@@ -215,7 +225,7 @@ const receiversAmong = (present: Participant[], members: readonly { handle: stri
 
 export const channelsForManager = async (
   session: SpaceSession
-): Promise<{ closed: PrivateChannelRow[]; archived: ArchivedChannelRow[] }> => {
+): Promise<{ closed: PrivateChannelRow[]; archived: ArchivedChannelRow[]; work: ChannelWorkRow[] }> => {
   const { space, access, agents } = session
   const [channels, work, identities] = await Promise.all([
     db
@@ -239,7 +249,7 @@ export const channelsForManager = async (
   ])
   const tasksIn = new Map(work.map(({ path, tasks }) => [path, tasks]))
   const closed = channels.filter(({ privatePath, archivedAt }) => privatePath !== null && archivedAt === null)
-  const stopped = stoppedTasks(closed.flatMap(({ path }) => (tasksIn.get(path) ?? []).map(({ root }) => root)))
+  const stopped = stoppedTasks(work.flatMap(({ tasks }) => tasks.map(({ root }) => root)))
   const [people, present, decisions] = await Promise.all([
     membersByChannel(
       space.id,
@@ -249,19 +259,19 @@ export const channelsForManager = async (
     latestDecisions(db, space.id, stopped),
   ])
   const viewer = taskViewer(session)
-  const openTask = ({ id, root, state, epoch, assignee }: TaskSnapshot, reads: boolean): OpenTask => {
-    const decision = decisions.get(id)
-    const { assign, unblock, withdraw, cancel } = taskPermissions(root, viewer, { identities, decision, reads })
-    return {
-      id,
-      title: taskTitle(root),
-      state,
-      epoch,
-      assignee,
-      stop: stopOf(root, decision),
-      can: { assign, unblock, withdraw, cancel },
-    }
+  const listedTask = ({ id, root, state, assignee }: TaskSnapshot): ListedTask => ({
+    id,
+    title: taskTitle(root),
+    state,
+    assignee,
+    stop: stopOf(root, decisions.get(id)),
+  })
+  const openTask = (task: TaskSnapshot, reads: boolean): OpenTask => {
+    const { id, root, epoch } = task
+    const { assign, unblock, withdraw, cancel } = taskPermissions(root, viewer, { identities, decision: decisions.get(id), reads })
+    return { ...listedTask(task), epoch, can: { assign, unblock, withdraw, cancel } }
   }
+  const workers = new Set(present.filter(({ canWrite }) => canWrite).map(({ handle }) => handle))
   return {
     closed: closed.map(({ path, name, owner: handle }) => {
       const reads = access.canRead(path)
@@ -279,5 +289,11 @@ export const channelsForManager = async (
         archivedAt ? [{ name, isPrivate: privatePath !== null, archivedAt, archivedBy, openTasks: tasksIn.get(path)?.length ?? 0 }] : []
       )
       .toSorted((a, b) => b.archivedAt.getTime() - a.archivedAt.getTime()),
+    work: work.map(({ path, name, archived, tasks }) => ({
+      name,
+      archived,
+      reads: access.canRead(path),
+      tasks: tasks.map((task) => ({ ...listedTask(task), covered: workers.has(task.claimedBy ?? task.assignee ?? '') })),
+    })),
   }
 }

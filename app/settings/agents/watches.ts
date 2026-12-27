@@ -1,8 +1,6 @@
 import 'server-only'
-import { channelPath, threadPath } from '@/lib/channels/routes'
 import { listWatches } from '@/lib/mcp/events/watches'
-import { isShared } from '@/lib/spaces/identity'
-import { spacePath } from '@/lib/spaces/routes'
+import { channelPath, openPath } from '@/lib/spaces/routes'
 import type { TaskState } from '@/lib/tasks/state'
 
 const TASK_SCOPES: Record<TaskState, string> = {
@@ -43,9 +41,9 @@ const watchedChannel = ({ channel, filters: { thread_id }, readable }: Watch) =>
   const { name, space } = channel
   const target = `#${name}`
   if (thread_id !== undefined) {
-    return { target, href: threadPath(space, name, thread_id) }
+    return { target, href: openPath(space, thread_id) }
   }
-  return { target, href: isShared(space) ? spacePath(space) : channelPath(name) }
+  return { target, href: channelPath(space, name) }
 }
 
 export const agentWatches = async (userId: string) => {

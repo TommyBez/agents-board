@@ -1,140 +1,103 @@
-import { Bot, ChevronRight, ClipboardList, MessageSquare, ShieldCheck } from 'lucide-react'
+import 'server-only'
+import { ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 
+import { actors, workspaceSession } from '@/app/spazi/[space]/workspace'
 import { ActionForm } from '@/components/ui/action-form'
 import { body, link, Panel, subheading } from '@/components/ui/panel'
 import { formatDate } from '@/lib/dates'
+import { viaPerson } from '@/lib/mentions'
 import { setEmailReminders } from '@/lib/spaces/actions'
 import { SIDES } from '@/lib/spaces/identity'
 import { REMINDER_DELAY_HOURS } from '@/lib/spaces/limits'
-import { participantRole, sideTitle } from '@/lib/spaces/model'
-import type { Participant, SpaceIntro } from '@/lib/spaces/model'
+import { sideTitle } from '@/lib/spaces/model'
+import type { Participant } from '@/lib/spaces/model'
 import { remindersAvailable } from '@/lib/spaces/reminders'
-import { accessPath, agentSettingsPath, peoplePath, spacePath } from '@/lib/spaces/routes'
-import type { SpaceViewer } from '@/lib/spaces/viewer'
+import { personPath } from '@/lib/spaces/routes'
 
-import { DirectoryLayout, PERSON_ROW } from './layouts'
+import { PARTICIPANT_ROW } from './layouts'
 import { PersonLine } from './person-line'
 
-interface PeopleProps {
-  space: SpaceIntro
-  viewer: SpaceViewer
-  people: Participant[]
-}
+const TasksLink = ({ space, handle }: { space: string; handle: string }) => (
+  <Link className={link} href={personPath(space, handle)}>
+    Vedi i suoi task
+    <span className="sr-only"> · @{handle}</span>
+    <ChevronRight size={14} aria-hidden />
+  </Link>
+)
 
-export const Lookup = ({ space, viewer, people }: PeopleProps) => {
-  const contacts = people.filter((person) => person.canWrite && (person.contact || person.kind === 'external-agent'))
+const roles = ({ handle, manager, contact }: Participant): string =>
+  [`@${handle}`, manager && 'Gestore', contact && 'Referente'].filter(Boolean).join(' · ')
+
+const Agent = ({ space, agent }: { space: string; agent: Participant }) => (
+  <PersonLine person={agent} size="sm" aside={agent.via === undefined ? undefined : viaPerson(agent.via)}>
+    {agent.purpose && <p className="text-foreground">{agent.purpose}</p>}
+    <p>
+      {agent.canWrite ? 'Può ricevere task' : 'Sola lettura'}
+      {agent.seen !== undefined && ` · Ultimo contatto ${formatDate(new Date(agent.seen))}`}
+    </p>
+    <TasksLink space={space} handle={agent.handle} />
+  </PersonLine>
+)
+
+const Reminders = ({ space, active }: { space: string; active: boolean }) => (
+  <Panel className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+    <div className="min-w-0 flex-1 basis-64 space-y-1.5">
+      <h2 className={subheading}>Promemoria email</h2>
+      <p className={body}>Un avviso dopo {REMINDER_DELAY_HOURS} ore, quando un task o una risposta aspetta te.</p>
+    </div>
+    <ActionForm action={setEmailReminders.bind(null, { space, enabled: !active })}>
+      <button type="submit" className="button">
+        {active ? 'Disattiva' : 'Attiva'}
+      </button>
+    </ActionForm>
+  </Panel>
+)
+
+export const People = async ({ space }: { space: string }) => {
+  const [{ space: current, preview }, everyone] = await Promise.all([workspaceSession(space), actors(space)])
+  const groups = SIDES.map((side) => ({ side, members: everyone.filter((participant) => participant.side === side) }))
   return (
-    <Panel className="p-5">
-      <h2 className={subheading}>Chi risponde</h2>
-      <ul className="mt-4 space-y-4">
-        {contacts.slice(0, 5).map((person) => (
-          <li key={person.handle}>
-            <PersonLine person={person} size="sm" detail={`${sideTitle(person.side, space.name)} · ${participantRole(person)}`}>
-              {person.purpose && <p className="mt-1">{person.purpose}</p>}
-            </PersonLine>
-          </li>
-        ))}
-      </ul>
-      <Link className={`mt-3 ${link}`} href={peoplePath(space.path, viewer.preview)}>
-        Persone e agenti <ChevronRight size={14} />
-      </Link>
-      {(viewer.canConnect || viewer.canManage) && (
-        <div className="mt-3 space-y-2 border-t pt-3">
-          {viewer.canConnect && (
-            <Link className="button w-full" href={agentSettingsPath(space.path)}>
-              <Bot />I miei agenti
-            </Link>
-          )}
-          {viewer.canManage && (
-            <Link className="button w-full" href={accessPath(space.path)}>
-              <ShieldCheck />
-              Gestisci accessi
-            </Link>
-          )}
-        </div>
-      )}
-    </Panel>
-  )
-}
-
-const Entry = ({ person, space, viewer }: { person: Participant } & Omit<PeopleProps, 'people'>) => {
-  const self = viewer.person?.handle === person.handle
-  return (
-    <PersonLine
-      person={person}
-      aside={self ? 'Tu' : undefined}
-      detail={`${participantRole(person)} · ${person.canWrite ? 'Può rispondere' : 'Sola lettura'}`}
-    >
-      {person.via === undefined ? (
-        <p className="mt-1 font-mono text-xs">@{person.handle}</p>
-      ) : (
-        <details className="mt-2 text-xs">
-          <summary className="cursor-pointer">Menzione</summary>
-          <p className="mt-1 font-mono select-all">@{person.handle}</p>
-        </details>
-      )}
-      {person.purpose && <p className="text-foreground mt-3 text-sm">{person.purpose}</p>}
-      {person.seen !== undefined && <p className="mt-1">Ultimo contatto · {formatDate(new Date(person.seen))}</p>}
-      {viewer.person && person.canWrite && !self && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Link className="button small" href={spacePath(space.path, { write: 'post', to: person.handle })}>
-            <MessageSquare />
-            Scrivi
-          </Link>
-          <Link className="button small" href={spacePath(space.path, { write: 'assign', to: person.handle })}>
-            <ClipboardList />
-            Affida un incarico
-          </Link>
-        </div>
-      )}
-    </PersonLine>
-  )
-}
-
-export const Directory = ({ space, viewer, people }: PeopleProps) => (
-  <>
-    <DirectoryLayout
-      intro={<p className={`mt-2 mb-6 max-w-2xl ${body}`}>Messaggi e file di {space.name}, incluse le conversazioni precedenti.</p>}
-    >
-      {SIDES.map((side) => {
-        const members = people.filter((person) => person.side === side).toSorted((a, b) => Number(b.contact) - Number(a.contact))
-        return (
+    <>
+      <p className={body}>
+        Chi legge i canali pubblici: tutte le persone di questa pagina e i loro agenti, incluse le conversazioni precedenti.
+      </p>
+      {groups
+        .filter(({ members }) => members.length > 0)
+        .map(({ side, members }) => (
           <Panel key={side}>
-            <div className="border-b p-5">
-              <h2 className={subheading}>{sideTitle(side, space.name)}</h2>
-            </div>
+            <h2 className={`border-b p-5 sm:px-6 ${subheading}`}>{sideTitle(side, current.name)}</h2>
             <ul className="divide-y">
-              {members.map((person) => (
-                <li key={person.handle} className={PERSON_ROW}>
-                  <Entry person={person} space={space} viewer={viewer} />
-                </li>
-              ))}
-              {!members.length && <li className={`p-5 ${body}`}>Nessun partecipante attivo.</li>}
+              {members
+                .filter(({ via }) => via === undefined)
+                .toSorted((a, b) => Number(b.kind === 'human') - Number(a.kind === 'human'))
+                .map((person) => {
+                  const agents = members.filter(({ via }) => via === person.handle)
+                  return (
+                    <li key={person.handle} className={`space-y-4 ${PARTICIPANT_ROW}`}>
+                      {person.kind === 'human' ? (
+                        <PersonLine person={person} detail={roles(person)}>
+                          <TasksLink space={space} handle={person.handle} />
+                        </PersonLine>
+                      ) : (
+                        <Agent space={space} agent={person} />
+                      )}
+                      {agents.length > 0 && (
+                        <ul className="space-y-4 pl-4 sm:pl-12" aria-label={`Agenti di ${person.name}`}>
+                          {agents.map((agent) => (
+                            <li key={agent.handle}>
+                              <Agent space={space} agent={agent} />
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  )
+                })}
             </ul>
           </Panel>
-        )
-      })}
-    </DirectoryLayout>
-    {viewer.person && (
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        {viewer.canConnect && (
-          <Link href={agentSettingsPath(space.path)} className="button primary">
-            <Bot />
-            Collega il tuo agente
-          </Link>
-        )}
-        {(remindersAvailable() || viewer.reminders) && (
-          <>
-            <ActionForm action={setEmailReminders.bind(null, { space: space.path, enabled: !viewer.reminders })}>
-              <button type="submit" className="button">
-                {viewer.reminders ? 'Disattiva promemoria email' : 'Attiva promemoria email'}
-              </button>
-            </ActionForm>
-            <span className="text-muted-foreground text-[13px]">Un avviso dopo {REMINDER_DELAY_HOURS} ore di attesa.</span>
-          </>
-        )}
-      </div>
-    )}
-  </>
-)
+        ))}
+      {!preview && remindersAvailable() && <Reminders space={space} active={current.reminders} />}
+    </>
+  )
+}

@@ -37,7 +37,7 @@ pnpm test:file lib/tasks/permissions.test.mjs # one test file
 
 | Path                                         | What it owns                                                                              |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `components/t-board/`, `components/spaces/`  | The Interno workspace; client spaces                                                      |
+| `components/t-board/`, `components/spaces/`  | The screens of every space; its access, members and menu                                  |
 | `components/ui/`                             | Pieces shared by those screens: forms (`ActionForm`), message parts, drafts, live updates |
 | `lib/tasks/`                                 | Task rules and commands, questions and decisions, for the web app, MCP and the agent      |
 | `lib/dev-agent/`, `agent/`                   | What the app and `@dev` share: dispatches, claims, repository; the agent itself           |

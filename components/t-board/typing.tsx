@@ -4,6 +4,8 @@ import { z } from 'zod/mini'
 import { TYPING_REPEAT_MS, TYPING_THREAD_HEADER, TYPING_TIMEOUT_MS } from '@/lib/messages/typing'
 import type { TypingActor } from '@/lib/messages/typing'
 
+import { useSpace } from './use-space'
+
 const typingActors: z.ZodMiniType<TypingActor[]> = z.array(
   z.object({
     handle: z.string(),
@@ -17,17 +19,17 @@ const typingActors: z.ZodMiniType<TypingActor[]> = z.array(
 
 const NOBODY: TypingActor[] = []
 
-const typingUrl = (channel: string) => `/api/channels/${encodeURIComponent(channel)}/typing`
+const typingUrl = (space: string, channel: string) => `/api/spazi/${space}/channels/${channel}/typing`
 
 let last = { thread: '', at: 0 }
 
-export const signalTyping = (channel: string, thread: string) => {
+export const signalTyping = (space: string, channel: string, thread: string) => {
   const now = Date.now()
   if (last.thread === thread && now - last.at < TYPING_REPEAT_MS) {
     return
   }
   last = { thread, at: now }
-  void fetch(typingUrl(channel), {
+  void fetch(typingUrl(space, channel), {
     method: 'POST',
     headers: { [TYPING_THREAD_HEADER]: thread },
     signal: AbortSignal.timeout(TYPING_TIMEOUT_MS),
@@ -35,6 +37,7 @@ export const signalTyping = (channel: string, thread: string) => {
 }
 
 export const useTyping = (channel: string) => {
+  const space = useSpace()
   const [typing, setTyping] = useState({ channel, items: NOBODY })
   useEffect(() => {
     let source: EventSource | undefined
@@ -48,7 +51,7 @@ export const useTyping = (channel: string) => {
         show(NOBODY)
         return
       }
-      source = new EventSource(typingUrl(channel))
+      source = new EventSource(typingUrl(space, channel))
       source.addEventListener('message', (event: MessageEvent<string>) => {
         show(typingActors.parse(JSON.parse(event.data)))
       })
@@ -62,7 +65,7 @@ export const useTyping = (channel: string) => {
       source?.close()
       document.removeEventListener('visibilitychange', connect)
     }
-  }, [channel])
+  }, [space, channel])
   return typing.channel === channel ? typing.items : NOBODY
 }
 

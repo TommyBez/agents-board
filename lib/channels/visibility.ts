@@ -15,7 +15,7 @@ export interface Channel {
 }
 
 export interface AccessScope {
-  organizationId: string
+  organizationId?: string
   clientId?: string
 }
 
@@ -45,7 +45,7 @@ export const channelMembership = new QueryBuilder()
   )
   .as('channel_membership')
 
-const connectedThrough = (db: Database, userId: string, { organizationId, clientId }: AccessScope) =>
+const connectedThrough = (db: Database, userId: string, { clientId }: AccessScope) =>
   clientId === undefined
     ? undefined
     : exists(
@@ -56,7 +56,7 @@ const connectedThrough = (db: Database, userId: string, { organizationId, client
             and(
               grantedConnection.live,
               eq(grantedConnection.userId, userId),
-              eq(grantedConnection.organizationId, organizationId),
+              eq(grantedConnection.organizationId, channelMembership.organizationId),
               eq(grantedConnection.clientId, clientId)
             )
           )
@@ -76,7 +76,7 @@ const readableChannels = async (db: Database, userId: string, scope: AccessScope
     .where(
       and(
         eq(channelMembership.userId, userId),
-        eq(channelMembership.organizationId, scope.organizationId),
+        scope.organizationId === undefined ? undefined : eq(channelMembership.organizationId, scope.organizationId),
         path === undefined ? undefined : eq(channelMembership.path, path),
         connectedThrough(db, userId, scope)
       )
@@ -139,6 +139,11 @@ const accessTo = (channels: Channel[], reload: () => Promise<Channel[]>): Channe
     },
   }
 }
+
+const publicChannelsOf = ({ channels }: ChannelAccess): Channel[] => channels.filter(({ isPrivate }) => !isPrivate)
+
+export const publicOnly = (access: ChannelAccess): ChannelAccess =>
+  accessTo(publicChannelsOf(access), async () => publicChannelsOf(await access.recheck()))
 
 export const channelAccess = async (db: Database, userId: string, scope: AccessScope): Promise<ChannelAccess> => {
   const reload = async () => await readableChannels(db, userId, scope)

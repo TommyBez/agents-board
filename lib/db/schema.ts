@@ -579,17 +579,12 @@ export const spaceConnection = pgTable(
       .references(() => organization.id, { onDelete: 'restrict' }),
     enabled: boolean('enabled').notNull().default(true),
     purpose: text('purpose').notNull(),
-    profile: text('profile'),
     checkId: text('checkId'),
     checkRequestedAt: timestamp('checkRequestedAt', { withTimezone: true }),
     confirmedAt: timestamp('confirmedAt', { withTimezone: true }),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
-    primaryKey({ columns: [t.userId, t.clientId] }),
-    index('connections_by_space').on(t.organizationId),
-    unique('connection_profile').on(t.profile),
-  ]
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] }), index('connections_by_space').on(t.organizationId)]
 )
 
 export const spaceDecision = pgTable(
@@ -638,27 +633,4 @@ export const spaceReminder = pgTable('space_reminder', {
   taskId: text('taskId').notNull(),
   createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   sentAt: timestamp('sentAt', { withTimezone: true }),
-})
-
-export const spaceRead = pgTable(
-  'space_read',
-  {
-    userId: text('userId')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    organizationId: text('organizationId')
-      .notNull()
-      .references(() => organization.id, { onDelete: 'cascade' }),
-    threadId: text('threadId').notNull(),
-    revision: text('revision').notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.userId, t.organizationId, t.threadId] })]
-)
-
-export const spaceDiscussion = pgTable('space_discussion', {
-  internalId: text('internalId').primaryKey(),
-  organizationId: text('organizationId')
-    .notNull()
-    .references(() => organization.id),
-  threadId: text('threadId').notNull(),
 })

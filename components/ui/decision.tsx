@@ -7,6 +7,7 @@ import type { DecisionPhase } from '@/lib/tasks/decision-state'
 import type { Decision } from '@/lib/tasks/decisions'
 import type { TaskPermissions } from '@/lib/tasks/permissions'
 
+import type { Audience } from './audience'
 import { DecisionForm, RetryForm, WithdrawForm } from './decision-form'
 import { body, Panel, subheading } from './panel'
 
@@ -24,17 +25,18 @@ const TITLES: Record<DecisionPhase, string> = {
 interface TaskDecisionsProps {
   id: string
   epoch: number
-  client: string | null
+  client: string
   history: Decision[]
   stopped: boolean
-  can: Pick<TaskPermissions, 'frozen' | 'withdraw'> | null
+  can: Pick<TaskPermissions, 'frozen' | 'withdraw'>
   viewer: string | null
   who: string | null
+  audience?: Audience
 }
 
 type DecisionCardProps = Omit<TaskDecisionsProps, 'history' | 'stopped'> & { record: Decision }
 
-const DecisionCard = ({ id, epoch, client, record, can, viewer, who }: DecisionCardProps) => {
+const DecisionCard = ({ id, epoch, client, record, can, viewer, who, audience }: DecisionCardProps) => {
   const phase = decisionPhase(record)
   const decides = record.handle === viewer
   const asked = decides && phase === 'waiting'
@@ -83,9 +85,9 @@ const DecisionCard = ({ id, epoch, client, record, can, viewer, who }: DecisionC
           Serve una nuova proposta da {who}. {record.answer}
         </p>
       )}
-      {asked && <DecisionForm key={record.id} answer={{ id, decision: record.id, version: record.version }} />}
-      {can?.frozen === true && <p className={body}>Il task non si può modificare finché la proposta è in valutazione.</p>}
-      {can?.withdraw === true && <WithdrawForm id={id} epoch={epoch} />}
+      {asked && <DecisionForm key={record.id} answer={{ id, decision: record.id, version: record.version }} audience={audience} />}
+      {can.frozen && <p className={body}>Il task non si può modificare finché la proposta è in valutazione.</p>}
+      {can.withdraw && <WithdrawForm id={id} epoch={epoch} />}
     </Panel>
   )
 }
@@ -111,7 +113,7 @@ const DecisionHistory = ({ history }: { history: Decision[] }) => (
 export const TaskDecisions = ({ history, stopped, ...shown }: TaskDecisionsProps) => {
   const record = history.at(0)
   if (!record) {
-    return stopped && shown.can?.withdraw === true && <WithdrawForm id={shown.id} epoch={shown.epoch} />
+    return stopped && shown.can.withdraw && <WithdrawForm id={shown.id} epoch={shown.epoch} />
   }
   return (
     <>

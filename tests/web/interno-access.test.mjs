@@ -18,7 +18,7 @@ test('the administrator removes a colleague from Interno without suspending the 
   await visible(link(luca, 'generale')).first().waitFor()
   assert.equal(await link(luca, 'Accessi').count(), 0)
   await luca.goto('/spazi/interno/accessi')
-  await luca.getByRole('heading', { name: 'Pagina non disponibile' }).waitFor()
+  await visible(luca.getByText('Questa pagina non è disponibile.', { exact: true })).waitFor()
 
   process.env.BOARD_URL = app.boardUrl
   const team = board({})
@@ -30,14 +30,15 @@ test('the administrator removes a colleague from Interno without suspending the 
   const giulia = await app.signIn('giulia')
   await visible(link(giulia, 'Accessi')).first().click()
   await giulia.waitForURL('**/spazi/interno/accessi')
-  await giulia.getByRole('heading', { name: 'Interno', level: 1 }).waitFor()
+  await giulia.getByRole('heading', { name: 'Accessi', level: 1 }).waitFor()
   await giulia.getByText('Il lavoro quotidiano del team', { exact: true }).waitFor()
   await giulia.getByText('Gestore e referente', { exact: true }).waitFor()
   assert.equal(await removable(giulia, 'giulia Test').count(), 0)
   await Array.fromAsync(['Sospendi spazio', 'Archivia spazio'], async (name) => {
     assert.equal(await giulia.getByRole('button', { name }).count(), 0, name)
   })
-  await giulia.getByRole('heading', { name: 'Task senza responsabile' }).waitFor()
+  await giulia.getByRole('heading', { name: 'Senza responsabile' }).waitFor()
+  await giulia.getByText('#generale · 2', { exact: true }).waitFor()
   await giulia.getByRole('link', { name: /Scegliere il fornitore/u }).waitFor()
   assert.equal(await giulia.getByRole('link', { name: /Rileggere il contratto/u }).count(), 0)
 
@@ -64,13 +65,15 @@ test('the administrator removes a colleague from Interno without suspending the 
   await giulia.getByRole('link', { name: /Rileggere il contratto/u }).waitFor()
   assert.equal(await removable(giulia, 'luca Test').count(), 0)
 
-  await luca.goto('/c/generale')
+  await luca.goto('/spazi/interno/c/generale')
+  await visible(luca.getByRole('heading', { name: 'Pagina non disponibile', exact: true })).waitFor()
+  await luca.goto('/')
   await luca.waitForURL('**/spazi')
   await luca.getByRole('heading', { name: 'Non hai spazi attivi' }).waitFor()
   const { rows } = await db.$client.query(`SELECT "suspendedAt" FROM "user" WHERE email = 'luca@example.test'`)
   assert.deepEqual(rows, [{ suspendedAt: null }])
 
-  await link(giulia, 'Canali').click()
+  await visible(link(giulia, 'generale')).first().click()
   await giulia.waitForURL('**/c/generale')
   assert.deepEqual(app.errors, [])
 })

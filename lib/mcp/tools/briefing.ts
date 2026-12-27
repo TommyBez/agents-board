@@ -7,7 +7,8 @@ import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { inboxItem, inboxPage } from '@/lib/inbox/board'
 import { fieldFilter } from '@/lib/tasks/labels'
 import { holdsClaim, isTaskRoot } from '@/lib/tasks/permissions'
-import { decisionPage, taskQueuePage } from '@/lib/tasks/queue'
+import { taskQueuePage } from '@/lib/tasks/queue'
+import { stopOf } from '@/lib/tasks/stops'
 
 import { callerActor } from '../tasks/access'
 import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
@@ -23,7 +24,7 @@ export const briefingTools = [
     {
       title: 'Resume work with one compact read',
       description:
-        'Start or resume under a stable "as". Returns your identity, unread inbox previews, open assignments, live claims including unassigned work you took, and blocked or failed tasks you created. No writes or automatic claims. channel limits both the inbox and task queues. project limits tasks only. Pass inbox.cursor to wait_for_inbox with the same channel. Continue each list with its own cursor even after an empty page. Read the thread before acting.',
+        'Start or resume under a stable "as". Returns your identity, unread inbox previews, open assignments, live claims including unassigned work you took, and under decisions the questions and formal decisions that wait for the person you act for. No writes or automatic claims. channel limits both the inbox and task queues. project limits tasks only. Pass inbox.cursor to wait_for_inbox with the same channel. Continue each list with its own cursor even after an empty page. Read the thread before acting.',
       input: {
         channel: channelField.optional(),
         project: projectField.optional(),
@@ -35,7 +36,6 @@ export const briefingTools = [
       },
       errors: INBOX_ERRORS,
       target: { channel: 'channel' },
-      shared: {},
     },
     async ({ channel, project, limit, beforeInbox, afterAssigned, afterClaims, afterDecisions }, caller) => {
       const target = channel === undefined ? undefined : caller.channel(channel)
@@ -46,9 +46,7 @@ export const briefingTools = [
           return await Promise.all([
             taskQueuePage(caller.board, { ...filter, state: 'open', limit, after: afterAssigned }, handle),
             taskQueuePage(caller.board, { ...filter, state: 'claimed', limit, after: afterClaims }),
-            caller.board
-              .me()
-              .then(async ({ actor }) => await decisionPage(caller.board, { ...filter, by: actor, limit, after: afterDecisions })),
+            taskQueuePage(caller.board, { ...filter, state: 'blocked', limit, after: afterDecisions }),
           ])
         } catch (error) {
           if (target === undefined && needsChannel(error)) {
@@ -86,15 +84,18 @@ export const briefingTools = [
       if (!tasks) {
         return { ...result, channelRequired: true }
       }
-      const [assigned, claimed, decisions] = tasks
+      const [assigned, claimed, stopped] = tasks
       const visible = (row: ThreadSummaryView) => live.canRead(row.message.channel)
       const assignments = assigned.tasks.filter(visible)
       const actor = callerActor(caller)
       const claims = claimed.tasks.filter(visible).filter(({ message }) => isTaskRoot(message) && holdsClaim(actor, message))
-      const blocked = decisions.tasks.filter(visible)
+      const blocked = stopped.tasks.filter(visible)
       const context = await compactContext(
         caller,
         [...assignments, ...blocked].map(({ message }) => message)
+      )
+      const waiting = blocked.filter(
+        ({ message }) => isTaskRoot(message) && stopOf(message, context.decisions.get(message.id))?.waitsFor === caller.member.handle
       )
       return {
         ...result,
@@ -102,8 +103,8 @@ export const briefingTools = [
         afterAssigned: assigned.next,
         claims: claims.map((row) => compactTask(caller, row, context)).filter(Boolean),
         afterClaims: claimed.next,
-        decisions: blocked.flatMap((row) => compactTask(caller, row, context) ?? []),
-        afterDecisions: decisions.next,
+        decisions: waiting.flatMap((row) => compactTask(caller, row, context) ?? []),
+        afterDecisions: stopped.next,
       }
     }
   ),

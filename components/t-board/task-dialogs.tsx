@@ -6,8 +6,8 @@ import { DecisionRequestForm } from '@/components/ui/decision-form'
 import { FormDialog, Modal } from '@/components/ui/dialog'
 import type { FormDialogProps } from '@/components/ui/dialog'
 import { MAX_TASK_RESULT } from '@/lib/board/limits'
-import { threadIn } from '@/lib/channels/routes'
 import { snippet } from '@/lib/messages/snippet'
+import { threadIn } from '@/lib/spaces/routes'
 import { assignTask, cancelTask, convertToTask, requestDecision, setTaskNeeds, taskWork, updateTaskFields } from '@/lib/tasks/actions'
 import { askTitle } from '@/lib/tasks/decision-state'
 import { MAX_EXPECTED_LABEL } from '@/lib/tasks/expected-result'
@@ -16,6 +16,7 @@ import { ANSWER_TEXT, QUESTION_TEXT } from '@/lib/tasks/stops'
 import type { ChatMessage, ChatTask, Directory, ThreadDecisions } from '@/lib/types'
 
 import { AssigneeSelect } from './assignee-select'
+import { useAudience } from './audience-line'
 import { ChannelTasks, FieldInputs, NeedsInput } from './task-fields'
 import type { TaskList } from './task-fields'
 
@@ -43,16 +44,18 @@ const TaskDialog = ({ task, children, ...form }: Pick<TaskDialogProps, 'task'> &
 
 interface NoteProps extends Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, 'required' | 'placeholder'> {
   label: string
+  describedBy: string
   hint?: string
   value: string
   onChange: (value: string) => void
 }
 
-const Note = ({ label, hint, onChange, ...field }: NoteProps) => (
+const Note = ({ label, describedBy, hint, onChange, ...field }: NoteProps) => (
   <label className="label">
     {label}
     <textarea
       {...field}
+      aria-describedby={describedBy}
       className="field min-h-24 resize-y"
       data-autofocus
       maxLength={MAX_TASK_RESULT}
@@ -94,16 +97,15 @@ const FieldsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
       open={open}
       onClose={onClose}
     >
+      <FieldInputs
+        fields={fields}
+        onChange={(patch) => {
+          setFields({ ...fields, ...patch })
+        }}
+        list={list}
+      />
       <ChannelTasks list={list} onChange={setList}>
-        {(items) => (
-          <FieldInputs
-            fields={fields}
-            onChange={(patch) => {
-              setFields({ ...fields, ...patch })
-            }}
-            tasks={items}
-          />
-        )}
+        {() => null}
       </ChannelTasks>
     </TaskDialog>
   )
@@ -136,7 +138,8 @@ const NeedsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
   )
 }
 
-const QuestionDialog = ({ open, task, onClose }: TaskDialogProps) => {
+const QuestionDialog = ({ open, task, directory, onClose }: TaskDialogProps) => {
+  const audience = useAudience({ directory, channel: task.channel })
   const [text, setText] = useState('')
   const { title, label, hint } = QUESTION_TEXT
   return (
@@ -145,16 +148,18 @@ const QuestionDialog = ({ open, task, onClose }: TaskDialogProps) => {
       title={title}
       submit={title}
       disabled={!text.trim()}
+      audience={audience}
       action={async () => await taskWork({ id: task.id, epoch: task.epoch, action: 'question', text })}
       open={open}
       onClose={onClose}
     >
-      <Note label={label} hint={hint} required value={text} onChange={setText} />
+      <Note label={label} describedBy={audience.id} hint={hint} required value={text} onChange={setText} />
     </TaskDialog>
   )
 }
 
-const DecisionDialog = ({ open, task, decisions: { history, sides }, viewer, onEdit, onClose }: TaskDialogProps) => {
+const DecisionDialog = ({ open, task, decisions: { client, history, sides }, viewer, directory, onEdit, onClose }: TaskDialogProps) => {
+  const audience = useAudience({ directory, channel: task.channel })
   const { id, epoch, can } = task
   const previous = can.stopped ? history.at(0) : undefined
   const ask = () => {
@@ -166,9 +171,10 @@ const DecisionDialog = ({ open, task, decisions: { history, sides }, viewer, onE
         <TaskText task={task} />
         <DecisionRequestForm
           action={requestDecision.bind(null, { id, epoch, replaces: previous?.version })}
-          client={null}
+          client={client}
           sides={sides}
           writer={viewer}
+          audience={audience}
           previous={previous}
           onQuestion={can.question ? ask : undefined}
           onSuccess={onClose}
@@ -178,7 +184,8 @@ const DecisionDialog = ({ open, task, decisions: { history, sides }, viewer, onE
   )
 }
 
-const CompleteDialog = ({ open, task, onClose }: TaskDialogProps) => {
+const CompleteDialog = ({ open, task, directory, onClose }: TaskDialogProps) => {
+  const audience = useAudience({ directory, channel: task.channel })
   const [text, setText] = useState('')
   const { title } = TASK_EDITS.complete
   return (
@@ -186,11 +193,12 @@ const CompleteDialog = ({ open, task, onClose }: TaskDialogProps) => {
       task={task}
       title={title}
       submit={title}
+      audience={audience}
       action={async () => await taskWork({ id: task.id, epoch: task.epoch, action: 'complete', text })}
       open={open}
       onClose={onClose}
     >
-      <Note label="Risultato del lavoro" placeholder="Risultato o link…" value={text} onChange={setText} />
+      <Note label="Risultato del lavoro" describedBy={audience.id} placeholder="Risultato o link…" value={text} onChange={setText} />
     </TaskDialog>
   )
 }
@@ -214,7 +222,8 @@ const CancelDialog = ({ open, task, onClose }: TaskDialogProps) => {
 
 type AnswerDialogProps = Omit<TaskDialogProps, 'tasks' | 'decisions'> & { question: string }
 
-const AnswerDialog = ({ open, task, question, onClose }: AnswerDialogProps) => {
+const AnswerDialog = ({ open, task, directory, question, onClose }: AnswerDialogProps) => {
+  const audience = useAudience({ directory, channel: task.channel })
   const [text, setText] = useState('')
   const client = useRef<string | null>(null)
   return (
@@ -223,6 +232,7 @@ const AnswerDialog = ({ open, task, question, onClose }: AnswerDialogProps) => {
       title={ANSWER_TEXT.title}
       submit={ANSWER_TEXT.title}
       disabled={!text.trim()}
+      audience={audience}
       action={async () => {
         client.current ??= crypto.randomUUID()
         return await taskWork({ id: task.id, epoch: task.epoch, action: 'answer', text, clientId: client.current, question })
@@ -233,6 +243,7 @@ const AnswerDialog = ({ open, task, question, onClose }: AnswerDialogProps) => {
       <p className="bg-agent-soft rounded-lg p-3 text-sm wrap-anywhere">{question}</p>
       <Note
         label={ANSWER_TEXT.label}
+        describedBy={audience.id}
         hint="Solo su T-Board"
         required
         value={text}
@@ -284,10 +295,12 @@ export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }:
   const router = useRouter()
   const [assignee, setAssignee] = useState<string | null>(null)
   const [expected, setExpected] = useState('')
+  const audience = useAudience({ directory, channel: message.channel })
   return (
     <FormDialog
       title="Trasforma in task"
       submit="Crea task"
+      audience={audience}
       action={async () => await convertToTask({ id: message.id, assignee, expected })}
       onSuccess={() => {
         if (base !== undefined) {
@@ -302,6 +315,7 @@ export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }:
       <label className="label">
         Risultato atteso (facoltativo)
         <textarea
+          aria-describedby={audience.id}
           className="field"
           rows={2}
           maxLength={MAX_EXPECTED_LABEL}

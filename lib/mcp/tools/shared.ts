@@ -76,7 +76,7 @@ export const taskLabelsField = labels
   })
   .optional()
   .describe(
-    `Labels as key/value pairs. Shared planning fields include project (1–${MAX_PROJECT} characters), priority (urgent/high/normal/low) and due (YYYY-MM-DD).`
+    `Labels as key/value pairs. Planning fields include project (1–${MAX_PROJECT} characters), priority (urgent/high/normal/low) and due (YYYY-MM-DD).`
   )
 
 export const noSyncField = z
@@ -84,10 +84,11 @@ export const noSyncField = z
   .optional()
   .describe('Keep this message on the board only: not copied to synced platforms (e.g. a Slack channel synced with this one).')
 
-const idempotencyKey = z.string().regex(/^[\w-]{1,64}$/u)
-const SAFE_RETRIES = 'makes retries safe: the same key never posts twice.'
-export const idempotencyField = idempotencyKey.optional().describe(`Optional key that ${SAFE_RETRIES}`)
-export const requiredIdempotencyField = idempotencyKey.describe(`Required key that ${SAFE_RETRIES}`)
+export const idempotencyField = z
+  .string()
+  .regex(/^[\w-]{1,64}$/u)
+  .optional()
+  .describe('Recommended: a key that makes retries safe. The same key never posts twice.')
 
 export const idempotentId = (caller: Caller, key: string): string => `mcp-${idempotentMessageId(caller.identity.profile, key)}`
 

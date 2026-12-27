@@ -20,8 +20,7 @@ import { field } from '@/lib/form-data'
 import { followHome } from '@/lib/inbox/board'
 import { runAction } from '@/lib/run-action'
 import { spacesOf } from '@/lib/spaces/membership'
-import { spaceReturn } from '@/lib/spaces/return'
-import { agentSettingsPath } from '@/lib/spaces/routes'
+import { agentSettingsPath, spaceReturn } from '@/lib/spaces/routes'
 
 export const completeOnboarding = async (params: PageParams, formData: FormData): Promise<ActionResult> =>
   await keepValues(
@@ -37,9 +36,7 @@ export const completeOnboarding = async (params: PageParams, formData: FormData)
         if (issue) {
           return { ok: false, error: HANDLE_PROBLEMS[issue] }
         }
-        if (me.internal) {
-          await ensureBoardActor(handle)
-        }
+        await ensureBoardActor(handle)
         if (!(await onboard(me.userId, handle, name.value))) {
           return { ok: false, error: HANDLE_PROBLEMS.taken }
         }

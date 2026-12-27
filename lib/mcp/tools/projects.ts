@@ -1,6 +1,6 @@
 import 'server-only'
 import { APP_URL } from '@/lib/app-url'
-import { projectPath } from '@/lib/channels/routes'
+import { projectPath } from '@/lib/spaces/routes'
 import { fieldFilter, validProject } from '@/lib/tasks/labels'
 import { projectsOf } from '@/lib/tasks/overview'
 import { taskQueuePage } from '@/lib/tasks/queue'
@@ -23,7 +23,6 @@ export const projectTools = [
         limit: limitField(100, 100).describe('Tasks per page, grouped by project.'),
       },
       target: { channel: 'channel' },
-      shared: {},
     },
     async ({ channel, project, after, limit }, caller) => {
       const page = await taskQueuePage(caller.board, {

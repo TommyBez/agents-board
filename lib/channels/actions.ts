@@ -6,11 +6,11 @@ import { redirect } from 'next/navigation'
 import { normalizeHandle } from '@/lib/accounts/handles'
 import type { ActionResult } from '@/lib/action-result'
 import { runInSpace } from '@/lib/run-action'
+import { channelPath, schedulesNoticePath } from '@/lib/spaces/routes'
 
 import * as channels from './manage'
 import type { Addition, Opening } from './manage'
-import { CHANNEL_PATTERN } from './policy'
-import { channelPath, HOME_PATH, SCHEDULES_NOTICE_PATH } from './routes'
+import { CHANNEL_PATTERN, HOME_CHANNEL } from './policy'
 
 const OPENING_REFUSALS: Record<Extract<Opening, { ok: false }>['reason'], string> = {
   name_taken: 'Questo nome è già in uso.',
@@ -29,7 +29,7 @@ const arrive = (path: string): never => {
   redirect(path)
 }
 
-const leave = (stopped: boolean): never => arrive(stopped ? HOME_PATH : SCHEDULES_NOTICE_PATH)
+const leave = (space: string, stopped: boolean): never => arrive(stopped ? channelPath(space, HOME_CHANNEL) : schedulesNoticePath(space))
 
 const settled = (stopped: boolean, done: string): ActionResult =>
   stopped ? { ok: true } : { ok: true, warning: `${done} Alcuni messaggi programmati potrebbero ancora partire.` }
@@ -48,7 +48,7 @@ export const createChannel = async (input: { space: string; name: string; isPriv
       return { ok: false, error: 'Usa lettere minuscole, numeri e trattini.' }
     }
     const opening = await channels.openChannel(space, name, { userId, isPrivate: input.isPrivate })
-    return opening.ok ? arrive(channelPath(name)) : { ok: false, error: OPENING_REFUSALS[opening.reason] }
+    return opening.ok ? arrive(channelPath(space.path, name)) : { ok: false, error: OPENING_REFUSALS[opening.reason] }
   })
 
 export const addChannelMember = async (input: MemberTarget): Promise<ActionResult> =>
@@ -66,7 +66,7 @@ export const removeChannelMember = async (input: MemberTarget): Promise<ActionRe
   await runInSpace(input.space, async ({ member: { userId }, space }) => {
     const { left, stopped } = await channels.removeFromChannel(userId, space, input.channel, normalizeHandle(input.handle))
     if (left) {
-      return leave(stopped)
+      return leave(input.space, stopped)
     }
     refresh()
     return settled(stopped, 'Accesso rimosso.')
@@ -76,7 +76,7 @@ export const archiveChannel = async ({ space, channel, leaving = false }: Channe
   await runInSpace(space, async (session) => {
     const { stopped } = await channels.archiveChannel(session.member.userId, session.space, channel)
     if (leaving) {
-      return leave(stopped)
+      return leave(space, stopped)
     }
     revalidatePath('/', 'layout')
     return settled(stopped, 'Canale archiviato.')

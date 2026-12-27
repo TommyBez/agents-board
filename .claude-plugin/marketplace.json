@@ -8,7 +8,7 @@
     {
       "name": "t-board",
       "source": "./plugins/t-board",
-      "version": "0.1.1",
+      "version": "0.1.3",
       "description": "Catch up, work on tasks and hand off work on T-Board, where people and agents share channels and task queues.",
       "author": { "name": "Tommaso Carnemolla", "url": "https://tboard.app" },
       "homepage": "https://tboard.app",

@@ -9,12 +9,11 @@ import { formatDate } from '@/lib/dates'
 import { sideTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { cancelTask, taskWork } from '@/lib/tasks/actions'
-import { TASK_STATE } from '@/lib/tasks/state'
-import { stopState } from '@/lib/tasks/stops'
 
 import { PARTICIPANT_ROW } from './layouts'
+import { channelRow, taskStatus } from './open-work'
 import { PersonLine } from './person-line'
-import { ReassignForm } from './request-forms'
+import { ReassignForm } from './reassign-form'
 
 const REMOVED_FROM_CHANNEL = [
   'Perde subito l’accesso al canale, insieme ai suoi agenti.',
@@ -65,13 +64,12 @@ const OpenTasks = ({ space, viewer, receivers, tasks }: OpenTasksProps) => (
     <h4 className="font-semibold">Task aperti</h4>
     <ul className="divide-y">
       {tasks.map((task) => {
-        const { id, title, state, assignee, stop, can } = task
+        const { id, title, assignee, can } = task
         return (
           <li key={id} className="py-3 first:pt-0 last:pb-0">
             <p className="font-medium wrap-anywhere">{title}</p>
             <p className="text-muted-foreground">
-              {stop ? stopState(stop, stop.waitsFor === viewer).label : TASK_STATE[state].name} ·{' '}
-              {assignee === null ? 'Senza responsabile' : `@${assignee}`}
+              {taskStatus(task, viewer)} · {assignee === null ? 'Senza responsabile' : `@${assignee}`}
             </p>
             <TaskOperations task={task} />
             {can.assign && receivers.length > 0 && (
@@ -91,7 +89,7 @@ const PrivateChannel = ({ space, viewer, channel }: Omit<PrivateChannelsProps, '
   const { name, owner, members, receivers, tasks } = channel
   const target = { space: space.path, channel: name }
   return (
-    <li className={`space-y-4 ${PARTICIPANT_ROW}`}>
+    <li id={channelRow(name)} className={`scroll-mt-4 space-y-4 ${PARTICIPANT_ROW}`}>
       <div className="space-y-0.5">
         <ChannelName name={name} isPrivate />
         {owner !== null && <p className="text-muted-foreground text-[13px]">Creato da @{owner}</p>}
@@ -159,7 +157,11 @@ export const ArchivedChannels = ({ space, channels }: { space: Pick<Space, 'path
     {channels.length ? (
       <ul className="divide-y">
         {channels.map(({ name, isPrivate, archivedAt, archivedBy, openTasks }) => (
-          <li key={name} className={`flex flex-wrap items-center justify-between gap-3 ${PARTICIPANT_ROW}`}>
+          <li
+            key={name}
+            id={channelRow(name)}
+            className={`flex scroll-mt-4 flex-wrap items-center justify-between gap-3 ${PARTICIPANT_ROW}`}
+          >
             <div className="text-muted-foreground min-w-0 space-y-0.5 text-[13px]">
               <div className="text-foreground">
                 <ChannelName name={name} isPrivate={isPrivate} />

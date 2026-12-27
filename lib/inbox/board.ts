@@ -81,20 +81,23 @@ export const workspaceInbox = async (handle: string, access: ChannelAccess, view
   return { items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)), older: nextPosition(next) }
 }
 
-const collectInbox = async (handle: string, access: ChannelAccess, view: InboxView) => {
+export const collectInbox = async (handle: string, access: ChannelAccess, view: InboxView, limit: number, pageSize = limit) => {
   const { items, next } = await collectPages(
     async (before, collected) => {
-      const page = await workspaceInbox(handle, access, view, Math.min(INBOX_PAGE, INBOX_LIMIT - collected), before)
+      const page = await workspaceInbox(handle, access, view, Math.min(pageSize, limit - collected), before)
       return { items: page.items, cursor: page.older }
     },
-    { maxItems: INBOX_LIMIT }
+    { maxItems: limit }
   )
   return { items, more: Boolean(next) }
 }
 
 export const inboxRows = async (session: SpaceSession, view: InboxView): Promise<{ items: InboxRow[]; more: boolean }> => {
   const { member, access } = session
-  const [{ items, more }, rendererOf] = await Promise.all([collectInbox(member.handle, access, view), messageRenderer(session)])
+  const [{ items, more }, rendererOf] = await Promise.all([
+    collectInbox(member.handle, access, view, INBOX_LIMIT, INBOX_PAGE),
+    messageRenderer(session),
+  ])
   const render = await rendererOf(items.flatMap(({ first, last }) => [first, last]))
   return { items: items.map((item) => inboxItem(item, render)), more }
 }

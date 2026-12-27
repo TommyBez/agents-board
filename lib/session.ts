@@ -8,7 +8,7 @@ import { nextStep } from '@/lib/accounts/entry'
 import { readAccount } from '@/lib/accounts/membership'
 import type { Member } from '@/lib/accounts/membership'
 import { auth } from '@/lib/auth'
-import type { ReturnTarget } from '@/lib/spaces/return'
+import type { ReturnTarget } from '@/lib/spaces/routes'
 
 export type SessionUser = Member & { email: string }
 export type SessionMember = Extract<SessionUser, { onboarded: true }>
