@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { button, draft, link, review } from '../../lib/testing/web/space-fixtures.mjs'
+import { button, draft, review } from '../../lib/testing/web/space-fixtures.mjs'
 import { createMember, suspend } from '../../lib/testing/workspace.mjs'
 import { checkLayout, db, focused, workspace } from './helpers.mjs'
 
@@ -23,11 +23,16 @@ test('the same form invites from the administration and from a space, with the k
   await studio.goto('/admin')
   const space = studio.getByRole('combobox', { name: 'Spazio' })
   await space.waitFor()
-  assert.deepEqual(await space.locator('option').allTextContents(), ['Scegli uno spazio', 'Interno'])
+  assert.deepEqual(await space.locator('option').allTextContents(), ['Scegli uno spazio', 'Interno', '+ Nuovo spazio'])
   assert.equal(await space.inputValue(), '')
-  await link(studio, 'Nuovo spazio').click()
+  await space.selectOption({ label: '+ Nuovo spazio' })
   await studio.waitForURL('**/spazi?nuovo=1')
   await focused(studio, studio.getByLabel('Nome del cliente'))
+  await studio.getByLabel('Nome del cliente').fill('Spazio in preparazione')
+  await studio.getByLabel('Su cosa lavorerete?').fill('Materiale per il lancio')
+  await button(studio, 'Salva bozza').click()
+  await button(studio, 'Attiva spazio').waitFor()
+  assert.equal(await studio.getByText('Invita persona', { exact: true }).count(), 0)
   await draft(studio, 'Aurora')
   assert.equal(await studio.getByLabel('Indirizzo email').inputValue(), '')
 
@@ -51,10 +56,8 @@ test('the same form invites from the administration and from a space, with the k
   await studio.keyboard.press('Tab')
   await focused(studio, studio.getByRole('checkbox', { name: 'Può collegare il proprio agente' }))
   await studio.keyboard.press('Space')
-  await studio.keyboard.press('Tab')
-  await studio.keyboard.press('Enter')
   const summary = heading(studio, 'dario@example.test entra in Aurora come Cliente')
-  await focused(studio, summary)
+  await summary.waitFor()
   await studio
     .getByText(
       /^Vedrà i canali pubblici con tutta la cronologia: .+\. Questo invito non dà accesso ai canali privati né ad altri spazi\.$/u
@@ -63,16 +66,9 @@ test('the same form invites from the administration and from a space, with the k
   await studio.getByText('Può scrivere, ma non collegare agenti. L’invito vale 7 giorni.', { exact: true }).waitFor()
   await checkLayout(studio, 'invite-summary')
   await studio.setViewportSize(DESKTOP)
-  await summary.focus()
-  await studio.keyboard.press('Tab')
-  await focused(studio, button(studio, 'Modifica'))
-  await studio.keyboard.press('Enter')
-  await focused(studio, space)
   assert.equal(await address.inputValue(), 'dario@example.test')
-  await tabTo(studio, studio.getByRole('checkbox', { name: 'Può collegare il proprio agente' }))
+  await studio.getByRole('checkbox', { name: 'Può collegare il proprio agente' }).focus()
   await studio.keyboard.press('Space')
-  await studio.keyboard.press('Enter')
-  await focused(studio, summary)
   await studio.getByText('Può scrivere e collegare il proprio agente. L’invito vale 7 giorni.', { exact: true }).waitFor()
   await tabTo(studio, button(studio, 'Invia invito in Aurora'))
   await studio.keyboard.press('Enter')
@@ -85,11 +81,11 @@ test('the same form invites from the administration and from a space, with the k
   assert.equal(await address.inputValue(), '')
 
   await studio.goto('/spazi/interno/accessi')
+  await studio.getByText('Invita persona', { exact: true }).click()
   const invite = studio.locator('form').filter({ has: studio.getByLabel('Indirizzo email') })
   await invite.getByLabel('Indirizzo email').fill('luca@example.test')
   assert.equal(await invite.getByRole('radio').count(), 0)
-  await button(studio, 'Controlla invito').click()
-  await focused(studio, heading(studio, 'luca@example.test entra in Interno come Team'))
+  await heading(studio, 'luca@example.test entra in Interno come Team').waitFor()
   await studio.getByText(/^Vedrà tutti i canali pubblici del team con tutta la cronologia: #generale\. /u).waitFor()
   await button(studio, 'Invia invito in Interno').click()
   await studio.getByText('Invito in Interno inviato a luca@example.test.', { exact: true }).waitFor()

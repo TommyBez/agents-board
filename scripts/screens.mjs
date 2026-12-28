@@ -353,7 +353,7 @@ export const screens = {
     members: ['giulia'],
     seed: adminRequest,
     act: reviewRequest,
-    ready: ['text=Con Giulia, sui testi della campagna Aurora', 'role=button[name="Controlla invito"] >> nth=0'],
+    ready: ['text=Con Giulia, sui testi della campagna Aurora', 'role=button[name="Invia invito in Aurora"] >> nth=0'],
   },
   'admin-summary': {
     shows: 'Administration, the summary of the invitation for Anna before it is sent',
@@ -361,7 +361,6 @@ export const screens = {
     seed: adminRequest,
     act: async (page) => {
       await reviewRequest(page)
-      await button(page, 'Controlla invito').first().click()
     },
     ready: ['text="anna@example.test entra in Aurora come Cliente"', 'role=button[name="Invia invito in Aurora"]'],
   },

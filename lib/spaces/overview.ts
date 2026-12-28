@@ -4,10 +4,9 @@ import { cache } from 'react'
 
 import { mapInBatches } from '@/lib/batches'
 import { handleOf } from '@/lib/board/actors'
-import { needsChannel } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
-import { scopedBoard } from '@/lib/board/scope'
+import { readBoards } from '@/lib/board/scope'
 import { channelAccess } from '@/lib/channels/visibility'
 import type { Channel } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
@@ -30,7 +29,7 @@ const SPACES_AT_ONCE = 4
 const TASK_PAGE = 100
 const RECENT_TASKS = 50
 const DELIVERIES = 10
-const UNREAD_LIMIT = 200
+const UNREAD_PAGE = 200
 
 export interface SpaceUnread {
   count: number
@@ -65,17 +64,16 @@ export interface Overview {
   assigned: TaskRow[]
   created: TaskRow[]
   follow: TaskRow[]
-  partial: SpaceOption[]
 }
 
-const unreadInbox = cache(async ({ userId, handle }: SessionMember): Promise<{ items: UnreadItem[]; more: boolean }> => {
+const unreadInbox = cache(async ({ userId, handle }: SessionMember, depth: number): Promise<{ items: UnreadItem[]; more: boolean }> => {
   const access = await channelAccess(db, userId, {})
-  const { items, more } = await collectInbox(handle, access, 'unread', UNREAD_LIMIT)
+  const { items, more } = await collectInbox(handle, access, 'unread', depth * UNREAD_PAGE, UNREAD_PAGE)
   return { items: items.map((item) => ({ channel: access.at(item.first.channel), item })), more }
 })
 
-export const unreadBySpace = async (member: SessionMember): Promise<ReadonlyMap<string, SpaceUnread>> => {
-  const { items, more } = await unreadInbox(member)
+export const unreadBySpace = async (member: SessionMember, depth = 1): Promise<ReadonlyMap<string, SpaceUnread>> => {
+  const { items, more } = await unreadInbox(member, depth)
   const unread = new Map<string, SpaceUnread>()
   for (const { channel } of items) {
     unread.set(channel.space, { count: (unread.get(channel.space)?.count ?? 0) + 1, more })
@@ -83,29 +81,26 @@ export const unreadBySpace = async (member: SessionMember): Promise<ReadonlyMap<
   return unread
 }
 
-const listedTasks = async ({ access, member }: SpaceSession): Promise<ThreadSummaryView[] | null> => {
-  try {
-    const board = scopedBoard(access, member.handle)
-    const [open, ...recent] = await Promise.all([
-      collectPages(async (after) => {
-        const { tasks, next } = await taskQueuePage(board, { state: 'open', after, limit: TASK_PAGE })
-        return { items: tasks, cursor: next }
-      }),
-      ...(['failed', 'completed'] as const).map(async (state) => await board.tasks.list({ state, latest: true, limit: RECENT_TASKS })),
-    ])
-    return [...open.items, ...recent.flatMap(({ tasks }) => tasks)]
-  } catch (error) {
-    if (needsChannel(error)) {
-      return null
-    }
-    throw error
-  }
+const listedTasks = async ({ access, member }: SpaceSession): Promise<ThreadSummaryView[]> => {
+  const groups = await Promise.all(
+    readBoards(access, member.handle).map(async (board) => {
+      const [open, ...recent] = await Promise.all([
+        collectPages(async (after) => {
+          const { tasks, next } = await taskQueuePage(board, { state: 'open', after, limit: TASK_PAGE })
+          return { items: tasks, cursor: next }
+        }),
+        ...(['failed', 'completed'] as const).map(async (state) => await board.tasks.list({ state, latest: true, limit: RECENT_TASKS })),
+      ])
+      return [...open.items, ...recent.flatMap(({ tasks }) => tasks)]
+    })
+  )
+  const live = await access.recheck()
+  return groups.flat().filter(({ message }) => live.canRead(message.channel))
 }
 
 const readSpace = async (member: SessionMember, space: Space, unread: UnreadItem[]) => {
   const session = await sessionIn(member, space)
-  const listed = await listedTasks(session)
-  const summaries = listed ?? []
+  const summaries = await listedTasks(session)
   const context = await taskContext(
     session,
     summaries.map(({ message }) => message)
@@ -126,7 +121,7 @@ const readSpace = async (member: SessionMember, space: Space, unread: UnreadItem
       message === null && unreadFrom !== null ? { unread: unreadFrom } : undefined
     ),
   }))
-  return { tasks, messages, partial: listed ? [] : [space] }
+  return { tasks, messages }
 }
 
 type TaskGroup = 'waiting' | 'assigned' | 'created' | 'follow'
@@ -148,8 +143,8 @@ const groupFor =
     return space.side === 'team' && (needsReview(state) || (isOpen(state) && !assignee)) ? 'follow' : null
   }
 
-export const overview = async (member: SessionMember): Promise<Overview> => {
-  const [spaces, { items, more }] = await Promise.all([openSpaces(db, member.userId), unreadInbox(member)])
+export const overview = async (member: SessionMember, depth = 1): Promise<Overview> => {
+  const [spaces, { items, more }] = await Promise.all([openSpaces(db, member.userId), unreadInbox(member, depth)])
   const read = await mapInBatches(
     spaces,
     SPACES_AT_ONCE,
@@ -171,6 +166,5 @@ export const overview = async (member: SessionMember): Promise<Overview> => {
     assigned: inGroup('assigned'),
     created: [...created.filter(({ task }) => task.state !== 'completed'), ...delivered.slice(0, DELIVERIES)],
     follow: inGroup('follow'),
-    partial: read.flatMap(({ partial }) => partial),
   }
 }

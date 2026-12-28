@@ -105,15 +105,13 @@ C’è un solo modulo di invito. Si apre da tre punti.
 | **Amministrazione** → **Invita una persona** | Da scegliere, senza preselezione | Da compilare |
 | **Amministrazione** → richiesta dal pubblico → **Approva** | Da scegliere, senza preselezione | Email già inserita, nome e risposta in vista |
 
-**Se il cliente non ha ancora uno spazio.** L’amministratore sceglie **Nuovo spazio** in `/spazi`, inserisce nome e scopo e salva la bozza. In **Accessi** sceglie **Attiva spazio** e può invitare le persone.
+**Se il cliente non ha ancora uno spazio.** L’amministratore sceglie **Nuovo spazio** in `/spazi`, inserisce nome e scopo e preme **Crea spazio**. In **Accessi** trova già aperto il modulo di invito. Con **Salva bozza** può rimandare l’attivazione.
 
 In **Amministrazione** si sceglie solo tra gli spazi attivi. Se Aurora non c’è, **Nuovo spazio** porta a crearla.
 
 ### Chi invita
 
-**1 · Invita una persona.** Chiede lo spazio, se non è già deciso, l’indirizzo email, la parte e se la persona può collegare un agente. La parte non è preselezionata. Se lo spazio è Interno la domanda sulla parte non compare. Il pulsante è **Controlla invito**.
-
-**2 · Riepilogo.** È la schermata che oggi manca in **Amministrazione**. Dice dove entra la persona e che cosa vedrà, prima di inviare.
+**1 · Invita una persona.** Chiede lo spazio, se non è già deciso, l’indirizzo email, la parte e se la persona può collegare un agente. La parte non è preselezionata. Se lo spazio è Interno la domanda sulla parte non compare. Il riepilogo dei permessi appare nel modulo prima dell’invio.
 
 > **anna@example.test entra in Aurora come Cliente**
 >
@@ -121,11 +119,11 @@ In **Amministrazione** si sceglie solo tra gli spazi attivi. Se Aurora non c’�
 >
 > Può scrivere e collegare il proprio agente. L’invito vale 7 giorni.
 >
-> **Modifica** · **Invia invito in Aurora**
+> **Invia invito in Aurora**
 
 Per un collega la stessa schermata dice “luca@example.test entra in **Interno** come **Team**. Vedrà tutti i canali pubblici del team”.
 
-**3 · Esito.** “Invito in Aurora inviato a anna@example.test.” L’invito compare nell’elenco di **Accessi** con gli stati di oggi: **Inviato**, **Invio non confermato**, **Accettato**, **Scaduto**, **Revocato**. **Reinvia** crea un link nuovo e annulla il precedente, solo per quello spazio.
+**2 · Esito.** “Invito in Aurora inviato a anna@example.test.” L’invito compare nell’elenco di **Accessi** con gli stati di oggi: **Inviato**, **Invio non confermato**, **Accettato**, **Scaduto**, **Revocato**. **Reinvia** crea un link nuovo e annulla il precedente, solo per quello spazio.
 
 ### Chi riceve
 

@@ -7,6 +7,7 @@ import { unreadBySpace } from '@/lib/spaces/overview'
 
 interface UnreadCountProps {
   me: SessionMember
+  depth?: number
   space: string
 }
 
@@ -18,8 +19,8 @@ export const UnreadCount = (props: UnreadCountProps) => (
   </RegionError>
 )
 
-const Count = async ({ me, space }: UnreadCountProps) => {
-  const spaces = await unreadBySpace(me)
+const Count = async ({ me, space, depth }: UnreadCountProps) => {
+  const spaces = await unreadBySpace(me, depth)
   const unread = spaces.get(space)
   if (!unread) {
     return null

@@ -1,17 +1,14 @@
 'use client'
 
 import { CircleCheckBig } from 'lucide-react'
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-import { channelTasksPath } from '@/lib/spaces/routes'
 import { compareTasks, concerns, mine, projectsOf } from '@/lib/tasks/overview'
 import type { TasksPage } from '@/lib/tasks/queries'
 import { LANES, laneFor } from '@/lib/tasks/state'
 import type { ChatTask, Directory, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-import { DirectoryChannelSelect } from './channel-select'
 import { useDates } from './dates'
 import { Empty } from './empty'
 import { KANBAN, KANBAN_LANE, KANBAN_WIDTH, ROW_LIST } from './row-layout'
@@ -21,7 +18,6 @@ import type { TaskLayout } from './task-filter-bar'
 import { isFiltering, matchesFilters, matchesStatus, NO_FILTERS, STATUS_FILTERS } from './task-filters'
 import type { TaskFilters } from './task-filters'
 import { ProjectCards, ProjectStatus } from './task-progress'
-import { useSpace } from './use-space'
 import { useWideEnough } from './use-wide-enough'
 
 export type TaskBoardMode =
@@ -57,8 +53,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
   const today = localDay ?? ''
   const inChannel = mode.kind === 'channel'
   const personal = mode.kind === 'mine'
-  const router = useRouter()
-  const space = useSpace()
+
   const [pane, wide] = useWideEnough(KANBAN_WIDTH)
   const [preferred, setPreferred] = useState<TaskLayout | null>(null)
   const defaults: TaskFilters = { ...NO_FILTERS, status: personal ? 'open' : 'all' }
@@ -72,7 +67,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
   const reset = () => {
     setFilters(defaults)
   }
-  const more = Boolean(page.next)
+
   const tasks = page.items.filter((task) => belongsTo(task, mode, viewer) && (!filters.scope || task.channel === filters.scope))
   const projects = projectsOf(tasks)
   const visible = tasks.filter((task) => matchesFilters(task, filters, { viewer, today })).toSorted(compareTasks)
@@ -80,14 +75,14 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
   return (
     <div className="scroll-pane @container" ref={pane}>
       <div className="page space-y-5">
-        <BoardOverview mode={mode} tasks={tasks} projects={projects} partial={more} />
+        <BoardOverview mode={mode} tasks={tasks} projects={projects} />
         <TaskFilterBar
           statusItems={STATUS_FILTERS.map(([value, label]) => {
             if (!personal) {
               return { value, label }
             }
             const count = tasks.filter((task) => matchesStatus(task, value, { viewer, today })).length
-            return { value, label: `${label} · ${count}${more ? '+' : ''}` }
+            return { value, label: `${label} · ${count}` }
           })}
           filters={filters}
           onChange={change}
@@ -104,28 +99,12 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
           related={involvedIn(tasks)}
           projects={projects.map(({ name }) => name)}
         />
-        {more && <p className="subtle">Sono caricati solo i primi {page.items.length} task: conteggi e filtri non includono gli altri.</p>}
-        {page.channelRequired === true && (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="subtle">Canale richiesto</p>
-            <DirectoryChannelSelect
-              directory={directory}
-              compact
-              className="min-w-40"
-              label="Scegli un canale"
-              value=""
-              onChange={(value) => {
-                router.push(channelTasksPath(space, value))
-              }}
-            />
-          </div>
-        )}
-        {page.channelRequired !== true && visible.length > 0 && (
+        {visible.length > 0 && (
           <TaskResults layout={layout} tasks={visible} base={base} showChannel={!inChannel} showProject={mode.kind !== 'project'} />
         )}
-        {page.channelRequired !== true && !visible.length && (
+        {!visible.length && (
           <div className="pt-[5vh]">
-            <Empty icon={CircleCheckBig} title={filtering || more ? 'Nessun task corrispondente' : emptyTitle} />
+            <Empty icon={CircleCheckBig} title={filtering ? 'Nessun task corrispondente' : emptyTitle} />
           </div>
         )}
       </div>
@@ -137,12 +116,11 @@ interface BoardOverviewProps {
   mode: TaskBoardMode
   tasks: ChatTask[]
   projects: ReturnType<typeof projectsOf>
-  partial: boolean
 }
 
-const BoardOverview = ({ mode, tasks, projects, partial }: BoardOverviewProps) => {
+const BoardOverview = ({ mode, tasks, projects }: BoardOverviewProps) => {
   if (mode.kind === 'project' && tasks.length > 0) {
-    return <ProjectStatus items={tasks} partial={partial} />
+    return <ProjectStatus items={tasks} />
   }
   if (mode.kind === 'all' && projects.length > 0) {
     return <ProjectCards projects={projects} />

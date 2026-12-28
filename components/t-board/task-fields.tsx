@@ -69,9 +69,10 @@ interface FieldInputsProps {
   fields: TaskFields
   onChange: (fields: Partial<TaskFields>) => void
   list: TaskList
+  withDue?: boolean
 }
 
-export const FieldInputs = ({ fields, onChange, list }: FieldInputsProps) => (
+export const FieldInputs = ({ fields, onChange, list, withDue = true }: FieldInputsProps) => (
   <>
     <Autocomplete
       value={fields.project}
@@ -101,12 +102,14 @@ export const FieldInputs = ({ fields, onChange, list }: FieldInputsProps) => (
         icon: <Flag size={14} className={cn('shrink-0', PRIORITY_TONES[value])} fill="currentColor" />,
       }))}
     />
-    <DueDate
-      value={fields.due}
-      onChange={(due) => {
-        onChange({ due })
-      }}
-    />
+    {withDue && (
+      <DueDate
+        value={fields.due}
+        onChange={(due) => {
+          onChange({ due })
+        }}
+      />
+    )}
   </>
 )
 
@@ -159,7 +162,7 @@ export const NeedsInput = ({
   )
 }
 
-const DueDate = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
+export const DueDate = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
   const id = useId()
   return (
     <div className="label">

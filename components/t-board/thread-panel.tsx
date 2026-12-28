@@ -9,7 +9,6 @@ import { useRouter } from 'next/navigation'
 import { Fragment, Suspense, use, useLayoutEffect, useOptimistic, useRef, useTransition } from 'react'
 
 import { attempt } from '@/components/ui/action-form'
-import { MAX_THREAD_REPLIES } from '@/lib/board/limits'
 import { updateInbox } from '@/lib/inbox/actions'
 import { channelPath, openPath, pagedPath, threadIn } from '@/lib/spaces/routes'
 import type { ThreadJump } from '@/lib/spaces/routes'
@@ -178,7 +177,12 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
           )}
         </div>
         {data.earlier && (
-          <Link href={threadIn(base, id, { ...jump, all: true })} replace scroll={false} className="button small mx-auto my-2 flex w-fit">
+          <Link
+            href={threadIn(base, id, { ...jump, replies: (jump.replies ?? 1) + 1 })}
+            replace
+            scroll={false}
+            className="button small mx-auto my-2 flex w-fit"
+          >
             Mostra le risposte precedenti
           </Link>
         )}
@@ -195,19 +199,6 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
             <ThreadMessage message={reply} highlight={target === reply.id} match={find.term} directory={directory} readOnly={readOnly} />
           </Fragment>
         ))}
-        {data.truncated && (
-          <div className="mx-5 my-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[13px]">
-            <span className="subtle">Mostrate le prime {MAX_THREAD_REPLIES.toLocaleString('it')} risposte</span>
-            <Link
-              href={threadIn(base, root.id, { pages: jump.pages })}
-              replace
-              scroll={false}
-              className="text-primary font-medium hover:underline"
-            >
-              Vai alle ultime risposte
-            </Link>
-          </div>
-        )}
       </div>
       <div className="shrink-0 px-5">
         <TypingStatus items={typing} thread={root.id} />

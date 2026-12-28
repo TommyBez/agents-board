@@ -72,7 +72,7 @@ interface ThreadProps {
 
 const Thread = async ({ space, base, id, jump, markRead }: ThreadProps) => {
   const [data, viewer, readOnly] = await Promise.all([
-    thread(space, id, jump.all === true || jump.find !== undefined, jump.unread ?? ''),
+    thread(space, id, jump.all === true || jump.find !== undefined, jump.unread ?? '', jump.replies ?? 1),
     viewerActor(space),
     previewing(space),
   ])

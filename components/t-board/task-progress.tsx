@@ -62,7 +62,7 @@ const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue 
   )
 }
 
-export const ProjectStatus = ({ items, partial }: { items: ChatTask[]; partial: boolean }) => {
+export const ProjectStatus = ({ items }: { items: ChatTask[] }) => {
   const { done, total, blocked, progress } = progressOf(items)
   const people = [
     ...new Map(
@@ -77,7 +77,7 @@ export const ProjectStatus = ({ items, partial }: { items: ChatTask[]; partial: 
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
           <span className="font-medium tabular-nums">
-            {done} di {total} completati{partial && ' · parziale'}
+            {done} di {total} completati
           </span>
           {blocked > 0 && <span className="text-destructive font-medium">{blocked} da verificare</span>}
         </div>

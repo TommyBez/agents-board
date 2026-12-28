@@ -6,15 +6,13 @@ import { ArrowRight } from 'lucide-react'
 import { FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 import { ActionForm } from '@/components/ui/action-form'
 import { focusOnMount } from '@/components/ui/focus'
-import { body } from '@/components/ui/panel'
 import { openSpaceDraft } from '@/lib/spaces/actions'
 import { MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
 
-export const SpaceDraftForm = ({ owner, focused }: { owner: string; focused: boolean }) => (
+export const SpaceDraftForm = ({ focused }: { focused: boolean }) => (
   <ActionForm action={openSpaceDraft} className="flex flex-col gap-4">
     {(values) => (
       <>
-        <p className={body}>Referente del team · @{owner}</p>
         <label className="label">
           Nome del cliente
           <Input
@@ -31,7 +29,10 @@ export const SpaceDraftForm = ({ owner, focused }: { owner: string; focused: boo
           <textarea className="field" rows={3} name="purpose" required maxLength={MAX_SPACE_PURPOSE} defaultValue={values.purpose} />
         </label>
         <button type="submit" className={PRIMARY_BUTTON}>
-          Salva bozza <ArrowRight />
+          Crea spazio <ArrowRight />
+        </button>
+        <button type="submit" className="button" name="draft" value="1">
+          Salva bozza
         </button>
       </>
     )}

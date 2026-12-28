@@ -25,7 +25,7 @@ test('a public request opens the one space the administrator chooses, and never 
   await button(request, 'Approva').click()
   const space = request.getByRole('combobox', { name: 'Spazio' })
   assert.equal(await space.inputValue(), '')
-  assert.deepEqual(await space.locator('option').allTextContents(), ['Scegli uno spazio', 'Interno', 'Aurora', 'Boreale'])
+  assert.deepEqual(await space.locator('option').allTextContents(), ['Scegli uno spazio', 'Interno', 'Aurora', 'Boreale', '+ Nuovo spazio'])
   assert.equal(await request.getByLabel('Indirizzo email').inputValue(), email)
   await space.selectOption({ label: 'Aurora' })
   await review(request, 'Cliente')

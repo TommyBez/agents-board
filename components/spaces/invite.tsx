@@ -1,9 +1,9 @@
 'use client'
 
 import { Input } from '@ui-sdk/react/input'
-import { ArrowRight, MailCheck, Send } from 'lucide-react'
-import Link from 'next/link'
-import { useId, useLayoutEffect, useState, useTransition } from 'react'
+import { MailCheck, Send } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { z } from 'zod/mini'
 
 import { FIELD_CLASS } from '@/components/account/form-ui'
@@ -25,7 +25,7 @@ const outcomeSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), email: z.string(), side: z.enum(SIDES), channels: z.array(z.string()) }),
   z.object({ ok: z.literal(false), error: z.string() }),
 ])
-type Review = Extract<z.infer<typeof outcomeSchema>, { ok: true }> & { draft: InvitationDraft }
+type Review = z.infer<typeof outcomeSchema>
 
 const requestReview = async (draft: InvitationDraft) => {
   const response = await fetch('/api/invitations/review', {
@@ -55,7 +55,6 @@ export const InviteForm = ({ space, choices, email = '', request, onSent }: Invi
   }
   const [typed, setTyped] = useState(blank)
   const draft: InvitationDraft = { ...typed, email: typed.email ?? email }
-  const [review, setReview] = useState<Review>()
   const [returning, setReturning] = useState(false)
   const [sent, setSent] = useState<string>()
   useLayoutEffect(
@@ -83,27 +82,6 @@ export const InviteForm = ({ space, choices, email = '', request, onSent }: Invi
       </div>
     )
   }
-  if (review && destination) {
-    return (
-      <Summary
-        review={review}
-        space={destination}
-        edit={() => {
-          setReturning(true)
-          setReview(undefined)
-        }}
-        onSent={
-          onSent ??
-          ((notice) => {
-            setTyped(blank)
-            setReturning(false)
-            setReview(undefined)
-            setSent(notice)
-          })
-        }
-      />
-    )
-  }
   return (
     <Details
       draft={draft}
@@ -113,7 +91,15 @@ export const InviteForm = ({ space, choices, email = '', request, onSent }: Invi
       choices={choices}
       asksSide={destination !== undefined && isShared(destination)}
       focused={returning}
-      onReviewed={setReview}
+      destination={destination}
+      onSent={
+        onSent ??
+        ((notice) => {
+          setTyped(blank)
+          setReturning(false)
+          setSent(notice)
+        })
+      }
     />
   )
 }
@@ -131,39 +117,45 @@ interface DetailsProps {
   choices?: SpaceOption[]
   asksSide: boolean
   focused: boolean
-  onReviewed: (review: Review) => void
+  destination?: SpaceOption
+  onSent: (notice: string) => void
 }
 
-const Details = ({ draft, change, choices, asksSide, focused, onReviewed }: DetailsProps) => {
-  const [error, setError] = useState<string | null>(null)
-  const [checking, startCheck] = useTransition()
-  const helpId = useId()
-  const check = () => {
-    setError(null)
-    startCheck(async () => {
+const Details = ({ draft, change, choices, asksSide, focused, destination, onSent }: DetailsProps) => {
+  const router = useRouter()
+  const [result, setResult] = useState<{ draft: InvitationDraft; review: Review }>()
+  useEffect(() => {
+    let current = true
+    const check = async () => {
       try {
-        const outcome = await requestReview(draft)
-        if (outcome.ok) {
-          onReviewed({ ...outcome, draft })
-        } else {
-          setError(outcome.error)
+        const review = await requestReview(draft)
+        if (current) {
+          setResult({ draft, review })
         }
       } catch {
-        setError('Non è stato possibile controllare l’invito. Riprova.')
+        if (current) {
+          setResult({ draft, review: { ok: false, error: 'Controllo non riuscito. Riprova.' } })
+        }
       }
-    })
-  }
+    }
+    const timer = setTimeout(() => {
+      if (destination && draft.email.includes('@') && (!asksSide || draft.side)) {
+        void check()
+      }
+    }, 250)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [draft, asksSide, destination])
+  const review = result?.draft === draft ? result.review : undefined
   return (
-    <form
+    <ActionForm
+      action={async () => (review?.ok === true ? await inviteParticipant(draft) : { ok: false, error: 'Verifica i dati dell’invito.' })}
+      onSuccess={({ notice = '' }) => {
+        onSent(notice)
+      }}
       className="flex min-w-0 flex-col gap-4"
-      aria-busy={checking}
-      onSubmit={(event) => {
-        event.preventDefault()
-        check()
-      }}
-      onChange={() => {
-        setError(null)
-      }}
     >
       {choices && (
         <div className="flex min-w-0 flex-col gap-1.5">
@@ -173,10 +165,13 @@ const Details = ({ draft, change, choices, asksSide, focused, onReviewed }: Deta
               className={FIELD_CLASS}
               required
               autoFocus={focused}
-              aria-describedby={helpId}
               value={draft.space}
               onChange={(event) => {
-                change({ space: event.target.value })
+                if (event.target.value === NEW_SPACE_PATH) {
+                  router.push(NEW_SPACE_PATH)
+                  return
+                }
+                change({ space: event.target.value, side: undefined })
               }}
             >
               <option value="">Scegli uno spazio</option>
@@ -185,15 +180,9 @@ const Details = ({ draft, change, choices, asksSide, focused, onReviewed }: Deta
                   {spaceTitle(choice)}
                 </option>
               ))}
+              <option value={NEW_SPACE_PATH}>+ Nuovo spazio</option>
             </select>
           </label>
-          <p id={helpId} className="subtle">
-            Solo gli spazi attivi. Se manca, crealo da{' '}
-            <Link href={NEW_SPACE_PATH} className="text-primary font-medium underline underline-offset-4">
-              Nuovo spazio
-            </Link>
-            .
-          </p>
         </div>
       )}
       <label className="label">
@@ -250,53 +239,28 @@ const Details = ({ draft, change, choices, asksSide, focused, onReviewed }: Deta
         />
         Può collegare il proprio agente
       </label>
-      <ErrorNote error={error} />
-      <button type="submit" className="button primary min-h-10" aria-disabled={checking}>
-        {checking ? 'Controllo…' : 'Controlla invito'} <ArrowRight aria-hidden />
-      </button>
-    </form>
-  )
-}
-
-interface SummaryProps {
-  review: Review
-  space: SpaceOption
-  edit: () => void
-  onSent: (notice: string) => void
-}
-
-const Summary = ({ review: { draft, email, side, channels }, space, edit, onSent }: SummaryProps) => {
-  const title = spaceTitle(space)
-  const visible = isShared(space) ? 'i canali pubblici' : 'tutti i canali pubblici del team'
-  return (
-    <ActionForm
-      action={async () => await inviteParticipant(draft)}
-      className="flex flex-col gap-4"
-      onSuccess={({ notice = '' }) => {
-        onSent(notice)
-      }}
-    >
-      <div className="bg-sidebar space-y-2.5 rounded-xl p-4 text-sm leading-relaxed wrap-anywhere">
-        <h3 ref={focusOnMount} tabIndex={-1} className="text-[15px] font-semibold outline-none">
-          {email} entra in {title} come {SIDE_NAME[side]}
-        </h3>
-        <p>
-          Vedrà {visible} con tutta la cronologia: {channels.join(', ')}. Questo invito non dà accesso ai canali privati né ad altri spazi.
-        </p>
-        <p>
-          Può scrivere{draft.canConnect ? ' e collegare il proprio agente' : ', ma non collegare agenti'}. L’invito vale{' '}
-          {durationInItalian(INVITE_TTL_MS)}.
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="button min-h-10" onClick={edit}>
-          Modifica
-        </button>
-        <button type="submit" className="button primary min-h-10 flex-1 shrink basis-52">
-          <Send aria-hidden />
-          Invia invito in {title}
-        </button>
-      </div>
+      {review && !review.ok && <ErrorNote error={review.error} />}
+      {review?.ok === true && destination && (
+        <>
+          <div aria-live="polite" className="bg-sidebar space-y-2.5 rounded-xl p-4 text-sm leading-relaxed wrap-anywhere">
+            <h3 className="text-[15px] font-semibold outline-none">
+              {review.email} entra in {spaceTitle(destination)} come {SIDE_NAME[review.side]}
+            </h3>
+            <p>
+              Vedrà {asksSide ? 'i canali pubblici' : 'tutti i canali pubblici del team'} con tutta la cronologia:{' '}
+              {review.channels.join(', ')}. Questo invito non dà accesso ai canali privati né ad altri spazi.
+            </p>
+            <p>
+              Può scrivere{draft.canConnect ? ' e collegare il proprio agente' : ', ma non collegare agenti'}. L’invito vale{' '}
+              {durationInItalian(INVITE_TTL_MS)}.
+            </p>
+          </div>
+          <button type="submit" className="button primary min-h-10">
+            <Send aria-hidden />
+            Invia invito in {spaceTitle(destination)}
+          </button>
+        </>
+      )}
     </ActionForm>
   )
 }

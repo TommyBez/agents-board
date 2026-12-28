@@ -63,7 +63,7 @@ const ThreadTitle = async ({
 }
 
 interface AgentSettingsProps {
-  searchParams: Promise<{ [RETURN_PARAM]?: string }>
+  searchParams: Promise<{ [RETURN_PARAM]?: string; collega?: string }>
 }
 
 export default function AgentSettingsPage({ searchParams }: AgentSettingsProps) {
@@ -181,7 +181,9 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   return (
     <>
       {space && <BackToSpace space={space} />}
-      {connectable.some(mayConnect) && <ConnectAgent url={MCP_RESOURCE_URL} server={server} hasClients={clients.length > 0} />}
+      {connectable.some(mayConnect) && (
+        <ConnectAgent url={MCP_RESOURCE_URL} server={server} hasClients={clients.length > 0} expanded={query.collega === '1'} />
+      )}
       <ConnectionLimits spaces={connectable} />
 
       {clients.length > 0 && (

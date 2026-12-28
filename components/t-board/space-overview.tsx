@@ -11,7 +11,6 @@ import { spaceTitle } from '@/lib/spaces/model'
 import type { SpaceOption } from '@/lib/spaces/model'
 import { overview } from '@/lib/spaces/overview'
 import type { MessageRow, TaskRow } from '@/lib/spaces/overview'
-import { workPath } from '@/lib/spaces/routes'
 
 import { LocalDateTime } from './local-date-time'
 import { TaskPerson } from './task-card'
@@ -59,22 +58,27 @@ const messageRow = ({ space, channel, author, text, at, href }: MessageRow) => (
 
 interface RowsProps {
   rows: ReactNode[]
+  depth?: number
   more?: boolean
 }
 
-const Rows = ({ rows, more = false }: RowsProps) => {
+const Rows = ({ rows, depth, more }: RowsProps) => {
   const hidden = rows.length - GROUP_LIMIT
   return (
     <>
       <ul className="divide-y">{rows.slice(0, GROUP_LIMIT)}</ul>
       {hidden > 0 && (
-        <details className="group border-t">
+        <details open={depth !== undefined && depth > 1} className="group border-t">
           <summary className="text-primary cursor-pointer px-5 py-3 text-sm font-medium sm:px-6">
             <span className="group-open:hidden">{hidden === 1 ? 'Mostra un altro' : `Mostra altri ${hidden}`}</span>
             <span className="hidden group-open:inline">Mostra meno</span>
           </summary>
           <ul className="divide-y border-t">{rows.slice(GROUP_LIMIT)}</ul>
-          {more && <p className="text-muted-foreground px-5 py-3 text-sm sm:px-6">Mostrati i primi {rows.length} messaggi.</p>}
+          {more === true && depth !== undefined && (
+            <Link scroll={false} prefetch={false} className="button m-4" href={`/spazi?letture=${depth + 1}`}>
+              Carica altri messaggi
+            </Link>
+          )}
         </details>
       )}
     </>
@@ -96,36 +100,35 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
   </Panel>
 )
 
-export const SpaceOverview = async ({ me }: { me: SessionMember }) => {
-  const { waiting, unread, assigned, created, follow, partial } = await overview(me)
-  const mine = waiting.length + unread.rows.length + assigned.length + created.length
+export const SpaceOverview = async ({ me, depth }: { me: SessionMember; depth: number }) => {
+  const { waiting, unread, assigned, created, follow } = await overview(me, depth)
+  const mine = waiting.length + unread.rows.length + assigned.length
   return (
     <>
       {mine > 0 && (
         <Section title="Per te">
           <Group title="Aspettano te" rows={waiting.map(taskRow)} />
-          <Group title="Da leggere" rows={unread.rows.map(messageRow)} more={unread.more} />
           <Group title="Assegnati a te" rows={assigned.map(taskRow)} />
-          <Group title="Creati da te" rows={created.map(taskRow)} />
+          <Group title="Da leggere" depth={depth} more={unread.more} rows={unread.rows.map(messageRow)} />
         </Section>
       )}
-      {follow.length > 0 && (
-        <Section title="Da seguire">
-          <div className="border-t">
-            <Rows rows={follow.map(taskRow)} />
-          </div>
-        </Section>
+      {[
+        { title: 'Da seguire', items: follow },
+        { title: 'Creati da te', items: created },
+      ].map(
+        ({ title, items }) =>
+          items.length > 0 && (
+            <Panel key={title} className="overflow-hidden">
+              <details>
+                <summary className={`${subheading} cursor-pointer px-5 py-4 sm:px-6`}>
+                  {title} ({items.length})
+                </summary>
+                <Rows rows={items.map(taskRow)} />
+              </details>
+            </Panel>
+          )
       )}
-      {partial.map((space) => (
-        <p key={space.id} className={body}>
-          {spaceTitle(space)} ha troppi canali per mostrare qui i suoi task.{' '}
-          <Link href={workPath(space.path)} className="text-primary font-medium underline underline-offset-4">
-            Apri Il mio lavoro in quello spazio
-          </Link>
-          .
-        </p>
-      ))}
-      {mine + follow.length + partial.length === 0 && (
+      {mine + follow.length + created.length === 0 && (
         <Panel className="p-5 sm:p-6">
           <p className={body}>Tutto in pari.</p>
         </Panel>

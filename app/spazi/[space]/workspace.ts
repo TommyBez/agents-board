@@ -109,8 +109,8 @@ export const inbox = cache(async (slug: string, view: InboxView) => await inboxR
 export const schedules = cache(async (slug: string) => await listSchedules(await personalSession(slug)))
 
 export const thread = cache(
-  async (slug: string, id: string, all: boolean, reveal: string) =>
-    await readThread(await workspaceSession(slug), id, { all, reveal: reveal || undefined })
+  async (slug: string, id: string, all: boolean, reveal: string, replies: number) =>
+    await readThread(await workspaceSession(slug), id, { all, replies, reveal: reveal || undefined })
 )
 
 export const threadUnread = cache(async (slug: string, id: string) => {

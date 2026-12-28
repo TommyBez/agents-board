@@ -12,9 +12,10 @@ interface ConnectionProps {
   url: string
   server: string
   hasClients: boolean
+  expanded: boolean
 }
 
-export const ConnectAgent = ({ url, server, hasClients }: ConnectionProps) => {
+export const ConnectAgent = ({ url, server, hasClients, expanded }: ConnectionProps) => {
   const withPlugin = server === MCP_SERVER_NAME
   const connectLabel = hasClients ? 'Collega un altro agente' : 'Collega il tuo primo agente'
   const commands = [
@@ -43,7 +44,7 @@ export const ConnectAgent = ({ url, server, hasClients }: ConnectionProps) => {
   ]
   return (
     <section aria-label="Collegamento" className="flex min-w-0 flex-col gap-3">
-      <details open={!hasClients} className="group/setup">
+      <details open={expanded || !hasClients} className="group/setup">
         <summary className="focus-visible:outline-ring flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded text-base font-semibold [&::-webkit-details-marker]:hidden">
           {connectLabel}
           <ChevronDown className="size-4 shrink-0 group-open/setup:rotate-180" aria-hidden />

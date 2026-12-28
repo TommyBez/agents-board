@@ -203,12 +203,23 @@ const activeRole = ({ owner, contact, handle }: Person): string => {
 
 const roleOf = (person: Person): string => (person.suspended ? `${activeRole(person)} · Sospeso` : activeRole(person))
 
-export const Participants = async ({ space }: { space: Space }) => {
+export const Participants = async ({ space, inviting }: { space: Space; inviting: boolean }) => {
   const { people, connections } = await roster(space)
   return (
     <Panel>
       <div className="border-b p-5 sm:p-6">
         <h2 className={subheading}>Chi partecipa</h2>
+        {space.status === 'active' && (
+          <details open={inviting} className="mt-2 sm:-mt-8">
+            <summary className="button primary ml-auto w-fit cursor-pointer list-none">
+              <UserPlus size={16} />
+              Invita persona
+            </summary>
+            <div className="mt-4">
+              <InviteForm space={{ id: space.id, name: space.name, path: space.path, side: space.side }} />
+            </div>
+          </details>
+        )}
       </div>
       <ul className="divide-y">
         {people.map((person) => (
@@ -251,41 +262,30 @@ export const Invitations = async ({ space }: { space: Space }) => {
   const invitations = await spaceInvitations(space.id)
   const now = new Date()
   return (
-    <>
-      {active && (
-        <Panel className="space-y-4 p-5 sm:p-6">
-          <h2 className={`flex items-center gap-2 ${subheading}`}>
-            <UserPlus className="text-primary" size={18} />
-            Invita una persona
-          </h2>
-          <InviteForm space={{ id: space.id, name: space.name, path: space.path, side: space.side }} />
-        </Panel>
-      )}
-      {invitations.length > 0 && (
-        <Panel className="p-5 sm:p-6">
-          <h2 className={`mb-2 ${subheading}`}>Inviti</h2>
-          <ul className="divide-y">
-            {invitations.map((invitation) => {
-              const { id, email, side, status, sentAt, expiresAt } = invitation
-              const pending = status === 'pending'
-              const expired = expiresAt <= now
-              const resendLabel = sentAt ? 'Reinvia' : 'Riprova invio'
-              return (
-                <InvitationEntry
-                  key={email}
-                  space={space.path}
-                  invitation={id}
-                  email={email}
-                  detail={`${invitationState(invitation, expired)} · ${SIDE_NAME[side]}`}
-                  expiry={pending && !expired ? `Scade il ${formatDate(expiresAt)}` : undefined}
-                  resend={pending && active ? resendLabel : undefined}
-                  revocable={pending && !expired}
-                />
-              )
-            })}
-          </ul>
-        </Panel>
-      )}
-    </>
+    invitations.length > 0 && (
+      <Panel className="p-5 sm:p-6">
+        <h2 className={`mb-2 ${subheading}`}>Inviti</h2>
+        <ul className="divide-y">
+          {invitations.map((invitation) => {
+            const { id, email, side, status, sentAt, expiresAt } = invitation
+            const pending = status === 'pending'
+            const expired = expiresAt <= now
+            const resendLabel = sentAt ? 'Reinvia' : 'Riprova invio'
+            return (
+              <InvitationEntry
+                key={email}
+                space={space.path}
+                invitation={id}
+                email={email}
+                detail={`${invitationState(invitation, expired)} · ${SIDE_NAME[side]}`}
+                expiry={pending && !expired ? `Scade il ${formatDate(expiresAt)}` : undefined}
+                resend={pending && active ? resendLabel : undefined}
+                revocable={pending && !expired}
+              />
+            )
+          })}
+        </ul>
+      </Panel>
+    )
   )
 }

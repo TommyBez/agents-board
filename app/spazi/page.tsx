@@ -49,18 +49,18 @@ const Invitations = ({ pending }: { pending: Invitation[] }) => (
   </ul>
 )
 
-const NewSpace = ({ owner, open }: { owner: string; open: boolean }) => (
+const NewSpace = ({ open }: { open: boolean }) => (
   <details className="group rounded-2xl border bg-white open:shadow-sm" open={open}>
     <summary className="text-primary flex min-h-14 list-none items-center gap-2 px-5 text-[15px] font-semibold">
       <CirclePlus aria-hidden size={19} /> Nuovo spazio <ChevronRight className="ml-auto group-open:rotate-90" size={16} aria-hidden />
     </summary>
     <div className="px-5 pb-5">
-      <SpaceDraftForm owner={owner} focused={open} />
+      <SpaceDraftForm focused={open} />
     </div>
   </details>
 )
 
-const SpaceList = ({ me, spaces }: { me: SessionMember; spaces: Space[] }) => (
+const SpaceList = ({ me, spaces, depth }: { me: SessionMember; spaces: Space[]; depth: number }) => (
   <Panel className="overflow-hidden">
     <h2 className={`${subheading} border-b px-5 py-4`}>I tuoi spazi</h2>
     <ul className="divide-y">
@@ -78,7 +78,7 @@ const SpaceList = ({ me, spaces }: { me: SessionMember; spaces: Space[] }) => (
               <span className="text-muted-foreground line-clamp-2 text-[13px]">{space.purpose}</span>
               {space.status !== 'active' && <span className="text-[13px] font-medium">{spaceState[space.status]}</span>}
             </span>
-            <UnreadCount me={me} space={space.path} />
+            <UnreadCount depth={depth} me={me} space={space.path} />
             <ChevronRight className="text-muted-foreground shrink-0" size={17} aria-hidden />
           </Link>
         </li>
@@ -127,18 +127,21 @@ const Spaces = async ({ searchParams }: SpacesPageProps) => {
       <Invitations pending={pending} />
     </Panel>
   )
-  const newSpace = me.isAdmin && <NewSpace owner={me.handle} open={createsSpace(await searchParams)} />
+  const query = await searchParams
+  const requested = Number(query.letture)
+  const depth = Number.isSafeInteger(requested) && requested > 1 ? requested : 1
+  const newSpace = me.isAdmin && <NewSpace open={createsSpace(query)} />
   return (
     <Frame header={<FrameHeader me={me} />}>
       <div className="mb-7">
-        <h1 className={heading}>{spaces.length || pending.length ? 'Tutti gli spazi' : NO_SPACES}</h1>
+        <h1 className={heading}>{spaces.length || pending.length ? 'Home' : NO_SPACES}</h1>
         {!spaces.length && !pending.length && <p className={`mt-1.5 ${body}`}>{ASK_FOR_ACCESS}</p>}
       </div>
       {spaces.length ? (
         <WideAsideLayout
           aside={
             <>
-              <SpaceList me={me} spaces={spaces} />
+              <SpaceList me={me} spaces={spaces} depth={depth} />
               {newSpace}
             </>
           }
@@ -146,7 +149,7 @@ const Spaces = async ({ searchParams }: SpacesPageProps) => {
           {invited}
           <RegionError label="le tue attività">
             <Suspense fallback={<OverviewSkeleton />}>
-              <SpaceOverview me={me} />
+              <SpaceOverview me={me} depth={depth} />
             </Suspense>
           </RegionError>
         </WideAsideLayout>

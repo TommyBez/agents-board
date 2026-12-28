@@ -184,9 +184,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
     await studio.goto(`${aurora}/accessi`)
     await button(studio, 'Vedi come il cliente').click()
     await studio.waitForURL((url) => url.pathname === here)
-    await banner
-      .getByText('Stai vedendo Aurora come il cliente. Vedi solo i canali pubblici e non puoi scrivere.', { exact: true })
-      .waitFor()
+    await banner.getByText('Anteprima cliente · Aurora', { exact: true }).waitFor()
     const message = visible(studio.getByRole('article').filter({ hasText: 'Rileggi il titolo' })).first()
     await message.waitFor()
     await visible(sidebar.getByRole('link', { name: 'Progetti', exact: true })).waitFor()
@@ -215,7 +213,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
     await visible(studio.getByText('Il canale non è più disponibile.', { exact: true })).waitFor()
     assert.equal(await studio.getByText('Solo per il Team').count(), 0)
 
-    await button(banner, 'Esci dall’anteprima').click()
+    await button(banner, 'Esci').click()
     await studio.waitForURL((url) => url.pathname === `${aurora}/accessi`)
     await banner.waitFor({ state: 'detached' })
     await unread.waitFor()

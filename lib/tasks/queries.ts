@@ -6,10 +6,9 @@ import type { Identities } from '@/lib/agents'
 import { team } from '@/lib/board'
 import { namedAuthors } from '@/lib/board/actors'
 import { boardPrincipal } from '@/lib/board/connection'
-import { needsChannel } from '@/lib/board/errors'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
-import { scopedBoard } from '@/lib/board/scope'
+import { readBoards, scopedBoard } from '@/lib/board/scope'
 import type { Channel, ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
@@ -30,12 +29,9 @@ import { taskSnapshot } from './snapshot'
 import { needsReview } from './state'
 import { stopOf } from './stops'
 
-const TASK_LIMIT = 500
 const TASK_PAGE = 100
 
-export interface TasksPage extends Page<ChatTask> {
-  channelRequired?: boolean
-}
+export type TasksPage = Page<ChatTask>
 
 interface TaskContext {
   preview: boolean
@@ -118,30 +114,43 @@ export const taskPage = async (session: SpaceSession, { channel, after, project,
     limit,
     label: fieldFilter({ project }).label,
   })
+  return { items: await renderTasks(session, page.tasks), next: page.next }
+}
+
+const renderTasks = async (session: SpaceSession, tasks: ThreadSummaryView[]) => {
+  const { access } = session
   const live = await access.recheck()
-  const rows: ThreadSummaryView[] = page.tasks.filter(({ message }) => live.canRead(message.channel))
+  const rows: ThreadSummaryView[] = tasks.filter(({ message }) => live.canRead(message.channel))
   const context = await taskContext(
     { ...session, access: live },
     rows.map(({ message }) => message)
   )
   const items = rows.flatMap(({ message, replies }) => projectTask(message, context, replies) ?? [])
-  return { items, next: page.next }
+  return items
 }
 
 export const taskList = async (session: SpaceSession, { channel, project }: Pick<TaskQuery, 'channel' | 'project'>): Promise<TasksPage> => {
-  try {
-    return await collectPages(
-      async (after, collected) => {
-        const limit = Math.min(TASK_PAGE, TASK_LIMIT - collected)
-        const { items, next } = await taskPage(session, { channel, project, after, limit })
-        return { items, cursor: next }
-      },
-      { maxItems: TASK_LIMIT }
+  const { access, member } = session
+  const boards = channel ? [scopedBoard(access, member.handle, false, channel.path)] : readBoards(access, member.handle)
+  const pages = await Promise.all(
+    boards.map(
+      async (board) =>
+        await collectPages(async (after) => {
+          const { tasks, next } = await dashboardPage(board, {
+            channel: channel?.path,
+            after,
+            limit: TASK_PAGE,
+            label: fieldFilter({ project }).label,
+          })
+          return { items: tasks, cursor: next }
+        })
     )
-  } catch (error) {
-    if (needsChannel(error)) {
-      return { items: [], next: null, channelRequired: true }
-    }
-    throw error
+  )
+  return {
+    items: await renderTasks(
+      session,
+      pages.flatMap((page) => page.items)
+    ),
+    next: null,
   }
 }

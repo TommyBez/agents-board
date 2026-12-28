@@ -70,7 +70,7 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
     await request.waitFor({ state: 'hidden' })
     await toast(colleague, 'Task fermo fino alla decisione.').waitFor()
     await atManager.getByRole('heading', { name: 'Lo pubblico oggi?', exact: true }).waitFor()
-    await choose(atManager, 'Chiedi modifiche', { label: 'Cosa va cambiato?', text: 'Meglio lunedì' }, 'Invia modifiche')
+    await choose(atManager, 'Chiedi modifiche', { label: 'Cosa va cambiato?', text: 'Meglio lunedì' }, 'Richiedi modifiche')
     await toast(manager, 'Modifiche richieste. Il task resta fermo.').waitFor()
     await atColleague.getByText('Serve una nuova proposta', { exact: true }).waitFor()
     await button(atColleague, 'Opzioni task').click()
@@ -88,8 +88,8 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
 
     await button(atManager, 'Prendi in carico').click()
     await button(atManager, 'Opzioni task').click()
-    await menuItem(manager, 'Chiedi una decisione').click()
-    await manager.getByText('Il referente sei tu: puoi decidere e andare avanti.', { exact: true }).waitFor()
+    await menuItem(manager, 'Fai una domanda').waitFor()
+    assert.equal(await menuItem(manager, 'Chiedi una decisione').count(), 0)
   })
 
   await t.test('the creator answers a question and the task is ready', async () => {
@@ -140,19 +140,15 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
       .waitFor()
   })
 
-  await t.test('where the manager does not read, the request offers a question instead', async () => {
+  await t.test('where the manager does not read, only a question is available', async () => {
     await agent('create_channel', { name: 'colloqui', private: true })
     const { task } = await agent('create_task', { channel: 'colloqui', text: 'Scegliere le domande' })
     const atColleague = await openTask(colleague, task.id, 'colloqui')
     await button(atColleague, 'Prendi in carico').click()
     await button(atColleague, 'Opzioni task').click()
-    await menuItem(colleague, 'Chiedi una decisione').click()
-    const request = colleague.getByRole('dialog', { name: 'Chiedi una decisione' })
-    await request.getByText('@giulia non legge questo canale privato.', { exact: false }).waitFor()
-    assert.equal(await request.getByLabel('Domanda').count(), 0)
-    await button(request, 'Fai una domanda').click()
+    assert.equal(await menuItem(colleague, 'Chiedi una decisione').count(), 0)
+    await menuItem(colleague, 'Fai una domanda').click()
     await colleague.getByRole('dialog', { name: 'Fai una domanda' }).getByLabel('Che cosa ti serve sapere?').waitFor()
-    await request.waitFor({ state: 'hidden' })
   })
   assert.deepEqual(app.errors, [])
 })

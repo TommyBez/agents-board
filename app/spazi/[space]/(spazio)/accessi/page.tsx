@@ -25,7 +25,13 @@ const managedWork = cache(async (slug: string) => {
   return isOpen(session.space) ? await channelsForManager(session) : { closed: [], archived: [], work: [] }
 })
 
-export default function AccessPage({ params }: { params: Promise<{ space: string }> }) {
+export default function AccessPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ space: string }>
+  searchParams: Promise<{ invita?: string }>
+}) {
   return (
     <ViewGrid header={<PageHeader page="accessi" />}>
       <ViewMain>
@@ -40,7 +46,7 @@ export default function AccessPage({ params }: { params: Promise<{ space: string
               }
             >
               {params.then(({ space }) => (
-                <Access slug={space} />
+                <Access slug={space} query={searchParams} />
               ))}
             </Suspense>
           </div>
@@ -50,8 +56,8 @@ export default function AccessPage({ params }: { params: Promise<{ space: string
   )
 }
 
-const Access = async ({ slug }: { slug: string }) => {
-  const { space } = await managedSpace(slug)
+const Access = async ({ slug, query }: { slug: string; query: Promise<{ invita?: string }> }) => {
+  const [{ space }, { invita }] = await Promise.all([managedSpace(slug), query])
   return (
     <>
       {isShared(space) && !isOpen(space) && (
@@ -67,19 +73,7 @@ const Access = async ({ slug }: { slug: string }) => {
           </SkeletonStatus>
         }
       >
-        <Participants space={space} />
-      </Suspense>
-      <Suspense
-        fallback={
-          <SkeletonStatus label="Caricamento degli agenti interni…">
-            <Skeleton className="h-32 rounded-2xl" />
-          </SkeletonStatus>
-        }
-      >
-        <InternalAgents space={space} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <Work slug={slug} />
+        <Participants space={space} inviting={invita === '1'} />
       </Suspense>
       <Suspense
         fallback={
@@ -89,6 +83,15 @@ const Access = async ({ slug }: { slug: string }) => {
         }
       >
         <Invitations space={space} />
+      </Suspense>
+      <Suspense
+        fallback={
+          <SkeletonStatus label="Caricamento degli agenti interni…">
+            <Skeleton className="h-32 rounded-2xl" />
+          </SkeletonStatus>
+        }
+      >
+        <InternalAgents space={space} />
       </Suspense>
       {isOpen(space) && (
         <Suspense
@@ -102,6 +105,9 @@ const Access = async ({ slug }: { slug: string }) => {
           <Channels slug={slug} />
         </Suspense>
       )}
+      <Suspense fallback={null}>
+        <Work slug={slug} />
+      </Suspense>
       {isShared(space) && isOpen(space) && (
         <Suspense fallback={null}>
           <State slug={slug} />

@@ -31,7 +31,7 @@ import { useAudience } from './audience-line'
 import { DirectoryChannelSelect } from './channel-select'
 import { MentionButton, MentionMenu } from './mention-menu'
 import { closeNavigation } from './sidebar-nav'
-import { ChannelTasks, FieldInputs, NeedsInput, taskList } from './task-fields'
+import { ChannelTasks, DueDate, FieldInputs, NeedsInput, taskList } from './task-fields'
 import { useSpace } from './use-space'
 
 interface PlanDraft {
@@ -275,17 +275,6 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                   })
                 }}
               />
-              <button
-                type="button"
-                className="button small max-sm:min-h-[42px]"
-                onClick={add}
-                disabled={steps.length >= MAX_PLAN}
-                aria-label="Aggiungi passaggio"
-              >
-                <Plus />
-                <span className="sm:hidden">Passaggio</span>
-                <span className="hidden sm:inline">Aggiungi passaggio</span>
-              </button>
             </div>
             <div className={cn(multi && 'grid items-start gap-5 md:grid-cols-[200px_1fr]')}>
               {multi && (
@@ -308,18 +297,6 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                   }}
                   index={multi ? active + 1 : 0}
                 />
-                <label className="label">
-                  Risultato atteso (facoltativo)
-                  <textarea
-                    className="field"
-                    rows={2}
-                    maxLength={MAX_ASSIGNMENT_INPUT}
-                    value={step.expected}
-                    onChange={(event) => {
-                      change({ expected: event.target.value })
-                    }}
-                  />
-                </label>
                 <div className="grid gap-3.5 min-[460px]:grid-cols-2">
                   <AssigneeSelect
                     directory={directory}
@@ -329,19 +306,56 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                       change({ assignee })
                     }}
                   />
-                  <FieldInputs fields={step} onChange={change} list={list} />
+                  <DueDate
+                    value={step.due}
+                    onChange={(due) => {
+                      change({ due })
+                    }}
+                  />
                 </div>
-                <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
-                  {(items) => (
-                    <NeedsInput
-                      choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
-                      value={step.needs}
-                      onChange={(needs) => {
-                        change({ needs })
+                <details
+                  open={multi || Boolean(step.expected || step.project || step.needs.length || step.priority !== 'normal')}
+                  className="space-y-3"
+                >
+                  <summary className="text-primary cursor-pointer text-sm font-medium">Altre opzioni</summary>
+                  <label className="label">
+                    Risultato atteso (facoltativo)
+                    <textarea
+                      className="field"
+                      rows={2}
+                      maxLength={MAX_ASSIGNMENT_INPUT}
+                      value={step.expected}
+                      onChange={(event) => {
+                        change({ expected: event.target.value })
                       }}
                     />
-                  )}
-                </ChannelTasks>
+                  </label>
+                  <div className="grid gap-3.5 min-[460px]:grid-cols-2">
+                    <FieldInputs fields={step} onChange={change} list={list} withDue={false} />
+                  </div>
+                  <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
+                    {(items) => (
+                      <NeedsInput
+                        choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
+                        value={step.needs}
+                        onChange={(needs) => {
+                          change({ needs })
+                        }}
+                      />
+                    )}
+                  </ChannelTasks>
+                  <button
+                    type="button"
+                    className="button small max-sm:min-h-[42px]"
+                    onClick={add}
+                    disabled={steps.length >= MAX_PLAN}
+                    aria-label="Aggiungi passaggio"
+                  >
+                    <Plus />
+                    <span className="sm:hidden">Passaggio</span>
+                    <span className="hidden sm:inline">Aggiungi passaggio</span>
+                  </button>
+                </details>
                 {multi && (
                   <div className="flex justify-end">
                     <button type="button" className="filter-btn text-destructive" onClick={remove}>
@@ -434,7 +448,19 @@ const StepText = ({ directory, channel, describedBy, value, onChange, index }: S
             onChange={(e) => {
               onChange(e.target.value)
             }}
-            placeholder="Obiettivo e contesto…"
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing &&
+                !event.defaultPrevented &&
+                !menu.isOpen() &&
+                !index
+              ) {
+                event.preventDefault()
+                event.currentTarget.form?.requestSubmit()
+              }
+            }}
             className="field max-h-56 min-h-24 resize-y pt-2.5 pr-10 text-[15px]"
           />
         </MentionMenu>

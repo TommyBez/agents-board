@@ -26,6 +26,7 @@ const newTask = async (page, channel, { text, expected, assignee }) => {
   await button(page, 'Nuovo task').click()
   const dialog = page.getByRole('dialog', { name: 'Nuovo task' })
   await dialog.getByLabel('Cosa c’è da fare?').fill(text)
+  await dialog.getByText('Altre opzioni', { exact: true }).click()
   await dialog.getByLabel('Risultato atteso (facoltativo)').fill(expected)
   await dialog.getByRole('combobox', { name: 'Assegna a' }).click()
   await page.getByRole('option', { name: assignee }).click()
@@ -56,6 +57,7 @@ const answerTask = async (client, studio) => {
 
 const manageParticipants = async (app, studio, path) => {
   await studio.goto(`${path}/accessi`)
+  await studio.getByText('Invita persona', { exact: true }).click()
   const address = studio.getByLabel('Indirizzo email').first()
   await address.fill('anna@example.test')
   await review(studio, 'Team')

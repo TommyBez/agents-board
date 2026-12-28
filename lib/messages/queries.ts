@@ -5,7 +5,7 @@ import { actorNameMap, team } from '@/lib/board'
 import { handleOf, namedAuthors } from '@/lib/board/actors'
 import { boardPrincipal, profileActor, sameActor } from '@/lib/board/connection'
 import { needsChannel } from '@/lib/board/errors'
-import { MAX_THREAD_REPLIES, THREAD_WINDOW } from '@/lib/board/limits'
+import { THREAD_WINDOW } from '@/lib/board/limits'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
 import { scopedBoard } from '@/lib/board/scope'
@@ -164,39 +164,39 @@ export const threadPage = async (session: SpaceSession, { path }: Channel, pages
 const THREAD_PAGE = 200
 
 interface ReadOptions {
+  replies?: number
   all?: boolean
   reveal?: string
 }
 
-const everyReply = async (root: string): Promise<{ replies: MessageView[]; truncated: boolean }> => {
-  const { items, next } = await collectPages(
-    async (after = root) => {
-      const { replies } = await team.thread(root, { after, limit: THREAD_PAGE + 1 })
-      const page = replies.slice(0, THREAD_PAGE)
-      return { items: page, cursor: replies.length > THREAD_PAGE ? page.at(-1)?.id : null }
-    },
-    { maxItems: MAX_THREAD_REPLIES }
-  )
-  return { replies: items, truncated: Boolean(next) }
+const everyReply = async (root: string) => {
+  const { items } = await collectPages(async (after = root) => {
+    const { replies } = await team.thread(root, { after, limit: THREAD_PAGE + 1 })
+    const page = replies.slice(0, THREAD_PAGE)
+    return { items: page, cursor: replies.length > THREAD_PAGE ? page.at(-1)?.id : null }
+  })
+  return items
 }
 
 export const readThread = async (
   session: SpaceSession,
   id: string,
-  { all = false, reveal }: ReadOptions = {}
+  { all = false, reveal, replies: depth = 1 }: ReadOptions = {}
 ): Promise<ThreadData | null> => {
   const { space } = session
-  const latest = await readableThread(id, session.access, { limit: THREAD_WINDOW + 1 })
+  const requested = THREAD_WINDOW * depth
+  const pageSize = Math.min(requested + 1, 500)
+  const latest = await readableThread(id, session.access, { limit: pageSize })
   if (!latest) {
     return null
   }
   const { message } = latest
-  const window = latest.replies.slice(-THREAD_WINDOW)
+  const window = latest.replies.slice(-requested)
   const shown = (target: string) => target === message.id || window.some((reply) => reply.id === target)
   const whole = all || !shown(id) || (reveal !== undefined && !shown(reveal))
-  const read = whole
-    ? { ...(await everyReply(message.id)), earlier: false }
-    : { replies: window, truncated: false, earlier: latest.replies.length > THREAD_WINDOW }
+  const historyView = (whole || requested >= pageSize) && latest.replies.length === pageSize ? await everyReply(message.id) : latest.replies
+  const limit = whole ? historyView.length : requested
+  const read = { replies: historyView.slice(-limit), earlier: historyView.length > limit }
   const [names, context, history] = await Promise.all([
     actorNameMap(),
     taskContext(session, [message]),
@@ -213,7 +213,7 @@ export const readThread = async (
     root: render(message),
     replies: replies.map(render),
     earlier: read.earlier,
-    truncated: read.truncated,
+
     task,
     decisions: {
       client: space.name,

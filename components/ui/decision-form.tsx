@@ -54,23 +54,6 @@ export const RetryForm = ({ id, decision }: { id: string; decision: string }) =>
 
 export const DecisionForm = ({ answer, audience }: { answer: DecisionAnswer; audience?: Audience }) => {
   const [selected, setSelected] = useState<Choice | null>(null)
-  const [later, setLater] = useState(false)
-  if (later) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p>In sospeso</p>
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            setLater(false)
-          }}
-        >
-          Rispondi ora
-        </button>
-      </div>
-    )
-  }
   return (
     <ActionForm action={sendDecision.bind(null, answer)} onSuccess={announce} className="space-y-3">
       {(values) => (
@@ -116,24 +99,15 @@ export const DecisionForm = ({ answer, audience }: { answer: DecisionAnswer; aud
               />
             </label>
           )}
-          {selected && (
+          {selected && selected !== 'revise' && (
             <p className="text-muted-foreground text-xs leading-relaxed">
-              {selected === 'revise' ? 'Il task resta fermo.' : 'Solo per questo task. Sono esclusi pubblicazioni, spese e nuovi accessi.'}
+              Solo per questo task. Sono esclusi pubblicazioni, spese e nuovi accessi.
             </p>
           )}
           <div className="@container flex flex-wrap items-center justify-end gap-3">
             {audience?.line}
-            <button
-              className="button"
-              type="button"
-              onClick={() => {
-                setLater(true)
-              }}
-            >
-              Più tardi
-            </button>
             <button type="submit" className="button primary min-h-10" disabled={!selected}>
-              {selected === 'revise' ? 'Invia modifiche' : 'Rispondi e riprendi'} <ArrowRight />
+              {selected === 'revise' ? 'Richiedi modifiche' : 'Rispondi e riprendi'} <ArrowRight />
             </button>
           </div>
         </>
@@ -207,7 +181,6 @@ export const DecisionRequestForm = ({
   const unavailable = others.filter((other) => !isAskable(other))
   return (
     <div className="space-y-3">
-      {others.length === 0 && <p className={body}>Il referente sei tu: puoi decidere e andare avanti.</p>}
       {unavailable.map((other) => (
         <Unavailable key={other.side} {...other} client={client} />
       ))}
