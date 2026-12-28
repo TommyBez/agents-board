@@ -228,10 +228,6 @@ const invitationsWaiting = async ({ app, db }) => {
   return { route: '/spazi', page }
 }
 
-const openSpaceMenu = async (page) => {
-  await page.getByRole('button', { name: /^Cambia spazio/u }).click()
-}
-
 const settingsAgents = async ({ app }) => {
   const page = await app.signIn('giulia')
   const agent = await connect(app, await page.context().newPage(), 'collaudo')
@@ -295,7 +291,7 @@ export const screens = {
     shows: 'The page of all the spaces of Anna, with a decision that waits for her',
     members: ['giulia'],
     seed: spacesOverview,
-    ready: ['text="Aspettano te"', 'text=Controlla le note della versione 2.4 >> nth=0', 'text="I tuoi spazi"'],
+    ready: ['text="Richiedono attenzione"', 'text=Controlla le note della versione 2.4 >> nth=0', 'text="I tuoi spazi"'],
   },
   'space-question': {
     shows: 'Aurora task where an agent of the team asks Anna a question',
@@ -395,11 +391,10 @@ export const screens = {
     ready: ['text="Profilo visibile in Aurora"', 'role=button[name="Entra in Aurora"]'],
   },
   'invitations-waiting': {
-    shows: 'The spaces of Anna with two invitations to accept, and the notice in the space menu',
+    shows: 'The spaces of Anna with two invitations to accept',
     members: ['giulia'],
     seed: invitationsWaiting,
-    act: openSpaceMenu,
-    ready: ['text="I tuoi inviti"', 'role=link[name="Tutti gli spazi 2 inviti"]'],
+    ready: ['text="I tuoi inviti"', 'text="Accetta e continua" >> nth=1'],
   },
   'settings-agents': {
     shows: 'Agent settings with one authorized MCP connection',
