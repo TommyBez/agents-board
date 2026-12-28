@@ -5,7 +5,6 @@ import { accept, draft, openChannel, review, send } from '../../lib/testing/web/
 import { checkLayout, db, toast, visible, workspace } from './helpers.mjs'
 
 const DESKTOP = { width: 1440, height: 940 }
-const EXAMPLE = 'Puoi controllare questa bozza e indicarmi le tre correzioni principali?'
 const QUESTION = 'Posso usare “Guida rapida”?'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
@@ -96,14 +95,14 @@ test('a client space from the invitation to a completed task', { timeout: 300_00
   const path = await draft(studio, 'Aurora', 'anna')
   const client = await accept(app, db, await send(app, studio, 'Aurora', 'anna@example.test'), 'anna', 'Anna', path)
 
-  await t.test('the welcome names who answers and prepares the first message', async () => {
+  await t.test('the welcome names who answers and lets the client write the first message', async () => {
     const welcome = client.getByRole('region', { name: 'Benvenuto' })
     await welcome.getByRole('heading', { name: 'Ciao Anna', exact: true }).waitFor()
     await welcome.getByRole('listitem').filter({ hasText: 'giulia Test' }).getByText('Team · Gestore', { exact: false }).waitFor()
     await checkLayout(client, 'space-home')
     await client.setViewportSize(DESKTOP)
-    await button(welcome, 'Prepara il primo messaggio').click()
-    assert.equal(await composer(client, 'generale').inputValue(), EXAMPLE)
+    await button(welcome, 'Scrivi un messaggio').click()
+    assert.equal(await composer(client, 'generale').inputValue(), '')
     await composer(client, 'generale').fill('Controlli il titolo della guida?')
     await button(client, 'Invia').click()
     const message = article(client, 'Controlli il titolo della guida?')

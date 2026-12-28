@@ -278,7 +278,7 @@ export const screens = {
     shows: 'Aurora #generale as Anna finds it the first time, with the welcome',
     members: ['giulia'],
     seed: spaceHome,
-    ready: ['text="Ciao Anna"', 'text="Chi risponde"', 'text="Team · Gestore"', 'role=button[name="Prepara il primo messaggio"]'],
+    ready: ['text="Ciao Anna"', 'text="Chi risponde"', 'text="Team · Gestore"', 'role=button[name="Scrivi un messaggio"]'],
   },
   'space-people': {
     shows: 'Aurora people and agents as Anna reads them',

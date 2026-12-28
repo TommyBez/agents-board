@@ -1,4 +1,4 @@
-import { ArrowRight, Bot, PenLine, Sparkles, X } from 'lucide-react'
+import { ArrowRight, Bot, PenLine, X } from 'lucide-react'
 import Link from 'next/link'
 import { use } from 'react'
 
@@ -13,7 +13,6 @@ import { useSpace } from './use-space'
 export interface Greeting {
   name: string
   purpose: string
-  suggestion: string
   contacts: (NamedActor & { role: string })[]
   mayConnect: boolean
   mayInvite: boolean
@@ -21,18 +20,16 @@ export interface Greeting {
 
 interface WelcomeProps {
   greeting: Promise<Greeting | null>
-  started: boolean
   onWrite: () => void
-  onPrepare: (text: string) => void
 }
 
-export const Welcome = ({ greeting, started, onWrite, onPrepare }: WelcomeProps) => {
+export const Welcome = ({ greeting, onWrite }: WelcomeProps) => {
   const space = useSpace()
   const shown = use(greeting)
   if (!shown) {
     return null
   }
-  const { name, purpose, suggestion, contacts, mayConnect, mayInvite } = shown
+  const { name, purpose, contacts, mayConnect, mayInvite } = shown
   return (
     <section
       aria-label="Benvenuto"
@@ -62,20 +59,8 @@ export const Welcome = ({ greeting, started, onWrite, onPrepare }: WelcomeProps)
       <div className="flex flex-wrap gap-2">
         <button type="button" className="button primary" onClick={onWrite}>
           <PenLine />
-          Scrivi tu
+          Scrivi un messaggio
         </button>
-        {suggestion && !started && (
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              onPrepare(suggestion)
-            }}
-          >
-            <Sparkles />
-            Prepara il primo messaggio
-          </button>
-        )}
         {mayConnect && (
           <Link className="button" href={agentSettingsPath(space)}>
             <Bot />

@@ -471,7 +471,6 @@ export const organization = pgTable(
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
     status: text('status').$type<'draft' | 'active' | 'paused' | 'archived'>().notNull().default('draft'),
     purpose: text('purpose').notNull().default(''),
-    example: text('example').notNull().default(''),
     clientLeadId: text('clientLeadId').references(() => user.id, { onDelete: 'set null' }),
     firstContactEmail: text('firstContactEmail'),
   },

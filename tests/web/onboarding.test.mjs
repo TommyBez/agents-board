@@ -38,7 +38,7 @@ test('an invited colleague confirms, completes and edits the profile, and signs 
     await contact.getByText('Gestore').waitFor()
     await checkLayout(member, 'welcome-interno')
     await member.setViewportSize({ width: 1440, height: 940 })
-    await button(welcome, 'Scrivi tu').click()
+    await button(welcome, 'Scrivi un messaggio').click()
     await focused(member, visible(member.getByRole('textbox', { name: 'Scrivi in #generale…' })))
     await button(welcome, 'Chiudi benvenuto').click()
     await welcome.waitFor({ state: 'detached' })

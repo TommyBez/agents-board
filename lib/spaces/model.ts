@@ -2,7 +2,6 @@ import type { AuthorKind, WorkspaceActor } from '../types'
 import { INTERNAL, isShared } from './identity'
 import type { Side } from './identity'
 
-export const DEFAULT_EXAMPLE = 'Puoi controllare questa bozza e indicarmi le tre correzioni principali?'
 export type SpaceStatus = 'draft' | 'active' | 'paused' | 'archived'
 export interface Space {
   id: string
@@ -10,7 +9,6 @@ export interface Space {
   path: string
   status: SpaceStatus
   purpose: string
-  example: string
   side: Side
   manager: boolean
   canConnect: boolean

@@ -89,13 +89,13 @@ export const acceptInvite = async (input: z.infer<typeof acceptSchema>): Promise
     redirect(me.onboarded ? spaceEntry({ path: space }) : onboardingPath(space), RedirectType.replace)
   })
 
-const newSpaceSchema = z.object({ name: text, purpose: text, example: text, email: text })
+const newSpaceSchema = z.object({ name: text, purpose: text, email: text })
 
 export const openSpaceDraft = async (form: FormData): Promise<ActionResult> =>
   await keepValues(
     form,
-    checked('onboarded', newSpaceSchema, withFields({}, form), async (me, { name, purpose, example, email }) =>
-      arrive(accessPath(await createSpace(me, name, purpose, example, email)))
+    checked('onboarded', newSpaceSchema, withFields({}, form), async (me, { name, purpose, email }) =>
+      arrive(accessPath(await createSpace(me, name, purpose, email)))
     )
   )
 

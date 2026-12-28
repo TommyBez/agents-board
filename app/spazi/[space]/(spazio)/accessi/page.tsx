@@ -118,12 +118,6 @@ const Purpose = ({ space }: { space: Space }) => (
   <Panel className="space-y-3 p-5 sm:p-6">
     <h2 className={subheading}>Scopo</h2>
     <p className="text-[15px] leading-relaxed wrap-anywhere">{space.purpose}</p>
-    {space.example && (
-      <details>
-        <summary className="text-secondary-foreground min-h-8 cursor-pointer text-sm font-medium">Primo messaggio suggerito</summary>
-        <p className="bg-sidebar rounded-xl p-3 text-sm leading-relaxed">{space.example}</p>
-      </details>
-    )}
     {(space.status === 'active' || space.status === 'draft') && (
       <Link className={link} href={agentSettingsPath(space.path)}>
         <Bot size={17} />

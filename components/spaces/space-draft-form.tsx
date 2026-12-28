@@ -9,8 +9,7 @@ import { focusOnMount } from '@/components/ui/focus'
 import { body } from '@/components/ui/panel'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { openSpaceDraft } from '@/lib/spaces/actions'
-import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
-import { DEFAULT_EXAMPLE } from '@/lib/spaces/model'
+import { MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
 
 export const SpaceDraftForm = ({ owner, focused }: { owner: string; focused: boolean }) => (
   <ActionForm action={openSpaceDraft} className="flex flex-col gap-4">
@@ -51,10 +50,6 @@ export const SpaceDraftForm = ({ owner, focused }: { owner: string; focused: boo
             maxLength={EMAIL_MAX_LENGTH}
             defaultValue={values.email}
           />
-        </label>
-        <label className="label">
-          Primo messaggio suggerito
-          <textarea name="example" rows={3} className="field" defaultValue={values.example ?? DEFAULT_EXAMPLE} maxLength={MAX_EXAMPLE} />
         </label>
         <button type="submit" className={PRIMARY_BUTTON}>
           Salva bozza <ArrowRight />

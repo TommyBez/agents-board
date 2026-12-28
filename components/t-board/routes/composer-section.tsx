@@ -19,7 +19,6 @@ const greetingIn = async (slug: string, channel: string): Promise<Greeting | nul
   return {
     name: member.firstName,
     purpose: space.purpose,
-    suggestion: space.example,
     contacts: people
       .filter(({ contact, handle }) => contact && handle !== member.handle)
       .map(({ handle, name, kind, side, manager }) => ({

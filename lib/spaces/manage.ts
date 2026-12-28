@@ -33,30 +33,18 @@ import { openWork, settleDeparture, silenceAgents, silenceSpace } from './depart
 import type { ChannelWork } from './departure'
 import { isShared, newSharedPath } from './identity'
 import { cancelInvitations } from './invitations'
-import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
+import { MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
-import { DEFAULT_EXAMPLE, SpaceError } from './model'
+import { SpaceError } from './model'
 import type { Space, SpaceStatus } from './model'
 
 const missing = 'Spazio non disponibile.'
 
-export const createSpace = async (
-  viewer: Pick<SessionMember, 'userId' | 'isAdmin'>,
-  name: string,
-  purpose: string,
-  example: string,
-  address = ''
-) => {
+export const createSpace = async (viewer: Pick<SessionMember, 'userId' | 'isAdmin'>, name: string, purpose: string, address = '') => {
   if (!viewer.isAdmin) {
     throw new SpaceError(missing)
   }
-  if (
-    !name.trim() ||
-    name.length > MAX_SPACE_NAME ||
-    !purpose.trim() ||
-    purpose.length > MAX_SPACE_PURPOSE ||
-    example.length > MAX_EXAMPLE
-  ) {
+  if (!name.trim() || name.length > MAX_SPACE_NAME || !purpose.trim() || purpose.length > MAX_SPACE_PURPOSE) {
     throw new SpaceError('Indica il nome del cliente e lo scopo della collaborazione.')
   }
   const email = normalizeEmail(address)
@@ -70,7 +58,7 @@ export const createSpace = async (
   await db.transaction(async (tx) => {
     await tx
       .update(organization)
-      .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE, firstContactEmail: email || null })
+      .set({ purpose: purpose.trim(), firstContactEmail: email || null })
       .where(eq(organization.id, space.id))
     await tx.insert(spaceChannel).values({ path: homePath(slug), organizationId: space.id, name: HOME_CHANNEL })
     await tx.insert(spaceAgent).values(INTERNAL_AGENTS.map(({ handle }) => ({ organizationId: space.id, agent: handle })))

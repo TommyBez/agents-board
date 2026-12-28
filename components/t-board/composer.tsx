@@ -82,21 +82,10 @@ interface ChannelComposerProps extends Writer {
 export const ChannelComposer = ({ channel, viewer, greeting, ...writer }: ChannelComposerProps) => {
   const composer = useDraft({ channel })
   const field = useRef<HTMLTextAreaElement>(null)
-  const write = () => {
-    field.current?.focus()
-  }
   return (
     <>
       <Suspense fallback={null}>
-        <Welcome
-          greeting={greeting}
-          started={composer.draft.text !== ''}
-          onWrite={write}
-          onPrepare={(text) => {
-            composer.change({ text })
-            write()
-          }}
-        />
+        <Welcome greeting={greeting} onWrite={() => field.current?.focus()} />
       </Suspense>
       <MessageField
         {...writer}
