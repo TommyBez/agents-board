@@ -1,7 +1,7 @@
 'use client'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { Check, ChevronDown, ChevronsUpDown, LayoutGrid, Mail, UsersRound } from 'lucide-react'
+import { Check, ChevronDown, ChevronsUpDown, LayoutGrid, UsersRound } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
@@ -9,7 +9,7 @@ import { AccountPopover } from '@/components/account/account-popover'
 import { closeNavigation } from '@/components/t-board/sidebar-nav'
 import { Avatar } from '@/components/ui/avatar'
 import { useMenu } from '@/components/use-menu'
-import { invitationsWaiting, spaceState, spaceTitle } from '@/lib/spaces/model'
+import { spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { spaceEntry, SPACES } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
@@ -45,6 +45,11 @@ export const SpaceMenu = ({ items, current, news, invitations, className }: Spac
         <Link href={SPACES} className="menu-item" {...leaving}>
           <LayoutGrid />
           Tutti gli spazi
+          {invitations > 0 && (
+            <span className="bg-accent text-primary ml-auto rounded-full px-2 py-0.5 text-xs font-medium">
+              {invitations} {invitations === 1 ? 'invito' : 'inviti'}
+            </span>
+          )}
         </Link>
         {items.map((item) => {
           const active = current?.id === item.id
@@ -58,12 +63,6 @@ export const SpaceMenu = ({ items, current, news, invitations, className }: Spac
             </Link>
           )
         })}
-        {invitations > 0 && (
-          <Link href={SPACES} className="menu-item text-primary mt-1 border-t font-medium" {...leaving}>
-            <Mail />
-            {invitationsWaiting(invitations)}
-          </Link>
-        )}
       </PopoverContent>
     </Popover>
   )

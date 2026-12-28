@@ -43,7 +43,7 @@ const devIn = (texts) => texts.some((text) => text.includes(DEV))
 test('the administrator decides who gives work to Dev in a space, and takes it back', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia', 'luca'])
   const [studio, luca] = [await app.signIn('giulia'), await app.signIn('luca')]
-  const path = await draft(studio, 'Aurora', 'anna')
+  const path = await draft(studio, 'Aurora')
   const { rows } = await db.$client.query('SELECT id FROM organization WHERE slug = $1', [path.split('/').at(-1)])
   await joinSpace(db, 'user-luca', rows[0].id, 'team')
   const client = await accept(app, db, await send(app, studio, 'Aurora', 'anna@example.test'), 'anna', 'Anna', path)

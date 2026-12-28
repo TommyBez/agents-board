@@ -5,7 +5,7 @@ import { body, link, Panel, subheading } from '@/components/ui/panel'
 import { formatDate } from '@/lib/dates'
 import { appointContact, removeParticipant, setAgentConnection, setMayConnect, startPreview } from '@/lib/spaces/actions'
 import { spaceInvitations } from '@/lib/spaces/invitations'
-import { firstContactEmail, roster } from '@/lib/spaces/manage'
+import { roster } from '@/lib/spaces/manage'
 import { SIDE_NAME, sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 
@@ -63,8 +63,8 @@ const OpenSpaceControls = ({ path, openTasks }: { path: string; openTasks: numbe
   </>
 )
 
-const OPENING: Record<Exclude<Space['status'], 'active'>, { effect: string; submit: string }> = {
-  draft: { effect: 'Nessun invito automatico.', submit: 'Attiva spazio' },
+const OPENING: Record<Exclude<Space['status'], 'active'>, { effect?: string; submit: string }> = {
+  draft: { submit: 'Attiva spazio' },
   paused: { effect: 'La riattivazione ripristina gli accessi validi.', submit: 'Riattiva spazio' },
   archived: { effect: 'I vecchi collegamenti resteranno disabilitati.', submit: 'Riattiva spazio' },
 }
@@ -73,7 +73,7 @@ const ClosedSpaceControls = ({ path, status }: { path: string; status: keyof typ
   const { effect, submit } = OPENING[status]
   return (
     <>
-      <p className={body}>{effect}</p>
+      {effect !== undefined && <p className={body}>{effect}</p>}
       <StatusForm space={path} status="active" className="space-y-3">
         {status !== 'draft' && (
           <label className="flex gap-2 text-sm">
@@ -248,8 +248,7 @@ const invitationState = ({ status, sentAt }: Invitation, expired: boolean): stri
 
 export const Invitations = async ({ space }: { space: Space }) => {
   const active = space.status === 'active'
-  const [invitations, firstContact] = await Promise.all([spaceInvitations(space.id), firstContactEmail(space)])
-  const prepared = active ? null : firstContact
+  const invitations = await spaceInvitations(space.id)
   const now = new Date()
   return (
     <>
@@ -259,19 +258,13 @@ export const Invitations = async ({ space }: { space: Space }) => {
             <UserPlus className="text-primary" size={18} />
             Invita una persona
           </h2>
-          <InviteForm space={{ id: space.id, name: space.name, path: space.path, side: space.side }} email={firstContact ?? undefined} />
+          <InviteForm space={{ id: space.id, name: space.name, path: space.path, side: space.side }} />
         </Panel>
       )}
-      {(prepared !== null || invitations.length > 0) && (
+      {invitations.length > 0 && (
         <Panel className="p-5 sm:p-6">
           <h2 className={`mb-2 ${subheading}`}>Inviti</h2>
           <ul className="divide-y">
-            {prepared !== null && (
-              <li className="space-y-0.5 py-3 text-sm">
-                <p className="font-medium wrap-anywhere">{prepared}</p>
-                <p className="text-muted-foreground text-[13px]">Preparato · {SIDE_NAME.client}</p>
-              </li>
-            )}
             {invitations.map((invitation) => {
               const { id, email, side, status, sentAt, expiresAt } = invitation
               const pending = status === 'pending'

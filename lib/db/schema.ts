@@ -472,7 +472,6 @@ export const organization = pgTable(
     status: text('status').$type<'draft' | 'active' | 'paused' | 'archived'>().notNull().default('draft'),
     purpose: text('purpose').notNull().default(''),
     clientLeadId: text('clientLeadId').references(() => user.id, { onDelete: 'set null' }),
-    firstContactEmail: text('firstContactEmail'),
   },
   (t) => [
     check('space_status', sql`${t.status} in ('draft','active','paused','archived')`),

@@ -1,4 +1,4 @@
-import { Check, Clock, Flag, Play, RotateCw } from 'lucide-react'
+import { Check, Clock, Pencil, Play, RotateCw } from 'lucide-react'
 
 import { RETRY_WITH_DEV } from '@/lib/tasks/state'
 import { ANSWER_TEXT } from '@/lib/tasks/stops'
@@ -98,8 +98,8 @@ export const TaskActions = ({ task: { can, blocked, stop }, pending, onEdit, onA
           onEdit('fields')
         }}
       >
-        <Flag />
-        Dettagli
+        <Pencil />
+        Modifica
       </button>
     )}
   </div>

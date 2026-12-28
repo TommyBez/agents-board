@@ -78,7 +78,7 @@ test('messages, typing, reconnection and space updates reach the viewer without 
 
   assert.equal(await giulia.evaluate(() => window.notReloaded), true)
 
-  const path = await draft(giulia, 'Aurora', 'marta')
+  const path = await draft(giulia, 'Aurora')
   const polledThere = polled(path)
   await giulia.goto(`${path}/c/generale`)
   await polledThere

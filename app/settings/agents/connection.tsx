@@ -23,7 +23,6 @@ export const ConnectAgent = ({ url, server, hasClients }: ConnectionProps) => {
       command: url,
       label: 'Indirizzo MCP',
       add: 'Server remoto · HTTP',
-      authorize: 'Connetti dall’app',
     },
     {
       client: 'Codex',
@@ -64,10 +63,14 @@ export const ConnectAgent = ({ url, server, hasClients }: ConnectionProps) => {
             </TabsList>
             {commands.map(({ client, command, label, login, add, authorize }) => (
               <TabsPanel key={client} value={client} className="mt-4 space-y-2.5">
-                <h2 className="font-semibold">1. {add}</h2>
+                <h2 className="font-semibold">{add}</h2>
                 <CopyField label={label} value={command} />
-                <h2 className="mt-4 font-semibold wrap-anywhere">2. {authorize}</h2>
-                {login !== undefined && <CopyField label={`Accesso · ${client}`} value={login} />}
+                {login !== undefined && (
+                  <>
+                    <h2 className="mt-4 font-semibold wrap-anywhere">{authorize}</h2>
+                    <CopyField label={`Accesso · ${client}`} value={login} />
+                  </>
+                )}
               </TabsPanel>
             ))}
           </Tabs>

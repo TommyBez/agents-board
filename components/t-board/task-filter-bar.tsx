@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 import { DirectoryChannelSelect } from './channel-select'
 import { Choice } from './choice'
-import { isFiltering, UNASSIGNED } from './task-filters'
+import { UNASSIGNED } from './task-filters'
 import type { StatusFilter, TaskFilters } from './task-filters'
 
 export type TaskLayout = 'list' | 'kanban'
@@ -16,7 +16,6 @@ export type TaskLayout = 'list' | 'kanban'
 interface MoreFiltersProps {
   filters: TaskFilters
   onChange: (patch: Partial<TaskFilters>) => void
-  onReset: () => void
   hidden: { channel: boolean; person: boolean; project: boolean }
   directory: Promise<Directory>
   actors: Promise<WorkspaceActor[]>
@@ -25,6 +24,7 @@ interface MoreFiltersProps {
 }
 
 interface TaskFilterBarProps extends MoreFiltersProps {
+  onReset?: () => void
   statusItems: { value: StatusFilter; label: string }[]
   expanded: boolean
   onToggle: () => void
@@ -32,7 +32,7 @@ interface TaskFilterBarProps extends MoreFiltersProps {
   onLayout: (layout: TaskLayout) => void
 }
 
-export const TaskFilterBar = ({ statusItems, expanded, onToggle, layout, onLayout, ...more }: TaskFilterBarProps) => {
+export const TaskFilterBar = ({ statusItems, onReset, expanded, onToggle, layout, onLayout, ...more }: TaskFilterBarProps) => {
   const { filters, onChange } = more
   return (
     <div className="space-y-2.5">
@@ -105,17 +105,27 @@ export const TaskFilterBar = ({ statusItems, expanded, onToggle, layout, onLayou
           </button>
         </div>
       </div>
-      {expanded && <MoreFilters {...more} />}
+      {(expanded || onReset) && (
+        <div className="flex flex-wrap gap-2">
+          {expanded && <MoreFilters {...more} />}
+          {onReset && (
+            <button type="button" onClick={onReset} className="filter-btn ml-auto" aria-label="Azzera filtri">
+              <X />
+              Azzera filtri
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
 
-const MoreFilters = ({ filters, onChange, onReset, hidden, directory, actors, related, projects }: MoreFiltersProps) => {
+const MoreFilters = ({ filters, onChange, hidden, directory, actors, related, projects }: MoreFiltersProps) => {
   const setPerson = (person: string) => {
     onChange({ person })
   }
   return (
-    <div className="flex flex-wrap gap-2">
+    <>
       {!hidden.channel && (
         <DirectoryChannelSelect
           directory={directory}
@@ -146,13 +156,7 @@ const MoreFilters = ({ filters, onChange, onReset, hidden, directory, actors, re
           items={[{ value: '', label: 'Tutti i progetti' }, ...projects.map((name) => ({ value: name, label: name }))]}
         />
       )}
-      {isFiltering(filters) && (
-        <button type="button" onClick={onReset} className="filter-btn ml-auto" aria-label="Azzera filtri">
-          <X />
-          Azzera filtri
-        </button>
-      )}
-    </div>
+    </>
   )
 }
 

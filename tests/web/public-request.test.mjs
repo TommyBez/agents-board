@@ -18,8 +18,8 @@ test('a public request opens the one space the administrator chooses, and never 
   assert.match(notice.text, /Anna De Rossi \(anna@example\.test\)[^]+Con Giulia, sui testi di Aurora\./u)
 
   const studio = await app.signIn('giulia')
-  const aurora = await draft(studio, 'Aurora', 'carla')
-  await draft(studio, 'Boreale', 'dario')
+  const aurora = await draft(studio, 'Aurora')
+  await draft(studio, 'Boreale')
   await studio.goto('/admin')
   const request = studio.getByRole('listitem').filter({ hasText: `Anna De Rossi · ${email}` })
   await button(request, 'Approva').click()

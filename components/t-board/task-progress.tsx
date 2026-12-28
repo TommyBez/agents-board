@@ -35,7 +35,6 @@ const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue 
       <span className="flex items-center gap-2 text-[15px] font-semibold">
         <Folder size={17} className="text-primary shrink-0" />
         <span className="truncate">{name}</span>
-        <span className="text-muted-foreground ml-auto text-[13px] font-medium tabular-nums">{progress}%</span>
       </span>
       <span className="bg-muted block h-1.5 overflow-hidden rounded-full">
         <span className="bg-primary block h-full rounded-full transition-[width]" style={{ width: `${progress}%` }} />
@@ -81,7 +80,6 @@ export const ProjectStatus = ({ items, partial }: { items: ChatTask[]; partial: 
             {done} di {total} completati{partial && ' · parziale'}
           </span>
           {blocked > 0 && <span className="text-destructive font-medium">{blocked} da verificare</span>}
-          <span className="text-muted-foreground ml-auto font-medium tabular-nums">{progress}%</span>
         </div>
         <div className="relative">
           <progress className="sr-only" aria-label="Avanzamento" value={progress} max={100} />

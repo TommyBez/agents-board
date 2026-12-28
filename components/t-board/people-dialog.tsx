@@ -199,8 +199,8 @@ const PeopleResults = ({ people, channel, directory, readOnly, query, onQuery, t
                   <button
                     type="button"
                     className="icon-btn size-10"
-                    title={`Scrivi a @${actor.handle}`}
-                    aria-label={`Scrivi a @${actor.handle}`}
+                    title={`Scrivi nel canale a @${actor.handle}`}
+                    aria-label={`Scrivi nel canale a @${actor.handle}`}
                     onClick={() => {
                       onWrite(actor)
                     }}

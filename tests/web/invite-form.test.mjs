@@ -28,8 +28,8 @@ test('the same form invites from the administration and from a space, with the k
   await link(studio, 'Nuovo spazio').click()
   await studio.waitForURL('**/spazi?nuovo=1')
   await focused(studio, studio.getByLabel('Nome del cliente'))
-  await draft(studio, 'Aurora', 'anna')
-  assert.equal(await studio.getByLabel('Indirizzo email').inputValue(), 'anna@example.test')
+  await draft(studio, 'Aurora')
+  assert.equal(await studio.getByLabel('Indirizzo email').inputValue(), '')
 
   await studio.goto('/admin')
   assert.equal(await studio.getByRole('radio').count(), 0)

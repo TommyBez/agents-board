@@ -7,7 +7,6 @@ import { FIELD_CLASS, PRIMARY_BUTTON } from '@/components/account/form-ui'
 import { ActionForm } from '@/components/ui/action-form'
 import { focusOnMount } from '@/components/ui/focus'
 import { body } from '@/components/ui/panel'
-import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { openSpaceDraft } from '@/lib/spaces/actions'
 import { MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
 
@@ -31,21 +30,9 @@ export const SpaceDraftForm = ({ owner, focused }: { owner: string; focused: boo
           Su cosa lavorerete?
           <textarea className="field" rows={3} name="purpose" required maxLength={MAX_SPACE_PURPOSE} defaultValue={values.purpose} />
         </label>
-        <label className="label">
-          Email del primo contatto (facoltativa)
-          <Input
-            name="email"
-            type="email"
-            className={FIELD_CLASS}
-            placeholder="nome@azienda.it"
-            maxLength={EMAIL_MAX_LENGTH}
-            defaultValue={values.email}
-          />
-        </label>
         <button type="submit" className={PRIMARY_BUTTON}>
           Salva bozza <ArrowRight />
         </button>
-        <p className="text-muted-foreground text-xs">La bozza non invia inviti.</p>
       </>
     )}
   </ActionForm>

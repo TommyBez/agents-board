@@ -57,8 +57,6 @@ const messageRow = ({ space, channel, author, text, at, href }: MessageRow) => (
   </li>
 )
 
-const remaining = (hidden: number, more: boolean) => (hidden === 1 && !more ? 'e un altro' : `e altri ${hidden}${more ? '+' : ''}`)
-
 interface RowsProps {
   rows: ReactNode[]
   more?: boolean
@@ -69,7 +67,16 @@ const Rows = ({ rows, more = false }: RowsProps) => {
   return (
     <>
       <ul className="divide-y">{rows.slice(0, GROUP_LIMIT)}</ul>
-      {hidden > 0 && <p className="text-muted-foreground border-t px-5 py-3 text-sm sm:px-6">{remaining(hidden, more)}</p>}
+      {hidden > 0 && (
+        <details className="group border-t">
+          <summary className="text-primary cursor-pointer px-5 py-3 text-sm font-medium sm:px-6">
+            <span className="group-open:hidden">{hidden === 1 ? 'Mostra un altro' : `Mostra altri ${hidden}`}</span>
+            <span className="hidden group-open:inline">Mostra meno</span>
+          </summary>
+          <ul className="divide-y border-t">{rows.slice(GROUP_LIMIT)}</ul>
+          {more && <p className="text-muted-foreground px-5 py-3 text-sm sm:px-6">Mostrati i primi {rows.length} messaggi.</p>}
+        </details>
+      )}
     </>
   )
 }

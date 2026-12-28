@@ -105,7 +105,7 @@ C’è un solo modulo di invito. Si apre da tre punti.
 | **Amministrazione** → **Invita una persona** | Da scegliere, senza preselezione | Da compilare |
 | **Amministrazione** → richiesta dal pubblico → **Approva** | Da scegliere, senza preselezione | Email già inserita, nome e risposta in vista |
 
-**Se il cliente non ha ancora uno spazio.** L’amministratore lo crea da `/spazi` con **Nuovo spazio**: nome, scopo e, se vuole, l’email della prima persona da invitare. Lo spazio nasce in **Bozza** e non invia inviti. Si apre con **Attiva spazio**, in **Accessi**. Da quel momento l’indirizzo indicato è già scritto nel modulo di invito, come oggi.
+**Se il cliente non ha ancora uno spazio.** L’amministratore sceglie **Nuovo spazio** in `/spazi`, inserisce nome e scopo e salva la bozza. In **Accessi** sceglie **Attiva spazio** e può invitare le persone.
 
 In **Amministrazione** si sceglie solo tra gli spazi attivi. Se Aurora non c’è, **Nuovo spazio** porta a crearla.
 
@@ -146,7 +146,7 @@ Per un collega la stessa schermata dice “luca@example.test entra in **Interno*
 | Situazione | Che cosa vede la persona |
 | --- | --- |
 | Ha già un account | Lo stesso percorso, senza il profilo. Oggi chi ha già un account non può essere invitato in Interno. |
-| Ha più inviti | **I tuoi inviti** nella pagina degli spazi e un avviso nel menu degli spazi. Ogni invito si conferma separatamente. |
+| Ha più inviti | **I tuoi inviti** nella pagina degli spazi e il numero di inviti accanto a **Tutti gli spazi**. Ogni invito si conferma separatamente. |
 | Ha aperto un altro account | “L’invito è per un altro indirizzo email”, l’account attivo e **Cambia account**, che riporta all’invito. |
 | Invito scaduto o revocato | “L’invito in Aurora non è più valido. Chiedi a Giulia di inviarne un altro.” |
 | Link sostituito da un reinvio | “C’è un invito più recente. Apri l’ultima email.” |

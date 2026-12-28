@@ -75,7 +75,7 @@ const internoDecision = async ({ app }) => {
 
 const spaceHome = async ({ app, db }) => {
   const studio = await openStudio(app)
-  const path = await draft(studio, 'Aurora', 'anna')
+  const path = await draft(studio, 'Aurora')
   const invite = await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
   return { page: await accept(app, db, invite, 'anna', 'Anna', path), route: `${path}/c/generale` }
 }
@@ -170,7 +170,7 @@ const adminRequest = async ({ app }) => {
   await visitor.getByText('Richiesta ricevuta.').waitFor()
   await app.mailbox.receive('giulia@example.test')
   const studio = await openStudio(app)
-  await draft(studio, 'Aurora', 'anna')
+  await draft(studio, 'Aurora')
   return { page: studio, route: '/admin' }
 }
 
@@ -183,7 +183,7 @@ const reviewRequest = async (page) => {
 
 const auroraInvitation = async (app) => {
   const studio = await openStudio(app)
-  await draft(studio, 'Aurora', 'anna')
+  await draft(studio, 'Aurora')
   return await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
 }
 
@@ -218,7 +218,7 @@ const invitationProfile = async (seeds) => {
 const invitationsWaiting = async ({ app, db }) => {
   await createMember(db, 'anna', { internal: false })
   const studio = await openStudio(app)
-  await draft(studio, 'Aurora', 'anna')
+  await draft(studio, 'Aurora')
   await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
   await inviteToInterno(app, studio, 'anna@example.test', 'Giulia Bianchi')
   const page = await app.openPage()
@@ -400,7 +400,7 @@ export const screens = {
     members: ['giulia'],
     seed: invitationsWaiting,
     act: openSpaceMenu,
-    ready: ['text="I tuoi inviti"', 'role=link[name="Hai 2 inviti da accettare"]'],
+    ready: ['text="I tuoi inviti"', 'role=link[name="Tutti gli spazi 2 inviti"]'],
   },
   'settings-agents': {
     shows: 'Agent settings with one authorized MCP connection',

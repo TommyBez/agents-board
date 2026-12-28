@@ -61,7 +61,6 @@ const manageParticipants = async (app, studio, path) => {
   await review(studio, 'Team')
   await studio.getByRole('alert').filter({ hasText: 'Questa persona fa già parte dello spazio.' }).waitFor()
   assert.equal(await address.inputValue(), 'anna@example.test')
-  await address.fill('carla@example.test')
   const carla = await accept(app, db, await send(app, studio, 'Aurora', 'carla@example.test'), 'carla', 'Carla', path)
   await carla.context().close()
   await studio.reload()
@@ -92,7 +91,7 @@ const manageParticipants = async (app, studio, path) => {
 test('a client space from the invitation to a completed task', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
   const studio = await app.signIn('giulia')
-  const path = await draft(studio, 'Aurora', 'anna')
+  const path = await draft(studio, 'Aurora')
   const client = await accept(app, db, await send(app, studio, 'Aurora', 'anna@example.test'), 'anna', 'Anna', path)
 
   await t.test('the welcome names who answers and lets the client write the first message', async () => {

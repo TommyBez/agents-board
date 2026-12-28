@@ -76,10 +76,10 @@ const mentionable = async (page) => {
 test('two client spaces stay apart for a person of both and for a client of one', { timeout: 480_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
   const studio = await app.signIn('giulia')
-  const aurora = await draft(studio, 'Aurora', 'anna')
+  const aurora = await draft(studio, 'Aurora')
   const invitation = await send(app, studio, 'Aurora', 'anna@example.test')
   const client = await accept(app, db, invitation, 'anna', 'Anna', aurora)
-  const boreale = await draft(studio, 'Boreale', 'berto')
+  const boreale = await draft(studio, 'Boreale')
   const [here, there] = [`${aurora}/c/generale`, `${boreale}/c/generale`]
 
   await t.test('a Boreale conversation does not open under an Aurora address', async () => {

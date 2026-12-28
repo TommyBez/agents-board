@@ -128,7 +128,7 @@ test('a hard load shows the sidebar frame and the region skeletons at once', { t
   await loads(page, viewsOf('/spazi/interno', 'elisa', await post(page, 'Un filo da aprire')), { prerendered: true })
 
   await t.test('in the space of a client, whose links are not known at build time', async () => {
-    const aurora = await draft(page, 'Aurora', 'anna')
+    const aurora = await draft(page, 'Aurora')
     await accept(app, db, await send(app, page, 'Aurora', 'anna@example.test'), 'anna', 'Anna', aurora)
     await page.goto(`${aurora}/c/generale`)
     await loads(page, viewsOf(aurora, 'anna', await post(page, 'Un filo da aprire')), { prerendered: false })

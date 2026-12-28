@@ -142,7 +142,7 @@ export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...wr
   const space = useSpace()
   const composer = useDraft({ channel, to: actor.handle })
   return (
-    <Modal open={open} title="Nuovo messaggio" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
+    <Modal open={open} title="Messaggio nel canale" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
       <div className="scroll-pane">
         <div className="space-y-3 px-4 pt-4 pb-1 sm:px-5">
           <DirectoryChannelSelect

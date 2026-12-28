@@ -61,13 +61,16 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
   const space = useSpace()
   const [pane, wide] = useWideEnough(KANBAN_WIDTH)
   const [preferred, setPreferred] = useState<TaskLayout | null>(null)
-  const [filters, setFilters] = useState<TaskFilters>({ ...NO_FILTERS, status: personal ? 'open' : 'all' })
+  const defaults: TaskFilters = { ...NO_FILTERS, status: personal ? 'open' : 'all' }
+  const [filters, setFilters] = useState(defaults)
+  const emptyTitle = personal ? 'Sei in pari' : 'Nessun task'
+  const filtering = isFiltering(filters, defaults.status)
   const [expanded, setExpanded] = useState(false)
   const change = (patch: Partial<TaskFilters>) => {
     setFilters((current) => ({ ...current, ...patch }))
   }
   const reset = () => {
-    setFilters(NO_FILTERS)
+    setFilters(defaults)
   }
   const more = Boolean(page.next)
   const tasks = page.items.filter((task) => belongsTo(task, mode, viewer) && (!filters.scope || task.channel === filters.scope))
@@ -88,7 +91,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
           })}
           filters={filters}
           onChange={change}
-          onReset={reset}
+          onReset={filtering && (expanded || !visible.length) ? reset : undefined}
           expanded={expanded}
           onToggle={() => {
             setExpanded(!expanded)
@@ -121,11 +124,9 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
           <TaskResults layout={layout} tasks={visible} base={base} showChannel={!inChannel} showProject={mode.kind !== 'project'} />
         )}
         {page.channelRequired !== true && !visible.length && (
-          <NoTasks
-            title={personal ? 'Sei in pari' : 'Nessun task'}
-            filteredOut={tasks.length > 0 || more}
-            onReset={isFiltering(filters) && tasks.length > 0 ? reset : undefined}
-          />
+          <div className="pt-[5vh]">
+            <Empty icon={CircleCheckBig} title={filtering || more ? 'Nessun task corrispondente' : emptyTitle} />
+          </div>
         )}
       </div>
     </div>
@@ -151,28 +152,6 @@ const BoardOverview = ({ mode, tasks, projects, partial }: BoardOverviewProps) =
   }
   return null
 }
-
-interface NoTasksProps {
-  title: string
-  filteredOut: boolean
-  onReset?: () => void
-}
-
-const NoTasks = ({ title, filteredOut, onReset }: NoTasksProps) => (
-  <div className="pt-[5vh]">
-    <Empty
-      icon={CircleCheckBig}
-      title={filteredOut ? 'Nessun task corrispondente' : title}
-      action={
-        onReset && (
-          <button type="button" className="button" onClick={onReset}>
-            Azzera filtri
-          </button>
-        )
-      }
-    />
-  </div>
-)
 
 interface TaskResultsProps {
   tasks: ChatTask[]

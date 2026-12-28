@@ -126,7 +126,7 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   assert.equal(await visible(folders.getByRole('link', { name: 'Da leggere', exact: true })).getAttribute('aria-current'), 'page')
 
   await t.test('in the space of a client', async () => {
-    const aurora = await draft(page, 'Aurora', 'anna')
+    const aurora = await draft(page, 'Aurora')
     await home(aurora)
     await openChannel(aurora)
     await follow(aurora, 'giulia')

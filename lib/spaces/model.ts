@@ -24,8 +24,6 @@ export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => {
   return space.name.toLowerCase() === INTERNAL ? `${space.name} · Condiviso` : space.name
 }
 export const SIDE_NAME: Record<Side, string> = { team: 'Team', client: 'Cliente' }
-export const invitationsWaiting = (count: number): string =>
-  count === 1 ? 'Hai 1 invito da accettare' : `Hai ${count} inviti da accettare`
 export const sideTitle = (side: Side, client: string): string => (side === 'client' ? client : 'Team')
 export const spaceState = { draft: 'Bozza', active: 'Attivo', paused: 'Sospeso', archived: 'Archiviato' } as const
 export class SpaceError extends Error {

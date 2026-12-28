@@ -224,10 +224,6 @@ export const sendInvitation = async (userId: string, draft: InvitationDraft): Pr
     const { space, email, side } = await addressed(tx, userId, draft)
     const { canConnect, request: requestId } = draft
     const issued = await issue(tx, { organizationId: space.id, email, side, canConnect, inviterId: userId, requestId }, INVITE_TTL_MS)
-    await tx
-      .update(organization)
-      .set({ firstContactEmail: null })
-      .where(and(eq(organization.id, space.id), eq(organization.firstContactEmail, email)))
     const [inviter] = await tx
       .select({ firstName: profile.firstName, lastName: profile.lastName })
       .from(profile)
