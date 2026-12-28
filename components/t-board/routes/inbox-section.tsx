@@ -5,6 +5,6 @@ import type { InboxView } from '@/lib/inbox/model'
 import { Inbox } from '../inbox'
 
 export const InboxSection = async ({ space, view }: { space: string; view: InboxView }) => {
-  const { items, more } = await inbox(space, view)
-  return <Inbox view={view} rows={items} more={more} />
+  const { items, next } = await inbox(space, view)
+  return <Inbox view={view} rows={items} next={next} />
 }

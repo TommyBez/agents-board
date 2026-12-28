@@ -25,10 +25,10 @@ const CANCELED = ['Il lavoro si interrompe. I task che dipendono da questo resta
 const ARCHIVED = ['Il canale sparisce per tutti e i suoi messaggi programmati vengono annullati. Puoi ripristinarlo da questa pagina.']
 
 const ChannelName = ({ name, isPrivate }: { name: string; isPrivate: boolean }) => (
-  <h3 className="flex items-start gap-1.5 text-sm font-semibold">
+  <h4 className="flex items-start gap-1.5 text-sm font-semibold">
     {isPrivate && <LockKeyhole size={15} aria-label="Privato" className="mt-0.5 shrink-0" />}
     <span className="min-w-0 wrap-anywhere">#{name}</span>
-  </h3>
+  </h4>
 )
 
 interface PrivateChannelsProps {
@@ -50,7 +50,13 @@ const TaskOperations = ({ task: { id, title, epoch, can } }: { task: OpenTask })
     )}
     {can.withdraw && <WithdrawForm id={id} epoch={epoch} title={title} />}
     {can.cancel && (
-      <ActionForm action={cancelTask.bind(null, { id })} className="space-y-2" confirm={`Annulla ${title}`} effects={CANCELED}>
+      <ActionForm
+        action={cancelTask.bind(null, { id })}
+        className="space-y-2"
+        acknowledge={false}
+        confirm={`Annulla ${title}`}
+        effects={CANCELED}
+      >
         <button type="submit" className="button small" aria-label={`Annulla ${title}`}>
           Annulla
         </button>
@@ -61,7 +67,7 @@ const TaskOperations = ({ task: { id, title, epoch, can } }: { task: OpenTask })
 
 const OpenTasks = ({ space, viewer, receivers, tasks }: OpenTasksProps) => (
   <div className="bg-sidebar space-y-3 rounded-xl p-3 text-sm">
-    <h4 className="font-semibold">Task aperti</h4>
+    <h5 className="font-semibold">Task aperti</h5>
     <ul className="divide-y">
       {tasks.map((task) => {
         const { id, title, assignee, can } = task
@@ -103,6 +109,7 @@ const PrivateChannel = ({ space, viewer, channel }: Omit<PrivateChannelsProps, '
                   <ActionForm
                     action={removeChannelMember.bind(null, { ...target, handle })}
                     className="mt-2 space-y-2"
+                    acknowledge={false}
                     effects={REMOVED_FROM_CHANNEL}
                     confirm={`Rimuovi @${handle} da #${name}`}
                   >
@@ -119,7 +126,13 @@ const PrivateChannel = ({ space, viewer, channel }: Omit<PrivateChannelsProps, '
         <p className={body}>Nessuno ne fa parte.</p>
       )}
       {tasks.length > 0 && <OpenTasks space={space} viewer={viewer} receivers={receivers} tasks={tasks} />}
-      <ActionForm action={archiveChannel.bind(null, target)} className="space-y-2" effects={ARCHIVED} confirm={`Archivia #${name}`}>
+      <ActionForm
+        action={archiveChannel.bind(null, target)}
+        className="space-y-2"
+        acknowledge={false}
+        effects={ARCHIVED}
+        confirm={`Archivia #${name}`}
+      >
         <button type="submit" className="button small">
           <Archive />
           Archivia canale
@@ -133,7 +146,7 @@ export const PrivateChannels = ({ space, viewer, channels }: PrivateChannelsProp
   channels.length > 0 && (
     <Panel>
       <div className="space-y-1.5 border-b p-5 sm:p-6">
-        <h2 className={subheading}>Canali privati</h2>
+        <h3 className={subheading}>Canali privati</h3>
         <p className={body}>Vedi chi ne fa parte e i task aperti. Le conversazioni restano riservate.</p>
       </div>
       <ul className="divide-y">
@@ -150,7 +163,7 @@ export const ArchivedChannels = ({ space, channels }: { space: Pick<Space, 'path
   channels.length > 0 && (
     <Panel>
       <div className="border-b p-5 sm:p-6">
-        <h2 className={subheading}>Canali archiviati</h2>
+        <h3 className={subheading}>Canali archiviati</h3>
       </div>
       <ul className="divide-y">
         {channels.map(({ name, isPrivate, archivedAt, archivedBy, openTasks }) => (

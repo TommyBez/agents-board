@@ -46,6 +46,8 @@ test('an invited colleague confirms, completes and edits the profile, and signs 
   })
 
   await member.goto('/profile')
+  await member.getByText('@luca', { exact: true }).waitFor()
+  assert.equal(await member.getByRole('textbox', { name: 'Identificativo' }).count(), 0)
   await member.getByLabel('Nome', { exact: true }).fill('Lucio')
   await member.getByLabel('Bio').fill('Revisioni e rilasci')
   await button(member, 'Aggiungi un link').click()
@@ -68,7 +70,7 @@ test('an invited colleague confirms, completes and edits the profile, and signs 
   const sidebar = member.getByRole('navigation', { name: 'Navigazione' })
   const composer = visible(member.getByRole('textbox', { name: 'Scrivi in #generale…' })).first()
   await composer.fill('Bozza da non tenere')
-  await visible(sidebar.getByRole('link', { name: /^In arrivo/u }))
+  await visible(sidebar.getByRole('link', { name: /^Posta/u }))
     .first()
     .click()
   await member.waitForURL((url) => url.pathname === '/spazi/interno/posta')

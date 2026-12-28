@@ -1,15 +1,18 @@
 'use client'
 
 import { toast } from '@ui-sdk/react/toast'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, UserPlus } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 
+import { addChannelMember } from '@/lib/channels/actions'
 import type { Side } from '@/lib/spaces/identity'
 import type { Contact } from '@/lib/spaces/membership'
 import { sideTitle } from '@/lib/spaces/model'
+import { accessPath } from '@/lib/spaces/routes'
 import { retryDecisionDelivery, sendDecision, withdrawDecision } from '@/lib/tasks/actions'
-import { CHOICES, isChoice } from '@/lib/tasks/decision-state'
-import type { Choice } from '@/lib/tasks/decision-state'
+import { CHOICES, contactRecovery, isChoice } from '@/lib/tasks/decision-state'
+import type { Choice, ContactRecovery, RecoveryPermissions } from '@/lib/tasks/decision-state'
 import type { DecisionSide } from '@/lib/tasks/decisions'
 import { MAX_DECISION_TEXT } from '@/lib/tasks/limits'
 import { QUESTION_TEXT } from '@/lib/tasks/stops'
@@ -44,13 +47,64 @@ export const WithdrawForm = ({ id, epoch, title }: { id: string; epoch: number; 
   </ActionForm>
 )
 
-export const RetryForm = ({ id, decision }: { id: string; decision: string }) => (
+export const RetryForm = ({ id, decision, primary = false }: { id: string; decision: string; primary?: boolean }) => (
   <ActionForm action={retryDecisionDelivery.bind(null, { id, decision })} onSuccess={announce}>
-    <button type="submit" className="button">
+    <button type="submit" className={cn('button', primary && 'primary')}>
       Riprova consegna
     </button>
   </ActionForm>
 )
+
+interface ContactRecoveryNoticeProps {
+  recovery: ContactRecovery
+  client: string
+  space: string
+  channel: string
+  primary?: boolean
+}
+
+export const ContactRecoveryNotice = ({ recovery, client, space, channel, primary = false }: ContactRecoveryNoticeProps) => {
+  const sideLabel = recovery.side === 'team' ? 'Il Team' : sideTitle(recovery.side, client)
+  if (recovery.kind === 'add-to-channel') {
+    const { handle } = recovery
+    return (
+      <div className="space-y-2">
+        <p className={body}>Il referente @{handle} non legge questo canale privato.</p>
+        <ActionForm
+          action={async () => await addChannelMember({ space, channel, handle })}
+          onSuccess={() => {
+            toast(`@${handle} aggiunto al canale`)
+          }}
+        >
+          <button type="submit" className={primary ? 'button primary' : 'button small'}>
+            <UserPlus />
+            Aggiungi @{handle} al canale
+          </button>
+        </ActionForm>
+      </div>
+    )
+  }
+  if (recovery.kind === 'ask-team-to-add') {
+    return (
+      <p className={body}>
+        Il referente @{recovery.handle} non legge questo canale privato. Per chiedergli una decisione, una persona del Team deve
+        aggiungerlo.
+      </p>
+    )
+  }
+  if (recovery.kind === 'appoint-in-access') {
+    return (
+      <div className="space-y-2">
+        <p className={body}>{sideLabel} non ha ancora un referente.</p>
+        <Link href={accessPath(space)} className={primary ? 'button primary' : 'button small'}>
+          Nomina in Accessi
+          <ArrowRight />
+        </Link>
+      </div>
+    )
+  }
+  return <p className={body}>{sideLabel} non ha ancora un referente. Il gestore può nominarlo in Accessi.</p>
+}
 
 export const DecisionForm = ({ answer, audience }: { answer: DecisionAnswer; audience?: Audience }) => {
   const [selected, setSelected] = useState<Choice | null>(null)
@@ -127,14 +181,6 @@ type AskableSide = DecisionSide & { contact: Contact }
 
 const isAskable = (asked: DecisionSide): asked is AskableSide => asked.contact !== null && asked.reads
 
-const Unavailable = ({ side, contact, client }: DecisionSide & { client: string }) => (
-  <p className={body}>
-    {contact
-      ? `Il referente @${contact.handle} non legge questo canale privato. Per chiedergli una decisione, una persona del Team deve aggiungerlo.`
-      : `${side === 'team' ? 'Il Team' : sideTitle(side, client)} non ha ancora un referente. Il gestore può nominarlo in Accessi.`}
-  </p>
-)
-
 interface SideSelectProps {
   sides: DecisionSide[]
   client: string
@@ -155,8 +201,10 @@ const SideSelect = ({ sides, client, value = '' }: SideSelectProps) => (
   </label>
 )
 
-interface DecisionRequestFormProps {
+interface DecisionRequestFormProps extends RecoveryPermissions {
   action: FormAction
+  space: string
+  channel: string
   client: string
   sides: DecisionSide[]
   writer: string
@@ -168,23 +216,37 @@ interface DecisionRequestFormProps {
 
 export const DecisionRequestForm = ({
   action,
+  space,
+  channel,
   client,
   sides,
   writer,
   audience,
   previous,
+  canAddToChannel,
+  canManageAccess,
   onQuestion,
   onSuccess,
 }: DecisionRequestFormProps) => {
   const others = sides.filter(({ contact }) => contact?.handle !== writer).toReversed()
   const askable = others.filter(isAskable)
-  const unavailable = others.filter((other) => !isAskable(other))
+  const recoveries = others.flatMap((other) => {
+    const recovery = contactRecovery(other, { canAddToChannel, canManageAccess })
+    return recovery ? [recovery] : []
+  })
   return (
     <div className="space-y-3">
-      {unavailable.map((other) => (
-        <Unavailable key={other.side} {...other} client={client} />
+      {recoveries.map((recovery) => (
+        <ContactRecoveryNotice
+          key={recovery.side}
+          recovery={recovery}
+          client={client}
+          space={space}
+          channel={channel}
+          primary={askable.length === 0}
+        />
       ))}
-      {unavailable.length > 0 && onQuestion && (
+      {recoveries.length > 0 && onQuestion && (
         <button type="button" className="button" onClick={onQuestion}>
           {QUESTION_TEXT.title}
         </button>

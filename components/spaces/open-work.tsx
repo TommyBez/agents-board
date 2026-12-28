@@ -43,10 +43,10 @@ export const OpenWork = ({ space, viewer, work }: OpenWorkProps) => {
   const assigned = tasks.filter(({ task }) => task.covered)
   return (
     <Panel className="p-5 sm:p-6">
-      <h2 id={OPEN_WORK} className={`scroll-mt-4 ${subheading}`}>
+      <h3 id={OPEN_WORK} className={`scroll-mt-4 ${subheading}`}>
         Task aperti
-      </h2>
-      {uncovered.length > 0 && <h3 className="mt-4 text-sm font-semibold">Senza responsabile</h3>}
+      </h3>
+      {uncovered.length > 0 && <h4 className="mt-4 text-sm font-semibold">Senza responsabile</h4>}
       <ul>
         {uncovered.map(({ channel, task }) => (
           <TaskLink

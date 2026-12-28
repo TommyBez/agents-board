@@ -1,16 +1,14 @@
 import 'server-only'
-import { Hash, Search, Users } from 'lucide-react'
+import { Hash, Search } from 'lucide-react'
 import { Suspense } from 'react'
 
 import { actors, directory, previewing } from '@/app/spazi/[space]/workspace'
 import { Skeleton } from '@/components/skeleton'
 import { RegionError } from '@/components/ui/region-error'
-import { boardDeployment } from '@/lib/board/connection'
 
 import { ChannelTabs, ChannelTaskButton } from './channel-tabs'
 import { NavigationButton } from './panel-header'
-import { PeopleButton } from './people-dialog'
-import { ArchiveChannelAction, ChannelMembersAction, FollowChannelAction } from './routes/channel-actions'
+import { ArchiveChannelAction, ChannelPeopleAction, FollowChannelAction } from './routes/channel-actions'
 import { ChannelIcon } from './routes/channel-icon'
 import { OutsidePreview } from './routes/outside-preview'
 import { TaskCount } from './routes/task-count'
@@ -51,11 +49,6 @@ export const ChannelHeader = ({ place }: { place: Promise<{ space: string; chann
           ))}
         </Suspense>
         <RegionError label="le azioni del canale">
-          <Suspense fallback={null}>
-            {place.then(({ space, channel }) => (
-              <ChannelMembersAction space={space} channel={channel} />
-            ))}
-          </Suspense>
           <Suspense fallback={<ChannelActionsSkeleton />}>
             {place.then(({ space, channel }) => (
               <OutsidePreview space={space}>
@@ -81,7 +74,7 @@ export const ChannelHeader = ({ place }: { place: Promise<{ space: string; chann
       </div>
     </div>
     <Suspense fallback={<ChannelTabsSkeleton />}>
-      {place.then(async ({ space, channel }) => (
+      {place.then(({ space, channel }) => (
         <ChannelTabs
           channel={channel}
           taskCount={
@@ -92,18 +85,11 @@ export const ChannelHeader = ({ place }: { place: Promise<{ space: string; chann
             </RegionError>
           }
           people={
-            <PeopleButton
-              people={{ scope: 'channel' }}
-              channel={channel}
-              directory={directory(space)}
-              readOnly={await previewing(space)}
-              scheduledFiles={boardDeployment().scheduledFiles}
-              aria-label="Persone e agenti nel canale"
-              title="Persone e agenti nel canale"
-              className="icon-btn"
-            >
-              <Users />
-            </PeopleButton>
+            <RegionError>
+              <Suspense fallback={<Skeleton className="size-8 rounded-lg" />}>
+                <ChannelPeopleAction space={space} channel={channel} />
+              </Suspense>
+            </RegionError>
           }
         />
       ))}

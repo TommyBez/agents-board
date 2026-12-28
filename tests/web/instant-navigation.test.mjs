@@ -10,7 +10,7 @@ const CHANNEL = 'lancio'
 
 const linksOf = (space, person) => [
   { name: CHANNEL, path: `${space}/c/${CHANNEL}`, skeleton: 'Caricamento dei messaggi…' },
-  { name: /^In arrivo/u, path: `${space}/posta`, heading: 'In arrivo', skeleton: 'Caricamento della posta…' },
+  { name: /^Posta/u, path: `${space}/posta`, heading: 'Posta', skeleton: 'Caricamento della posta…' },
   { name: 'Il mio lavoro', path: `${space}/lavoro`, heading: 'Il mio lavoro', skeleton: 'Caricamento dei task…' },
   { name: 'Progetti', path: `${space}/progetti`, heading: 'Progetti', skeleton: 'Caricamento dei task…' },
   { name: 'Programmati', path: `${space}/programmati`, heading: 'Programmati', skeleton: 'Caricamento degli invii programmati…' },
@@ -116,14 +116,14 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   await visible(panel.getByText('Un filo da seguire')).first().waitFor()
   const folders = page.getByRole('navigation', { name: 'Filtra posta' })
   await instant(page, async () => {
-    await visible(folders.getByRole('link', { name: 'Da leggere', exact: true })).click()
+    await visible(folders.getByRole('link', { name: /^Da leggere/u })).click()
     await page.waitForURL((url) => url.pathname === `/spazi/interno/posta/da-leggere/conversazione/${id}`)
-    await heading('In arrivo').waitFor()
+    await heading('Posta').waitFor()
     await status('Caricamento della posta…').waitFor()
     await status('Caricamento della conversazione…').waitFor()
   })
   await visible(panel.getByText('Un filo da seguire')).first().waitFor()
-  assert.equal(await visible(folders.getByRole('link', { name: 'Da leggere', exact: true })).getAttribute('aria-current'), 'page')
+  assert.equal(await visible(folders.getByRole('link', { name: /^Da leggere/u })).getAttribute('aria-current'), 'page')
 
   await t.test('in the space of a client', async () => {
     const aurora = await draft(page, 'Aurora')

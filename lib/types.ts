@@ -98,6 +98,8 @@ export interface ThreadDecisions {
   history: Decision[]
   sides: DecisionSide[]
   askedBy: string | null
+  canAddToChannel: boolean
+  canManageAccess: boolean
 }
 
 export interface ThreadData {

@@ -3,25 +3,34 @@
 import { Textarea } from '@ui-sdk/react/textarea'
 import { toast } from '@ui-sdk/react/toast'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
-import { ArrowDown, GitBranch, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, CircleAlert, GitBranch, Plus, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useActionState, useMemo, useRef, useState } from 'react'
+import { Suspense, use, useActionState, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, SubmitEvent } from 'react'
 
 import { submitted } from '@/components/ui/action-form'
+import type { Audience } from '@/components/ui/audience'
 import { Modal, useDialog } from '@/components/ui/dialog'
-import { draftsFor } from '@/components/ui/drafts'
 import { ErrorNote } from '@/components/ui/error-note'
 import type { ActionResult } from '@/lib/action-result'
 import { MAX_TASK_TEXT } from '@/lib/board/limits'
 import { snippet } from '@/lib/messages/snippet'
 import { channelTasksPath, threadIn } from '@/lib/spaces/routes'
 import { planTasks } from '@/lib/tasks/actions'
-import { assignmentRoom, MAX_ASSIGNMENT_INPUT } from '@/lib/tasks/expected-result'
+import { blankPlan, createPlanDraftStore, hasPlanContent } from '@/lib/tasks/composer-drafts'
+import type { PlanDraft, TaskSeed } from '@/lib/tasks/composer-drafts'
+import { MAX_ASSIGNMENT_INPUT } from '@/lib/tasks/expected-result'
 import { DEFAULT_FIELDS } from '@/lib/tasks/labels'
-import { MAX_ATOMIC_PLAN as MAX_PLAN, MAX_NEEDS } from '@/lib/tasks/limits'
-import { withoutStep } from '@/lib/tasks/plan-step'
-import type { PlanStep } from '@/lib/tasks/plan-step'
+import { MAX_ATOMIC_PLAN as MAX_PLAN } from '@/lib/tasks/limits'
+import {
+  assignableHandles,
+  planIncompatibilities,
+  removeIncompatibleFromSteps,
+  shouldSubmitOnEnter,
+  stepProblem,
+  withoutStep,
+} from '@/lib/tasks/plan-step'
+import type { NeedOrigins, PlanStep } from '@/lib/tasks/plan-step'
 import type { TasksPage } from '@/lib/tasks/queries'
 import type { Directory } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -31,36 +40,16 @@ import { useAudience } from './audience-line'
 import { DirectoryChannelSelect } from './channel-select'
 import { MentionButton, MentionMenu } from './mention-menu'
 import { closeNavigation } from './sidebar-nav'
-import { ChannelTasks, DueDate, FieldInputs, NeedsInput, taskList } from './task-fields'
+import { ChannelTasks, DueDate, FieldInputs, NeedsInput, ProjectInput, taskList } from './task-fields'
 import { useSpace } from './use-space'
 
-interface PlanDraft {
-  channel: string
-  steps: PlanStep[]
-  active: number
-  clientId?: string
-}
-
-const drafts = draftsFor<PlanDraft>(() => false)
-
-export interface TaskSeed {
-  channel: string
-  project?: string
-  assignee?: string
-}
+const COMPOSITION_CONFIRM_MS = 50
+const drafts = createPlanDraftStore()
 
 interface Composing {
   seed: TaskSeed
   known?: TasksPage | Promise<TasksPage>
 }
-
-const draftKey = (space: string, seed: TaskSeed) => JSON.stringify([space, seed.channel, seed.project, seed.assignee])
-
-const blank = ({ channel, project, assignee }: TaskSeed): PlanDraft => ({
-  channel,
-  active: 0,
-  steps: [{ ...DEFAULT_FIELDS, key: 's1', text: '', expected: '', needs: [], project: project ?? '', assignee: assignee ?? null }],
-})
 
 export const useTaskComposer = (directory: Promise<Directory>, base?: string) => {
   const dialog = useDialog()
@@ -77,8 +66,8 @@ export const useTaskComposer = (directory: Promise<Directory>, base?: string) =>
       directory={directory}
       base={base}
       onClose={dialog.handleClose}
-      onReopen={() => {
-        create(composer.seed)
+      onReopen={(nextSeed) => {
+        create(nextSeed)
       }}
     />
   )
@@ -117,7 +106,7 @@ interface TaskComposerDialogProps extends Composing {
   directory: Promise<Directory>
   base?: string
   onClose: () => void
-  onReopen: () => void
+  onReopen: (seed: TaskSeed) => void
 }
 
 const stepOwner = ({ assignee, needs }: PlanStep) => {
@@ -127,55 +116,47 @@ const stepOwner = ({ assignee, needs }: PlanStep) => {
   return needs.length ? 'Dopo le dipendenze' : 'Indipendente'
 }
 
-const problemOf = ({ text, expected, needs }: PlanStep) => {
-  if (needs.length > MAX_NEEDS) {
-    return `massimo ${MAX_NEEDS} dipendenze`
-  }
-  const room = assignmentRoom(text, expected)
-  return expected.trim() && room < 0 ? `accorcia il testo di ${-room} caratteri` : null
-}
-
-const differsFromSeed = ({ channel, steps, active }: PlanDraft, seed: TaskSeed) => {
-  const step = steps[active]
-  return (
-    steps.length > 1 ||
-    !!step.text.trim() ||
-    !!step.expected.trim() ||
-    !!step.needs.length ||
-    !!step.due ||
-    step.priority !== 'normal' ||
-    channel !== seed.channel ||
-    step.assignee !== (seed.assignee ?? null) ||
-    step.project !== (seed.project ?? '')
-  )
-}
+const hasAdvanced = (step: PlanStep, showProject: boolean) =>
+  Boolean(step.expected || (!showProject && step.project) || step.needs.length || step.priority !== 'normal')
 
 const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReopen }: TaskComposerDialogProps) => {
   const router = useRouter()
   const space = useSpace()
-  const key = draftKey(space, seed)
-  const [draft, setDraft] = useState(() => drafts.read(key) ?? blank(seed))
+  const showProject = seed.showProject === true
+  const [current, setCurrent] = useState<{ id: string; draft: PlanDraft }>(() => {
+    const existing = drafts.read(space, seed)
+    return existing ? { id: existing.id, draft: existing.draft } : { id: crypto.randomUUID(), draft: blankPlan(seed) }
+  })
+  const { id: draftId, draft } = current
   const [list, setList] = useState(() => taskList(space, draft.channel, draft.channel === seed.channel ? known : undefined))
   const { channel, steps, active } = draft
+  const needOrigins = draft.needOrigins ?? {}
   const step = steps[active]
+  const [optionsOpen, setOptionsOpen] = useState(() => steps.length > 1 || hasAdvanced(step, showProject))
   const audience = useAudience({ directory, channel })
   const multi = steps.length > 1
-  const hasDraft = differsFromSeed(draft, seed)
-  const problems = steps.map(problemOf)
-  const wrong = problems.findIndex((problem) => problem !== null)
+  const hasDraft = hasPlanContent(draft, seed)
 
   const keep = (next: PlanDraft) => {
-    drafts.save(key, next)
-    setDraft(next)
+    drafts.save(draftId, space, seed, next)
+    setCurrent({ id: draftId, draft: next })
   }
   const [state, formAction, pending] = useActionState(
     submitted(
       async () => {
+        const knownDirectory = await directory
+        const assignable = assignableHandles(knownDirectory, channel)
+        const problems = steps.map((item) => stepProblem(item, steps, { channel, assignable, needOrigins }))
+        const bad = problems.findIndex((problem) => problem !== null)
+        if (bad !== -1) {
+          keep({ ...draft, active: bad })
+          return { ok: false, error: `Passaggio ${bad + 1} · ${problems[bad]}.` }
+        }
         const clientId = draft.clientId ?? crypto.randomUUID()
         keep({ ...draft, clientId })
         const result = await planTasks({ space, channel, clientId, steps })
-        if (result.ok && drafts.read(key)?.clientId === clientId) {
-          drafts.remove(key)
+        if (result.ok && drafts.readById(draftId)?.draft.clientId === clientId) {
+          drafts.remove(draftId)
         }
         return result
       },
@@ -204,6 +185,7 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
       return
     }
     const nextKey = `s${Number(last.key.slice(1)) + 1}`
+    setOptionsOpen(true)
     update({
       steps: [
         ...steps,
@@ -216,18 +198,19 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
     update({ steps: withoutStep(steps, step), active: Math.max(0, active - 1) })
   }
   const discard = () => {
-    drafts.remove(key)
+    drafts.remove(draftId)
     onClose()
     if (hasDraft) {
+      const reopenSeed: TaskSeed = { ...seed, channel: draft.channel }
       toast('Bozza eliminata', {
         action: {
           label: 'Annulla',
           onAction: () => {
-            if (drafts.read(key)) {
+            if (drafts.readById(draftId)) {
               return
             }
-            drafts.save(key, draft)
-            onReopen()
+            drafts.save(draftId, space, reopenSeed, draft)
+            onReopen(reopenSeed)
           },
         },
       })
@@ -235,6 +218,8 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
   }
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     const empty = steps.findIndex((item) => !item.text.trim())
+    const basicProblems = steps.map((item) => stepProblem(item, steps, { channel, assignable: null, needOrigins }))
+    const wrong = basicProblems.findIndex((problem) => problem !== null)
     if (empty === -1 && wrong === -1) {
       return
     }
@@ -245,6 +230,17 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
   const earlier = steps
     .slice(0, active)
     .map((item, index) => ({ id: item.key, text: `Passaggio ${index + 1} · ${item.text || 'Senza titolo'}` }))
+  const footer = {
+    channel,
+    steps,
+    needOrigins,
+    error,
+    audience,
+    hasDraft,
+    pending,
+    submitLabel,
+    onDiscard: discard,
+  }
   return (
     <Modal
       open={open}
@@ -265,23 +261,41 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                 className="min-w-0 flex-1 sm:max-w-[245px]"
                 onChange={(next) => {
                   setList(taskList(space, next))
-                  update({
-                    channel: next,
-                    steps: steps.map((item) => ({
-                      ...item,
-                      assignee: null,
-                      needs: item.needs.filter((id) => steps.some((s) => s.key === id)),
-                    })),
-                  })
+                  update({ channel: next })
                 }}
               />
+              <button
+                type="button"
+                className="button small max-sm:min-h-[42px]"
+                onClick={add}
+                disabled={steps.length >= MAX_PLAN}
+                aria-label="Aggiungi passaggio"
+              >
+                <Plus />
+                <span className="sm:hidden">Passaggio</span>
+                <span className="hidden sm:inline">Aggiungi passaggio</span>
+              </button>
             </div>
+            <Suspense fallback={null}>
+              <IncompatibilityNotice
+                directory={directory}
+                channel={channel}
+                steps={steps}
+                needOrigins={needOrigins}
+                onRemove={(cleaned) => {
+                  update({ steps: cleaned })
+                }}
+              />
+            </Suspense>
             <div className={cn(multi && 'grid items-start gap-5 md:grid-cols-[200px_1fr]')}>
               {multi && (
                 <PlanSteps
                   steps={steps}
                   active={active}
                   onSelect={(index) => {
+                    if (hasAdvanced(steps[index], showProject)) {
+                      setOptionsOpen(true)
+                    }
                     update({ active: index })
                   }}
                 />
@@ -313,11 +327,25 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                     }}
                   />
                 </div>
-                <details
-                  open={multi || Boolean(step.expected || step.project || step.needs.length || step.priority !== 'normal')}
-                  className="space-y-3"
-                >
-                  <summary className="text-primary cursor-pointer text-sm font-medium">Altre opzioni</summary>
+                {showProject && (
+                  <ProjectInput
+                    value={step.project}
+                    onChange={(project) => {
+                      change({ project })
+                    }}
+                    list={list}
+                  />
+                )}
+                <details open={optionsOpen} className="space-y-3">
+                  <summary
+                    className="text-primary cursor-pointer text-sm font-medium"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      setOptionsOpen((isOpen) => !isOpen)
+                    }}
+                  >
+                    Altre opzioni
+                  </summary>
                   <label className="label">
                     Risultato atteso (facoltativo)
                     <textarea
@@ -330,31 +358,34 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                       }}
                     />
                   </label>
-                  <div className="grid gap-3.5 min-[460px]:grid-cols-2">
-                    <FieldInputs fields={step} onChange={change} list={list} withDue={false} />
+                  <div className={cn('grid gap-3.5', !showProject && 'min-[460px]:grid-cols-2')}>
+                    <FieldInputs fields={step} onChange={change} list={list} withDue={false} withProject={!showProject} />
                   </div>
                   <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
                     {(items) => (
                       <NeedsInput
                         choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
                         value={step.needs}
+                        origins={needOrigins}
+                        channel={channel}
                         onChange={(needs) => {
-                          change({ needs })
+                          const nextOrigins = { ...needOrigins }
+                          for (const id of needs) {
+                            if (!steps.some((item) => item.key === id) && !Object.hasOwn(nextOrigins, id)) {
+                              const found = items.find((item) => item.id === id)
+                              if (found) {
+                                nextOrigins[id] = { channel, text: found.text }
+                              }
+                            }
+                          }
+                          update({
+                            needOrigins: nextOrigins,
+                            steps: steps.map((item, index) => (index === active ? { ...item, needs } : item)),
+                          })
                         }}
                       />
                     )}
                   </ChannelTasks>
-                  <button
-                    type="button"
-                    className="button small max-sm:min-h-[42px]"
-                    onClick={add}
-                    disabled={steps.length >= MAX_PLAN}
-                    aria-label="Aggiungi passaggio"
-                  >
-                    <Plus />
-                    <span className="sm:hidden">Passaggio</span>
-                    <span className="hidden sm:inline">Aggiungi passaggio</span>
-                  </button>
                 </details>
                 {multi && (
                   <div className="flex justify-end">
@@ -368,22 +399,104 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
             </div>
           </fieldset>
         </div>
-        <div className="shrink-0 space-y-3 border-t bg-white px-5 py-4">
-          <ErrorNote error={wrong === -1 ? error : `Passaggio ${wrong + 1} · ${problems[wrong]}.`} />
-          <div className="@container flex flex-wrap items-center justify-end gap-2">
-            {audience.line}
-            <button type="button" className="button" disabled={pending} onClick={discard}>
-              {hasDraft ? 'Elimina bozza' : 'Annulla'}
-            </button>
-            <button type="submit" className="button primary" disabled={pending || wrong !== -1 || steps.some((item) => !item.text.trim())}>
-              {pending ? 'Creazione…' : submitLabel}
-            </button>
-          </div>
-        </div>
+        <Suspense fallback={<ComposerFooter {...footer} assignable={null} />}>
+          <DirectoryComposerFooter {...footer} directory={directory} />
+        </Suspense>
       </form>
     </Modal>
   )
 }
+
+interface IncompatibilityNoticeProps {
+  directory: Promise<Directory>
+  channel: string
+  steps: PlanStep[]
+  needOrigins: Readonly<NeedOrigins>
+  onRemove: (cleaned: PlanStep[]) => void
+}
+
+const IncompatibilityNotice = ({ directory, channel, steps, needOrigins, onRemove }: IncompatibilityNoticeProps) => {
+  const context = { channel, assignable: assignableHandles(use(directory), channel), needOrigins }
+  const { assignees, needs } = planIncompatibilities(steps, context)
+  if (!assignees.length && !needs.length) {
+    return null
+  }
+  const assigneeLine =
+    assignees.length === 1
+      ? `@${assignees[0]} non è disponibile in #${channel}.`
+      : `${assignees.map((handle) => `@${handle}`).join(', ')} non sono disponibili in #${channel}.`
+  const needsLine =
+    needs.length === 1
+      ? `La dipendenza «${snippet(needs[0].text)}» appartiene a #${needs[0].channel}.`
+      : `${needs.length} dipendenze appartengono ad altri canali (${[...new Set(needs.map((item) => `#${item.channel}`))].join(', ')}).`
+  return (
+    <output className="block space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-950">
+      <div className="flex items-start gap-2">
+        <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-800" />
+        <div className="min-w-0 flex-1 space-y-1">
+          {assignees.length > 0 && <p>{assigneeLine}</p>}
+          {needs.length > 0 && <p>{needsLine}</p>}
+        </div>
+      </div>
+      <button
+        type="button"
+        className="button small"
+        onClick={() => {
+          onRemove(removeIncompatibleFromSteps(steps, context))
+        }}
+      >
+        Rimuovi non compatibili
+      </button>
+    </output>
+  )
+}
+
+interface ComposerFooterProps {
+  channel: string
+  steps: PlanStep[]
+  needOrigins: Readonly<NeedOrigins>
+  assignable: ReadonlySet<string> | null
+  error: string | null
+  audience: Audience
+  hasDraft: boolean
+  pending: boolean
+  submitLabel: string
+  onDiscard: () => void
+}
+
+const ComposerFooter = ({
+  channel,
+  steps,
+  needOrigins,
+  assignable,
+  error,
+  audience,
+  hasDraft,
+  pending,
+  submitLabel,
+  onDiscard,
+}: ComposerFooterProps) => {
+  const problems = steps.map((item) => stepProblem(item, steps, { channel, assignable, needOrigins }))
+  const wrong = problems.findIndex((problem) => problem !== null)
+  return (
+    <div className="shrink-0 space-y-3 border-t bg-white px-5 py-4">
+      <ErrorNote error={wrong === -1 ? error : `Passaggio ${wrong + 1} · ${problems[wrong]}.`} />
+      <div className="@container flex flex-wrap items-center justify-end gap-2">
+        {audience.line}
+        <button type="button" className="button" disabled={pending} onClick={onDiscard}>
+          {hasDraft ? 'Elimina bozza' : 'Annulla'}
+        </button>
+        <button type="submit" className="button primary" disabled={pending || wrong !== -1 || steps.some((item) => !item.text.trim())}>
+          {pending ? 'Creazione…' : submitLabel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+const DirectoryComposerFooter = ({ directory, ...props }: Omit<ComposerFooterProps, 'assignable'> & { directory: Promise<Directory> }) => (
+  <ComposerFooter {...props} assignable={assignableHandles(use(directory), props.channel)} />
+)
 
 interface PlanStepsProps {
   steps: PlanStep[]
@@ -431,6 +544,7 @@ interface StepTextProps {
 const StepText = ({ directory, channel, describedBy, value, onChange, index }: StepTextProps) => {
   const menu = useMemo(() => createTriggerMenuController(), [])
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const compositionEnd = useRef(Number.NEGATIVE_INFINITY)
   return (
     <div className="label">
       <label htmlFor="step-text">{index ? `Passaggio ${index}` : 'Cosa c’è da fare?'}</label>
@@ -448,14 +562,26 @@ const StepText = ({ directory, channel, describedBy, value, onChange, index }: S
             onChange={(e) => {
               onChange(e.target.value)
             }}
+            onCompositionEnd={(event) => {
+              compositionEnd.current = event.timeStamp
+            }}
             onKeyDown={(event) => {
               if (
-                event.key === 'Enter' &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing &&
-                !event.defaultPrevented &&
-                !menu.isOpen() &&
-                !index
+                shouldSubmitOnEnter(
+                  {
+                    key: event.key,
+                    shiftKey: event.shiftKey,
+                    metaKey: event.metaKey,
+                    ctrlKey: event.ctrlKey,
+                    isComposing: event.nativeEvent.isComposing || event.timeStamp - compositionEnd.current < COMPOSITION_CONFIRM_MS,
+                    defaultPrevented: event.defaultPrevented,
+                  },
+                  {
+                    menuOpen: menu.isOpen(),
+                    multiStep: Boolean(index),
+                    coarsePointer: matchMedia('(pointer: coarse)').matches,
+                  }
+                )
               ) {
                 event.preventDefault()
                 event.currentTarget.form?.requestSubmit()

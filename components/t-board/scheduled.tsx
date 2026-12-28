@@ -8,6 +8,7 @@ import { channelPath, scheduledPath, threadIn } from '@/lib/spaces/routes'
 import { CancelScheduleButton } from './cancel-schedule-button'
 import { Empty } from './empty'
 import { LocalDateTime } from './local-date-time'
+import { ScheduleControls } from './schedule-controls'
 import { ThreadLink } from './thread-link'
 
 export const Scheduled = ({ space, schedules }: { space: string; schedules: Schedule[] }) => (
@@ -15,7 +16,10 @@ export const Scheduled = ({ space, schedules }: { space: string; schedules: Sche
     <div className="mx-auto max-w-[930px] px-4 py-5 sm:px-7">
       {schedules.length ? (
         schedules.map((schedule) => (
-          <article key={schedule.id} className="flex gap-4 border-t py-5">
+          <article
+            key={schedule.id}
+            className="has-[a[aria-current=true]]:bg-accent/65 flex flex-col gap-2 border-t py-5 sm:flex-row sm:gap-4"
+          >
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <span className="font-semibold">
@@ -36,15 +40,18 @@ export const Scheduled = ({ space, schedules }: { space: string; schedules: Sche
                   </ThreadLink>
                 )}
               </div>
-              <p className="mt-2 line-clamp-4 text-[15px] wrap-anywhere whitespace-pre-wrap">{schedule.text}</p>
-              {schedule.files > 0 && (
-                <span className="subtle mt-2 flex items-center gap-1">
+              <p className="mt-2 text-[15px] wrap-anywhere whitespace-pre-wrap">{schedule.text}</p>
+              {schedule.files.length > 0 && (
+                <span className="subtle mt-2 flex items-center gap-1 wrap-anywhere">
                   <Paperclip size={14} />
-                  {schedule.files}
+                  {schedule.files.join(', ')}
                 </span>
               )}
             </div>
-            <CancelScheduleButton id={schedule.id} next={schedule.next} channel={schedule.channel} repeats={Boolean(schedule.everyMs)} />
+            <div className="flex items-start self-end sm:self-start">
+              <ScheduleControls schedule={schedule} />
+              <CancelScheduleButton id={schedule.id} next={schedule.next} channel={schedule.channel} repeats={Boolean(schedule.everyMs)} />
+            </div>
           </article>
         ))
       ) : (

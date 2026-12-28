@@ -101,20 +101,20 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 )
 
 export const SpaceOverview = async ({ me, depth }: { me: SessionMember; depth: number }) => {
-  const { waiting, unread, assigned, created, follow } = await overview(me, depth)
+  const { waiting, unread, assigned, completed, follow } = await overview(me, depth)
   const mine = waiting.length + unread.rows.length + assigned.length
   return (
     <>
       {mine > 0 && (
         <Section title="Per te">
-          <Group title="Aspettano te" rows={waiting.map(taskRow)} />
+          <Group title="Richiedono attenzione" rows={waiting.map(taskRow)} />
           <Group title="Assegnati a te" rows={assigned.map(taskRow)} />
           <Group title="Da leggere" depth={depth} more={unread.more} rows={unread.rows.map(messageRow)} />
         </Section>
       )}
       {[
         { title: 'Da seguire', items: follow },
-        { title: 'Creati da te', items: created },
+        { title: 'Completati', items: completed },
       ].map(
         ({ title, items }) =>
           items.length > 0 && (
@@ -128,7 +128,7 @@ export const SpaceOverview = async ({ me, depth }: { me: SessionMember; depth: n
             </Panel>
           )
       )}
-      {mine + follow.length + created.length === 0 && (
+      {mine + follow.length + completed.length === 0 && (
         <Panel className="p-5 sm:p-6">
           <p className={body}>Tutto in pari.</p>
         </Panel>

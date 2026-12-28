@@ -1,4 +1,4 @@
-import { use, useTransition } from 'react'
+import { use, useEffect, useEffectEvent, useTransition } from 'react'
 import type { ReactNode } from 'react'
 import type { z } from 'zod/mini'
 
@@ -10,6 +10,7 @@ type Fetched<T> = { ok: true; page: T } | { ok: false; denied: boolean }
 
 interface Loaded<T> {
   after?: string
+  auto: number
   result: Promise<Fetched<T>>
 }
 
@@ -17,6 +18,12 @@ export interface Paged<T> {
   url: (after?: string) => string
   schema: z.ZodMiniType<T>
   pages: Loaded<T>[]
+}
+
+export interface PagesState {
+  retry: () => void
+  loading: boolean
+  autoAdvancing: boolean
 }
 
 const fetchPage = async <T,>(url: string, schema: z.ZodMiniType<T>): Promise<Fetched<T>> => {
@@ -41,13 +48,13 @@ const receivePage = async <T,>(page: T | Promise<T>): Promise<Fetched<T>> => {
 
 export const paged = <T,>(url: (after?: string) => string, schema: z.ZodMiniType<T>, first?: T | Promise<T>): Paged<T> => {
   const result = first === undefined ? fetchPage(url(), schema) : receivePage(first)
-  return { url, schema, pages: [{ result }] }
+  return { url, schema, pages: [{ auto: 0, result }] }
 }
 
-const load = <T,>({ url, schema, pages }: Paged<T>, after: string | undefined, keep: number): Paged<T> => ({
+const load = <T,>({ url, schema, pages }: Paged<T>, after: string | undefined, keep: number, auto = 0): Paged<T> => ({
   url,
   schema,
-  pages: [...pages.slice(0, keep), { after, result: fetchPage(url(after), schema) }],
+  pages: [...pages.slice(0, keep), { after, auto, result: fetchPage(url(after), schema) }],
 })
 
 const usePages = <T,>({ pages }: Paged<T>): Fetched<T>[] => {
@@ -64,36 +71,65 @@ interface PagesProps<T> {
   list: Paged<T>
   onChange: (list: Paged<T>) => void
   label: string
-  children: (pages: T[], denied: boolean) => ReactNode
+  autoAdvanceEmpty?: number
+  children: (pages: T[], denied: boolean, state: PagesState) => ReactNode
 }
 
-export const Pages = <T extends Page<unknown>>({ list, onChange, label, children }: PagesProps<T>) => {
+const canAutoAdvance = <T extends Page<unknown>>(
+  last: Fetched<T> | undefined,
+  lastLoaded: Loaded<T> | undefined,
+  loading: boolean,
+  autoAdvanceEmpty: number
+): string | null => {
+  if (autoAdvanceEmpty <= 0 || loading || last?.ok !== true || last.page.items.length > 0) {
+    return null
+  }
+  const { next } = last.page
+  if (next === null || next === lastLoaded?.after || (lastLoaded?.auto ?? 0) >= autoAdvanceEmpty) {
+    return null
+  }
+  return next
+}
+
+export const Pages = <T extends Page<unknown>>({ list, onChange, label, autoAdvanceEmpty = 0, children }: PagesProps<T>) => {
   const [loading, start] = useTransition()
   const results = usePages(list)
   const last = results.at(-1)
+  const lastLoaded = list.pages.at(-1)
   const next = last?.ok === true ? last.page.next : null
-  const change = (after: string | undefined, keep: number) => {
+  const change = (after: string | undefined, keep: number, auto = 0) => {
     start(() => {
-      onChange(load(list, after, keep))
+      onChange(load(list, after, keep, auto))
     })
   }
   const retry = () => {
-    change(list.pages.at(-1)?.after, list.pages.length - 1)
+    change(lastLoaded?.after, list.pages.length - 1, 0)
   }
+  const nextAuto = canAutoAdvance(last, lastLoaded, loading, autoAdvanceEmpty)
+  const advance = useEffectEvent((cursor: string, count: number, auto: number) => {
+    change(cursor, count, auto)
+  })
+  useEffect(() => {
+    if (nextAuto !== null) {
+      advance(nextAuto, list.pages.length, (lastLoaded?.auto ?? 0) + 1)
+    }
+  }, [nextAuto, list.pages.length, lastLoaded?.auto])
+  const autoAdvancing = nextAuto !== null || (loading && (lastLoaded?.auto ?? 0) > 0)
   return (
     <>
       {children(
         results.flatMap((result) => (result.ok ? [result.page] : [])),
-        results.some((result) => !result.ok && result.denied)
+        results.some((result) => !result.ok && result.denied),
+        { retry, loading, autoAdvancing }
       )}
       {last && !last.ok && !last.denied && <ErrorNote error="Aggiornamento non riuscito." retry={retry} />}
-      {next !== null && (
+      {next !== null && !autoAdvancing && (
         <>
           <button
             type="button"
             className="button small mx-auto my-2 flex"
             onClick={() => {
-              change(next, list.pages.length)
+              change(next, list.pages.length, 0)
             }}
             disabled={loading}
           >

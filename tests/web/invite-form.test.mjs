@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { button, draft, review } from '../../lib/testing/web/space-fixtures.mjs'
+import { button, review } from '../../lib/testing/web/space-fixtures.mjs'
 import { createMember, suspend } from '../../lib/testing/workspace.mjs'
 import { checkLayout, db, focused, workspace } from './helpers.mjs'
 
@@ -25,16 +25,28 @@ test('the same form invites from the administration and from a space, with the k
   await space.waitFor()
   assert.deepEqual(await space.locator('option').allTextContents(), ['Scegli uno spazio', 'Interno', '+ Nuovo spazio'])
   assert.equal(await space.inputValue(), '')
+  await button(studio, 'Invia invito').waitFor()
+  assert.equal(await button(studio, 'Invia invito').isDisabled(), true)
+  const address = studio.getByLabel('Indirizzo email')
+  await address.fill('dario@example.test')
   await space.selectOption({ label: '+ Nuovo spazio' })
-  await studio.waitForURL('**/spazi?nuovo=1')
+  assert.equal(new URL(studio.url()).pathname, '/admin')
   await focused(studio, studio.getByLabel('Nome del cliente'))
+  await studio.getByLabel('Nome del cliente').fill('Aurora')
+  await studio.getByLabel('Su cosa lavorerete?').fill('Materiale per il lancio')
+  assert.equal(await button(studio, 'Invia invito').isDisabled(), true)
+  await button(studio, 'Crea spazio').click()
+  await studio.getByRole('radio', { name: 'Cliente' }).waitFor()
+  assert.equal(await address.inputValue(), 'dario@example.test')
+  assert.equal(await space.locator('option:checked').textContent(), 'Aurora')
+
+  await studio.goto('/spazi')
+  await studio.getByText('Nuovo spazio', { exact: true }).click()
   await studio.getByLabel('Nome del cliente').fill('Spazio in preparazione')
   await studio.getByLabel('Su cosa lavorerete?').fill('Materiale per il lancio')
   await button(studio, 'Salva bozza').click()
   await button(studio, 'Attiva spazio').waitFor()
   assert.equal(await studio.getByText('Invita persona', { exact: true }).count(), 0)
-  await draft(studio, 'Aurora')
-  assert.equal(await studio.getByLabel('Indirizzo email').inputValue(), '')
 
   await studio.goto('/admin')
   assert.equal(await studio.getByRole('radio').count(), 0)
@@ -42,15 +54,29 @@ test('the same form invites from the administration and from a space, with the k
   assert.equal(await studio.getByRole('radio').count(), 0)
   await space.selectOption({ label: 'Aurora' })
   assert.equal(await studio.getByRole('radio', { checked: true }).count(), 0)
-  const address = studio.getByLabel('Indirizzo email')
   await address.fill('bruna@example.test')
   await review(studio, 'Cliente')
   await studio.getByRole('alert').filter({ hasText: 'Questa persona è sospesa da T-Board.' }).waitFor()
-  assert.equal(await button(studio, 'Invia invito in Aurora').count(), 0)
+  assert.equal(await button(studio, 'Invia invito in Aurora').isDisabled(), true)
 
+  let failOnce = true
+  await studio.route('**/api/invitations/review', async (route) => {
+    if (failOnce) {
+      failOnce = false
+      await route.fulfill({ status: 500, contentType: 'text/plain', body: 'error' })
+      return
+    }
+    await route.continue()
+  })
   await address.focus()
   await studio.keyboard.press('ControlOrMeta+a')
   await studio.keyboard.type('dario@example.test')
+  await studio.getByRole('alert').filter({ hasText: 'Controllo non riuscito.' }).waitFor()
+  assert.equal(await button(studio, 'Invia invito in Aurora').isDisabled(), true)
+  await button(studio, 'Riprova').click()
+  await studio.unroute('**/api/invitations/review')
+
+  await address.focus()
   await studio.keyboard.press('Tab')
   await focused(studio, studio.getByRole('radio', { name: 'Cliente' }))
   await studio.keyboard.press('Tab')
@@ -58,18 +84,14 @@ test('the same form invites from the administration and from a space, with the k
   await studio.keyboard.press('Space')
   const summary = heading(studio, 'dario@example.test entra in Aurora come Cliente')
   await summary.waitFor()
-  await studio
-    .getByText(
-      /^Vedrà i canali pubblici con tutta la cronologia: .+\. Questo invito non dà accesso ai canali privati né ad altri spazi\.$/u
-    )
-    .waitFor()
-  await studio.getByText('Può scrivere, ma non collegare agenti. L’invito vale 7 giorni.', { exact: true }).waitFor()
+  await studio.getByText(/^Canali pubblici \(con cronologia\): .+\. Esclusi canali privati e altri spazi\.$/u).waitFor()
+  await studio.getByText('Può scrivere, senza collegare agenti · Valido 7 giorni.', { exact: true }).waitFor()
   await checkLayout(studio, 'invite-summary')
   await studio.setViewportSize(DESKTOP)
   assert.equal(await address.inputValue(), 'dario@example.test')
   await studio.getByRole('checkbox', { name: 'Può collegare il proprio agente' }).focus()
   await studio.keyboard.press('Space')
-  await studio.getByText('Può scrivere e collegare il proprio agente. L’invito vale 7 giorni.', { exact: true }).waitFor()
+  await studio.getByText('Può scrivere e collegare il proprio agente · Valido 7 giorni.', { exact: true }).waitFor()
   await tabTo(studio, button(studio, 'Invia invito in Aurora'))
   await studio.keyboard.press('Enter')
   const sent = studio.getByRole('status').filter({ hasText: 'Invito in Aurora inviato a dario@example.test.' })
@@ -86,7 +108,7 @@ test('the same form invites from the administration and from a space, with the k
   await invite.getByLabel('Indirizzo email').fill('luca@example.test')
   assert.equal(await invite.getByRole('radio').count(), 0)
   await heading(studio, 'luca@example.test entra in Interno come Team').waitFor()
-  await studio.getByText(/^Vedrà tutti i canali pubblici del team con tutta la cronologia: #generale\. /u).waitFor()
+  await studio.getByText(/^Canali pubblici del team \(con cronologia\): #generale\. Esclusi canali privati e altri spazi\.$/u).waitFor()
   await button(studio, 'Invia invito in Interno').click()
   await studio.getByText('Invito in Interno inviato a luca@example.test.', { exact: true }).waitFor()
   const row = studio.getByRole('listitem').filter({ hasText: 'luca@example.test' })

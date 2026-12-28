@@ -13,7 +13,7 @@ export interface Schedule {
   text: string
   next: string
   everyMs: number | null
-  files: number
+  files: string[]
 }
 
 export const ownSchedules = async (access: ChannelAccess, handle: string) => {
@@ -40,7 +40,7 @@ export const listSchedules = async ({ member, access }: SpaceSession): Promise<S
           text: mentionsAsHandles(schedule.text),
           next: schedule.next,
           everyMs: schedule.every,
-          files: schedule.attachments.length,
+          files: schedule.attachments.map(({ name }) => name),
         },
       ]
     })

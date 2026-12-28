@@ -1,5 +1,5 @@
 import 'server-only'
-import { actors, channelTasks, directory, personalSession, workspaceSession, workspaceTasks } from '@/app/spazi/[space]/workspace'
+import { channelTasks, directory, personalSession, workspaceSession, workspaceTasks } from '@/app/spazi/[space]/workspace'
 import { channelTasksPath, personPath, projectPath, projectsPath, workPath } from '@/lib/spaces/routes'
 
 import { TaskBoard } from '../task-board'
@@ -24,14 +24,5 @@ export const TasksSection = async ({ space, mode }: { space: string; mode: TaskB
     mode.kind === 'channel' ? channelTasks(space, mode.channel) : workspaceTasks(space, project),
     mode.kind === 'mine' ? personalSession(space) : workspaceSession(space),
   ])
-  return (
-    <TaskBoard
-      mode={mode}
-      base={baseOf(space, mode)}
-      tasks={tasks}
-      viewer={member.handle}
-      actors={actors(space)}
-      directory={directory(space)}
-    />
-  )
+  return <TaskBoard mode={mode} base={baseOf(space, mode)} tasks={tasks} viewer={member.handle} directory={directory(space)} />
 }

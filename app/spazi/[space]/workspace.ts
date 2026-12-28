@@ -3,11 +3,14 @@ import { notFound, redirect } from 'next/navigation'
 import { cache } from 'react'
 
 import { fullName } from '@/lib/accounts/profile'
+import { team } from '@/lib/board'
+import { hasExternalSync } from '@/lib/board/sync'
+import { rootContaining } from '@/lib/board/threads'
 import { ensureSeeded } from '@/lib/bootstrap'
 import { channelDirectory } from '@/lib/channels/directory'
 import { getChannelMembers } from '@/lib/channels/members'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
-import { followedChannels, inboxRows, threadFollowed, unreadSummary } from '@/lib/inbox/board'
+import { followedChannels, inboxRows, threadNotifications, unreadSummary } from '@/lib/inbox/board'
 import type { InboxView } from '@/lib/inbox/model'
 import { readThread, threadPage } from '@/lib/messages/queries'
 import { listSchedules } from '@/lib/messages/schedules'
@@ -118,7 +121,20 @@ export const threadUnread = cache(async (slug: string, id: string) => {
   return summary.ids.includes(id) || summary.more
 })
 
-export const threadFollowing = cache(async (slug: string, id: string) => {
+export const threadNotificationState = cache(async (slug: string, id: string) => {
   const session = await workspaceSession(slug)
-  return session.preview ? null : await threadFollowed(session, id)
+  return session.preview ? null : await threadNotifications(session, id)
+})
+
+export const boardExternalSync = cache(async () => await hasExternalSync(team))
+
+export const channelExternalSync = cache(async (slug: string, name: string) => {
+  const { channel } = await channelSession(slug, name)
+  return await hasExternalSync(team, { channel: channel.path })
+})
+
+export const threadExternalSync = cache(async (slug: string, id: string) => {
+  const { access } = await workspaceSession(slug)
+  const root = await rootContaining(id, access)
+  return root ? await hasExternalSync(team, { channel: root.channel, thread: root.id }) : true
 })

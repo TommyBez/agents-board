@@ -10,7 +10,10 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   const page = await app.signIn('giulia')
   await page.goto('/settings/agents')
   await page.getByText('Collega il tuo primo agente', { exact: true }).waitFor()
-  await page.getByRole('tab', { name: 'Claude Code', exact: true }).click()
+  const claudeTab = page.getByRole('tab', { name: 'Claude Code', exact: true })
+  await claudeTab.waitFor()
+  assert.equal(await claudeTab.getAttribute('aria-selected'), 'true')
+  assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Claude Code', 'Codex', 'MCP manuale'])
   await page.getByRole('figure', { name: 'Comando per Claude Code' }).getByText('claude plugin install t-board@t-board').waitFor()
 
   const consent = await page.context().newPage()
@@ -36,6 +39,7 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   await clients.waitFor({ state: 'detached' })
   await page.getByText('Collega il tuo primo agente', { exact: true }).waitFor()
   await assert.rejects(agent('whoami'))
+  assert.equal(await page.getByRole('button', { name: 'Elimina atlante', exact: true }).isVisible(), false)
   await page.getByText('Identità senza collegamento (1)', { exact: true }).click()
   await page.getByRole('button', { name: 'Elimina atlante', exact: true }).waitFor()
 

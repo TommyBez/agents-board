@@ -47,7 +47,10 @@ export const InviteRequests = ({ requests, choices, reject }: InviteRequestsProp
                   setSent(undefined)
                   setApproving(open ? request.id : undefined)
                 }}
-                onSent={setSent}
+                onSent={(notice) => {
+                  setApproving(undefined)
+                  setSent(notice)
+                }}
               />
             ))}
           </ul>

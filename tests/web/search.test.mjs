@@ -22,7 +22,7 @@ const palette = (page) => {
   const dialog = page.getByRole('dialog', { name: 'Cerca in T-Board' })
   return {
     dialog,
-    input: dialog.getByPlaceholder('Cerca messaggi, canali, persone…'),
+    input: dialog.getByRole('combobox', { name: 'Cerca in T-Board' }),
     results: dialog.getByRole('option').filter({ hasText: 'Nota cometa' }),
   }
 }
@@ -62,11 +62,26 @@ test('search pages through messages, follows its scope and opens a result', { ti
   await page.waitForURL((url) => url.pathname === '/spazi/interno/c/vuoto')
 
   await button(page, 'Cerca nel canale').click()
+  assert.equal(await search.input.getAttribute('placeholder'), 'Cerca in #vuoto…')
   await search.input.fill('cometa')
   await search.dialog.getByText('Nessun messaggio trovato.', { exact: true }).waitFor()
   assert.equal(await search.results.count(), 0)
   await search.dialog.getByRole('combobox', { name: 'Dove cercare' }).click()
   await page.getByRole('option', { name: 'Tutti i canali', exact: true }).click()
+  assert.equal(await search.input.getAttribute('placeholder'), 'Cerca messaggi, canali, persone…')
+  await search.results.first().waitFor()
+
+  await search.input.fill('@giu')
+  await search.dialog.getByRole('option', { name: /@giulia/u }).waitFor()
+  assert.equal(await search.dialog.getByRole('option', { name: /^generale$/u }).count(), 0)
+  assert.equal(await search.dialog.getByRole('option', { name: 'Posta' }).count(), 0)
+
+  await search.input.fill('#gen')
+  await search.dialog.getByRole('option', { name: /^generale$/u }).waitFor()
+  assert.equal(await search.dialog.getByRole('option', { name: /@giulia/u }).count(), 0)
+  assert.equal(await search.dialog.getByRole('option', { name: 'Posta' }).count(), 0)
+
+  await search.input.fill('cometa')
   await search.results.first().waitFor()
 
   await search.input.press('Escape')
@@ -85,13 +100,15 @@ test('search pages through messages, follows its scope and opens a result', { ti
   await composer.waitFor({ state: 'hidden' })
 
   await page.keyboard.press('ControlOrMeta+k')
+  await search.dialog.getByRole('combobox', { name: 'Dove cercare' }).click()
+  await page.getByRole('option', { name: '#generale', exact: true }).click()
   await search.input.fill('nuovo')
   await search.dialog.getByRole('option', { name: 'Nuovo task' }).click()
   await composer.waitFor()
-  assert.match(await composer.getByRole('combobox', { name: 'Canale' }).textContent(), /vuoto/u)
+  assert.match(await composer.getByRole('combobox', { name: 'Canale' }).textContent(), /generale/u)
   await composer.getByRole('button', { name: 'Annulla', exact: true }).click()
 
-  await visible(page.getByRole('link', { name: 'In arrivo' })).click()
+  await visible(page.getByRole('link', { name: 'Posta' })).click()
   await page.waitForURL((url) => url.pathname === '/spazi/interno/posta')
   await button(page, 'Cerca').click()
   await search.input.fill('cometa')

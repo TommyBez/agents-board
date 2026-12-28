@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 
 import type { InboxView } from '@/lib/inbox/model'
 import { inboxPath, threadIn } from '@/lib/spaces/routes'
@@ -13,9 +14,10 @@ interface InboxTabsShellProps {
   space: string
   current?: InboxView
   open?: string
+  unreadCount?: ReactNode
 }
 
-export const InboxTabsShell = ({ space, current, open }: InboxTabsShellProps) => (
+export const InboxTabsShell = ({ space, current, open, unreadCount }: InboxTabsShellProps) => (
   <nav className="bg-muted inline-flex rounded-lg p-1" aria-label="Filtra posta">
     {FOLDERS.map(({ view, title }) => (
       <Link
@@ -26,6 +28,7 @@ export const InboxTabsShell = ({ space, current, open }: InboxTabsShellProps) =>
         aria-current={view === current ? 'page' : undefined}
       >
         {title}
+        {view === 'unread' && unreadCount}
       </Link>
     ))}
   </nav>

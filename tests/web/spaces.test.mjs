@@ -70,13 +70,13 @@ const manageParticipants = async (app, studio, path) => {
     .locator('li')
     .filter({ has: studio.getByText('Gestisci accesso') })
     .filter({ hasText: 'Carla' })
-  const manage = async (name, confirm) => {
+  const manage = async (name, confirm, acknowledge = false) => {
     if (!(await participant.locator('details').evaluate((element) => element.open))) {
       await participant.getByText('Gestisci accesso').click()
     }
     await button(participant, name).click()
     if (confirm) {
-      await participant.getByRole('checkbox', { name: confirm }).check()
+      await (acknowledge ? participant.getByRole('checkbox', { name: confirm }).check() : participant.getByText(confirm).waitFor())
       await button(participant, 'Conferma').click()
     }
   }
@@ -86,7 +86,7 @@ const manageParticipants = async (app, studio, path) => {
   await button(participant, 'Consenti collegamenti').waitFor()
   await manage('Consenti collegamenti')
   await button(participant, 'Disabilita collegamenti').waitFor()
-  await manage('Rimuovi dallo spazio', /^Rimuovi @/u)
+  await manage('Rimuovi dallo spazio', /^Rimuovi @/u, true)
   await participant.waitFor({ state: 'detached' })
 }
 
@@ -137,7 +137,7 @@ test('a client space from the invitation to a completed task', { timeout: 300_00
     await openChannel(studio, 'preventivo', { isPrivate: true })
     await button(studio, 'Archivia #preventivo').waitFor()
     await studio.setViewportSize({ width: 320, height: 844 })
-    await button(studio, 'Archivia #preventivo').waitFor({ state: 'hidden' })
+    await button(studio, 'Archivia #preventivo').waitFor()
     await button(studio, 'Membri di #preventivo (1)').waitFor()
     await studio.setViewportSize(DESKTOP)
     await client.reload()
@@ -212,7 +212,9 @@ test('a client space from the invitation to a completed task', { timeout: 300_00
     await client.waitForURL((url) => url.pathname === `${path}/persone`)
     await link(navigation(client), 'Collega agente').click()
     await client.waitForURL((url) => url.pathname === '/settings/agents' && url.searchParams.get('spazio') === path.split('/').at(-1))
-    await client.getByRole('tab', { name: 'Claude Code', exact: true }).click()
+    assert.equal(await link(client.getByRole('navigation', { name: 'Filtra per spazio' }), 'Aurora').getAttribute('aria-current'), 'page')
+    assert.equal(await link(client, 'Tutti gli spazi').getAttribute('href'), '/settings/agents')
+    assert.equal(await client.getByRole('tab', { name: 'Claude Code', exact: true }).getAttribute('aria-selected'), 'true')
     await client.getByRole('figure', { name: 'Comando per Claude Code' }).getByText('claude plugin install t-board@t-board').waitFor()
     await link(client, 'Torna a Aurora').click()
     await client.waitForURL(`${app.origin + path}/c/generale`)

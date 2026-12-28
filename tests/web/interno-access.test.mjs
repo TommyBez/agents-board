@@ -45,7 +45,7 @@ test('the administrator removes a colleague from Interno without suspending the 
   const row = removable(giulia, 'luca Test')
   await row.getByText('Gestisci accesso').click()
   await row.getByRole('button', { name: 'Disabilita collegamenti' }).click()
-  await row.getByRole('checkbox', { name: /annulla i loro messaggi programmati/u }).check()
+  await row.getByText(/annulla i loro messaggi programmati/u).waitFor()
   await row.getByRole('button', { name: 'Conferma' }).click()
   await row.getByRole('button', { name: 'Consenti collegamenti' }).waitFor()
   await luca.goto('/settings/agents')

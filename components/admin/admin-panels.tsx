@@ -10,8 +10,21 @@ import { MEMBER_ACTION_BUTTONS } from './member-actions'
 
 type ChangeAccess = (userId: string, action: MemberAction) => Promise<ActionResult>
 
-const memberActions = ({ id, suspended }: MemberRow, changeAccess: ChangeAccess): AdminAction[] =>
-  memberAccessOptions(suspended).map((action) => ({ ...MEMBER_ACTION_BUTTONS[action], action: changeAccess.bind(null, id, action) }))
+const memberLabel = ({ name, email }: MemberRow): string => (name === '' ? email : name)
+
+const suspendConfirmation = (member: MemberRow) => ({
+  title: `Sospendere ${memberLabel(member)}?`,
+  detail:
+    'Chiude subito le sessioni attive, revoca gli accessi degli agenti in tutti gli spazi e annulla i messaggi programmati. L’account non potrà accedere finché non lo riattivi.',
+  submit: 'Sospendi account',
+})
+
+const memberActions = (member: MemberRow, changeAccess: ChangeAccess): AdminAction[] =>
+  memberAccessOptions(member.suspended).map((action) => ({
+    ...MEMBER_ACTION_BUTTONS[action],
+    confirm: action === 'suspend' ? suspendConfirmation(member) : undefined,
+    action: changeAccess.bind(null, member.id, action),
+  }))
 
 export const MemberList = ({ members, viewerId, changeAccess }: { members: MemberRow[]; viewerId: string; changeAccess: ChangeAccess }) => (
   <ul className="divide-border border-border flex flex-col divide-y rounded-md border">

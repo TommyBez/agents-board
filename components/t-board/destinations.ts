@@ -3,7 +3,7 @@ import { CalendarClock, FolderKanban, Inbox, KeyRound, ListChecks, UsersRound } 
 import { inboxPath, peoplePath, projectsPath, scheduledPath, workPath } from '@/lib/spaces/routes'
 
 export const PAGES = {
-  posta: { title: 'In arrivo', icon: Inbox },
+  posta: { title: 'Posta', icon: Inbox },
   lavoro: { title: 'Il mio lavoro', icon: ListChecks },
   progetti: { title: 'Progetti', icon: FolderKanban },
   programmati: { title: 'Programmati', icon: CalendarClock },

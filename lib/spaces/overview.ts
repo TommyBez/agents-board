@@ -62,7 +62,7 @@ export interface Overview {
   waiting: TaskRow[]
   unread: { rows: MessageRow[]; more: boolean }
   assigned: TaskRow[]
-  created: TaskRow[]
+  completed: TaskRow[]
   follow: TaskRow[]
 }
 
@@ -124,23 +124,25 @@ const readSpace = async (member: SessionMember, space: Space, unread: UnreadItem
   return { tasks, messages }
 }
 
-type TaskGroup = 'waiting' | 'assigned' | 'created' | 'follow'
+type TaskGroup = 'waiting' | 'assigned' | 'completed' | 'follow'
 
 const groupFor =
   (me: string) =>
   ({ space, task }: TaskRow): TaskGroup | null => {
     const { state, stop, assignee, creator } = task
     const mine = (actor: ChatAuthor | null) => actor?.handle === me || actor?.via === me
-    if (stop?.waitsFor === me) {
+    if (stop?.waitsFor === me || (!stop && needsReview(state) && (mine(creator) || mine(assignee)))) {
       return 'waiting'
     }
     if (!isFinished(state) && mine(assignee)) {
       return 'assigned'
     }
-    if (mine(creator) && (needsReview(state) || (state === 'completed' && assignee?.handle !== me))) {
-      return 'created'
+    if (mine(creator) && state === 'completed' && assignee?.handle !== me) {
+      return 'completed'
     }
-    return space.side === 'team' && (needsReview(state) || (isOpen(state) && !assignee)) ? 'follow' : null
+    return (needsReview(state) && mine(creator)) || (space.side === 'team' && (needsReview(state) || (isOpen(state) && !assignee)))
+      ? 'follow'
+      : null
   }
 
 export const overview = async (member: SessionMember, depth = 1): Promise<Overview> => {
@@ -158,13 +160,12 @@ export const overview = async (member: SessionMember, depth = 1): Promise<Overvi
   const groupOf = groupFor(member.handle)
   const rows = read.flatMap(({ tasks }) => tasks).toSorted((a, b) => compareTasks(a.task, b.task))
   const inGroup = (group: TaskGroup) => rows.filter((row) => groupOf(row) === group)
-  const created = inGroup('created')
-  const delivered = created.filter(({ task }) => task.state === 'completed').toSorted((a, b) => b.version - a.version)
+  const delivered = inGroup('completed').toSorted((a, b) => b.version - a.version)
   return {
     waiting: inGroup('waiting'),
     unread: { rows: read.flatMap(({ messages }) => messages).toSorted((a, b) => b.at.localeCompare(a.at)), more },
     assigned: inGroup('assigned'),
-    created: [...created.filter(({ task }) => task.state !== 'completed'), ...delivered.slice(0, DELIVERIES)],
+    completed: delivered.slice(0, DELIVERIES),
     follow: inGroup('follow'),
   }
 }

@@ -35,7 +35,7 @@ export const ProfileForm = ({ handle, save, fields }: { handle: string; save: Fo
       }}
       className="flex flex-col gap-5"
     >
-      <FixedHandle handle={handle} />
+      <p className="text-muted-foreground text-sm font-medium wrap-anywhere">@{handle}</p>
       <EditableFields fields={fields} values={state?.values ?? {}} />
       <FormError message={shown?.ok === false ? shown.error : undefined} />
       {shown?.ok === true && (
@@ -49,16 +49,6 @@ export const ProfileForm = ({ handle, save, fields }: { handle: string; save: Fo
     </form>
   )
 }
-
-const FixedHandle = ({ handle }: { handle: string }) => (
-  <div className="flex flex-col gap-1.5">
-    <FieldLabel htmlFor="handle">Identificativo</FieldLabel>
-    <Input id="handle" value={`@${handle}`} readOnly aria-describedby="handle-hint" className={FIELD_CLASS} />
-    <p id="handle-hint" className="text-muted-foreground text-xs">
-      L’identificativo è permanente.
-    </p>
-  </div>
-)
 
 const EditableFields = ({ fields, values }: { fields: ProfileFields; values: FormValues }) => (
   <>

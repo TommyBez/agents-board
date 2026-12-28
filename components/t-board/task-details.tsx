@@ -1,5 +1,5 @@
 import { toast } from '@ui-sdk/react/toast'
-import { Ban, ChevronRight, CircleHelp, Clock, Ellipsis, GitBranch, Hand, Pencil, Stamp } from 'lucide-react'
+import { Ban, ChevronRight, CircleHelp, Clock, Ellipsis, Flag, GitBranch, Hand, Stamp } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
@@ -17,15 +17,18 @@ import { retryTask, taskWork } from '@/lib/tasks/actions'
 import { askTitle } from '@/lib/tasks/decision-state'
 import type { TasksPage } from '@/lib/tasks/queries'
 import type { ChatTask, Directory, ThreadData } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 import { useAudience } from './audience-line'
 import { useDates } from './dates'
 import { TaskActions } from './task-actions'
 import type { ClaimChange } from './task-actions'
-import { TaskMeta, TaskPerson } from './task-card'
+import { TaskPerson } from './task-card'
 import { EditFields, TASK_EDITS, TaskEditDialog } from './task-dialogs'
 import type { OpenEdit, TaskEdit } from './task-dialogs'
+import { TaskDue } from './task-due'
 import { taskList } from './task-fields'
+import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
 import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
 import { Options } from './ui'
@@ -119,11 +122,6 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
     <section className="mx-4 mb-4 space-y-3 rounded-xl border bg-[#fafbfe] p-3.5 text-sm" aria-label="Dettagli task">
       <div className="flex items-center gap-2">
         <TaskStateBadge {...task} />
-        {task.project && (
-          <Link className="text-primary truncate text-[13px] font-medium hover:underline" href={projectPath(space, task.project)}>
-            {task.project}
-          </Link>
-        )}
         {menu.some(Boolean) && (
           <div className="ml-auto">
             <Options items={menu} title="Opzioni task" disabled={pending}>
@@ -142,13 +140,21 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
       <TaskDecisions
         id={task.id}
         epoch={task.epoch}
+        space={space}
+        channel={task.channel}
         client={decisions.client}
         history={decisions.history}
+        sides={decisions.sides}
         stopped={can.stopped}
         can={can}
         viewer={readOnly ? null : viewer}
         who={decisions.askedBy}
+        canAddToChannel={decisions.canAddToChannel}
+        canManageAccess={decisions.canManageAccess}
         audience={audience}
+        onNewVersion={() => {
+          open('decision')
+        }}
       />
       {task.result !== null && (
         <div className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
@@ -259,48 +265,69 @@ const TaskMetadata = ({ task, tasks, onAssign }: Pick<TaskDetailsProps, 'task' |
   const { can } = task
   const space = useSpace()
   return (
-    <>
+    <div className="space-y-2.5 border-t pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {can.assign ? (
-          <button
-            type="button"
-            className="hover:text-primary flex min-w-0 items-center gap-1.5"
-            onClick={onAssign}
-            title="Cambia responsabile"
-          >
+        <div className="min-w-0">
+          <span className="text-muted-foreground block text-[11px] font-medium">Responsabile</span>
+          <div className="mt-0.5">
             <TaskPerson task={task} />
-            <Pencil size={12} className="text-muted-foreground shrink-0" />
+          </div>
+        </div>
+        {can.assign && (
+          <button type="button" className="button small" onClick={onAssign} title="Cambia responsabile">
+            Cambia responsabile
           </button>
-        ) : (
-          <TaskPerson task={task} />
         )}
-        {can.edit ? (
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+        <div className="min-w-0 flex-1">
+          <span className="text-muted-foreground block text-[11px] font-medium">Progetto, priorità e scadenza</span>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+            {task.project ? (
+              <Link className="text-primary max-w-full truncate font-medium hover:underline" href={projectPath(space, task.project)}>
+                {task.project}
+              </Link>
+            ) : (
+              <span className="text-muted-foreground text-[12px]">Nessun progetto</span>
+            )}
+            <span className={cn('inline-flex items-center gap-1 text-[12px] font-medium', PRIORITY_TONES[task.priority])}>
+              <Flag size={12} fill="currentColor" />
+              {PRIORITY_NAMES[task.priority]}
+            </span>
+            {task.due ? (
+              <span className="text-muted-foreground text-[12px]">
+                <TaskDue task={task} due={task.due} />
+              </span>
+            ) : (
+              <span className="text-muted-foreground text-[12px]">Nessuna scadenza</span>
+            )}
+          </div>
+        </div>
+        {can.edit && (
           <button
-            className="hover:text-primary flex items-center gap-1"
+            className="button small"
             type="button"
             aria-expanded={fieldsOpen}
-            aria-label="Modifica"
-            title="Modifica priorità, scadenza e progetto"
+            title="Modifica progetto, priorità e scadenza"
             onClick={() => {
               setFieldsOpen(!fieldsOpen)
             }}
           >
-            <TaskMeta task={task} />
-            <Pencil size={12} />
+            {fieldsOpen ? 'Chiudi' : 'Modifica'}
           </button>
-        ) : (
-          <TaskMeta task={task} />
         )}
       </div>
       {can.edit && fieldsOpen && (
-        <EditFields
-          task={task}
-          tasks={taskList(space, task.channel, tasks)}
-          onClose={() => {
-            setFieldsOpen(false)
-          }}
-        />
+        <div className="rounded-lg border bg-white p-3">
+          <EditFields
+            task={task}
+            tasks={taskList(space, task.channel, tasks)}
+            onClose={() => {
+              setFieldsOpen(false)
+            }}
+          />
+        </div>
       )}
-    </>
+    </div>
   )
 }

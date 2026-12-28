@@ -1,6 +1,6 @@
 import 'server-only'
 import { PopoverTrigger } from '@ui-sdk/react/popover'
-import { ChevronRight, ChevronsUpDown, Hash, LockKeyhole, Plus, X } from 'lucide-react'
+import { ChevronRight, ChevronsUpDown, Hash, LockKeyhole, SquarePen, Plus, X } from 'lucide-react'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
@@ -12,9 +12,9 @@ import { Avatar } from '@/components/ui/avatar'
 import { LiveUpdates } from '@/components/ui/live-updates'
 import { RegionError } from '@/components/ui/region-error'
 import { boardDeployment } from '@/lib/board/connection'
-import { HOME_CHANNEL, mayOpenChannel } from '@/lib/channels/policy'
+import { mayOpenChannel } from '@/lib/channels/policy'
 import { isOpen } from '@/lib/spaces/access'
-import { accessPath, agentSettingsPath, channelPath, personPath } from '@/lib/spaces/routes'
+import { accessPath, agentSettingsPath, SPACES, channelPath, personPath } from '@/lib/spaces/routes'
 import type { WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -61,7 +61,7 @@ export const SidebarSkeleton = () => (
 export const Sidebar = ({ space }: { space: string }) => (
   <>
     <SidebarHeader>
-      <SidebarLink href={channelPath(space, HOME_CHANNEL)} aria-label="T-Board, torna al canale generale">
+      <SidebarLink href={SPACES} aria-label="T-Board, torna alla Home">
         <Brand />
       </SidebarLink>
       <HideSidebar />
@@ -229,10 +229,13 @@ const PeopleSection = async ({ space, agents }: PeopleSectionProps) => {
   if (!people.length && !connect) {
     return null
   }
+  const write = agents ? 'Scrivi a un agente' : 'Scrivi a una persona'
+  const more = people.length > 5
+  const label = agents ? 'Tutti gli agenti' : 'Tutte le persone'
   return (
-    <section aria-label={title}>
+    <section aria-label={title} className="relative">
       <details open className="group/people">
-        <summary className="eyebrow flex cursor-pointer items-center gap-2 px-2.5 py-2">
+        <summary className="eyebrow flex cursor-pointer items-center gap-2 px-2.5 py-2 pr-9">
           {agents ? 'Task per agente' : 'Task per persona'} {people.length}
           <ChevronRight aria-hidden className="ml-auto size-4 group-open/people:rotate-90" />
         </summary>
@@ -244,10 +247,10 @@ const PeopleSection = async ({ space, agents }: PeopleSectionProps) => {
               directory={directory(space)}
               readOnly={previewing(space)}
               scheduledFiles={boardDeployment().scheduledFiles}
-              className="nav-item text-sidebar-muted w-full text-[13px]"
-              title={agents ? 'Tutti gli agenti' : 'Tutte le persone'}
+              className={more ? 'nav-item text-sidebar-muted w-full text-[13px]' : 'icon-btn absolute top-0 right-0'}
+              title={more ? label : write}
             >
-              {agents ? 'Tutti gli agenti' : 'Tutte le persone'}
+              {more ? label : <SquarePen size={15} />}
             </SidebarPeopleButton>
           </>
         )}

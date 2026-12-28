@@ -20,6 +20,7 @@ import { AssigneeSelect } from './assignee-select'
 import { useAudience } from './audience-line'
 import { ChannelTasks, FieldInputs, NeedsInput } from './task-fields'
 import type { TaskList } from './task-fields'
+import { useSpace } from './use-space'
 
 interface TaskDialogProps {
   open: boolean
@@ -161,7 +162,16 @@ const QuestionDialog = ({ open, task, directory, onClose }: TaskDialogProps) => 
   )
 }
 
-const DecisionDialog = ({ open, task, decisions: { client, history, sides }, viewer, directory, onEdit, onClose }: TaskDialogProps) => {
+const DecisionDialog = ({
+  open,
+  task,
+  decisions: { client, history, sides, canAddToChannel, canManageAccess },
+  viewer,
+  directory,
+  onEdit,
+  onClose,
+}: TaskDialogProps) => {
+  const space = useSpace()
   const audience = useAudience({ directory, channel: task.channel })
   const { id, epoch, can } = task
   const previous = can.stopped ? history.at(0) : undefined
@@ -174,9 +184,13 @@ const DecisionDialog = ({ open, task, decisions: { client, history, sides }, vie
         <TaskText task={task} />
         <DecisionRequestForm
           action={requestDecision.bind(null, { id, epoch, replaces: previous?.version })}
+          space={space}
+          channel={task.channel}
           client={client}
           sides={sides}
           writer={viewer}
+          canAddToChannel={canAddToChannel}
+          canManageAccess={canManageAccess}
           audience={audience}
           previous={previous}
           onQuestion={can.question ? ask : undefined}

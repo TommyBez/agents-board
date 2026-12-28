@@ -50,7 +50,12 @@ export const ProjectsHeader = ({ space }: HeaderProps) => (
       <Suspense fallback={ACTIONS_SKELETON}>
         {space.then((slug) => (
           <OutsidePreview space={slug}>
-            <NewTaskButton {...NEW_TASK} seed={{ channel: HOME_CHANNEL }} directory={directory(slug)} base={projectsPath(slug)}>
+            <NewTaskButton
+              {...NEW_TASK}
+              seed={{ channel: HOME_CHANNEL, showProject: true }}
+              directory={directory(slug)}
+              base={projectsPath(slug)}
+            >
               <Plus />
               Nuovo task
             </NewTaskButton>

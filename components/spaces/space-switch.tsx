@@ -14,7 +14,7 @@ import { UnreadCount } from './unread-count'
 
 interface SpaceSwitchProps {
   me: SessionMember
-  current?: Pick<Space, 'id' | 'name' | 'path'>
+  current: Pick<Space, 'id' | 'name' | 'path'>
   className: string
 }
 
@@ -22,16 +22,16 @@ export const SpaceSwitch = async ({ me, current, className }: SpaceSwitchProps) 
   const [spaces, { length: invitations }] = await Promise.all([reachableSpaces(db, me.userId), pendingInvitations(me.userId)])
   return (
     <SpaceMenu
-      key={current?.id ?? 'all'}
+      key={current.id}
       items={spaces.map(({ id, name, path, status }) => ({ id, name, path, status, unread: <UnreadCount me={me} space={path} /> }))}
-      current={current && { id: current.id, name: current.name }}
+      current={{ id: current.id, name: current.name }}
       news={
         invitations > 0 ? (
           <NewsDot />
         ) : (
           <RegionError>
             <Suspense fallback={null}>
-              <UnreadElsewhere me={me} current={current?.path} />
+              <UnreadElsewhere me={me} current={current.path} />
             </Suspense>
           </RegionError>
         )
@@ -42,7 +42,7 @@ export const SpaceSwitch = async ({ me, current, className }: SpaceSwitchProps) 
   )
 }
 
-const UnreadElsewhere = async ({ me, current }: { me: SessionMember; current?: string }) => {
+const UnreadElsewhere = async ({ me, current }: { me: SessionMember; current: string }) => {
   const unread = await unreadBySpace(me)
   return [...unread.keys()].some((space) => space !== current) && <NewsDot />
 }

@@ -12,12 +12,12 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   const page = await app.signIn('giulia')
   const elisa = await app.signIn('elisa')
   const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
-  const inbox = visible(sidebar.getByRole('link', { name: /^In arrivo/u })).first()
+  const inbox = visible(sidebar.getByRole('link', { name: /^Posta/u })).first()
   const list = visible(page.getByRole('main'))
   const row = list.getByRole('article').filter({ hasText: 'Ci sono novità per' })
   const panel = page.getByRole('region', { name: 'Conversazione' })
   const folders = page.getByRole('navigation', { name: 'Filtra posta' })
-  const folder = (name) => visible(folders.getByRole('link', { name, exact: true }))
+  const folder = (name) => visible(folders.getByRole('link', { name, exact: typeof name === 'string' }))
   const reads = []
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.headers()['next-action'] && /"action":"read"/u.test(request.postData() ?? '')) {
@@ -36,7 +36,7 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
 
   await inbox.click()
   await page.waitForURL((url) => url.pathname === '/spazi/interno/posta')
-  await folder('Da leggere').click()
+  await folder(/^Da leggere.*1\s*non letti/u).click()
   await page.waitForURL((url) => url.pathname === '/spazi/interno/posta/da-leggere')
   await row.getByRole('button', { name: 'Segna come letto', exact: true }).waitFor()
   await row.getByRole('link').click()
@@ -80,7 +80,7 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
 
   await page.goto(`/spazi/interno/posta/conversazione/${id}`)
   await visible(panel.getByText('Ci sono novità per')).first().waitFor()
-  await folder('Da leggere').click()
+  await folder(/^Da leggere/u).click()
   await page.waitForURL((url) => url.pathname === `/spazi/interno/posta/da-leggere/conversazione/${id}`)
   await visible(panel.getByText('Ci sono novità per')).first().waitFor()
   await folder('Posticipati').click()
@@ -88,17 +88,40 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   await visible(panel.getByText('Ci sono novità per')).first().waitFor()
   assert.equal(await folder('Posticipati').getAttribute('aria-current'), 'page')
 
-  const FOLLOW = 'Segui conversazione'
-  const UNFOLLOW = 'Smetti di seguire la conversazione'
+  const FOLLOWED = 'Notifiche conversazione: seguita'
+  const OFF = 'Notifiche conversazione: disattivate'
   const bell = (name) => visible(panel.getByRole('button', { name, exact: true }))
-  await visible(panel.getByRole('button', { name: new RegExp(`^(?:${FOLLOW}|${UNFOLLOW})$`, 'u') })).waitFor()
-  const first = (await bell(FOLLOW).count()) ? FOLLOW : UNFOLLOW
-  const second = first === FOLLOW ? UNFOLLOW : FOLLOW
+  await visible(panel.getByRole('button', { name: new RegExp(`^(?:${FOLLOWED}|${OFF})$`, 'u') })).waitFor()
+  const first = (await bell(FOLLOWED).count()) ? FOLLOWED : OFF
+  const second = first === FOLLOWED ? OFF : FOLLOWED
   await bell(first).click()
+  await page.getByRole('menuitem', { name: first === FOLLOWED ? 'Smetti di seguire' : 'Segui conversazione' }).click()
   await bell(second).waitFor()
   await page.reload()
   await bell(second).waitFor()
   await bell(second).click()
+  await page.getByRole('menuitem', { name: second === FOLLOWED ? 'Smetti di seguire' : 'Segui conversazione' }).click()
   await bell(first).waitFor()
+  await page.goto('/spazi/interno/c/generale')
+  await button(page, 'Segui il canale in posta').click()
+  await toast(page, 'Ora segui #generale').waitFor()
+  await page.goto(`/spazi/interno/posta/conversazione/${id}`)
+  await visible(panel.getByRole('button', { name: /^Notifiche conversazione: (?:dal canale|seguita)/u })).click()
+  await page.getByRole('menuitem', { name: 'Silenzia conversazione' }).click()
+  await toast(page, 'Conversazione silenziata').waitFor()
+  await page.reload()
+  await bell('Notifiche conversazione: silenziata').waitFor()
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError')
+      },
+    })
+  })
+  await page.reload()
+  await visible(panel.getByRole('button', { name: /^Notifiche conversazione: dal canale/u })).click()
+  await page.getByRole('menuitem', { name: 'Silenzia conversazione' }).click()
+  await toast(page, 'Conversazione silenziata').waitFor()
+  await bell('Notifiche conversazione: silenziata').waitFor()
   assert.deepEqual(app.errors, [])
 })

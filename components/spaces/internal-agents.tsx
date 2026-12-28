@@ -14,7 +14,7 @@ export const InternalAgents = async ({ space }: { space: Space }) => {
   const offered = AGENT_LEVELS.filter((level) => level !== 'everyone' || isShared(space))
   return (
     <Panel>
-      <h2 className={`border-b p-5 sm:px-6 ${subheading}`}>Agenti interni</h2>
+      <h3 className={`border-b p-5 sm:px-6 ${subheading}`}>Agenti interni</h3>
       <ul className="divide-y">
         {INTERNAL_AGENTS.map((agent) => (
           <li key={agent.handle} className={`flex flex-wrap items-center justify-between gap-3 ${PARTICIPANT_ROW}`}>

@@ -28,7 +28,7 @@ import type { Space } from '@/lib/spaces/model'
 import { createsSpace, spaceEntry } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
-export const metadata = { title: 'Spazi — T-Board' }
+export const metadata = { title: 'Home — T-Board' }
 
 const NO_SPACES = 'Non hai spazi attivi'
 const ASK_FOR_ACCESS = 'Apri l’invito ricevuto per email o contatta il gestore.'

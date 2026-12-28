@@ -79,7 +79,7 @@ const countsOtherSpaces = async (app) => {
   await send(app, giulia, 'Aurora', 'elisa@example.test')
   await sweep()
   await button(elisa, 'Cambia spazio Interno Novità in altri spazi').click()
-  await link('Tutti gli spazi 1 invito').click()
+  await link('Home 1 invito').click()
   await elisa.waitForURL('**/spazi')
   await button(elisa, 'Accetta e continua').click()
   await elisa.waitForURL(`${app.origin + aurora}/c/generale`)
@@ -93,7 +93,7 @@ const countsOtherSpaces = async (app) => {
   await switcher.click()
   await link('Aurora 1 non letto').waitFor()
   assert.equal(await link('Interno').getAttribute('aria-current'), 'true')
-  assert.equal(await link('Tutti gli spazi 1 invito').count(), 0)
+  assert.equal(await link('Home 1 invito').count(), 0)
   await elisa.keyboard.press('Escape')
   await write('Seconda bozza della guida')
 

@@ -33,8 +33,6 @@ const parameters = (values: Record<string, string | boolean | undefined>): URLSe
   return query
 }
 
-export const NEW_SPACE_PATH = withQuery(SPACES, parameters({ [NEW_SPACE_PARAM]: true }).toString())
-
 export const spacePath = (space: string): string => `${SPACES}/${encodeURIComponent(space)}`
 
 export const peoplePath = (space: string): string => `${spacePath(space)}/persone`

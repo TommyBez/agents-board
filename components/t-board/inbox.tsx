@@ -1,25 +1,48 @@
-import { AlarmClock, CheckCheck, Search } from 'lucide-react'
+import 'server-only'
+import { Search } from 'lucide-react'
 import { Suspense } from 'react'
 
+import { unread } from '@/app/spazi/[space]/workspace'
 import { Skeleton } from '@/components/skeleton'
+import { RegionError } from '@/components/ui/region-error'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
-import { INBOX_LIMIT } from '@/lib/inbox/model'
 import type { InboxRow as Row, InboxView } from '@/lib/inbox/model'
 import type { Directory, WorkspaceActor } from '@/lib/types'
 
 import { PAGES } from './destinations'
-import { Empty } from './empty'
-import { InboxRow } from './inbox-row'
+import { InboxList } from './inbox-list'
 import { InboxTabs } from './inbox-tabs'
 import { InboxTabsShell } from './inbox-tabs-shell'
+import { MarkAllReadButton } from './mark-all-read-button'
 import { PanelHeader } from './panel-header'
-import { ROW_LIST } from './row-layout'
 import { SearchButton } from './search'
 
 interface InboxHeaderProps {
   space: Promise<string>
   actors: Promise<WorkspaceActor[]>
   directory: Promise<Directory>
+}
+
+const InboxUnreadCount = async ({ space }: { space: string }) => {
+  const summary = await unread(space)
+  if (!summary.count) {
+    return null
+  }
+  return (
+    <span className="bg-primary min-w-5 rounded-md px-1.5 text-center text-xs leading-5 font-semibold text-white tabular-nums">
+      {summary.count}
+      {summary.more && '+'}
+      <span className="sr-only"> non letti</span>
+    </span>
+  )
+}
+
+const InboxMarkAllRead = async ({ space }: { space: string }) => {
+  const summary = await unread(space)
+  if (!summary.count) {
+    return null
+  }
+  return <MarkAllReadButton space={space} />
 }
 
 export const InboxHeader = ({ space, actors, directory }: InboxHeaderProps) => (
@@ -29,39 +52,34 @@ export const InboxHeader = ({ space, actors, directory }: InboxHeaderProps) => (
         <Search />
       </SearchButton>
     </PanelHeader>
-    <div className="mx-auto w-full max-w-[980px] px-4 pt-5 sm:px-7">
+    <div className="mx-auto flex w-full max-w-[980px] flex-wrap items-center justify-between gap-2 px-4 pt-5 sm:px-7">
       <Suspense fallback={<Skeleton className="h-10 w-72 rounded-lg" />}>
         {space.then((slug) => (
-          <Suspense fallback={<InboxTabsShell space={slug} />}>
-            <InboxTabs space={slug} />
-          </Suspense>
+          <>
+            <Suspense fallback={<InboxTabsShell space={slug} />}>
+              <InboxTabs
+                space={slug}
+                unreadCount={
+                  <RegionError>
+                    <Suspense fallback={null}>
+                      <InboxUnreadCount space={slug} />
+                    </Suspense>
+                  </RegionError>
+                }
+              />
+            </Suspense>
+            <RegionError>
+              <Suspense fallback={null}>
+                <InboxMarkAllRead space={slug} />
+              </Suspense>
+            </RegionError>
+          </>
         ))}
       </Suspense>
     </div>
   </>
 )
 
-const EMPTY_TITLES: Record<InboxView, string> = {
-  all: 'Posta vuota',
-  unread: 'Hai letto tutto',
-  snoozed: 'Nessuna conversazione posticipata',
-}
-
-export const Inbox = ({ view, rows, more }: { view: InboxView; rows: Row[]; more: boolean }) => (
-  <div className="scroll-pane">
-    <div className="mx-auto max-w-[980px] px-4 py-5 sm:px-7">
-      {rows.length > 0 ? (
-        <div className={ROW_LIST}>
-          {rows.map((row) => (
-            <InboxRow key={row.id} row={row} view={view} />
-          ))}
-        </div>
-      ) : (
-        <div className="pt-[12vh]">
-          <Empty icon={view === 'snoozed' ? AlarmClock : CheckCheck} title={EMPTY_TITLES[view]} />
-        </div>
-      )}
-      {more && <p className="subtle pt-4 text-center">Mostrate le {INBOX_LIMIT} conversazioni più recenti</p>}
-    </div>
-  </div>
+export const Inbox = ({ view, rows, next }: { view: InboxView; rows: Row[]; next: string | null }) => (
+  <InboxList view={view} rows={rows} next={next} />
 )

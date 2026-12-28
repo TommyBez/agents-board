@@ -17,7 +17,7 @@ test('a thread stays unread when it is marked while open and is read when it ope
   const markUnread = row.getByRole('button', { name: 'Segna come da leggere', exact: true })
   const panel = visible(page.getByRole('region', { name: 'Conversazione' }))
   const folders = page.getByRole('navigation', { name: 'Filtra posta' })
-  const inbox = visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /^In arrivo/u })).first()
+  const inbox = visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /^Posta/u })).first()
   const staysUnread = async (step) => {
     await page.waitForTimeout(1000)
     await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
@@ -53,7 +53,7 @@ test('a thread stays unread when it is marked while open and is read when it ope
   })
 
   await t.test('switched to another folder', async () => {
-    await visible(folders.getByRole('link', { name: 'Da leggere', exact: true })).click()
+    await visible(folders.getByRole('link', { name: /^Da leggere/u })).click()
     await page.waitForURL((url) => url.pathname.startsWith('/spazi/interno/posta/da-leggere/conversazione/'))
     await loaded()
     await staysUnread('switching folder')

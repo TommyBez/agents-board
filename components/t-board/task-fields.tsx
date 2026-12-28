@@ -31,6 +31,7 @@ import { snippet } from '@/lib/messages/snippet'
 import { MAX_PROJECT, PRIORITIES } from '@/lib/tasks/labels'
 import type { TaskFields } from '@/lib/tasks/labels'
 import { MAX_NEEDS } from '@/lib/tasks/limits'
+import type { NeedOrigins } from '@/lib/tasks/plan-step'
 import type { TasksPage } from '@/lib/tasks/queries'
 import type { ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -65,30 +66,37 @@ const ProjectSuggestions = ({ list }: { list: TaskList }) => {
   )
 }
 
+export const ProjectInput = ({ value, onChange, list }: { value: string; onChange: (project: string) => void; list: TaskList }) => (
+  <Autocomplete value={value} onValueChange={onChange} openOnFocus>
+    <div className="label">
+      <AutocompleteLabel>Progetto</AutocompleteLabel>
+      <AutocompleteInput className="field h-10 px-3" placeholder="Nessuno" maxLength={MAX_PROJECT} />
+    </div>
+    <Suspense fallback={null}>
+      <ProjectSuggestions list={list} />
+    </Suspense>
+  </Autocomplete>
+)
+
 interface FieldInputsProps {
   fields: TaskFields
   onChange: (fields: Partial<TaskFields>) => void
   list: TaskList
   withDue?: boolean
+  withProject?: boolean
 }
 
-export const FieldInputs = ({ fields, onChange, list, withDue = true }: FieldInputsProps) => (
+export const FieldInputs = ({ fields, onChange, list, withDue = true, withProject = true }: FieldInputsProps) => (
   <>
-    <Autocomplete
-      value={fields.project}
-      onValueChange={(project) => {
-        onChange({ project })
-      }}
-      openOnFocus
-    >
-      <div className="label">
-        <AutocompleteLabel>Progetto</AutocompleteLabel>
-        <AutocompleteInput className="field h-10 px-3" placeholder="Nessuno" maxLength={MAX_PROJECT} />
-      </div>
-      <Suspense fallback={null}>
-        <ProjectSuggestions list={list} />
-      </Suspense>
-    </Autocomplete>
+    {withProject && (
+      <ProjectInput
+        value={fields.project}
+        onChange={(project) => {
+          onChange({ project })
+        }}
+        list={list}
+      />
+    )}
     <Choice
       label="Priorità"
       showLabel
@@ -117,10 +125,14 @@ export const NeedsInput = ({
   choices,
   value,
   onChange,
+  origins,
+  channel,
 }: {
   choices: { id: string; text: string }[]
   value: string[]
   onChange: (value: string[]) => void
+  origins?: Readonly<NeedOrigins>
+  channel?: string
 }) => {
   if (!choices.length && !value.length) {
     return null
@@ -140,11 +152,21 @@ export const NeedsInput = ({
         items={rest.map(({ id, text }) => ({ value: id, label: snippet(text).slice(0, 100) }))}
       />
       {value.map((id) => {
-        const name = snippet(choices.find((item) => item.id === id)?.text ?? id)
+        const origin = origins?.[id]
+        const choice = choices.find((item) => item.id === id)
+        const incompatible = !choice && origin !== undefined && channel !== undefined && origin.channel !== channel
+        const name = snippet(choice?.text ?? origin?.text ?? id)
         return (
-          <div key={id} className="bg-muted flex items-center gap-2 rounded-md pr-1 pl-2.5 text-[13px]">
-            <span className="text-muted-foreground shrink-0">Dopo</span>
+          <div
+            key={id}
+            className={cn(
+              'flex items-center gap-2 rounded-md pr-1 pl-2.5 text-[13px]',
+              incompatible ? 'border border-amber-300 bg-amber-50 text-amber-950' : 'bg-muted'
+            )}
+          >
+            <span className={cn('shrink-0', incompatible ? 'font-medium text-amber-900' : 'text-muted-foreground')}>Dopo</span>
             <span className="min-w-0 flex-1 truncate">{name}</span>
+            {incompatible && <span className="shrink-0 text-xs text-amber-900">da #{origin.channel}</span>}
             <button
               type="button"
               className="icon-btn size-7"

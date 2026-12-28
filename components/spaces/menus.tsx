@@ -18,7 +18,7 @@ export type SpaceMenuItem = Pick<Space, 'id' | 'name' | 'path' | 'status'> & { u
 
 interface SpaceMenuProps {
   items: SpaceMenuItem[]
-  current?: Pick<Space, 'id' | 'name'>
+  current: Pick<Space, 'id' | 'name'>
   news: ReactNode
   invitations: number
   className: string
@@ -31,7 +31,7 @@ export const SpaceMenu = ({ items, current, news, invitations, className }: Spac
     <Popover {...menu.popover}>
       <PopoverTrigger className={cn('flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold', className)}>
         <span className="sr-only">Cambia spazio</span>
-        <span className="truncate">{current ? spaceTitle(current) : 'Spazi'}</span>
+        <span className="truncate">{spaceTitle(current)}</span>
         {news}
         <ChevronsUpDown size={15} aria-hidden className="text-muted-foreground ml-auto shrink-0" />
       </PopoverTrigger>
@@ -44,7 +44,7 @@ export const SpaceMenu = ({ items, current, news, invitations, className }: Spac
       >
         <Link href={SPACES} className="menu-item" {...leaving}>
           <LayoutGrid />
-          Tutti gli spazi
+          Home
           {invitations > 0 && (
             <span className="bg-accent text-primary ml-auto rounded-full px-2 py-0.5 text-xs font-medium">
               {invitations} {invitations === 1 ? 'invito' : 'inviti'}
@@ -52,7 +52,7 @@ export const SpaceMenu = ({ items, current, news, invitations, className }: Spac
           )}
         </Link>
         {items.map((item) => {
-          const active = current?.id === item.id
+          const active = current.id === item.id
           return (
             <Link className="menu-item" key={item.id} href={spaceEntry(item)} aria-current={active ? 'true' : undefined} {...leaving}>
               <UsersRound />
