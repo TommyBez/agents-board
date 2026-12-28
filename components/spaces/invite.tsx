@@ -1,9 +1,8 @@
 'use client'
 
 import { Input } from '@ui-sdk/react/input'
-import { ArrowRight, MailCheck, Send } from 'lucide-react'
-import Link from 'next/link'
-import { useId, useLayoutEffect, useState, useTransition } from 'react'
+import { LoaderCircle, MailCheck, Send } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { z } from 'zod/mini'
 
 import { FIELD_CLASS } from '@/components/account/form-ui'
@@ -18,14 +17,23 @@ import { isShared, SIDES } from '@/lib/spaces/identity'
 import type { InvitationDraft } from '@/lib/spaces/invitations'
 import { SIDE_NAME, spaceTitle } from '@/lib/spaces/model'
 import type { SpaceOption } from '@/lib/spaces/model'
-import { NEW_SPACE_PATH } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
+
+import { InlineSpaceForm } from './space-draft-form'
+
+const NEW_SPACE = '__new__'
 
 const outcomeSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), email: z.string(), side: z.enum(SIDES), channels: z.array(z.string()) }),
   z.object({ ok: z.literal(false), error: z.string() }),
 ])
-type Review = Extract<z.infer<typeof outcomeSchema>, { ok: true }> & { draft: InvitationDraft }
+type Review = z.infer<typeof outcomeSchema>
+
+interface ReviewOutcome {
+  key: string
+  review: Review
+  retryable: boolean
+}
 
 const requestReview = async (draft: InvitationDraft) => {
   const response = await fetch('/api/invitations/review', {
@@ -39,6 +47,11 @@ const requestReview = async (draft: InvitationDraft) => {
   return outcomeSchema.parse(await response.json())
 }
 
+const mergeChoices = (choices: SpaceOption[], created: SpaceOption[]) => [
+  ...choices,
+  ...created.filter((space) => !choices.some((choice) => choice.id === space.id)),
+]
+
 interface InviteFormProps {
   space?: SpaceOption
   choices?: SpaceOption[]
@@ -48,14 +61,15 @@ interface InviteFormProps {
 }
 
 export const InviteForm = ({ space, choices, email = '', request, onSent }: InviteFormProps) => {
+  const lockedEmail = request !== undefined
   const blank: Partial<Pick<InvitationDraft, 'email'>> & Omit<InvitationDraft, 'email'> = {
     space: space?.path ?? '',
     canConnect: true,
     request,
   }
   const [typed, setTyped] = useState(blank)
-  const draft: InvitationDraft = { ...typed, email: typed.email ?? email }
-  const [review, setReview] = useState<Review>()
+  const [createdSpaces, setCreatedSpaces] = useState<SpaceOption[]>([])
+  const draft: InvitationDraft = { ...typed, email: lockedEmail ? email : (typed.email ?? email), request }
   const [returning, setReturning] = useState(false)
   const [sent, setSent] = useState<string>()
   useLayoutEffect(
@@ -64,7 +78,8 @@ export const InviteForm = ({ space, choices, email = '', request, onSent }: Invi
     },
     []
   )
-  const destination = space ?? choices?.find(({ path }) => path === draft.space)
+  const availableSpaces = choices ? mergeChoices(choices, createdSpaces) : undefined
+  const destination = space ?? availableSpaces?.find(({ path }) => path === draft.space)
 
   if (sent !== undefined) {
     return (
@@ -83,37 +98,28 @@ export const InviteForm = ({ space, choices, email = '', request, onSent }: Invi
       </div>
     )
   }
-  if (review && destination) {
-    return (
-      <Summary
-        review={review}
-        space={destination}
-        edit={() => {
-          setReturning(true)
-          setReview(undefined)
-        }}
-        onSent={
-          onSent ??
-          ((notice) => {
-            setTyped(blank)
-            setReturning(false)
-            setReview(undefined)
-            setSent(notice)
-          })
-        }
-      />
-    )
-  }
   return (
     <Details
       draft={draft}
+      lockedEmail={lockedEmail}
       change={(values) => {
         setTyped((current) => ({ ...current, ...values }))
       }}
-      choices={choices}
+      choices={availableSpaces}
+      onSpaceCreated={(created) => {
+        setCreatedSpaces((current) => mergeChoices(current, [created]))
+      }}
       asksSide={destination !== undefined && isShared(destination)}
       focused={returning}
-      onReviewed={setReview}
+      destination={destination}
+      onSent={
+        onSent ??
+        ((notice) => {
+          setTyped(blank)
+          setReturning(false)
+          setSent(notice)
+        })
+      }
     />
   )
 }
@@ -127,176 +133,283 @@ export const SentInvitation = ({ notice }: { notice: string }) => (
 
 interface DetailsProps {
   draft: InvitationDraft
+  lockedEmail: boolean
   change: (values: Partial<InvitationDraft>) => void
   choices?: SpaceOption[]
+  onSpaceCreated: (space: SpaceOption) => void
   asksSide: boolean
   focused: boolean
-  onReviewed: (review: Review) => void
-}
-
-const Details = ({ draft, change, choices, asksSide, focused, onReviewed }: DetailsProps) => {
-  const [error, setError] = useState<string | null>(null)
-  const [checking, startCheck] = useTransition()
-  const helpId = useId()
-  const check = () => {
-    setError(null)
-    startCheck(async () => {
-      try {
-        const outcome = await requestReview(draft)
-        if (outcome.ok) {
-          onReviewed({ ...outcome, draft })
-        } else {
-          setError(outcome.error)
-        }
-      } catch {
-        setError('Non è stato possibile controllare l’invito. Riprova.')
-      }
-    })
-  }
-  return (
-    <form
-      className="flex min-w-0 flex-col gap-4"
-      aria-busy={checking}
-      onSubmit={(event) => {
-        event.preventDefault()
-        check()
-      }}
-      onChange={() => {
-        setError(null)
-      }}
-    >
-      {choices && (
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label className="label">
-            Spazio
-            <select
-              className={FIELD_CLASS}
-              required
-              autoFocus={focused}
-              aria-describedby={helpId}
-              value={draft.space}
-              onChange={(event) => {
-                change({ space: event.target.value })
-              }}
-            >
-              <option value="">Scegli uno spazio</option>
-              {choices.map((choice) => (
-                <option key={choice.id} value={choice.path}>
-                  {spaceTitle(choice)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p id={helpId} className="subtle">
-            Solo gli spazi attivi. Se manca, crealo da{' '}
-            <Link href={NEW_SPACE_PATH} className="text-primary font-medium underline underline-offset-4">
-              Nuovo spazio
-            </Link>
-            .
-          </p>
-        </div>
-      )}
-      <label className="label">
-        Indirizzo email
-        <Input
-          className={FIELD_CLASS}
-          type="email"
-          placeholder="nome@azienda.it"
-          required
-          autoFocus={focused && !choices}
-          value={draft.email}
-          onChange={(event) => {
-            change({ email: event.target.value })
-          }}
-          maxLength={EMAIL_MAX_LENGTH}
-        />
-      </label>
-      {asksSide && (
-        <fieldset className="min-w-0">
-          <legend className="label mb-1.5">Come entra?</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {SIDES.map((side) => (
-              <label
-                key={side}
-                className={cn(
-                  'flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border bg-white px-3 text-sm font-medium',
-                  'has-checked:border-primary has-checked:ring-primary has-checked:ring-1'
-                )}
-              >
-                <input
-                  type="radio"
-                  name="side"
-                  required
-                  className="accent-primary size-4 shrink-0"
-                  checked={draft.side === side}
-                  onChange={() => {
-                    change({ side })
-                  }}
-                />
-                {SIDE_NAME[side]}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      <label className="flex min-h-8 items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="accent-primary mt-0.5 size-4 shrink-0"
-          checked={draft.canConnect}
-          onChange={(event) => {
-            change({ canConnect: event.target.checked })
-          }}
-        />
-        Può collegare il proprio agente
-      </label>
-      <ErrorNote error={error} />
-      <button type="submit" className="button primary min-h-10" aria-disabled={checking}>
-        {checking ? 'Controllo…' : 'Controlla invito'} <ArrowRight aria-hidden />
-      </button>
-    </form>
-  )
-}
-
-interface SummaryProps {
-  review: Review
-  space: SpaceOption
-  edit: () => void
+  destination?: SpaceOption
   onSent: (notice: string) => void
 }
 
-const Summary = ({ review: { draft, email, side, channels }, space, edit, onSent }: SummaryProps) => {
-  const title = spaceTitle(space)
-  const visible = isShared(space) ? 'i canali pubblici' : 'tutti i canali pubblici del team'
+const useInvitationReview = (draft: InvitationDraft, ready: boolean) => {
+  const [result, setResult] = useState<ReviewOutcome>()
+  const [retry, setRetry] = useState({ key: '', count: 0 })
+
+  const trimmedEmail = draft.email.trim()
+  const spacePath = draft.space
+  const sideChoice = draft.side
+  const requestId = draft.request
+  const reviewKey = `${spacePath}\0${trimmedEmail}\0${sideChoice ?? ''}\0${requestId ?? ''}`
+  const retryCount = retry.key === reviewKey ? retry.count : 0
+
+  useEffect(() => {
+    let current = true
+    const check = async () => {
+      try {
+        const review = await requestReview({
+          space: spacePath,
+          email: trimmedEmail,
+          side: sideChoice,
+          canConnect: true,
+          request: requestId,
+        })
+        if (current) {
+          setResult({ key: reviewKey, review, retryable: false })
+        }
+      } catch {
+        if (current) {
+          setResult({ key: reviewKey, review: { ok: false, error: 'Controllo non riuscito.' }, retryable: true })
+        }
+      }
+    }
+    const timer = ready
+      ? setTimeout(
+          () => {
+            void check()
+          },
+          retryCount > 0 ? 0 : 250
+        )
+      : undefined
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [ready, reviewKey, spacePath, trimmedEmail, sideChoice, requestId, retryCount])
+
+  const matched = ready && result?.key === reviewKey ? result : undefined
+  const retryReview = () => {
+    setResult(undefined)
+    setRetry({ key: reviewKey, count: retryCount + 1 })
+  }
+  return {
+    review: matched?.review,
+    verifying: ready && matched === undefined,
+    retryable: matched?.retryable === true,
+    retryReview,
+  }
+}
+
+interface SpacePickerProps {
+  formId: string
+  choices: SpaceOption[]
+  selected: string
+  focused: boolean
+  creatingSpace: boolean
+  onSelect: (space: string) => void
+  onStartCreate: () => void
+  onCreated: (space: SpaceOption) => void
+  onCancelCreate: () => void
+}
+
+const SpacePicker = ({
+  formId,
+  choices,
+  selected,
+  focused,
+  creatingSpace,
+  onSelect,
+  onStartCreate,
+  onCreated,
+  onCancelCreate,
+}: SpacePickerProps) => {
+  const spaceSelect = useRef<HTMLSelectElement>(null)
   return (
-    <ActionForm
-      action={async () => await inviteParticipant(draft)}
-      className="flex flex-col gap-4"
-      onSuccess={({ notice = '' }) => {
-        onSent(notice)
-      }}
-    >
-      <div className="bg-sidebar space-y-2.5 rounded-xl p-4 text-sm leading-relaxed wrap-anywhere">
-        <h3 ref={focusOnMount} tabIndex={-1} className="text-[15px] font-semibold outline-none">
-          {email} entra in {title} come {SIDE_NAME[side]}
-        </h3>
-        <p>
-          Vedrà {visible} con tutta la cronologia: {channels.join(', ')}. Questo invito non dà accesso ai canali privati né ad altri spazi.
-        </p>
-        <p>
-          Può scrivere{draft.canConnect ? ' e collegare il proprio agente' : ', ma non collegare agenti'}. L’invito vale{' '}
-          {durationInItalian(INVITE_TTL_MS)}.
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="button min-h-10" onClick={edit}>
-          Modifica
-        </button>
-        <button type="submit" className="button primary min-h-10 flex-1 shrink basis-52">
+    <div className="flex min-w-0 flex-col gap-3">
+      <label className="label">
+        Spazio
+        <select
+          ref={spaceSelect}
+          form={creatingSpace ? undefined : formId}
+          className={FIELD_CLASS}
+          required={!creatingSpace}
+          autoFocus={focused}
+          value={creatingSpace ? NEW_SPACE : selected}
+          onChange={(event) => {
+            if (event.target.value === NEW_SPACE) {
+              onStartCreate()
+              return
+            }
+            onSelect(event.target.value)
+          }}
+        >
+          <option value="">Scegli uno spazio</option>
+          {choices.map((choice) => (
+            <option key={choice.id} value={choice.path}>
+              {spaceTitle(choice)}
+            </option>
+          ))}
+          <option value={NEW_SPACE}>+ Nuovo spazio</option>
+        </select>
+      </label>
+      {creatingSpace && (
+        <InlineSpaceForm
+          onCreated={(created) => {
+            onCreated(created)
+            spaceSelect.current?.focus()
+          }}
+          onCancel={() => {
+            onCancelCreate()
+            spaceSelect.current?.focus()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+const AccessSummary = ({
+  review,
+  destination,
+  asksSide,
+  canConnect,
+}: {
+  review: Extract<Review, { ok: true }>
+  destination: SpaceOption
+  asksSide: boolean
+  canConnect: boolean
+}) => (
+  <div aria-live="polite" className="bg-sidebar space-y-1.5 rounded-xl p-3.5 text-sm wrap-anywhere">
+    <h3 className="font-semibold outline-none">
+      {review.email} entra in {spaceTitle(destination)} come {SIDE_NAME[review.side]}
+    </h3>
+    <p className="text-secondary-foreground text-[13px] leading-snug">
+      {asksSide ? 'Canali pubblici' : 'Canali pubblici del team'} (con cronologia): {review.channels.join(', ')}. Esclusi canali privati e
+      altri spazi.
+    </p>
+    <p className="text-muted-foreground text-[13px] leading-snug">
+      {canConnect ? 'Può scrivere e collegare il proprio agente' : 'Può scrivere, senza collegare agenti'} · Valido{' '}
+      {durationInItalian(INVITE_TTL_MS)}.
+    </p>
+  </div>
+)
+
+const Details = ({ draft, lockedEmail, change, choices, onSpaceCreated, asksSide, focused, destination, onSent }: DetailsProps) => {
+  const formId = useId()
+  const [creatingSpace, setCreatingSpace] = useState(false)
+  const ready = !creatingSpace && destination !== undefined && draft.email.trim().includes('@') && (!asksSide || draft.side !== undefined)
+  const { review, verifying, retryable, retryReview } = useInvitationReview(draft, ready)
+  const blocked = review?.ok !== true
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      {choices && (
+        <SpacePicker
+          formId={formId}
+          choices={choices}
+          selected={draft.space}
+          focused={focused}
+          creatingSpace={creatingSpace}
+          onSelect={(space) => {
+            setCreatingSpace(false)
+            change({ space, side: undefined })
+          }}
+          onStartCreate={() => {
+            setCreatingSpace(true)
+          }}
+          onCreated={(created) => {
+            onSpaceCreated(created)
+            setCreatingSpace(false)
+            change({ space: created.path, side: undefined })
+          }}
+          onCancelCreate={() => {
+            setCreatingSpace(false)
+          }}
+        />
+      )}
+      <ActionForm
+        id={formId}
+        action={async () => (review?.ok === true ? await inviteParticipant(draft) : { ok: false, error: 'Verifica i dati dell’invito.' })}
+        onSuccess={({ notice = '' }) => {
+          onSent(notice)
+        }}
+        className="flex min-w-0 flex-col gap-4"
+      >
+        <label className="label">
+          Indirizzo email
+          <Input
+            className={FIELD_CLASS}
+            type="email"
+            placeholder="nome@azienda.it"
+            required
+            readOnly={lockedEmail}
+            autoFocus={focused && !choices}
+            value={draft.email}
+            onChange={
+              lockedEmail
+                ? undefined
+                : (event) => {
+                    change({ email: event.target.value })
+                  }
+            }
+            maxLength={EMAIL_MAX_LENGTH}
+          />
+        </label>
+        {asksSide && (
+          <fieldset className="min-w-0">
+            <legend className="label mb-1.5">Come entra?</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {SIDES.map((side) => (
+                <label
+                  key={side}
+                  className={cn(
+                    'flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border bg-white px-3 text-sm font-medium',
+                    'has-checked:border-primary has-checked:ring-primary has-checked:ring-1'
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="side"
+                    required
+                    className="accent-primary size-4 shrink-0"
+                    checked={draft.side === side}
+                    onChange={() => {
+                      change({ side })
+                    }}
+                  />
+                  {SIDE_NAME[side]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <label className="flex min-h-8 items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="accent-primary mt-0.5 size-4 shrink-0"
+            checked={draft.canConnect}
+            onChange={(event) => {
+              change({ canConnect: event.target.checked })
+            }}
+          />
+          Può collegare il proprio agente
+        </label>
+        {verifying && (
+          <p aria-live="polite" className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
+            <LoaderCircle aria-hidden size={14} className="animate-spin" />
+            Verifica dell’invito…
+          </p>
+        )}
+        {review && !review.ok && <ErrorNote error={review.error} retry={retryable ? retryReview : undefined} />}
+        {review?.ok === true && destination && (
+          <AccessSummary review={review} destination={destination} asksSide={asksSide} canConnect={draft.canConnect} />
+        )}
+        <button type="submit" disabled={blocked} className="button primary min-h-10">
           <Send aria-hidden />
-          Invia invito in {title}
+          {destination ? `Invia invito in ${spaceTitle(destination)}` : 'Invia invito'}
         </button>
-      </div>
-    </ActionForm>
+      </ActionForm>
+    </div>
   )
 }

@@ -76,16 +76,14 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
           {spaceId && (
             <>
               <label htmlFor="agent-purpose" className="font-medium">
-                Compito dell’agente
+                Compito dell’agente (facoltativo)
               </label>
               <input
                 id="agent-purpose"
-                required
                 maxLength={MAX_PURPOSE}
                 className={FIELD_CLASS}
                 value={purpose}
                 disabled={!!pending}
-                placeholder="Controlla testi e allegati"
                 onChange={(event) => {
                   setPurpose(event.target.value)
                 }}
@@ -151,7 +149,7 @@ export const ConsentForm = ({ scopes, writeScope, choices, purpose: initialPurpo
           onClick={() => {
             void decide(true)
           }}
-          disabled={pending !== null || !granted.length || !spaceId || !purpose.trim()}
+          disabled={pending !== null || !granted.length || !spaceId}
           className={PRIMARY_BUTTON}
         >
           {pending === 'accept' ? 'Autorizzo…' : 'Autorizza'}

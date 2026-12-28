@@ -98,13 +98,15 @@ export interface ThreadDecisions {
   history: Decision[]
   sides: DecisionSide[]
   askedBy: string | null
+  canAddToChannel: boolean
+  canManageAccess: boolean
 }
 
 export interface ThreadData {
   root: ChatMessage
   replies: ChatMessage[]
   earlier: boolean
-  truncated: boolean
+
   task: ChatTask | null
   decisions: ThreadDecisions
   dependencies: { id: string; text: string; state: ChatTask['state']; result: string | null; stop: Stop | null }[]

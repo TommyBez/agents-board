@@ -13,6 +13,7 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { toast } from '@ui-sdk/react/toast'
 import { TriggerMenuInput, createTriggerMenuController } from '@ui-sdk/react/trigger-menu'
 import { ArrowUp, Bold, CalendarClock, Clock3, Code2, FileText, Italic, LoaderCircle, Paperclip, ShieldCheck, X } from 'lucide-react'
+import { catchError } from 'next/error'
 import { useRouter } from 'next/navigation'
 import { startTransition, Suspense, use, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
 import type { RefObject } from 'react'
@@ -26,8 +27,17 @@ import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT } from '@/lib/board/limits'
 import { peopleIn, unresolvedMentionsNotice } from '@/lib/mentions'
 import { sendMessage } from '@/lib/messages/actions'
 import { fileProblem, MAX_FILES_SIZE } from '@/lib/messages/attachments'
+import {
+  chatDraftKey,
+  composerScheduleRestriction,
+  EMPTY_CHAT_DRAFT,
+  FILES_REQUIRE_IMMEDIATE_NOTICE,
+  isEmptyChatDraft,
+  SCHEDULE_FILES_NOTICE,
+  SCHEDULE_REQUIRES_NO_FILES_NOTICE,
+} from '@/lib/messages/draft'
+import type { ChatDraft } from '@/lib/messages/draft'
 import { REPEATS, scheduleProblem } from '@/lib/messages/repeats'
-import type { Repeat } from '@/lib/messages/repeats'
 import { channelPath, scheduledPath, threadIn } from '@/lib/spaces/routes'
 import type { Directory, NamedActor, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -46,26 +56,16 @@ import { useSpace } from './use-space'
 import { Welcome } from './welcome'
 import type { Greeting } from './welcome'
 
-interface Draft {
-  text: string
-  files: File[]
-  at: string | null
-  every: '' | Repeat
-  noSync: boolean
-  clientId?: string
-  destination?: string
-}
-
 const COMPOSITION_CONFIRM_MS = 50
 
-const EMPTY: Draft = { text: '', files: [], at: null, every: '', noSync: false }
-const drafts = draftsFor<Draft>((draft) => !draft.text && !draft.files.length && (draft.at ?? '') === '' && !draft.noSync)
+const drafts = draftsFor<ChatDraft>(isEmptyChatDraft)
 
 type Field = RefObject<HTMLTextAreaElement | null>
 
 interface Writer {
   directory: Promise<Directory>
   scheduledFiles: boolean
+  externalSync?: boolean | Promise<boolean>
 }
 
 interface Echo {
@@ -82,21 +82,10 @@ interface ChannelComposerProps extends Writer {
 export const ChannelComposer = ({ channel, viewer, greeting, ...writer }: ChannelComposerProps) => {
   const composer = useDraft({ channel })
   const field = useRef<HTMLTextAreaElement>(null)
-  const write = () => {
-    field.current?.focus()
-  }
   return (
     <>
       <Suspense fallback={null}>
-        <Welcome
-          greeting={greeting}
-          started={composer.draft.text !== ''}
-          onWrite={write}
-          onPrepare={(text) => {
-            composer.change({ text })
-            write()
-          }}
-        />
+        <Welcome greeting={greeting} />
       </Suspense>
       <MessageField
         {...writer}
@@ -153,7 +142,7 @@ export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...wr
   const space = useSpace()
   const composer = useDraft({ channel, to: actor.handle })
   return (
-    <Modal open={open} title="Nuovo messaggio" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
+    <Modal open={open} title="Messaggio nel canale" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
       <div className="scroll-pane">
         <div className="space-y-3 px-4 pt-4 pb-1 sm:px-5">
           <DirectoryChannelSelect
@@ -163,7 +152,7 @@ export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...wr
             value={composer.channel}
             disabled={composer.pending}
             onChange={(destination) => {
-              composer.change({ destination })
+              composer.setDestination(destination)
             }}
             placeholder="Scegli un canale"
           />
@@ -225,35 +214,44 @@ const DirectMessageField = ({ recipient, composer, onSent, ...writer }: DirectMe
 
 type Composer = ReturnType<typeof useDraft>
 
-const useDraft = ({ channel, re, to }: { channel: string; re?: string; to?: string }) => {
+const useDraft = ({ channel: initialChannel, re, to }: { channel: string; re?: string; to?: string }) => {
   const space = useSpace()
-  const key = JSON.stringify([space, channel, re, to])
-  const [draft, setDraft] = useState(() => drafts.read(key) ?? EMPTY)
+  const [channel, setChannel] = useState(initialChannel)
+  const key = chatDraftKey({ space, channel, re, to })
+  const [draft, setDraft] = useState(() => drafts.read(key) ?? EMPTY_CHAT_DRAFT)
   const [shown, show] = useOptimistic(draft)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
-  const change = (patch: Partial<Draft>) => {
+  const change = (patch: Partial<ChatDraft>) => {
     const next = { ...draft, clientId: undefined, ...patch }
     drafts.save(key, next)
     setDraft(next)
     setError(null)
   }
+  const setDestination = (nextChannel: string) => {
+    const nextKey = chatDraftKey({ space, channel: nextChannel, re, to })
+    setChannel(nextChannel)
+    setDraft(drafts.read(nextKey) ?? EMPTY_CHAT_DRAFT)
+    setError(null)
+  }
   return {
     key,
     draft: shown,
-    channel: draft.destination ?? channel,
+    channel,
     re,
     to,
     change,
+    setDestination,
     error,
     setError,
     pending,
     start,
     clear() {
-      setDraft(EMPTY)
+      drafts.remove(key)
+      setDraft(EMPTY_CHAT_DRAFT)
     },
     hide() {
-      show(EMPTY)
+      show(EMPTY_CHAT_DRAFT)
     },
   }
 }
@@ -261,6 +259,7 @@ const useDraft = ({ channel, re, to }: { channel: string; re?: string; to?: stri
 const MessageField = ({
   directory,
   scheduledFiles,
+  externalSync = true,
   composer,
   field,
   placeholder,
@@ -292,7 +291,11 @@ const MessageField = ({
   const menu = useMemo(() => createTriggerMenuController(), [])
   const compositionEnd = useRef(Number.NEGATIVE_INFINITY)
   const confirmsComposition = ({ timeStamp }: { timeStamp: number }) => timeStamp - compositionEnd.current < COMPOSITION_CONFIRM_MS
-  const filesDisabled = !scheduledFiles && at !== null
+  const { filesBlocked, scheduleBlocked } = composerScheduleRestriction({
+    scheduledFiles,
+    filesCount: files.length,
+    scheduled: at !== null,
+  })
   const canSend = !pending && available && Boolean(text.trim() || files.length)
 
   const wrap = (marker: string) => {
@@ -400,7 +403,7 @@ const MessageField = ({
         <FileInput
           multiple
           value={files}
-          disabled={pending || filesDisabled}
+          disabled={pending || filesBlocked}
           maxFiles={MAX_FILES}
           maxSize={MAX_FILE_BYTES}
           minSize={1}
@@ -421,7 +424,7 @@ const MessageField = ({
             pasteTarget={() => field.current}
             className="focus-within:border-ring/75 focus-within:ring-ring/10 data-dragging:border-primary data-dragging:bg-accent relative flex max-h-[50dvh] flex-col overflow-y-auto rounded-2xl border border-[#ccd1dc] bg-white shadow-[0_2px_6px_#0f1f4610] transition-[border-color,box-shadow] focus-within:ring-[3px]"
           >
-            {at !== null && <ScheduleBar at={at} every={every} disabled={pending} onChange={change} />}
+            {at !== null && <ScheduleBar at={at} every={every} disabled={pending} scheduledFiles={scheduledFiles} onChange={change} />}
             {files.length > 0 && (
               <FileInputList className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Allegati">
                 <FileInputItem className="bg-muted flex min-w-0 items-center gap-1.5 rounded-lg border py-1 pr-1 pl-2 text-xs">
@@ -479,31 +482,47 @@ const MessageField = ({
             </MentionMenu>
             {noSync && <span className="subtle text-primary px-4 pb-1">Solo su T-Board</span>}
             <div className="@container flex flex-wrap items-center gap-0.5 px-2 pb-2">
-              <FileInputTrigger
-                className="icon-btn"
-                title={filesDisabled ? 'Allegati solo per invio immediato' : `Allega file (${MAX_FILES_SIZE} in totale)`}
-                aria-label="Allega file"
-              >
-                <Paperclip />
-              </FileInputTrigger>
+              {filesBlocked ? (
+                <button
+                  type="button"
+                  className="icon-btn opacity-50"
+                  aria-disabled="true"
+                  title={FILES_REQUIRE_IMMEDIATE_NOTICE}
+                  aria-label="Allega file"
+                  disabled={pending}
+                  onClick={() => {
+                    setError(FILES_REQUIRE_IMMEDIATE_NOTICE)
+                  }}
+                >
+                  <Paperclip />
+                </button>
+              ) : (
+                <FileInputTrigger className="icon-btn" title={`Allega file (${MAX_FILES_SIZE} in totale)`} aria-label="Allega file">
+                  <Paperclip />
+                </FileInputTrigger>
+              )}
               <MentionButton controller={menu} field={field} />
               <span className="bg-border mx-1 hidden h-4 w-px sm:block" />
               <FormatButtons disabled={pending} onFormat={wrap} />
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Solo su T-Board"
-                title="Escludi dalle sincronizzazioni esterne"
-                aria-pressed={noSync}
+              <NoSyncControl
+                externalSync={externalSync}
+                noSync={noSync}
                 disabled={pending}
-                onClick={() => {
+                onToggle={() => {
                   change({ noSync: !noSync })
                 }}
-              >
-                <ShieldCheck />
-              </button>
+              />
               {audience.line}
-              <SendControls draft={draft} pending={pending} canSend={canSend} scheduledFiles={scheduledFiles} onChange={change} />
+              <SendControls
+                draft={draft}
+                pending={pending}
+                canSend={canSend}
+                scheduleBlocked={scheduleBlocked}
+                onChange={change}
+                onScheduleBlocked={() => {
+                  setError(SCHEDULE_REQUIRES_NO_FILES_NOTICE)
+                }}
+              />
             </div>
           </FileInputDropzone>
         </FileInput>
@@ -517,14 +536,56 @@ const MessageField = ({
   )
 }
 
-interface ScheduleBarProps {
-  at: string
-  every: Draft['every']
+interface NoSyncButtonProps {
+  noSync: boolean
   disabled: boolean
-  onChange: (patch: Partial<Draft>) => void
+  onToggle: () => void
 }
 
-const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
+const NoSyncButton = ({ noSync, disabled, onToggle }: NoSyncButtonProps) => (
+  <button
+    type="button"
+    className="icon-btn"
+    aria-label="Solo su T-Board"
+    title="Escludi dalle sincronizzazioni esterne"
+    aria-pressed={noSync}
+    disabled={disabled}
+    onClick={onToggle}
+  >
+    <ShieldCheck />
+  </button>
+)
+
+const NoSyncBoundary = catchError((props: NoSyncButtonProps) => <NoSyncButton {...props} />)
+
+const ResolvedNoSyncButton = ({ externalSync, ...props }: NoSyncButtonProps & { externalSync: Promise<boolean> }) =>
+  use(externalSync) ? <NoSyncButton {...props} /> : null
+
+const NoSyncControl = ({ externalSync, ...props }: NoSyncButtonProps & { externalSync: boolean | Promise<boolean> }) => {
+  if (props.noSync || externalSync === true) {
+    return <NoSyncButton {...props} />
+  }
+  if (externalSync === false) {
+    return null
+  }
+  return (
+    <NoSyncBoundary {...props}>
+      <Suspense fallback={null}>
+        <ResolvedNoSyncButton {...props} externalSync={externalSync} />
+      </Suspense>
+    </NoSyncBoundary>
+  )
+}
+
+interface ScheduleBarProps {
+  at: string
+  every: ChatDraft['every']
+  disabled: boolean
+  scheduledFiles: boolean
+  onChange: (patch: Partial<ChatDraft>) => void
+}
+
+const ScheduleBar = ({ at, every, disabled, scheduledFiles, onChange }: ScheduleBarProps) => (
   <div className="bg-accent/70 text-primary flex flex-wrap items-center gap-1.5 border-b px-3 py-2 text-sm">
     <CalendarClock className="size-4 shrink-0" />
     <input
@@ -560,6 +621,7 @@ const ScheduleBar = ({ at, every, disabled, onChange }: ScheduleBarProps) => (
     >
       <X />
     </button>
+    {!scheduledFiles && <p className="text-muted-foreground w-full text-xs">{SCHEDULE_FILES_NOTICE}</p>}
   </div>
 )
 
@@ -590,28 +652,33 @@ const FormatButtons = ({ disabled, onFormat }: { disabled: boolean; onFormat: (m
   ))
 
 interface SendControlsProps {
-  draft: Draft
+  draft: ChatDraft
   pending: boolean
   canSend: boolean
-  scheduledFiles: boolean
-  onChange: (patch: Partial<Draft>) => void
+  scheduleBlocked: boolean
+  onChange: (patch: Partial<ChatDraft>) => void
+  onScheduleBlocked: () => void
 }
 
-const SendControls = ({ draft, pending, canSend, scheduledFiles, onChange }: SendControlsProps) => {
-  const { text, files, at } = draft
-  const scheduleDisabled = !scheduledFiles && files.length > 0
+const SendControls = ({ draft, pending, canSend, scheduleBlocked, onChange, onScheduleBlocked }: SendControlsProps) => {
+  const { text, at } = draft
   const sendIcon = at === null ? <ArrowUp size={20} strokeWidth={2.6} /> : <CalendarClock size={18} />
   return (
     <div className="ml-auto flex items-center gap-1">
       {text.length >= MAX_TEXT - 150 && <span className="text-muted-foreground font-mono text-xs">{MAX_TEXT - text.length}</span>}
       <button
         type="button"
-        className="icon-btn"
-        title={scheduleDisabled ? 'Programmazione solo senza allegati' : 'Programma invio'}
+        className={cn('icon-btn', scheduleBlocked && 'opacity-50')}
+        title={scheduleBlocked ? SCHEDULE_REQUIRES_NO_FILES_NOTICE : 'Programma invio'}
         aria-label="Programma invio"
         aria-pressed={at !== null}
-        disabled={pending || scheduleDisabled}
+        aria-disabled={scheduleBlocked || undefined}
+        disabled={pending}
         onClick={() => {
+          if (scheduleBlocked) {
+            onScheduleBlocked()
+            return
+          }
           onChange({ at: at === null ? localInput(tomorrow()) : null, every: '' })
         }}
       >

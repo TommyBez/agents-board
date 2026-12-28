@@ -76,10 +76,10 @@ const mentionable = async (page) => {
 test('two client spaces stay apart for a person of both and for a client of one', { timeout: 480_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
   const studio = await app.signIn('giulia')
-  const aurora = await draft(studio, 'Aurora', 'anna')
+  const aurora = await draft(studio, 'Aurora')
   const invitation = await send(app, studio, 'Aurora', 'anna@example.test')
   const client = await accept(app, db, invitation, 'anna', 'Anna', aurora)
-  const boreale = await draft(studio, 'Boreale', 'berto')
+  const boreale = await draft(studio, 'Boreale')
   const [here, there] = [`${aurora}/c/generale`, `${boreale}/c/generale`]
 
   await t.test('a Boreale conversation does not open under an Aurora address', async () => {
@@ -168,7 +168,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
     const sidebar = studio.getByRole('navigation', { name: 'Navigazione' })
     const banner = studio.getByRole('complementary', { name: 'Anteprima' })
     const panel = visible(studio.getByRole('region', { name: 'Conversazione' }))
-    const unread = visible(sidebar.getByRole('link', { name: /^In arrivo.*non letti/u }))
+    const unread = visible(sidebar.getByRole('link', { name: /^Posta.*non letti/u }))
     await studio.goto(here)
     await openChannel(studio, 'riservato', { isPrivate: true })
     await post(studio, 'Solo per il Team', 'riservato')
@@ -184,14 +184,12 @@ test('two client spaces stay apart for a person of both and for a client of one'
     await studio.goto(`${aurora}/accessi`)
     await button(studio, 'Vedi come il cliente').click()
     await studio.waitForURL((url) => url.pathname === here)
-    await banner
-      .getByText('Stai vedendo Aurora come il cliente. Vedi solo i canali pubblici e non puoi scrivere.', { exact: true })
-      .waitFor()
+    await banner.getByText('Anteprima cliente · Aurora', { exact: true }).waitFor()
     const message = visible(studio.getByRole('article').filter({ hasText: 'Rileggi il titolo' })).first()
     await message.waitFor()
     await visible(sidebar.getByRole('link', { name: 'Progetti', exact: true })).waitFor()
     await visible(sidebar.getByRole('link', { name: 'Persone e agenti', exact: true })).waitFor()
-    assert.equal(await sidebar.getByRole('link', { name: /riservato$|^In arrivo|^Il mio lavoro|^Programmati|^Accessi/u }).count(), 0)
+    assert.equal(await sidebar.getByRole('link', { name: /riservato$|^Posta|^Il mio lavoro|^Programmati|^Accessi/u }).count(), 0)
     assert.equal(await studio.getByRole('region', { name: 'Benvenuto' }).count(), 0)
     await message.hover()
     const writing = /^Rispondi|^Aggiungi reazione|^Altre azioni|^Nuovo|^Invia|^Segui/u
@@ -215,7 +213,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
     await visible(studio.getByText('Il canale non è più disponibile.', { exact: true })).waitFor()
     assert.equal(await studio.getByText('Solo per il Team').count(), 0)
 
-    await button(banner, 'Esci dall’anteprima').click()
+    await button(banner, 'Esci').click()
     await studio.waitForURL((url) => url.pathname === `${aurora}/accessi`)
     await banner.waitFor({ state: 'detached' })
     await unread.waitFor()
@@ -292,7 +290,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
       assert.doesNotMatch(await foundBy(page, 'Albatros'), /Aurora|anna/iu)
       assert.doesNotMatch(await mentionable(page), /anna/iu)
       await page.goto(`${boreale}/posta`)
-      await visible(page.getByRole('heading', { name: 'In arrivo', exact: true }))
+      await visible(page.getByRole('heading', { name: 'Posta', exact: true }))
         .first()
         .waitFor()
       assert.equal(await page.getByText('Albatros per Aurora').count(), 0)
@@ -330,7 +328,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
     const sidebar = studio.getByRole('navigation', { name: 'Navigazione' })
     await studio.goto(`${aurora}/accessi`)
     await button(studio, 'Sospendi spazio').click()
-    await studio.getByRole('checkbox', { name: /^Sospendi per entrambe le parti/u }).check()
+    await studio.getByText(/^Sospendi per entrambe le parti/u).waitFor()
     await button(studio, 'Conferma').click()
     await toast(studio, 'Spazio sospeso.').waitFor()
     await button(studio, 'Riattiva spazio').waitFor()
@@ -349,7 +347,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
     await visible(sidebar.getByRole('button', { name: /^Cambia spazio/u })).waitFor()
     await visible(sidebar.getByRole('button', { name: 'Menu account' })).waitFor()
     const links = await visible(sidebar.getByRole('link')).evaluateAll((elements) => elements.map(({ pathname }) => pathname))
-    assert.deepEqual(links, [here, `${aurora}/accessi`])
+    assert.deepEqual(links, ['/spazi', `${aurora}/accessi`])
     assert.equal(await visible(sidebar.getByRole('button', { name: /^Cerca|^Nuovo|^Agenti|^Persone/u })).count(), 0)
     assert.equal(await visible(sidebar.getByRole('region')).count(), 0)
     await studio.waitForTimeout(5000)
@@ -359,7 +357,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
     await client.goto(here)
     await missing(client).waitFor()
 
-    await studio.getByRole('checkbox', { name: /^Ho controllato partecipanti/u }).check()
+    await studio.getByText('La riattivazione ripristina gli accessi validi.', { exact: true }).waitFor()
     await button(studio, 'Riattiva spazio').click()
     await toast(studio, 'Spazio attivo.').waitFor()
     await button(studio, 'Sospendi spazio').waitFor()

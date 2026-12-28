@@ -5,10 +5,10 @@ import {
   channelTasks,
   decodedParam,
   directory,
-  followed,
   previewing,
   thread,
-  threadFollowing,
+  threadExternalSync,
+  threadNotificationState,
   threadUnread,
   viewerActor,
 } from '@/app/spazi/[space]/workspace'
@@ -72,7 +72,7 @@ interface ThreadProps {
 
 const Thread = async ({ space, base, id, jump, markRead }: ThreadProps) => {
   const [data, viewer, readOnly] = await Promise.all([
-    thread(space, id, jump.all === true || jump.find !== undefined, jump.unread ?? ''),
+    thread(space, id, jump.all === true || jump.find !== undefined, jump.unread ?? '', jump.replies ?? 1),
     viewerActor(space),
     previewing(space),
   ])
@@ -92,8 +92,8 @@ const Thread = async ({ space, base, id, jump, markRead }: ThreadProps) => {
         viewer={viewer}
         readOnly={readOnly}
         scheduledFiles={boardDeployment().scheduledFiles}
-        following={threadFollowing(space, root.id)}
-        channelFollowed={followed(space).then((channels) => channels.includes(root.channel))}
+        externalSync={threadExternalSync(space, root.id)}
+        notifications={threadNotificationState(space, root.id)}
       />
       {markRead && !readOnly && <MarkRead id={id} unread={threadUnread(space, id)} />}
     </>

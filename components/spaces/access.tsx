@@ -3,9 +3,10 @@ import { Archive, ArrowRight, Bot, ChevronRight, Eye, Pause, UserPlus } from 'lu
 import { ActionForm } from '@/components/ui/action-form'
 import { body, link, Panel, subheading } from '@/components/ui/panel'
 import { formatDate } from '@/lib/dates'
+import { viaPerson } from '@/lib/mentions'
 import { appointContact, removeParticipant, setAgentConnection, setMayConnect, startPreview } from '@/lib/spaces/actions'
 import { spaceInvitations } from '@/lib/spaces/invitations'
-import { firstContactEmail, roster } from '@/lib/spaces/manage'
+import type { roster } from '@/lib/spaces/manage'
 import { SIDE_NAME, sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 
@@ -18,19 +19,25 @@ import { StatusForm } from './status-form'
 
 const SCHEDULES_CANCELED = 'I messaggi programmati vengono annullati e non tornano alla riapertura.'
 
+export const ClientPreview = ({ path }: { path: string }) => (
+  <div className="shrink-0">
+    <ActionForm action={startPreview.bind(null, { space: path })}>
+      <button type="submit" className="button">
+        <Eye />
+        Vedi come il cliente
+      </button>
+    </ActionForm>
+  </div>
+)
+
 const OpenSpaceControls = ({ path, openTasks }: { path: string; openTasks: number }) => (
   <>
     <div className="flex flex-wrap items-start gap-2">
-      <ActionForm action={startPreview.bind(null, { space: path })}>
-        <button type="submit" className="button">
-          <Eye />
-          Vedi come il cliente
-        </button>
-      </ActionForm>
       <StatusForm
         space={path}
         status="paused"
         className="space-y-2"
+        acknowledge={false}
         confirm={`Sospendi per entrambe le parti accessi e notifiche. Le attività già avviate altrove possono continuare. ${SCHEDULES_CANCELED}`}
       >
         <button type="submit" className="button">
@@ -63,8 +70,8 @@ const OpenSpaceControls = ({ path, openTasks }: { path: string; openTasks: numbe
   </>
 )
 
-const OPENING: Record<Exclude<Space['status'], 'active'>, { effect: string; submit: string }> = {
-  draft: { effect: 'Nessun invito automatico.', submit: 'Attiva spazio' },
+const OPENING: Record<Exclude<Space['status'], 'active'>, { effect?: string; submit: string }> = {
+  draft: { submit: 'Attiva spazio' },
   paused: { effect: 'La riattivazione ripristina gli accessi validi.', submit: 'Riattiva spazio' },
   archived: { effect: 'I vecchi collegamenti resteranno disabilitati.', submit: 'Riattiva spazio' },
 }
@@ -73,9 +80,9 @@ const ClosedSpaceControls = ({ path, status }: { path: string; status: keyof typ
   const { effect, submit } = OPENING[status]
   return (
     <>
-      <p className={body}>{effect}</p>
+      {effect !== undefined && <p className={body}>{effect}</p>}
       <StatusForm space={path} status="active" className="space-y-3">
-        {status !== 'draft' && (
+        {status === 'archived' && (
           <label className="flex gap-2 text-sm">
             <input className="mt-1 size-4 shrink-0" type="checkbox" required />
             Ho controllato partecipanti, agenti e cronologia condivisa.
@@ -91,7 +98,7 @@ const ClosedSpaceControls = ({ path, status }: { path: string; status: keyof typ
 
 export const SpaceState = ({ space: { status, path }, openTasks }: { space: Space; openTasks: number }) => (
   <Panel className="space-y-4 p-5 sm:p-6">
-    <h2 className={subheading}>Stato dello spazio · {spaceState[status]}</h2>
+    <h3 className={subheading}>Stato dello spazio · {spaceState[status]}</h3>
     {status === 'active' ? <OpenSpaceControls path={path} openTasks={openTasks} /> : <ClosedSpaceControls path={path} status={status} />}
   </Panel>
 )
@@ -108,14 +115,17 @@ const connectionState = ({ authorized, enabled, seen, write }: Connection): stri
   return enabled ? 'Serve un nuovo consenso' : 'Disabilitata'
 }
 
+const ownerLabel = (person: Person): string => (person.handle === null ? person.email : viaPerson(person.handle))
+
 const AgentConnection = ({ space, person, connection }: { space: Space; person: Person; connection: Connection }) => {
   const { clientId, name, purpose, enabled } = connection
   return (
-    <div className="bg-sidebar flex flex-wrap items-center justify-between gap-3 rounded-xl p-3 text-sm">
+    <li className={`flex flex-wrap items-center justify-between gap-3 text-sm ${PARTICIPANT_ROW}`}>
       <div className="min-w-0 flex-1 basis-44">
-        <p className="flex items-start gap-2 font-semibold">
-          <Bot size={17} aria-hidden className="mt-0.5 shrink-0" />
-          {name}
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
+          <Bot size={17} aria-hidden className="shrink-0" />
+          <span className="wrap-anywhere">{name}</span>
+          <span className="text-muted-foreground text-xs font-normal wrap-anywhere">{ownerLabel(person)}</span>
         </p>
         {purpose && <p className="text-muted-foreground mt-1">{purpose}</p>}
         <p className="text-muted-foreground mt-1 text-xs">{connectionState(connection)}</p>
@@ -124,6 +134,7 @@ const AgentConnection = ({ space, person, connection }: { space: Space; person: 
         <ActionForm
           action={setAgentConnection.bind(null, { space: space.path, person: person.id, client: clientId, enabled: !enabled })}
           className="space-y-2"
+          acknowledge={false}
           confirm={enabled ? 'Revoca accesso, notifiche e messaggi programmati. Il lavoro assegnato resta aperto.' : undefined}
         >
           <button type="submit" className="button small">
@@ -131,17 +142,37 @@ const AgentConnection = ({ space, person, connection }: { space: Space; person: 
           </button>
         </ActionForm>
       )}
-    </div>
+    </li>
+  )
+}
+
+export const ConnectedAgents = ({ space, people, connections }: { space: Space; people: Person[]; connections: Connection[] }) => {
+  const byId = new Map(people.map((person) => [person.id, person]))
+  const entries = connections.flatMap((connection) => {
+    const person = byId.get(connection.userId)
+    return person === undefined ? [] : [{ connection, person }]
+  })
+  if (entries.length === 0) {
+    return null
+  }
+  return (
+    <Panel>
+      <h3 className={`border-b p-5 sm:px-6 ${subheading}`}>Agenti collegati</h3>
+      <ul className="divide-y">
+        {entries.map(({ connection, person }) => (
+          <AgentConnection key={`${connection.userId}:${connection.clientId}`} space={space} person={person} connection={connection} />
+        ))}
+      </ul>
+    </Panel>
   )
 }
 
 const REMOVED = [
   'Perde subito l’accesso a tutti i canali dello spazio, anche privati. I suoi agenti in questo spazio vengono scollegati.',
   'I suoi messaggi programmati e quelli dei suoi agenti vengono annullati.',
-  'I task aperti, suoi, dei suoi agenti e quelli che ha dato agli agenti interni, restano senza responsabile. Li trovi in questa pagina.',
+  'I task aperti assegnati a questa persona o ai suoi agenti e quelli affidati da lei agli agenti interni restano senza responsabile.',
   'Le decisioni che ha chiesto vengono ritirate. Le decisioni in attesa di una sua risposta vanno chieste di nuovo.',
-  'Messaggi e risultati restano, con il suo nome.',
-  'L’account e gli altri suoi spazi non cambiano.',
+  'Messaggi e risultati restano a suo nome.',
 ]
 
 const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
@@ -156,6 +187,7 @@ const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
           <ActionForm
             action={appointContact.bind(null, target)}
             className="space-y-2"
+            acknowledge={false}
             confirm="Le decisioni in sospeso andranno richieste di nuovo."
           >
             <button type="submit" className="button small">
@@ -166,6 +198,7 @@ const ManageAccess = ({ space, person }: { space: Space; person: Person }) => {
         <ActionForm
           action={setMayConnect.bind(null, { ...target, allowed: !person.canConnect })}
           className="space-y-2"
+          acknowledge={false}
           confirm={
             person.canConnect
               ? 'Revoca tutti i suoi agenti e annulla i loro messaggi programmati. La persona mantiene l’accesso.'
@@ -203,33 +236,36 @@ const activeRole = ({ owner, contact, handle }: Person): string => {
 
 const roleOf = (person: Person): string => (person.suspended ? `${activeRole(person)} · Sospeso` : activeRole(person))
 
-export const Participants = async ({ space }: { space: Space }) => {
-  const { people, connections } = await roster(space)
-  return (
-    <Panel>
-      <div className="border-b p-5 sm:p-6">
-        <h2 className={subheading}>Chi partecipa</h2>
-      </div>
-      <ul className="divide-y">
-        {people.map((person) => (
-          <li key={person.id} className={`space-y-3 ${PARTICIPANT_ROW}`}>
-            <PersonLine
-              person={{ name: person.handle === null ? person.email : person.name, handle: person.handle ?? person.email, kind: 'human' }}
-              aside={sideTitle(person.side, space.name)}
-              detail={roleOf(person)}
-            />
-            {connections
-              .filter((connection) => connection.userId === person.id)
-              .map((connection) => (
-                <AgentConnection key={connection.clientId} space={space} person={person} connection={connection} />
-              ))}
-            {!person.owner && <ManageAccess space={space} person={person} />}
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  )
-}
+export const Participants = ({ space, people, inviting }: { space: Space; people: Person[]; inviting: boolean }) => (
+  <Panel>
+    <div className="border-b p-5 sm:p-6">
+      <h3 className={subheading}>Chi partecipa</h3>
+      {space.status === 'active' && (
+        <details open={inviting} className="mt-2 sm:-mt-8">
+          <summary className="button primary ml-auto w-fit cursor-pointer list-none">
+            <UserPlus size={16} />
+            Invita persona
+          </summary>
+          <div className="mt-4">
+            <InviteForm space={{ id: space.id, name: space.name, path: space.path, side: space.side }} />
+          </div>
+        </details>
+      )}
+    </div>
+    <ul className="divide-y">
+      {people.map((person) => (
+        <li key={person.id} className={`space-y-3 ${PARTICIPANT_ROW}`}>
+          <PersonLine
+            person={{ name: person.handle === null ? person.email : person.name, handle: person.handle ?? person.email, kind: 'human' }}
+            aside={sideTitle(person.side, space.name)}
+            detail={roleOf(person)}
+          />
+          {!person.owner && <ManageAccess space={space} person={person} />}
+        </li>
+      ))}
+    </ul>
+  </Panel>
+)
 
 type Invitation = Awaited<ReturnType<typeof spaceInvitations>>[number]
 
@@ -248,51 +284,33 @@ const invitationState = ({ status, sentAt }: Invitation, expired: boolean): stri
 
 export const Invitations = async ({ space }: { space: Space }) => {
   const active = space.status === 'active'
-  const [invitations, firstContact] = await Promise.all([spaceInvitations(space.id), firstContactEmail(space)])
-  const prepared = active ? null : firstContact
+  const invitations = await spaceInvitations(space.id)
   const now = new Date()
   return (
-    <>
-      {active && (
-        <Panel className="space-y-4 p-5 sm:p-6">
-          <h2 className={`flex items-center gap-2 ${subheading}`}>
-            <UserPlus className="text-primary" size={18} />
-            Invita una persona
-          </h2>
-          <InviteForm space={{ id: space.id, name: space.name, path: space.path, side: space.side }} email={firstContact ?? undefined} />
-        </Panel>
-      )}
-      {(prepared !== null || invitations.length > 0) && (
-        <Panel className="p-5 sm:p-6">
-          <h2 className={`mb-2 ${subheading}`}>Inviti</h2>
-          <ul className="divide-y">
-            {prepared !== null && (
-              <li className="space-y-0.5 py-3 text-sm">
-                <p className="font-medium wrap-anywhere">{prepared}</p>
-                <p className="text-muted-foreground text-[13px]">Preparato · {SIDE_NAME.client}</p>
-              </li>
-            )}
-            {invitations.map((invitation) => {
-              const { id, email, side, status, sentAt, expiresAt } = invitation
-              const pending = status === 'pending'
-              const expired = expiresAt <= now
-              const resendLabel = sentAt ? 'Reinvia' : 'Riprova invio'
-              return (
-                <InvitationEntry
-                  key={email}
-                  space={space.path}
-                  invitation={id}
-                  email={email}
-                  detail={`${invitationState(invitation, expired)} · ${SIDE_NAME[side]}`}
-                  expiry={pending && !expired ? `Scade il ${formatDate(expiresAt)}` : undefined}
-                  resend={pending && active ? resendLabel : undefined}
-                  revocable={pending && !expired}
-                />
-              )
-            })}
-          </ul>
-        </Panel>
-      )}
-    </>
+    invitations.length > 0 && (
+      <Panel className="p-5 sm:p-6">
+        <h3 className={`mb-2 ${subheading}`}>Inviti</h3>
+        <ul className="divide-y">
+          {invitations.map((invitation) => {
+            const { id, email, side, status, sentAt, expiresAt } = invitation
+            const pending = status === 'pending'
+            const expired = expiresAt <= now
+            const resendLabel = sentAt ? 'Reinvia' : 'Riprova invio'
+            return (
+              <InvitationEntry
+                key={email}
+                space={space.path}
+                invitation={id}
+                email={email}
+                detail={`${invitationState(invitation, expired)} · ${SIDE_NAME[side]}`}
+                expiry={pending && !expired ? `Scade il ${formatDate(expiresAt)}` : undefined}
+                resend={pending && active ? resendLabel : undefined}
+                revocable={pending && !expired}
+              />
+            )
+          })}
+        </ul>
+      </Panel>
+    )
   )
 }

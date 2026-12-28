@@ -75,7 +75,7 @@ const internoDecision = async ({ app }) => {
 
 const spaceHome = async ({ app, db }) => {
   const studio = await openStudio(app)
-  const path = await draft(studio, 'Aurora', 'anna')
+  const path = await draft(studio, 'Aurora')
   const invite = await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
   return { page: await accept(app, db, invite, 'anna', 'Anna', path), route: `${path}/c/generale` }
 }
@@ -170,7 +170,7 @@ const adminRequest = async ({ app }) => {
   await visitor.getByText('Richiesta ricevuta.').waitFor()
   await app.mailbox.receive('giulia@example.test')
   const studio = await openStudio(app)
-  await draft(studio, 'Aurora', 'anna')
+  await draft(studio, 'Aurora')
   return { page: studio, route: '/admin' }
 }
 
@@ -183,7 +183,7 @@ const reviewRequest = async (page) => {
 
 const auroraInvitation = async (app) => {
   const studio = await openStudio(app)
-  await draft(studio, 'Aurora', 'anna')
+  await draft(studio, 'Aurora')
   return await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
 }
 
@@ -218,7 +218,7 @@ const invitationProfile = async (seeds) => {
 const invitationsWaiting = async ({ app, db }) => {
   await createMember(db, 'anna', { internal: false })
   const studio = await openStudio(app)
-  await draft(studio, 'Aurora', 'anna')
+  await draft(studio, 'Aurora')
   await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
   await inviteToInterno(app, studio, 'anna@example.test', 'Giulia Bianchi')
   const page = await app.openPage()
@@ -226,10 +226,6 @@ const invitationsWaiting = async ({ app, db }) => {
   await app.enterCode(page, 'anna')
   await page.waitForURL('**/spazi')
   return { route: '/spazi', page }
-}
-
-const openSpaceMenu = async (page) => {
-  await page.getByRole('button', { name: /^Cambia spazio/u }).click()
 }
 
 const settingsAgents = async ({ app }) => {
@@ -278,7 +274,7 @@ export const screens = {
     shows: 'Aurora #generale as Anna finds it the first time, with the welcome',
     members: ['giulia'],
     seed: spaceHome,
-    ready: ['text="Ciao Anna"', 'text="Chi risponde"', 'text="Team · Gestore"', 'role=button[name="Prepara il primo messaggio"]'],
+    ready: ['text="Ciao Anna"', 'text="Chi risponde"', 'text="Team · Gestore"'],
   },
   'space-people': {
     shows: 'Aurora people and agents as Anna reads them',
@@ -295,7 +291,7 @@ export const screens = {
     shows: 'The page of all the spaces of Anna, with a decision that waits for her',
     members: ['giulia'],
     seed: spacesOverview,
-    ready: ['text="Aspettano te"', 'text=Controlla le note della versione 2.4 >> nth=0', 'text="I tuoi spazi"'],
+    ready: ['text="Richiedono attenzione"', 'text=Controlla le note della versione 2.4 >> nth=0', 'text="I tuoi spazi"'],
   },
   'space-question': {
     shows: 'Aurora task where an agent of the team asks Anna a question',
@@ -329,7 +325,7 @@ export const screens = {
     act: async (page) => {
       await button(page, 'Salva').scrollIntoViewIfNeeded()
     },
-    ready: ['text="Agenti interni"', 'text="@dev · Sviluppatore"', 'role=radio[name=/^Team ?Le persone/][checked]', 'text="Salva"'],
+    ready: ['text="Agenti interni"', 'text="@dev · Sviluppatore"', 'role=combobox[name="Chi può dare lavoro a Dev"]'],
   },
   'interno-access': {
     shows:
@@ -353,7 +349,7 @@ export const screens = {
     members: ['giulia'],
     seed: adminRequest,
     act: reviewRequest,
-    ready: ['text=Con Giulia, sui testi della campagna Aurora', 'role=button[name="Controlla invito"] >> nth=0'],
+    ready: ['text=Con Giulia, sui testi della campagna Aurora', 'role=button[name="Invia invito in Aurora"] >> nth=0'],
   },
   'admin-summary': {
     shows: 'Administration, the summary of the invitation for Anna before it is sent',
@@ -361,7 +357,6 @@ export const screens = {
     seed: adminRequest,
     act: async (page) => {
       await reviewRequest(page)
-      await button(page, 'Controlla invito').first().click()
     },
     ready: ['text="anna@example.test entra in Aurora come Cliente"', 'role=button[name="Invia invito in Aurora"]'],
   },
@@ -393,14 +388,13 @@ export const screens = {
     shows: 'The profile Anna completes on her first access',
     members: ['giulia'],
     seed: invitationProfile,
-    ready: ['text="Profilo visibile in Aurora"', 'role=button[name="Entra in Aurora"]', 'role=button[name="Salva e collega un agente"]'],
+    ready: ['text="Profilo visibile in Aurora"', 'role=button[name="Entra in Aurora"]'],
   },
   'invitations-waiting': {
-    shows: 'The spaces of Anna with two invitations to accept, and the notice in the space menu',
+    shows: 'The spaces of Anna with two invitations to accept',
     members: ['giulia'],
     seed: invitationsWaiting,
-    act: openSpaceMenu,
-    ready: ['text="I tuoi inviti"', 'role=link[name="Hai 2 inviti da accettare"]'],
+    ready: ['text="I tuoi inviti"', 'text="Accetta e continua" >> nth=1'],
   },
   'settings-agents': {
     shows: 'Agent settings with one authorized MCP connection',

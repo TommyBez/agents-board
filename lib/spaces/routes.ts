@@ -10,7 +10,7 @@ export const RETURN_PARAM = 'spazio'
 const ON = '1'
 const NEW_SPACE_PARAM = 'nuovo'
 export const CONVERSATION = 'conversazione'
-const THREAD_QUERY = { find: 'cerca', unread: 'da-leggere', all: 'tutte', pages: 'pagine' } as const
+const THREAD_QUERY = { find: 'cerca', unread: 'da-leggere', all: 'tutte', replies: 'risposte', pages: 'pagine' } as const
 const NOTICE = { param: 'avviso', schedules: 'programmati' } as const
 const RETURN_QUERY = { message: 'messaggio', agents: 'agenti' } as const
 
@@ -32,8 +32,6 @@ const parameters = (values: Record<string, string | boolean | undefined>): URLSe
   }
   return query
 }
-
-export const NEW_SPACE_PATH = withQuery(SPACES, parameters({ [NEW_SPACE_PARAM]: true }).toString())
 
 export const spacePath = (space: string): string => `${SPACES}/${encodeURIComponent(space)}`
 
@@ -68,13 +66,20 @@ export interface ThreadJump {
   find?: string
   unread?: string
   all?: boolean
+  replies?: number
   pages?: number
 }
 
 const deeper = (pages: number) => ({ [THREAD_QUERY.pages]: pages > 1 && String(pages) })
 
-export const threadIn = (view: string, id: string, { find, unread, all, pages = 1 }: ThreadJump = {}): string => {
-  const jump = { [THREAD_QUERY.find]: find, [THREAD_QUERY.unread]: unread, [THREAD_QUERY.all]: all, ...deeper(pages) }
+export const threadIn = (view: string, id: string, { find, unread, all, replies, pages = 1 }: ThreadJump = {}): string => {
+  const jump = {
+    [THREAD_QUERY.find]: find,
+    [THREAD_QUERY.unread]: unread,
+    [THREAD_QUERY.all]: all,
+    [THREAD_QUERY.replies]: replies?.toString(),
+    ...deeper(pages),
+  }
   return withQuery(`${view}/${CONVERSATION}/${encodeURIComponent(id)}`, parameters(jump).toString())
 }
 
@@ -96,11 +101,13 @@ export const parsePages = (query: Query): number => {
 }
 
 export const parseJump = (query: Query): ThreadJump => {
+  const replies = Number(first(query, THREAD_QUERY.replies))
   const all = first(query, THREAD_QUERY.all) === ON
   const pages = parsePages(query)
   return {
     find: first(query, THREAD_QUERY.find),
     unread: first(query, THREAD_QUERY.unread),
+    ...(Number.isSafeInteger(replies) && replies > 1 ? { replies } : {}),
     ...(all ? { all } : {}),
     ...(pages > 1 ? { pages } : {}),
   }

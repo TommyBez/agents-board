@@ -1,4 +1,4 @@
-import { Check, Clock, Flag, Play, RotateCw } from 'lucide-react'
+import { Check, Clock, Play, RotateCw } from 'lucide-react'
 
 import { RETRY_WITH_DEV } from '@/lib/tasks/state'
 import { ANSWER_TEXT } from '@/lib/tasks/stops'
@@ -88,18 +88,6 @@ export const TaskActions = ({ task: { can, blocked, stop }, pending, onEdit, onA
       <button type="button" className="button small" disabled={pending} onClick={onRetry}>
         <RotateCw />
         {can.redispatch ? RETRY_WITH_DEV : 'Riapri'}
-      </button>
-    )}
-    {can.edit && (
-      <button
-        type="button"
-        className="button small"
-        onClick={() => {
-          onEdit('fields')
-        }}
-      >
-        <Flag />
-        Dettagli
       </button>
     )}
   </div>

@@ -7,7 +7,7 @@ import { z } from 'zod'
 
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { keepValues } from '@/lib/action-result'
-import type { ActionResult } from '@/lib/action-result'
+import type { ActionResult, FormValues } from '@/lib/action-result'
 import { runAfterResponse } from '@/lib/after-response'
 import { AGENT_LEVELS, INTERNAL_AGENTS } from '@/lib/agents'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
@@ -24,6 +24,7 @@ import type { InvitationDraft, SentInvitation } from './invitations'
 import { appointLead, changeStatus, createSpace, removeMember, setCanConnect, setConnection } from './manage'
 import { dismissWelcome } from './membership'
 import { SpaceError } from './model'
+import type { SpaceOption } from './model'
 import { setReminders } from './reminders'
 import { accessPath, channelPath, onboardingPath, spaceEntry, SPACES } from './routes'
 import { PREVIEW_COOKIE } from './session'
@@ -89,14 +90,50 @@ export const acceptInvite = async (input: z.infer<typeof acceptSchema>): Promise
     redirect(me.onboarded ? spaceEntry({ path: space }) : onboardingPath(space), RedirectType.replace)
   })
 
-const newSpaceSchema = z.object({ name: text, purpose: text, example: text, email: text })
+const newSpaceSchema = z.object({ name: text, purpose: text, draft: z.literal('1').optional() })
+const activeSpaceSchema = z.object({ name: text, purpose: text })
+
+export type SpaceCreationResult =
+  | { ok: true; space: SpaceOption; notice?: string; warning?: string }
+  | { ok: false; error: string; values?: FormValues }
+
+export const createActiveSpace = async (form: FormData): Promise<SpaceCreationResult> =>
+  await runAction<'onboarded', SpaceCreationResult>(
+    'onboarded',
+    async (me) => {
+      const parsed = activeSpaceSchema.safeParse(withFields({}, form), { error: () => 'Richiesta non valida.' })
+      if (!parsed.success) {
+        return { ok: false, error: parsed.error.issues[0].message }
+      }
+      const path = await createSpace(me, parsed.data.name, parsed.data.purpose)
+      await changeStatus(me.userId, path, 'active')
+      runAfterResponse(followHome(me.handle, path))
+      const created = await managedSpace(db, me.userId, path)
+      if (!created) {
+        throw new SpaceError('Spazio non disponibile.')
+      }
+      revalidatePath(SPACES, 'layout')
+      revalidatePath(ACCOUNT_PATHS.admin)
+      return {
+        ok: true,
+        space: { id: created.id, name: created.name, path: created.path, side: created.side },
+        notice: `Spazio ${created.name} creato.`,
+      }
+    },
+    'Operazione non confermata. Controlla lo stato e riprova.'
+  )
 
 export const openSpaceDraft = async (form: FormData): Promise<ActionResult> =>
   await keepValues(
     form,
-    checked('onboarded', newSpaceSchema, withFields({}, form), async (me, { name, purpose, example, email }) =>
-      arrive(accessPath(await createSpace(me, name, purpose, example, email)))
-    )
+    checked('onboarded', newSpaceSchema, withFields({}, form), async (me, { name, purpose, draft }) => {
+      const path = await createSpace(me, name, purpose)
+      if (!draft) {
+        await changeStatus(me.userId, path, 'active')
+        runAfterResponse(followHome(me.handle, path))
+      }
+      return arrive(accessPath(path) + (draft ? '' : '?invita=1'))
+    })
   )
 
 const statusSchema = spaceSchema.extend({ status: z.enum(['active', 'paused', 'archived']) })
@@ -213,6 +250,6 @@ export const closeWelcome = async ({ space }: SpaceTarget): Promise<ActionResult
 export const setEmailReminders = async ({ space, enabled }: SpaceTarget & { enabled: boolean }): Promise<ActionResult> =>
   await runInSpace(space, async (session) => {
     await setReminders(session, enabled)
-    revalidatePath(SPACES, 'layout')
+    revalidatePath(ACCOUNT_PATHS.profile)
     return { ok: true, notice: 'Preferenze aggiornate.' }
   })

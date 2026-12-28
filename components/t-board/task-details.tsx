@@ -1,5 +1,5 @@
 import { toast } from '@ui-sdk/react/toast'
-import { Ban, ChevronRight, CircleHelp, Clock, Ellipsis, GitBranch, Hand, Pencil, Stamp, UserRound } from 'lucide-react'
+import { Ban, ChevronRight, CircleHelp, Clock, Ellipsis, Flag, GitBranch, Hand, Stamp } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
@@ -17,15 +17,18 @@ import { retryTask, taskWork } from '@/lib/tasks/actions'
 import { askTitle } from '@/lib/tasks/decision-state'
 import type { TasksPage } from '@/lib/tasks/queries'
 import type { ChatTask, Directory, ThreadData } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 import { useAudience } from './audience-line'
 import { useDates } from './dates'
 import { TaskActions } from './task-actions'
 import type { ClaimChange } from './task-actions'
-import { TaskMeta, TaskPerson } from './task-card'
-import { TASK_EDITS, TaskEditDialog } from './task-dialogs'
+import { TaskPerson } from './task-card'
+import { EditFields, TASK_EDITS, TaskEditDialog } from './task-dialogs'
 import type { OpenEdit, TaskEdit } from './task-dialogs'
+import { TaskDue } from './task-due'
 import { taskList } from './task-fields'
+import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
 import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
 import { Options } from './ui'
@@ -77,20 +80,6 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
     )
   }
   const menu = [
-    can.edit && {
-      title: TASK_EDITS.fields.title,
-      icon: Pencil,
-      handleSelect: () => {
-        open('fields')
-      },
-    },
-    can.assign && {
-      title: TASK_EDITS.assign.title,
-      icon: UserRound,
-      handleSelect: () => {
-        open('assign')
-      },
-    },
     can.needs && {
       title: TASK_EDITS.needs.title,
       icon: GitBranch,
@@ -105,13 +94,14 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
         open('question')
       },
     },
-    can.ask && {
-      title: askTitle(can.stopped),
-      icon: Stamp,
-      handleSelect: () => {
-        open('decision')
+    can.ask &&
+      decisions.sides.some(({ contact, reads }) => reads && contact !== null && contact.handle !== viewer) && {
+        title: askTitle(can.stopped),
+        icon: Stamp,
+        handleSelect: () => {
+          open('decision')
+        },
       },
-    },
     can.held && {
       title: 'Rilascia task',
       icon: Hand,
@@ -132,11 +122,6 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
     <section className="mx-4 mb-4 space-y-3 rounded-xl border bg-[#fafbfe] p-3.5 text-sm" aria-label="Dettagli task">
       <div className="flex items-center gap-2">
         <TaskStateBadge {...task} />
-        {task.project && (
-          <Link className="text-primary truncate text-[13px] font-medium hover:underline" href={projectPath(space, task.project)}>
-            {task.project}
-          </Link>
-        )}
         {menu.some(Boolean) && (
           <div className="ml-auto">
             <Options items={menu} title="Opzioni task" disabled={pending}>
@@ -145,31 +130,6 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {can.assign ? (
-          <button
-            type="button"
-            className="hover:text-primary flex min-w-0 items-center gap-1.5"
-            onClick={() => {
-              open('assign')
-            }}
-            title="Cambia responsabile"
-          >
-            <TaskPerson task={task} />
-            <Pencil size={12} className="text-muted-foreground shrink-0" />
-          </button>
-        ) : (
-          <TaskPerson task={task} />
-        )}
-        <TaskMeta task={task} />
-      </div>
-      <p className="subtle text-[12px]">
-        Creato da {task.creator.name}
-        {task.creator.via !== undefined && ` ${viaPerson(task.creator.via)}`}
-      </p>
-      <ExpectedText expected={task.expected} />
-      {task.claimUntil !== null && <Lease until={task.claimUntil} />}
-      {dependencies.length > 0 && <TaskDependencies dependencies={dependencies} base={base} />}
       <StopNotice stop={task.stop} question={task.blocked?.reason}>
         {can.answerInThread && (
           <button type="button" className="button small mt-2" onClick={onAnswer}>
@@ -180,13 +140,21 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
       <TaskDecisions
         id={task.id}
         epoch={task.epoch}
+        space={space}
+        channel={task.channel}
         client={decisions.client}
         history={decisions.history}
+        sides={decisions.sides}
         stopped={can.stopped}
         can={can}
         viewer={readOnly ? null : viewer}
         who={decisions.askedBy}
+        canAddToChannel={decisions.canAddToChannel}
+        canManageAccess={decisions.canManageAccess}
         audience={audience}
+        onNewVersion={() => {
+          open('decision')
+        }}
       />
       {task.result !== null && (
         <div className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
@@ -205,6 +173,20 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
           run(async () => await retryTask({ id: task.id }))
         }}
       />
+      <TaskMetadata
+        task={task}
+        tasks={tasks}
+        onAssign={() => {
+          open('assign')
+        }}
+      />
+      <p className="subtle text-[12px]">
+        Creato da {task.creator.name}
+        {task.creator.via !== undefined && ` ${viaPerson(task.creator.via)}`}
+      </p>
+      <ExpectedText expected={task.expected} />
+      {task.claimUntil !== null && <Lease until={task.claimUntil} />}
+      {dependencies.length > 0 && <TaskDependencies dependencies={dependencies} base={base} />}
       {editing && (
         <TaskEditDialog
           key={dialog.key}
@@ -267,10 +249,85 @@ const Lease = ({ until }: { until: string }) => {
     }
   }, [until, router])
   const s = Math.max(0, Math.ceil((Date.parse(until) - now) / 1000))
+  if (s > 120) {
+    return null
+  }
   return (
     <p className="subtle flex items-center gap-1.5 text-[12px] tabular-nums" title={fullDate(until)}>
       <Clock size={13} />
       {s ? `Presa in carico per altri ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min` : 'Presa in carico scaduta'}
     </p>
+  )
+}
+
+const TaskMetadata = ({ task, tasks, onAssign }: Pick<TaskDetailsProps, 'task' | 'tasks'> & { onAssign: () => void }) => {
+  const [fieldsOpen, setFieldsOpen] = useState(false)
+  const { can } = task
+  const space = useSpace()
+  return (
+    <div className="space-y-2.5 border-t pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <span className="text-muted-foreground block text-[11px] font-medium">Responsabile</span>
+          <div className="mt-0.5">
+            <TaskPerson task={task} />
+          </div>
+        </div>
+        {can.assign && (
+          <button type="button" className="button small" onClick={onAssign} title="Cambia responsabile">
+            Cambia responsabile
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+        <div className="min-w-0 flex-1">
+          <span className="text-muted-foreground block text-[11px] font-medium">Progetto, priorità e scadenza</span>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+            {task.project ? (
+              <Link className="text-primary max-w-full truncate font-medium hover:underline" href={projectPath(space, task.project)}>
+                {task.project}
+              </Link>
+            ) : (
+              <span className="text-muted-foreground text-[12px]">Nessun progetto</span>
+            )}
+            <span className={cn('inline-flex items-center gap-1 text-[12px] font-medium', PRIORITY_TONES[task.priority])}>
+              <Flag size={12} fill="currentColor" />
+              {PRIORITY_NAMES[task.priority]}
+            </span>
+            {task.due ? (
+              <span className="text-muted-foreground text-[12px]">
+                <TaskDue task={task} due={task.due} />
+              </span>
+            ) : (
+              <span className="text-muted-foreground text-[12px]">Nessuna scadenza</span>
+            )}
+          </div>
+        </div>
+        {can.edit && (
+          <button
+            className="button small"
+            type="button"
+            aria-expanded={fieldsOpen}
+            title="Modifica progetto, priorità e scadenza"
+            onClick={() => {
+              setFieldsOpen(!fieldsOpen)
+            }}
+          >
+            {fieldsOpen ? 'Chiudi' : 'Modifica'}
+          </button>
+        )}
+      </div>
+      {can.edit && fieldsOpen && (
+        <div className="rounded-lg border bg-white p-3">
+          <EditFields
+            task={task}
+            tasks={taskList(space, task.channel, tasks)}
+            onClose={() => {
+              setFieldsOpen(false)
+            }}
+          />
+        </div>
+      )}
+    </div>
   )
 }

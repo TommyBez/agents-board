@@ -1,7 +1,6 @@
 import 'server-only'
 import { and, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
 
-import { isValidEmail, normalizeEmail } from '@/lib/accounts/credentials'
 import { personName, suspended } from '@/lib/accounts/membership'
 import { INTERNAL_AGENTS } from '@/lib/agents'
 import { auth } from '@/lib/auth'
@@ -33,45 +32,26 @@ import { openWork, settleDeparture, silenceAgents, silenceSpace } from './depart
 import type { ChannelWork } from './departure'
 import { isShared, newSharedPath } from './identity'
 import { cancelInvitations } from './invitations'
-import { MAX_EXAMPLE, MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
+import { MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from './limits'
 import { isContact } from './membership'
-import { DEFAULT_EXAMPLE, SpaceError } from './model'
+import { SpaceError } from './model'
 import type { Space, SpaceStatus } from './model'
 
 const missing = 'Spazio non disponibile.'
 
-export const createSpace = async (
-  viewer: Pick<SessionMember, 'userId' | 'isAdmin'>,
-  name: string,
-  purpose: string,
-  example: string,
-  address = ''
-) => {
+export const createSpace = async (viewer: Pick<SessionMember, 'userId' | 'isAdmin'>, name: string, purpose: string) => {
   if (!viewer.isAdmin) {
     throw new SpaceError(missing)
   }
-  if (
-    !name.trim() ||
-    name.length > MAX_SPACE_NAME ||
-    !purpose.trim() ||
-    purpose.length > MAX_SPACE_PURPOSE ||
-    example.length > MAX_EXAMPLE
-  ) {
+  if (!name.trim() || name.length > MAX_SPACE_NAME || !purpose.trim() || purpose.length > MAX_SPACE_PURPOSE) {
     throw new SpaceError('Indica il nome del cliente e lo scopo della collaborazione.')
-  }
-  const email = normalizeEmail(address)
-  if (email && !isValidEmail(email)) {
-    throw new SpaceError('Controlla l’indirizzo del primo contatto.')
   }
   const slug = newSharedPath()
   const space = await auth.api.createOrganization({
     body: { name: name.trim(), slug, userId: viewer.userId, keepCurrentActiveOrganization: true },
   })
   await db.transaction(async (tx) => {
-    await tx
-      .update(organization)
-      .set({ purpose: purpose.trim(), example: example.trim() || DEFAULT_EXAMPLE, firstContactEmail: email || null })
-      .where(eq(organization.id, space.id))
+    await tx.update(organization).set({ purpose: purpose.trim() }).where(eq(organization.id, space.id))
     await tx.insert(spaceChannel).values({ path: homePath(slug), organizationId: space.id, name: HOME_CHANNEL })
     await tx.insert(spaceAgent).values(INTERNAL_AGENTS.map(({ handle }) => ({ organizationId: space.id, agent: handle })))
   })
@@ -276,9 +256,4 @@ export const roster = async (space: Space) => {
     people,
     connections: connections.map(({ names, client, ...row }) => ({ ...row, name: names.join(', ') || client })),
   }
-}
-
-export const firstContactEmail = async (space: Space): Promise<string | null> => {
-  const [row] = await db.select({ email: organization.firstContactEmail }).from(organization).where(eq(organization.id, space.id))
-  return row.email
 }

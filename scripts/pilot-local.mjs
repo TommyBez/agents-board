@@ -109,7 +109,7 @@ const exerciseDecision = async (app, a) => {
   assert.equal(await advance(a), 'waiting')
   await details.getByText('Chiedi modifiche', { exact: true }).click()
   await details.getByLabel('Cosa va cambiato?').fill('Escludi le funzioni beta.')
-  await button(details, 'Invia modifiche').click()
+  await button(details, 'Richiedi modifiche').click()
   await details.getByText('Serve una nuova proposta da', { exact: false }).waitFor()
   assert.equal(await advance(a), 'revised')
   await details.getByRole('heading', { name: revisedQuestion }).waitFor()

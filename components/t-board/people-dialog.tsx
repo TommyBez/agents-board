@@ -11,6 +11,8 @@ import { peopleIn, rankActors } from '@/lib/mentions'
 import { personPath } from '@/lib/spaces/routes'
 import type { Directory, WorkspaceActor } from '@/lib/types'
 
+import { clientSide, useChannelMemberManagement } from './channel-members'
+import type { ChannelManagement } from './channel-members'
 import { DirectMessageDialog } from './composer'
 import { closeNavigation } from './sidebar-nav'
 import { PeopleSkeleton } from './skeletons'
@@ -24,10 +26,21 @@ interface PeopleButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'onC
   channel: string
   directory: Promise<Directory>
   scheduledFiles: boolean
+  externalSync?: boolean | Promise<boolean>
   readOnly: boolean
+  management?: ChannelManagement
 }
 
-export const PeopleButton = ({ people, channel, directory, scheduledFiles, readOnly, ...button }: PeopleButtonProps) => {
+export const PeopleButton = ({
+  people,
+  channel,
+  directory,
+  scheduledFiles,
+  externalSync,
+  readOnly,
+  management,
+  ...button
+}: PeopleButtonProps) => {
   const dialog = useDialog()
   const writing = useDialog()
   const [recipient, setRecipient] = useState<WorkspaceActor | null>(null)
@@ -43,6 +56,7 @@ export const PeopleButton = ({ people, channel, directory, scheduledFiles, readO
           channel={channel}
           directory={directory}
           readOnly={readOnly}
+          management={management}
           onClose={dialog.handleClose}
           onWrite={(actor) => {
             dialog.handleClose()
@@ -63,6 +77,7 @@ export const PeopleButton = ({ people, channel, directory, scheduledFiles, readO
           channel={channel}
           directory={directory}
           scheduledFiles={scheduledFiles}
+          externalSync={externalSync}
           onClose={writing.handleClose}
         />
       )}
@@ -77,6 +92,7 @@ interface PeopleDialogProps {
   channel: string
   directory: Promise<Directory>
   readOnly: boolean
+  management?: ChannelManagement
   onClose: () => void
   onWrite: (actor: WorkspaceActor) => void
   onAssign: (handle: string) => void
@@ -84,14 +100,23 @@ interface PeopleDialogProps {
 
 const SCOPE_TITLES = { agents: 'Agenti', people: 'Persone' }
 
-const PeopleDialog = ({ open, people, channel, onClose, ...list }: PeopleDialogProps) => {
+const dialogTitle = (management: ChannelManagement | undefined, people: PeopleScope, channel: string) => {
+  if (management) {
+    return `Membri di #${channel}`
+  }
+  return people.scope === 'channel' ? `In #${channel}` : SCOPE_TITLES[people.scope]
+}
+
+const PeopleDialog = ({ open, people, channel, management, readOnly, onClose, ...list }: PeopleDialogProps) => {
   const router = useRouter()
   const space = useSpace()
   const [query, setQuery] = useState('')
-  const title = people.scope === 'channel' ? `In #${channel}` : SCOPE_TITLES[people.scope]
+  const title = dialogTitle(management, people, channel)
   const search = { query, onQuery: setQuery }
+  const manage = useChannelMemberManagement({ channel, management, readOnly })
   return (
-    <Modal open={open} title={title} onClose={onClose} className="max-h-[min(82dvh,670px)] max-w-[500px]">
+    <Modal open={open} title={title} onClose={onClose} busy={manage.pending} className="max-h-[min(82dvh,670px)] max-w-[520px]">
+      {manage.addSection}
       <Suspense
         fallback={
           <>
@@ -107,6 +132,10 @@ const PeopleDialog = ({ open, people, channel, onClose, ...list }: PeopleDialogP
           {...search}
           people={people}
           channel={channel}
+          readOnly={readOnly}
+          management={management}
+          pending={manage.pending}
+          onRemove={manage.handleRemove}
           title={title}
           onView={(actor) => {
             onClose()
@@ -115,6 +144,7 @@ const PeopleDialog = ({ open, people, channel, onClose, ...list }: PeopleDialogP
           }}
         />
       </Suspense>
+      {manage.confirmDialog}
     </Modal>
   )
 }
@@ -158,16 +188,33 @@ const SearchRow = ({ query, onQuery, first, count, onView }: SearchRowProps) => 
 
 interface PeopleResultsProps extends Omit<PeopleDialogProps, 'open' | 'onClose'>, SearchRowProps {
   title: string
+  pending: boolean
+  onRemove: (handle: string) => void
   onView: (actor: WorkspaceActor) => void
 }
 
-const PeopleResults = ({ people, channel, directory, readOnly, query, onQuery, title, onView, onWrite, onAssign }: PeopleResultsProps) => {
+const PeopleResults = ({
+  people,
+  channel,
+  directory,
+  readOnly,
+  management,
+  pending,
+  onRemove,
+  query,
+  onQuery,
+  title,
+  onView,
+  onWrite,
+  onAssign,
+}: PeopleResultsProps) => {
   const known = use(directory)
   const everyone = people.scope === 'channel' ? null : use(people.actors)
   const members = peopleIn(known, channel)
   const actors: WorkspaceActor[] = everyone
     ? everyone.filter((actor) => (actor.kind === 'human') === (people.scope === 'people'))
     : [...members.people, ...members.agents]
+  const memberByHandle = new Map(management?.data.members.map((member) => [member.handle, member]))
   const results = rankActors(actors, query)
   return (
     <>
@@ -175,54 +222,78 @@ const PeopleResults = ({ people, channel, directory, readOnly, query, onQuery, t
       <div className="scroll-pane p-2">
         {results.length ? (
           <ul aria-label={title} className="divide-border/70 divide-y">
-            {results.map((actor) => (
-              <li key={actor.handle} className="flex min-w-0 items-center gap-0.5 py-1 pr-1 sm:gap-1">
-                <button
-                  type="button"
-                  className="hover:bg-muted flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left sm:px-3"
-                  title={`Task di @${actor.handle}`}
-                  onClick={() => {
-                    onView(actor)
-                  }}
-                >
-                  <Avatar {...actor} />
-                  <span className="min-w-0">
-                    <span className="sr-only">Task di </span>
-                    <span className="block truncate text-sm font-medium">{actor.name}</span>
-                    <span className="text-muted-foreground block truncate text-xs">
-                      @{actor.handle}
-                      {actor.canWrite === false && ' · Sola lettura'}
+            {results.map((actor) => {
+              const privateMember = memberByHandle.get(actor.handle)
+              const isOwner = management !== undefined && actor.handle === management.data.owner
+              const isViewer = management !== undefined && actor.handle === management.viewer
+              const removable = management !== undefined && !readOnly && management.data.removable.includes(actor.handle)
+              return (
+                <li key={actor.handle} className="flex min-w-0 items-center gap-0.5 py-1 pr-1 sm:gap-1">
+                  <button
+                    type="button"
+                    className="hover:bg-muted flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left sm:px-3"
+                    title={`Task di @${actor.handle}`}
+                    onClick={() => {
+                      onView(actor)
+                    }}
+                  >
+                    <Avatar {...actor} />
+                    <span className="min-w-0 flex-1">
+                      <span className="sr-only">Task di </span>
+                      <span className="flex items-baseline gap-2">
+                        <span className="truncate text-sm font-medium">{actor.name}</span>
+                        {isOwner && <span className="subtle shrink-0 text-xs">Creatore</span>}
+                      </span>
+                      <span className="text-muted-foreground block truncate text-xs">
+                        @{actor.handle}
+                        {management && clientSide(privateMember?.side, management.client)}
+                        {isViewer && ' · Tu'}
+                        {actor.canWrite === false && ' · Sola lettura'}
+                      </span>
                     </span>
-                  </span>
-                </button>
-                {!readOnly && actor.handle !== known.viewer && (
-                  <button
-                    type="button"
-                    className="icon-btn size-10"
-                    title={`Scrivi a @${actor.handle}`}
-                    aria-label={`Scrivi a @${actor.handle}`}
-                    onClick={() => {
-                      onWrite(actor)
-                    }}
-                  >
-                    <MessageSquarePlus />
                   </button>
-                )}
-                {!readOnly && actor.canWrite !== false && (
-                  <button
-                    type="button"
-                    className="icon-btn size-10"
-                    title={`Nuovo task per @${actor.handle}`}
-                    aria-label={`Nuovo task per @${actor.handle}`}
-                    onClick={() => {
-                      onAssign(actor.handle)
-                    }}
-                  >
-                    <ListPlus />
-                  </button>
-                )}
-              </li>
-            ))}
+                  {!readOnly && actor.handle !== known.viewer && (
+                    <button
+                      type="button"
+                      className="icon-btn size-9 sm:size-10"
+                      title={`Scrivi nel canale a @${actor.handle}`}
+                      aria-label={`Scrivi nel canale a @${actor.handle}`}
+                      onClick={() => {
+                        onWrite(actor)
+                      }}
+                    >
+                      <MessageSquarePlus />
+                    </button>
+                  )}
+                  {!readOnly && actor.canWrite !== false && (
+                    <button
+                      type="button"
+                      className="icon-btn size-9 sm:size-10"
+                      title={`Nuovo task per @${actor.handle}`}
+                      aria-label={`Nuovo task per @${actor.handle}`}
+                      onClick={() => {
+                        onAssign(actor.handle)
+                      }}
+                    >
+                      <ListPlus />
+                    </button>
+                  )}
+                  {removable && (
+                    <button
+                      type="button"
+                      className="filter-btn"
+                      disabled={pending}
+                      onClick={() => {
+                        onRemove(actor.handle)
+                      }}
+                      aria-label={isViewer ? 'Esci' : `Rimuovi @${actor.handle}`}
+                    >
+                      {isViewer ? 'Esci' : 'Rimuovi'}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         ) : (
           <p className="subtle p-5 text-center">Nessun risultato</p>

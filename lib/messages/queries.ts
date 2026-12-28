@@ -5,11 +5,12 @@ import { actorNameMap, team } from '@/lib/board'
 import { handleOf, namedAuthors } from '@/lib/board/actors'
 import { boardPrincipal, profileActor, sameActor } from '@/lib/board/connection'
 import { needsChannel } from '@/lib/board/errors'
-import { MAX_THREAD_REPLIES, THREAD_WINDOW } from '@/lib/board/limits'
+import { THREAD_WINDOW } from '@/lib/board/limits'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { collectPages } from '@/lib/board/pages'
 import { scopedBoard } from '@/lib/board/scope'
 import { readableThread } from '@/lib/board/threads'
+import { mayAddToChannel } from '@/lib/channels/policy'
 import type { Channel, ChannelAccess } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { listExternalAgentIdentities } from '@/lib/external-agents'
@@ -117,25 +118,73 @@ const searchPosition = (cursor?: string) =>
 
 const SEARCH_LIMIT = 25
 const SEARCHED_CHANNELS = 8
+const MAX_EMPTY_SEARCH_PAGES = 4
+
+interface SearchScanState {
+  cursor?: string
+  partial: boolean
+  failedChannels: Set<string>
+  succeeded: boolean
+  remaining: number
+}
+
+const failedField = (failedChannels: ReadonlySet<string>) => (failedChannels.size > 0 ? { failedChannels: [...failedChannels] } : {})
+
+const scanSearchPages = async (
+  board: ReturnType<typeof scopedBoard>,
+  access: ChannelAccess,
+  text: string,
+  channel: Channel | undefined,
+  state: SearchScanState
+): Promise<{ threads: ThreadSummaryView[]; next: string | null; partial: boolean; failedChannels: ReadonlySet<string> } | null> => {
+  const query = { text, channel: channel?.path, ...searchPosition(state.cursor), limit: SEARCH_LIMIT }
+  const page = await searchThreads(board, access, query, SEARCHED_CHANNELS)
+  for (const entry of page.failed) {
+    state.failedChannels.add(entry.channel)
+  }
+  if (page.failed.length && !page.searched.length) {
+    return state.succeeded ? { threads: [], next: state.cursor ?? null, partial: true, failedChannels: state.failedChannels } : null
+  }
+  const partial = state.partial || page.partial
+  const next = page.older ?? (page.nextChannelsFrom === null ? null : FROM_CHANNEL + page.nextChannelsFrom)
+  const sameCursor = next !== null && next === state.cursor
+  if (page.threads.length > 0 || next === null || sameCursor || state.remaining <= 1) {
+    return { threads: page.threads, next: sameCursor ? null : next, partial, failedChannels: state.failedChannels }
+  }
+  return await scanSearchPages(board, access, text, channel, {
+    cursor: next,
+    partial,
+    failedChannels: state.failedChannels,
+    succeeded: true,
+    remaining: state.remaining - 1,
+  })
+}
 
 export const searchMessages = async (
   { member, space, access }: SpaceSession,
   { text, channel, after }: { text: string; channel?: Channel; after?: string }
 ): Promise<SearchPage | null> => {
-  const query = { text, channel: channel?.path, ...searchPosition(after), limit: SEARCH_LIMIT }
   try {
-    const [page, identities] = await Promise.all([
-      searchThreads(scopedBoard(access, member.handle, false, channel?.path), access, query, SEARCHED_CHANNELS),
+    const board = scopedBoard(access, member.handle, false, channel?.path)
+    const [scanned, identities] = await Promise.all([
+      scanSearchPages(board, access, text, channel, {
+        cursor: after,
+        partial: false,
+        failedChannels: new Set(),
+        succeeded: false,
+        remaining: MAX_EMPTY_SEARCH_PAGES,
+      }),
       listExternalAgentIdentities(space.id),
     ])
-    if (page.failed.length && !page.searched.length) {
+    if (!scanned) {
       return null
     }
     const author = namedAuthors([], identities)
     return {
-      items: page.threads.map((item) => threadSummary(item, text, { access, author })),
-      next: page.older ?? (page.nextChannelsFrom === null ? null : FROM_CHANNEL + page.nextChannelsFrom),
-      partial: page.partial,
+      items: scanned.threads.map((item) => threadSummary(item, text, { access, author })),
+      next: scanned.next,
+      partial: scanned.partial,
+      ...failedField(scanned.failedChannels),
     }
   } catch (error) {
     if (needsChannel(error)) {
@@ -164,39 +213,60 @@ export const threadPage = async (session: SpaceSession, { path }: Channel, pages
 const THREAD_PAGE = 200
 
 interface ReadOptions {
+  replies?: number
   all?: boolean
   reveal?: string
 }
 
-const everyReply = async (root: string): Promise<{ replies: MessageView[]; truncated: boolean }> => {
-  const { items, next } = await collectPages(
-    async (after = root) => {
-      const { replies } = await team.thread(root, { after, limit: THREAD_PAGE + 1 })
-      const page = replies.slice(0, THREAD_PAGE)
-      return { items: page, cursor: replies.length > THREAD_PAGE ? page.at(-1)?.id : null }
-    },
-    { maxItems: MAX_THREAD_REPLIES }
-  )
-  return { replies: items, truncated: Boolean(next) }
+const everyReply = async (root: string) => {
+  const { items } = await collectPages(async (after = root) => {
+    const { replies } = await team.thread(root, { after, limit: THREAD_PAGE + 1 })
+    const page = replies.slice(0, THREAD_PAGE)
+    return { items: page, cursor: replies.length > THREAD_PAGE ? page.at(-1)?.id : null }
+  })
+  return items
+}
+
+const threadDecisions = async (
+  session: SpaceSession,
+  channel: string,
+  can: { ask: boolean; stopped: boolean } | undefined,
+  history: Decision[],
+  askedBy: string | null
+) => {
+  const canManageAccess = !session.preview && session.space.manager
+  const canAddToChannel =
+    !session.preview && session.access.at(channel).isPrivate && mayAddToChannel({ side: session.space.side, isMember: true })
+  const loadSides = can !== undefined && (can.ask || (can.stopped && (canManageAccess || canAddToChannel)))
+  return {
+    client: session.space.name,
+    history,
+    sides: loadSides ? await decisionSides(db, session.space.id, channel) : [],
+    askedBy,
+    canAddToChannel,
+    canManageAccess,
+  }
 }
 
 export const readThread = async (
   session: SpaceSession,
   id: string,
-  { all = false, reveal }: ReadOptions = {}
+  { all = false, reveal, replies: depth = 1 }: ReadOptions = {}
 ): Promise<ThreadData | null> => {
   const { space } = session
-  const latest = await readableThread(id, session.access, { limit: THREAD_WINDOW + 1 })
+  const requested = THREAD_WINDOW * depth
+  const pageSize = Math.min(requested + 1, 500)
+  const latest = await readableThread(id, session.access, { limit: pageSize })
   if (!latest) {
     return null
   }
   const { message } = latest
-  const window = latest.replies.slice(-THREAD_WINDOW)
+  const window = latest.replies.slice(-requested)
   const shown = (target: string) => target === message.id || window.some((reply) => reply.id === target)
   const whole = all || !shown(id) || (reveal !== undefined && !shown(reveal))
-  const read = whole
-    ? { ...(await everyReply(message.id)), earlier: false }
-    : { replies: window, truncated: false, earlier: latest.replies.length > THREAD_WINDOW }
+  const historyView = (whole || requested >= pageSize) && latest.replies.length === pageSize ? await everyReply(message.id) : latest.replies
+  const limit = whole ? historyView.length : requested
+  const read = { replies: historyView.slice(-limit), earlier: historyView.length > limit }
   const [names, context, history] = await Promise.all([
     actorNameMap(),
     taskContext(session, [message]),
@@ -209,18 +279,14 @@ export const readThread = async (
     const needed = context.visible.get(dependency)
     return needed && isTaskRoot(needed) ? stopOf(needed, context.decisions.get(dependency)) : null
   }
+  const askedBy = history.length ? actorLabel(context.author(history[0].requestedBy)) : null
   return {
     root: render(message),
     replies: replies.map(render),
     earlier: read.earlier,
-    truncated: read.truncated,
+
     task,
-    decisions: {
-      client: space.name,
-      history,
-      sides: task?.can.ask === true ? await decisionSides(db, space.id, message.channel) : [],
-      askedBy: history.length ? actorLabel(context.author(history[0].requestedBy)) : null,
-    },
+    decisions: await threadDecisions(session, message.channel, task?.can, history, askedBy),
     dependencies: dependencyOutcomes(message, context.visible, names).map((outcome) => ({ ...outcome, stop: stopOn(outcome.id) })),
   }
 }

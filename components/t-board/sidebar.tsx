@@ -1,6 +1,6 @@
 import 'server-only'
 import { PopoverTrigger } from '@ui-sdk/react/popover'
-import { ChevronRight, ChevronsUpDown, Hash, LockKeyhole, Plus, X } from 'lucide-react'
+import { ChevronRight, ChevronsUpDown, Hash, LockKeyhole, SquarePen, Plus, X } from 'lucide-react'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
@@ -12,9 +12,10 @@ import { Avatar } from '@/components/ui/avatar'
 import { LiveUpdates } from '@/components/ui/live-updates'
 import { RegionError } from '@/components/ui/region-error'
 import { boardDeployment } from '@/lib/board/connection'
-import { HOME_CHANNEL, mayOpenChannel } from '@/lib/channels/policy'
+import { mayOpenChannel } from '@/lib/channels/policy'
 import { isOpen } from '@/lib/spaces/access'
-import { accessPath, agentSettingsPath, channelPath, personPath } from '@/lib/spaces/routes'
+import { accessPath, agentSettingsPath, SPACES, channelPath, personPath } from '@/lib/spaces/routes'
+import type { WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { destinations, PAGES } from './destinations'
@@ -60,7 +61,7 @@ export const SidebarSkeleton = () => (
 export const Sidebar = ({ space }: { space: string }) => (
   <>
     <SidebarHeader>
-      <SidebarLink href={channelPath(space, HOME_CHANNEL)} aria-label="T-Board, torna al canale generale">
+      <SidebarLink href={SPACES} aria-label="T-Board, torna alla Home">
         <Brand />
       </SidebarLink>
       <HideSidebar />
@@ -96,8 +97,12 @@ export const Sidebar = ({ space }: { space: string }) => (
           <ChannelList space={space} />
         </Suspense>
       </section>
-      <PeopleSection space={space} agents />
-      <PeopleSection space={space} agents={false} />
+      <Suspense fallback={<PeopleSkeleton />}>
+        <PeopleSection space={space} agents />
+      </Suspense>
+      <Suspense fallback={<PeopleSkeleton />}>
+        <PeopleSection space={space} agents={false} />
+      </Suspense>
     </div>
 
     <div className="safe-bottom border-sidebar-border mt-auto shrink-0 border-t px-3 pt-2.5">
@@ -217,65 +222,60 @@ interface PeopleSectionProps {
   agents: boolean
 }
 
-const PeopleSection = ({ space, agents }: PeopleSectionProps) => {
+const PeopleSection = async ({ space, agents }: PeopleSectionProps) => {
   const title = agents ? 'Agenti' : 'Persone'
+  const [people, session] = await Promise.all([members({ space, agents }), spaceSession(space)])
+  const connect = agents && !session.preview && session.space.canConnect
+  if (!people.length && !connect) {
+    return null
+  }
+  const write = agents ? 'Scrivi a un agente' : 'Scrivi a una persona'
+  const more = people.length > 5
+  const label = agents ? 'Tutti gli agenti' : 'Tutte le persone'
   return (
-    <section aria-label={title}>
-      <h2 className="mb-1">
-        <SidebarPeopleButton
-          people={{ scope: agents ? 'agents' : 'people', actors: actors(space) }}
-          directory={directory(space)}
-          readOnly={previewing(space)}
-          scheduledFiles={boardDeployment().scheduledFiles}
-          className="eyebrow hover:bg-sidebar-accent hover:text-foreground flex min-h-8 w-full items-center gap-2 rounded-md pr-3 pl-2.5"
-          title={agents ? 'Tutti gli agenti' : 'Tutte le persone'}
-        >
-          {title}
-          <Suspense fallback={null}>
-            <PeopleCount space={space} agents={agents} />
-          </Suspense>
-          <ChevronRight className="ml-auto size-3.5" aria-hidden />
-        </SidebarPeopleButton>
-      </h2>
-      <Suspense fallback={<PeopleSkeleton />}>
-        <PeopleLinks space={space} agents={agents} />
-      </Suspense>
-      {agents && (
-        <Suspense fallback={null}>
-          <ConnectAgentLink space={space} />
-        </Suspense>
-      )}
+    <section aria-label={title} className="relative">
+      <details open className="group/people">
+        <summary className="eyebrow flex cursor-pointer items-center gap-2 px-2.5 py-2 pr-9">
+          {agents ? 'Task per agente' : 'Task per persona'} {people.length}
+          <ChevronRight aria-hidden className="ml-auto size-4 group-open/people:rotate-90" />
+        </summary>
+        {people.length > 0 && (
+          <>
+            <PeopleLinks space={space} people={people} />
+            <SidebarPeopleButton
+              people={{ scope: agents ? 'agents' : 'people', actors: actors(space) }}
+              directory={directory(space)}
+              readOnly={previewing(space)}
+              scheduledFiles={boardDeployment().scheduledFiles}
+              className={more ? 'nav-item text-sidebar-muted w-full text-[13px]' : 'icon-btn absolute top-0 right-0'}
+              title={more ? label : write}
+            >
+              {more ? label : <SquarePen size={15} />}
+            </SidebarPeopleButton>
+          </>
+        )}
+        {connect && <ConnectAgentLink space={space} />}
+      </details>
     </section>
   )
 }
 
-const ConnectAgentLink = async ({ space }: { space: string }) => {
-  const { space: current, preview } = await spaceSession(space)
-  if (preview || !current.canConnect) {
-    return null
-  }
-  return (
-    <Link href={agentSettingsPath(space)} className="nav-item text-sidebar-muted text-[13px]">
-      <span className="border-input grid size-6 shrink-0 place-items-center rounded-lg border border-dashed">
-        <Plus size={14} />
-      </span>{' '}
-      Collega agente
-    </Link>
-  )
-}
+const ConnectAgentLink = ({ space }: { space: string }) => (
+  <Link href={`${agentSettingsPath(space)}&collega=1`} className="nav-item text-sidebar-muted text-[13px]">
+    <span className="border-input grid size-6 shrink-0 place-items-center rounded-lg border border-dashed">
+      <Plus size={14} />
+    </span>{' '}
+    Collega agente
+  </Link>
+)
 
 const members = async ({ space, agents }: PeopleSectionProps) => {
   const everyone = await actors(space)
   return everyone.filter((actor) => (actor.kind !== 'human') === agents)
 }
 
-const PeopleCount = async (section: PeopleSectionProps) => {
-  const people = await members(section)
-  return <span className="text-[11px] font-normal tracking-normal tabular-nums">{people.length}</span>
-}
-
-const PeopleLinks = async ({ space, agents }: PeopleSectionProps) => {
-  const [people, viewer] = await Promise.all([members({ space, agents }), viewerActor(space)])
+const PeopleLinks = async ({ space, people }: { space: string; people: WorkspaceActor[] }) => {
+  const viewer = await viewerActor(space)
   return (
     <div className="[&>:nth-child(n+6):not([aria-current])]:hidden">
       {people.map((actor) => (

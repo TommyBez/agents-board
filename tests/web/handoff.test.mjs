@@ -10,12 +10,14 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   const page = await app.signIn('giulia')
   await page.goto('/settings/agents')
   await page.getByText('Collega il tuo primo agente', { exact: true }).waitFor()
-  await page.getByText('In attesa di autorizzazione', { exact: true }).waitFor()
-  await page.getByRole('tab', { name: 'Claude Code', exact: true }).click()
+  const claudeTab = page.getByRole('tab', { name: 'Claude Code', exact: true })
+  await claudeTab.waitFor()
+  assert.equal(await claudeTab.getAttribute('aria-selected'), 'true')
+  assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Claude Code', 'Codex', 'MCP manuale'])
   await page.getByRole('figure', { name: 'Comando per Claude Code' }).getByText('claude plugin install t-board@t-board').waitFor()
 
   const consent = await page.context().newPage()
-  const agent = await connect(app, consent, 'atlante')
+  const agent = await connect(app, consent, 'atlante', { purpose: '' })
   await consent.close()
   const me = await agent('whoami')
   assert.equal(me.actingFor.handle, 'giulia')
@@ -23,20 +25,12 @@ test('agents are authorized, resume after onboarding, show in the settings and l
 
   await page.bringToFront()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await page.getByText('Ultimo contatto', { exact: true }).waitFor()
   const clients = page.getByRole('region', { name: 'Applicazioni autorizzate' })
   await clients.getByText('Lettura e scrittura', { exact: true }).waitFor()
-  await page
+  await clients
     .getByText(/@atlante via @giulia ·/u)
     .first()
     .waitFor()
-
-  await clients.getByRole('button', { name: 'Verifica ricezione', exact: true }).click()
-  await clients.getByText('In attesa di conferma', { exact: true }).waitFor()
-  const { deliveryCheck } = await agent('get_briefing')
-  assert.deepEqual(await agent('confirm_receipt', { checkId: deliveryCheck.checkId }), { confirmed: true })
-  await clients.getByRole('button', { name: 'Controlla risposta', exact: true }).click()
-  await clients.getByText('Ricezione verificata', { exact: true }).waitFor()
 
   await clients.getByRole('button', { name: 'Revoca atlante', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Revocare l’accesso?' })
@@ -45,6 +39,9 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   await clients.waitFor({ state: 'detached' })
   await page.getByText('Collega il tuo primo agente', { exact: true }).waitFor()
   await assert.rejects(agent('whoami'))
+  assert.equal(await page.getByRole('button', { name: 'Elimina atlante', exact: true }).isVisible(), false)
+  await page.getByText('Identità senza collegamento (1)', { exact: true }).click()
+  await page.getByRole('button', { name: 'Elimina atlante', exact: true }).waitFor()
 
   await createMember(db, 'livia', { onboarded: false })
   const livia = await app.openPage()
@@ -65,6 +62,5 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   assert.equal(reading.canWrite, false)
   await livia.goto('/settings/agents')
   await livia.getByText('Solo lettura', { exact: true }).waitFor()
-  await livia.getByText('Ultimo contatto', { exact: true }).waitFor()
   assert.deepEqual(app.errors, [])
 })

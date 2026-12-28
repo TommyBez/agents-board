@@ -17,7 +17,7 @@ test('a thread stays unread when it is marked while open and is read when it ope
   const markUnread = row.getByRole('button', { name: 'Segna come da leggere', exact: true })
   const panel = visible(page.getByRole('region', { name: 'Conversazione' }))
   const folders = page.getByRole('navigation', { name: 'Filtra posta' })
-  const inbox = visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /^In arrivo/u })).first()
+  const inbox = visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /^Posta/u })).first()
   const staysUnread = async (step) => {
     await page.waitForTimeout(1000)
     await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
@@ -53,7 +53,7 @@ test('a thread stays unread when it is marked while open and is read when it ope
   })
 
   await t.test('switched to another folder', async () => {
-    await visible(folders.getByRole('link', { name: 'Da leggere', exact: true })).click()
+    await visible(folders.getByRole('link', { name: /^Da leggere/u })).click()
     await page.waitForURL((url) => url.pathname.startsWith('/spazi/interno/posta/da-leggere/conversazione/'))
     await loaded()
     await staysUnread('switching folder')
@@ -84,6 +84,26 @@ test('a thread stays unread when it is marked while open and is read when it ope
     await inbox.filter({ hasNotText: /non letti/u }).waitFor()
     await page.goto('/spazi')
     await unread.waitFor({ state: 'detached' })
+  })
+  await t.test('the spaces overview expands and collapses unread messages after the first twenty', async () => {
+    const field = visible(elisa.getByRole('textbox', { name: 'Scrivi in #generale…' }))
+    await Array.fromAsync({ length: 21 }, async (_, index) => {
+      const text = `Aggiornamento ${index + 1} per`
+      await field.fill(`${text} @giulia`)
+      await button(elisa, 'Invia').click()
+      await visible(elisa.getByRole('article').filter({ hasText: text }))
+        .first()
+        .waitFor()
+    })
+    await page.goto('/spazi')
+    const unread = page.getByRole('region', { name: 'Da leggere' })
+    const rows = unread.getByRole('listitem')
+    await unread.getByText('Mostra un altro').waitFor()
+    assert.equal(await rows.count(), 20)
+    await unread.getByText('Mostra un altro').click()
+    assert.equal(await rows.count(), 21)
+    await unread.getByText('Mostra meno').click()
+    assert.equal(await rows.count(), 20)
   })
   assert.deepEqual(app.errors, [])
 })

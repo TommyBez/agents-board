@@ -16,12 +16,12 @@ export const pages = async function* pages<Item>(
 
 export const collectPages = async <Item>(
   load: (cursor: string | undefined, collected: number) => Promise<Page<Item>>,
-  { maxItems = Infinity, maxPages = Infinity }: { maxItems?: number; maxPages?: number } = {}
+  { maxItems = Infinity, maxPages = Infinity, cursor }: { maxItems?: number; maxPages?: number; cursor?: string } = {}
 ): Promise<{ items: Item[]; next: string | null }> => {
   const items: Item[] = []
   let next: string | null = null
   let read = 0
-  for await (const page of pages(async (cursor) => await load(cursor, items.length))) {
+  for await (const page of pages(async (current) => await load(current, items.length), cursor)) {
     items.push(...page.items)
     next = page.cursor ?? null
     read += 1

@@ -2,6 +2,7 @@ import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
 import type { ComponentType, TextareaHTMLAttributes } from 'react'
 
+import { ActionForm } from '@/components/ui/action-form'
 import { DecisionRequestForm } from '@/components/ui/decision-form'
 import { FormDialog, Modal } from '@/components/ui/dialog'
 import type { FormDialogProps } from '@/components/ui/dialog'
@@ -19,6 +20,7 @@ import { AssigneeSelect } from './assignee-select'
 import { useAudience } from './audience-line'
 import { ChannelTasks, FieldInputs, NeedsInput } from './task-fields'
 import type { TaskList } from './task-fields'
+import { useSpace } from './use-space'
 
 interface TaskDialogProps {
   open: boolean
@@ -84,30 +86,32 @@ const AssignDialog = ({ open, task, directory, onClose }: TaskDialogProps) => {
   )
 }
 
-const FieldsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
+export const EditFields = ({ task, tasks, onClose }: Pick<TaskDialogProps, 'task' | 'tasks' | 'onClose'>) => {
   const [list, setList] = useState(tasks)
-  const current: TaskFields = { project: task.project, priority: task.priority, due: task.due }
-  const [fields, setFields] = useState(current)
+  const initial: TaskFields = { project: task.project, priority: task.priority, due: task.due }
+  const [draft, setDraft] = useState({ fields: initial, expected: initial })
+  const { fields, expected } = draft
   return (
-    <TaskDialog
-      task={task}
-      title={TASK_EDITS.fields.title}
-      submit="Salva"
-      action={async () => await updateTaskFields({ id: task.id, fields, expected: current })}
-      open={open}
-      onClose={onClose}
-    >
+    <ActionForm className="space-y-3" action={async () => await updateTaskFields({ id: task.id, fields, expected })} onSuccess={onClose}>
       <FieldInputs
         fields={fields}
         onChange={(patch) => {
-          setFields({ ...fields, ...patch })
+          setDraft({ expected, fields: { ...fields, ...patch } })
         }}
         list={list}
       />
       <ChannelTasks list={list} onChange={setList}>
         {() => null}
       </ChannelTasks>
-    </TaskDialog>
+      <div className="flex justify-end gap-2">
+        <button type="button" className="button small" onClick={onClose}>
+          Annulla
+        </button>
+        <button type="submit" className="button small primary">
+          Salva
+        </button>
+      </div>
+    </ActionForm>
   )
 }
 
@@ -158,7 +162,16 @@ const QuestionDialog = ({ open, task, directory, onClose }: TaskDialogProps) => 
   )
 }
 
-const DecisionDialog = ({ open, task, decisions: { client, history, sides }, viewer, directory, onEdit, onClose }: TaskDialogProps) => {
+const DecisionDialog = ({
+  open,
+  task,
+  decisions: { client, history, sides, canAddToChannel, canManageAccess },
+  viewer,
+  directory,
+  onEdit,
+  onClose,
+}: TaskDialogProps) => {
+  const space = useSpace()
   const audience = useAudience({ directory, channel: task.channel })
   const { id, epoch, can } = task
   const previous = can.stopped ? history.at(0) : undefined
@@ -171,9 +184,13 @@ const DecisionDialog = ({ open, task, decisions: { client, history, sides }, vie
         <TaskText task={task} />
         <DecisionRequestForm
           action={requestDecision.bind(null, { id, epoch, replaces: previous?.version })}
+          space={space}
+          channel={task.channel}
           client={client}
           sides={sides}
           writer={viewer}
+          canAddToChannel={canAddToChannel}
+          canManageAccess={canManageAccess}
           audience={audience}
           previous={previous}
           onQuestion={can.question ? ask : undefined}
@@ -256,11 +273,11 @@ const AnswerDialog = ({ open, task, directory, question, onClose }: AnswerDialog
   )
 }
 
-export type TaskEdit = 'assign' | 'fields' | 'needs' | 'question' | 'decision' | 'complete' | 'cancel'
+export type TaskEdit = 'assign' | 'needs' | 'question' | 'decision' | 'complete' | 'cancel'
 
 export const TASK_EDITS = {
   assign: { title: 'Assegna task', Dialog: AssignDialog },
-  fields: { title: 'Modifica dettagli', Dialog: FieldsDialog },
+
   needs: { title: 'Modifica dipendenze', Dialog: NeedsDialog },
   question: { title: QUESTION_TEXT.title, Dialog: QuestionDialog },
   decision: { Dialog: DecisionDialog },
@@ -323,7 +340,6 @@ export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }:
           onChange={(event) => {
             setExpected(event.target.value)
           }}
-          placeholder="Tre correzioni motivate"
         />
       </label>
     </FormDialog>

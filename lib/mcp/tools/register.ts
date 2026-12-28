@@ -52,7 +52,7 @@ const call = async (tool: Tool, args: CallInput, ctx: ServerContext) => {
 
 export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
   for (const tool of tools) {
-    const { name, title, description, input, write = false, readOnlyHint, destructive = false, idempotent } = tool
+    const { name, title, description, input, write = false, destructive = false, idempotent } = tool
     server.registerTool(
       name,
       {
@@ -61,7 +61,7 @@ export const registerTools = (server: McpServer, tools: readonly Tool[]) => {
         inputSchema: input,
         annotations: {
           title,
-          readOnlyHint: readOnlyHint ?? !write,
+          readOnlyHint: !write,
           destructiveHint: write && destructive,
           idempotentHint: idempotent ?? !write,
           openWorldHint: false,

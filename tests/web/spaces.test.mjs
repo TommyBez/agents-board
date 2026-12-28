@@ -5,7 +5,6 @@ import { accept, draft, openChannel, review, send } from '../../lib/testing/web/
 import { checkLayout, db, toast, visible, workspace } from './helpers.mjs'
 
 const DESKTOP = { width: 1440, height: 940 }
-const EXAMPLE = 'Puoi controllare questa bozza e indicarmi le tre correzioni principali?'
 const QUESTION = 'Posso usare “Guida rapida”?'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
@@ -27,6 +26,7 @@ const newTask = async (page, channel, { text, expected, assignee }) => {
   await button(page, 'Nuovo task').click()
   const dialog = page.getByRole('dialog', { name: 'Nuovo task' })
   await dialog.getByLabel('Cosa c’è da fare?').fill(text)
+  await dialog.getByText('Altre opzioni', { exact: true }).click()
   await dialog.getByLabel('Risultato atteso (facoltativo)').fill(expected)
   await dialog.getByRole('combobox', { name: 'Assegna a' }).click()
   await page.getByRole('option', { name: assignee }).click()
@@ -57,12 +57,12 @@ const answerTask = async (client, studio) => {
 
 const manageParticipants = async (app, studio, path) => {
   await studio.goto(`${path}/accessi`)
+  await studio.getByText('Invita persona', { exact: true }).click()
   const address = studio.getByLabel('Indirizzo email').first()
   await address.fill('anna@example.test')
   await review(studio, 'Team')
   await studio.getByRole('alert').filter({ hasText: 'Questa persona fa già parte dello spazio.' }).waitFor()
   assert.equal(await address.inputValue(), 'anna@example.test')
-  await address.fill('carla@example.test')
   const carla = await accept(app, db, await send(app, studio, 'Aurora', 'carla@example.test'), 'carla', 'Carla', path)
   await carla.context().close()
   await studio.reload()
@@ -70,13 +70,13 @@ const manageParticipants = async (app, studio, path) => {
     .locator('li')
     .filter({ has: studio.getByText('Gestisci accesso') })
     .filter({ hasText: 'Carla' })
-  const manage = async (name, confirm) => {
+  const manage = async (name, confirm, acknowledge = false) => {
     if (!(await participant.locator('details').evaluate((element) => element.open))) {
       await participant.getByText('Gestisci accesso').click()
     }
     await button(participant, name).click()
     if (confirm) {
-      await participant.getByRole('checkbox', { name: confirm }).check()
+      await (acknowledge ? participant.getByRole('checkbox', { name: confirm }).check() : participant.getByText(confirm).waitFor())
       await button(participant, 'Conferma').click()
     }
   }
@@ -86,24 +86,23 @@ const manageParticipants = async (app, studio, path) => {
   await button(participant, 'Consenti collegamenti').waitFor()
   await manage('Consenti collegamenti')
   await button(participant, 'Disabilita collegamenti').waitFor()
-  await manage('Rimuovi dallo spazio', /^Rimuovi @/u)
+  await manage('Rimuovi dallo spazio', /^Rimuovi @/u, true)
   await participant.waitFor({ state: 'detached' })
 }
 
 test('a client space from the invitation to a completed task', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
   const studio = await app.signIn('giulia')
-  const path = await draft(studio, 'Aurora', 'anna')
+  const path = await draft(studio, 'Aurora')
   const client = await accept(app, db, await send(app, studio, 'Aurora', 'anna@example.test'), 'anna', 'Anna', path)
 
-  await t.test('the welcome names who answers and prepares the first message', async () => {
+  await t.test('the welcome names who answers and lets the client write the first message', async () => {
     const welcome = client.getByRole('region', { name: 'Benvenuto' })
     await welcome.getByRole('heading', { name: 'Ciao Anna', exact: true }).waitFor()
     await welcome.getByRole('listitem').filter({ hasText: 'giulia Test' }).getByText('Team · Gestore', { exact: false }).waitFor()
     await checkLayout(client, 'space-home')
     await client.setViewportSize(DESKTOP)
-    await button(welcome, 'Prepara il primo messaggio').click()
-    assert.equal(await composer(client, 'generale').inputValue(), EXAMPLE)
+    assert.equal(await composer(client, 'generale').inputValue(), '')
     await composer(client, 'generale').fill('Controlli il titolo della guida?')
     await button(client, 'Invia').click()
     const message = article(client, 'Controlli il titolo della guida?')
@@ -138,7 +137,7 @@ test('a client space from the invitation to a completed task', { timeout: 300_00
     await openChannel(studio, 'preventivo', { isPrivate: true })
     await button(studio, 'Archivia #preventivo').waitFor()
     await studio.setViewportSize({ width: 320, height: 844 })
-    await button(studio, 'Archivia #preventivo').waitFor({ state: 'hidden' })
+    await button(studio, 'Archivia #preventivo').waitFor()
     await button(studio, 'Membri di #preventivo (1)').waitFor()
     await studio.setViewportSize(DESKTOP)
     await client.reload()
@@ -213,8 +212,9 @@ test('a client space from the invitation to a completed task', { timeout: 300_00
     await client.waitForURL((url) => url.pathname === `${path}/persone`)
     await link(navigation(client), 'Collega agente').click()
     await client.waitForURL((url) => url.pathname === '/settings/agents' && url.searchParams.get('spazio') === path.split('/').at(-1))
-    await client.getByText('3. Prova il collegamento', { exact: true }).waitFor()
-    await client.getByRole('tab', { name: 'Claude Code', exact: true }).click()
+    assert.equal(await link(client.getByRole('navigation', { name: 'Filtra per spazio' }), 'Aurora').getAttribute('aria-current'), 'page')
+    assert.equal(await link(client, 'Tutti gli spazi').getAttribute('href'), '/settings/agents')
+    assert.equal(await client.getByRole('tab', { name: 'Claude Code', exact: true }).getAttribute('aria-selected'), 'true')
     await client.getByRole('figure', { name: 'Comando per Claude Code' }).getByText('claude plugin install t-board@t-board').waitFor()
     await link(client, 'Torna a Aurora').click()
     await client.waitForURL(`${app.origin + path}/c/generale`)
@@ -226,7 +226,7 @@ test('a client space from the invitation to a completed task', { timeout: 300_00
     assert.equal(await studio.getByRole('button', { name: 'Archivia spazio' }).count(), 0)
     await studio.getByText('Per archiviare, concludi o annulla il task aperto.', { exact: false }).waitFor()
     await link(studio, 'Vedi i task aperti').click()
-    await studio.getByText('#generale · 1', { exact: true }).click()
+    await studio.getByText('Assegnati (1)', { exact: true }).click()
     const open = link(studio, /Approva la copertina.*@anna/u)
     await open.waitFor()
     await checkLayout(studio, 'space-access')

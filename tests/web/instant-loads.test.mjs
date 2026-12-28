@@ -17,17 +17,17 @@ const viewsOf = (space, person, thread) => [
   },
   {
     path: `${space}/posta`,
-    link: /^In arrivo/u,
-    shellHeading: 'In arrivo',
+    link: /^Posta/u,
+    shellHeading: 'Posta',
     skeletons: ['Caricamento della posta…'],
-    heading: 'In arrivo',
+    heading: 'Posta',
   },
   {
     path: `${space}/posta/da-leggere`,
-    link: /^In arrivo/u,
-    shellHeading: 'In arrivo',
+    link: /^Posta/u,
+    shellHeading: 'Posta',
     skeletons: ['Caricamento della posta…'],
-    heading: 'In arrivo',
+    heading: 'Posta',
   },
   {
     path: `${space}/lavoro`,
@@ -73,7 +73,7 @@ const viewsOf = (space, person, thread) => [
   },
 ]
 
-const FRAME = [/^In arrivo/u, 'Il mio lavoro', 'Progetti', 'Programmati', 'Persone e agenti']
+const FRAME = [/^Posta/u, 'Il mio lavoro', 'Progetti', 'Programmati', 'Persone e agenti']
 
 const post = async (page, text) => {
   await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(text)
@@ -128,7 +128,7 @@ test('a hard load shows the sidebar frame and the region skeletons at once', { t
   await loads(page, viewsOf('/spazi/interno', 'elisa', await post(page, 'Un filo da aprire')), { prerendered: true })
 
   await t.test('in the space of a client, whose links are not known at build time', async () => {
-    const aurora = await draft(page, 'Aurora', 'anna')
+    const aurora = await draft(page, 'Aurora')
     await accept(app, db, await send(app, page, 'Aurora', 'anna@example.test'), 'anna', 'Anna', aurora)
     await page.goto(`${aurora}/c/generale`)
     await loads(page, viewsOf(aurora, 'anna', await post(page, 'Un filo da aprire')), { prerendered: false })

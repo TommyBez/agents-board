@@ -4,7 +4,6 @@ import { revalidatePath } from 'next/cache'
 
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import type { ActionResult } from '@/lib/action-result'
-import { beginCheck } from '@/lib/connections/receipt'
 import { cancelWatch } from '@/lib/mcp/events/watches'
 import { deleteIdentity } from '@/lib/mcp/identity'
 import { revokeAgentAccess } from '@/lib/mcp/revocation'
@@ -52,11 +51,4 @@ export const deleteAgentIdentity = async (profile: string): Promise<ActionResult
 export const stopWatch = async (id: string): Promise<ActionResult> =>
   await changeAgents(id, async (userId, watch) =>
     (await cancelWatch(userId, watch)) ? { ok: true } : { ok: false, error: 'Sottoscrizione non disponibile.' }
-  )
-
-export const checkReceipt = async (clientId: string): Promise<ActionResult> =>
-  await changeAgents(clientId, async (userId, client) =>
-    (await beginCheck(userId, client))
-      ? { ok: true }
-      : { ok: false, error: 'Verifica che lo spazio e il collegamento siano attivi. Poi riprova.' }
   )

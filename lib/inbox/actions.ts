@@ -9,7 +9,7 @@ import { rootContaining } from '@/lib/board/threads'
 import { channelSchema, messageIdSchema } from '@/lib/inputs'
 import { runInSpace } from '@/lib/run-action'
 
-import { changeInbox } from './board'
+import { changeInbox, markAllRead } from './board'
 import { FOLLOW_ACTIONS, INBOX_ACTIONS } from './model'
 import type { InboxChange } from './model'
 
@@ -38,4 +38,11 @@ export const updateInbox = async ({ space, ...input }: InboxChange & { space: st
     }
     refresh()
     return outcome
+  })
+
+export const markAllInboxRead = async ({ space }: { space: string }): Promise<ActionResult> =>
+  await runInSpace(space, async (session) => {
+    await markAllRead(session)
+    refresh()
+    return { ok: true }
   })

@@ -471,9 +471,7 @@ export const organization = pgTable(
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
     status: text('status').$type<'draft' | 'active' | 'paused' | 'archived'>().notNull().default('draft'),
     purpose: text('purpose').notNull().default(''),
-    example: text('example').notNull().default(''),
     clientLeadId: text('clientLeadId').references(() => user.id, { onDelete: 'set null' }),
-    firstContactEmail: text('firstContactEmail'),
   },
   (t) => [
     check('space_status', sql`${t.status} in ('draft','active','paused','archived')`),
@@ -579,9 +577,6 @@ export const spaceConnection = pgTable(
       .references(() => organization.id, { onDelete: 'restrict' }),
     enabled: boolean('enabled').notNull().default(true),
     purpose: text('purpose').notNull(),
-    checkId: text('checkId'),
-    checkRequestedAt: timestamp('checkRequestedAt', { withTimezone: true }),
-    confirmedAt: timestamp('confirmedAt', { withTimezone: true }),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.clientId] }), index('connections_by_space').on(t.organizationId)]

@@ -9,8 +9,8 @@ import { useSpace } from './use-space'
 
 const markOpened = async (space: string, id: string, unread: Promise<boolean>) => {
   if ((await unread) && !keptUnread.has(id)) {
-    startTransition(() => {
-      updateInbox({ space, action: 'read', id }).catch(() => null)
+    startTransition(async () => {
+      await updateInbox({ space, action: 'read', id }).catch(() => null)
     })
   }
 }

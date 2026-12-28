@@ -1,5 +1,5 @@
 import 'server-only'
-import { actors, directory, spaceSession, viewerActor } from '@/app/spazi/[space]/workspace'
+import { actors, channelExternalSync, directory, spaceSession, viewerActor } from '@/app/spazi/[space]/workspace'
 import { boardDeployment } from '@/lib/board/connection'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { sideTitle } from '@/lib/spaces/model'
@@ -19,7 +19,6 @@ const greetingIn = async (slug: string, channel: string): Promise<Greeting | nul
   return {
     name: member.firstName,
     purpose: space.purpose,
-    suggestion: space.example,
     contacts: people
       .filter(({ contact, handle }) => contact && handle !== member.handle)
       .map(({ handle, name, kind, side, manager }) => ({
@@ -28,8 +27,6 @@ const greetingIn = async (slug: string, channel: string): Promise<Greeting | nul
         kind,
         role: `${sideTitle(side, space.name)}${manager ? ' · Gestore' : ''}`,
       })),
-    mayConnect: space.canConnect,
-    mayInvite: space.manager,
   }
 }
 
@@ -41,5 +38,6 @@ export const ComposerSection = ({ space, channel }: { space: string; channel: st
     viewer={viewerActor(space)}
     greeting={greetingIn(space, channel)}
     scheduledFiles={boardDeployment().scheduledFiles}
+    externalSync={channelExternalSync(space, channel)}
   />
 )

@@ -11,7 +11,6 @@ import type { SpaceOption } from '@/lib/spaces/model'
 import { cn } from '@/lib/utils'
 
 import { ActionButtons } from './action-buttons'
-import { Empty } from './empty'
 
 interface InviteRequestsProps {
   requests: RequestRow[]
@@ -31,24 +30,31 @@ export const InviteRequests = ({ requests, choices, reject }: InviteRequestsProp
   return (
     <>
       {sent !== undefined && <SentInvitation key={sent} notice={sent} />}
-      {requests.length === 0 && <Empty>Nessuna richiesta in attesa.</Empty>}
       {requests.length > 0 && (
-        <ul className="divide-border border-border flex flex-col divide-y rounded-md border">
-          {requests.map((request) => (
-            <Request
-              key={request.id}
-              request={request}
-              choices={choices}
-              reject={reject.bind(null, request.id)}
-              open={approving === request.id}
-              toggle={(open) => {
-                setSent(undefined)
-                setApproving(open ? request.id : undefined)
-              }}
-              onSent={setSent}
-            />
-          ))}
-        </ul>
+        <section aria-labelledby="requests-title" className="flex flex-col gap-3">
+          <h2 id="requests-title" className="text-lg font-semibold">
+            Richieste di invito <span className="text-muted-foreground font-normal">({requests.length})</span>
+          </h2>
+          <ul className="divide-border border-border flex flex-col divide-y rounded-md border">
+            {requests.map((request) => (
+              <Request
+                key={request.id}
+                request={request}
+                choices={choices}
+                reject={reject.bind(null, request.id)}
+                open={approving === request.id}
+                toggle={(open) => {
+                  setSent(undefined)
+                  setApproving(open ? request.id : undefined)
+                }}
+                onSent={(notice) => {
+                  setApproving(undefined)
+                  setSent(notice)
+                }}
+              />
+            ))}
+          </ul>
+        </section>
       )}
     </>
   )

@@ -7,7 +7,11 @@ import type { ActivityPage } from '@/lib/types'
 
 export const maxDuration = 30
 
-export const GET = spaceRoute(async ({ request, query, session: { member, space, access } }): Promise<ActivityPage | Response> => {
+export const GET = spaceRoute(async ({ request, query, session: { member, space, access, preview } }): Promise<ActivityPage | Response> => {
+  const inbox = query.get('feed') === 'inbox'
+  if (inbox && preview) {
+    throw sameAsMissing()
+  }
   const after = cursorParam(query)
   const boards = readBoards(access, member.handle)
   try {
@@ -15,7 +19,9 @@ export const GET = spaceRoute(async ({ request, query, session: { member, space,
     const longPoll = boards.length === 1 ? 20 : 2
     const wait = after === undefined ? 0 : longPoll
     const pages = await Promise.all(
-      boards.map(async (board, i) => await board.poll({ after: (positions[i] ?? '') || undefined, wait }, request.signal))
+      boards.map(
+        async (board, i) => await (inbox ? board.inbox : board).poll({ after: (positions[i] ?? '') || undefined, wait }, request.signal)
+      )
     )
     const live = await access.recheck()
     if (!live.canRead(homePath(space.path))) {

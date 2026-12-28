@@ -65,5 +65,4 @@ const task: z.ZodMiniType<ChatTask> = z.object({
 export const tasksPage: z.ZodMiniType<TasksPage> = z.object({
   items: z.array(task),
   next: z.nullable(z.string()),
-  channelRequired: z.optional(z.boolean()),
 })

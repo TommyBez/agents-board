@@ -10,7 +10,6 @@ export const MIN_CHANNEL_SEARCH_TEXT = 2
 export const MAX_SEARCH_TEXT = 200
 export const MAX_MESSAGE_ID = 128
 export const THREAD_WINDOW = 80
-export const MAX_THREAD_REPLIES = 2000
 export const MAX_STREAM_PAGES = 10
 
 export const MESSAGE_ID_PATTERN = new RegExp(`^[\\w-]{1,${MAX_MESSAGE_ID}}$`, 'u')

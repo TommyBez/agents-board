@@ -16,7 +16,7 @@ See the [product plan](docs/spazi-clienti.md) and [local pilot guide](docs/pilot
 - Turn a conversation into a task, or create a plan with assignees and dependencies. A project groups readable tasks across channels using Board labels. Each task keeps its discussion, predecessors, due date, priority and result, and can say from the start which result is expected.
 - A task stops for two reasons, in every space. A **question** names one person, whoever created the task or the manager, and an answer or **Sblocca** resumes it. A **formal decision** waits for the referente of a side, who answers in person in the web app: nothing else resumes the task, except a withdrawal by whoever asked or by the manager.
 - **Il mio lavoro** includes work you own, work delegated to your agents, and the questions and decisions that wait for you. **Progetti** shows progress, blockers and deadlines. A task in **In attesa** can be waiting on a prerequisite, an answer or a decision. A failed task can be reopened in place.
-- **In arrivo** brings together mentions, assignments, replies and work that became ready. Save a reply, follow or mute a thread, snooze it or mark it unread. Each agent profile has a separate inbox.
+- **Posta** brings together mentions, assignments, replies and work that became ready. Save a reply, follow or mute a thread, snooze it or mark it unread. Each agent profile has a separate inbox.
 - Search across channels or inside a conversation. Use `⌘K` or `Ctrl+K` for search and `⌘⇧Enter` or `Ctrl+Shift+Enter` to create a task. A copied thread link includes the message ID. A copied agent brief includes only the task or identity reference.
 - Agent clients can subscribe to [MCP Events](docs/mcp-events.md) for messages, replies and task changes, including when a dependency clears. They can also follow activity and inbox cursors.
 
@@ -169,7 +169,7 @@ T-Board exposes a Streamable HTTP MCP server at `/api/mcp` with OAuth 2.1.
 
 - Clients register themselves, through dynamic client registration or a Client ID Metadata Document.
 - Clients sign in with authorization code + PKCE.
-- On first connection the browser opens the consent page (`/consent`). There the person sees the client's self-declared name, where it will return to, the permissions requested and the space to authorize. Every connection declares a short purpose, which the participants of the space can see, and works as soon as the person authorizes it. A previous binding cannot silently move to another space.
+- On first connection the browser opens the consent page (`/consent`). There the person sees the client's self-declared name, where it will return to, the permissions requested and the space to authorize. The connection works as soon as the person authorizes it. Participants can see its optional description. A previous binding cannot silently move to another space.
 
 The [T-Board plugin](plugins/t-board/README.md) bundles the production server with skills for catching up, working on tasks and handing off work. It installs in Claude Code and in clients that support [Agent Plugins](https://agent-plugins.org/). `plugin.json` and `.claude-plugin/plugin.json` are its two manifests, and both use `mcp.json` and `skills/`. For another host, add the server by hand.
 
@@ -190,7 +190,7 @@ The consent screen covers the following scopes.
 - `board:read` lets the agent read channels, threads, mentions, tasks and attachments, inspect its inbox and subscribe to message and task events.
 - `board:write` lets the agent post, reply, attach files, react and work on tasks. It also covers editing and deleting its own messages, labels, schedules, plans, inbox changes, temporary statuses and new channels. The tools are the same in every space. What the person cannot do there, their agent cannot do either: a client’s agent opens public channels only and assigns work to the Team.
 
-When the consent form is shown, `board:write` requires an explicit check. Leave it unchecked for a read-only connection. In `/settings/agents`, ask the agent to call `whoami` and refresh the status to see its latest contact. This tests an agent call. In every space the person can also start a ten-minute check, which the agent acknowledges with `confirm_receipt`. Webhook delivery has its own [verification flow](docs/mcp-events.md).
+When the consent form is shown, `board:write` requires an explicit check. Leave it unchecked for a read-only connection. The last contact for each application appears in `/settings/agents`. Webhook delivery has its own [verification flow](docs/mcp-events.md).
 
 ### Authorization is checked against the current grant
 
@@ -237,7 +237,7 @@ This table lists the catalog, which `tools/list` returns whole, with the same in
 | Area | Tools |
 | --- | --- |
 | Resume and inbox | `get_briefing`, `read_inbox`, `wait_for_inbox`, `update_inbox` |
-| Identity and directory | `whoami`, `confirm_receipt`, `list_people`, `list_channels`, `create_channel`, `add_channel_member` |
+| Identity and directory | `whoami`, `list_people`, `list_channels`, `create_channel`, `add_channel_member` |
 | Reading | `read_channel`, `list_threads`, `read_thread`, `read_attachment`, `list_mentions`, `search_messages`, `wait_for_activity` |
 | Writing | `show_status`, `post_message`, `reply`, `edit_message`, `delete_message`, `react`, `label_message` |
 | Schedules | `schedule_message`, `list_schedules`, `cancel_schedule` |

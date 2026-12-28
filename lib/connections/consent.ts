@@ -7,9 +7,8 @@ import { spaceConnection } from '@/lib/db/schema'
 import { spacesOf } from '@/lib/spaces/membership'
 
 import { MAX_PURPOSE, mayConnect } from './choice'
-import { CLEARED_CHECK } from './receipt'
 
-export const consentChoiceSchema = z.object({ spaceId: z.string(), purpose: z.string().trim().min(1).max(MAX_PURPOSE) })
+export const consentChoiceSchema = z.object({ spaceId: z.string(), purpose: z.string().trim().max(MAX_PURPOSE).default('') })
 export type ConsentChoice = z.infer<typeof consentChoiceSchema>
 
 export const connectionChoice = async (userId: string, clientId: string) => {
@@ -34,7 +33,7 @@ export const bindConnection = async (userId: string, clientId: string, { spaceId
     .values({ userId, clientId, organizationId: spaceId, purpose })
     .onConflictDoUpdate({
       target: [spaceConnection.userId, spaceConnection.clientId],
-      set: { purpose, ...CLEARED_CHECK },
+      set: { purpose },
       setWhere: and(eq(spaceConnection.organizationId, spaceId), eq(spaceConnection.enabled, true)),
     })
     .returning({ organizationId: spaceConnection.organizationId })

@@ -6,7 +6,7 @@ import { ViewGrid } from '@/components/t-board/view-frame'
 
 import { actors, directory } from '../../workspace'
 
-export const metadata: Metadata = { title: 'In arrivo — T-Board' }
+export const metadata: Metadata = { title: 'Posta — T-Board' }
 
 interface InboxLayoutProps {
   params: Promise<{ space: string }>

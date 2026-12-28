@@ -133,7 +133,19 @@ export const invitationDraft = z.object({
 })
 export type InvitationDraft = z.infer<typeof invitationDraft>
 
-const addressed = async (reader: Database, userId: string, draft: InvitationDraft) => {
+const pendingRequest = async (reader: Database, requestId: string, lock: boolean) => {
+  const query = reader
+    .select({ email: inviteRequest.email })
+    .from(inviteRequest)
+    .where(and(eq(inviteRequest.id, requestId), eq(inviteRequest.status, 'pending')))
+  const [found] = lock ? await query.for('update') : await query
+  if (found === undefined) {
+    throw new SpaceError('Richiesta non trovata o già gestita.')
+  }
+  return normalizeEmail(found.email)
+}
+
+const addressed = async (reader: Database, userId: string, draft: InvitationDraft, lock = false) => {
   const email = normalizeEmail(draft.email)
   if (!isValidEmail(email)) {
     throw new SpaceError('Controlla l’indirizzo email.')
@@ -145,6 +157,9 @@ const addressed = async (reader: Database, userId: string, draft: InvitationDraf
   const side = isShared(space) ? draft.side : 'team'
   if (side === undefined) {
     throw new SpaceError('Indica se la persona entra come Team o come Cliente.')
+  }
+  if (draft.request !== undefined && (await pendingRequest(reader, draft.request, lock)) !== email) {
+    throw new SpaceError('L’indirizzo email non corrisponde alla richiesta di invito.')
   }
   const account = await accountByEmail(reader, email)
   if (account?.suspended === true) {
@@ -214,20 +229,20 @@ export interface SentInvitation {
   space: string
 }
 
-export const sendInvitation = async (userId: string, draft: InvitationDraft): Promise<SentInvitation> => {
+const deliverInvitation = async (userId: string, draft: InvitationDraft, carriedRequestId?: string): Promise<SentInvitation> => {
   const {
     id,
     message,
     space: destination,
   } = await db.transaction(async (tx) => {
     await tx.select({ id: organization.id }).from(organization).where(eq(organization.slug, draft.space)).for('update')
-    const { space, email, side } = await addressed(tx, userId, draft)
-    const { canConnect, request: requestId } = draft
-    const issued = await issue(tx, { organizationId: space.id, email, side, canConnect, inviterId: userId, requestId }, INVITE_TTL_MS)
-    await tx
-      .update(organization)
-      .set({ firstContactEmail: null })
-      .where(and(eq(organization.id, space.id), eq(organization.firstContactEmail, email)))
+    const { space, email, side } = await addressed(tx, userId, draft, true)
+    const requestId = draft.request ?? carriedRequestId
+    const issued = await issue(
+      tx,
+      { organizationId: space.id, email, side, canConnect: draft.canConnect, inviterId: userId, requestId },
+      INVITE_TTL_MS
+    )
     const [inviter] = await tx
       .select({ firstName: profile.firstName, lastName: profile.lastName })
       .from(profile)
@@ -236,6 +251,9 @@ export const sendInvitation = async (userId: string, draft: InvitationDraft): Pr
   })
   return { delivered: await deliver(id, message), email: message.to, space: spaceTitle(destination) }
 }
+
+export const sendInvitation = async (userId: string, draft: InvitationDraft): Promise<SentInvitation> =>
+  await deliverInvitation(userId, draft)
 
 const ofManagedSpace = async (userId: string, path: string, id: string) => {
   const space = await managedSpace(db, userId, path)
@@ -251,9 +269,23 @@ const ofManagedSpace = async (userId: string, path: string, id: string) => {
   return found
 }
 
+const carriedRequest = async (requestId: string | null, email: string): Promise<string | undefined> => {
+  if (requestId === null) {
+    return undefined
+  }
+  const [found] = await db
+    .select({ id: inviteRequest.id, email: inviteRequest.email, status: inviteRequest.status })
+    .from(inviteRequest)
+    .where(eq(inviteRequest.id, requestId))
+  if (found === undefined || found.status === 'rejected' || normalizeEmail(found.email) !== normalizeEmail(email)) {
+    return undefined
+  }
+  return found.id
+}
+
 export const resendInvitation = async (userId: string, path: string, id: string): Promise<SentInvitation> => {
   const { email, side, canConnect, requestId } = await ofManagedSpace(userId, path, id)
-  return await sendInvitation(userId, { space: path, email, side, canConnect, request: requestId ?? undefined })
+  return await deliverInvitation(userId, { space: path, email, side, canConnect }, await carriedRequest(requestId, email))
 }
 
 export const revokeInvitation = async (userId: string, path: string, id: string): Promise<void> => {

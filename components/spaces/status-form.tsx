@@ -10,6 +10,7 @@ interface StatusFormProps {
   space: string
   status: 'active' | 'paused' | 'archived'
   confirm?: string
+  acknowledge?: boolean
   className: string
   children: ReactNode
 }

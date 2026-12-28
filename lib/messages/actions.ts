@@ -14,7 +14,7 @@ import { channelSchema, clientIdSchema, idempotentMessageId, messageIdSchema } f
 import { REACTIONS } from '@/lib/messages/reactions'
 import { REPEATS } from '@/lib/messages/repeats'
 import { ownSchedules } from '@/lib/messages/schedules'
-import { postMessage, scheduleMessage } from '@/lib/messages/send'
+import { postMessage, scheduleMessage, changeSchedule } from '@/lib/messages/send'
 import { runInSpace } from '@/lib/run-action'
 import { withExactMentions } from '@/lib/spaces/directory'
 import { isUnderEvaluation } from '@/lib/tasks/decisions'
@@ -105,6 +105,26 @@ export const cancelScheduledMessage = async ({ space, id }: { space: string; id:
     if (!canceled) {
       return { ok: false, error: 'Invio già concluso.' }
     }
+    refresh()
+    return { ok: true }
+  })
+
+const scheduleChange = z.discriminatedUnion('now', [
+  z.object({ now: z.literal(true) }),
+  z.object({
+    now: z.literal(false),
+    text: z.string().trim(),
+    at: z.iso.datetime(),
+    every: z.union([messageSchema.shape.every, z.literal('keep')]),
+  }),
+])
+export const updateScheduledMessage = async (space: string, id: string, next: string, input: unknown): Promise<ActionResult> =>
+  await runInSpace(space, async (session) => {
+    const parsed = scheduleChange.safeParse(input)
+    if (!parsed.success) {
+      return { ok: false, error: 'Controlla il messaggio e la data di invio.' }
+    }
+    await changeSchedule(session, id, next, parsed.data)
     refresh()
     return { ok: true }
   })

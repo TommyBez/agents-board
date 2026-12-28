@@ -7,12 +7,10 @@ import { useOptimistic, useTransition } from 'react'
 import { attempt } from '@/components/ui/action-form'
 import { Avatar } from '@/components/ui/avatar'
 import { updateInbox } from '@/lib/inbox/actions'
-import { changedRow, isUnread } from '@/lib/inbox/model'
+import { changedRow, inboxPreview, isUnread } from '@/lib/inbox/model'
 import type { InboxChange, InboxRow as Row, InboxView } from '@/lib/inbox/model'
 import { viaPerson } from '@/lib/mentions'
-import { snippet } from '@/lib/messages/snippet'
 import { inboxPath, threadIn } from '@/lib/spaces/routes'
-import { withoutExpectedResult } from '@/lib/tasks/expected-result'
 import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'
@@ -36,14 +34,20 @@ const UNREAD_TASKS = { ready: 'Pronto per te', assigned: 'Assegnato a te' }
 const kindOf = ({ unreadTask, reasons }: Row) =>
   unreadTask ? UNREAD_TASKS[unreadTask] : REASONS.find(([key]) => reasons.includes(key))?.[1]
 
-export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
+interface InboxRowProps {
+  row: Row
+  view: InboxView
+}
+
+export const InboxRow = ({ row, view }: InboxRowProps) => {
   const space = useSpace()
   const [pending, start] = useTransition()
   const { fullDate, shortDate } = useDates()
   const [shown, apply] = useOptimistic({ unread: isUnread(row), snoozed: row.snoozed, gone: false }, (state, change: InboxChange) =>
     changedRow(state, change, view)
   )
-  const { author } = row.last
+  const preview = inboxPreview(row)
+  const { author } = preview
   const { unread, snoozed } = shown
   const kind = kindOf(row)
   const change = (input: InboxChange) => {
@@ -55,21 +59,24 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
     start(async () => {
       apply(input)
       const result = await attempt(async () => await updateInbox({ space, ...input }))
-      if (!result.ok) {
-        toast(result.error)
-      } else if (input.action === 'remove' || input.action === 'snooze') {
-        const removed = input.action === 'remove'
-        toast(removed ? 'Rimosso dalla posta' : 'Conversazione posticipata', {
-          action: {
-            label: removed ? 'Riaggiungi' : 'Annulla',
-            onAction: async () => {
-              const outcome = await attempt(async () => await updateInbox({ space, id: row.id, action: removed ? 'add' : 'unsnooze' }))
-              if (!outcome.ok) {
-                toast(outcome.error)
-              }
+      if (result.ok) {
+        if (input.action === 'remove' || input.action === 'snooze') {
+          const removed = input.action === 'remove'
+          toast(removed ? 'Rimosso dalla posta' : 'Conversazione posticipata', {
+            action: {
+              label: removed ? 'Riaggiungi' : 'Annulla',
+              onAction: async () => {
+                const undo: InboxChange = { id: row.id, action: removed ? 'add' : 'unsnooze' }
+                const outcome = await attempt(async () => await updateInbox({ space, ...undo }))
+                if (!outcome.ok) {
+                  toast(outcome.error)
+                }
+              },
             },
-          },
-        })
+          })
+        }
+      } else {
+        toast(result.error)
       }
     })
   }
@@ -96,7 +103,7 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
         )}
         className="flex min-w-0 flex-1 items-start gap-3 text-left"
       >
-        <span className="relative mt-0.5 flex">
+        <span className="relative mt-0.5 flex shrink-0">
           <Avatar {...author} />
           {unread && (
             <span className="bg-primary absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-white">
@@ -117,12 +124,12 @@ export const InboxRow = ({ row, view }: { row: Row; view: InboxView }) => {
             </time>
           </span>
           <span className={cn('line-clamp-2 text-[15px] wrap-anywhere', unread ? 'font-semibold' : 'font-medium')}>
-            {snippet(withoutExpectedResult(row.first.text)) || 'Messaggio rimosso'}
+            {preview.text || 'Messaggio rimosso'}
           </span>
           <span className="text-muted-foreground truncate text-sm">
             {author.name}
             {author.via !== undefined && ` ${viaPerson(author.via)}`}
-            {row.last.id !== row.first.id && ` · ${snippet(row.last.text)}`}
+            {preview.context !== null && ` · ${preview.context}`}
           </span>
           {snoozed !== null && (
             <span className="text-primary mt-1 flex items-center gap-1 text-xs">

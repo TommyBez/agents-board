@@ -99,14 +99,6 @@ export const ScheduledSkeleton = () => (
   </div>
 )
 
-export const SummarySkeleton = () => (
-  <SkeletonStatus className="space-y-3" label="Caricamento dei task…">
-    <Skeleton className="mb-5 h-1.5 rounded-full" />
-    <Skeleton className="h-24 rounded-xl" />
-    <Skeleton className="h-24 rounded-xl" />
-  </SkeletonStatus>
-)
-
 export const ResultsSkeleton = () => (
   <SkeletonStatus className="space-y-4 p-3" label="Cerco nei messaggi…">
     <SkeletonList count={3}>

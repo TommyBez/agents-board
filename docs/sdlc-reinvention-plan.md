@@ -139,7 +139,6 @@ Follow every rule in [AGENTS.md](../AGENTS.md) without exception:
    - [lib/channels/visibility.ts](../lib/channels/visibility.ts): replace `channelMemberships` string interpolation (`CHANNEL_PATTERN.source`, `INTERNAL`) with parameterized Drizzle query/subquery builder.
    - Migrate remaining `pool.query` / `sql.raw` callers to typed Drizzle:
      - [lib/connections/clients.ts](../lib/connections/clients.ts)
-     - [lib/connections/receipt.ts](../lib/connections/receipt.ts)
      - [lib/external-agents.ts](../lib/external-agents.ts)
      - [lib/mcp/identity.ts](../lib/mcp/identity.ts)
      - [lib/mcp/events/queue.ts](../lib/mcp/events/queue.ts)

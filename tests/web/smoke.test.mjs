@@ -33,7 +33,7 @@ test(
       assert.deepEqual(app.errors, [])
     }
     await sidebar.getByRole('button', { name: /^Cambia spazio Interno/u }).click()
-    await page.getByRole('link', { name: 'Tutti gli spazi', exact: true }).click()
+    await page.getByRole('link', { name: 'Home', exact: true }).click()
     await returnFromSpaces()
     await page.goto('/spazi')
     await returnFromSpaces()

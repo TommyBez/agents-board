@@ -64,9 +64,11 @@ export default function AdminPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Amministrazione</h1>
           <AccountMenu isAdmin current="admin" />
         </header>
-        <Section id="requests-title" title="Richieste di invito" rows={gate.then(async () => await pendingRequests())}>
-          {async (requests) => <InviteRequests requests={requests} choices={await choices} reject={rejectInviteRequest} />}
-        </Section>
+        <Suspense fallback={<ListSkeleton />}>
+          {gate.then(async () => (
+            <InviteRequests requests={await pendingRequests()} choices={await choices} reject={rejectInviteRequest} />
+          ))}
+        </Suspense>
         <Section id="invite-title" title="Invita una persona" rows={choices} counted={false}>
           {(spaces) => (
             <div className="border-border rounded-md border p-4">

@@ -8,7 +8,7 @@ import { TasksSection } from '@/components/t-board/routes/tasks-section'
 import { TaskBoardSkeleton } from '@/components/t-board/skeletons'
 import { ViewGrid, ViewMain } from '@/components/t-board/view-frame'
 
-import { actors, decodedParam, workspaceTasks } from '../../../workspace'
+import { actors, decodedParam } from '../../../workspace'
 
 interface PersonLayoutProps {
   params: Promise<{ space: string; handle: string }>
@@ -21,7 +21,6 @@ export const generateMetadata = async ({ params }: Pick<PersonLayoutProps, 'para
 }
 
 const PersonBoard = async ({ space, handle }: { space: string; handle: string }) => {
-  void workspaceTasks(space, '')
   const people = await actors(space)
   const actor = people.find((item) => item.handle === handle)
   if (!actor) {

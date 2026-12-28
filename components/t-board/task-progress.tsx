@@ -1,4 +1,5 @@
-import { CalendarDays, Folder } from 'lucide-react'
+import { CalendarDays, ChevronRight, Folder } from 'lucide-react'
+import { useId } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
 import { projectPath } from '@/lib/spaces/routes'
@@ -13,13 +14,24 @@ import { useSpace } from './use-space'
 
 export type ProjectOverview = ReturnType<typeof projectsOf>[number]
 
-export const ProjectCards = ({ projects }: { projects: ProjectOverview[] }) => (
-  <section aria-label="Progetti" className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
-    {projects.map((project) => (
-      <ProjectCard key={project.name} project={project} />
-    ))}
-  </section>
-)
+export const ProjectCards = ({ projects }: { projects: ProjectOverview[] }) => {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} className="space-y-3">
+      <div className="flex items-baseline gap-2">
+        <h2 id={headingId} className="text-[15px] font-semibold tracking-[-.015em]">
+          Progetti
+        </h2>
+        <span className="text-muted-foreground text-xs font-medium tabular-nums">{projects.length}</span>
+      </div>
+      <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
+        {projects.map((project) => (
+          <ProjectCard key={project.name} project={project} />
+        ))}
+      </div>
+    </section>
+  )
+}
 
 const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue } }: { project: ProjectOverview }) => {
   const space = useSpace()
@@ -27,18 +39,25 @@ const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue 
   return (
     <IntentLink
       className={cn(
-        'bg-card block min-w-0 space-y-3 rounded-xl border p-4 text-left shadow-[0_1px_3px_#16214308]',
+        'group bg-card block min-w-0 space-y-3 rounded-xl border p-4 text-left shadow-[0_1px_3px_#16214308]',
         'hover:border-primary/35 hover:bg-accent/20'
       )}
       href={projectPath(space, name)}
     >
       <span className="flex items-center gap-2 text-[15px] font-semibold">
         <Folder size={17} className="text-primary shrink-0" />
-        <span className="truncate">{name}</span>
-        <span className="text-muted-foreground ml-auto text-[13px] font-medium tabular-nums">{progress}%</span>
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <ChevronRight
+          size={15}
+          aria-hidden
+          className="text-muted-foreground group-hover:text-primary shrink-0 transition-transform group-hover:translate-x-0.5"
+        />
       </span>
       <span className="bg-muted block h-1.5 overflow-hidden rounded-full">
-        <span className="bg-primary block h-full rounded-full transition-[width]" style={{ width: `${progress}%` }} />
+        <span
+          className={cn('block h-full rounded-full transition-[width]', progress === 100 ? 'bg-emerald-500' : 'bg-primary')}
+          style={{ width: `${progress}%` }}
+        />
       </span>
       <span className="text-muted-foreground flex items-center gap-2 text-[12px]">
         <span>
@@ -63,7 +82,7 @@ const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue 
   )
 }
 
-export const ProjectStatus = ({ items, partial }: { items: ChatTask[]; partial: boolean }) => {
+export const ProjectStatus = ({ items }: { items: ChatTask[] }) => {
   const { done, total, blocked, progress } = progressOf(items)
   const people = [
     ...new Map(
@@ -78,10 +97,9 @@ export const ProjectStatus = ({ items, partial }: { items: ChatTask[]; partial: 
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
           <span className="font-medium tabular-nums">
-            {done} di {total} completati{partial && ' · parziale'}
+            {done} di {total} completati
           </span>
           {blocked > 0 && <span className="text-destructive font-medium">{blocked} da verificare</span>}
-          <span className="text-muted-foreground ml-auto font-medium tabular-nums">{progress}%</span>
         </div>
         <div className="relative">
           <progress className="sr-only" aria-label="Avanzamento" value={progress} max={100} />

@@ -1,30 +1,33 @@
 'use client'
 
-import { CircleCheckBig, Plus } from 'lucide-react'
-import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { CircleCheckBig } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
+import { z } from 'zod/mini'
 
-import { HOME_CHANNEL } from '@/lib/channels/policy'
-import { channelTasksPath } from '@/lib/spaces/routes'
+import {
+  contextualFilterOptions,
+  isFiltering,
+  matchesFilters,
+  matchesStatus,
+  NO_FILTERS,
+  NO_PROJECT,
+  MY_AGENTS,
+  UNASSIGNED,
+} from '@/lib/tasks/filters'
+import type { TaskFilters } from '@/lib/tasks/filters'
 import { compareTasks, concerns, mine, projectsOf } from '@/lib/tasks/overview'
 import type { TasksPage } from '@/lib/tasks/queries'
 import { LANES, laneFor } from '@/lib/tasks/state'
 import type { ChatTask, Directory, WorkspaceActor } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-import { DirectoryChannelSelect } from './channel-select'
 import { useDates } from './dates'
 import { Empty } from './empty'
 import { KANBAN, KANBAN_LANE, KANBAN_WIDTH, ROW_LIST } from './row-layout'
 import { TaskCard } from './task-card'
-import { NewTaskButton } from './task-composer'
-import type { TaskSeed } from './task-composer'
-import { TaskFilterBar } from './task-filter-bar'
+import { STATUS_LABELS, TaskFilterBar } from './task-filter-bar'
 import type { TaskLayout } from './task-filter-bar'
-import { isFiltering, matchesFilters, matchesStatus, NO_FILTERS } from './task-filters'
-import type { StatusFilter, TaskFilters } from './task-filters'
 import { ProjectCards, ProjectStatus } from './task-progress'
-import type { ProjectOverview } from './task-progress'
 import { useSpace } from './use-space'
 import { useWideEnough } from './use-wide-enough'
 
@@ -42,22 +45,6 @@ const belongsTo = (task: ChatTask, mode: TaskBoardMode, viewer: string) => {
   return mode.kind !== 'person' || concerns(task, mode.actor.handle)
 }
 
-const seedAssignee = (mode: TaskBoardMode, viewer: string) => {
-  if (mode.kind === 'mine') {
-    return viewer
-  }
-  return mode.kind === 'person' && mode.actor.canWrite !== false ? mode.actor.handle : undefined
-}
-
-const seedFor = (mode: TaskBoardMode, { scope, project }: TaskFilters, tasks: ChatTask[], viewer: string): TaskSeed => ({
-  channel: mode.kind === 'channel' ? mode.channel : scope || tasks[0]?.channel || HOME_CHANNEL,
-  project: mode.kind === 'project' ? mode.project : project || undefined,
-  assignee: seedAssignee(mode, viewer),
-})
-
-const involvedIn = (tasks: ChatTask[]) =>
-  new Set(tasks.flatMap((task) => [task.assignee, task.workingBy]).flatMap((involved) => (involved ? [involved.handle] : [])))
-
 const spansLanes = (tasks: ChatTask[]) => new Set(tasks.map((task) => laneFor(task.state).id)).size > 1
 
 interface TaskBoardProps {
@@ -65,119 +52,185 @@ interface TaskBoardProps {
   base: string
   tasks: TasksPage
   viewer: string
-  actors: Promise<WorkspaceActor[]>
   directory: Promise<Directory>
-  readOnly: boolean
 }
 
-export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory, readOnly }: TaskBoardProps) => {
+const boardQuery = (filters: TaskFilters, mode: TaskBoardMode) => {
+  const params = new URLSearchParams()
+  const local = { ...filters }
+  const { status, channel, project, priority, person } = filters
+  if (status !== 'all' && status !== 'open' && status !== 'decision') {
+    params.set('state', status)
+    local.status = 'all'
+  }
+  if (priority && priority !== 'normal') {
+    params.set('priority', priority)
+    local.priority = ''
+  }
+  if (channel) {
+    params.set('channel', channel)
+    local.channel = ''
+  }
+  if (project && project !== NO_PROJECT) {
+    params.set('project', project)
+    local.project = ''
+  }
+  if (person && person !== MY_AGENTS && person !== UNASSIGNED) {
+    params.set('person', person)
+    local.person = ''
+  }
+  if (!params.size) {
+    return { query: '', local }
+  }
+  if (mode.kind === 'channel') {
+    params.set('channel', mode.channel)
+  }
+  if (mode.kind === 'project') {
+    params.set('project', mode.project)
+  }
+  if (mode.kind === 'person') {
+    params.set('person', mode.actor.handle)
+  }
+  return { query: params.toString(), local }
+}
+
+const useBoardMatches = (query: string, page: TasksPage) => {
+  const space = useSpace()
+  const [result, setResult] = useState<{ url: string; page: TasksPage; ids: Set<string> } | null>(null)
+  const url = query ? `/api/spazi/${space}/tasks/matches?${query}` : ''
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const load = async () => {
+      if (!url) {
+        return
+      }
+      const response = await fetch(url, { signal, cache: 'no-store' })
+      if (!response.ok) {
+        return
+      }
+      const ids = z.array(z.string()).parse(await response.json())
+      if (!signal.aborted) {
+        setResult({ url, page, ids: new Set(ids) })
+      }
+    }
+    load().catch(() => null)
+    return () => {
+      controller.abort()
+    }
+  }, [url, page])
+  return result?.url === url && result.page === page ? result.ids : null
+}
+
+export const TaskBoard = ({ mode, base, tasks: page, viewer, directory }: TaskBoardProps) => {
   const { today: localDay } = useDates()
   const today = localDay ?? ''
   const inChannel = mode.kind === 'channel'
   const personal = mode.kind === 'mine'
-  const router = useRouter()
-  const space = useSpace()
+  const allTasksHeadingId = useId()
+
   const [pane, wide] = useWideEnough(KANBAN_WIDTH)
   const [preferred, setPreferred] = useState<TaskLayout | null>(null)
-  const [filters, setFilters] = useState<TaskFilters>({ ...NO_FILTERS, status: personal ? 'open' : 'all' })
+  const defaults: TaskFilters = { ...NO_FILTERS, status: personal ? 'open' : 'all' }
+  const [filters, setFilters] = useState(defaults)
+  const emptyTitle = personal ? 'Sei in pari' : 'Nessun task'
+  const filtering = isFiltering(filters, defaults.status)
   const [expanded, setExpanded] = useState(false)
   const change = (patch: Partial<TaskFilters>) => {
     setFilters((current) => ({ ...current, ...patch }))
   }
   const reset = () => {
-    setFilters(NO_FILTERS)
+    setFilters(defaults)
   }
-  const more = Boolean(page.next)
-  const tasks = page.items.filter((task) => belongsTo(task, mode, viewer) && (!filters.scope || task.channel === filters.scope))
+
+  const perspective = { viewer, today }
+  const tasks = page.items.filter((task) => belongsTo(task, mode, viewer))
   const projects = projectsOf(tasks)
-  const visible = tasks.filter((task) => matchesFilters(task, filters, { viewer, today })).toSorted(compareTasks)
+  const hidden = { channel: inChannel, person: mode.kind === 'person', project: mode.kind === 'project' }
+  const options = contextualFilterOptions(tasks, filters, { ...perspective, defaultStatus: defaults.status, hidden })
+  const withoutStatus = personal ? tasks.filter((task) => matchesFilters(task, { ...filters, status: 'all' }, perspective)) : []
+  const statusItems = options.statuses.map((value) => {
+    const label = STATUS_LABELS[value]
+    if (!personal) {
+      return { value, label }
+    }
+    const count = withoutStatus.filter((task) => matchesStatus(task, value, perspective)).length
+    return { value, label: `${label} · ${count}` }
+  })
+  const { query, local } = boardQuery(filters, mode)
+  const ids = useBoardMatches(query, page)
+  const visible = tasks
+    .filter((task) => (!ids || ids.has(task.id)) && matchesFilters(task, ids ? local : filters, perspective))
+    .toSorted(compareTasks)
   const layout = preferred ?? (!personal && wide && spansLanes(visible) ? 'kanban' : 'list')
+  const showAllTasksSection = mode.kind === 'all' && tasks.length > 0
+  const boardContent = (
+    <>
+      <TaskFilterBar
+        statusItems={statusItems}
+        filters={filters}
+        options={options}
+        viewer={viewer}
+        directory={directory}
+        onChange={change}
+        onReset={filtering ? reset : undefined}
+        expanded={expanded}
+        onToggle={() => {
+          setExpanded((current) => !current)
+        }}
+        layout={layout}
+        onLayout={setPreferred}
+      />
+      {visible.length > 0 && (
+        <TaskResults
+          layout={layout}
+          tasks={visible}
+          base={base}
+          showChannel={!inChannel}
+          showProject={mode.kind !== 'project'}
+          nested={showAllTasksSection}
+        />
+      )}
+      {!visible.length && (
+        <div className="pt-[5vh]">
+          <Empty icon={CircleCheckBig} title={filtering ? 'Nessun task corrispondente' : emptyTitle} />
+        </div>
+      )}
+    </>
+  )
   return (
     <div className="scroll-pane @container" ref={pane}>
-      <div className="page space-y-5">
-        <BoardOverview
-          mode={mode}
-          tasks={tasks}
-          projects={projects}
-          partial={more}
-          viewer={viewer}
-          today={today}
-          status={filters.status}
-          onChange={(status) => {
-            change({ status })
-          }}
-        />
-        <TaskFilterBar
-          filters={filters}
-          onChange={change}
-          onReset={reset}
-          expanded={expanded}
-          onToggle={() => {
-            setExpanded(!expanded)
-          }}
-          layout={layout}
-          onLayout={setPreferred}
-          hidden={{ channel: inChannel, person: mode.kind === 'person', project: mode.kind === 'project' }}
-          directory={directory}
-          actors={actors}
-          related={involvedIn(tasks)}
-          projects={projects.map(({ name }) => name)}
-        />
-        {more && <p className="subtle">Sono caricati solo i primi {page.items.length} task: conteggi e filtri non includono gli altri.</p>}
-        {page.channelRequired === true && (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="subtle">Canale richiesto</p>
-            <DirectoryChannelSelect
-              directory={directory}
-              compact
-              className="min-w-40"
-              label="Scegli un canale"
-              value=""
-              onChange={(value) => {
-                router.push(channelTasksPath(space, value))
-              }}
-            />
-          </div>
-        )}
-        {page.channelRequired !== true && visible.length > 0 && (
-          <TaskResults layout={layout} tasks={visible} base={base} showChannel={!inChannel} showProject={mode.kind !== 'project'} />
-        )}
-        {page.channelRequired !== true && !visible.length && (
-          <NoTasks
-            title={personal ? 'Sei in pari' : 'Nessun task'}
-            filteredOut={tasks.length > 0 || more}
-            onReset={isFiltering(filters) && tasks.length > 0 ? reset : undefined}
-            seed={seedFor(mode, filters, tasks, viewer)}
-            directory={directory}
-            readOnly={readOnly}
-            base={base}
-            tasks={inChannel ? page : undefined}
-          />
+      <div className="page space-y-6">
+        <BoardOverview mode={mode} tasks={tasks} projects={projects} />
+        {showAllTasksSection ? (
+          <section aria-labelledby={allTasksHeadingId} className={cn('space-y-4', projects.length > 0 && 'border-t pt-6')}>
+            <div className="flex items-baseline gap-2">
+              <h2 id={allTasksHeadingId} className="text-[15px] font-semibold tracking-[-.015em]">
+                Tutti i task
+              </h2>
+              <span className="text-muted-foreground text-xs font-medium tabular-nums">
+                {filtering ? `${visible.length} di ${tasks.length}` : tasks.length}
+              </span>
+            </div>
+            {boardContent}
+          </section>
+        ) : (
+          <div className="space-y-5">{boardContent}</div>
         )}
       </div>
     </div>
   )
 }
 
-const COUNTERS = [
-  ['mine', 'Assegnati a me'],
-  ['agents', 'I miei agenti'],
-  ['decision', 'Da decidere'],
-  ['overdue', 'In ritardo'],
-] as const satisfies readonly (readonly [StatusFilter, string])[]
-
-interface BoardOverviewProps extends PersonalCountersProps {
+interface BoardOverviewProps {
   mode: TaskBoardMode
-  projects: ProjectOverview[]
+  tasks: ChatTask[]
+  projects: ReturnType<typeof projectsOf>
 }
 
-const BoardOverview = ({ mode, projects, ...counters }: BoardOverviewProps) => {
-  const { tasks, partial } = counters
-  if (mode.kind === 'mine') {
-    return <PersonalCounters {...counters} />
-  }
+const BoardOverview = ({ mode, tasks, projects }: BoardOverviewProps) => {
   if (mode.kind === 'project' && tasks.length > 0) {
-    return <ProjectStatus items={tasks} partial={partial} />
+    return <ProjectStatus items={tasks} />
   }
   if (mode.kind === 'all' && projects.length > 0) {
     return <ProjectCards projects={projects} />
@@ -188,81 +241,18 @@ const BoardOverview = ({ mode, projects, ...counters }: BoardOverviewProps) => {
   return null
 }
 
-interface PersonalCountersProps {
-  tasks: ChatTask[]
-  partial: boolean
-  viewer: string
-  today: string
-  status: StatusFilter
-  onChange: (status: StatusFilter) => void
-}
-
-const PersonalCounters = ({ tasks, partial, viewer, today, status, onChange }: PersonalCountersProps) => (
-  <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
-    {COUNTERS.map(([key, title]) => (
-      <button
-        type="button"
-        key={key}
-        className={cn(
-          'hover:bg-muted flex flex-col gap-1 rounded-xl border p-3.5 text-left',
-          status === key && 'border-primary/40 bg-accent/70'
-        )}
-        aria-pressed={status === key}
-        onClick={() => {
-          onChange(status === key ? 'open' : key)
-        }}
-      >
-        <span className="text-muted-foreground text-[13px]">{title}</span>
-        <span className="text-[23px] leading-7 font-semibold tracking-tight tabular-nums">
-          {tasks.filter((task) => matchesStatus(task, key, { viewer, today })).length}
-          {partial && '+'}
-        </span>
-      </button>
-    ))}
-  </div>
-)
-
-interface NoTasksProps {
-  title: string
-  filteredOut: boolean
-  onReset?: () => void
-  seed: TaskSeed
-  directory: Promise<Directory>
-  readOnly: boolean
-  base: string
-  tasks?: TasksPage
-}
-
-const NoTasks = ({ title, filteredOut, onReset, readOnly, ...newTask }: NoTasksProps) => {
-  const reset = onReset && (
-    <button type="button" className="button" onClick={onReset}>
-      Azzera filtri
-    </button>
-  )
-  const create = readOnly ? undefined : (
-    <NewTaskButton {...newTask} className="button primary">
-      <Plus />
-      Nuovo task
-    </NewTaskButton>
-  )
-  return (
-    <div className="pt-[5vh]">
-      <Empty icon={CircleCheckBig} title={filteredOut ? 'Nessun task corrispondente' : title} action={reset ?? create} />
-    </div>
-  )
-}
-
 interface TaskResultsProps {
   tasks: ChatTask[]
   base: string
   showChannel: boolean
   showProject: boolean
+  nested: boolean
 }
 
 const TaskResults = ({ layout, ...results }: TaskResultsProps & { layout: TaskLayout }) =>
   layout === 'list' ? <TaskRows {...results} /> : <Kanban {...results} />
 
-const TaskRows = ({ tasks, base, showChannel, showProject }: TaskResultsProps) => (
+const TaskRows = ({ tasks, base, showChannel, showProject }: Omit<TaskResultsProps, 'nested'>) => (
   <div className={ROW_LIST}>
     {tasks.map((task) => (
       <TaskCard task={task} key={task.id} base={base} row showChannel={showChannel} showProject={showProject} />
@@ -270,24 +260,27 @@ const TaskRows = ({ tasks, base, showChannel, showProject }: TaskResultsProps) =
   </div>
 )
 
-const Kanban = ({ tasks, base, showChannel, showProject }: TaskResultsProps) => (
-  <div className={KANBAN}>
-    {LANES.map(({ id, name, tone }) => {
-      const items = tasks.filter((task) => laneFor(task.state).id === id)
-      return (
-        <section key={id} className={KANBAN_LANE}>
-          <h2 className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
-            <span className={cn('size-2 rounded-full', tone)} />
-            {name}
-            <span className="text-muted-foreground ml-auto text-[12px] font-medium tabular-nums">{items.length}</span>
-          </h2>
-          {items.length ? (
-            items.map((task) => <TaskCard key={task.id} task={task} base={base} showChannel={showChannel} showProject={showProject} />)
-          ) : (
-            <p className="text-muted-foreground rounded-xl border border-dashed py-5 text-center text-xs">Nessun task</p>
-          )}
-        </section>
-      )
-    })}
-  </div>
-)
+const Kanban = ({ tasks, base, showChannel, showProject, nested }: TaskResultsProps) => {
+  const Heading = nested ? 'h3' : 'h2'
+  return (
+    <div className={KANBAN}>
+      {LANES.map(({ id, name, tone }) => {
+        const items = tasks.filter((task) => laneFor(task.state).id === id)
+        return (
+          <section key={id} className={KANBAN_LANE}>
+            <Heading className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
+              <span className={cn('size-2 rounded-full', tone)} />
+              {name}
+              <span className="text-muted-foreground ml-auto text-[12px] font-medium tabular-nums">{items.length}</span>
+            </Heading>
+            {items.length ? (
+              items.map((task) => <TaskCard key={task.id} task={task} base={base} showChannel={showChannel} showProject={showProject} />)
+            ) : (
+              <p className="text-muted-foreground rounded-xl border border-dashed py-5 text-center text-xs">Nessun task</p>
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
+}

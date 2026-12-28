@@ -45,15 +45,17 @@ export const submitted =
   }
 
 interface ActionFormProps {
+  id?: string
   action: FormAction
   onSuccess?: (result: ActionDone) => void
   confirm?: string
   effects?: string[]
+  acknowledge?: boolean
   className?: string
   children: ReactNode | ((values: FormValues) => ReactNode)
 }
 
-export const ActionForm = ({ action, onSuccess, confirm, effects, className, children }: ActionFormProps) => {
+export const ActionForm = ({ id, action, onSuccess, confirm, effects, acknowledge = true, className, children }: ActionFormProps) => {
   const [asking, setAsking] = useState(false)
   const [state, formAction, pending] = useActionState(
     submitted(action, (result) => {
@@ -73,6 +75,7 @@ export const ActionForm = ({ action, onSuccess, confirm, effects, className, chi
   }
   return (
     <form
+      id={id}
       action={formAction}
       onSubmit={submit}
       onChange={() => {
@@ -87,6 +90,7 @@ export const ActionForm = ({ action, onSuccess, confirm, effects, className, chi
           <Confirmation
             text={confirm}
             effects={effects}
+            acknowledge={acknowledge}
             back={() => {
               setAsking(false)
             }}
@@ -110,7 +114,17 @@ export const ActionForm = ({ action, onSuccess, confirm, effects, className, chi
   )
 }
 
-const Confirmation = ({ text, effects, back }: { text: string; effects?: string[]; back: () => void }) => {
+const Confirmation = ({
+  text,
+  effects,
+  acknowledge,
+  back,
+}: {
+  text: string
+  effects?: string[]
+  acknowledge: boolean
+  back: () => void
+}) => {
   const [approved, setApproved] = useState(false)
   const effectsId = useId()
   return (
@@ -122,21 +136,25 @@ const Confirmation = ({ text, effects, back }: { text: string; effects?: string[
           ))}
         </ul>
       )}
-      <label className="flex items-start gap-2">
-        <input
-          className="mt-1 size-4 shrink-0"
-          type="checkbox"
-          required
-          aria-describedby={effects && effectsId}
-          checked={approved}
-          onChange={(e) => {
-            setApproved(e.target.checked)
-          }}
-        />
-        {text}
-      </label>
+      {acknowledge ? (
+        <label className="flex items-start gap-2">
+          <input
+            className="mt-1 size-4 shrink-0"
+            type="checkbox"
+            required
+            aria-describedby={effects && effectsId}
+            checked={approved}
+            onChange={(e) => {
+              setApproved(e.target.checked)
+            }}
+          />
+          {text}
+        </label>
+      ) : (
+        <p className={effects ? 'font-medium' : undefined}>{text}</p>
+      )}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="submit" className="button small danger" disabled={!approved}>
+        <button type="submit" className="button small danger" disabled={acknowledge && !approved}>
           Conferma
         </button>
         <button type="button" className="button small" onClick={back}>

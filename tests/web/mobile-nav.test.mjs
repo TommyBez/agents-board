@@ -83,7 +83,7 @@ test('on a phone the sidebar is a drawer and a thread covers the list', { timeou
     ['/spazi/interno/c/generale', 'generale'],
     [`/spazi/interno/c/generale/conversazione/${id}`, 'generale'],
     ['/spazi/interno/c/generale/task', 'generale'],
-    ['/spazi/interno/posta', 'In arrivo'],
+    ['/spazi/interno/posta', 'Posta'],
     ['/spazi/interno/lavoro', 'Il mio lavoro'],
     ['/spazi/interno/progetti', 'Progetti'],
     ['/spazi/interno/programmati', 'Programmati'],

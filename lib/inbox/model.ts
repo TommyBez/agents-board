@@ -1,8 +1,10 @@
-import type { ChatMessage } from '../types'
+import { snippet } from '../messages/snippet'
+import { withoutExpectedResult } from '../tasks/expected-result'
+import type { ChatMessage, Page } from '../types'
 
 export const INBOX_VIEWS = ['all', 'unread', 'snoozed'] as const
 export type InboxView = (typeof INBOX_VIEWS)[number]
-export const INBOX_LIMIT = 120
+export const INBOX_PAGE = 40
 
 export const INBOX_ACTIONS = ['add', 'read', 'unread', 'remove', 'snooze', 'unsnooze', 'follow', 'unfollow'] as const
 type InboxAction = (typeof INBOX_ACTIONS)[number]
@@ -14,6 +16,7 @@ export type InboxChange =
   | { action: (typeof FOLLOW_ACTIONS)[number]; channel: string }
 
 export interface InboxRow {
+  version: number
   id: string
   thread: string
   first: ChatMessage
@@ -26,6 +29,14 @@ export interface InboxRow {
   at: string
 }
 
+export type InboxPage = Page<InboxRow> & { feed: string | null }
+
+export interface InboxPreview {
+  author: ChatMessage['author']
+  text: string
+  context: string | null
+}
+
 export interface UnreadSummary {
   count: number
   more: boolean
@@ -34,6 +45,15 @@ export interface UnreadSummary {
 }
 
 export const isUnread = (item: Pick<InboxRow, 'unread' | 'unreadTask'>) => item.unread > 0 || item.unreadTask !== null
+
+export const inboxPreview = ({ first, last }: Pick<InboxRow, 'first' | 'last'>): InboxPreview => {
+  const firstText = first.deleted ? '' : snippet(withoutExpectedResult(first.text))
+  const lastText = last.deleted ? '' : snippet(withoutExpectedResult(last.text))
+  if (last.id !== first.id && lastText !== '') {
+    return { author: last.author, text: lastText, context: firstText || null }
+  }
+  return { author: first.author, text: firstText, context: null }
+}
 
 interface InboxRowState {
   unread: boolean
