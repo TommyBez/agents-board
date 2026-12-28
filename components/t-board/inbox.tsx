@@ -80,6 +80,6 @@ export const InboxHeader = ({ space, actors, directory }: InboxHeaderProps) => (
   </>
 )
 
-export const Inbox = ({ view, rows, next }: { view: InboxView; rows: Row[]; next: string | null }) => (
-  <InboxList view={view} rows={rows} next={next} />
+export const Inbox = ({ view, rows, next, feed }: { view: InboxView; rows: Row[]; next: string | null; feed: string | null }) => (
+  <InboxList view={view} rows={rows} next={next} feed={feed} />
 )

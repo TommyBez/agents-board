@@ -398,6 +398,11 @@ const ThreadNotificationControl = ({
     () => isMuted(muteKey),
     () => false
   )
+  useLayoutEffect(() => {
+    if (resolved.state === 'followed' && isMuted(muteKey)) {
+      rememberMute(muteKey, false)
+    }
+  }, [muteKey, resolved.state])
   const [optimistic, setOptimistic] = useOptimistic<ThreadNotificationState | null>(null)
   const state = effectiveThreadNotification(resolved, locallyMuted, optimistic)
   const view = threadNotificationView(state, resolved.channelFollowed, channel)
@@ -409,7 +414,7 @@ const ThreadNotificationControl = ({
         toast(result.error)
         return
       }
-      rememberMute(muteKey, action === 'unfollow')
+      rememberMute(muteKey, action === 'unfollow' && resolved.channelFollowed)
       toast(notice)
     })
   }

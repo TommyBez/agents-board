@@ -2,6 +2,7 @@ import 'server-only'
 import type { Board, ScheduleView } from '@vercel/board'
 
 import { boardDeployment } from '@/lib/board/connection'
+import { asBoardError } from '@/lib/board/errors'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { scopedBoard } from '@/lib/board/scope'
@@ -99,6 +100,8 @@ export const scheduleMessage = async (
 
 type ScheduleChange = { now: true } | { now: false; text: string; at: string; every?: Repeat | 'keep' }
 
+const deliveryMissing = (error: unknown, next: string) => asBoardError(error)?.code === 'post_not_found' && isFuture(next)
+
 export const changeSchedule = async (session: SpaceSession, id: string, next: string, change: ScheduleChange) => {
   const { member, access } = session
   const own = await ownSchedules(access, member.handle)
@@ -125,10 +128,14 @@ export const changeSchedule = async (session: SpaceSession, id: string, next: st
     try {
       message = original.re === null ? await board.post(channel.path, immediate) : await board.reply(original.re, immediate)
     } catch (error) {
-      if (isFuture(next) && !(await rootContaining(immediate.id, access))) {
-        await board.schedule(destination, { ...payload, at: next, ...remaining(original) })
+      try {
+        message = await board.posted(immediate.id)
+      } catch (lookupError) {
+        if (deliveryMissing(lookupError, next)) {
+          await board.schedule(destination, { ...payload, at: next, ...remaining(original) })
+        }
+        throw error
       }
-      throw error
     }
     await devMessagePosted(devAuthor(session), message, root)
     return

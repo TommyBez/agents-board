@@ -1,9 +1,19 @@
 'use client'
 
 import { CircleCheckBig } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { z } from 'zod/mini'
 
-import { contextualFilterOptions, isFiltering, matchesFilters, matchesStatus, NO_FILTERS } from '@/lib/tasks/filters'
+import {
+  contextualFilterOptions,
+  isFiltering,
+  matchesFilters,
+  matchesStatus,
+  NO_FILTERS,
+  NO_PROJECT,
+  MY_AGENTS,
+  UNASSIGNED,
+} from '@/lib/tasks/filters'
 import type { TaskFilters } from '@/lib/tasks/filters'
 import { compareTasks, concerns, mine, projectsOf } from '@/lib/tasks/overview'
 import type { TasksPage } from '@/lib/tasks/queries'
@@ -18,6 +28,7 @@ import { TaskCard } from './task-card'
 import { STATUS_LABELS, TaskFilterBar } from './task-filter-bar'
 import type { TaskLayout } from './task-filter-bar'
 import { ProjectCards, ProjectStatus } from './task-progress'
+import { useSpace } from './use-space'
 import { useWideEnough } from './use-wide-enough'
 
 export type TaskBoardMode =
@@ -42,6 +53,73 @@ interface TaskBoardProps {
   tasks: TasksPage
   viewer: string
   directory: Promise<Directory>
+}
+
+const boardQuery = (filters: TaskFilters, mode: TaskBoardMode) => {
+  const params = new URLSearchParams()
+  const local = { ...filters }
+  const { status, channel, project, priority, person } = filters
+  if (status !== 'all' && status !== 'open' && status !== 'decision') {
+    params.set('state', status)
+    local.status = 'all'
+  }
+  if (priority && priority !== 'normal') {
+    params.set('priority', priority)
+    local.priority = ''
+  }
+  if (channel) {
+    params.set('channel', channel)
+    local.channel = ''
+  }
+  if (project && project !== NO_PROJECT) {
+    params.set('project', project)
+    local.project = ''
+  }
+  if (person && person !== MY_AGENTS && person !== UNASSIGNED) {
+    params.set('person', person)
+    local.person = ''
+  }
+  if (!params.size) {
+    return { query: '', local }
+  }
+  if (mode.kind === 'channel') {
+    params.set('channel', mode.channel)
+  }
+  if (mode.kind === 'project') {
+    params.set('project', mode.project)
+  }
+  if (mode.kind === 'person') {
+    params.set('person', mode.actor.handle)
+  }
+  return { query: params.toString(), local }
+}
+
+const useBoardMatches = (query: string, page: TasksPage) => {
+  const space = useSpace()
+  const [result, setResult] = useState<{ url: string; page: TasksPage; ids: Set<string> } | null>(null)
+  const url = query ? `/api/spazi/${space}/tasks/matches?${query}` : ''
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const load = async () => {
+      if (!url) {
+        return
+      }
+      const response = await fetch(url, { signal, cache: 'no-store' })
+      if (!response.ok) {
+        return
+      }
+      const ids = z.array(z.string()).parse(await response.json())
+      if (!signal.aborted) {
+        setResult({ url, page, ids: new Set(ids) })
+      }
+    }
+    load().catch(() => null)
+    return () => {
+      controller.abort()
+    }
+  }, [url, page])
+  return result?.url === url && result.page === page ? result.ids : null
 }
 
 export const TaskBoard = ({ mode, base, tasks: page, viewer, directory }: TaskBoardProps) => {
@@ -79,7 +157,11 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, directory }: TaskBo
     const count = withoutStatus.filter((task) => matchesStatus(task, value, perspective)).length
     return { value, label: `${label} · ${count}` }
   })
-  const visible = tasks.filter((task) => matchesFilters(task, filters, perspective)).toSorted(compareTasks)
+  const { query, local } = boardQuery(filters, mode)
+  const ids = useBoardMatches(query, page)
+  const visible = tasks
+    .filter((task) => (!ids || ids.has(task.id)) && matchesFilters(task, ids ? local : filters, perspective))
+    .toSorted(compareTasks)
   const layout = preferred ?? (!personal && wide && spansLanes(visible) ? 'kanban' : 'list')
   const showAllTasksSection = mode.kind === 'all' && tasks.length > 0
   const boardContent = (

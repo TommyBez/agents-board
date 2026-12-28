@@ -37,10 +37,9 @@ const kindOf = ({ unreadTask, reasons }: Row) =>
 interface InboxRowProps {
   row: Row
   view: InboxView
-  onChanged?: (row: Row, change: InboxChange) => void
 }
 
-export const InboxRow = ({ row, view, onChanged }: InboxRowProps) => {
+export const InboxRow = ({ row, view }: InboxRowProps) => {
   const space = useSpace()
   const [pending, start] = useTransition()
   const { fullDate, shortDate } = useDates()
@@ -61,7 +60,6 @@ export const InboxRow = ({ row, view, onChanged }: InboxRowProps) => {
       apply(input)
       const result = await attempt(async () => await updateInbox({ space, ...input }))
       if (result.ok) {
-        onChanged?.(row, input)
         if (input.action === 'remove' || input.action === 'snooze') {
           const removed = input.action === 'remove'
           toast(removed ? 'Rimosso dalla posta' : 'Conversazione posticipata', {
@@ -70,9 +68,7 @@ export const InboxRow = ({ row, view, onChanged }: InboxRowProps) => {
               onAction: async () => {
                 const undo: InboxChange = { id: row.id, action: removed ? 'add' : 'unsnooze' }
                 const outcome = await attempt(async () => await updateInbox({ space, ...undo }))
-                if (outcome.ok) {
-                  onChanged?.(row, undo)
-                } else {
+                if (!outcome.ok) {
                   toast(outcome.error)
                 }
               },

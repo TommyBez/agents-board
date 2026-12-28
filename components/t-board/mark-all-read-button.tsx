@@ -7,7 +7,7 @@ import { useTransition } from 'react'
 import { attempt } from '@/components/ui/action-form'
 import { markAllInboxRead } from '@/lib/inbox/actions'
 
-import { keptUnread, notifyInbox } from './kept-unread'
+import { keptUnread } from './kept-unread'
 
 export const MarkAllReadButton = ({ space }: { space: string }) => {
   const [pending, start] = useTransition()
@@ -20,9 +20,7 @@ export const MarkAllReadButton = ({ space }: { space: string }) => {
         keptUnread.clear()
         start(async () => {
           const result = await attempt(async () => await markAllInboxRead({ space }))
-          if (result.ok) {
-            notifyInbox({ type: 'read-all', space })
-          } else {
+          if (!result.ok) {
             toast(result.error)
           }
         })

@@ -2,6 +2,10 @@
 
 T-Board is a Next.js workspace, an MCP server and an eve agent (`agent/`) on top of Vercel Board and PostgreSQL. [README.md](README.md) explains the product, the environment variables and the setup.
 
+## Native capabilities first
+
+Before implementing infrastructure, check the installed Vercel Board, Eve and `@eve/board` SDKs, their bundled documentation and existing project integrations. Use native APIs when they satisfy the requirement and preserve space permissions. For custom behavior, explain the missing capability or constraint in the PR and cover it with a regression test.
+
 ## Checks
 
 ```bash

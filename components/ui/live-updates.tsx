@@ -12,10 +12,11 @@ const CHANGE_PAUSE_MS = 1000
 const SWEEP_MS = 60_000
 const MAX_BACKOFF_MS = 30_000
 
-export const LiveUpdates = ({ space }: { space: string }) => {
+export const LiveUpdates = ({ space, inboxCursor }: { space: string; inboxCursor?: string }) => {
   const router = useRouter()
   const [offline, setOffline] = useState(false)
-  const cursor = useRef('')
+  const cursor = useRef(inboxCursor ?? '')
+  const inbox = inboxCursor !== undefined
   useEffect(() => {
     const refresh = () => {
       startTransition(() => {
@@ -39,6 +40,9 @@ export const LiveUpdates = ({ space }: { space: string }) => {
     }
     const poll = async (signal: AbortSignal) => {
       const query = new URLSearchParams(cursor.current ? { after: cursor.current } : {})
+      if (inbox) {
+        query.set('feed', 'inbox')
+      }
       try {
         const response = await fetch(`/api/spazi/${space}/activity?${query}`, { signal, cache: 'no-store' })
         if (signal.aborted) {
@@ -89,7 +93,9 @@ export const LiveUpdates = ({ space }: { space: string }) => {
       failures = 0
       setOffline(false)
       controller = new AbortController()
-      sweep = setInterval(refresh, SWEEP_MS)
+      if (!inbox) {
+        sweep = setInterval(refresh, SWEEP_MS)
+      }
       void poll(controller.signal)
     }
     start()
@@ -102,8 +108,9 @@ export const LiveUpdates = ({ space }: { space: string }) => {
       window.removeEventListener('online', start)
       window.removeEventListener('offline', start)
     }
-  }, [router, space])
+  }, [router, space, inbox])
   return (
+    !inbox &&
     offline && (
       <output className="text-sidebar-muted flex items-center gap-1.5 px-2.5 pb-1 text-xs">
         <span className="size-1.5 rounded-full bg-amber-500" />

@@ -55,7 +55,7 @@ export const workspaceInbox = async (handle: string, access: ChannelAccess, view
     return await inboxItems(boards[i], view, size, position === '' ? undefined : position)
   }
   const batches = await Promise.all(
-    positions.map(async (position, i) => (position === null ? { items: [], older: null } : await load(i, limit)))
+    positions.map(async (position, i) => (position === null ? { items: [], older: null, cursor: null } : await load(i, limit)))
   )
   const top = batches
     .flatMap(({ items }, i) => items.map((item) => ({ item, i })))
@@ -83,7 +83,11 @@ export const workspaceInbox = async (handle: string, access: ChannelAccess, view
     })
   )
   const live = await access.recheck()
-  return { items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)), older: nextPosition(next) }
+  return {
+    items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)),
+    older: nextPosition(next),
+    cursor: nextPosition(batches.map((batch) => batch.cursor)),
+  }
 }
 
 export const collectInbox = async (
@@ -94,14 +98,16 @@ export const collectInbox = async (
   pageSize = limit,
   before?: string
 ) => {
+  let feed: string | null = null
   const { items, next } = await collectPages(
     async (cursor, collected) => {
       const page = await workspaceInbox(handle, access, view, Math.min(pageSize, limit - collected), cursor)
+      feed ??= page.cursor
       return { items: page.items, cursor: page.older === cursor ? null : page.older }
     },
     { maxItems: limit, maxPages: Math.max(10, Math.ceil(limit / Math.max(1, pageSize)) * 3), cursor: before }
   )
-  return { items, next, more: Boolean(next) }
+  return { items, next, feed, more: Boolean(next) }
 }
 
 export const inboxRows = async (
@@ -110,12 +116,12 @@ export const inboxRows = async (
   { before, limit = INBOX_PAGE }: { before?: string; limit?: number } = {}
 ): Promise<InboxPage> => {
   const { member, access } = session
-  const [{ items, next }, rendererOf] = await Promise.all([
+  const [{ items, next, feed }, rendererOf] = await Promise.all([
     collectInbox(member.handle, access, view, limit, INBOX_PAGE, before),
     messageRenderer(session),
   ])
   const render = await rendererOf(items.flatMap(({ first, last }) => [first, last]))
-  return { items: items.map((item) => inboxItem(item, render)), next }
+  return { items: items.map((item) => ({ ...inboxItem(item, render), version: item.version })), next, feed }
 }
 
 export const unreadSummary = async ({ member, access, preview }: SpaceSession): Promise<UnreadSummary> => {

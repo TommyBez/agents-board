@@ -43,6 +43,7 @@ const message: z.ZodMiniType<ChatMessage> = z.object({
 })
 
 const inboxRow: z.ZodMiniType<InboxRow> = z.object({
+  version: z.number(),
   id: z.string(),
   thread: z.string(),
   first: message,
@@ -56,6 +57,7 @@ const inboxRow: z.ZodMiniType<InboxRow> = z.object({
 })
 
 export const inboxPageSchema: z.ZodMiniType<InboxPage> = z.object({
+  feed: z.nullable(z.string()),
   items: z.array(inboxRow),
   next: z.nullable(z.string()),
 })

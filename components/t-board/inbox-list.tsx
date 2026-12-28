@@ -7,12 +7,11 @@ import { useEffect, useState } from 'react'
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { ErrorNote } from '@/components/ui/error-note'
 import { collectPages } from '@/lib/board/pages'
-import type { InboxChange, InboxRow as Row, InboxView } from '@/lib/inbox/model'
+import type { InboxRow as Row, InboxView } from '@/lib/inbox/model'
 
 import { Empty } from './empty'
 import { inboxPageSchema } from './inbox-page'
 import { InboxRow } from './inbox-row'
-import { subscribeInbox } from './kept-unread'
 import { ROW_LIST } from './row-layout'
 import { useSpace } from './use-space'
 
@@ -22,79 +21,20 @@ const EMPTY_TITLES: Record<InboxView, string> = {
   snoozed: 'Nessuna conversazione posticipata',
 }
 
-const markRowRead = (row: Row): Row => ({ ...row, unread: 0, unreadFrom: null, unreadTask: null })
-
-const applyToExtra = (items: Row[], row: Row, change: InboxChange, view: InboxView): Row[] => {
-  if ('channel' in change) {
-    return items
-  }
-  const present = items.some((item) => item.id === row.id)
-  if (change.action === 'read') {
-    return view === 'unread'
-      ? items.filter((item) => item.id !== row.id)
-      : items.map((item) => (item.id === row.id ? markRowRead(item) : item))
-  }
-  if (change.action === 'unread') {
-    return items.map((item) => (item.id === row.id ? { ...item, unread: Math.max(item.unread, 1) } : item))
-  }
-  if (change.action === 'remove') {
-    return items.filter((item) => item.id !== row.id)
-  }
-  if (change.action === 'snooze') {
-    return view === 'snoozed'
-      ? items.map((item) => (item.id === row.id ? { ...item, snoozed: change.until } : item))
-      : items.filter((item) => item.id !== row.id)
-  }
-  if (change.action === 'unsnooze') {
-    if (view === 'snoozed') {
-      return items.filter((item) => item.id !== row.id)
-    }
-    if (present) {
-      return items.map((item) => (item.id === row.id ? { ...item, snoozed: null } : item))
-    }
-    return [...items, { ...row, snoozed: null }].toSorted((a, b) => b.at.localeCompare(a.at))
-  }
-  if (change.action === 'add' && !present) {
-    return [...items, row].toSorted((a, b) => b.at.localeCompare(a.at))
-  }
-  return items
-}
-
 interface InboxListProps {
+  feed: string | null
   view: InboxView
   rows: Row[]
   next: string | null
 }
 
-export const InboxList = ({ view, rows, next }: InboxListProps) => {
+export const InboxList = ({ view, rows, next, feed }: InboxListProps) => {
   const space = useSpace()
   const router = useRouter()
   const [extra, setExtra] = useState<Row[]>([])
   const [depth, setDepth] = useState(0)
-  const [loaded, setLoaded] = useState<{ after: string; next: string | null; depth: number } | null>(null)
+  const [loaded, setLoaded] = useState<{ feed: string | null; after: string; next: string | null; depth: number } | null>(null)
   const [error, setError] = useState<{ message: string; stale: boolean; denied?: boolean } | null>(null)
-
-  useEffect(
-    () =>
-      subscribeInbox((event) => {
-        if (event.type === 'read') {
-          setExtra((current) =>
-            view === 'unread'
-              ? current.filter((item) => item.id !== event.id)
-              : current.map((item) => (item.id === event.id ? markRowRead(item) : item))
-          )
-        } else if (event.space === space) {
-          if (view === 'unread') {
-            setExtra([])
-            setLoaded(null)
-            setDepth(0)
-          } else {
-            setExtra((current) => current.map(markRowRead))
-          }
-        }
-      }),
-    [space, view]
-  )
 
   if (next === null && depth > 0) {
     setDepth(0)
@@ -102,7 +42,7 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
     setExtra([])
     setError(null)
   }
-  const active = loaded?.after === next ? loaded : null
+  const active = loaded?.after === next && loaded.feed === feed ? loaded : null
   const cursor = active ? active.next : next
   const count = active?.depth ?? 0
   const loading = cursor !== null && count < depth && error === null
@@ -131,11 +71,13 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
         const items = count === 0 ? [] : previous
         const byId = new Map(items.map((item) => [item.id, item]))
         for (const item of page.items) {
-          byId.set(item.id, item)
+          if ((byId.get(item.id)?.version ?? -1) <= item.version) {
+            byId.set(item.id, item)
+          }
         }
         return [...byId.values()]
       })
-      setLoaded({ after: next, next: page.next, depth })
+      setLoaded({ feed, after: next, next: page.next, depth })
     }
     load().catch((error_: unknown) => {
       if (signal.aborted) {
@@ -153,7 +95,7 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
     return () => {
       controller.abort()
     }
-  }, [count, cursor, depth, loading, next, space, view])
+  }, [count, cursor, depth, feed, loading, next, space, view])
 
   const initialIds = new Set(rows.map((row) => row.id))
   const combined = next === null ? rows : [...rows, ...extra.filter((row) => !initialIds.has(row.id))]
@@ -164,13 +106,6 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
     setDepth(0)
     setError(null)
     router.refresh()
-  }
-
-  const handleChanged = (row: Row, change: InboxChange) => {
-    if (initialIds.has(row.id)) {
-      return
-    }
-    setExtra((current) => applyToExtra(current, row, change, view))
   }
 
   const retryError = () => {
@@ -187,7 +122,7 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
         {combined.length > 0 ? (
           <div className={ROW_LIST}>
             {combined.map((row) => (
-              <InboxRow key={row.id} row={row} view={view} onChanged={handleChanged} />
+              <InboxRow key={row.id} row={row} view={view} />
             ))}
           </div>
         ) : (

@@ -16,6 +16,7 @@ export type InboxChange =
   | { action: (typeof FOLLOW_ACTIONS)[number]; channel: string }
 
 export interface InboxRow {
+  version: number
   id: string
   thread: string
   first: ChatMessage
@@ -28,7 +29,7 @@ export interface InboxRow {
   at: string
 }
 
-export type InboxPage = Page<InboxRow>
+export type InboxPage = Page<InboxRow> & { feed: string | null }
 
 export interface InboxPreview {
   author: ChatMessage['author']

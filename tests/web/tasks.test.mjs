@@ -173,6 +173,16 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await reset.click()
   assert.equal(await search.inputValue(), '')
   await page.getByRole('combobox', { name: 'Stato', exact: true }).filter({ hasText: 'Aperti' }).waitFor()
+  const statusFilter = page.getByRole('combobox', { name: 'Stato', exact: true })
+  await statusFilter.click()
+  const [closed] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes('/tasks/matches?state=done')),
+    page.getByRole('option', { name: /^Chiusi/u }).click(),
+  ])
+  assert.equal(closed.status(), 200)
+  const closedIds = await closed.json()
+  assert.ok(closedIds.length > 0)
+  await reset.click()
   const byPerson = page.getByRole('combobox', { name: 'Filtra per responsabile' })
   await byPerson.click()
   await page.getByRole('option', { name: 'Da assegnare' }).click()
