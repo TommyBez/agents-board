@@ -285,8 +285,29 @@ test('the audience is announced with the field and follows the chosen channel', 
   await page.getByRole('dialog', { name: 'Persone' }).getByRole('button', { name: 'Scrivi nel canale a @pietro' }).click()
   const direct = page.getByRole('dialog', { name: 'Messaggio nel canale' })
   await described(page, direct.getByRole('textbox', { name: 'Scrivi in #riservato…' }), 'Privato · marta')
-  await direct.getByRole('combobox', { name: 'Canale' }).click()
-  await page.getByRole('option', { name: '#generale' }).click()
-  await described(page, direct.getByRole('textbox', { name: 'Scrivi in #generale…' }), 'Lo legge tutto il Team')
+  const privateField = direct.getByRole('textbox', { name: 'Scrivi in #riservato…' })
+  const publicField = direct.getByRole('textbox', { name: 'Scrivi in #generale…' })
+  const choose = async (name) => {
+    await direct.getByRole('combobox', { name: 'Canale' }).click()
+    await page.getByRole('option', { name }).click()
+  }
+  await privateField.fill('Solo per il canale privato')
+  const attachment = direct.getByText('privato.txt', { exact: true })
+  await direct.locator('input[type="file"]').setInputFiles({
+    name: 'privato.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Riservato'),
+  })
+  await attachment.waitFor()
+  await choose('#generale')
+  await described(page, publicField, 'Lo legge tutto il Team')
+  assert.equal(await publicField.inputValue(), '')
+  assert.equal(await attachment.count(), 0)
+  await publicField.fill('Per tutti')
+  await choose('#riservato')
+  assert.equal(await privateField.inputValue(), 'Solo per il canale privato')
+  await attachment.waitFor()
+  await choose('#generale')
+  assert.equal(await publicField.inputValue(), 'Per tutti')
   assert.deepEqual(app.errors, [])
 })

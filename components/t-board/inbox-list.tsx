@@ -2,10 +2,11 @@
 
 import { AlarmClock, CheckCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
 import { ErrorNote } from '@/components/ui/error-note'
+import { collectPages } from '@/lib/board/pages'
 import type { InboxChange, InboxRow as Row, InboxView } from '@/lib/inbox/model'
 
 import { Empty } from './empty'
@@ -69,10 +70,9 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
   const space = useSpace()
   const router = useRouter()
   const [extra, setExtra] = useState<Row[]>([])
-  const [loaded, setLoaded] = useState(false)
-  const [extraNext, setExtraNext] = useState<string | null>(null)
-  const [error, setError] = useState<{ message: string; stale: boolean; denied: boolean } | null>(null)
-  const [loading, start] = useTransition()
+  const [depth, setDepth] = useState(0)
+  const [loaded, setLoaded] = useState<{ after: string; next: string | null; depth: number } | null>(null)
+  const [error, setError] = useState<{ message: string; stale: boolean; denied?: boolean } | null>(null)
 
   useEffect(
     () =>
@@ -86,8 +86,8 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
         } else if (event.space === space) {
           if (view === 'unread') {
             setExtra([])
-            setLoaded(false)
-            setExtraNext(null)
+            setLoaded(null)
+            setDepth(0)
           } else {
             setExtra((current) => current.map(markRowRead))
           }
@@ -96,48 +96,72 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
     [space, view]
   )
 
-  const initialIds = new Set(rows.map((row) => row.id))
-  const combined = [...rows, ...extra.filter((row) => !initialIds.has(row.id))]
-  const cursor = loaded ? extraNext : next
-
-  const loadMore = () => {
-    if (cursor === null || loading) {
-      return
-    }
+  if (next === null && depth > 0) {
+    setDepth(0)
+    setLoaded(null)
+    setExtra([])
     setError(null)
-    start(async () => {
-      try {
-        const query = new URLSearchParams({ view, after: cursor })
-        const response = await fetch(`/api/spazi/${space}/inbox?${query}`, { cache: 'no-store' })
-        if (response.ok) {
-          const page = inboxPageSchema.parse(await response.json())
-          setExtra((current) => {
-            const seen = new Set(current.map((item) => item.id))
-            return [...current, ...page.items.filter((item) => !seen.has(item.id))]
-          })
-          setLoaded(true)
-          setExtraNext(page.next)
-          return
+  }
+  const active = loaded?.after === next ? loaded : null
+  const cursor = active ? active.next : next
+  const count = active?.depth ?? 0
+  const loading = cursor !== null && count < depth && error === null
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const load = async () => {
+      if (!loading || cursor === null || next === null) {
+        return
+      }
+      const fetchPage = async (after = cursor) => {
+        const query = new URLSearchParams({ view, after })
+        const response = await fetch(`/api/spazi/${space}/inbox?${query}`, { cache: 'no-store', signal })
+        if (!response.ok) {
+          throw new Error('Inbox unavailable', { cause: response })
         }
-        if (response.status === 400) {
-          setError({ message: 'L’elenco è cambiato. Ricarica per continuare.', stale: true, denied: false })
-          return
+        const page = inboxPageSchema.parse(await response.json())
+        return { items: page.items, cursor: page.next }
+      }
+      const page = await collectPages(fetchPage, { cursor, maxPages: depth - count })
+      if (signal.aborted) {
+        return
+      }
+      setExtra((previous) => {
+        const items = count === 0 ? [] : previous
+        const byId = new Map(items.map((item) => [item.id, item]))
+        for (const item of page.items) {
+          byId.set(item.id, item)
         }
-        if ([401, 403, 404].includes(response.status)) {
-          setError({ message: 'Posta non disponibile.', stale: false, denied: true })
-          return
-        }
-        setError({ message: 'Aggiornamento non riuscito.', stale: false, denied: false })
-      } catch {
-        setError({ message: 'Aggiornamento non riuscito.', stale: false, denied: false })
+        return [...byId.values()]
+      })
+      setLoaded({ after: next, next: page.next, depth })
+    }
+    load().catch((error_: unknown) => {
+      if (signal.aborted) {
+        return
+      }
+      const status = error_ instanceof Error && error_.cause instanceof Response ? error_.cause.status : null
+      if (status === 400) {
+        setError({ message: 'L’elenco è cambiato. Ricarica per continuare.', stale: true })
+      } else if (status === 401 || status === 403 || status === 404) {
+        setError({ message: 'Posta non disponibile.', stale: false, denied: true })
+      } else {
+        setError({ message: 'Aggiornamento non riuscito.', stale: false })
       }
     })
-  }
+    return () => {
+      controller.abort()
+    }
+  }, [count, cursor, depth, loading, next, space, view])
+
+  const initialIds = new Set(rows.map((row) => row.id))
+  const combined = next === null ? rows : [...rows, ...extra.filter((row) => !initialIds.has(row.id))]
 
   const reload = () => {
     setExtra([])
-    setLoaded(false)
-    setExtraNext(null)
+    setLoaded(null)
+    setDepth(0)
     setError(null)
     router.refresh()
   }
@@ -153,7 +177,7 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
     if (error?.stale === true) {
       reload()
     } else {
-      loadMore()
+      setError(null)
     }
   }
 
@@ -173,12 +197,19 @@ export const InboxList = ({ view, rows, next }: InboxListProps) => {
         )}
         {error !== null && (
           <div className="pt-4">
-            <ErrorNote error={error.message} retry={error.denied ? undefined : retryError} />
+            <ErrorNote error={error.message} retry={error.denied === true ? undefined : retryError} />
           </div>
         )}
-        {cursor !== null && error?.denied !== true && (
+        {cursor !== null && error === null && (
           <div className="pt-4">
-            <button type="button" className="button small mx-auto flex" disabled={loading} onClick={loadMore}>
+            <button
+              type="button"
+              className="button small mx-auto flex"
+              disabled={loading}
+              onClick={() => {
+                setDepth(depth + 1)
+              }}
+            >
               {loading ? 'Caricamento…' : 'Carica altre conversazioni'}
             </button>
             {loading && (

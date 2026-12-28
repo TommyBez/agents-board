@@ -35,7 +35,6 @@ import {
   isEmptyChatDraft,
   SCHEDULE_FILES_NOTICE,
   SCHEDULE_REQUIRES_NO_FILES_NOTICE,
-  switchChatDraftDestination,
 } from '@/lib/messages/draft'
 import type { ChatDraft } from '@/lib/messages/draft'
 import { REPEATS, scheduleProblem } from '@/lib/messages/repeats'
@@ -230,9 +229,9 @@ const useDraft = ({ channel: initialChannel, re, to }: { channel: string; re?: s
     setError(null)
   }
   const setDestination = (nextChannel: string) => {
-    const switched = switchChatDraftDestination(drafts, { space, channel, re, to }, nextChannel, draft)
-    setChannel(switched.channel)
-    setDraft(switched.draft)
+    const nextKey = chatDraftKey({ space, channel: nextChannel, re, to })
+    setChannel(nextChannel)
+    setDraft(drafts.read(nextKey) ?? EMPTY_CHAT_DRAFT)
     setError(null)
   }
   return {

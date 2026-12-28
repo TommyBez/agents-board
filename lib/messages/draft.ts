@@ -30,32 +30,6 @@ export interface ChatDraftTarget {
 export const chatDraftKey = ({ space, channel, re, to }: ChatDraftTarget): string =>
   JSON.stringify([space, channel, re ?? null, to ?? null])
 
-export interface DraftStore<T> {
-  read: (key: string) => T | undefined
-  save: (key: string, draft: T) => void
-  remove: (key: string) => void
-}
-
-export const switchChatDraftDestination = (
-  store: DraftStore<ChatDraft>,
-  from: ChatDraftTarget,
-  nextChannel: string,
-  current: ChatDraft
-): { channel: string; key: string; draft: ChatDraft } => {
-  const oldKey = chatDraftKey(from)
-  if (nextChannel === from.channel) {
-    return { channel: from.channel, key: oldKey, draft: current }
-  }
-  const nextKey = chatDraftKey({ ...from, channel: nextChannel })
-  if (isEmptyChatDraft(current)) {
-    return { channel: nextChannel, key: nextKey, draft: store.read(nextKey) ?? EMPTY_CHAT_DRAFT }
-  }
-  const moved: ChatDraft = { ...current, clientId: undefined }
-  store.remove(oldKey)
-  store.save(nextKey, moved)
-  return { channel: nextChannel, key: nextKey, draft: moved }
-}
-
 export const SCHEDULE_FILES_NOTICE = 'Gli invii programmati non supportano allegati.'
 export const FILES_REQUIRE_IMMEDIATE_NOTICE = 'Gli allegati sono disponibili solo per l’invio immediato.'
 export const SCHEDULE_REQUIRES_NO_FILES_NOTICE = 'Per programmare il messaggio, rimuovi gli allegati.'
