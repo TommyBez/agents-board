@@ -8,7 +8,7 @@ import { spacesOf } from '@/lib/spaces/membership'
 
 import { MAX_PURPOSE, mayConnect } from './choice'
 
-export const consentChoiceSchema = z.object({ spaceId: z.string(), purpose: z.string().trim().min(1).max(MAX_PURPOSE) })
+export const consentChoiceSchema = z.object({ spaceId: z.string(), purpose: z.string().trim().max(MAX_PURPOSE).default('') })
 export type ConsentChoice = z.infer<typeof consentChoiceSchema>
 
 export const connectionChoice = async (userId: string, clientId: string) => {

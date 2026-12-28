@@ -2,7 +2,7 @@
 
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { toast } from '@ui-sdk/react/toast'
-import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Bot, Copy, Ellipsis, ExternalLink, Search } from 'lucide-react'
+import { ArrowDown, Bell, BellOff, BellRing, BookmarkPlus, Copy, Ellipsis, ExternalLink, Search } from 'lucide-react'
 import { catchError } from 'next/error'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -11,7 +11,6 @@ import { Fragment, Suspense, use, useLayoutEffect, useOptimistic, useRef, useTra
 import { attempt } from '@/components/ui/action-form'
 import { MAX_THREAD_REPLIES } from '@/lib/board/limits'
 import { updateInbox } from '@/lib/inbox/actions'
-import { inspectTaskBrief } from '@/lib/mcp/briefs'
 import { channelPath, openPath, pagedPath, threadIn } from '@/lib/spaces/routes'
 import type { ThreadJump } from '@/lib/spaces/routes'
 import type { TasksPage } from '@/lib/tasks/queries'
@@ -25,7 +24,7 @@ import { CloseLink } from './panel-header'
 import { TaskDetails } from './task-details'
 import { ThreadFind, useThreadFind } from './thread-find'
 import { TypingStatus, useTyping } from './typing'
-import { copyLink, copyWithNotice, Options } from './ui'
+import { copyLink, Options } from './ui'
 import { useSpace } from './use-space'
 import { useStickToBottom } from './use-stick-to-bottom'
 
@@ -92,7 +91,6 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
     id,
     data,
     readOnly,
-    viewer: viewer.handle,
     onFind: () => {
       search('')
     },
@@ -246,8 +244,8 @@ interface FollowedThreadMenuProps extends Omit<ThreadMenuProps, 'following' | 'm
   channelFollowed: Promise<boolean>
 }
 
-const ThreadMenu = ({ id, data, readOnly, viewer, onFind, following: resolved, muted }: ThreadMenuProps) => {
-  const { root, task } = data
+const ThreadMenu = ({ id, data, readOnly, onFind, following: resolved, muted }: ThreadMenuProps) => {
+  const { root } = data
   const space = useSpace()
   const saving = useSaveToInbox()
   const [changing, start] = useTransition()
@@ -264,14 +262,6 @@ const ThreadMenu = ({ id, data, readOnly, viewer, onFind, following: resolved, m
         toast(notice)
       }
     })
-  }
-  const copyBrief = () => {
-    if (!task) {
-      return
-    }
-    const { assignee } = task
-    const mine = assignee?.kind === 'external-agent' && assignee.via === viewer
-    void copyWithNotice(inspectTaskBrief(task.id, mine ? assignee.name : undefined), 'Contesto copiato', 'Copia non riuscita.')
   }
   return (
     <>
@@ -306,7 +296,6 @@ const ThreadMenu = ({ id, data, readOnly, viewer, onFind, following: resolved, m
         title="Opzioni conversazione"
         items={[
           { title: 'Cerca nella conversazione', icon: Search, handleSelect: onFind },
-          !!task && { title: 'Copia contesto per agente', icon: Bot, handleSelect: copyBrief },
           !readOnly && {
             title: 'Salva in posta',
             icon: BookmarkPlus,
@@ -340,7 +329,6 @@ interface ThreadMenuProps {
   id: string
   data: ThreadData
   readOnly: boolean
-  viewer: string
   onFind: () => void
   following?: boolean | null
   muted?: boolean

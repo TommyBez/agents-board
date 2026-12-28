@@ -54,7 +54,7 @@ const Access = async ({ slug }: { slug: string }) => {
   const { space } = await managedSpace(slug)
   return (
     <>
-      {isShared(space) && (
+      {isShared(space) && !isOpen(space) && (
         <Suspense fallback={<Skeleton className="h-36 rounded-2xl" />}>
           <State slug={slug} />
         </Suspense>
@@ -72,7 +72,7 @@ const Access = async ({ slug }: { slug: string }) => {
       <Suspense
         fallback={
           <SkeletonStatus label="Caricamento degli agenti interni…">
-            <Skeleton className="h-96 rounded-2xl" />
+            <Skeleton className="h-32 rounded-2xl" />
           </SkeletonStatus>
         }
       >
@@ -100,6 +100,11 @@ const Access = async ({ slug }: { slug: string }) => {
           }
         >
           <Channels slug={slug} />
+        </Suspense>
+      )}
+      {isShared(space) && isOpen(space) && (
+        <Suspense fallback={null}>
+          <State slug={slug} />
         </Suspense>
       )}
     </>

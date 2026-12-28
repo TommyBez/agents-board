@@ -53,7 +53,6 @@ const Onboarding = async ({ searchParams }: { searchParams: Promise<PageParams> 
       <OnboardingForm
         email={me.email}
         destination={step.space ? spaceTitle(step.space) : 'T-Board'}
-        canConnect={step.space?.canConnect === true}
         save={completeOnboarding.bind(null, params)}
         continueAuthorization={authorization.state === 'valid'}
         suggestedName={await suggestedName(me.userId)}

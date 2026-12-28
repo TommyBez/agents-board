@@ -39,6 +39,7 @@ test('a public request opens the one space the administrator chooses, and never 
     .filter({ hasText: `Invito in Aurora inviato a ${email}.` })
     .waitFor()
 
+  assert.equal(await studio.getByRole('heading', { name: /Richieste di invito/u }).count(), 0)
   await visitor.goto(await app.receiveInvite(email, 'giulia Test'))
   await app.enterCode(visitor, 'anna')
   await visitor.getByRole('heading', { name: 'Entri in Aurora come Cliente', exact: true }).waitFor()
@@ -47,8 +48,8 @@ test('a public request opens the one space the administrator chooses, and never 
   assert.equal(await visitor.getByLabel('Nome', { exact: true }).inputValue(), 'Anna')
   assert.equal(await visitor.getByLabel('Cognome', { exact: true }).inputValue(), 'De Rossi')
   await visitor.getByText('@anna-de-rossi è disponibile.').waitFor()
-  await button(visitor, 'Salva e collega un agente').click()
-  await visitor.waitForURL(`**/settings/agents?spazio=${aurora.split('/').at(-1)}`)
+  await button(visitor, 'Entra in Aurora').click()
+  await visitor.waitForURL(`**${aurora}/c/generale`)
   await visitor.goto('/spazi/interno/c/generale')
   await visible(visitor.getByRole('heading', { name: 'Pagina non disponibile', exact: true })).waitFor()
   await visitor.goto('/')

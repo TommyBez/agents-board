@@ -163,6 +163,9 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await page.waitForURL((url) => url.pathname === '/spazi/interno/lavoro')
   await navigation.waitFor({ state: 'hidden' })
   await visible(page.getByRole('heading', { name: 'Il mio lavoro', level: 1 })).waitFor()
+  await page.getByRole('combobox', { name: 'Stato e priorità' }).click()
+  await page.getByRole('option', { name: /^Assegnati a me · \d+/u }).click()
+  await page.getByRole('combobox', { name: 'Stato e priorità' }).filter({ hasText: 'Assegnati a me' }).waitFor()
   assert.deepEqual(app.errors, [])
 })
 

@@ -20,7 +20,7 @@ const baseOf = (space: string, mode: TaskBoardMode) => {
 
 export const TasksSection = async ({ space, mode }: { space: string; mode: TaskBoardMode }) => {
   const project = mode.kind === 'project' ? mode.project : ''
-  const [tasks, { member, preview }] = await Promise.all([
+  const [tasks, { member }] = await Promise.all([
     mode.kind === 'channel' ? channelTasks(space, mode.channel) : workspaceTasks(space, project),
     mode.kind === 'mine' ? personalSession(space) : workspaceSession(space),
   ])
@@ -30,7 +30,6 @@ export const TasksSection = async ({ space, mode }: { space: string; mode: TaskB
       base={baseOf(space, mode)}
       tasks={tasks}
       viewer={member.handle}
-      readOnly={preview}
       actors={actors(space)}
       directory={directory(space)}
     />

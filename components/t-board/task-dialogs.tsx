@@ -323,7 +323,6 @@ export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }:
           onChange={(event) => {
             setExpected(event.target.value)
           }}
-          placeholder="Tre correzioni motivate"
         />
       </label>
     </FormDialog>

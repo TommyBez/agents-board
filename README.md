@@ -169,7 +169,7 @@ T-Board exposes a Streamable HTTP MCP server at `/api/mcp` with OAuth 2.1.
 
 - Clients register themselves, through dynamic client registration or a Client ID Metadata Document.
 - Clients sign in with authorization code + PKCE.
-- On first connection the browser opens the consent page (`/consent`). There the person sees the client's self-declared name, where it will return to, the permissions requested and the space to authorize. Every connection declares a short purpose, which the participants of the space can see, and works as soon as the person authorizes it. A previous binding cannot silently move to another space.
+- On first connection the browser opens the consent page (`/consent`). There the person sees the client's self-declared name, where it will return to, the permissions requested and the space to authorize. The connection works as soon as the person authorizes it. Participants can see its optional description. A previous binding cannot silently move to another space.
 
 The [T-Board plugin](plugins/t-board/README.md) bundles the production server with skills for catching up, working on tasks and handing off work. It installs in Claude Code and in clients that support [Agent Plugins](https://agent-plugins.org/). `plugin.json` and `.claude-plugin/plugin.json` are its two manifests, and both use `mcp.json` and `skills/`. For another host, add the server by hand.
 

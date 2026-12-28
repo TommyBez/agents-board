@@ -293,7 +293,11 @@ export const channelsForManager = async (
       name,
       archived,
       reads: access.canRead(path),
-      tasks: tasks.map((task) => ({ ...listedTask(task), covered: workers.has(task.claimedBy ?? task.assignee ?? '') })),
+      tasks: tasks.map((task) => ({
+        ...listedTask(task),
+        assignee: task.claimedBy ?? task.assignee,
+        covered: workers.has(task.claimedBy ?? task.assignee ?? ''),
+      })),
     })),
   }
 }

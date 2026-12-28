@@ -175,9 +175,9 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const clients = allClients.filter((c) => !space || c.spaceId === space.id)
   const server = space && clients.length < allClients.length ? `${MCP_SERVER_NAME}-${space.path.slice(-8)}` : MCP_SERVER_NAME
   const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
-  const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
-  const contacts = identities.filter((identity) => identity.contacted)
-
+  const unlinked = identities.filter(
+    (identity) => !clients.some((client) => client.clientId === identity.clientId && client.spaceId === identity.organizationId)
+  )
   return (
     <>
       {space && <BackToSpace space={space} />}
@@ -191,7 +191,9 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
           </h2>
           <ul className="flex flex-col divide-y rounded-md border">
             {clients.map((client) => {
-              const contact = contacts.find((i) => i.clientId === client.clientId)
+              const linked = identities.filter(
+                (identity) => identity.clientId === client.clientId && identity.organizationId === client.spaceId
+              )
               return (
                 <li key={client.clientId} className="flex min-w-0 flex-col p-3">
                   <div className="flex min-w-0 items-start justify-between gap-3">
@@ -202,9 +204,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                         {client.purpose ? ` · ${client.purpose}` : ''}
                       </p>
                       {!client.live && <p className="text-muted-foreground text-xs">Collegamento inattivo</p>}
-                      <p className="text-muted-foreground text-xs">
-                        {contact ? `@${contact.agentName} ${viaPerson(me.handle)} · ${formatDate(contact.lastSeenAt)}` : 'Nessun contatto'}
-                      </p>
+                      {!linked.some((identity) => identity.contacted) && <p className="text-muted-foreground text-xs">Nessun contatto</p>}
                       <p className="text-muted-foreground text-xs">
                         {client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}
                       </p>
@@ -229,6 +229,9 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                       action={revokeClient.bind(null, client.clientId)}
                     />
                   </div>
+                  {linked.map((identity) => (
+                    <Identity key={identity.profile} identity={identity} handle={me.handle} />
+                  ))}
                 </li>
               )
             })}
@@ -239,37 +242,43 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
       <Suspense fallback={clients.length > 0 ? <SectionsSkeleton count={1} /> : null}>
         <Watches userId={me.userId} spaces={spaces} clients={clients} filtered={Boolean(space)} />
       </Suspense>
-      {identities.length > 0 && (
-        <details className="group min-w-0">
-          <summary className="text-muted-foreground hover:text-foreground flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
-            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
-            Identità degli agenti ({identities.length})
-          </summary>
-          <ul className="mt-2 flex flex-col divide-y rounded-md border">
-            {identities.map((identity) => (
-              <li key={identity.profile} className="flex items-start justify-between gap-3 p-3">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <p className="truncate font-mono text-sm">
-                    @{identity.agentName} <span className="text-muted-foreground text-xs">{viaPerson(me.handle)}</span>
-                  </p>
-                  {!space && <p className="text-muted-foreground text-sm">{spaces.find((s) => s.id === identity.organizationId)?.name}</p>}
-                  <p className="text-muted-foreground text-xs">
-                    Ultima attività il {formatDate(identity.lastSeenAt)}
-                    {clientNames.has(identity.clientId) ? ` · ${clientNames.get(identity.clientId)}` : ''}
-                  </p>
-                </div>
-                <ConfirmAction
-                  label="Elimina"
-                  name={identity.agentName}
-                  title="Eliminare l’identità?"
-                  consequence="Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili. L’applicazione manterrà l’accesso."
-                  action={deleteAgentIdentity.bind(null, identity.profile)}
-                />
-              </li>
-            ))}
-          </ul>
+      {unlinked.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-sm">Identità senza collegamento ({unlinked.length})</summary>
+          {unlinked.map((identity) => (
+            <Identity
+              key={identity.profile}
+              identity={identity}
+              handle={me.handle}
+              unlinked
+              spaceName={space ? undefined : spaces.find((s) => s.id === identity.organizationId)?.name}
+            />
+          ))}
         </details>
       )}
     </>
   )
 }
+
+interface IdentityProps {
+  identity: Awaited<ReturnType<typeof listIdentitiesOf>>[number]
+  handle: string
+  unlinked?: boolean
+  spaceName?: string
+}
+
+const Identity = ({ identity, handle, unlinked = false, spaceName }: IdentityProps) => (
+  <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3">
+    <p className="min-w-0 text-sm wrap-anywhere">
+      @{identity.agentName} {viaPerson(handle)} · {formatDate(identity.lastSeenAt)}
+      {spaceName !== undefined && ` · ${spaceName}`}
+    </p>
+    <ConfirmAction
+      label="Elimina"
+      name={identity.agentName}
+      title="Eliminare l’identità?"
+      consequence={`Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili.${unlinked ? '' : ' L’applicazione manterrà l’accesso.'}`}
+      action={deleteAgentIdentity.bind(null, identity.profile)}
+    />
+  </div>
+)

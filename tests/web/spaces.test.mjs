@@ -223,7 +223,7 @@ test('a client space from the invitation to a completed task', { timeout: 300_00
     assert.equal(await studio.getByRole('button', { name: 'Archivia spazio' }).count(), 0)
     await studio.getByText('Per archiviare, concludi o annulla il task aperto.', { exact: false }).waitFor()
     await link(studio, 'Vedi i task aperti').click()
-    await studio.getByText('#generale · 1', { exact: true }).click()
+    await studio.getByText('Assegnati (1)', { exact: true }).click()
     const open = link(studio, /Approva la copertina.*@anna/u)
     await open.waitFor()
     await checkLayout(studio, 'space-access')

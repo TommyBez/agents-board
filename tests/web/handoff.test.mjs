@@ -14,7 +14,7 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   await page.getByRole('figure', { name: 'Comando per Claude Code' }).getByText('claude plugin install t-board@t-board').waitFor()
 
   const consent = await page.context().newPage()
-  const agent = await connect(app, consent, 'atlante')
+  const agent = await connect(app, consent, 'atlante', { purpose: '' })
   await consent.close()
   const me = await agent('whoami')
   assert.equal(me.actingFor.handle, 'giulia')
@@ -36,6 +36,8 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   await clients.waitFor({ state: 'detached' })
   await page.getByText('Collega il tuo primo agente', { exact: true }).waitFor()
   await assert.rejects(agent('whoami'))
+  await page.getByText('Identità senza collegamento (1)', { exact: true }).click()
+  await page.getByRole('button', { name: 'Elimina atlante', exact: true }).waitFor()
 
   await createMember(db, 'livia', { onboarded: false })
   const livia = await app.openPage()

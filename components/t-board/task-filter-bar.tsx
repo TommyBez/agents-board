@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils'
 
 import { DirectoryChannelSelect } from './channel-select'
 import { Choice } from './choice'
-import { isFiltering, STATUS_FILTERS, UNASSIGNED } from './task-filters'
-import type { TaskFilters } from './task-filters'
+import { isFiltering, UNASSIGNED } from './task-filters'
+import type { StatusFilter, TaskFilters } from './task-filters'
 
 export type TaskLayout = 'list' | 'kanban'
 
@@ -25,13 +25,14 @@ interface MoreFiltersProps {
 }
 
 interface TaskFilterBarProps extends MoreFiltersProps {
+  statusItems: { value: StatusFilter; label: string }[]
   expanded: boolean
   onToggle: () => void
   layout: TaskLayout
   onLayout: (layout: TaskLayout) => void
 }
 
-export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }: TaskFilterBarProps) => {
+export const TaskFilterBar = ({ statusItems, expanded, onToggle, layout, onLayout, ...more }: TaskFilterBarProps) => {
   const { filters, onChange } = more
   return (
     <div className="space-y-2.5">
@@ -62,7 +63,7 @@ export const TaskFilterBar = ({ expanded, onToggle, layout, onLayout, ...more }:
           }}
           compact
           className="@xl:w-[165px]"
-          items={STATUS_FILTERS.map(([value, label]) => ({ value, label }))}
+          items={statusItems}
         />
         <button
           type="button"

@@ -10,17 +10,16 @@ const TITLE = 'Aggiorna il listino'
 const DEV = '@dev'
 
 const panel = (page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Agenti interni', exact: true }) })
-const level = (page, name) =>
-  panel(page)
-    .locator('label')
-    .filter({ has: page.getByText(name, { exact: true }) })
-    .getByRole('radio')
+const level = (page) => panel(page).getByRole('combobox', { name: 'Chi può dare lavoro a Dev' })
 
 const setLevel = async (page, name) => {
-  await level(page, name).check()
+  await level(page).click()
+  await page.getByRole('option', { name, exact: true }).click()
+  assert.equal(await panel(page).getByRole('status').count(), name === 'Disabilitato' ? 1 : 0)
   await button(panel(page), 'Salva').click()
   await panel(page).getByText('Livello aggiornato.', { exact: true }).waitFor()
-  assert.equal(await level(page, name).isChecked(), true)
+  await button(panel(page), 'Salva').waitFor({ state: 'detached' })
+  assert.equal(await level(page).getAttribute('title'), name)
 }
 
 const mentionable = async (page) => {
@@ -57,12 +56,15 @@ test('the administrator decides who gives work to Dev in a space, and takes it b
     assert.equal(devIn(await mentionable(luca)), false)
 
     await studio.goto(`${path}/accessi`)
-    assert.equal(await level(studio, 'Disabilitato').isChecked(), true)
-    assert.equal(await panel(studio).getByRole('radio').count(), 4)
+    assert.equal(await level(studio).getAttribute('title'), 'Disabilitato')
+    await level(studio).click()
+    await studio.getByRole('option').first().waitFor()
+    assert.equal(await studio.getByRole('option').count(), 4)
+    await studio.keyboard.press('Escape')
     await setLevel(studio, 'Team')
     await studio.reload()
     await panel(studio).waitFor()
-    assert.equal(await level(studio, 'Team').isChecked(), true)
+    assert.equal(await level(studio).getAttribute('title'), 'Team')
     await checkLayout(studio, 'internal-agents')
     await studio.setViewportSize(DESKTOP)
   })
@@ -110,8 +112,11 @@ test('the administrator decides who gives work to Dev in a space, and takes it b
   await t.test('Interno has no client to give Dev to', async () => {
     await studio.goto('/spazi/interno/accessi')
     await panel(studio).waitFor()
-    assert.equal(await panel(studio).getByRole('radio').count(), 3)
-    assert.equal(await level(studio, 'Solo amministratore').isChecked(), true)
+    await level(studio).click()
+    await studio.getByRole('option').first().waitFor()
+    assert.equal(await studio.getByRole('option').count(), 3)
+    await studio.keyboard.press('Escape')
+    assert.equal(await level(studio).getAttribute('title'), 'Solo amministratore')
   })
   assert.deepEqual(app.errors, [])
 })

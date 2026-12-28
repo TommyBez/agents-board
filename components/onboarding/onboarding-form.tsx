@@ -1,15 +1,13 @@
 'use client'
 
 import { Input } from '@ui-sdk/react/input'
-import { ArrowRight, Bot, CheckCircle2 } from 'lucide-react'
+import { ArrowRight, CheckCircle2 } from 'lucide-react'
 import { useActionState, useEffect, useState } from 'react'
-import { useFormStatus } from 'react-dom'
 import { z } from 'zod/mini'
 
-import { FieldLabel, FormError, LINK_CLASS, NameFields, PRIMARY_BUTTON } from '@/components/account/form-ui'
+import { FieldLabel, FormError, NameFields, PRIMARY_BUTTON } from '@/components/account/form-ui'
 import { submitted } from '@/components/ui/action-form'
 import type { FormAction } from '@/components/ui/action-form'
-import { Avatar } from '@/components/ui/avatar'
 import { HANDLE_PROBLEMS, normalizeHandle, PERSON_HANDLE_INPUT, PERSON_HANDLE_RULES, suggestedHandle } from '@/lib/accounts/handles'
 import type { HandleIssue } from '@/lib/accounts/handles'
 import { fullName, splitFullName } from '@/lib/accounts/profile'
@@ -22,7 +20,6 @@ import { ContinueAuthorization } from './continue-authorization'
 interface OnboardingFormProps {
   email: string
   destination: string
-  canConnect: boolean
   save: FormAction
   suggestedName: string
   continueAuthorization: boolean
@@ -38,7 +35,8 @@ const findHandleIssue = async (handle: string, signal: AbortSignal): Promise<Han
   return handleCheck.parse(await response.json()).issue
 }
 
-export const OnboardingForm = ({ email, save, suggestedName, continueAuthorization, destination, canConnect }: OnboardingFormProps) => {
+export const OnboardingForm = ({ email, save, suggestedName, continueAuthorization, destination }: OnboardingFormProps) => {
+  const entry = continueAuthorization ? 'Continua all’autorizzazione' : `Entra in ${destination}`
   const suggested = splitFullName(suggestedName)
   const [name, setName] = useState(fullName(suggested.firstName, suggested.lastName).trim())
   const [customHandle, setCustomHandle] = useState<string | null>(null)
@@ -101,18 +99,12 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
           <NameFields firstName={values.firstName ?? suggested.firstName} lastName={values.lastName ?? suggested.lastName} />
         </div>
         <HandleField handle={handle} check={check} change={setCustomHandle} />
-        {(name || handle) && (
-          <section aria-label="Anteprima nella conversazione" className="bg-sidebar flex items-center gap-3 rounded-xl p-3">
-            <Avatar name={name || 'Tu'} handle={handle} kind="human" />
-            <div className="min-w-0 text-sm wrap-anywhere">
-              <div className="font-semibold">{name || 'Il tuo nome'}</div>
-              <div className="text-muted-foreground mt-0.5">{handle && <span className="text-primary font-medium">@{handle}</span>}</div>
-            </div>
-          </section>
-        )}
       </fieldset>
       <FormError message={state !== dismissed && state?.ok === false ? state.error : undefined} />
-      <SubmitButtons continueAuthorization={continueAuthorization} destination={destination} canConnect={canConnect} />
+      <button type="submit" className={PRIMARY_BUTTON} disabled={busy}>
+        {busy ? 'Salvataggio…' : entry}
+        <ArrowRight aria-hidden />
+      </button>
     </form>
   )
 }
@@ -158,33 +150,3 @@ const HandleField = ({ handle, check, change }: HandleFieldProps) => (
     </p>
   </div>
 )
-
-const SubmitButtons = ({
-  continueAuthorization,
-  destination,
-  canConnect,
-}: Pick<OnboardingFormProps, 'continueAuthorization' | 'destination' | 'canConnect'>) => {
-  const { pending, data } = useFormStatus()
-  const entry = continueAuthorization ? 'Continua all’autorizzazione' : `Entra in ${destination}`
-  const connecting = pending && data?.get('next') === 'agent'
-  return (
-    <div className="flex flex-col gap-2">
-      <button type="submit" className={PRIMARY_BUTTON} disabled={pending}>
-        {pending && !connecting ? 'Salvataggio…' : entry}
-        <ArrowRight aria-hidden />
-      </button>
-      {!continueAuthorization && canConnect && (
-        <button
-          type="submit"
-          className={cn('flex min-h-11 items-center justify-center gap-2 text-sm disabled:opacity-50', LINK_CLASS)}
-          name="next"
-          value="agent"
-          disabled={pending}
-        >
-          <Bot aria-hidden size={18} />
-          {connecting ? 'Salvataggio…' : 'Salva e collega un agente'}
-        </button>
-      )}
-    </div>
-  )
-}

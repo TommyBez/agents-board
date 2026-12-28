@@ -3,20 +3,16 @@ import { ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 
 import { actors, workspaceSession } from '@/app/spazi/[space]/workspace'
-import { ActionForm } from '@/components/ui/action-form'
 import { body, link, Panel, subheading } from '@/components/ui/panel'
 import { INTERNAL_AGENTS } from '@/lib/agents'
 import type { AgentLevel } from '@/lib/agents'
 import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
 import { viaPerson } from '@/lib/mentions'
-import { setEmailReminders } from '@/lib/spaces/actions'
 import { SIDES } from '@/lib/spaces/identity'
 import { levelsIn } from '@/lib/spaces/internal-agents'
-import { REMINDER_DELAY_HOURS } from '@/lib/spaces/limits'
 import { sideTitle } from '@/lib/spaces/model'
 import type { Participant } from '@/lib/spaces/model'
-import { remindersAvailable } from '@/lib/spaces/reminders'
 import { personPath } from '@/lib/spaces/routes'
 
 import { PARTICIPANT_ROW } from './layouts'
@@ -83,22 +79,8 @@ const InternalAgents = ({ space, levels, yours }: InternalAgentsProps) => {
   )
 }
 
-const Reminders = ({ space, active }: { space: string; active: boolean }) => (
-  <Panel className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
-    <div className="min-w-0 flex-1 basis-64 space-y-1.5">
-      <h2 className={subheading}>Promemoria email</h2>
-      <p className={body}>Un avviso dopo {REMINDER_DELAY_HOURS} ore, quando un task o una risposta aspetta te.</p>
-    </div>
-    <ActionForm action={setEmailReminders.bind(null, { space, enabled: !active })}>
-      <button type="submit" className="button">
-        {active ? 'Disattiva' : 'Attiva'}
-      </button>
-    </ActionForm>
-  </Panel>
-)
-
 export const People = async ({ space }: { space: string }) => {
-  const [{ space: current, preview, agents: yours }, everyone] = await Promise.all([workspaceSession(space), actors(space)])
+  const [{ space: current, agents: yours }, everyone] = await Promise.all([workspaceSession(space), actors(space)])
   const levels = await levelsIn(db, current.id)
   const groups = SIDES.map((side) => ({
     side,
@@ -140,7 +122,6 @@ export const People = async ({ space }: { space: string }) => {
           </Panel>
         ))}
       <InternalAgents space={space} levels={levels} yours={yours} />
-      {!preview && remindersAvailable() && <Reminders space={space} active={current.reminders} />}
     </>
   )
 }

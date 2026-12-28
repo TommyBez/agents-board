@@ -7,8 +7,6 @@ import { threadPath } from '@/lib/spaces/routes'
 import { TASK_STATE } from '@/lib/tasks/state'
 import { stopState } from '@/lib/tasks/stops'
 
-import { PARTICIPANT_ROW } from './layouts'
-
 export const OPEN_WORK = 'task-aperti'
 
 export const channelRow = (name: string): string => `canale-${name}`
@@ -37,53 +35,43 @@ const TaskLink = ({ href, title, detail }: { href: string; title: string; detail
 )
 
 export const OpenWork = ({ space, viewer, work }: OpenWorkProps) => {
-  const uncovered = work.flatMap((channel) => channel.tasks.filter(({ covered }) => !covered).map((task) => ({ channel, task })))
+  if (!work.length) {
+    return null
+  }
+  const tasks = work.flatMap((channel) => channel.tasks.map((task) => ({ channel, task })))
+  const uncovered = tasks.filter(({ task }) => !task.covered)
+  const assigned = tasks.filter(({ task }) => task.covered)
   return (
-    work.length > 0 && (
-      <Panel>
-        <div className="border-b p-5 sm:p-6">
-          <h2 id={OPEN_WORK} className={`scroll-mt-4 ${subheading}`}>
-            Task aperti
-          </h2>
-        </div>
-        <div className={`space-y-4 ${PARTICIPANT_ROW}`}>
-          {uncovered.length > 0 && (
-            <section className="space-y-1">
-              <h3 className="text-sm font-semibold">Senza responsabile</h3>
-              <ul>
-                {uncovered.map(({ channel, task }) => (
-                  <TaskLink
-                    key={task.id}
-                    href={taskHref(space, channel, task.id)}
-                    title={task.title}
-                    detail={`${channelTitle(channel)} · ${taskStatus(task, viewer)}${task.assignee === null ? '' : ' · Da riassegnare'}`}
-                  />
-                ))}
-              </ul>
-            </section>
-          )}
-          <section className="space-y-1">
-            <h3 className="text-sm font-semibold">Per canale</h3>
-            {work.map((channel) => (
-              <details key={channel.name}>
-                <summary className="text-primary min-h-8 cursor-pointer text-sm font-medium wrap-anywhere">
-                  {channelTitle(channel)} · {channel.tasks.length}
-                </summary>
-                <ul>
-                  {channel.tasks.map((task) => (
-                    <TaskLink
-                      key={task.id}
-                      href={taskHref(space, channel, task.id)}
-                      title={task.title}
-                      detail={`${taskStatus(task, viewer)} · ${task.assignee === null ? 'Senza responsabile' : `@${task.assignee}`}`}
-                    />
-                  ))}
-                </ul>
-              </details>
+    <Panel className="p-5 sm:p-6">
+      <h2 id={OPEN_WORK} className={`scroll-mt-4 ${subheading}`}>
+        Task aperti
+      </h2>
+      {uncovered.length > 0 && <h3 className="mt-4 text-sm font-semibold">Senza responsabile</h3>}
+      <ul>
+        {uncovered.map(({ channel, task }) => (
+          <TaskLink
+            key={task.id}
+            href={taskHref(space, channel, task.id)}
+            title={task.title}
+            detail={`${channelTitle(channel)} · ${taskStatus(task, viewer)}${task.assignee === null ? '' : ' · Da riassegnare'}`}
+          />
+        ))}
+      </ul>
+      {assigned.length > 0 && (
+        <details className="mt-3">
+          <summary className="text-primary cursor-pointer text-sm font-medium">Assegnati ({assigned.length})</summary>
+          <ul>
+            {assigned.map(({ channel, task }) => (
+              <TaskLink
+                key={task.id}
+                href={taskHref(space, channel, task.id)}
+                title={task.title}
+                detail={`${channelTitle(channel)} · ${taskStatus(task, viewer)} · @${task.assignee}`}
+              />
             ))}
-          </section>
-        </div>
-      </Panel>
-    )
+          </ul>
+        </details>
+      )}
+    </Panel>
   )
 }

@@ -38,7 +38,7 @@ test('the administrator removes a colleague from Interno without suspending the 
     assert.equal(await giulia.getByRole('button', { name }).count(), 0, name)
   })
   await giulia.getByRole('heading', { name: 'Senza responsabile' }).waitFor()
-  await giulia.getByText('#generale · 2', { exact: true }).waitFor()
+  await giulia.getByText('Assegnati (1)', { exact: true }).waitFor()
   await giulia.getByRole('link', { name: /Scegliere il fornitore/u }).waitFor()
   assert.equal(await giulia.getByRole('link', { name: /Rileggere il contratto/u }).count(), 0)
 

@@ -7,7 +7,6 @@ import type { ReactNode } from 'react'
 
 import { channelPath, channelTasksPath } from '@/lib/spaces/routes'
 import type { Directory } from '@/lib/types'
-import { cn } from '@/lib/utils'
 
 import { NewTaskButton } from './task-composer'
 import { useSpace } from './use-space'
@@ -34,7 +33,7 @@ export const ChannelTabs = ({ channel, taskCount, people }: ChannelTabsProps) =>
         Task
         {taskCount}
       </Link>
-      <div className={cn('ml-auto flex', !tasks && '@5xl:hidden')}>{people}</div>
+      <div className="ml-auto flex">{people}</div>
     </div>
   )
 }

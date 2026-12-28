@@ -213,6 +213,6 @@ export const closeWelcome = async ({ space }: SpaceTarget): Promise<ActionResult
 export const setEmailReminders = async ({ space, enabled }: SpaceTarget & { enabled: boolean }): Promise<ActionResult> =>
   await runInSpace(space, async (session) => {
     await setReminders(session, enabled)
-    revalidatePath(SPACES, 'layout')
+    revalidatePath(ACCOUNT_PATHS.profile)
     return { ok: true, notice: 'Preferenze aggiornate.' }
   })

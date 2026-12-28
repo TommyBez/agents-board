@@ -329,7 +329,7 @@ export const screens = {
     act: async (page) => {
       await button(page, 'Salva').scrollIntoViewIfNeeded()
     },
-    ready: ['text="Agenti interni"', 'text="@dev · Sviluppatore"', 'role=radio[name=/^Team ?Le persone/][checked]', 'text="Salva"'],
+    ready: ['text="Agenti interni"', 'text="@dev · Sviluppatore"', 'role=combobox[name="Chi può dare lavoro a Dev"]'],
   },
   'interno-access': {
     shows:
@@ -393,7 +393,7 @@ export const screens = {
     shows: 'The profile Anna completes on her first access',
     members: ['giulia'],
     seed: invitationProfile,
-    ready: ['text="Profilo visibile in Aurora"', 'role=button[name="Entra in Aurora"]', 'role=button[name="Salva e collega un agente"]'],
+    ready: ['text="Profilo visibile in Aurora"', 'role=button[name="Entra in Aurora"]'],
   },
   'invitations-waiting': {
     shows: 'The spaces of Anna with two invitations to accept, and the notice in the space menu',

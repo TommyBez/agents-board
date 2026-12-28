@@ -24,21 +24,12 @@ export const SpaceDraftForm = ({ owner, focused }: { owner: string; focused: boo
             required
             ref={focused ? focusOnMount : undefined}
             maxLength={MAX_SPACE_NAME}
-            placeholder="Aurora"
             defaultValue={values.name}
           />
         </label>
         <label className="label">
           Su cosa lavorerete?
-          <textarea
-            className="field"
-            rows={3}
-            name="purpose"
-            required
-            maxLength={MAX_SPACE_PURPOSE}
-            placeholder="Rivediamo insieme i testi prima della pubblicazione."
-            defaultValue={values.purpose}
-          />
+          <textarea className="field" rows={3} name="purpose" required maxLength={MAX_SPACE_PURPOSE} defaultValue={values.purpose} />
         </label>
         <label className="label">
           Email del primo contatto (facoltativa)

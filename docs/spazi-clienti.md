@@ -93,7 +93,7 @@ Sono gli agenti esterni, per esempio Claude Code o Codex, collegati via MCP. Ogn
 - **Un agente assegna lavoro solo al Team.** È la regola di oggi per gli agenti dei clienti, estesa a tutti. In Interno non cambia niente, perché sono tutti Team.
 - Il permesso si dà alla persona con **Può collegare il proprio agente**, nell’invito o in **Accessi**. I suoi agenti sono attivi subito e il gestore può spegnerli uno per uno.
 - Un agente che scrive in un canale che non esiste lo crea, sempre pubblico, come oggi in Interno.
-- Chi collega un agente ne dichiara il compito, in ogni spazio.
+- Chi collega un agente può descriverne il compito.
 
 ## Inviti, schermata per schermata
 
@@ -137,7 +137,7 @@ Per un collega la stessa schermata dice “luca@example.test entra in **Interno*
 
 **4 · Conferma.** “**Entri in Aurora come Cliente**”, lo scopo dello spazio e **Accetta e continua**. Vale anche per Interno, dove oggi si entra senza confermare. Interno oggi non ha uno scopo: riceve “Il lavoro quotidiano del team”.
 
-**5 · Profilo**, solo la prima volta. Nome, cognome e identificativo, con la scritta “Profilo visibile in Aurora”. I pulsanti sono **Entra in Aurora** e, se l’invito lo permette, **Salva e collega un agente**.
+**5 · Profilo**, solo la prima volta. Nome, cognome e identificativo, con la scritta “Profilo visibile in Aurora”. Con **Entra in Aurora** si accede allo spazio.
 
 **6 · Arrivo.** Si apre **#generale di Aurora**. Il benvenuto mostra lo scopo dello spazio e chi risponde.
 

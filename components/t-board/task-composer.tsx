@@ -318,7 +318,6 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                     onChange={(event) => {
                       change({ expected: event.target.value })
                     }}
-                    placeholder="Tre correzioni motivate"
                   />
                 </label>
                 <div className="grid gap-3.5 min-[460px]:grid-cols-2">
