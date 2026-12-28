@@ -4,8 +4,8 @@ import { z } from 'zod'
 import { APP_URL } from '@/lib/app-url'
 import { MAX_SEARCH_TEXT, MIN_CHANNEL_SEARCH_TEXT } from '@/lib/board/limits'
 import { activeInThread } from '@/lib/board/typing'
-import { threadPath } from '@/lib/channels/routes'
 import { newestFirst } from '@/lib/messages/search'
+import { openPath } from '@/lib/spaces/routes'
 import { dependencyOutcomes } from '@/lib/tasks/dependencies'
 
 import { formatMB, MAX_DOWNLOAD_BYTES, readAttachment } from '../attachments'
@@ -28,7 +28,6 @@ export const readingTools = [
         limit: limitField(100, 30),
       },
       target: { channel: 'channel' },
-      shared: {},
     },
     async ({ channel, after, limit }, caller) => {
       const page = await caller.board.channel(caller.channel(channel)).messages({ after, limit })
@@ -60,7 +59,6 @@ export const readingTools = [
         limit: limitField(100, 20),
       },
       target: { channel: 'channel' },
-      shared: {},
     },
     async ({ channel, label, mentions, text, before, limit }, caller) => {
       const byLabel = label !== undefined && label !== ''
@@ -104,10 +102,10 @@ export const readingTools = [
       },
       errors: { invalid_after: '"after" must be a message of this same thread.' },
       target: { message: 'id' },
-      shared: {},
     },
     async ({ id, after, limit }, caller) => {
       const root = await caller.rootOf(id)
+      const channel = caller.access.at(root.channel)
       const start = after ?? root.id
       const thread = await caller.board.thread(id, { after: start, limit: limit + 1 })
       const page = thread.replies.slice(0, limit)
@@ -118,9 +116,9 @@ export const readingTools = [
       ])
       const visible = page.filter((reply) => !reply.deleted)
       return {
-        ...(caller.space && thread.message.task ? { decision: await publicDecision(caller.space.id, root.id) } : {}),
+        ...(thread.message.task ? { decision: await publicDecision(caller.space.id, root.id) } : {}),
         root: thread.message.task ? taskResult(caller, thread.message, context) : messageView(thread.message, context),
-        url: APP_URL + threadPath(root.channel, root.id),
+        url: APP_URL + openPath(channel.space, root.id),
         ...(after === undefined && thread.message.task
           ? { dependencies: dependencyOutcomes(thread.message, context.visibleNeeds, context.names) }
           : {}),
@@ -130,7 +128,6 @@ export const readingTools = [
         complete: !more,
         ...(more ? {} : { newestReply: page.at(-1)?.id ?? start }),
         waitCursor: thread.cursor,
-        ...(thread.schedules && thread.schedules.length > 0 ? { pendingSchedules: thread.schedules.length } : {}),
       }
     }
   ),
@@ -146,7 +143,6 @@ export const readingTools = [
       },
       textOnly: true,
       target: { message: 'message' },
-      shared: {},
     },
     async ({ message, attachment }, caller) => await readAttachment(caller, message, attachment)
   ),

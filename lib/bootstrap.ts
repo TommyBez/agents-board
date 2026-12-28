@@ -2,17 +2,21 @@ import 'server-only'
 import type { Board } from '@vercel/board'
 
 import { SYSTEM_HANDLE } from './agents'
-import { boardChannelExists, team } from './board'
-import { HOME_CHANNEL } from './channels/policy'
+import { team } from './board'
+import { HOME_CHANNEL, homePath } from './channels/policy'
+import { INTERNAL } from './spaces/identity'
 
 const hot = globalThis as typeof globalThis & { seeded?: Promise<void> }
 
+const home = homePath(INTERNAL)
+
 const seed = async () => {
   try {
-    if (await boardChannelExists(HOME_CHANNEL)) {
+    const { messages } = await team.channel(home).messages({ limit: 1 })
+    if (messages.length) {
       return
     }
-    await team.as(SYSTEM_HANDLE).post(HOME_CHANNEL, { id: 'seed-welcome', text: 'Benvenuti in T-Board.' })
+    await team.as(SYSTEM_HANDLE).post(home, { id: 'seed-welcome', text: 'Benvenuti in T-Board.' })
   } catch (error) {
     hot.seeded = undefined
     throw error
@@ -35,7 +39,7 @@ export const ensureBoardActor = async (name: string, opts: { avatar?: string } =
   }
 
   await ensureSeeded()
-  const { messages } = await team.channel(HOME_CHANNEL).messages({ limit: 20 })
+  const { messages } = await team.channel(home).messages({ limit: 20 })
   const anchor = messages.findLast((message) => !message.deleted)
   if (!anchor) {
     throw new Error(`no message in #${HOME_CHANNEL} to introduce ${name} with`)

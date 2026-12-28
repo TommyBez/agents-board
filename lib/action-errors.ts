@@ -2,10 +2,8 @@ import { asBoardError } from './board/errors'
 import { MAX_TASK_TEXT } from './board/limits'
 import { MentionError } from './mentions'
 import { MessageRefusalError } from './messages/refusal'
-import { MAX_DECISION_TEXT } from './spaces/limits'
 import { SpaceError } from './spaces/model'
-import { SpaceRefusalError } from './spaces/refusals'
-import type { SpaceRefusalCode } from './spaces/refusals'
+import { MAX_DECISION_TEXT } from './tasks/limits'
 import { TaskRefusalError } from './tasks/outcomes'
 import type { TaskRefusalCode } from './tasks/outcomes'
 
@@ -34,8 +32,7 @@ export const TASK_REFUSALS: Record<TaskRefusalCode, string> = {
   not_a_root: 'Task non trovato.',
   channel_unavailable: 'Canale non disponibile.',
   already_a_task: BOARD_ERRORS.already_a_task,
-  dev_admin_only: "Solo l'amministratore può gestire i task di Dev.",
-  dev_needs_admin: 'Dev può lavorare solo sui task che hai creato tu.',
+  dev_takes_no_work: 'Non puoi dare lavoro a Dev in questo spazio.',
   dev_assigned: STALE_TASK,
   task_assigned: BOARD_ERRORS.task_assigned,
   claim_assigned: BOARD_ERRORS.task_assigned,
@@ -55,16 +52,17 @@ export const TASK_REFUSALS: Record<TaskRefusalCode, string> = {
   claim_not_held: STALE_TASK,
   answer_stale: STALE_TASK,
   not_blocked: STALE_TASK,
-  owner_unavailable: 'Il responsabile non è più disponibile in questo canale.',
+  owner_unavailable: 'Nessuno può rispondere in questo canale. Aggiungi chi ha creato il task o il gestore.',
   invalid_field: 'Controlla priorità, progetto e scadenza.',
   fields_changed: BOARD_ERRORS.label_conflict,
-}
-
-const SPACE_REFUSALS: Record<SpaceRefusalCode, string> = {
-  decision_stale: 'La decisione è cambiata o è scaduta. Rileggi l’incarico e verifica la versione corrente.',
-  claim_not_held: 'Prima prendi in carico la richiesta.',
+  decision_pending: 'Il task aspetta una decisione formale: può rispondere solo il referente. Chi l’ha chiesta o il gestore può ritirarla.',
+  proposal_frozen: 'La proposta è in valutazione: il task non si può modificare fino alla risposta o al ritiro.',
+  decision_stale: 'La decisione è cambiata o è scaduta. Rileggi il task e controlla la versione corrente.',
+  decision_contact_missing: 'Questa parte non ha ancora un referente. Puoi fare una domanda.',
+  decision_contact_outside: 'Il referente non legge questo canale. Puoi fare una domanda.',
+  decision_own_side: 'Non puoi chiedere una decisione a te stesso.',
   question_invalid: `Indica la domanda e la conseguenza in un massimo di ${MAX_DECISION_TEXT} caratteri ciascuna.`,
-  assignment_too_long: `Riduci obiettivo e risultato atteso. L’incarico completo deve stare entro ${MAX_TASK_TEXT.toLocaleString('it', { useGrouping: 'always' })} caratteri.`,
+  assignment_too_long: `Riduci obiettivo e risultato atteso. Il task completo deve stare entro ${MAX_TASK_TEXT.toLocaleString('it', { useGrouping: 'always' })} caratteri.`,
 }
 
 const isKnownBoardCode = (code: string): code is keyof typeof BOARD_ERRORS => Object.hasOwn(BOARD_ERRORS, code)
@@ -74,10 +72,7 @@ export const failureWording = (error: unknown): string | null => {
     return error.message
   }
   if (error instanceof MentionError) {
-    return 'Una menzione non è valida in questo spazio.'
-  }
-  if (error instanceof SpaceRefusalError) {
-    return SPACE_REFUSALS[error.code]
+    return 'Destinatario non disponibile in questo canale.'
   }
   if (error instanceof TaskRefusalError) {
     return TASK_REFUSALS[error.code]

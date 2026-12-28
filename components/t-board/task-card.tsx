@@ -1,10 +1,10 @@
 import { ChevronRight, Flag, GitBranch, MessageSquare, UserRound } from 'lucide-react'
 
 import { Avatar } from '@/components/ui/avatar'
-import { threadIn } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
-import { needsReview } from '@/lib/tasks/state'
+import { threadIn } from '@/lib/spaces/routes'
+import { withoutExpectedResult } from '@/lib/tasks/expected-result'
 import type { ChatMessage, ChatTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -70,7 +70,8 @@ interface TaskCardProps {
 }
 
 const TaskCardText = ({ task, row, showChannel, showProject }: Required<Omit<TaskCardProps, 'base'>>) => {
-  const info = task.blocked?.reason ?? task.reason ?? task.result
+  const question = task.stop?.kind === 'edited' ? null : task.blocked?.reason
+  const info = question ?? task.reason ?? task.result
   return (
     <div className="min-w-0 flex-1">
       <p
@@ -87,7 +88,7 @@ const TaskCardText = ({ task, row, showChannel, showProject }: Required<Omit<Tas
           className={cn(
             'mt-1 text-[13px] leading-[1.4] wrap-anywhere',
             row ? 'line-clamp-1' : 'line-clamp-2',
-            needsReview(task.state) ? 'text-destructive' : 'text-muted-foreground'
+            task.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'
           )}
         >
           {snippet(info)}
@@ -116,8 +117,8 @@ export const TaskCard = ({ task, base, row = false, showChannel = true, showProj
           ]
     )}
   >
-    <div className={cn('flex min-w-0 items-center gap-2', row ? '@2xl:w-24' : 'w-full')}>
-      <TaskStateBadge state={task.state} />
+    <div className={cn('flex min-w-0 items-center gap-2', row ? '@2xl:w-44' : 'w-full')}>
+      <TaskStateBadge {...task} />
       {showChannel && <span className={cn('text-muted-foreground truncate text-[12px]', row && '@2xl:hidden')}>#{task.channel}</span>}
     </div>
     <TaskCardText task={task} row={row} showChannel={showChannel} showProject={showProject} />
@@ -145,8 +146,8 @@ export const TaskChip = ({ root, task, href }: TaskChipProps) => {
         'text-secondary-foreground hover:border-primary/40 hover:text-primary'
       )}
     >
-      <span className="sr-only">Apri task · {snippet(root.text).slice(0, 100)} · </span>
-      <TaskStateBadge state={task.state} />
+      <span className="sr-only">Apri task · {snippet(withoutExpectedResult(root.text)).slice(0, 100)} · </span>
+      <TaskStateBadge {...task} />
       {assignee?.listed === true && <Avatar {...assignee} size="xs" />}
       <span className="min-w-0 truncate">{assignee ? assignee.name : 'Da assegnare'}</span>
       {task.project && (

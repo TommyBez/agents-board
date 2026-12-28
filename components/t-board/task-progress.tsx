@@ -1,7 +1,7 @@
 import { CalendarDays, Folder } from 'lucide-react'
 
 import { Avatar } from '@/components/ui/avatar'
-import { projectPath } from '@/lib/channels/routes'
+import { projectPath } from '@/lib/spaces/routes'
 import { progressOf } from '@/lib/tasks/overview'
 import type { projectsOf } from '@/lib/tasks/overview'
 import type { ChatTask } from '@/lib/types'
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 
 import { useDates } from './dates'
 import { IntentLink } from './sidebar-nav'
+import { useSpace } from './use-space'
 
 export type ProjectOverview = ReturnType<typeof projectsOf>[number]
 
@@ -21,6 +22,7 @@ export const ProjectCards = ({ projects }: { projects: ProjectOverview[] }) => (
 )
 
 const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue } }: { project: ProjectOverview }) => {
+  const space = useSpace()
   const { today, dueDay } = useDates()
   return (
     <IntentLink
@@ -28,7 +30,7 @@ const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue 
         'bg-card block min-w-0 space-y-3 rounded-xl border p-4 text-left shadow-[0_1px_3px_#16214308]',
         'hover:border-primary/35 hover:bg-accent/20'
       )}
-      href={projectPath(name)}
+      href={projectPath(space, name)}
     >
       <span className="flex items-center gap-2 text-[15px] font-semibold">
         <Folder size={17} className="text-primary shrink-0" />

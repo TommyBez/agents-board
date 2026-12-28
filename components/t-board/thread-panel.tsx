@@ -10,10 +10,10 @@ import { Fragment, Suspense, use, useLayoutEffect, useOptimistic, useRef, useTra
 
 import { attempt } from '@/components/ui/action-form'
 import { MAX_THREAD_REPLIES } from '@/lib/board/limits'
-import { channelPath, pagedPath, threadIn, threadPath } from '@/lib/channels/routes'
-import type { ThreadJump } from '@/lib/channels/routes'
 import { updateInbox } from '@/lib/inbox/actions'
 import { inspectTaskBrief } from '@/lib/mcp/briefs'
+import { channelPath, openPath, pagedPath, threadIn } from '@/lib/spaces/routes'
+import type { ThreadJump } from '@/lib/spaces/routes'
 import type { TasksPage } from '@/lib/tasks/queries'
 import type { Directory, NamedActor, ThreadData } from '@/lib/types'
 
@@ -26,6 +26,7 @@ import { TaskDetails } from './task-details'
 import { ThreadFind, useThreadFind } from './thread-find'
 import { TypingStatus, useTyping } from './typing'
 import { copyLink, copyWithNotice, Options } from './ui'
+import { useSpace } from './use-space'
 import { useStickToBottom } from './use-stick-to-bottom'
 
 interface ThreadPanelProps {
@@ -38,6 +39,7 @@ interface ThreadPanelProps {
   directory: Promise<Directory>
   tasks: Promise<TasksPage>
   viewer: NamedActor
+  readOnly: boolean
   scheduledFiles: boolean
 }
 
@@ -49,8 +51,9 @@ const repliesLabel = ({ earlier, replies }: ThreadData) => {
 }
 
 export const ThreadPanel = (props: ThreadPanelProps) => {
-  const { base, id, data, jump, following, channelFollowed, directory, tasks, viewer, scheduledFiles } = props
+  const { base, id, data, jump, following, channelFollowed, directory, tasks, viewer, readOnly, scheduledFiles } = props
   const router = useRouter()
+  const space = useSpace()
   const closeHref = pagedPath(base, jump.pages)
   const close = () => {
     router.replace(closeHref, { scroll: false })
@@ -84,6 +87,15 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
     if (query !== null && data.earlier) {
       router.replace(threadIn(base, id, { ...jump, all: true }), { scroll: false })
     }
+  }
+  const menu: ThreadMenuProps = {
+    id,
+    data,
+    readOnly,
+    viewer: viewer.handle,
+    onFind: () => {
+      search('')
+    },
   }
   useShortcut(
     'escape',
@@ -120,66 +132,33 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
         <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 rounded-md text-[16px] font-semibold tracking-tight">
           {data.task ? 'Task' : 'Conversazione'}
           <Link
-            href={channelPath(root.channel)}
+            href={channelPath(space, root.channel)}
             className="text-muted-foreground hover:text-primary mt-0.5 flex max-w-full items-center gap-1 text-[12px] leading-4 font-medium"
           >
             <span className="truncate">#{root.channel}</span>
             <ExternalLink className="size-3 shrink-0" />
           </Link>
         </h2>
-        <ThreadMenuBoundary
-          id={id}
-          data={data}
-          viewer={viewer.handle}
-          onFind={() => {
-            search('')
-          }}
-        >
-          <Suspense
-            fallback={
-              <ThreadMenu
-                id={id}
-                data={data}
-                viewer={viewer.handle}
-                onFind={() => {
-                  search('')
-                }}
-              />
-            }
-          >
-            <FollowedThreadMenu
-              id={id}
-              data={data}
-              viewer={viewer.handle}
-              onFind={() => {
-                search('')
-              }}
-              following={following}
-              channelFollowed={channelFollowed}
-            />
+        <ThreadMenuBoundary {...menu}>
+          <Suspense fallback={<ThreadMenu {...menu} />}>
+            <FollowedThreadMenu {...menu} following={following} channelFollowed={channelFollowed} />
           </Suspense>
         </ThreadMenuBoundary>
         <CloseLink href={closeHref} />
       </div>
       <ThreadFind find={find} more={data.earlier} />
       <div className="scroll-pane py-2" ref={stick.ref} onScroll={stick.handleScroll}>
-        <ThreadMessage message={root} highlight={find.found?.id === root.id} match={find.term} directory={directory} />
-        {data.source && (
-          <div className="bg-sidebar mx-5 my-2 rounded-lg p-3 text-sm">
-            <p className="text-muted-foreground mb-1">Discussione interna. Nessun contenuto viene copiato.</p>
-            <Link href={data.source.href} className="text-primary font-semibold hover:underline">
-              Prepara risposta per {data.source.name} →
-            </Link>
-          </div>
-        )}
+        <ThreadMessage message={root} highlight={find.found?.id === root.id} match={find.term} directory={directory} readOnly={readOnly} />
         {data.task && (
           <TaskDetails
             task={data.task}
             base={base}
             dependencies={data.dependencies}
+            decisions={data.decisions}
             directory={directory}
             tasks={tasks}
             viewer={viewer.handle}
+            readOnly={readOnly}
             onAnswer={() => composer.current?.focus()}
           />
         )}
@@ -215,7 +194,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
                 <span className="bg-primary/30 h-px flex-1" />
               </div>
             )}
-            <ThreadMessage message={reply} highlight={target === reply.id} match={find.term} directory={directory} />
+            <ThreadMessage message={reply} highlight={target === reply.id} match={find.term} directory={directory} readOnly={readOnly} />
           </Fragment>
         ))}
         {data.truncated && (
@@ -235,18 +214,20 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
       <div className="shrink-0 px-5">
         <TypingStatus items={typing} thread={root.id} />
       </div>
-      <ReplyComposer
-        key={root.id}
-        channel={root.channel}
-        thread={root.id}
-        field={composer}
-        viewer={viewer}
-        directory={directory}
-        scheduledFiles={scheduledFiles}
-        onPosted={() => {
-          stick.follow()
-        }}
-      />
+      {!readOnly && (
+        <ReplyComposer
+          key={root.id}
+          channel={root.channel}
+          thread={root.id}
+          field={composer}
+          viewer={viewer}
+          directory={directory}
+          scheduledFiles={scheduledFiles}
+          onPosted={() => {
+            stick.follow()
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -265,8 +246,9 @@ interface FollowedThreadMenuProps extends Omit<ThreadMenuProps, 'following' | 'm
   channelFollowed: Promise<boolean>
 }
 
-const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: ThreadMenuProps) => {
+const ThreadMenu = ({ id, data, readOnly, viewer, onFind, following: resolved, muted }: ThreadMenuProps) => {
   const { root, task } = data
+  const space = useSpace()
   const saving = useSaveToInbox()
   const [changing, start] = useTransition()
   const pending = saving.pending || changing
@@ -275,7 +257,7 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
   const change = (action: 'follow' | 'unfollow', notice?: string) => {
     start(async () => {
       show(action === 'follow')
-      const result = await attempt(async () => await updateInbox({ id: root.id, action }))
+      const result = await attempt(async () => await updateInbox({ space, id: root.id, action }))
       if (!result.ok) {
         toast(result.error)
       } else if (notice !== undefined) {
@@ -314,7 +296,7 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
         title="Copia link"
         aria-label="Copia link"
         onClick={() => {
-          void copyLink(threadPath(root.channel, id))
+          void copyLink(openPath(space, id))
         }}
       >
         <Copy />
@@ -325,7 +307,7 @@ const ThreadMenu = ({ id, data, viewer, onFind, following: resolved, muted }: Th
         items={[
           { title: 'Cerca nella conversazione', icon: Search, handleSelect: onFind },
           !!task && { title: 'Copia contesto per agente', icon: Bot, handleSelect: copyBrief },
-          {
+          !readOnly && {
             title: 'Salva in posta',
             icon: BookmarkPlus,
             handleSelect: () => {
@@ -357,6 +339,7 @@ const FollowedThreadMenu = ({ following, channelFollowed, ...props }: FollowedTh
 interface ThreadMenuProps {
   id: string
   data: ThreadData
+  readOnly: boolean
   viewer: string
   onFind: () => void
   following?: boolean | null

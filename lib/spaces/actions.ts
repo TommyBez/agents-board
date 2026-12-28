@@ -1,45 +1,40 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { cookies } from 'next/headers'
 import { redirect, RedirectType } from 'next/navigation'
 import { z } from 'zod'
 
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { keepValues } from '@/lib/action-result'
 import type { ActionResult } from '@/lib/action-result'
-import { MAX_TASK_RESULT } from '@/lib/board/limits'
-import { clientIdSchema, messageIdSchema } from '@/lib/inputs'
-import { runAction } from '@/lib/run-action'
+import { runAfterResponse } from '@/lib/after-response'
+import { AGENT_LEVELS, INTERNAL_AGENTS } from '@/lib/agents'
+import { HOME_CHANNEL } from '@/lib/channels/policy'
+import { db } from '@/lib/db'
+import { followHome } from '@/lib/inbox/board'
+import { runAction, runInSpace } from '@/lib/run-action'
 import type { Gates } from '@/lib/run-action'
-import { cancelTask, claimTask, completeTask, failTask, releaseTask, renewTask, retryTask } from '@/lib/tasks/commands'
-import { MAX_LEASE_SECONDS } from '@/lib/tasks/limits'
-import type { TaskRoot } from '@/lib/tasks/policy'
 
-import { humanActor } from './actor'
-import type { HumanActor } from './actor'
-import { answerDecision, deliverDecision, requestDecision } from './decisions'
-import { MAX_EXPECTED_LABEL } from './expected-result'
-import { SIDES } from './identity'
-import { acceptInvitation, inviteToSpace } from './invitations'
-import { appointLead, changeStatus, createSpace, removeMember, revokeInvitation, setCanConnect, setConnection } from './manage'
+import { managedSpace } from './access'
+import { settleInternalAgents } from './departure'
+import { setLevel } from './internal-agents'
+import { acceptInvitation, invitationDraft, resendInvitation, revokeInvitation, sendInvitation } from './invitations'
+import type { InvitationDraft, SentInvitation } from './invitations'
+import { appointLead, changeStatus, createSpace, removeMember, setCanConnect, setConnection } from './manage'
+import { dismissWelcome } from './membership'
 import { SpaceError } from './model'
 import { setReminders } from './reminders'
-import { accessPath, onboardingPath, spacePath, SPACES } from './routes'
-import { markSeen, MAX_REVISION } from './thread'
-import {
-  assignRequest,
-  discussInternally,
-  dismissWelcome,
-  handOver,
-  promoteRequest,
-  replyToConversation,
-  requestAt,
-  startConversation,
-} from './work'
+import { accessPath, channelPath, onboardingPath, spaceEntry, SPACES } from './routes'
+import { PREVIEW_COOKIE } from './session'
 
 interface Done {
   notice?: string
+  warning?: string
 }
-type Gate = 'account' | 'onboarded'
+type Gate = keyof Gates
+
+const unconfirmed = (confirmed: boolean, warning: string): Done => (confirmed ? {} : { warning })
 
 const checked = async <Allowed extends Gate, Schema extends z.ZodType>(
   gate: Allowed,
@@ -76,48 +71,22 @@ const arrive: (path: string) => never = (path) => {
   redirect(path)
 }
 
-const participantAction = async <Schema extends z.ZodType<{ space: string }>>(
-  schema: Schema,
-  input: unknown,
-  operation: (actor: HumanActor, values: z.output<Schema>) => Promise<Done>
-): Promise<ActionResult> =>
-  await spaceAction('onboarded', schema, input, async (me, values) => await operation(await humanActor(me, values.space), values))
-
-const requestAction = async <Schema extends z.ZodType<RequestTarget>>(
-  schema: Schema,
-  input: unknown,
-  operation: (actor: HumanActor, root: TaskRoot, values: z.output<Schema>) => Promise<Done>
-): Promise<ActionResult> =>
-  await participantAction(
-    schema,
-    input,
-    async (actor, values) => await operation(actor, await requestAt(actor, values.task, values.epoch), values)
-  )
-
 const withFields = (target: object, form: FormData) => ({ ...Object.fromEntries(form), ...target })
 
 const text = z.string().trim()
-const recipient = text.min(1, 'Scegli un destinatario.')
 const spaceSchema = z.object({ space: z.string() })
 type SpaceTarget = z.infer<typeof spaceSchema>
-
-const seenSchema = spaceSchema.extend({ thread: messageIdSchema, revision: z.string().min(1).max(MAX_REVISION) })
-
-export const markThreadSeen = async (input: z.infer<typeof seenSchema>): Promise<ActionResult> =>
-  await checked('onboarded', seenSchema, input, async (me, { space, thread, revision }) => {
-    if (await markSeen(await humanActor(me, space), thread, revision)) {
-      revalidatePath(SPACES, 'layout')
-    }
-    return {}
-  })
 
 const acceptSchema = z.object({ invitation: z.string() })
 
 export const acceptInvite = async (input: z.infer<typeof acceptSchema>): Promise<ActionResult> =>
   await checked('account', acceptSchema, input, async (me, { invitation }) => {
-    const space = await acceptInvitation(me.userId, invitation)
+    const { space, joined } = await acceptInvitation(me.userId, invitation)
+    if (me.onboarded && joined) {
+      runAfterResponse(followHome(me.handle, space))
+    }
     revalidatePath(SPACES, 'layout')
-    redirect(me.onboarded ? spacePath(space) : onboardingPath(space), RedirectType.replace)
+    redirect(me.onboarded ? spaceEntry({ path: space }) : onboardingPath(space), RedirectType.replace)
   })
 
 const newSpaceSchema = z.object({ name: text, purpose: text, example: text, email: text })
@@ -131,40 +100,52 @@ export const openSpaceDraft = async (form: FormData): Promise<ActionResult> =>
   )
 
 const statusSchema = spaceSchema.extend({ status: z.enum(['active', 'paused', 'archived']) })
-const STATUS_NOTICE = { active: 'Spazio attivo.', paused: 'Accessi sospesi.', archived: 'Spazio archiviato.' }
+const STATUS_NOTICE = { active: 'Spazio attivo.', paused: 'Spazio sospeso.', archived: 'Spazio archiviato.' }
 
 export const setSpaceStatus = async (input: z.infer<typeof statusSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', statusSchema, input, async ({ userId }, { space, status }) => {
-    await changeStatus(userId, space, status)
-    return { notice: STATUS_NOTICE[status] }
-  })
-
-const inviteSchema = spaceSchema.extend({ email: text, side: z.enum(SIDES), canConnect: z.boolean() })
-
-export const inviteParticipant = async (input: z.infer<typeof inviteSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', inviteSchema, input, async ({ userId }, { space, email, side, canConnect }) => {
-    const { ok } = await inviteToSpace(userId, space, email, side, canConnect)
-    if (!ok) {
-      revalidatePath(SPACES, 'layout')
-      throw new SpaceError('Invito preparato. Invio non confermato, puoi riprovare dalla lista degli inviti.')
+  await spaceAction('onboarded', statusSchema, input, async ({ userId, handle }, { space, status }) => {
+    const { opened, silenced } = await changeStatus(userId, space, status)
+    if (opened) {
+      runAfterResponse(followHome(handle, space))
     }
-    return { notice: `Invito inviato a ${email}.` }
+    const notice = STATUS_NOTICE[status]
+    return { notice, ...unconfirmed(silenced, `${notice} Alcuni messaggi programmati potrebbero ancora partire.`) }
   })
 
-const revokeSchema = spaceSchema.extend({ invitation: z.string() })
+const confirmSent = ({ delivered, email, space }: SentInvitation): Done => {
+  revalidatePath(SPACES, 'layout')
+  revalidatePath(ACCOUNT_PATHS.admin)
+  if (!delivered) {
+    throw new SpaceError(`Invito preparato. Invio non confermato, puoi riprovare da Accessi di ${space}.`)
+  }
+  return { notice: `Invito in ${space} inviato a ${email}.` }
+}
 
-export const revokeInvite = async (input: z.infer<typeof revokeSchema>): Promise<ActionResult> =>
-  await spaceAction('onboarded', revokeSchema, input, async ({ userId }, { space, invitation }) => {
+export const inviteParticipant = async (input: InvitationDraft): Promise<ActionResult> =>
+  await checked('onboarded', invitationDraft, input, async ({ userId }, draft) => confirmSent(await sendInvitation(userId, draft)))
+
+const invitationSchema = spaceSchema.extend({ invitation: z.string() })
+type InvitationTarget = z.infer<typeof invitationSchema>
+
+export const resendInvite = async (input: InvitationTarget): Promise<ActionResult> =>
+  await checked('onboarded', invitationSchema, input, async ({ userId }, { space, invitation }) =>
+    confirmSent(await resendInvitation(userId, space, invitation))
+  )
+
+export const revokeInvite = async (input: InvitationTarget): Promise<ActionResult> =>
+  await spaceAction('onboarded', invitationSchema, input, async ({ userId }, { space, invitation }) => {
     await revokeInvitation(userId, space, invitation)
     return { notice: 'Invito revocato.' }
   })
+
+const STILL_SCHEDULED = 'Accesso ritirato. Alcuni messaggi programmati potrebbero ancora partire.'
 
 const connectionSchema = spaceSchema.extend({ person: z.string(), client: z.string(), enabled: z.boolean() })
 
 export const setAgentConnection = async (input: z.infer<typeof connectionSchema>): Promise<ActionResult> =>
   await spaceAction('onboarded', connectionSchema, input, async ({ userId }, { space, person, client, enabled }) => {
-    await setConnection(userId, space, person, client, enabled)
-    return { notice: enabled ? 'Collegamento abilitato.' : 'Accesso ritirato.' }
+    const confirmed = await setConnection(userId, space, person, client, enabled)
+    return { notice: enabled ? 'Collegamento abilitato.' : 'Accesso ritirato.', ...unconfirmed(confirmed, STILL_SCHEDULED) }
   })
 
 const personSchema = spaceSchema.extend({ person: z.string() })
@@ -180,183 +161,58 @@ const mayConnectSchema = personSchema.extend({ allowed: z.boolean() })
 
 export const setMayConnect = async (input: z.infer<typeof mayConnectSchema>): Promise<ActionResult> =>
   await spaceAction('onboarded', mayConnectSchema, input, async ({ userId }, { space, person, allowed }) => {
-    await setCanConnect(userId, space, person, allowed)
-    return { notice: 'Permessi aggiornati.' }
+    const confirmed = await setCanConnect(userId, space, person, allowed)
+    return { notice: 'Permessi aggiornati.', ...unconfirmed(confirmed, STILL_SCHEDULED) }
   })
 
 export const removeParticipant = async (input: PersonTarget): Promise<ActionResult> =>
   await spaceAction('onboarded', personSchema, input, async ({ userId }, { space, person }) => {
-    await removeMember(userId, space, person)
-    return { notice: 'Accessi ritirati. Controlla gli incarichi ancora aperti.' }
+    const confirmed = await removeMember(userId, space, person)
+    return unconfirmed(confirmed, 'Accesso rimosso. Controlla i suoi task aperti: alcuni messaggi programmati potrebbero ancora partire.')
   })
 
-export const closeWelcome = async (input: SpaceTarget): Promise<ActionResult> =>
-  await participantAction(spaceSchema, input, async (actor) => {
-    await dismissWelcome(actor)
-    return {}
-  })
-
-const remindersSchema = spaceSchema.extend({ enabled: z.boolean() })
-
-export const setEmailReminders = async (input: z.infer<typeof remindersSchema>): Promise<ActionResult> =>
-  await participantAction(remindersSchema, input, async (actor, { enabled }) => {
-    await setReminders(actor, enabled)
-    return { notice: 'Preferenze aggiornate.' }
-  })
-
-const writtenSchema = spaceSchema.extend({ clientId: clientIdSchema, text })
-const postSchema = writtenSchema.extend({ files: z.array(z.instanceof(File)) })
-
-const messageSchema = postSchema.extend({ to: recipient })
-
-export const writeMessage = async (input: z.infer<typeof messageSchema>): Promise<ActionResult> =>
-  await participantAction(messageSchema, input, async (actor, values) => arrive(await startConversation(actor, values)))
-
-const assignmentSchema = postSchema.extend({ to: recipient, expected: text, project: text, due: text })
-
-export const writeAssignment = async (input: z.infer<typeof assignmentSchema>): Promise<ActionResult> =>
-  await participantAction(assignmentSchema, input, async (actor, values) => arrive(await assignRequest(actor, values)))
-
-const replySchema = postSchema.extend({ thread: messageIdSchema, to: text.optional() })
-
-export const writeReply = async (input: z.infer<typeof replySchema>): Promise<ActionResult> =>
-  await participantAction(replySchema, input, async (actor, values) => arrive(await replyToConversation(actor, values)))
-
-const internalSchema = writtenSchema.extend({
-  thread: messageIdSchema,
-  channel: text.min(1, 'Scegli un canale interno per scrivere il tuo messaggio.'),
+const agentLevelSchema = spaceSchema.extend({
+  agent: z.enum(INTERNAL_AGENTS.map(({ handle }) => handle)),
+  level: z.enum(AGENT_LEVELS),
 })
 
-export const writeInternally = async (input: z.infer<typeof internalSchema>): Promise<ActionResult> =>
-  await participantAction(internalSchema, input, async (actor, values) => arrive(await discussInternally(actor, values)))
+const STILL_ASSIGNED = 'Livello aggiornato. Controlla i task aperti di Dev: qualcuno potrebbe risultare ancora assegnato.'
 
-const originalSchema = spaceSchema.extend({ message: messageIdSchema, revision: z.number() })
-const promotionSchema = originalSchema.extend({ to: recipient, expected: text.min(1).max(MAX_EXPECTED_LABEL) })
-
-export const turnIntoRequest = async (target: z.infer<typeof originalSchema>, form: FormData): Promise<ActionResult> =>
-  await keepValues(
-    form,
-    participantAction(promotionSchema, withFields(target, form), async (actor, values) => {
-      await promoteRequest(actor, values)
-      return { notice: 'Messaggio trasformato in incarico.' }
-    })
-  )
-
-const requestSchema = spaceSchema.extend({ task: messageIdSchema, epoch: z.number() })
-type RequestTarget = z.infer<typeof requestSchema>
-
-export const takeRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root) => {
-    await claimTask(actor, root, MAX_LEASE_SECONDS)
-    return { notice: 'L’incarico è tuo.' }
+export const setAgentLevel = async (target: SpaceTarget & { agent: string }, form: FormData): Promise<ActionResult> =>
+  await spaceAction('administrator', agentLevelSchema, withFields(target, form), async ({ userId }, { space: path, agent, level }) => {
+    const space = await managedSpace(db, userId, path)
+    if (!space) {
+      throw new SpaceError('Spazio non disponibile.')
+    }
+    await setLevel(db, space.id, agent, level)
+    const confirmed = await settleInternalAgents(space)
+    return confirmed ? { notice: 'Livello aggiornato.' } : { warning: STILL_ASSIGNED }
   })
 
-export const renewRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root, { epoch }) => {
-    await renewTask(actor, root, MAX_LEASE_SECONDS, epoch)
-    return { notice: 'Presa in carico rinnovata.' }
+export const startPreview = async ({ space }: SpaceTarget): Promise<ActionResult> =>
+  await runInSpace(space, async ({ space: { path } }) => {
+    const store = await cookies()
+    store.set(PREVIEW_COOKIE, path, { httpOnly: true, sameSite: 'lax' })
+    return arrive(channelPath(path, HOME_CHANNEL))
   })
 
-export const releaseRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root, { epoch }) => {
-    await releaseTask(actor, root, epoch)
-    return { notice: 'Rimesso in coda.' }
+export const endPreview = async ({ space }: SpaceTarget): Promise<ActionResult> =>
+  await runInSpace(space, async ({ space: { path } }) => {
+    const store = await cookies()
+    store.delete(PREVIEW_COOKIE)
+    return arrive(accessPath(path))
   })
 
-export const retryRequest = async (input: RequestTarget): Promise<ActionResult> =>
-  await requestAction(requestSchema, input, async (actor, root) => {
-    await retryTask(actor, root)
-    return { notice: 'Incarico di nuovo disponibile.' }
+export const closeWelcome = async ({ space }: SpaceTarget): Promise<ActionResult> =>
+  await runInSpace(space, async ({ member, space: { id } }) => {
+    await dismissWelcome(db, member.userId, id)
+    revalidatePath(SPACES, 'layout')
+    return { ok: true }
   })
 
-const note = text
-  .min(1, 'Scrivi una breve motivazione o il risultato.')
-  .max(MAX_TASK_RESULT, `Il testo può avere fino a ${MAX_TASK_RESULT} caratteri.`)
-const noteSchema = requestSchema.extend({ note })
-
-export const deliverResult = async (target: RequestTarget, form: FormData): Promise<ActionResult> =>
-  await keepValues(
-    form,
-    requestAction(noteSchema, withFields(target, form), async (actor, root, { note: result, epoch }) => {
-      await completeTask(actor, root, result, epoch)
-      return { notice: 'Risultato consegnato.' }
-    })
-  )
-
-export const reportObstacle = async (target: RequestTarget, form: FormData): Promise<ActionResult> =>
-  await keepValues(
-    form,
-    requestAction(noteSchema, withFields(target, form), async (actor, root, { note: reason, epoch }) => {
-      await failTask(actor, root, reason, epoch)
-      return { notice: 'Impedimento registrato.' }
-    })
-  )
-
-export const cancelRequest = async (target: RequestTarget, form: FormData): Promise<ActionResult> =>
-  await keepValues(
-    form,
-    requestAction(noteSchema, withFields(target, form), async (actor, root, { note: reason }) => {
-      await cancelTask(actor, root, reason)
-      return { notice: 'Incarico annullato.' }
-    })
-  )
-
-const assignedSchema = requestSchema.extend({ expected: z.string().nullable() })
-const handOverSchema = assignedSchema.extend({ note, to: text.min(1, 'Scegli chi deve occuparsene.') })
-
-export const reassignRequest = async (target: z.infer<typeof assignedSchema>, form: FormData): Promise<ActionResult> =>
-  await keepValues(
-    form,
-    requestAction(handOverSchema, withFields(target, form), async (actor, root, { note: reason, to, expected }) => {
-      await handOver(actor, root, { to, reason, expected })
-      return { notice: 'Responsabile aggiornato.' }
-    })
-  )
-
-const proposalSchema = requestSchema.extend({ replaces: z.number().optional() })
-const questionSchema = proposalSchema.extend({
-  question: text,
-  consequence: text,
-  side: z.enum(SIDES, 'Indica a chi spetta la decisione.'),
-})
-
-export const askDecision = async (target: z.infer<typeof proposalSchema>, form: FormData): Promise<ActionResult> =>
-  await keepValues(
-    form,
-    requestAction(questionSchema, withFields(target, form), async (actor, root, values) => {
-      const { decision, notified } = await requestDecision(actor, root, values)
-      if (!notified) {
-        return { notice: 'Decisione richiesta. Avviso nel thread da verificare.' }
-      }
-      return {
-        notice:
-          decision.handle === null
-            ? 'Lavoro sospeso. Il gestore deve indicare un referente prima di riproporre la domanda.'
-            : 'Incarico sospeso fino alla decisione.',
-      }
-    })
-  )
-
-const DECISION_NOTICE = {
-  revision: 'Modifiche richieste. L’incarico resta fermo.',
-  resumed: 'Risposta registrata. L’incarico può ripartire.',
-  answered: 'Decisione registrata · ripresa in attesa',
-  superseded: 'Il contenuto è cambiato. Serve una nuova decisione.',
-}
-
-const decisionSchema = spaceSchema.extend({ decision: z.string() })
-const versionSchema = decisionSchema.extend({ version: z.number() })
-const answerSchema = versionSchema.extend({ choice: text, detail: text })
-
-export const sendDecision = async (target: z.infer<typeof versionSchema>, form: FormData): Promise<ActionResult> =>
-  await keepValues(
-    form,
-    participantAction(answerSchema, withFields(target, form), async (actor, { decision, version, choice, detail }) => ({
-      notice: DECISION_NOTICE[await answerDecision(actor, decision, version, choice, detail)],
-    }))
-  )
-
-export const retryDecisionDelivery = async (input: z.infer<typeof decisionSchema>): Promise<ActionResult> =>
-  await participantAction(decisionSchema, input, async (actor, { decision }) => ({
-    notice: DECISION_NOTICE[await deliverDecision(actor, decision)],
-  }))
+export const setEmailReminders = async ({ space, enabled }: SpaceTarget & { enabled: boolean }): Promise<ActionResult> =>
+  await runInSpace(space, async (session) => {
+    await setReminders(session, enabled)
+    revalidatePath(SPACES, 'layout')
+    return { ok: true, notice: 'Preferenze aggiornate.' }
+  })

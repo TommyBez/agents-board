@@ -11,6 +11,7 @@ import type { PageParams } from '@/lib/accounts/authorization'
 import { nextStep } from '@/lib/accounts/entry'
 import { suggestedName } from '@/lib/accounts/profiles'
 import { getSessionUser } from '@/lib/session'
+import { spaceTitle } from '@/lib/spaces/model'
 import { spaceReturn } from '@/lib/spaces/routes'
 
 import { completeOnboarding } from './actions'
@@ -43,11 +44,7 @@ const Onboarding = async ({ searchParams }: { searchParams: Promise<PageParams> 
   }
 
   return (
-    <AuthCard
-      step={3}
-      title="Come vuoi presentarti?"
-      subtitle={step.space ? `Profilo visibile in ${step.space.name}` : 'Profilo visibile al team'}
-    >
+    <AuthCard step={4} title="Come vuoi presentarti?" subtitle={step.space ? `Profilo visibile in ${spaceTitle(step.space)}` : undefined}>
       {authorization.state === 'invalid' && (
         <output className="bg-secondary block rounded-md px-3 py-2 text-sm leading-relaxed">
           Richiesta di collegamento scaduta. Riconnetti l’agente dopo la registrazione.
@@ -55,7 +52,8 @@ const Onboarding = async ({ searchParams }: { searchParams: Promise<PageParams> 
       )}
       <OnboardingForm
         email={me.email}
-        shared={Boolean(step.space) || !me.internal}
+        destination={step.space ? spaceTitle(step.space) : 'T-Board'}
+        canConnect={step.space?.canConnect === true}
         save={completeOnboarding.bind(null, params)}
         continueAuthorization={authorization.state === 'valid'}
         suggestedName={await suggestedName(me.userId)}

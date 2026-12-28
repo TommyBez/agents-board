@@ -63,7 +63,7 @@ const settle = async (page, { route, ready }) => {
   }
 }
 
-const visit = async (page, name, { route, ready, production, origin, out }) => {
+const visit = async (page, name, { route, act, ready, production, origin, out }) => {
   const viewport = VIEWPORTS[name]
   await page.setViewportSize(viewport)
   const open = async () => {
@@ -73,6 +73,7 @@ const visit = async (page, name, { route, ready, production, origin, out }) => {
   const problems = []
   try {
     await (production ? instant(page, open, { baseURL: origin }) : open())
+    await act?.(page)
     await settle(page, { route, ready })
   } catch (error) {
     problems.push(`${name}: ${error.message}`)
@@ -98,7 +99,7 @@ const clearOutput = async (out) => {
 }
 
 const capture = async ({ app, db, command, report }) => {
-  const { seed, ready } = screens[command.scenario]
+  const { seed, act, ready } = screens[command.scenario]
   const seeded = await seed({ app, db })
   const { route = seeded.route, out } = command
   report.url = app.origin + route
@@ -106,7 +107,8 @@ const capture = async ({ app, db, command, report }) => {
     storageState: await seeded.page.context().storageState(),
     ...(command.video && { recordVideo: { dir: out } }),
   })
-  const target = { route, out, origin: app.origin, production: command.mode === 'prod', ready: command.route ? [] : ready }
+  const shownAs = command.route ? { ready: [] } : { act, ready }
+  const target = { route, out, origin: app.origin, production: command.mode === 'prod', ...shownAs }
   const desktop = await visit(page, 'desktop', target)
   const mobile = await visit(page, 'mobile', target)
   report.url = page.url()

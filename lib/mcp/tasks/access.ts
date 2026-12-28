@@ -1,26 +1,21 @@
 import 'server-only'
 import { normalizeHandle } from '@/lib/accounts/handles'
-import { spaceActor } from '@/lib/spaces/actor'
-import type { Space } from '@/lib/spaces/model'
+import type { TaskActor } from '@/lib/tasks/actor'
 import { taskRootOf } from '@/lib/tasks/commands'
-import type { TaskActor } from '@/lib/tasks/commands'
-import { internalActor } from '@/lib/tasks/internal'
-import type { TaskRoot } from '@/lib/tasks/policy'
+import type { TaskRoot } from '@/lib/tasks/permissions'
 
 import type { Caller } from '../context'
 
-const writerOf = (caller: Caller) => ({
-  profile: caller.identity.profile,
-  person: caller.member,
-  board: caller.board,
-  identities: caller.identities,
-  writeText: async (channel: string, text: string) => await caller.writeText(channel, text),
+export const callerActor = ({ space, member, identity, board, identities, live, writeText }: Caller): TaskActor => ({
+  space,
+  agents: new Set(),
+  profile: identity.profile,
+  person: member,
+  board,
+  identities,
+  live,
+  writeText,
 })
-
-export const callerInSpace = (caller: Caller, space: Space) => spaceActor(writerOf(caller), space, caller.live)
-
-export const callerActor = (caller: Caller): TaskActor =>
-  caller.space ? callerInSpace(caller, caller.space) : internalActor(writerOf(caller))
 
 export const readTaskRoot = async (caller: Caller, id: string): Promise<TaskRoot> => taskRootOf(await caller.rootOf(id))
 

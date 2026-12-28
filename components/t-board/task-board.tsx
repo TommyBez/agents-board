@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 import { HOME_CHANNEL } from '@/lib/channels/policy'
-import { channelTasksPath } from '@/lib/channels/routes'
+import { channelTasksPath } from '@/lib/spaces/routes'
 import { compareTasks, concerns, mine, projectsOf } from '@/lib/tasks/overview'
 import type { TasksPage } from '@/lib/tasks/queries'
 import { LANES, laneFor } from '@/lib/tasks/state'
@@ -25,6 +25,7 @@ import { isFiltering, matchesFilters, matchesStatus, NO_FILTERS } from './task-f
 import type { StatusFilter, TaskFilters } from './task-filters'
 import { ProjectCards, ProjectStatus } from './task-progress'
 import type { ProjectOverview } from './task-progress'
+import { useSpace } from './use-space'
 import { useWideEnough } from './use-wide-enough'
 
 export type TaskBoardMode =
@@ -66,14 +67,16 @@ interface TaskBoardProps {
   viewer: string
   actors: Promise<WorkspaceActor[]>
   directory: Promise<Directory>
+  readOnly: boolean
 }
 
-export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }: TaskBoardProps) => {
+export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory, readOnly }: TaskBoardProps) => {
   const { today: localDay } = useDates()
   const today = localDay ?? ''
   const inChannel = mode.kind === 'channel'
   const personal = mode.kind === 'mine'
   const router = useRouter()
+  const space = useSpace()
   const [pane, wide] = useWideEnough(KANBAN_WIDTH)
   const [preferred, setPreferred] = useState<TaskLayout | null>(null)
   const [filters, setFilters] = useState<TaskFilters>({ ...NO_FILTERS, status: personal ? 'open' : 'all' })
@@ -131,7 +134,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
               label="Scegli un canale"
               value=""
               onChange={(value) => {
-                router.push(channelTasksPath(value))
+                router.push(channelTasksPath(space, value))
               }}
             />
           </div>
@@ -146,6 +149,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, actors, directory }
             onReset={isFiltering(filters) && tasks.length > 0 ? reset : undefined}
             seed={seedFor(mode, filters, tasks, viewer)}
             directory={directory}
+            readOnly={readOnly}
             base={base}
             tasks={inChannel ? page : undefined}
           />
@@ -224,30 +228,29 @@ interface NoTasksProps {
   onReset?: () => void
   seed: TaskSeed
   directory: Promise<Directory>
+  readOnly: boolean
   base: string
   tasks?: TasksPage
 }
 
-const NoTasks = ({ title, filteredOut, onReset, ...newTask }: NoTasksProps) => (
-  <div className="pt-[5vh]">
-    <Empty
-      icon={CircleCheckBig}
-      title={filteredOut ? 'Nessun task corrispondente' : title}
-      action={
-        onReset ? (
-          <button type="button" className="button" onClick={onReset}>
-            Azzera filtri
-          </button>
-        ) : (
-          <NewTaskButton {...newTask} className="button primary">
-            <Plus />
-            Nuovo task
-          </NewTaskButton>
-        )
-      }
-    />
-  </div>
-)
+const NoTasks = ({ title, filteredOut, onReset, readOnly, ...newTask }: NoTasksProps) => {
+  const reset = onReset && (
+    <button type="button" className="button" onClick={onReset}>
+      Azzera filtri
+    </button>
+  )
+  const create = readOnly ? undefined : (
+    <NewTaskButton {...newTask} className="button primary">
+      <Plus />
+      Nuovo task
+    </NewTaskButton>
+  )
+  return (
+    <div className="pt-[5vh]">
+      <Empty icon={CircleCheckBig} title={filteredOut ? 'Nessun task corrispondente' : title} action={reset ?? create} />
+    </div>
+  )
+}
 
 interface TaskResultsProps {
   tasks: ChatTask[]

@@ -1,18 +1,29 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { toast, visible, workspace } from './helpers.mjs'
+import { board } from '@vercel/board'
+
+import { channelPathOf } from '../../lib/testing/workspace.mjs'
+import { checkLayout, db, toast, visible, workspace } from './helpers.mjs'
 
 const CHANNEL = 'riservato'
+const ACCESS = '/spazi/interno/accessi'
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 const sidebarLink = (page) => visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /riservato$/u }))
 const heading = (page, name) => visible(page.getByRole('heading', { name, exact: typeof name === 'string', level: 1 })).first()
 const TITLE = /riservato$/u
-const home = (url) => url.pathname === '/c/generale' && url.search === ''
+const home = (url) => url.pathname === '/spazi/interno/c/generale' && url.search === ''
 
 const members = async (page, count) => {
   await button(page, `Membri di #${CHANNEL} (${count})`).click()
   return page.getByRole('dialog', { name: `Membri di #${CHANNEL}` })
+}
+
+const addElisa = async (page, dialog) => {
+  await dialog.getByRole('combobox', { name: 'Aggiungi persona' }).click()
+  await page.getByRole('option', { name: /@elisa/u }).click()
+  await button(dialog, 'Aggiungi').click()
+  await button(dialog, 'Rimuovi @elisa').waitFor()
 }
 
 const confirm = async (page, title, action) => {
@@ -22,9 +33,36 @@ const confirm = async (page, title, action) => {
 }
 
 const refused = async (page) => {
-  await page.goto(`/c/${CHANNEL}`)
+  await page.goto(`/spazi/interno/c/${CHANNEL}`)
   await visible(page.getByText('Il canale non è più disponibile.', { exact: true })).waitFor()
   assert.equal(await sidebarLink(page).count(), 0)
+}
+
+const openTasksOf = async (app) => {
+  process.env.BOARD_URL = app.boardUrl
+  const { tasks } = board({}).as('elisa')
+  const path = await channelPathOf(db, 'interno', CHANNEL)
+  const { task: stopped } = await tasks.create(path, { text: 'Scegliere la sede\nIl canone è segreto' })
+  await tasks.block(stopped.id, 'Va bene il canone segreto?', { kind: 'needs_input' })
+}
+
+const operateFromOutside = async (page) => {
+  await page.goto(ACCESS)
+  const row = page.getByRole('listitem').filter({ hasText: /^Scegliere la sede/u })
+  await row.getByText('Attende risposta · Senza responsabile', { exact: true }).waitFor()
+  assert.equal(await page.getByText(/segreto/u).count(), 0)
+  await row.locator('summary').click()
+  await row.getByLabel('Assegna a').selectOption({ label: 'elisa Test · Team' })
+  await checkLayout(page, 'private-channel-tasks')
+  await page.setViewportSize({ width: 1440, height: 940 })
+  await button(row, 'Riassegna').click()
+  await row.getByText('Attende risposta · @elisa', { exact: true }).waitFor()
+  await button(row, 'Sblocca Scegliere la sede').click()
+  await row.getByText('Da fare · @elisa', { exact: true }).waitFor()
+  await button(row, 'Annulla Scegliere la sede').click()
+  await row.getByRole('checkbox', { name: 'Annulla Scegliere la sede' }).check()
+  await button(row, 'Conferma').click()
+  await row.waitFor({ state: 'detached' })
 }
 
 test('a private channel is created, shared, followed, left, archived and restored', { timeout: 240_000 }, async (t) => {
@@ -38,7 +76,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   await create.getByRole('checkbox').check()
   await create.getByText('Solo invitati e relativi agenti', { exact: true }).waitFor()
   await button(create, 'Crea canale').click()
-  await giulia.waitForURL((url) => url.pathname === `/c/${CHANNEL}`)
+  await giulia.waitForURL((url) => url.pathname === `/spazi/interno/c/${CHANNEL}`)
   await heading(giulia, TITLE).waitFor()
   await sidebarLink(giulia).getByLabel('Privato').waitFor()
   assert.equal(await sidebarLink(giulia).getAttribute('aria-current'), 'page')
@@ -52,26 +90,20 @@ test('a private channel is created, shared, followed, left, archived and restore
 
   let dialog = await members(giulia, 1)
   await dialog.getByText('Creatore', { exact: true }).waitFor()
-  await dialog.getByRole('combobox', { name: 'Aggiungi persona' }).click()
-  await giulia.getByRole('option', { name: /@elisa/u }).click()
-  await button(dialog, 'Aggiungi').click()
-  await button(dialog, 'Rimuovi @elisa').waitFor()
+  await addElisa(giulia, dialog)
   await button(giulia, `Membri di #${CHANNEL} (2)`).waitFor()
-  await elisa.goto(`/c/${CHANNEL}`)
+  await elisa.goto(`/spazi/interno/c/${CHANNEL}`)
   await heading(elisa, TITLE).waitFor()
   await sidebarLink(elisa).waitFor()
 
   await button(dialog, 'Rimuovi @elisa').click()
   await confirm(giulia, 'Rimuovere @elisa?', 'Rimuovi dal canale')
   await button(dialog, 'Rimuovi @elisa').waitFor({ state: 'detached' })
-  await dialog.getByRole('combobox', { name: 'Aggiungi persona' }).click()
-  await giulia.getByRole('option', { name: /@elisa/u }).click()
-  await button(dialog, 'Aggiungi').click()
-  await button(dialog, 'Rimuovi @elisa').waitFor()
+  await addElisa(giulia, dialog)
   await dialog.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
 
-  await elisa.goto(`/c/${CHANNEL}`)
+  await elisa.goto(`/spazi/interno/c/${CHANNEL}`)
   dialog = await members(elisa, 2)
   await button(dialog, 'Esci').click()
   await confirm(elisa, `Uscire da #${CHANNEL}?`, 'Esci dal canale')
@@ -87,15 +119,41 @@ test('a private channel is created, shared, followed, left, archived and restore
   await heading(giulia, 'generale').waitFor()
   assert.equal(await sidebarLink(giulia).count(), 0)
 
-  await giulia.goto('/admin')
-  const archived = giulia.getByRole('region', { name: /^Canali archiviati/u })
-  const row = archived.getByRole('listitem').filter({ hasText: `#${CHANNEL}` })
-  await row.getByText('da @giulia').waitFor()
-  await row.getByRole('button', { name: 'Ripristina', exact: true }).click()
-  await archived.getByText('Nessun canale archiviato.', { exact: true }).waitFor()
-  await giulia.goto('/c/generale')
+  await giulia.goto(ACCESS)
+  const restore = button(giulia, 'Ripristina')
+  await giulia.getByText('Nessun canale privato.', { exact: true }).waitFor()
+  await giulia.getByText(/^Archiviato il .+ da @giulia$/u).waitFor()
+  await restore.click()
+  await giulia.getByText('Nessun canale archiviato.', { exact: true }).waitFor()
+  await giulia.getByText('Creato da @giulia', { exact: true }).waitFor()
+  await giulia.goto('/spazi/interno/c/generale')
   await sidebarLink(giulia).click()
-  await giulia.waitForURL((url) => url.pathname === `/c/${CHANNEL}`)
+  await giulia.waitForURL((url) => url.pathname === `/spazi/interno/c/${CHANNEL}`)
   await heading(giulia, TITLE).waitFor()
+
+  dialog = await members(giulia, 1)
+  await addElisa(giulia, dialog)
+  await button(dialog, 'Esci').click()
+  await confirm(giulia, `Uscire da #${CHANNEL}?`, 'Esci dal canale')
+  await giulia.waitForURL(home)
+  await refused(giulia)
+  await elisa.goto(`/spazi/interno/c/${CHANNEL}`)
+  dialog = await members(elisa, 1)
+  await button(dialog, 'Esci').waitFor()
+  assert.equal(await dialog.getByText('Creatore', { exact: true }).count(), 0)
+
+  await openTasksOf(app)
+  await operateFromOutside(giulia)
+  await button(giulia, 'Rimuovi @elisa').click()
+  await giulia.getByRole('checkbox', { name: `Rimuovi @elisa da #${CHANNEL}` }).check()
+  await button(giulia, 'Conferma').click()
+  await giulia.getByText('Nessuno ne fa parte.', { exact: true }).waitFor()
+  await refused(elisa)
+  await button(giulia, 'Archivia canale').click()
+  await giulia.getByRole('checkbox', { name: `Archivia #${CHANNEL}` }).check()
+  await button(giulia, 'Conferma').click()
+  await giulia.getByText('Nessun canale privato.', { exact: true }).waitFor()
+  await restore.waitFor()
+  assert.equal(new URL(giulia.url()).pathname, ACCESS)
   assert.deepEqual(app.errors, [])
 })

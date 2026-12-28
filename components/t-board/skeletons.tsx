@@ -176,6 +176,12 @@ export const ThreadSkeleton = ({ close }: { close?: ReactNode }) => (
   </SkeletonStatus>
 )
 
+export const SpaceMenuSkeleton = () => (
+  <SkeletonStatus className="flex min-h-10 items-center px-2" label="Caricamento degli spazi…">
+    <Skeleton className="w-24" />
+  </SkeletonStatus>
+)
+
 export const AccountSkeleton = () => (
   <SkeletonStatus className="flex min-h-[52px] items-center gap-2.5 py-1.5 pr-3 pl-2" label="Caricamento dell’account…">
     <Skeleton className="size-9 shrink-0 rounded-full" />

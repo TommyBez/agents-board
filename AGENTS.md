@@ -5,11 +5,11 @@ T-Board is a Next.js workspace, an MCP server and an eve agent (`agent/`) on top
 ## Checks
 
 ```bash
-pnpm fix                                     # formats and applies the automatic fixes
-pnpm lint                                    # Ultracite with types, plus the project's rules in lint/
+pnpm fix                                      # formats and applies the automatic fixes
+pnpm lint                                     # Ultracite with types, plus the project's rules in lint/
 pnpm exec tsc --noEmit
-pnpm test                                    # unit tests, project structure and lint rules
-pnpm test:file lib/tasks/policy.test.mjs     # one test file
+pnpm test                                     # unit tests, project structure and lint rules
+pnpm test:file lib/tasks/permissions.test.mjs # one test file
 ```
 
 - The tests need PostgreSQL: with `initdb` and `pg_ctl` in the PATH they start a temporary cluster, otherwise set `TEST_DATABASE_URL` to a disposable local database.
@@ -37,11 +37,12 @@ pnpm test:file lib/tasks/policy.test.mjs     # one test file
 
 | Path                                         | What it owns                                                                              |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `components/t-board/`, `components/spaces/`  | The Interno workspace; client spaces                                                      |
+| `components/t-board/`, `components/spaces/`  | The screens of every space; its access, members and menu                                  |
 | `components/ui/`                             | Pieces shared by those screens: forms (`ActionForm`), message parts, drafts, live updates |
-| `lib/tasks/`                                 | Task rules and commands, shared by the web app, MCP and the agent                         |
+| `lib/tasks/`                                 | Task rules and commands, questions and decisions, for the web app, MCP and the agent      |
 | `lib/dev-agent/`, `agent/`                   | What the app and `@dev` share: dispatches, claims, repository; the agent itself           |
-| `lib/accounts/`, `lib/connections/`          | Profiles, sign-in codes and invitations; OAuth connections of agents                      |
+| `lib/spaces/`                                | Spaces, members and invitations                                                           |
+| `lib/accounts/`, `lib/connections/`          | Profiles, sign-in codes and public requests; OAuth connections of agents                  |
 | `lib/board.ts`, `lib/board/`, `lib/queue.ts` | Access to Vercel Board; Vercel Queues with encrypted payloads                             |
 | `lib/mcp/`                                   | The MCP server: `tools/` by area, `tasks/` for agents, `events/` for webhooks             |
 | `plugins/t-board/`                           | The plugin for Claude Code and Agent Plugins: skills on top of the MCP server             |

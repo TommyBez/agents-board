@@ -1,17 +1,16 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, notLike, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, isNotNull, isNull, lt, ne, notInArray, notLike, or, sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 
 import { MESSAGE_ID_PATTERN } from '../board/limits'
 import type { Database } from '../db/database'
 import { isUniqueViolation } from '../db/failure'
-import { devAgentClaim, devAgentDispatch, devAgentThread } from '../db/schema'
-import { devWorksIn } from './identity'
+import { devAgentClaim, devAgentDispatch } from '../db/schema'
 import { MESSAGE_TTL_MS, STALE_DELIVERY_MS, TASK_TTL_MS } from './timing'
 
 const recordColumns = {
   id: devAgentDispatch.id,
   kind: devAgentDispatch.kind,
-  adminUserId: devAgentDispatch.adminUserId,
+  userId: devAgentDispatch.userId,
   messageId: devAgentDispatch.messageId,
   threadId: devAgentDispatch.threadId,
   channel: devAgentDispatch.channel,
@@ -25,8 +24,7 @@ type DispatchRecord = Pick<typeof devAgentDispatch.$inferSelect, keyof typeof re
 export type DeliveryAttempt = DispatchRecord & { attempt: string }
 export type AttemptRef = Pick<DeliveryAttempt, 'id' | 'attempt'>
 
-type NewDispatch = Pick<DispatchRecord, 'adminUserId' | 'messageId' | 'threadId' | 'channel'> &
-  ({ kind: 'message' } | { kind: 'task'; taskEpoch: number })
+type Asked = Pick<DispatchRecord, 'userId' | 'messageId' | 'threadId' | 'channel'>
 
 export const MAX_ATTEMPTS = 3
 
@@ -50,16 +48,18 @@ const startedAt = ({ id, attempt }: AttemptRef) =>
 
 const currentAttempt = (ref: AttemptRef) => and(startedAt(ref), eq(devAgentDispatch.status, 'delivering'))
 
-export const createDispatch = async (db: Database, input: NewDispatch): Promise<DispatchRecord | null> => {
-  if (!MESSAGE_ID_PATTERN.test(input.messageId) || !MESSAGE_ID_PATTERN.test(input.threadId) || !devWorksIn(input.channel)) {
+const checkReferences = (...ids: string[]): void => {
+  if (!ids.every((id) => MESSAGE_ID_PATTERN.test(id))) {
     throw new Error('invalid dispatch reference')
   }
-  const taskEpoch = input.kind === 'task' ? input.taskEpoch : null
-  const key = taskEpoch === null ? `message:${input.messageId}` : taskKey(input.messageId, taskEpoch)
-  const { kind, adminUserId, messageId, threadId, channel } = input
+}
+
+export const recordMessage = async (db: Database, { userId, messageId, threadId, channel }: Asked): Promise<DispatchRecord | null> => {
+  checkReferences(messageId, threadId)
+  const key = `message:${messageId}`
   const inserted = await db
     .insert(devAgentDispatch)
-    .values({ id: crypto.randomUUID(), key, kind, adminUserId, messageId, threadId, channel, taskEpoch })
+    .values({ id: crypto.randomUUID(), key, kind: 'message', userId, messageId, threadId, channel })
     .onConflictDoNothing({ target: devAgentDispatch.key })
     .returning(recordColumns)
   const created = inserted.at(0)
@@ -73,27 +73,31 @@ export const createDispatch = async (db: Database, input: NewDispatch): Promise<
   return existing ?? null
 }
 
-type ThreadAuthorization = Pick<DispatchRecord, 'threadId' | 'channel' | 'adminUserId'>
-
-export const authorizeThread = async (db: Database, { threadId, channel, adminUserId }: ThreadAuthorization): Promise<void> => {
-  if (!MESSAGE_ID_PATTERN.test(threadId) || !devWorksIn(channel)) {
-    throw new Error('invalid thread reference')
-  }
-  await db.insert(devAgentThread).values({ threadId, channel, adminUserId }).onConflictDoNothing({ target: devAgentThread.threadId })
+export const handTask = async (
+  db: Database,
+  { userId, taskId, channel, taskEpoch }: { userId: string; taskId: string; channel: string; taskEpoch: number }
+): Promise<DispatchRecord | null> => {
+  checkReferences(taskId)
+  const key = taskKey(taskId, taskEpoch)
+  const [handed] = await db
+    .insert(devAgentDispatch)
+    .values({ id: crypto.randomUUID(), key, kind: 'task', userId, messageId: taskId, threadId: taskId, channel, taskEpoch })
+    .onConflictDoUpdate({
+      target: devAgentDispatch.key,
+      set: { userId, status: 'pending', attempts: 0, note: null, createdAt: sql`now()` },
+      setWhere: notInArray(devAgentDispatch.status, ['delivering', 'delivered']),
+    })
+    .returning(recordColumns)
+  return handed ?? null
 }
 
-export const isThreadAuthorized = async (db: Database, input: ThreadAuthorization): Promise<boolean> => {
-  const authorized = await db
-    .select({ threadId: devAgentThread.threadId })
-    .from(devAgentThread)
-    .where(
-      and(
-        eq(devAgentThread.threadId, input.threadId),
-        eq(devAgentThread.channel, input.channel),
-        eq(devAgentThread.adminUserId, input.adminUserId)
-      )
-    )
-  return authorized.length === 1
+export const hasOpened = async (db: Database, { threadId, userId }: Pick<DispatchRecord, 'threadId' | 'userId'>): Promise<boolean> => {
+  const asked = await db
+    .select({ id: devAgentDispatch.id })
+    .from(devAgentDispatch)
+    .where(and(eq(devAgentDispatch.threadId, threadId), eq(devAgentDispatch.userId, userId)))
+    .limit(1)
+  return asked.length === 1
 }
 
 export const beginDelivery = async (db: Database, id: string): Promise<DeliveryAttempt | null> => {
@@ -181,19 +185,15 @@ export const pendingTaskDispatches = async (db: Database, channel: string): Prom
     .orderBy(asc(devAgentDispatch.createdAt))
     .limit(20)
 
-export const retryTaskDispatch = async (db: Database, taskId: string, epoch: number): Promise<void> => {
-  await db
-    .update(devAgentDispatch)
-    .set({ status: 'pending', attempts: 0, note: null, createdAt: sql`now()` })
-    .where(
-      and(
-        eq(devAgentDispatch.key, taskKey(taskId, epoch)),
-        or(
-          inArray(devAgentDispatch.status, ['failed', 'expired', 'refused']),
-          and(eq(devAgentDispatch.status, 'pending'), olderThan(devAgentDispatch.createdAt, TASK_TTL_MS))
-        )
-      )
-    )
+export const lastGiver = async (db: Database, taskId: string): Promise<string | null> => {
+  const { userId, createdAt, taskEpoch, threadId } = devAgentDispatch
+  const given = await db
+    .select({ userId })
+    .from(devAgentDispatch)
+    .where(and(eq(threadId, taskId), isNotNull(taskEpoch)))
+    .orderBy(desc(createdAt))
+    .limit(1)
+  return given.at(0)?.userId ?? null
 }
 
 export const withdrawTaskDispatches = async (db: Database, taskId: string, note: string): Promise<void> => {

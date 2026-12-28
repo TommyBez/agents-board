@@ -31,6 +31,13 @@ test('agents are authorized, resume after onboarding, show in the settings and l
     .first()
     .waitFor()
 
+  await clients.getByRole('button', { name: 'Verifica ricezione', exact: true }).click()
+  await clients.getByText('In attesa di conferma', { exact: true }).waitFor()
+  const { deliveryCheck } = await agent('get_briefing')
+  assert.deepEqual(await agent('confirm_receipt', { checkId: deliveryCheck.checkId }), { confirmed: true })
+  await clients.getByRole('button', { name: 'Controlla risposta', exact: true }).click()
+  await clients.getByText('Ricezione verificata', { exact: true }).waitFor()
+
   await clients.getByRole('button', { name: 'Revoca atlante', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Revocare l’accesso?' })
   await dialog.getByRole('button', { name: 'Revoca', exact: true }).click()

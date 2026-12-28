@@ -8,39 +8,23 @@ import { production, visible, workspace } from './helpers.mjs'
 
 const CHANNEL = 'lancio'
 
-const LINKS = [
-  { name: CHANNEL, path: `/c/${CHANNEL}`, skeleton: 'Caricamento dei messaggi…' },
-  { name: /^In arrivo/u, path: '/posta', heading: 'In arrivo', skeleton: 'Caricamento della posta…' },
-  { name: 'Il mio lavoro', path: '/lavoro', heading: 'Il mio lavoro', skeleton: 'Caricamento dei task…' },
-  { name: 'Progetti', path: '/progetti', heading: 'Progetti', skeleton: 'Caricamento dei task…' },
-  { name: 'Programmati', path: '/programmati', heading: 'Programmati', skeleton: 'Caricamento degli invii programmati…' },
-  { name: /^elisa/u, path: '/persone/elisa', heading: /^Task di/u, skeleton: 'Caricamento dei task…' },
+const linksOf = (space, person) => [
+  { name: CHANNEL, path: `${space}/c/${CHANNEL}`, skeleton: 'Caricamento dei messaggi…' },
+  { name: /^In arrivo/u, path: `${space}/posta`, heading: 'In arrivo', skeleton: 'Caricamento della posta…' },
+  { name: 'Il mio lavoro', path: `${space}/lavoro`, heading: 'Il mio lavoro', skeleton: 'Caricamento dei task…' },
+  { name: 'Progetti', path: `${space}/progetti`, heading: 'Progetti', skeleton: 'Caricamento dei task…' },
+  { name: 'Programmati', path: `${space}/programmati`, heading: 'Programmati', skeleton: 'Caricamento degli invii programmati…' },
+  { name: 'Persone e agenti', path: `${space}/persone`, heading: 'Persone e agenti', skeleton: 'Caricamento di persone e agenti…' },
+  { name: 'Accessi', path: `${space}/accessi`, heading: 'Accessi', skeleton: 'Caricamento degli accessi…' },
+  {
+    name: new RegExp(`^${person}`, 'u'),
+    path: `${space}/persone/${person}`,
+    heading: /^Task di/u,
+    skeleton: 'Caricamento dei task…',
+  },
 ]
 
-const spaceTabs = async (page) => {
-  const path = await draft(page, 'Aurora', 'anna')
-  const tabs = page.getByRole('navigation', { name: 'Spazio' })
-  const tab = (name) => tabs.getByRole('link', { name, exact: true })
-  const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
-  await page.goto(path)
-  await status('Caricamento delle richieste…').waitFor({ state: 'detached' })
-
-  await Array.fromAsync(SPACE_TABS, async ({ name, segment, heading, skeleton }) => {
-    await instant(page, async () => {
-      await tab(name).click()
-      await page.waitForURL((url) => url.pathname === path + segment)
-      await tabs.waitFor()
-      assert.equal(await tab(name).getAttribute('aria-current'), 'page', name)
-      if (heading) {
-        await page.getByRole('heading', { name: heading, exact: true, level: 1 }).waitFor()
-      }
-      await status(skeleton).waitFor()
-    })
-    await status(skeleton).waitFor({ state: 'detached' })
-  })
-}
-
-test('every link keeps the shared frame and shows the target skeletons at once', { timeout: 240_000 }, async (t) => {
+test('every link keeps the shared frame and shows the target skeletons at once', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t)
   const page = await app.signIn('giulia')
   const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
@@ -48,43 +32,48 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
   const heading = (name) => visible(page.getByRole('heading', { name, exact: typeof name === 'string', level: 1 })).first()
   const panel = page.getByRole('region', { name: 'Conversazione' })
-  const home = async () => {
-    await page.goto('/c/generale')
+  const home = async (space = '/spazi/interno') => {
+    await page.goto(`${space}/c/generale`)
     await heading('generale').waitFor()
     await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).waitFor()
   }
-
-  await page.getByRole('button', { name: 'Nuovo canale', exact: true }).click()
-  await page.getByRole('dialog').getByLabel('Nome del canale').fill(CHANNEL)
-  await page.getByRole('dialog').getByRole('button', { name: 'Crea canale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === `/c/${CHANNEL}`)
-  await heading(CHANNEL).waitFor()
-
-  await Array.fromAsync(LINKS, async ({ name, path, heading: title, skeleton }) => {
-    await home()
-    await instant(page, async () => {
-      await link(name).click()
-      await page.waitForURL((url) => url.pathname === path)
-      await sidebar.waitFor()
-      assert.equal(await link(name).getAttribute('aria-current'), 'page', path)
-      if (title) {
-        await heading(title).waitFor()
-      }
-      await status(skeleton).waitFor()
+  const openChannel = async (space) => {
+    await visible(sidebar.getByRole('button', { name: 'Nuovo canale', exact: true })).click()
+    await page.getByRole('dialog').getByLabel('Nome del canale').fill(CHANNEL)
+    await page.getByRole('dialog').getByRole('button', { name: 'Crea canale', exact: true }).click()
+    await page.waitForURL((url) => url.pathname === `${space}/c/${CHANNEL}`)
+    await heading(CHANNEL).waitFor()
+  }
+  const follow = async (space, person) => {
+    await Array.fromAsync(linksOf(space, person), async ({ name, path, heading: title, skeleton }) => {
+      await home(space)
+      await instant(page, async () => {
+        await link(name).click()
+        await page.waitForURL((url) => url.pathname === path)
+        await sidebar.waitFor()
+        assert.equal(await link(name).getAttribute('aria-current'), 'page', path)
+        if (title) {
+          await heading(title).waitFor()
+        }
+        await status(skeleton).waitFor()
+      })
+      await heading(title ?? CHANNEL).waitFor()
+      await status(skeleton).waitFor({ state: 'detached' })
     })
-    await heading(title ?? CHANNEL).waitFor()
-    await status(skeleton).waitFor({ state: 'detached' })
-  })
+  }
+
+  await openChannel('/spazi/interno')
+  await follow('/spazi/interno', 'elisa')
 
   if (production) {
     await home()
-    const prefetched = page.waitForResponse((response) => new URL(response.url()).pathname === `/c/${CHANNEL}`)
+    const prefetched = page.waitForResponse((response) => new URL(response.url()).pathname === `/spazi/interno/c/${CHANNEL}`)
     await link(CHANNEL).hover()
     await prefetched
     await page.waitForTimeout(500)
     await instant(page, async () => {
       await link(CHANNEL).click()
-      await page.waitForURL((url) => url.pathname === `/c/${CHANNEL}`)
+      await page.waitForURL((url) => url.pathname === `/spazi/interno/c/${CHANNEL}`)
       await heading(CHANNEL).waitFor()
       await status('Caricamento dei messaggi…').waitFor()
     })
@@ -95,7 +84,7 @@ test('every link keeps the shared frame and shows the target skeletons at once',
     await visible(page.getByRole('link', { name: /^Task/u }))
       .first()
       .click()
-    await page.waitForURL((url) => url.pathname === '/c/generale/task')
+    await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale/task')
     await heading('generale').waitFor()
     assert.equal(
       await visible(page.getByRole('link', { name: /^Task/u }))
@@ -117,30 +106,30 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   await message.hover()
   await instant(page, async () => {
     await visible(message.getByRole('button', { name: 'Rispondi', exact: true })).click()
-    await page.waitForURL((url) => url.pathname === `/c/generale/conversazione/${id}`)
+    await page.waitForURL((url) => url.pathname === `/spazi/interno/c/generale/conversazione/${id}`)
     await visible(page.getByLabel('Messaggi in #generale')).waitFor()
     await message.waitFor()
     await status('Caricamento della conversazione…').waitFor()
   })
   await visible(panel.getByText('Un filo da seguire')).first().waitFor()
-  await page.goto(`/posta/conversazione/${id}`)
+  await page.goto(`/spazi/interno/posta/conversazione/${id}`)
   await visible(panel.getByText('Un filo da seguire')).first().waitFor()
   const folders = page.getByRole('navigation', { name: 'Filtra posta' })
   await instant(page, async () => {
     await visible(folders.getByRole('link', { name: 'Da leggere', exact: true })).click()
-    await page.waitForURL((url) => url.pathname === `/posta/da-leggere/conversazione/${id}`)
+    await page.waitForURL((url) => url.pathname === `/spazi/interno/posta/da-leggere/conversazione/${id}`)
     await heading('In arrivo').waitFor()
     await status('Caricamento della posta…').waitFor()
     await status('Caricamento della conversazione…').waitFor()
   })
   await visible(panel.getByText('Un filo da seguire')).first().waitFor()
   assert.equal(await visible(folders.getByRole('link', { name: 'Da leggere', exact: true })).getAttribute('aria-current'), 'page')
-  await spaceTabs(page)
+
+  await t.test('in the space of a client', async () => {
+    const aurora = await draft(page, 'Aurora', 'anna')
+    await home(aurora)
+    await openChannel(aurora)
+    await follow(aurora, 'giulia')
+  })
   assert.deepEqual(app.errors, [])
 })
-
-const SPACE_TABS = [
-  { name: 'Persone e agenti', segment: '/persone', heading: 'Chi può leggere', skeleton: 'Caricamento di persone e agenti…' },
-  { name: 'Accessi', segment: '/accessi', skeleton: 'Caricamento degli accessi…' },
-  { name: 'Richieste', segment: '', skeleton: 'Caricamento delle richieste…' },
-]

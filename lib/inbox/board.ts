@@ -2,25 +2,22 @@ import 'server-only'
 import { BoardError } from '@vercel/board'
 import type { Board, InboxItemView, MessageView } from '@vercel/board'
 
+import { team } from '@/lib/board'
 import { collectPages, pages } from '@/lib/board/pages'
 import { nextPosition, readPositions } from '@/lib/board/read-pages'
 import { readBoards, scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
+import { homePath } from '@/lib/channels/policy'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import { isFuture } from '@/lib/dates'
 import { messageRenderer } from '@/lib/messages/queries'
 import type { Outcome } from '@/lib/outcome'
+import type { SpaceSession } from '@/lib/spaces/session'
 
 import { INBOX_LIMIT } from './model'
 import type { InboxChange, InboxRow, InboxView, UnreadSummary } from './model'
 
 const INBOX_PAGE = 40
-
-interface Reader {
-  userId: string
-  handle: string
-  isAdmin: boolean
-}
 
 export const inboxItem = <T>(item: InboxItemView, render: (message: InboxItemView['first']) => T) => ({
   id: item.message ?? item.thread,
@@ -84,41 +81,50 @@ export const workspaceInbox = async (handle: string, access: ChannelAccess, view
   return { items: top.map(({ item }) => item).filter(({ first }) => live.canRead(first.channel)), older: nextPosition(next) }
 }
 
-const collectInbox = async (handle: string, access: ChannelAccess, view: InboxView) => {
+export const collectInbox = async (handle: string, access: ChannelAccess, view: InboxView, limit: number, pageSize = limit) => {
   const { items, next } = await collectPages(
     async (before, collected) => {
-      const page = await workspaceInbox(handle, access, view, Math.min(INBOX_PAGE, INBOX_LIMIT - collected), before)
+      const page = await workspaceInbox(handle, access, view, Math.min(pageSize, limit - collected), before)
       return { items: page.items, cursor: page.older }
     },
-    { maxItems: INBOX_LIMIT }
+    { maxItems: limit }
   )
   return { items, more: Boolean(next) }
 }
 
-export const inboxRows = async (member: Reader, access: ChannelAccess, view: InboxView): Promise<{ items: InboxRow[]; more: boolean }> => {
-  const [{ items, more }, render] = await Promise.all([collectInbox(member.handle, access, view), messageRenderer(member)])
+export const inboxRows = async (session: SpaceSession, view: InboxView): Promise<{ items: InboxRow[]; more: boolean }> => {
+  const { member, access } = session
+  const [{ items, more }, rendererOf] = await Promise.all([
+    collectInbox(member.handle, access, view, INBOX_LIMIT, INBOX_PAGE),
+    messageRenderer(session),
+  ])
+  const render = await rendererOf(items.flatMap(({ first, last }) => [first, last]))
   return { items: items.map((item) => inboxItem(item, render)), more }
 }
 
-export const unreadSummary = async (member: Pick<Reader, 'handle'>, access: ChannelAccess): Promise<UnreadSummary> => {
+export const unreadSummary = async ({ member, access }: SpaceSession): Promise<UnreadSummary> => {
   const { items, older } = await workspaceInbox(member.handle, access, 'unread', INBOX_PAGE)
   return {
     count: items.length,
     more: Boolean(older),
-    channels: [...new Set(items.map(({ first }) => first.channel))],
+    channels: [...new Set(items.map(({ first }) => access.at(first.channel).name))],
     ids: items.map((item) => item.message ?? item.thread),
   }
 }
 
-export const followedChannels = async (handle: string, access: ChannelAccess): Promise<string[]> => {
-  const followed = await Promise.all(readBoards(access, handle).map(async (board) => await board.inbox.follows()))
+export const followedChannels = async ({ member, access }: SpaceSession): Promise<string[]> => {
+  const followed = await Promise.all(readBoards(access, member.handle).map(async (board) => await board.inbox.follows()))
   const live = await access.recheck()
   return followed.flatMap(({ follows }) =>
-    follows.flatMap((item) => (item.channel !== undefined && live.canRead(item.channel) ? [item.channel] : []))
+    follows.flatMap((item) => (item.channel !== undefined && live.canRead(item.channel) ? [live.at(item.channel).name] : []))
   )
 }
 
-export const threadFollowed = async (member: Pick<Reader, 'handle'>, access: ChannelAccess, id: string): Promise<boolean | null> => {
+export const followHome = async (handle: string, space: string): Promise<void> => {
+  await team.as(handle).inbox.follow({ channel: homePath(space) })
+}
+
+export const threadFollowed = async ({ member, access }: SpaceSession, id: string): Promise<boolean | null> => {
   const root = await rootContaining(id, access)
   if (!root) {
     return null

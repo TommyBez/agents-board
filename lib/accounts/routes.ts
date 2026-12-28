@@ -1,6 +1,7 @@
 export const ACCOUNT_PATHS = {
   signIn: '/sign-in',
   signUp: '/sign-up',
+  invite: '/invite',
   adminAccess: '/sign-up/admin',
   requestInvite: '/request-invite',
   onboarding: '/onboarding',
@@ -13,6 +14,7 @@ export const ACCOUNT_PATHS = {
 export const withQuery = (path: string, query?: string | null): string =>
   typeof query === 'string' && query !== '' ? `${path}?${query}` : path
 
-export const INVITE_PARAM = 'invite'
+export const TOKEN_PARAM = 'token'
 
-export const invitePath = (token: string): string => `${ACCOUNT_PATHS.signUp}?${INVITE_PARAM}=${encodeURIComponent(token)}`
+export const invitePath = (token: string): string =>
+  withQuery(ACCOUNT_PATHS.invite, new URLSearchParams({ [TOKEN_PARAM]: token }).toString())

@@ -1,13 +1,11 @@
 import 'server-only'
 import { isStalePage } from '@/lib/board/errors'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
-import type { ChannelAccess } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
+import type { Channel } from '@/lib/channels/visibility'
 import { MAX_CURSOR } from '@/lib/inputs'
 import { getSessionUser } from '@/lib/session'
 import type { SessionMember } from '@/lib/session'
-import { openSpace } from '@/lib/spaces/access'
-import type { Space } from '@/lib/spaces/model'
+import { viewSession } from '@/lib/spaces/session'
+import type { SpaceSession } from '@/lib/spaces/session'
 
 const HEADERS = { 'Cache-Control': 'private, no-store' }
 
@@ -42,19 +40,16 @@ export const cursorParam = (query: URLSearchParams, name = 'after'): string | un
   return value === '' ? undefined : value
 }
 
-interface Workspace {
-  access: ChannelAccess
+interface MemberRequest {
+  request: Request
+  member: SessionMember
+  query: URLSearchParams
 }
 
-interface WorkspaceOrSpace extends Workspace {
-  space: Space | null
-}
+type SpaceRequest = Omit<MemberRequest, 'member'> & { session: SpaceSession }
 
-type MemberRequest<Reach> = Reach & { request: Request; member: SessionMember; query: URLSearchParams }
-type Handler<Reach, Params> = (input: MemberRequest<Reach>, params: Params) => unknown
-
-const memberRoute =
-  <Reach, Params>(open: (member: SessionMember, query: URLSearchParams) => Promise<Reach>, handler: Handler<Reach, Params>) =>
+export const memberRoute =
+  <Params = object>(handler: (input: MemberRequest, params: Params) => unknown) =>
   async (request: Request, segment: { params: Promise<Params> }) => {
     try {
       const member = await getSessionUser()
@@ -64,8 +59,7 @@ const memberRoute =
       if (!member.onboarded) {
         throw new RouteError(403)
       }
-      const query = new URL(request.url).searchParams
-      const result = await handler({ ...(await open(member, query)), request, member, query }, await segment.params)
+      const result = await handler({ request, member, query: new URL(request.url).searchParams }, await segment.params)
       return result instanceof Response ? result : Response.json(result, { headers: HEADERS })
     } catch (error) {
       const status = expectedStatus(error)
@@ -76,34 +70,19 @@ const memberRoute =
     }
   }
 
-const openWorkspace = async (member: SessionMember): Promise<Workspace> => {
-  if (!member.internal) {
-    throw sameAsMissing()
-  }
-  return { access: await channelAccess(db, member.userId, INTERNAL_SCOPE) }
-}
-
-const openWorkspaceOrSpace = async (member: SessionMember, query: URLSearchParams): Promise<WorkspaceOrSpace> => {
-  const path = query.get('space')
-  if (path === null) {
-    return { ...(await openWorkspace(member)), space: null }
-  }
-  const space = await openSpace(db, member.userId, path)
-  const access = space && (await channelAccess(db, member.userId, { organizationId: space.id }))
-  if (access?.canRead(path) !== true) {
-    throw sameAsMissing()
-  }
-  return { access, space }
-}
-
-export const workspaceRoute = <Params = object>(handler: Handler<Workspace, Params>) => memberRoute(openWorkspace, handler)
-
-export const workspaceOrSpaceRoute = (handler: Handler<WorkspaceOrSpace, object>) => memberRoute(openWorkspaceOrSpace, handler)
-
-export const channelRoute = (handler: (channel: string, input: MemberRequest<Workspace>) => unknown) =>
-  workspaceRoute<{ channel: string }>(async (input, { channel }) => {
-    if (!input.access.canRead(channel)) {
+export const spaceRoute = <Params extends { space: string }>(handler: (input: SpaceRequest, params: Params) => unknown) =>
+  memberRoute<Params>(async ({ member, ...input }, params) => {
+    const session = await viewSession(member, params.space)
+    if (!session) {
       throw sameAsMissing()
     }
-    return await handler(channel, input)
+    return await handler({ ...input, session }, params)
   })
+
+export const channelIn = ({ access }: SpaceSession, name: string): Channel => {
+  const channel = access.named(name)
+  if (!channel) {
+    throw sameAsMissing()
+  }
+  return channel
+}

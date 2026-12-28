@@ -3,8 +3,9 @@
 import { useShortcut, useShortcutHint } from '@ui-sdk/react/shortcuts'
 import { Search as SearchIcon } from 'lucide-react'
 import { useParams } from 'next/navigation'
-import { Suspense } from 'react'
+import { Suspense, use } from 'react'
 import type { ComponentProps } from 'react'
+import { createPortal } from 'react-dom'
 
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import type { Directory, WorkspaceActor } from '@/lib/types'
@@ -12,12 +13,14 @@ import { cn } from '@/lib/utils'
 
 import { PeopleButton } from './people-dialog'
 import { useSearch } from './search'
+import { closeNavigation } from './sidebar-nav'
 
 const useChannel = () => useParams<{ channel?: string }>().channel ?? HOME_CHANNEL
 
 interface CommandsProps {
   actors: Promise<WorkspaceActor[]>
   directory: Promise<Directory>
+  readOnly: Promise<boolean>
 }
 
 export const SidebarCommands = (props: CommandsProps) => (
@@ -26,17 +29,28 @@ export const SidebarCommands = (props: CommandsProps) => (
   </Suspense>
 )
 
-const Commands = ({ actors, directory }: CommandsProps) => {
-  const { search, create, dialogs } = useSearch({ scope: '', channel: useChannel(), actors, directory })
+const Commands = ({ actors, directory, readOnly }: CommandsProps) => {
+  const { search, create, dialogs } = useSearch({ scope: '', channel: useChannel(), actors, directory, readOnly })
   const hint = useShortcutHint('mod+k')
-  useShortcut('mod+k', search, { description: 'Cerca in T-Board' })
-  useShortcut('mod+shift+enter', create, { description: 'Crea un task' })
+  const openSearch = () => {
+    closeNavigation()
+    search()
+  }
+  useShortcut('mod+k', openSearch, { description: 'Cerca in T-Board' })
   return (
     <>
-      <SearchTrigger hint={hint} onClick={search} />
-      {dialogs}
+      <SearchTrigger hint={hint} onClick={openSearch} />
+      <Suspense fallback={null}>
+        <TaskShortcut readOnly={readOnly} onCreate={create} />
+      </Suspense>
+      {dialogs && createPortal(dialogs, document.body)}
     </>
   )
+}
+
+const TaskShortcut = ({ readOnly, onCreate }: { readOnly: Promise<boolean>; onCreate: () => void }) => {
+  useShortcut(use(readOnly) ? null : 'mod+shift+enter', onCreate, { description: 'Crea un task' })
+  return null
 }
 
 interface SearchTriggerProps {
@@ -65,7 +79,7 @@ const SearchTrigger = ({ hint, onClick }: SearchTriggerProps) => (
   </button>
 )
 
-type SidebarPeopleProps = Omit<ComponentProps<typeof PeopleButton>, 'channel'>
+type SidebarPeopleProps = Omit<ComponentProps<typeof PeopleButton>, 'channel' | 'readOnly'> & { readOnly: Promise<boolean> }
 
 export const SidebarPeopleButton = (props: SidebarPeopleProps) => (
   <Suspense fallback={<span className={props.className}>{props.children}</span>}>
@@ -73,4 +87,6 @@ export const SidebarPeopleButton = (props: SidebarPeopleProps) => (
   </Suspense>
 )
 
-const ChannelPeopleButton = (props: SidebarPeopleProps) => <PeopleButton {...props} channel={useChannel()} />
+const ChannelPeopleButton = ({ readOnly, ...props }: SidebarPeopleProps) => (
+  <PeopleButton {...props} channel={useChannel()} readOnly={use(readOnly)} />
+)

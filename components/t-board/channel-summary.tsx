@@ -2,9 +2,9 @@ import { ArrowRight, ChevronRight, CircleCheckBig, Plus, Users } from 'lucide-re
 import Link from 'next/link'
 
 import { Avatar } from '@/components/ui/avatar'
-import { channelPath, channelTasksPath, personPath, threadIn } from '@/lib/channels/routes'
 import type { PeopleResponse } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
+import { channelPath, channelTasksPath, personPath, threadIn } from '@/lib/spaces/routes'
 import { compareTasks, progressOf } from '@/lib/tasks/overview'
 import type { TasksPage } from '@/lib/tasks/queries'
 import { isFinished, needsReview } from '@/lib/tasks/state'
@@ -18,13 +18,15 @@ import { TaskStateBadge } from './task-state-badge'
 import { ThreadLink } from './thread-link'
 
 interface ChannelSummaryProps {
+  space: string
   channel: string
   tasks: TasksPage
   directory: Promise<Directory>
+  readOnly: boolean
 }
 
-export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProps) => {
-  const base = channelPath(channel)
+export const ChannelSummary = ({ space, channel, tasks, directory, readOnly }: ChannelSummaryProps) => {
+  const base = channelPath(space, channel)
   const create = { seed: { channel }, directory, base, tasks }
   const { items } = tasks
   const open = items.filter((task) => !isFinished(task.state)).toSorted(compareTasks)
@@ -56,8 +58,8 @@ export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProp
             key={task.id}
           >
             <span className="flex w-full items-center justify-between gap-2">
-              <TaskStateBadge state={task.state} />
-              <ChevronRight size={14} className="text-muted-foreground" />
+              <TaskStateBadge {...task} />
+              <ChevronRight size={14} className="text-muted-foreground shrink-0" />
             </span>
             <span className="line-clamp-2 text-[14px] leading-5 font-medium wrap-anywhere">{snippet(task.text)}</span>
             <TaskPerson task={task} />
@@ -66,7 +68,7 @@ export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProp
         ))}
       </div>
       <Link
-        href={channelTasksPath(channel)}
+        href={channelTasksPath(space, channel)}
         scroll={false}
         className="text-primary mt-4 flex items-center gap-1 text-[13px] font-medium hover:underline"
       >
@@ -76,23 +78,27 @@ export const ChannelSummary = ({ channel, tasks, directory }: ChannelSummaryProp
   ) : (
     <div className="border-input rounded-xl border border-dashed p-4">
       <p className="subtle">Nessun task nel canale.</p>
-      <NewTaskButton {...create} className="text-primary mt-3 flex items-center gap-1 text-sm font-medium">
-        <Plus size={14} />
-        Crea task
-      </NewTaskButton>
+      {!readOnly && (
+        <NewTaskButton {...create} className="text-primary mt-3 flex items-center gap-1 text-sm font-medium">
+          <Plus size={14} />
+          Crea task
+        </NewTaskButton>
+      )}
     </div>
   )
 }
 
 interface ChannelPeopleProps {
+  space: string
   channel: string
   people: PeopleResponse
   directory: Promise<Directory>
   scheduledFiles: boolean
+  readOnly: boolean
 }
 
-export const ChannelPeople = ({ channel, people: { people, agents }, directory, scheduledFiles }: ChannelPeopleProps) => {
-  const dialog = { people: { scope: 'channel' } as const, channel, directory, scheduledFiles }
+export const ChannelPeople = ({ space, channel, people: { people, agents }, ...writer }: ChannelPeopleProps) => {
+  const dialog = { people: { scope: 'channel' } as const, channel, ...writer }
   const count = people.length + agents.length
   const bots = agents.slice(0, 18 - Math.min(9, people.length))
   const members = [...bots, ...people.slice(0, 18 - bots.length)]
@@ -117,7 +123,7 @@ export const ChannelPeople = ({ channel, people: { people, agents }, directory, 
           <Link
             className="group flex rounded-md outline-none"
             key={member.handle}
-            href={personPath(member.handle)}
+            href={personPath(space, member.handle)}
             title={`${member.name} · @${member.handle}`}
             aria-label={`Task di @${member.handle}`}
           >

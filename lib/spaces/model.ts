@@ -1,5 +1,4 @@
-import { viaPerson } from '../mentions'
-import type { WorkspaceActor } from '../types'
+import type { AuthorKind, WorkspaceActor } from '../types'
 import { INTERNAL, isShared } from './identity'
 import type { Side } from './identity'
 
@@ -19,7 +18,6 @@ export interface Space {
   welcomed: boolean
   contact: boolean
 }
-export type SpaceIntro = Pick<Space, 'id' | 'name' | 'path' | 'purpose' | 'example'>
 export type SpaceOption = Pick<Space, 'id' | 'name' | 'path' | 'side'>
 export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => {
   if (!isShared(space)) {
@@ -27,7 +25,10 @@ export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => {
   }
   return space.name.toLowerCase() === INTERNAL ? `${space.name} · Condiviso` : space.name
 }
-export const sideTitle = (side: Side, name: string) => (side === 'team' ? 'Team' : name)
+export const SIDE_NAME: Record<Side, string> = { team: 'Team', client: 'Cliente' }
+export const invitationsWaiting = (count: number): string =>
+  count === 1 ? 'Hai 1 invito da accettare' : `Hai ${count} inviti da accettare`
+export const sideTitle = (side: Side, client: string): string => (side === 'client' ? client : 'Team')
 export const spaceState = { draft: 'Bozza', active: 'Attivo', paused: 'Sospeso', archived: 'Archiviato' } as const
 export class SpaceError extends Error {
   constructor(message: string) {
@@ -37,20 +38,14 @@ export class SpaceError extends Error {
 }
 
 export interface Participant extends WorkspaceActor {
-  kind: 'human' | 'external-agent'
+  kind: AuthorKind
+  firstName: string
   side: Side
   contact: boolean
+  manager: boolean
   canWrite: boolean
   purpose: string
   seen?: string
 }
 
-export const participantRole = (person: Participant): string => {
-  if (person.via !== undefined) {
-    return `Agente ${viaPerson(person.via)}`
-  }
-  return person.contact ? 'Referente' : 'Partecipante'
-}
-
-export const acceptsAssignment = (space: Pick<Space, 'side'>, receiver: Participant, agent = false) =>
-  receiver.canWrite && (agent ? space.side === 'client' && receiver.side === 'team' : true)
+export const takesWorkFromAgents = ({ canWrite, side }: Participant): boolean => canWrite && side === 'team'

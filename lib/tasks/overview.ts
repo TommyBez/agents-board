@@ -8,7 +8,7 @@ const NO_DATE = '9999-12-31'
 
 export const concerns = (task: ChatTask, actor: string) => task.assignee?.handle === actor || task.workingBy?.handle === actor
 
-export const needsDecision = (task: ChatTask) => task.can.owner && needsReview(task.state)
+export const needsDecision = (task: ChatTask) => task.waitsForYou
 
 export const mine = (task: ChatTask, viewer: string) =>
   concerns(task, viewer) ||

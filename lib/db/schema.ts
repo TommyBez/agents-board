@@ -14,10 +14,12 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
-import { OPEN_DECISIONS } from '../spaces/decision-state'
-import type { Choice, DecisionStatus } from '../spaces/decision-state'
+import { AGENT_LEVELS } from '../agents'
+import type { AgentLevel } from '../agents'
 import { INTERNAL, SHARED_PATH, SIDES } from '../spaces/identity'
 import type { Side } from '../spaces/identity'
+import { OPEN_DECISIONS } from '../tasks/decision-state'
+import type { Choice, DecisionStatus } from '../tasks/decision-state'
 
 const internal = sql.raw(`'${INTERNAL}'`)
 const sharedPath = sql.raw(`'${SHARED_PATH.source}'`)
@@ -367,33 +369,6 @@ export const inviteRequest = pgTable(
   ]
 )
 
-export const invite = pgTable(
-  'invite',
-  {
-    id: text('id').primaryKey(),
-    email: text('email').notNull(),
-    tokenHash: text('tokenHash').notNull(),
-    invitedBy: text('invitedBy'),
-    requestId: text('requestId'),
-    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
-    usedAt: timestamp('usedAt', { withTimezone: true }),
-    usedByUserId: text('usedByUserId'),
-    revokedAt: timestamp('revokedAt', { withTimezone: true }),
-    sentAt: timestamp('sentAt', { withTimezone: true }),
-    createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    unique('invite_tokenHash_key').on(table.tokenHash),
-    index('invite_email_idx').on(sql`lower(${table.email})`),
-    uniqueIndex('invite_active_email')
-      .on(sql`lower(${table.email})`)
-      .where(sql`${table.usedAt} IS NULL AND ${table.revokedAt} IS NULL`),
-    foreignKey({ name: 'invite_invitedBy_fkey', columns: [table.invitedBy], foreignColumns: [user.id] }).onDelete('set null'),
-    foreignKey({ name: 'invite_requestId_fkey', columns: [table.requestId], foreignColumns: [inviteRequest.id] }).onDelete('set null'),
-    foreignKey({ name: 'invite_usedByUserId_fkey', columns: [table.usedByUserId], foreignColumns: [user.id] }).onDelete('set null'),
-  ]
-)
-
 export const mcpAgentIdentity = pgTable(
   'mcp_agent_identity',
   {
@@ -423,7 +398,7 @@ export const devAgentDispatch = pgTable(
     id: text('id').primaryKey(),
     key: text('key').notNull(),
     kind: text('kind').$type<DispatchKind>().notNull(),
-    adminUserId: text('adminUserId').notNull(),
+    userId: text('userId').notNull(),
     messageId: text('messageId').notNull(),
     threadId: text('threadId').notNull(),
     channel: text('channel').notNull(),
@@ -440,26 +415,12 @@ export const devAgentDispatch = pgTable(
       .on(table.status, table.createdAt)
       .where(sql`${table.status} IN ('pending', 'delivering')`),
     index('dev_agent_dispatch_thread_idx').on(table.threadId),
-    foreignKey({ name: 'dev_agent_dispatch_adminUserId_fkey', columns: [table.adminUserId], foreignColumns: [user.id] }).onDelete(
-      'cascade'
-    ),
+    foreignKey({ name: 'dev_agent_dispatch_userId_fkey', columns: [table.userId], foreignColumns: [user.id] }).onDelete('cascade'),
     check('dev_agent_dispatch_kind_check', sql`${table.kind} IN ('message', 'task')`),
     check(
       'dev_agent_dispatch_status_check',
       sql`${table.status} IN ('pending', 'delivering', 'delivered', 'refused', 'failed', 'expired')`
     ),
-  ]
-)
-
-export const devAgentThread = pgTable(
-  'dev_agent_thread',
-  {
-    threadId: text('threadId').primaryKey(),
-    channel: text('channel').notNull(),
-    adminUserId: text('adminUserId').notNull(),
-  },
-  (table) => [
-    foreignKey({ name: 'dev_agent_thread_adminUserId_fkey', columns: [table.adminUserId], foreignColumns: [user.id] }).onDelete('cascade'),
   ]
 )
 
@@ -547,6 +508,8 @@ export const member = pgTable(
   ]
 )
 
+export type InvitationStatus = 'pending' | 'canceled' | 'accepted'
+
 export const invitation = pgTable(
   'invitation',
   {
@@ -558,10 +521,9 @@ export const invitation = pgTable(
     role: text('role').notNull().default('member'),
     side: text('side').$type<Side>().notNull().default('client'),
     canConnect: boolean('canConnect').notNull().default(true),
-    inviterId: text('inviterId')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    status: text('status').notNull().default('pending'),
+    inviterId: text('inviterId').references(() => user.id, { onDelete: 'cascade' }),
+    requestId: text('requestId').references(() => inviteRequest.id, { onDelete: 'set null' }),
+    status: text('status').$type<InvitationStatus>().notNull().default('pending'),
     expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
     sentAt: timestamp('sentAt', { withTimezone: true }),
@@ -571,7 +533,11 @@ export const invitation = pgTable(
     uniqueIndex('space_pending_email')
       .on(t.organizationId, sql`lower(${t.email})`)
       .where(sql`${t.status} = 'pending'`),
-    check('space_invite_side', sql`${t.side} in (${sides}) and ${t.organizationId} <> ${internal}`),
+    check('invitation_side', sql`${t.side} in (${sides}) and (${t.side} = 'team' or ${t.organizationId} <> ${internal})`),
+    check(
+      'invitation_first_access',
+      sql`(${t.inviterId} is null) = (${t.role} = 'owner') and (${t.role} = 'member' or ${t.organizationId} = ${internal})`
+    ),
   ]
 )
 
@@ -582,8 +548,21 @@ export const spaceChannel = pgTable(
     organizationId: text('organizationId')
       .notNull()
       .references(() => organization.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
   },
-  (t) => [check('channel_namespace', sql`(${t.organizationId} = ${internal}) = (${t.path} !~ ${sharedPath})`)]
+  (t) => [unique('space_channel_name').on(t.organizationId, t.name)]
+)
+
+export const spaceAgent = pgTable(
+  'space_agent',
+  {
+    organizationId: text('organizationId')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    agent: text('agent').notNull(),
+    level: text('level').$type<AgentLevel>().notNull().default('disabled'),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.agent] }), check('space_agent_level', sql`${t.level} in (${quoted(AGENT_LEVELS)})`)]
 )
 
 export const spaceConnection = pgTable(
@@ -599,18 +578,13 @@ export const spaceConnection = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'restrict' }),
     enabled: boolean('enabled').notNull().default(true),
-    purpose: text('purpose').notNull().default(''),
-    profile: text('profile'),
+    purpose: text('purpose').notNull(),
     checkId: text('checkId'),
     checkRequestedAt: timestamp('checkRequestedAt', { withTimezone: true }),
     confirmedAt: timestamp('confirmedAt', { withTimezone: true }),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
-    primaryKey({ columns: [t.userId, t.clientId] }),
-    index('connections_by_space').on(t.organizationId),
-    unique('connection_profile').on(t.profile),
-  ]
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] }), index('connections_by_space').on(t.organizationId)]
 )
 
 export const spaceDecision = pgTable(
@@ -626,8 +600,10 @@ export const spaceDecision = pgTable(
     fingerprint: text('fingerprint').notNull(),
     replyId: text('replyId'),
     requestedBy: text('requestedBy').notNull(),
-    deciderId: text('deciderId').references(() => user.id),
-    side: text('side').$type<Side>().notNull().default('client'),
+    deciderId: text('deciderId')
+      .notNull()
+      .references(() => user.id),
+    side: text('side').$type<Side>().notNull(),
     choice: text('choice').$type<Choice>(),
     question: text('question').notNull(),
     consequence: text('consequence').notNull(),
@@ -657,27 +633,4 @@ export const spaceReminder = pgTable('space_reminder', {
   taskId: text('taskId').notNull(),
   createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   sentAt: timestamp('sentAt', { withTimezone: true }),
-})
-
-export const spaceRead = pgTable(
-  'space_read',
-  {
-    userId: text('userId')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    organizationId: text('organizationId')
-      .notNull()
-      .references(() => organization.id, { onDelete: 'cascade' }),
-    threadId: text('threadId').notNull(),
-    revision: text('revision').notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.userId, t.organizationId, t.threadId] })]
-)
-
-export const spaceDiscussion = pgTable('space_discussion', {
-  internalId: text('internalId').primaryKey(),
-  organizationId: text('organizationId')
-    .notNull()
-    .references(() => organization.id),
-  threadId: text('threadId').notNull(),
 })

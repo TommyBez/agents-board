@@ -7,7 +7,9 @@ import { boardPrincipal, profileActor } from '@/lib/board/connection'
 import { MAX_MESSAGE_ID, MAX_TEXT } from '@/lib/board/limits'
 import { MAX_CHANNEL } from '@/lib/channels/policy'
 import { cursorSchema, idempotentMessageId } from '@/lib/inputs'
+import { EXPECTED_LABEL } from '@/lib/tasks/expected-result'
 import { ASSIGNEE_LABEL, invalidFieldLabels, MAX_PROJECT, validProject } from '@/lib/tasks/labels'
+import { ANSWERER_LABEL } from '@/lib/tasks/stops'
 
 import type { Caller } from '../context'
 import { FIELD_ISSUES } from '../tasks/refusals'
@@ -33,15 +35,14 @@ export const textField = z
 export const limitField = (max: number, fallback: number) =>
   z.number().int().min(1).max(max).default(fallback).describe(`How many to return (1-${max}, default ${fallback}).`)
 
-export const reservedLabelIssue = (key: string): string | null => {
-  if (key.startsWith('board.')) {
-    return 'Labels under "board." are managed by the board.'
-  }
-  if (key === ASSIGNEE_LABEL) {
-    return `Assign with assign_task (or assignTo), not the "${ASSIGNEE_LABEL}" label.`
-  }
-  return null
-}
+const RESERVED_LABELS = new Map([
+  [ASSIGNEE_LABEL, `Assign with assign_task (or assignTo), not the "${ASSIGNEE_LABEL}" label.`],
+  [ANSWERER_LABEL, `The "${ANSWERER_LABEL}" label is managed by block_task.`],
+  [EXPECTED_LABEL, `The "${EXPECTED_LABEL}" label is the expected result given when the task was created.`],
+])
+
+export const reservedLabelIssue = (key: string): string | null =>
+  key.startsWith('board.') ? 'Labels under "board." are managed by the board.' : (RESERVED_LABELS.get(key) ?? null)
 
 const MAX_LABEL_KEY = 64
 const MAX_LABEL_VALUE = 256
@@ -55,13 +56,14 @@ const LABEL_KEY = z
     new RegExp(`^[a-z0-9][a-z0-9._-]{0,${MAX_LABEL_KEY - 1}}$`, 'u'),
     `Label keys are lowercase letters, digits, ".", "_" and "-", up to ${MAX_LABEL_KEY} characters.`
   )
-  .superRefine((key, ctx) => {
-    const issue = reservedLabelIssue(key)
-    if (issue !== null) {
-      ctx.addIssue({ code: 'custom', message: issue })
+const labels = z.record(LABEL_KEY, labelValueField).superRefine((values, ctx) => {
+  for (const key of Object.keys(values)) {
+    const message = reservedLabelIssue(key)
+    if (message !== null) {
+      ctx.addIssue({ code: 'custom', path: [key], message })
     }
-  })
-const labels = z.record(LABEL_KEY, labelValueField)
+  }
+})
 export const labelsField = labels.optional().describe('Labels as key/value pairs.')
 export const taskLabelsField = labels
   .superRefine((values, ctx) => {
@@ -74,7 +76,7 @@ export const taskLabelsField = labels
   })
   .optional()
   .describe(
-    `Labels as key/value pairs. Shared planning fields include project (1–${MAX_PROJECT} characters), priority (urgent/high/normal/low) and due (YYYY-MM-DD).`
+    `Labels as key/value pairs. Planning fields include project (1–${MAX_PROJECT} characters), priority (urgent/high/normal/low) and due (YYYY-MM-DD).`
   )
 
 export const noSyncField = z
@@ -82,10 +84,11 @@ export const noSyncField = z
   .optional()
   .describe('Keep this message on the board only: not copied to synced platforms (e.g. a Slack channel synced with this one).')
 
-const idempotencyKey = z.string().regex(/^[\w-]{1,64}$/u)
-const SAFE_RETRIES = 'makes retries safe: the same key never posts twice.'
-export const idempotencyField = idempotencyKey.optional().describe(`Optional key that ${SAFE_RETRIES}`)
-export const requiredIdempotencyField = idempotencyKey.describe(`Required key that ${SAFE_RETRIES}`)
+export const idempotencyField = z
+  .string()
+  .regex(/^[\w-]{1,64}$/u)
+  .optional()
+  .describe('Recommended: a key that makes retries safe. The same key never posts twice.')
 
 export const idempotentId = (caller: Caller, key: string): string => `mcp-${idempotentMessageId(caller.identity.profile, key)}`
 

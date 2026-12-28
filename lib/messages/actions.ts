@@ -9,16 +9,17 @@ import { boardPrincipal } from '@/lib/board/connection'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
 import { findMessage, rootContaining } from '@/lib/board/threads'
-import { channelAccess, INTERNAL_SCOPE } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { channelSchema, clientIdSchema, idempotentMessageId, messageIdSchema } from '@/lib/inputs'
 import { REACTIONS } from '@/lib/messages/reactions'
 import { REPEATS } from '@/lib/messages/repeats'
 import { ownSchedules } from '@/lib/messages/schedules'
 import { postMessage, scheduleMessage } from '@/lib/messages/send'
-import { withExactMentions } from '@/lib/people'
-import { runAction } from '@/lib/run-action'
-import { mayEditMessage } from '@/lib/tasks/policy'
+import { runInSpace } from '@/lib/run-action'
+import { withExactMentions } from '@/lib/spaces/directory'
+import { isUnderEvaluation } from '@/lib/tasks/decisions'
+import { TaskRefusalError } from '@/lib/tasks/outcomes'
+import { mayEditMessage } from '@/lib/tasks/permissions'
 
 type SendResult = ActionResult & { unresolvedMentions?: string[] }
 
@@ -34,8 +35,8 @@ const messageSchema = z.object({
   noSync: z.boolean().optional(),
 })
 
-export const sendMessage = async (input: z.input<typeof messageSchema>): Promise<SendResult> =>
-  await runAction('member', async (member): Promise<SendResult> => {
+export const sendMessage = async ({ space, ...input }: z.input<typeof messageSchema> & { space: string }): Promise<SendResult> =>
+  await runInSpace(space, async (session): Promise<SendResult> => {
     const parsed = messageSchema.safeParse(input)
     if (!parsed.success) {
       return { ok: false, error: 'Richiesta non valida.' }
@@ -45,52 +46,56 @@ export const sendMessage = async (input: z.input<typeof messageSchema>): Promise
     const text = parsed.data.text || (files.length ? attachmentsOnly : '')
     const target = re === undefined ? { channel } : { thread: re }
     if (at !== undefined) {
-      const { id } = await scheduleMessage(member, target, { text, files, to, noSync }, { at, every })
+      const { id } = await scheduleMessage(session, target, { text, files, to, noSync }, { at, every })
       refresh()
       return { ok: true, id }
     }
-    const message = await postMessage(member, target, { id: idempotentMessageId(member.userId, clientId), text, files, to, noSync })
+    const id = idempotentMessageId(session.member.userId, clientId)
+    const message = await postMessage(session, target, { id, text, files, to, noSync })
     refresh()
     const unresolved = (message.mentions ?? []).filter((mention) => mention.actor === null).map((mention) => mention.written)
     return { ok: true, id: message.id, ...(unresolved.length ? { unresolvedMentions: [...new Set(unresolved)] } : {}) }
   })
 
-export const toggleReaction = async (input: { id: string; emoji: string; remove: boolean }): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
+export const toggleReaction = async (input: { space: string; id: string; emoji: string; remove: boolean }): Promise<ActionResult> =>
+  await runInSpace(input.space, async ({ member, access }) => {
     if (!REACTIONS.some((emoji) => emoji === input.emoji)) {
       return { ok: false, error: 'Reazione non supportata.' }
     }
-    const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
-    if (!(await rootContaining(input.id, access))) {
+    const root = await rootContaining(input.id, access)
+    if (!root) {
       return { ok: false, error: 'Messaggio non trovato.' }
     }
-    await team.as(member.handle).react(input.id, input.emoji, { remove: input.remove })
+    await scopedBoard(access, member.handle, true, root.channel).react(input.id, input.emoji, { remove: input.remove })
     refresh()
     return { ok: true }
   })
 
-export const editMessage = async (input: { id: string; revision: number; text: string }): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
+export const editMessage = async (input: { space: string; id: string; revision: number; text: string }): Promise<ActionResult> =>
+  await runInSpace(input.space, async ({ member, space, access, agents }) => {
     const text = input.text.trim()
     if (!text || text.length > MAX_TEXT || !Number.isSafeInteger(input.revision)) {
       return { ok: false, error: 'Modifica non valida.' }
     }
-    const root = await rootContaining(input.id, await channelAccess(db, member.userId, INTERNAL_SCOPE))
+    const root = await rootContaining(input.id, access)
     if (!root) {
       return { ok: false, error: 'Messaggio non disponibile.' }
     }
     const message = await findMessage(team, root, input.id)
-    if (!message || !mayEditMessage(member, message, await boardPrincipal(team))) {
+    if (!message || !mayEditMessage({ person: member, agents }, message, await boardPrincipal(team))) {
       return { ok: false, error: 'Puoi modificare solo i tuoi messaggi.' }
     }
-    await team.as(member.handle).edit(input.id, await withExactMentions(text, member, root.channel), { revision: input.revision })
+    if (await isUnderEvaluation(db, space.id, message)) {
+      throw new TaskRefusalError('proposal_frozen')
+    }
+    const edited = await withExactMentions(text, space, access.at(root.channel), { agents })
+    await scopedBoard(access, member.handle, true, root.channel).edit(input.id, edited, { revision: input.revision })
     refresh()
     return { ok: true }
   })
 
-export const cancelScheduledMessage = async (id: string): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
-    const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
+export const cancelScheduledMessage = async ({ space, id }: { space: string; id: string }): Promise<ActionResult> =>
+  await runInSpace(space, async ({ member, access }) => {
     const schedules = await ownSchedules(access, member.handle)
     const schedule = schedules.find((item) => item.id === id)
     if (!schedule) {

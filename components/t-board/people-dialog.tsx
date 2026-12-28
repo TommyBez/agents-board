@@ -7,14 +7,15 @@ import type { ComponentProps } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
 import { Modal, useDialog } from '@/components/ui/dialog'
-import { personPath } from '@/lib/channels/routes'
 import { peopleIn, rankActors } from '@/lib/mentions'
+import { personPath } from '@/lib/spaces/routes'
 import type { Directory, WorkspaceActor } from '@/lib/types'
 
 import { DirectMessageDialog } from './composer'
 import { closeNavigation } from './sidebar-nav'
 import { PeopleSkeleton } from './skeletons'
 import { useTaskComposer } from './task-composer'
+import { useSpace } from './use-space'
 
 export type PeopleScope = { scope: 'channel' } | { scope: 'agents' | 'people'; actors: Promise<WorkspaceActor[]> }
 
@@ -23,9 +24,10 @@ interface PeopleButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'onC
   channel: string
   directory: Promise<Directory>
   scheduledFiles: boolean
+  readOnly: boolean
 }
 
-export const PeopleButton = ({ people, channel, directory, scheduledFiles, ...button }: PeopleButtonProps) => {
+export const PeopleButton = ({ people, channel, directory, scheduledFiles, readOnly, ...button }: PeopleButtonProps) => {
   const dialog = useDialog()
   const writing = useDialog()
   const [recipient, setRecipient] = useState<WorkspaceActor | null>(null)
@@ -40,6 +42,7 @@ export const PeopleButton = ({ people, channel, directory, scheduledFiles, ...bu
           people={people}
           channel={channel}
           directory={directory}
+          readOnly={readOnly}
           onClose={dialog.handleClose}
           onWrite={(actor) => {
             dialog.handleClose()
@@ -73,6 +76,7 @@ interface PeopleDialogProps {
   people: PeopleScope
   channel: string
   directory: Promise<Directory>
+  readOnly: boolean
   onClose: () => void
   onWrite: (actor: WorkspaceActor) => void
   onAssign: (handle: string) => void
@@ -82,6 +86,7 @@ const SCOPE_TITLES = { agents: 'Agenti', people: 'Persone' }
 
 const PeopleDialog = ({ open, people, channel, onClose, ...list }: PeopleDialogProps) => {
   const router = useRouter()
+  const space = useSpace()
   const [query, setQuery] = useState('')
   const title = people.scope === 'channel' ? `In #${channel}` : SCOPE_TITLES[people.scope]
   const search = { query, onQuery: setQuery }
@@ -106,7 +111,7 @@ const PeopleDialog = ({ open, people, channel, onClose, ...list }: PeopleDialogP
           onView={(actor) => {
             onClose()
             closeNavigation()
-            router.push(personPath(actor.handle))
+            router.push(personPath(space, actor.handle))
           }}
         />
       </Suspense>
@@ -156,7 +161,7 @@ interface PeopleResultsProps extends Omit<PeopleDialogProps, 'open' | 'onClose'>
   onView: (actor: WorkspaceActor) => void
 }
 
-const PeopleResults = ({ people, channel, directory, query, onQuery, title, onView, onWrite, onAssign }: PeopleResultsProps) => {
+const PeopleResults = ({ people, channel, directory, readOnly, query, onQuery, title, onView, onWrite, onAssign }: PeopleResultsProps) => {
   const known = use(directory)
   const everyone = people.scope === 'channel' ? null : use(people.actors)
   const members = peopleIn(known, channel)
@@ -190,7 +195,7 @@ const PeopleResults = ({ people, channel, directory, query, onQuery, title, onVi
                     </span>
                   </span>
                 </button>
-                {actor.handle !== known.viewer && (
+                {!readOnly && actor.handle !== known.viewer && (
                   <button
                     type="button"
                     className="icon-btn size-10"
@@ -203,7 +208,7 @@ const PeopleResults = ({ people, channel, directory, query, onQuery, title, onVi
                     <MessageSquarePlus />
                   </button>
                 )}
-                {actor.canWrite !== false && (
+                {!readOnly && actor.canWrite !== false && (
                   <button
                     type="button"
                     className="icon-btn size-10"

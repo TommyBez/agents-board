@@ -1,20 +1,18 @@
 import 'server-only'
-import { and, eq, not, sql } from 'drizzle-orm'
+import { eq, not, sql } from 'drizzle-orm'
 
 import { db } from '@/lib/db'
 import type { Database } from '@/lib/db/database'
-import { member, profile, user } from '@/lib/db/schema'
-import { INTERNAL } from '@/lib/spaces/identity'
+import { profile, user } from '@/lib/db/schema'
 
 import { personHandleIssue } from './handles'
 import type { HandleIssue } from './handles'
 import { activeAccount, isAdministrator } from './status'
 
 export const suspended = sql<boolean>`${not(activeAccount)}`
-export const activeMember = sql<boolean>`(${activeAccount} and ${profile.userId} is not null)`
 
 export const personName = sql<string>`concat(${profile.firstName}, ' ', ${profile.lastName})`
-export const profileColumns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName }
+const profileColumns = { handle: profile.handle, firstName: profile.firstName, lastName: profile.lastName }
 
 interface MemberProfile {
   handle: string
@@ -22,7 +20,7 @@ interface MemberProfile {
   lastName: string
 }
 
-export type Member = { userId: string; isAdmin: boolean; internal: boolean } & (
+export type Member = { userId: string; isAdmin: boolean } & (
   | ({ onboarded: true } & MemberProfile)
   | { onboarded: false; handle: null; firstName: null; lastName: null }
 )
@@ -34,17 +32,16 @@ export interface Account {
 
 export const readAccount = async (userId: string): Promise<Account | null> => {
   const [row] = await db
-    .select({ email: user.email, suspended, internal: sql<boolean>`${member.id} is not null`, profile: profileColumns })
+    .select({ email: user.email, suspended, profile: profileColumns })
     .from(user)
     .leftJoin(profile, eq(profile.userId, user.id))
-    .leftJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, INTERNAL)))
     .where(eq(user.id, userId))
     .limit(1)
   if (row === undefined) {
     return null
   }
-  const { email, suspended: isSuspended, internal, profile: person } = row
-  const base = { userId, isAdmin: isAdministrator(email), internal }
+  const { email, suspended: isSuspended, profile: person } = row
+  const base = { userId, isAdmin: isAdministrator(email) }
   return {
     email,
     suspended: isSuspended,
@@ -61,7 +58,7 @@ export const accountByEmail = async (reader: Database, email: string): Promise<{
   return account ?? null
 }
 
-export const personId = async (handle: string): Promise<string | null> => {
+const personId = async (handle: string): Promise<string | null> => {
   if (personHandleIssue(handle)) {
     return null
   }

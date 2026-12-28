@@ -1,16 +1,19 @@
 import type { MessageView } from '@vercel/board'
 
 import { actorHandle } from '../board/connection'
+import { mentionsAsHandles } from '../board/mention-text'
 import { taskFields } from './labels'
 import type { TaskFields } from './labels'
-import { isTaskRoot, taskAssignee } from './policy'
-import type { TaskRoot } from './policy'
+import { isTaskRoot, taskAssignee } from './permissions'
+import type { TaskRoot } from './permissions'
 import { currentTask } from './state'
 import type { TaskState } from './state'
 
-interface TaskSnapshot extends TaskFields {
+const MAX_TITLE = 200
+
+export interface TaskSnapshot extends TaskFields {
+  root: TaskRoot
   id: string
-  channel: string
   state: TaskState
   epoch: number
   createdBy: string
@@ -23,7 +26,7 @@ interface TaskSnapshot extends TaskFields {
   reason: string | null
 }
 
-export const taskSnapshot = (message: MessageView): (TaskSnapshot & { root: TaskRoot }) | null => {
+export const taskSnapshot = (message: MessageView): TaskSnapshot | null => {
   const root = currentTask(message)
   if (!isTaskRoot(root)) {
     return null
@@ -32,7 +35,6 @@ export const taskSnapshot = (message: MessageView): (TaskSnapshot & { root: Task
   return {
     root,
     id: root.id,
-    channel: root.channel,
     state: task.state,
     epoch: task.epoch,
     ...taskFields(root.labels),
@@ -46,3 +48,6 @@ export const taskSnapshot = (message: MessageView): (TaskSnapshot & { root: Task
     reason: task.reason,
   }
 }
+
+export const taskTitle = (message: MessageView, names?: ReadonlyMap<string, string>): string =>
+  mentionsAsHandles(message.text, names).split('\n')[0].slice(0, MAX_TITLE)

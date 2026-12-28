@@ -5,7 +5,7 @@ import Link, { useLinkStatus } from 'next/link'
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { MAX_STREAM_PAGES } from '@/lib/board/limits'
-import { pagedPath } from '@/lib/channels/routes'
+import { pagedPath } from '@/lib/spaces/routes'
 import type { ChatThread, Directory, NamedActor, Page } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -22,9 +22,10 @@ interface ChannelMessagesProps {
   directory: Promise<Directory>
   base: string
   viewer: NamedActor
+  readOnly: boolean
 }
 
-export const ChannelMessages = ({ channel, page, pages, directory, base, viewer }: ChannelMessagesProps) => {
+export const ChannelMessages = ({ channel, page, pages, directory, base, viewer, readOnly }: ChannelMessagesProps) => {
   const today = useLocalDay()
   const typing = useTyping(channel)
   const threads = useMemo(() => page.items.toSorted((a, b) => a.root.createdAt.localeCompare(b.root.createdAt)), [page.items])
@@ -98,7 +99,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer 
           {threads.map((row, index) => (
             <Fragment key={row.root.id}>
               <DayBreak at={row.root.createdAt} previous={threads[index - 1]?.root.createdAt} />
-              <FeedMessage summary={row} typing={typing} directory={directory} base={base} pages={pages} />
+              <FeedMessage summary={row} typing={typing} directory={directory} base={base} pages={pages} readOnly={readOnly} />
             </Fragment>
           ))}
         </div>

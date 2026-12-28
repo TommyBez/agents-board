@@ -3,7 +3,6 @@ import type { Board, ThreadSummaryView } from '@vercel/board'
 
 import { asBoardError } from '@/lib/board/errors'
 import { MIN_SEARCH_TEXT } from '@/lib/board/limits'
-import { listChannels } from '@/lib/channels/directory'
 import type { ChannelAccess } from '@/lib/channels/visibility'
 import type { Page } from '@/lib/types'
 
@@ -55,25 +54,24 @@ const searchByChannel = async (
   { channelsFrom, ...query }: ThreadQuery,
   channelsPerPage: number
 ): Promise<SearchResult> => {
-  const listed = await listChannels(access)
-  const remaining = listed.map(({ path }) => path).filter((path) => channelsFrom === undefined || path.localeCompare(channelsFrom) >= 0)
+  const remaining = access.channels.filter(({ name }) => channelsFrom === undefined || name.localeCompare(channelsFrom) >= 0)
   const channels = remaining.slice(0, channelsPerPage)
-  const pages = await Promise.allSettled(channels.map(async (channel) => await board.threads({ ...query, channel })))
+  const pages = await Promise.allSettled(channels.map(async ({ path }) => await board.threads({ ...query, channel: path })))
   const live = await access.recheck()
-  const nextChannelsFrom = remaining.slice(channelsPerPage).find(live.canRead) ?? null
+  const nextChannelsFrom = remaining.slice(channelsPerPage).find(({ path }) => live.canRead(path))?.name ?? null
   const searched: Coverage[] = []
   const failed: SearchResult['failed'] = []
   const found: ThreadSummaryView[] = []
   for (const [index, page] of pages.entries()) {
-    const channel = channels[index]
-    if (!live.canRead(channel)) {
+    const { path, name: channel } = channels[index]
+    if (!live.canRead(path)) {
       continue
     }
     if (page.status === 'rejected') {
       failed.push({ channel, error: page.reason })
       continue
     }
-    const matches = page.value.threads.filter(({ message }) => message.channel === channel)
+    const matches = page.value.threads.filter(({ message }) => message.channel === path)
     found.push(...matches)
     searched.push({ channel, matches: matches.length, scanned: page.value.scanned ?? null, older: page.value.older ?? null })
   }
@@ -111,7 +109,14 @@ export const searchThreads = async (
         threads,
         older,
         scanned: page.scanned,
-        searched: [{ channel: query.channel ?? '*', matches: threads.length, scanned: page.scanned ?? null, older }],
+        searched: [
+          {
+            channel: query.channel === undefined ? '*' : access.at(query.channel).name,
+            matches: threads.length,
+            scanned: page.scanned ?? null,
+            older,
+          },
+        ],
         failed: [],
         moreMatches: 0,
         nextChannelsFrom: null,

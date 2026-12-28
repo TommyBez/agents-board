@@ -15,7 +15,6 @@ import { instructionsFor } from './instructions'
 import { registerPrompts } from './prompts'
 import { activityTools } from './tools/activity'
 import { briefingTools } from './tools/briefing'
-import { callable } from './tools/define'
 import { directoryTools } from './tools/directory'
 import { inboxTools } from './tools/inbox'
 import { projectTools } from './tools/projects'
@@ -23,11 +22,10 @@ import { readingTools } from './tools/reading'
 import { registerTools } from './tools/register'
 import { scheduleTools } from './tools/schedules'
 import { searchTools } from './tools/search'
-import { createTaskTool } from './tools/task-creation'
 import { taskTools } from './tools/tasks'
 import { writingTools } from './tools/writing'
 
-const MCP_SERVER_VERSION = '1.3.0'
+const MCP_SERVER_VERSION = '1.4.0'
 
 const TOOLS = [
   ...briefingTools,
@@ -45,8 +43,8 @@ const TOOLS = [
 const registerInstructions = (server: McpServer, events: boolean) => {
   for (const method of ['initialize', 'server/discover']) {
     server.server.use(method, async (request, ctx, next) => {
-      const connection = await activeConnection(ctx.http?.authInfo)
-      const instructions = instructionsFor({ ...connection, mayAssign: callable(createTaskTool, connection), events })
+      const { canWrite } = await activeConnection(ctx.http?.authInfo)
+      const instructions = instructionsFor({ canWrite, events })
       return { ...(await next(request, ctx)), instructions }
     })
   }

@@ -2,7 +2,6 @@ import { UserRound } from 'lucide-react'
 import { Suspense, use } from 'react'
 
 import { Avatar } from '@/components/ui/avatar'
-import { DEV_PROFILE } from '@/lib/agents'
 import { actorLabel, peopleIn } from '@/lib/mentions'
 import type { Directory } from '@/lib/types'
 
@@ -14,7 +13,6 @@ interface AssigneeSelectProps {
   channel: string
   value: string | null
   onChange: (value: string | null) => void
-  allowDev?: boolean
 }
 
 const ANYONE: ChoiceItem = { value: '', label: 'Chiunque', icon: <UserRound size={15} className="text-muted-foreground shrink-0" /> }
@@ -25,11 +23,11 @@ export const AssigneeSelect = (props: AssigneeSelectProps) => (
   </Suspense>
 )
 
-const Assignees = ({ directory, channel, value, onChange, allowDev = true }: AssigneeSelectProps) => {
+const Assignees = ({ directory, channel, value, onChange }: AssigneeSelectProps) => {
   const known = use(directory)
   const { viewer } = known
   const { people, agents: all } = peopleIn(known, channel)
-  const agents = all.filter((a) => a.canWrite !== false && (a.handle !== DEV_PROFILE || allowDev))
+  const agents = all.filter((a) => a.canWrite !== false)
   const extra = value !== null && ![...people, ...agents].some((actor) => actor.handle === value)
   const items = [ANYONE]
   if (extra) {

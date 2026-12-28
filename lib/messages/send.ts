@@ -5,12 +5,10 @@ import { boardDeployment } from '@/lib/board/connection'
 import { MAX_TEXT } from '@/lib/board/limits'
 import { scopedBoard } from '@/lib/board/scope'
 import { rootContaining } from '@/lib/board/threads'
-import { channelAccess, channelVisibility, INTERNAL_SCOPE, isReadable } from '@/lib/channels/visibility'
-import { db } from '@/lib/db'
+import type { Channel } from '@/lib/channels/visibility'
 import { devMessagePosted, startsDev } from '@/lib/dev-agent/app'
-import { MentionError } from '@/lib/mentions'
-import { withExactMentions } from '@/lib/people'
-import type { TaskPerson } from '@/lib/tasks/policy'
+import { withExactMentions } from '@/lib/spaces/directory'
+import type { SpaceSession } from '@/lib/spaces/session'
 
 import { fileProblem } from './attachments'
 import { MessageRefusalError } from './refusal'
@@ -36,53 +34,50 @@ export const checkContent = (text: string, files: File[]) => {
   }
 }
 
-const placeFor = async (member: TaskPerson, target: MessageTarget) => {
-  const access = await channelAccess(db, member.userId, INTERNAL_SCOPE)
+const placeFor = async ({ member, access }: SpaceSession, target: MessageTarget) => {
   const root = 'thread' in target ? await rootContaining(target.thread, access) : null
-  const channel = 'thread' in target ? root?.channel : target.channel
-  if (channel === undefined || !access.canRead(channel)) {
+  const channel = 'thread' in target ? root && access.at(root.channel) : access.named(target.channel)
+  if (!channel) {
     throw new MessageRefusalError('Canale non trovato.')
   }
-  return { channel, root: root?.id ?? null, board: scopedBoard(access, member.handle, true, channel) }
+  return { channel, root, board: scopedBoard(access, member.handle, true, channel.path) }
 }
 
-const exactText = async (member: TaskPerson, channel: string, { text, to }: MessageContent) => {
-  try {
-    return await withExactMentions(text, member, channel, { to })
-  } catch (error) {
-    throw error instanceof MentionError ? new MessageRefusalError('Destinatario non disponibile in questo canale.') : error
-  }
-}
+const exactText = async ({ space, agents }: SpaceSession, channel: Channel, { text, to }: MessageContent) =>
+  await withExactMentions(text, space, channel, { to, agents })
 
-const upload = async (member: TaskPerson, board: Board, channel: string, files: File[]) => {
+const upload = async ({ access }: SpaceSession, board: Board, { path }: Channel, files: File[]) => {
   if (!files.length) {
     return {}
   }
   const attachments = await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file })))
-  if (!isReadable(await channelVisibility(db, channel, member.userId, INTERNAL_SCOPE))) {
+  const live = await access.recheck()
+  if (!live.canRead(path)) {
     throw new MessageRefusalError('Canale non disponibile.')
   }
   return { attachments }
 }
 
-export const postMessage = async (member: TaskPerson, target: MessageTarget, content: MessageContent & { id: string }) => {
+const devAuthor = ({ member: { userId }, agents }: SpaceSession) => ({ userId, agents })
+
+export const postMessage = async (session: SpaceSession, target: MessageTarget, content: MessageContent & { id: string }) => {
   checkContent(content.text, content.files)
-  const { channel, board } = await placeFor(member, target)
-  const text = await exactText(member, channel, content)
-  const payload = { id: content.id, text, noSync: content.noSync, ...(await upload(member, board, channel, content.files)) }
-  const message = 'thread' in target ? await board.reply(target.thread, payload) : await board.post(channel, payload)
-  await devMessagePosted(member, message)
+  const { channel, root, board } = await placeFor(session, target)
+  const text = await exactText(session, channel, content)
+  const payload = { id: content.id, text, noSync: content.noSync, ...(await upload(session, board, channel, content.files)) }
+  const message = 'thread' in target ? await board.reply(target.thread, payload) : await board.post(channel.path, payload)
+  await devMessagePosted(devAuthor(session), message, root)
   return message
 }
 
 export const scheduleMessage = async (
-  member: TaskPerson,
+  session: SpaceSession,
   target: MessageTarget,
   content: MessageContent,
   when: { at: string; every?: Repeat }
 ) => {
   checkContent(content.text, content.files)
-  const { channel, root, board } = await placeFor(member, target)
+  const { channel, root, board } = await placeFor(session, target)
   const late = scheduleProblem(when.at)
   if (late !== null) {
     throw new MessageRefusalError(late)
@@ -90,10 +85,10 @@ export const scheduleMessage = async (
   if (content.files.length && !boardDeployment().scheduledFiles) {
     throw new MessageRefusalError('Per programmare il messaggio, rimuovi gli allegati.')
   }
-  const text = await exactText(member, channel, content)
-  if (await startsDev(member, { text, re: root, channel })) {
+  const text = await exactText(session, channel, content)
+  if (await startsDev(devAuthor(session), text, root)) {
     throw new MessageRefusalError('Per avviare Dev invia subito il messaggio.')
   }
-  const payload = { text, noSync: content.noSync, ...(await upload(member, board, channel, content.files)) }
-  return await board.schedule('thread' in target ? { re: target.thread } : channel, { ...payload, ...when })
+  const payload = { text, noSync: content.noSync, ...(await upload(session, board, channel, content.files)) }
+  return await board.schedule('thread' in target ? { re: target.thread } : channel.path, { ...payload, ...when })
 }

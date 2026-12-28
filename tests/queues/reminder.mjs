@@ -6,9 +6,9 @@ import { test } from 'node:test'
 
 import { isLoopback } from '../../lib/testing/environment.mjs'
 import { captureMail } from '../../lib/testing/sign-in.mjs'
-import { createPilot } from '../../lib/testing/spaces.mjs'
+import { actorIn, assignNew, createPilot } from '../../lib/testing/spaces.mjs'
 import { makeRemindersDue } from '../../lib/testing/time.mjs'
-import { testWorkspace } from '../../lib/testing/workspace.mjs'
+import { sessionOf, testWorkspace } from '../../lib/testing/workspace.mjs'
 
 const { VERCEL_CLI_VERSION, VERCEL_QUEUE_BASE_URL, VERCEL_QUEUE_TOKEN, PORT, TBOARD_QUEUE_TEST } = process.env
 const loopback = (url) => url.protocol === 'http:' && isLoopback(url.hostname)
@@ -28,8 +28,6 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
   })
   const mail = await captureMail(t)
   const { customer, studio, path } = await createPilot(db)
-  const { humanActor } = await import('../../lib/spaces/actor.ts')
-  const { assignRequest } = await import('../../lib/spaces/work.ts')
   const { remindersAvailable, setReminders } = await import('../../lib/spaces/reminders.ts')
   const { queue, SPACE_REMINDER_TOPIC } = await import('../../lib/queue.ts')
   const { POST } = await import('../../app/api/queues/space-reminder/route.ts')
@@ -61,8 +59,7 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
   server.listen(Number(PORT), '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
-  const actor = await humanActor(customer, path)
-  await setReminders(await humanActor(studio, path), true)
+  await setReminders(await sessionOf(studio, path), true)
   const scheduled = Promise.withResolvers()
   const publish = queue.send.bind(queue)
   const send = t.mock.method(queue, 'send', async (...args) => {
@@ -75,15 +72,7 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
       throw error
     }
   })
-  const thread = await assignRequest(actor, {
-    clientId: 'manual-review',
-    text: 'Fittizio, non divulgare',
-    to: studio.handle,
-    expected: 'Correzioni private',
-    project: '',
-    due: '',
-    files: [],
-  })
+  const task = await assignNew(await actorIn(customer, path), studio.handle, 'Fittizio, non divulgare\nCorrezioni private')
   const { messageId } = await scheduled.promise
   assert.ok(messageId)
   assert.equal(send.mock.callCount(), 1)
@@ -99,7 +88,7 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
   await completed.promise
   assert.deepEqual(callbacks, [200, 200])
   const email = await mail.receive(`${studio.handle}@example.test`)
-  assert.ok(email.text.includes(thread))
+  assert.ok(email.text.includes(`${path}/apri/${task}`))
   assert.doesNotMatch(email.text + email.html, /Fittizio|Correzioni private/u)
   assert.equal(await mail.count(), 1)
 })

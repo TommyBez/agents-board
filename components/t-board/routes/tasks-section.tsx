@@ -1,30 +1,38 @@
 import 'server-only'
-import { actors, channelTasks, directory, workspaceSession, workspaceTasks } from '@/app/(interno)/workspace'
-import { channelTasksPath, personPath, projectPath, PROJECTS_PATH, WORK_PATH } from '@/lib/channels/routes'
+import { actors, channelTasks, directory, personalSession, workspaceSession, workspaceTasks } from '@/app/spazi/[space]/workspace'
+import { channelTasksPath, personPath, projectPath, projectsPath, workPath } from '@/lib/spaces/routes'
 
 import { TaskBoard } from '../task-board'
 import type { TaskBoardMode } from '../task-board'
 
-const FIXED_BASES = { mine: WORK_PATH, all: PROJECTS_PATH }
-
-const baseOf = (mode: TaskBoardMode) => {
+const baseOf = (space: string, mode: TaskBoardMode) => {
   if (mode.kind === 'channel') {
-    return channelTasksPath(mode.channel)
+    return channelTasksPath(space, mode.channel)
   }
   if (mode.kind === 'project') {
-    return projectPath(mode.project)
+    return projectPath(space, mode.project)
   }
   if (mode.kind === 'person') {
-    return personPath(mode.actor.handle)
+    return personPath(space, mode.actor.handle)
   }
-  return FIXED_BASES[mode.kind]
+  return mode.kind === 'mine' ? workPath(space) : projectsPath(space)
 }
 
-export const TasksSection = async ({ mode }: { mode: TaskBoardMode }) => {
+export const TasksSection = async ({ space, mode }: { space: string; mode: TaskBoardMode }) => {
   const project = mode.kind === 'project' ? mode.project : ''
-  const [tasks, { member }] = await Promise.all([
-    mode.kind === 'channel' ? channelTasks(mode.channel) : workspaceTasks(project),
-    workspaceSession(),
+  const [tasks, { member, preview }] = await Promise.all([
+    mode.kind === 'channel' ? channelTasks(space, mode.channel) : workspaceTasks(space, project),
+    mode.kind === 'mine' ? personalSession(space) : workspaceSession(space),
   ])
-  return <TaskBoard mode={mode} base={baseOf(mode)} tasks={tasks} viewer={member.handle} actors={actors()} directory={directory()} />
+  return (
+    <TaskBoard
+      mode={mode}
+      base={baseOf(space, mode)}
+      tasks={tasks}
+      viewer={member.handle}
+      readOnly={preview}
+      actors={actors(space)}
+      directory={directory(space)}
+    />
+  )
 }

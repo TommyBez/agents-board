@@ -4,75 +4,110 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { actors, directory, viewerActor } from '@/app/(interno)/workspace'
+import { actors, directory, viewerActor } from '@/app/spazi/[space]/workspace'
 import { Skeleton } from '@/components/skeleton'
 import { Avatar } from '@/components/ui/avatar'
 import { boardDeployment } from '@/lib/board/connection'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
-import { personPath, projectPath, PROJECTS_PATH, WORK_PATH } from '@/lib/channels/routes'
 import { viaPerson } from '@/lib/mentions'
+import { peoplePath, personPath, projectPath, projectsPath, workPath } from '@/lib/spaces/routes'
 
 import { PAGES } from '../destinations'
 import { PanelHeader } from '../panel-header'
 import { NewTaskButton } from '../task-composer'
 import { CopyLinkButton, WriteButton } from '../task-header-actions'
+import { OutsidePreview } from './outside-preview'
 
 const NEW_TASK = { className: 'button primary max-sm:px-2.5', 'aria-label': 'Nuovo task', title: 'Nuovo task' }
 
-export const WorkHeader = () => (
-  <PanelHeader {...PAGES.lavoro}>
-    <div className="ml-auto flex shrink-0 items-center gap-2">
-      <NewTaskButton
-        {...NEW_TASK}
-        seed={viewerActor().then((viewer) => ({ channel: HOME_CHANNEL, assignee: viewer.handle }))}
-        directory={directory()}
-        base={WORK_PATH}
-      >
-        <Plus />
-        Nuovo task
-      </NewTaskButton>
-    </div>
-  </PanelHeader>
-)
-
-export const ProjectsHeader = () => (
-  <PanelHeader {...PAGES.progetti}>
-    <div className="ml-auto flex shrink-0 items-center gap-2">
-      <NewTaskButton {...NEW_TASK} seed={{ channel: HOME_CHANNEL }} directory={directory()} base={PROJECTS_PATH}>
-        <Plus />
-        Nuovo task
-      </NewTaskButton>
-    </div>
-  </PanelHeader>
-)
-
-const BackLink = () => (
-  <Link className="icon-btn" href={PROJECTS_PATH} aria-label="Tutti i progetti">
-    <ChevronLeft />
-  </Link>
-)
+interface HeaderProps {
+  space: Promise<string>
+}
 
 const ACTIONS_SKELETON = <Skeleton className="h-9 w-10 rounded-lg sm:w-28" />
 
-export const ProjectHeader = ({ project }: { project: Promise<string> }) => (
+export const WorkHeader = ({ space }: HeaderProps) => {
+  const seed = space.then(viewerActor).then((viewer) => ({ channel: HOME_CHANNEL, assignee: viewer.handle }))
+  return (
+    <PanelHeader {...PAGES.lavoro}>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <Suspense fallback={ACTIONS_SKELETON}>
+          {space.then((slug) => (
+            <NewTaskButton {...NEW_TASK} seed={seed} directory={directory(slug)} base={workPath(slug)}>
+              <Plus />
+              Nuovo task
+            </NewTaskButton>
+          ))}
+        </Suspense>
+      </div>
+    </PanelHeader>
+  )
+}
+
+export const ProjectsHeader = ({ space }: HeaderProps) => (
+  <PanelHeader {...PAGES.progetti}>
+    <div className="ml-auto flex shrink-0 items-center gap-2">
+      <Suspense fallback={ACTIONS_SKELETON}>
+        {space.then((slug) => (
+          <OutsidePreview space={slug}>
+            <NewTaskButton {...NEW_TASK} seed={{ channel: HOME_CHANNEL }} directory={directory(slug)} base={projectsPath(slug)}>
+              <Plus />
+              Nuovo task
+            </NewTaskButton>
+          </OutsidePreview>
+        ))}
+      </Suspense>
+    </div>
+  </PanelHeader>
+)
+
+interface BackLinkProps extends HeaderProps {
+  to: (space: string) => string
+  label: string
+}
+
+const BackLink = ({ space, to, label }: BackLinkProps) => (
+  <Suspense
+    fallback={
+      <span className="icon-btn" aria-hidden>
+        <ChevronLeft />
+      </span>
+    }
+  >
+    {space.then((slug) => (
+      <Link className="icon-btn" href={to(slug)} aria-label={label}>
+        <ChevronLeft />
+      </Link>
+    ))}
+  </Suspense>
+)
+
+export const ProjectHeader = ({ project }: { project: Promise<{ space: string; name: string }> }) => (
   <PanelHeader
     {...PAGES.progetti}
-    lead={<BackLink />}
+    lead={<BackLink space={project.then(({ space }) => space)} to={projectsPath} label="Tutti i progetti" />}
     title={
       <Suspense fallback={<Skeleton className="h-5 w-36" />}>
-        <span className="truncate">{project}</span>
+        <span className="truncate">{project.then(({ name }) => name)}</span>
       </Suspense>
     }
   >
     <div className="ml-auto flex shrink-0 items-center gap-2">
       <Suspense fallback={ACTIONS_SKELETON}>
-        {project.then((name) => (
+        {project.then(({ space, name }) => (
           <>
-            <CopyLinkButton href={projectPath(name)} label="Copia link al progetto" />
-            <NewTaskButton {...NEW_TASK} seed={{ channel: HOME_CHANNEL, project: name }} directory={directory()} base={projectPath(name)}>
-              <Plus />
-              <span className="hidden sm:inline">Nuovo task</span>
-            </NewTaskButton>
+            <CopyLinkButton href={projectPath(space, name)} label="Copia link al progetto" />
+            <OutsidePreview space={space}>
+              <NewTaskButton
+                {...NEW_TASK}
+                seed={{ channel: HOME_CHANNEL, project: name }}
+                directory={directory(space)}
+                base={projectPath(space, name)}
+              >
+                <Plus />
+                <span className="hidden sm:inline">Nuovo task</span>
+              </NewTaskButton>
+            </OutsidePreview>
           </>
         ))}
       </Suspense>
@@ -80,10 +115,11 @@ export const ProjectHeader = ({ project }: { project: Promise<string> }) => (
   </PanelHeader>
 )
 
-export const PersonHeader = ({ handle }: { handle: Promise<string> }) => {
-  const actor = handle.then(async (value) => {
-    const known = await actors()
-    const found = known.find((item) => item.handle === value)
+export const PersonHeader = ({ person }: { person: Promise<{ space: string; handle: string }> }) => {
+  const space = person.then((value) => value.space)
+  const actor = person.then(async ({ space: slug, handle }) => {
+    const known = await actors(slug)
+    const found = known.find((item) => item.handle === handle)
     if (!found) {
       notFound()
     }
@@ -91,10 +127,10 @@ export const PersonHeader = ({ handle }: { handle: Promise<string> }) => {
   })
   return (
     <PanelHeader
-      {...PAGES.progetti}
+      {...PAGES.persone}
       lead={
         <>
-          <BackLink />
+          <BackLink space={space} to={peoplePath} label={PAGES.persone.title} />
           <Suspense fallback={<Skeleton className="size-6 shrink-0 rounded-full" />}>
             {actor.then((found) => (
               <Avatar {...found} size="sm" />
@@ -114,26 +150,26 @@ export const PersonHeader = ({ handle }: { handle: Promise<string> }) => {
       </Suspense>
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <Suspense fallback={ACTIONS_SKELETON}>
-          {Promise.all([actor, viewerActor()]).then(([found, viewer]) => (
-            <>
+          {Promise.all([space, actor, space.then(viewerActor)]).then(([slug, found, viewer]) => (
+            <OutsidePreview space={slug}>
               {found.handle !== viewer.handle && (
                 <WriteButton
                   actor={found}
-                  directory={directory()}
+                  directory={directory(slug)}
                   scheduledFiles={boardDeployment().scheduledFiles}
-                  base={personPath(found.handle)}
+                  base={personPath(slug, found.handle)}
                 />
               )}
               <NewTaskButton
                 {...NEW_TASK}
-                seed={{ channel: HOME_CHANNEL, assignee: found.canWrite === false ? undefined : found.handle }}
-                directory={directory()}
-                base={personPath(found.handle)}
+                seed={{ channel: HOME_CHANNEL, assignee: found.canWrite ? found.handle : undefined }}
+                directory={directory(slug)}
+                base={personPath(slug, found.handle)}
               >
                 <Plus />
                 <span className="hidden sm:inline">Nuovo task</span>
               </NewTaskButton>
-            </>
+            </OutsidePreview>
           ))}
         </Suspense>
       </div>

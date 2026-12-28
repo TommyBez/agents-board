@@ -150,7 +150,7 @@ test('late settlement leaves a new holder, live lease, blocked task or reassignm
   )
 })
 
-test('blocking preserves the approval reason and both blocking and failing relinquish the claim', async () => {
+test('blocking keeps the kind of the stop, and both blocking and failing relinquish the claim', async () => {
   const events = []
   const board = {
     tasks: {
@@ -160,17 +160,43 @@ test('blocking preserves the approval reason and both blocking and failing relin
       }),
     },
   }
-  const block = { action: 'block', text: 'Publish?', kind: 'awaiting_approval' }
+  const question = { action: 'block', text: 'Which title?', kind: 'needs_input' }
+  const decision = { action: 'block', text: 'Publish?', kind: 'awaiting_approval' }
   const fail = { action: 'fail', text: 'No permission' }
-  await Array.fromAsync([block, fail], async (outcome) => {
-    const claim = await storeClaim(db, proof(outcome.action))
+  await Array.fromAsync([question, decision, fail], async (outcome) => {
+    const claim = await storeClaim(db, proof(outcome.kind ?? outcome.action))
     assert.equal(await settleClaim(db, board, claim, outcome), true)
     assert.equal(await claimForTask(db, claim.taskId), null)
   })
   assert.deepEqual(events, [
-    { id: 'block', text: 'Publish?', kind: 'awaiting_approval' },
+    { id: 'needs_input', text: 'Which title?', kind: 'needs_input' },
+    { id: 'awaiting_approval', text: 'Publish?', kind: 'awaiting_approval' },
     { id: 'fail', text: 'No permission' },
   ])
+})
+
+test('a cancelled turn gives the task back once, even after its claim is gone', async () => {
+  const claim = await storeClaim(db, proof('cancelled'))
+  const released = []
+  const board = {
+    tasks: {
+      held: (id, { epoch }) => ({
+        release: async () => {
+          if (released.length > 0) {
+            await lost()
+          }
+          released.push({ id, epoch })
+        },
+      }),
+    },
+  }
+  assert.equal(await settleClaim(db, board, claim, { action: 'release' }), true)
+  assert.equal(await claimForTask(db, claim.taskId), null)
+  assert.equal(await settleClaim(db, board, claim, { action: 'release' }), false)
+  const lapsed = await storeClaim(db, proof('lapsed'))
+  assert.equal(await settleClaim(db, board, lapsed, { action: 'release' }), false)
+  assert.equal(await claimForTask(db, lapsed.taskId), null)
+  assert.deepEqual(released, [{ id: claim.taskId, epoch: claim.epoch }])
 })
 
 test('a late turn cannot reclaim a withdrawn reservation after reassignment at the same epoch', async () => {

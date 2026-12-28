@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { messageIdSchema } from '../../lib/inputs'
 import { REACTIONS } from '../../lib/messages/reactions'
-import { openWorkspace, threadIn, writableChannelIn } from '../lib/workspace'
+import { openWorkspace, threadIn } from '../lib/workspace'
 
 export default defineTool({
   description: 'Aggiunge o toglie una tua reazione a un messaggio.',
@@ -15,8 +15,7 @@ export default defineTool({
   }),
   async execute({ id, emoji, remove }, ctx) {
     const workspace = await openWorkspace(ctx)
-    const { message } = await threadIn(workspace, id, { limit: 1 })
-    writableChannelIn(workspace, message.channel)
+    await threadIn(workspace, id, { limit: 1 })
     await workspace.dev.react(id, emoji, { remove })
     return { ok: true }
   },

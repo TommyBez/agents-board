@@ -2,8 +2,6 @@ import { MAX_FILE_BYTES, MAX_FILE_NAME, MAX_FILES, validFileName } from '@/lib/b
 
 export const MAX_FILES_SIZE = `${MAX_FILE_BYTES / 1024 / 1024} MB`
 
-export const FILES_HINT = `Fino a ${MAX_FILES} file · ${MAX_FILES_SIZE} totali`
-
 export const fileProblem = (files: File[]): string | null => {
   if (files.length > MAX_FILES) {
     return `Allega fino a ${MAX_FILES} file.`

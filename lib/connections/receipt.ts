@@ -29,21 +29,26 @@ export const checkState = (
 export interface ConnectedAgent {
   userId: string
   spaceId: string
-  profile: string
+  clientId: string
 }
 
 const answering = (...conditions: (SQL | undefined)[]) =>
   db
     .select({ checkId: grantedConnection.checkId })
     .from(grantedConnection)
-    .innerJoin(mcpAgentIdentity, and(contacted(grantedConnection), eq(mcpAgentIdentity.profile, grantedConnection.profile)))
-    .where(and(grantedConnection.live, ...conditions))
+    .where(
+      and(
+        grantedConnection.live,
+        exists(db.select({ profile: mcpAgentIdentity.profile }).from(mcpAgentIdentity).where(contacted(grantedConnection))),
+        ...conditions
+      )
+    )
 
-const requestedOf = ({ userId, spaceId, profile }: ConnectedAgent) =>
+const requestedOf = ({ userId, spaceId, clientId }: ConnectedAgent) =>
   and(
     eq(grantedConnection.userId, userId),
     eq(grantedConnection.organizationId, spaceId),
-    eq(grantedConnection.profile, profile),
+    eq(grantedConnection.clientId, clientId),
     gte(grantedConnection.checkRequestedAt, grantedConnection.authorizedAt),
     gt(grantedConnection.checkRequestedAt, sql`now() - make_interval(mins => ${CHECK_MINUTES})`)
   )
@@ -71,6 +76,13 @@ export const confirmCheck = async (agent: ConnectedAgent, checkId: string): Prom
   const { rowCount } = await db
     .update(spaceConnection)
     .set({ confirmedAt: sql`coalesce(${spaceConnection.confirmedAt}, now())` })
-    .where(and(eq(spaceConnection.profile, agent.profile), eq(spaceConnection.checkId, checkId), exists(answering(requestedOf(agent)))))
+    .where(
+      and(
+        eq(spaceConnection.userId, agent.userId),
+        eq(spaceConnection.clientId, agent.clientId),
+        eq(spaceConnection.checkId, checkId),
+        exists(answering(requestedOf(agent)))
+      )
+    )
   return rowCount === 1
 }

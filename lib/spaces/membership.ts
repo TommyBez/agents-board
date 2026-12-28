@@ -55,20 +55,25 @@ export const spacesOf = async (db: Database, userId: string): Promise<Space[]> =
     .where(eq(activeMembership.userId, userId))
     .orderBy(desc(eq(activeMembership.id, INTERNAL)), sql`lower(${activeMembership.name})`, activeMembership.id)
 
-export const contactOf = async (db: Database, organizationId: string, side: Side): Promise<string | null> => {
-  const [contact] = await db
-    .select({ userId: activeMembership.userId })
+export const dismissWelcome = async (db: Database, userId: string, organizationId: string) => {
+  await db
+    .update(member)
+    .set({ welcomedAt: sql`now()` })
+    .where(and(eq(member.userId, userId), eq(member.organizationId, organizationId)))
+}
+
+export interface Contact {
+  userId: string
+  handle: string
+}
+
+export const contactOf = async (db: Database, organizationId: string, side: Side): Promise<Contact | null> => {
+  const contacts = await db
+    .select({ userId: activeMembership.userId, handle: profile.handle })
     .from(activeMembership)
     .innerJoin(profile, eq(profile.userId, activeMembership.userId))
-    .where(
-      and(
-        eq(activeMembership.id, organizationId),
-        eq(activeMembership.status, 'active'),
-        eq(activeMembership.side, side),
-        activeMembership.contact
-      )
-    )
+    .where(and(eq(activeMembership.id, organizationId), eq(activeMembership.side, side), activeMembership.contact))
     .orderBy(activeMembership.joinedAt)
     .limit(1)
-  return contact?.userId ?? null
+  return contacts.at(0) ?? null
 }

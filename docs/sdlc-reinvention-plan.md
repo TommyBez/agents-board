@@ -145,7 +145,7 @@ Follow every rule in [AGENTS.md](../AGENTS.md) without exception:
      - [lib/mcp/events/queue.ts](../lib/mcp/events/queue.ts)
      - [lib/spaces/decisions.ts](../lib/spaces/decisions.ts)
      - [lib/spaces/directory.ts](../lib/spaces/directory.ts)
-     - [lib/spaces/discussions.ts](../lib/spaces/discussions.ts)
+     - `lib/spaces/discussions.ts`
      - [lib/spaces/manage.ts](../lib/spaces/manage.ts)
      - [lib/spaces/reminders.ts](../lib/spaces/reminders.ts)
      - [lib/dev-agent/records.ts](../lib/dev-agent/records.ts) (all 17 queries)
@@ -201,7 +201,7 @@ Follow every rule in [AGENTS.md](../AGENTS.md) without exception:
    - Fix any edge case surfaced by `tla-ts` or `fast-check` in [lib/spaces/decisions.ts](../lib/spaces/decisions.ts).
 4. **Phase 4C — User-Perspective Visual Statecharts:**
    - Add `docs/statecharts.md` containing two Mermaid `stateDiagram-v2` diagrams:
-     1. Client-Space Request + Decision lifecycle mapped directly to Italian UI badges in [lib/spaces/request-state.ts](../lib/spaces/request-state.ts) (`Da prendere`, `In lavorazione`, `Decidi tu`, `Modifiche richieste`, `Ripresa in attesa`, `Da rivedere`, `Consegnata`).
+     1. Client-Space Request + Decision lifecycle mapped directly to Italian UI badges in `lib/spaces/request-state.ts` (`Da prendere`, `In lavorazione`, `Decidi tu`, `Modifiche richieste`, `Ripresa in attesa`, `Da rivedere`, `Consegnata`).
      2. `@dev` Task + Publication lifecycle mapped to admin-visible states (`Assegnato a @dev`, `Pensando...`, `In attesa di approvazione`, `Pubblicazione in corso`, `Pubblicata`, `Decaduta`, `Bloccato`, `Fallito (dev-<id>)`).
 
 ---

@@ -1,137 +1,90 @@
 'use server'
 
-import { and, eq } from 'drizzle-orm'
 import { refresh, revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
-import { isValidPersonHandle, normalizeHandle } from '@/lib/accounts/handles'
-import { personId } from '@/lib/accounts/membership'
+import { normalizeHandle } from '@/lib/accounts/handles'
 import type { ActionResult } from '@/lib/action-result'
-import { team } from '@/lib/board'
-import { cancelSchedules } from '@/lib/board/schedules'
-import { db } from '@/lib/db'
-import { archivedChannel, channelMember, privateChannel } from '@/lib/db/schema'
-import { scheduleOwners } from '@/lib/external-agents'
-import { runAction } from '@/lib/run-action'
-import type { SessionMember } from '@/lib/session'
-import { isInternalMember } from '@/lib/spaces/access'
+import { runInSpace } from '@/lib/run-action'
+import { channelPath, schedulesNoticePath } from '@/lib/spaces/routes'
 
-import { openChannel } from './directory'
-import { CHANNEL_PATTERN, HOME_CHANNEL, isInternalChannel, mayArchiveChannel, memberRemovalRefusal } from './policy'
-import { channelPath, HOME_PATH, SCHEDULES_NOTICE_PATH } from './routes'
-import { channelVisibility, INTERNAL_SCOPE } from './visibility'
+import * as channels from './manage'
+import type { Addition, Opening } from './manage'
+import { CHANNEL_PATTERN, HOME_CHANNEL } from './policy'
 
-const NOT_FOUND = { ok: false, error: 'Canale non trovato.' } as const
+const OPENING_REFUSALS: Record<Extract<Opening, { ok: false }>['reason'], string> = {
+  name_taken: 'Questo nome è già in uso.',
+  team_only: 'Solo il Team può aprire canali privati.',
+}
+
+const additionRefusals = (handle: string): Record<Extract<Addition, { ok: false }>['reason'], string> => ({
+  not_found: 'Canale non trovato.',
+  team_only: 'Solo le persone del Team che fanno parte del canale possono aggiungerne altre.',
+  not_in_space: `Nessuna persona con handle ${handle} in questo spazio.`,
+  already_in: `${handle} è già nel canale.`,
+})
 
 const arrive = (path: string): never => {
   revalidatePath('/', 'layout')
   redirect(path)
 }
 
-const leave = (stopped: boolean): never => arrive(stopped ? HOME_PATH : SCHEDULES_NOTICE_PATH)
+const leave = (space: string, stopped: boolean): never => arrive(stopped ? channelPath(space, HOME_CHANNEL) : schedulesNoticePath(space))
 
-export const createChannel = async ({ name, isPrivate }: { name: string; isPrivate: boolean }): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
-    const path = name.trim().toLowerCase().replace(/^#/u, '')
-    if (!CHANNEL_PATTERN.test(path)) {
-      return { ok: false, error: 'Usa lettere minuscole, numeri e trattini.' }
-    }
-    const result = await openChannel(team.as(member.handle), path, member.userId, isPrivate)
-    if (result === 'archived') {
-      return { ok: false, error: 'Questo nome è di un canale archiviato.' }
-    }
-    if (result === 'taken') {
-      return { ok: false, error: isPrivate ? 'Esiste già un canale con questo nome.' : 'Questo nome è già in uso.' }
-    }
-    return arrive(channelPath(path))
-  })
+const settled = (stopped: boolean, done: string): ActionResult =>
+  stopped ? { ok: true } : { ok: true, warning: `${done} Alcuni messaggi programmati potrebbero ancora partire.` }
 
-interface MemberInput {
+interface ChannelTarget {
+  space: string
   channel: string
-  handle: string
 }
 
-const changeMembership = async (
-  input: MemberInput,
-  change: (member: SessionMember, targetId: string, handle: string) => Promise<ActionResult>
-): Promise<ActionResult> =>
-  await runAction('member', async (member) => {
-    if (!CHANNEL_PATTERN.test(input.channel) || (await channelVisibility(db, input.channel, member.userId, INTERNAL_SCOPE)) !== 'private') {
-      return NOT_FOUND
+type MemberTarget = ChannelTarget & { handle: string }
+
+export const createChannel = async (input: { space: string; name: string; isPrivate: boolean }): Promise<ActionResult> =>
+  await runInSpace(input.space, async ({ member: { userId }, space }) => {
+    const name = input.name.trim().toLowerCase().replace(/^#/u, '')
+    if (!CHANNEL_PATTERN.test(name)) {
+      return { ok: false, error: 'Usa lettere minuscole, numeri e trattini.' }
     }
-    const handle = normalizeHandle(input.handle)
-    if (!isValidPersonHandle(handle)) {
-      return { ok: false, error: 'Handle non valido.' }
-    }
-    const targetId = await personId(handle)
-    if (targetId === null || !(await isInternalMember(db, targetId))) {
-      return { ok: false, error: `Nessuna persona con handle ${handle}.` }
-    }
-    return await change(member, targetId, handle)
+    const opening = await channels.openChannel(space, name, { userId, isPrivate: input.isPrivate })
+    return opening.ok ? arrive(channelPath(space.path, name)) : { ok: false, error: OPENING_REFUSALS[opening.reason] }
   })
 
-export const addChannelMember = async (input: MemberInput): Promise<ActionResult> =>
-  await changeMembership(input, async (_, userId, handle) => {
-    const inserted = await db
-      .insert(channelMember)
-      .values({ path: input.channel, userId })
-      .onConflictDoNothing()
-      .returning({ userId: channelMember.userId })
-    if (!inserted.length) {
-      return { ok: false, error: `${handle} è già nel canale.` }
+export const addChannelMember = async (input: MemberTarget): Promise<ActionResult> =>
+  await runInSpace(input.space, async ({ member: { userId }, space }) => {
+    const handle = normalizeHandle(input.handle)
+    const addition = await channels.addToChannel(userId, space, input.channel, handle)
+    if (!addition.ok) {
+      return { ok: false, error: additionRefusals(handle)[addition.reason] }
     }
     refresh()
     return { ok: true }
   })
 
-export const removeChannelMember = async (input: MemberInput): Promise<ActionResult> =>
-  await changeMembership(input, async (member, userId) => {
-    const owners = db.select({ owner: privateChannel.ownerUserId }).from(privateChannel)
-    const [channel] = await owners.where(eq(privateChannel.path, input.channel))
-    if (channel === undefined) {
-      return NOT_FOUND
-    }
-    const refusal = memberRemovalRefusal(channel.owner, member.userId, userId)
-    if (refusal !== null) {
-      return { ok: false, error: refusal }
-    }
-    await db.delete(channelMember).where(and(eq(channelMember.path, input.channel), eq(channelMember.userId, userId)))
-    const stopped = await stopSchedules(input.channel, userId)
-    if (member.userId === userId) {
-      return leave(stopped)
+export const removeChannelMember = async (input: MemberTarget): Promise<ActionResult> =>
+  await runInSpace(input.space, async ({ member: { userId }, space }) => {
+    const { left, stopped } = await channels.removeFromChannel(userId, space, input.channel, normalizeHandle(input.handle))
+    if (left) {
+      return leave(input.space, stopped)
     }
     refresh()
-    return stopped ? { ok: true } : { ok: true, warning: 'Accesso rimosso. Alcuni messaggi programmati potrebbero ancora partire.' }
+    return settled(stopped, 'Accesso rimosso.')
   })
 
-const stopSchedules = async (channel: string, userId?: string): Promise<boolean> => {
-  try {
-    await cancelSchedules({ channel, profiles: userId === undefined ? undefined : await scheduleOwners(userId) })
-    return true
-  } catch (error) {
-    console.error('[t-board] channel schedule cancellation failed:', error)
-    return false
-  }
-}
-
-export const archiveChannel = async ({ channel }: { channel: string }): Promise<ActionResult> =>
-  await runAction('administrator', async (administrator) => {
-    if (!mayArchiveChannel(administrator, channel)) {
-      return { ok: false, error: `#${HOME_CHANNEL} non si può archiviare.` }
+export const archiveChannel = async ({ space, channel, leaving = false }: ChannelTarget & { leaving?: boolean }): Promise<ActionResult> =>
+  await runInSpace(space, async (session) => {
+    const { stopped } = await channels.archiveChannel(session.member.userId, session.space, channel)
+    if (leaving) {
+      return leave(space, stopped)
     }
-    if (!isInternalChannel(channel)) {
-      return NOT_FOUND
-    }
-    await db.insert(archivedChannel).values({ path: channel, archivedBy: administrator.userId }).onConflictDoNothing()
-    return leave(await stopSchedules(channel))
-  })
-
-export const restoreChannel = async ({ channel }: { channel: string }): Promise<ActionResult> =>
-  await runAction('administrator', async () => {
-    if (!isInternalChannel(channel)) {
-      return NOT_FOUND
-    }
-    const restored = await db.delete(archivedChannel).where(eq(archivedChannel.path, channel)).returning({ path: archivedChannel.path })
     revalidatePath('/', 'layout')
-    return restored.length ? { ok: true } : { ok: false, error: 'Questo canale non è archiviato.' }
+    return settled(stopped, 'Canale archiviato.')
+  })
+
+export const restoreChannel = async ({ space, channel }: ChannelTarget): Promise<ActionResult> =>
+  await runInSpace(space, async (session) => {
+    await channels.restoreChannel(session.space, channel)
+    revalidatePath('/', 'layout')
+    return { ok: true }
   })

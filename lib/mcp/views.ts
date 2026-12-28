@@ -6,27 +6,47 @@ import { team } from '@/lib/board'
 import { authorOf, handleOf, scheduleAuthor } from '@/lib/board/actors'
 import { boardPrincipal, isProfileAuthor } from '@/lib/board/connection'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
+import type { ChannelAccess } from '@/lib/channels/visibility'
+import { db } from '@/lib/db'
+import { latestDecisions } from '@/lib/tasks/decisions'
+import type { Decision } from '@/lib/tasks/decisions'
 import { dependencyRoots } from '@/lib/tasks/dependencies'
+import { stoppedTasks } from '@/lib/tasks/permissions'
+import type { TaskRoot } from '@/lib/tasks/permissions'
 import { taskSnapshot } from '@/lib/tasks/snapshot'
+import { stopOf } from '@/lib/tasks/stops'
 
 import type { Caller } from './context'
 
-export interface ViewContext {
+export interface CompactContext {
   names: Map<string, string>
   identities: Identities
+  decisions: ReadonlyMap<string, Decision>
+}
+
+export interface ViewContext extends CompactContext {
+  access: ChannelAccess
   principal: string
   self: string
   visibleNeeds: Map<string, MessageView>
 }
 
-export const viewContext = async (caller: Caller, messages: (MessageView | null | undefined)[]): Promise<ViewContext> => {
-  const [names, identities, principal, visibleNeeds] = await Promise.all([
+export const compactContext = async (caller: Caller, messages: (MessageView | null | undefined)[]): Promise<CompactContext> => {
+  const [names, identities, decisions] = await Promise.all([
     caller.actorNames(),
     caller.identities(),
+    latestDecisions(db, caller.space.id, stoppedTasks(messages)),
+  ])
+  return { names, identities, decisions }
+}
+
+export const viewContext = async (caller: Caller, messages: (MessageView | null | undefined)[]): Promise<ViewContext> => {
+  const [compact, principal, visibleNeeds] = await Promise.all([
+    compactContext(caller, messages),
     boardPrincipal(team),
     dependencyRoots(messages, caller.access),
   ])
-  return { names, identities, principal, self: caller.identity.profile, visibleNeeds }
+  return { ...compact, access: caller.access, principal, self: caller.identity.profile, visibleNeeds }
 }
 
 const authorView = (handle: string, identities: Identities) => {
@@ -34,7 +54,12 @@ const authorView = (handle: string, identities: Identities) => {
   return { name: handle, ...author, kind: author.kind === 'human' ? 'person' : author.kind, mention: `@${handle}` }
 }
 
-const taskView = (message: MessageView, visibleNeeds: Map<string, MessageView>) => {
+export const stopView = (root: TaskRoot, decisions: CompactContext['decisions']) => {
+  const stop = stopOf(root, decisions.get(root.id))
+  return stop && { stop: stop.kind, waitsFor: stop.waitsFor }
+}
+
+const taskView = (message: MessageView, { visibleNeeds, decisions }: ViewContext) => {
   const task = taskSnapshot(message)
   if (!task) {
     return null
@@ -51,6 +76,7 @@ const taskView = (message: MessageView, visibleNeeds: Map<string, MessageView>) 
     claimUntil: task.claimUntil,
     needs: task.needs.filter((id) => visibleNeeds.has(id)),
     blocked: task.blocked,
+    ...stopView(task.root, decisions),
     result: task.result,
     reason: task.reason,
   }
@@ -64,11 +90,11 @@ export const messageView = (message: MessageView, context: ViewContext) => {
       .map(([emoji, actors]) => [emoji, actors.length] as const)
       .filter(([, count]) => count > 0)
   )
-  const task = taskView(message, context.visibleNeeds)
+  const task = taskView(message, context)
   return {
     id: message.id,
     thread: message.re ?? message.id,
-    channel: message.channel,
+    channel: context.access.at(message.channel).name,
     author: authorView(handle, context.identities),
     text: message.deleted ? '' : mentionsAsHandles(message.text, context.names),
     createdAt: message.createdAt,
@@ -90,9 +116,9 @@ export const threadSummaryView = (summary: ThreadSummaryView, context: ViewConte
   lastReply: summary.last ? messageView(summary.last, context) : null,
 })
 
-export const scheduleView = (schedule: ScheduleView) => ({
+export const scheduleView = (schedule: ScheduleView, access: ChannelAccess) => ({
   id: schedule.id,
-  channel: schedule.channel,
+  channel: access.at(schedule.channel).name,
   thread: schedule.re,
   text: mentionsAsHandles(schedule.text),
   state: schedule.state,

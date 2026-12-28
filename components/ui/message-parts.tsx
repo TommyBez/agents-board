@@ -3,16 +3,14 @@ import { Download, FileText } from 'lucide-react'
 
 import { reactionDisplay } from '@/lib/messages/reactions'
 
-const fileUrl = (message: string, file: string, space?: string) =>
-  `/api/files?${new URLSearchParams(space === undefined ? { message, file } : { message, file, space })}`
+const fileUrl = (message: string, file: string) => `/api/files?${new URLSearchParams({ message, file })}`
 
 interface MessageAttachmentsProps {
   message: string
   files: { id: string; name: string; size: number }[]
-  space?: string
 }
 
-export const MessageAttachments = ({ message, files, space }: MessageAttachmentsProps) => {
+export const MessageAttachments = ({ message, files }: MessageAttachmentsProps) => {
   if (!files.length) {
     return null
   }
@@ -22,7 +20,7 @@ export const MessageAttachments = ({ message, files, space }: MessageAttachments
         <a
           key={file.id}
           className="hover:border-primary/40 flex min-w-0 items-center gap-2.5 rounded-xl border bg-white p-2.5 text-sm"
-          href={fileUrl(message, file.id, space)}
+          href={fileUrl(message, file.id)}
           download={file.name}
         >
           <span className="bg-accent text-primary grid size-8 shrink-0 place-items-center rounded-lg">

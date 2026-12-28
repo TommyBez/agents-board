@@ -45,7 +45,9 @@ test('search pages through messages, follows its scope and opens a result', { ti
 
   await search.results.filter({ hasText: `Nota cometa ${PAGE_SIZE + 1}` }).hover()
   await search.input.press('Enter')
-  await page.waitForURL((url) => /^\/c\/generale\/conversazione\/[^/]+$/u.test(url.pathname) && url.searchParams.get('cerca') === 'cometa')
+  await page.waitForURL(
+    (url) => /^\/spazi\/interno\/c\/generale\/conversazione\/[^/]+$/u.test(url.pathname) && url.searchParams.get('cerca') === 'cometa'
+  )
   await search.dialog.waitFor({ state: 'detached' })
   const panel = page.getByRole('region', { name: 'Conversazione' })
   assert.equal(await panel.getByRole('searchbox', { name: 'Cerca nella conversazione' }).inputValue(), 'cometa')
@@ -57,7 +59,7 @@ test('search pages through messages, follows its scope and opens a result', { ti
   await page.getByRole('button', { name: 'Nuovo canale', exact: true }).click()
   await page.getByRole('dialog').getByLabel('Nome del canale').fill('vuoto')
   await page.getByRole('dialog').getByRole('button', { name: 'Crea canale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/c/vuoto')
+  await page.waitForURL((url) => url.pathname === '/spazi/interno/c/vuoto')
 
   await button(page, 'Cerca nel canale').click()
   await search.input.fill('cometa')
@@ -90,7 +92,7 @@ test('search pages through messages, follows its scope and opens a result', { ti
   await composer.getByRole('button', { name: 'Annulla', exact: true }).click()
 
   await visible(page.getByRole('link', { name: 'In arrivo' })).click()
-  await page.waitForURL((url) => url.pathname === '/posta')
+  await page.waitForURL((url) => url.pathname === '/spazi/interno/posta')
   await button(page, 'Cerca').click()
   await search.input.fill('cometa')
   await search.results.first().waitFor()

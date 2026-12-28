@@ -77,12 +77,9 @@ export const mentionCandidates = (data: PeopleResponse, viewer: string): Workspa
 }
 
 export class MentionError extends Error {
-  readonly reason: 'channel' | 'recipient'
-
-  constructor(reason: 'channel' | 'recipient') {
-    super(reason === 'channel' ? 'Channel access was withdrawn' : 'Recipient unavailable in this channel')
+  constructor() {
+    super('Recipient unavailable in this channel')
     this.name = 'MentionError'
-    this.reason = reason
   }
 }
 

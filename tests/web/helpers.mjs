@@ -46,3 +46,16 @@ export const checkLayout = async (page, name) => {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${name} at ${width}`)
   })
 }
+
+export const described = async (page, field, description) => {
+  await field.waitFor()
+  await page.waitForFunction(
+    ([element, expected]) => document.querySelector(`[id="${element.getAttribute('aria-describedby')}"]`)?.textContent === expected,
+    [await field.elementHandle(), description]
+  )
+}
+
+export const focused = async (page, locator) => {
+  await locator.waitFor()
+  await page.waitForFunction((element) => element.contains(document.activeElement), await locator.elementHandle())
+}

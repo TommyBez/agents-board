@@ -1,130 +1,94 @@
-import { ArrowRight, CheckCircle2, ChevronRight, CirclePlus, LockKeyhole, UsersRound } from 'lucide-react'
+import { ChevronRight, CirclePlus } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { AuthCard, PRIMARY_BUTTON } from '@/components/account/form-ui'
-import { SkeletonStatus } from '@/components/skeleton'
+import { AuthCard } from '@/components/account/form-ui'
+import { SignOutButton } from '@/components/account/sign-out-button'
+import { ConfirmInvitation, confirmationTitle } from '@/components/spaces/confirm-invitation'
 import { Frame } from '@/components/spaces/frame'
 import { FrameHeader } from '@/components/spaces/header'
-import { SPACE_ROW } from '@/components/spaces/layouts'
-import { body, heading, link, Panel, subheading } from '@/components/spaces/panel'
-import { Empty, Rows } from '@/components/spaces/rows'
-import { RequestRowsSkeleton, SpacesSkeleton } from '@/components/spaces/skeletons'
+import { SPACE_ROW, WideAsideLayout } from '@/components/spaces/layouts'
+import { OverviewSkeleton, SpacesSkeleton } from '@/components/spaces/skeletons'
 import { SpaceDraftForm } from '@/components/spaces/space-draft-form'
-import { ActionForm } from '@/components/ui/action-form'
+import { UnreadCount } from '@/components/spaces/unread-count'
+import { SpaceOverview } from '@/components/t-board/space-overview'
+import { body, heading, Panel, subheading } from '@/components/ui/panel'
+import { RegionError } from '@/components/ui/region-error'
 import { nextStep } from '@/lib/accounts/entry'
-import { invitePath } from '@/lib/accounts/routes'
-import { spaceEntry } from '@/lib/channels/routes'
-import { formatDate } from '@/lib/dates'
+import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { db } from '@/lib/db'
 import { getSessionUser } from '@/lib/session'
 import type { SessionMember } from '@/lib/session'
 import { reachableSpaces } from '@/lib/spaces/access'
-import { acceptInvite } from '@/lib/spaces/actions'
-import { teamOverview } from '@/lib/spaces/feed'
-import { isShared } from '@/lib/spaces/identity'
-import { invitationFor, pendingInvitations } from '@/lib/spaces/invitations'
-import type { SpaceInvitation } from '@/lib/spaces/invitations'
-import { sideTitle, spaceState, spaceTitle } from '@/lib/spaces/model'
+import { pendingInvitations } from '@/lib/spaces/invitations'
+import type { Invitation } from '@/lib/spaces/invitations'
+import { spaceState, spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
-import { ACCEPT_PARAM, spacePath } from '@/lib/spaces/routes'
+import { createsSpace, spaceEntry } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
-export const metadata = { title: 'Spazi — T-Board', referrer: 'no-referrer' as const }
+export const metadata = { title: 'Spazi — T-Board' }
 
-const Invite = async ({ token, userId, email }: { token: string; userId: string; email: string }) => {
-  const invite = await invitationFor(token, userId)
-  if (!invite) {
-    return (
-      <AuthCard title="Invito non disponibile" subtitle="Controlla l’account o chiedi un nuovo invito.">
-        <Link className={link} href="/">
-          Torna a T-Board
-        </Link>
-      </AuthCard>
-    )
-  }
-  if (invite.accepted) {
-    redirect(spacePath(invite.path))
-  }
-  return (
-    <AuthCard title={invite.name} subtitle={`${invite.inviter} ti invita a collaborare.`}>
-      <ConfirmInvitation invite={invite} email={email} />
-    </AuthCard>
-  )
-}
+const NO_SPACES = 'Non hai spazi attivi'
+const ASK_FOR_ACCESS = 'Apri l’invito ricevuto per email o contatta il gestore.'
 
-const ConfirmInvitation = ({ invite, email }: { invite: SpaceInvitation; email: string }) => (
-  <div className="space-y-4 text-[15px] leading-relaxed">
-    <p className="font-semibold">{invite.purpose}</p>
-    <div className="bg-sidebar rounded-xl p-4 text-sm">
-      <p className="mb-2 flex items-center gap-2 font-semibold">
-        <UsersRound size={17} aria-hidden /> Accesso condiviso
-      </p>
-      <p>Messaggi, cronologia e file sono visibili a tutte le persone e agli agenti autorizzati.</p>
-      <p className="mt-2 font-medium">{invite.canConnect ? 'Puoi scrivere e collegare agenti.' : 'Puoi scrivere di persona.'}</p>
-    </div>
-    <p className="flex items-start gap-2 text-sm wrap-anywhere">
-      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700" aria-hidden />
-      {email} · {sideTitle(invite.side, invite.name)}
-    </p>
-    <ActionForm action={acceptInvite.bind(null, { invitation: invite.id })} className="flex flex-col">
-      <button type="submit" className={PRIMARY_BUTTON}>
-        Accetta e continua <ArrowRight />
-      </button>
-    </ActionForm>
-    <p className="text-muted-foreground text-xs">Scade il {formatDate(invite.expiresAt)}</p>
-  </div>
+const Invitations = ({ pending }: { pending: Invitation[] }) => (
+  <ul className="divide-y">
+    {pending.map((invitation) => {
+      const titleId = `invito-${invitation.id}`
+      return (
+        <li key={invitation.id} className="space-y-3 py-5 first:pt-0 last:pb-0">
+          <h3 id={titleId} className="text-[17px] leading-snug font-semibold tracking-[-.02em] wrap-anywhere">
+            {confirmationTitle(invitation)}
+          </h3>
+          <ConfirmInvitation invitation={invitation} titleId={titleId} />
+        </li>
+      )
+    })}
+  </ul>
 )
 
-const Invitations = ({ pending, email }: { pending: SpaceInvitation[]; email: string }) => (
-  <section className="space-y-3">
-    {pending.map((invite) => (
-      <details key={invite.id} open={pending.length === 1} className="rounded-xl border bg-white p-4 text-sm">
-        <summary className="cursor-pointer font-semibold">{invite.name}</summary>
-        <p className="text-muted-foreground mt-2 mb-3">{invite.inviter} ti invita a collaborare.</p>
-        <ConfirmInvitation invite={invite} email={email} />
-      </details>
-    ))}
-  </section>
-)
-
-const NewSpace = ({ owner }: { owner: string }) => (
-  <details className="group rounded-2xl border bg-white open:shadow-sm">
+const NewSpace = ({ owner, open }: { owner: string; open: boolean }) => (
+  <details className="group rounded-2xl border bg-white open:shadow-sm" open={open}>
     <summary className="text-primary flex min-h-14 list-none items-center gap-2 px-5 text-[15px] font-semibold">
-      <CirclePlus aria-hidden size={19} /> Nuovo spazio cliente{' '}
-      <ChevronRight className="ml-auto group-open:rotate-90" size={16} aria-hidden />
+      <CirclePlus aria-hidden size={19} /> Nuovo spazio <ChevronRight className="ml-auto group-open:rotate-90" size={16} aria-hidden />
     </summary>
     <div className="px-5 pb-5">
-      <SpaceDraftForm owner={owner} />
+      <SpaceDraftForm owner={owner} focused={open} />
     </div>
   </details>
 )
 
-const sharingLabel = ({ status, manager }: Space): string => {
-  if (status !== 'active') {
-    return spaceState[status]
-  }
-  return manager ? 'Condiviso · Gestore' : 'Condiviso'
-}
-
-const Overview = async ({ me, spaces }: { me: SessionMember; spaces: Space[] }) => {
-  const overview = await teamOverview(me, spaces)
-  return (
-    <>
-      {overview.missed.length > 0 && (
-        <output className="text-destructive block p-5 text-sm">Da aggiornare · {overview.missed.join(', ')}</output>
-      )}
-      {overview.rows.length ? <Rows items={overview.rows} showSpace /> : <Empty>Tutto in pari.</Empty>}
-      {overview.partial.length > 0 && (
-        <p className="text-muted-foreground px-5 pb-5 text-sm">Cronologia parziale · {overview.partial.join(', ')}</p>
-      )}
-    </>
-  )
-}
+const SpaceList = ({ me, spaces }: { me: SessionMember; spaces: Space[] }) => (
+  <Panel className="overflow-hidden">
+    <h2 className={`${subheading} border-b px-5 py-4`}>I tuoi spazi</h2>
+    <ul className="divide-y">
+      {spaces.map((space) => (
+        <li key={space.id}>
+          <Link className={cn('group hover:bg-muted', SPACE_ROW)} href={spaceEntry(space)}>
+            <span
+              aria-hidden
+              className="bg-accent text-primary grid size-10 shrink-0 place-items-center rounded-xl text-base font-semibold"
+            >
+              {space.name.slice(0, 2).toUpperCase()}
+            </span>
+            <span className="min-w-0 flex-1">
+              <strong className="group-hover:text-primary block font-semibold">{spaceTitle(space)}</strong>
+              <span className="text-muted-foreground line-clamp-2 text-[13px]">{space.purpose}</span>
+              {space.status !== 'active' && <span className="text-[13px] font-medium">{spaceState[space.status]}</span>}
+            </span>
+            <UnreadCount me={me} space={space.path} />
+            <ChevronRight className="text-muted-foreground shrink-0" size={17} aria-hidden />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  </Panel>
+)
 
 interface SpacesPageProps {
-  searchParams: Promise<{ [ACCEPT_PARAM]?: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 
 export default function SpacesPage({ searchParams }: SpacesPageProps) {
@@ -136,87 +100,62 @@ export default function SpacesPage({ searchParams }: SpacesPageProps) {
 }
 
 const Spaces = async ({ searchParams }: SpacesPageProps) => {
-  const query = await searchParams
-  const token = query[ACCEPT_PARAM]
   const me = await getSessionUser()
-  if (typeof token === 'string' && token) {
-    if (!me) {
-      redirect(invitePath(token))
-    }
-    return <Invite token={token} userId={me.userId} email={me.email} />
-  }
   if (!me) {
     const { href } = await nextStep(me)
     redirect(href)
   }
   const [pending, spaces] = await Promise.all([pendingInvitations(me.userId), reachableSpaces(db, me.userId)])
   if (!me.onboarded) {
-    if (!pending.length) {
-      const { href } = await nextStep(me)
-      redirect(href)
+    const step = await nextStep(me)
+    if (!pending.length && step.kind === 'onboarding') {
+      redirect(step.href)
     }
     return (
-      <AuthCard title="I tuoi inviti">
-        <Invitations pending={pending} email={me.email} />
+      <AuthCard title={pending.length ? 'I tuoi inviti' : NO_SPACES}>
+        {pending.length ? <Invitations pending={pending} /> : <p className={body}>{ASK_FOR_ACCESS}</p>}
+        <p className="text-sm wrap-anywhere">
+          Account attivo · <strong className="font-semibold">{me.email}</strong>
+        </p>
+        <SignOutButton className="button self-start" label="Cambia account" destination={ACCOUNT_PATHS.signIn} />
       </AuthCard>
     )
   }
-  const emptyTitle = pending.length ? 'Hai inviti da accettare' : 'Non hai spazi attivi'
+  const invited = pending.length > 0 && (
+    <Panel className="border-primary/40 space-y-5 p-5 sm:p-6">
+      <h2 className={subheading}>I tuoi inviti</h2>
+      <Invitations pending={pending} />
+    </Panel>
+  )
+  const newSpace = me.isAdmin && <NewSpace owner={me.handle} open={createsSpace(await searchParams)} />
   return (
     <Frame header={<FrameHeader me={me} />}>
       <div className="mb-7">
-        <h1 className={heading}>{spaces.length ? 'I tuoi spazi' : emptyTitle}</h1>
-        {!spaces.length && !pending.length && <p className={`mt-1.5 ${body}`}>Apri l’invito ricevuto per email o contatta il referente.</p>}
+        <h1 className={heading}>{spaces.length || pending.length ? 'Tutti gli spazi' : NO_SPACES}</h1>
+        {!spaces.length && !pending.length && <p className={`mt-1.5 ${body}`}>{ASK_FOR_ACCESS}</p>}
       </div>
-      <div className={me.internal ? 'grid items-start gap-6 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.65fr)]' : 'max-w-2xl'}>
-        <div className="flex min-w-0 flex-col gap-4">
-          {pending.length > 0 && <Invitations pending={pending} email={me.email} />}
-          {spaces.length > 0 && (
-            <Panel>
-              <ul className="divide-y">
-                {spaces.map((space) => {
-                  const internal = !isShared(space)
-                  return (
-                    <li key={space.id}>
-                      <Link className={cn('group hover:bg-muted rounded-xl', SPACE_ROW)} href={spaceEntry(space)}>
-                        <span
-                          className={`grid size-10 shrink-0 place-items-center rounded-xl text-base font-semibold ${
-                            internal ? 'bg-secondary text-muted-foreground' : 'bg-accent text-primary'
-                          }`}
-                        >
-                          {internal ? <LockKeyhole size={18} /> : space.name.slice(0, 2).toUpperCase()}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <strong className="group-hover:text-primary block font-semibold">{spaceTitle(space)}</strong>
-                          <span className="text-muted-foreground text-[13px]">{internal ? 'Solo il team' : sharingLabel(space)}</span>
-                        </span>
-                        <ChevronRight className="text-muted-foreground shrink-0" size={17} aria-hidden />
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-            </Panel>
-          )}
-          {me.isAdmin && <NewSpace owner={me.handle} />}
-        </div>
-        {me.internal && (
-          <Panel>
-            <div className="space-y-1 border-b p-5 sm:px-6">
-              <h2 className={subheading}>Da seguire</h2>
-            </div>
-            <Suspense
-              fallback={
-                <SkeletonStatus label="Caricamento delle richieste da seguire…">
-                  <RequestRowsSkeleton />
-                </SkeletonStatus>
-              }
-            >
-              <Overview me={me} spaces={spaces} />
+      {spaces.length ? (
+        <WideAsideLayout
+          aside={
+            <>
+              <SpaceList me={me} spaces={spaces} />
+              {newSpace}
+            </>
+          }
+        >
+          {invited}
+          <RegionError label="le tue attività">
+            <Suspense fallback={<OverviewSkeleton />}>
+              <SpaceOverview me={me} />
             </Suspense>
-          </Panel>
-        )}
-      </div>
+          </RegionError>
+        </WideAsideLayout>
+      ) : (
+        <div className="max-w-2xl space-y-5">
+          {invited}
+          {newSpace}
+        </div>
+      )}
     </Frame>
   )
 }

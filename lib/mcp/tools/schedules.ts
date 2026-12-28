@@ -1,8 +1,11 @@
 import 'server-only'
+import type { ScheduleView } from '@vercel/board'
 import { z } from 'zod'
 
 import { scheduleAuthor } from '@/lib/board/actors'
+import { scopedBoard } from '@/lib/board/scope'
 
+import type { Caller } from '../context'
 import { ToolError, notFound } from '../errors'
 import { scheduleView } from '../views'
 import { defineTool } from './define'
@@ -20,6 +23,9 @@ const destinationOf = (channel?: string, thread?: string): { channel: string } |
   }
   throw new ToolError('invalid_request', 'Pass either channel or thread.')
 }
+
+const actsForAuthor = ({ identity, member }: Caller, schedule: ScheduleView): boolean =>
+  [identity.profile, member.handle].includes(scheduleAuthor(schedule))
 
 export const scheduleTools = [
   defineTool(
@@ -68,7 +74,7 @@ export const scheduleTools = [
         times,
         ...(noSync === true ? { noSync } : {}),
       })
-      return { schedule: scheduleView(schedule) }
+      return { schedule: scheduleView(schedule, caller.access) }
     }
   ),
 
@@ -77,7 +83,7 @@ export const scheduleTools = [
     {
       title: 'List schedules',
       description:
-        'Scheduled messages in the channels you can read: pending ones, or with all=true also done and canceled. Narrow to a channel or a thread.',
+        'Scheduled messages, yours and those of the person you act for: pending ones, or with all=true also done and canceled. Narrow to a channel or a thread.',
       input: {
         channel: channelField.optional(),
         thread: messageIdField.optional(),
@@ -86,15 +92,17 @@ export const scheduleTools = [
       target: { channel: 'channel', message: 'thread' },
     },
     async ({ channel, thread, all }, caller) => {
+      const { access, board } = caller
       if (thread !== undefined) {
         await caller.rootOf(thread)
       }
-      const schedules = await caller.board.schedules({
+      const schedules = await board.schedules({
         ...(channel === undefined ? {} : { channel: caller.channel(channel) }),
         ...(thread === undefined ? {} : { re: thread }),
         all,
       })
-      return { schedules: schedules.filter((schedule) => caller.access.canRead(schedule.channel)).map(scheduleView) }
+      const own = schedules.filter((schedule) => access.canRead(schedule.channel) && actsForAuthor(caller, schedule))
+      return { schedules: own.map((schedule) => scheduleView(schedule, access)) }
     }
   ),
 
@@ -102,7 +110,8 @@ export const scheduleTools = [
     'cancel_schedule',
     {
       title: 'Cancel a schedule',
-      description: 'Stops a scheduled message you created under this identity (the same "as"). Messages it already posted stay.',
+      description:
+        'Stops a scheduled message created by you (under the same "as") or by the person you act for. Messages it already posted stay.',
       input: { id: idString.describe('The schedule id (from list_schedules).'), channel: channelField.optional() },
       write: true,
       destructive: true,
@@ -116,14 +125,14 @@ export const scheduleTools = [
         throw notFound(`Schedule "${id}"`)
       }
       const author = scheduleAuthor(schedule)
-      if (author !== caller.identity.profile) {
+      if (!actsForAuthor(caller, schedule)) {
         throw new ToolError(
           'forbidden',
-          `Not allowed: schedule "${id}" was created by @${author}; you can cancel only the schedules your own identity created.`
+          `Not allowed: schedule "${id}" was created by @${author}; you can cancel only your own schedules and those of the person you act for.`
         )
       }
-      const result = await caller.board.cancelSchedule(id)
-      return { schedule: scheduleView(result.schedule), canceled: result.canceled }
+      const result = await scopedBoard(caller.access, author, true, schedule.channel).cancelSchedule(id)
+      return { schedule: scheduleView(result.schedule, caller.access), canceled: result.canceled }
     }
   ),
 ]

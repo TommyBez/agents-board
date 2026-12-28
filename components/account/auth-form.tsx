@@ -6,7 +6,7 @@ import { ArrowRight, MailCheck } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 import {
   ACCOUNT_SUSPENDED,
@@ -20,7 +20,7 @@ import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { authClient } from '@/lib/auth-client'
 import { durationInItalian } from '@/lib/dates'
 
-import { AuthCard, FIELD_CLASS, FieldLabel, FormError, InvalidInvite, LINK_CLASS, PRIMARY_BUTTON } from './form-ui'
+import { AuthCard, FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON } from './form-ui'
 
 const duration = durationInItalian(SIGN_IN_CODE.expiresInSeconds * 1000)
 const tooMany = 'Troppi tentativi. Attendi prima di riprovare.'
@@ -41,7 +41,9 @@ type Request = 'send' | 'verify'
 interface Invite {
   token: string
   email: string
-  inviter: string | null
+  title: string
+  summary: ReactElement
+  firstAccess: boolean
 }
 
 interface AuthFormProps {
@@ -100,20 +102,11 @@ const emailHeading = (invite: Invite | undefined, authorizingAgent: boolean) => 
   if (!invite) {
     return { title: authorizingAgent ? 'Accedi per collegare l’agente' : 'Accedi a T-Board' }
   }
-  return {
-    step: 1 as const,
-    title: 'Hai un invito a T-Board',
-    subtitle:
-      invite.inviter === null ? undefined : (
-        <>
-          <strong className="text-foreground font-semibold wrap-anywhere">{invite.inviter}</strong> ti ha invitato a collaborare.
-        </>
-      ),
-  }
+  return { step: invite.firstAccess ? (1 as const) : undefined, title: invite.title, subtitle: invite.summary }
 }
 
 const codeHeading = (email: string, invite?: Invite) => ({
-  step: invite ? (2 as const) : undefined,
+  step: invite?.firstAccess === true ? (2 as const) : undefined,
   title: 'Controlla la tua email',
   subtitle: (
     <>
@@ -129,7 +122,6 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
   const [codeSent, setCodeSent] = useState(false)
   const [pending, setPending] = useState<Request | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [invalidInvite, setInvalidInvite] = useState(false)
   const [notice, setNotice] = useState('')
   const [otp, setOtp] = useState('')
   const controller = useMemo(() => createOTPInputController(), [])
@@ -148,7 +140,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
   const showFailure = (failure: { code?: string; status: number; error?: unknown }) => {
     const code = failure.code ?? (typeof failure.error === 'string' ? failure.error : '')
     if (invite && code === INVITE_REQUIRED.code) {
-      setInvalidInvite(true)
+      router.refresh()
       return
     }
     if (failure.status === 429) {
@@ -233,10 +225,6 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
     setError(null)
     setNotice('')
     setOtp('')
-  }
-
-  if (invalidInvite) {
-    return <InvalidInvite />
   }
 
   return (

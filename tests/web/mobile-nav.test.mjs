@@ -22,7 +22,7 @@ test('on a phone the sidebar is a drawer and a thread covers the list', { timeou
   await button(page, 'Apri navigazione').click()
   await navigation.waitFor()
   await navigation.getByRole('link', { name: 'Il mio lavoro', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/lavoro')
+  await page.waitForURL((url) => url.pathname === '/spazi/interno/lavoro')
   await navigation.waitFor({ state: 'hidden' })
   await heading('Il mio lavoro').waitFor()
 
@@ -33,7 +33,7 @@ test('on a phone the sidebar is a drawer and a thread covers the list', { timeou
 
   await button(page, 'Apri navigazione').click()
   await navigation.getByRole('link', { name: 'generale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/c/generale')
+  await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
   await navigation.waitFor({ state: 'hidden' })
   await heading('generale').waitFor()
 
@@ -42,14 +42,20 @@ test('on a phone the sidebar is a drawer and a thread covers the list', { timeou
   const search = page.getByRole('dialog', { name: 'Cerca in T-Board' }).getByPlaceholder('Cerca messaggi, canali, persone…')
   await search.fill('Il mio')
   await search.press('Enter')
-  await page.waitForURL((url) => url.pathname === '/lavoro')
+  await page.waitForURL((url) => url.pathname === '/spazi/interno/lavoro')
   await heading('Il mio lavoro').waitFor()
   await navigation.waitFor({ state: 'hidden' })
   assert.equal(await page.locator('#sidebar').evaluate((node) => node.matches(':popover-open')), false)
   await button(page, 'Apri navigazione').click()
   await navigation.getByRole('link', { name: 'generale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/c/generale')
+  await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
   await heading('generale').waitFor()
+
+  await page.keyboard.press('ControlOrMeta+Shift+Enter')
+  const composer = page.getByRole('dialog', { name: 'Nuovo task' })
+  await composer.waitFor()
+  await page.keyboard.press('Escape')
+  await composer.waitFor({ state: 'hidden' })
 
   await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill('Dal telefono')
   await button(page, 'Invia').click()
@@ -61,27 +67,29 @@ test('on a phone the sidebar is a drawer and a thread covers the list', { timeou
   await button(message, 'Altre azioni').click()
   await page.getByRole('menu').getByRole('group', { name: 'Reazioni' }).waitFor()
   await page.getByRole('menuitem', { name: 'Rispondi' }).click()
-  await page.waitForURL((url) => url.pathname === `/c/generale/conversazione/${id}`)
+  await page.waitForURL((url) => url.pathname === `/spazi/interno/c/generale/conversazione/${id}`)
   const panel = visible(page.getByRole('region', { name: 'Conversazione' }))
   await panel.waitFor()
   assert.deepEqual(await panel.boundingBox(), { x: 0, y: 0, width: 390, height: 844 })
   assert.equal(await panel.evaluate(coversItsBox), true, 'nothing of the list shows above the thread')
 
   await visible(page.getByRole('link', { name: 'Chiudi conversazione' })).click()
-  await page.waitForURL((url) => url.pathname === '/c/generale')
+  await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
   await panel.waitFor({ state: 'hidden' })
   await visible(feed).waitFor()
   await heading('generale').waitFor()
 
   const screens = [
-    ['/c/generale', 'generale'],
-    [`/c/generale/conversazione/${id}`, 'generale'],
-    ['/c/generale/task', 'generale'],
-    ['/posta', 'In arrivo'],
-    ['/lavoro', 'Il mio lavoro'],
-    ['/progetti', 'Progetti'],
-    ['/programmati', 'Programmati'],
-    ['/persone/giulia', /^Task di /u],
+    ['/spazi/interno/c/generale', 'generale'],
+    [`/spazi/interno/c/generale/conversazione/${id}`, 'generale'],
+    ['/spazi/interno/c/generale/task', 'generale'],
+    ['/spazi/interno/posta', 'In arrivo'],
+    ['/spazi/interno/lavoro', 'Il mio lavoro'],
+    ['/spazi/interno/progetti', 'Progetti'],
+    ['/spazi/interno/programmati', 'Programmati'],
+    ['/spazi/interno/persone', 'Persone e agenti'],
+    ['/spazi/interno/persone/giulia', /^Task di /u],
+    ['/spazi/interno/accessi', 'Accessi'],
   ]
   await Array.fromAsync(screens, async ([path, title]) => {
     await page.setViewportSize({ width: 390, height: 844 })

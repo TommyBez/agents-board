@@ -1,15 +1,24 @@
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
-import { devWorksIn } from '../../lib/dev-agent/identity'
-import { openWorkspace } from '../lib/workspace'
+import { database } from '../lib/db'
+import { withReaders } from '../lib/recipients'
+import { openWorkspace, placeOf } from '../lib/workspace'
 
 export default defineTool({
-  description: "Elenca i canali che puoi leggere, cioè quelli dell'amministratore, e dice in quali puoi scrivere.",
+  description: 'Elenca i canali in cui puoi leggere e scrivere, con lo spazio e chi li legge.',
   label: { start: () => 'Guarda i canali' },
   inputSchema: z.object({}),
   async execute(_input, ctx) {
     const { channels } = await openWorkspace(ctx)
-    return { channels: [...channels.values()].map((channel) => ({ ...channel, canWrite: devWorksIn(channel.path) })) }
+    const listed = await withReaders(await database(), [...channels.values()])
+    return {
+      channels: listed.map((channel) => ({
+        ...placeOf(channel),
+        spaceName: channel.spaceName,
+        isPrivate: channel.isPrivate,
+        readers: channel.readers,
+      })),
+    }
   },
 })

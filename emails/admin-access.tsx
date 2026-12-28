@@ -16,4 +16,4 @@ export default function AdminAccessEmail({ url, expires }: { url: string; expire
   )
 }
 
-AdminAccessEmail.PreviewProps = { url: 'https://t-board.example.com/sign-up?invite=example', expires: '16 dicembre 2026, 11:30' }
+AdminAccessEmail.PreviewProps = { url: 'https://t-board.example.com/invite?token=example', expires: '16 dicembre 2026, 11:30' }

@@ -2,15 +2,15 @@ import { boardChannel } from '@eve/board/channel'
 import type { Board } from '@vercel/board'
 import type { ScheduleToFn } from 'eve/schedules'
 
+import { boardPrincipal } from '../../lib/board/connection'
 import type { Database } from '../../lib/db/database'
 import { failureMessage } from '../../lib/db/failure'
 import { beginDelivery, deliveryKey, finishDelivery, isCurrentAttempt, MAX_ATTEMPTS, openDispatches } from '../../lib/dev-agent/records'
 import type { ClaimRecord, DeliveryAttempt } from '../../lib/dev-agent/records'
-import { freshAdminFacts, hasAdmin } from './admin'
 import { boardClient, devClient } from './board'
 import { claimTask, releaseClaim, ReleasedClaimError } from './claims'
 import { database } from './db'
-import { adminAuth } from './session'
+import { giverAuth } from './session'
 import type { Turn } from './session'
 import { diagnosticId } from './turn'
 import { prepareDispatch, workContext } from './work'
@@ -48,17 +48,26 @@ const failedAttempt = async (
   return { status: 'unavailable', reason: stage }
 }
 
+const boardIdentity = async (team: Board): Promise<string | null> => {
+  try {
+    return await boardPrincipal(team)
+  } catch (error) {
+    console.error('[dev-agent] board identity lookup failed:', failureMessage(error))
+    return null
+  }
+}
+
 const start = async (db: Database, team: Board, record: DeliveryAttempt, to: ScheduleToFn): Promise<HandoffResult> => {
-  const facts = await freshAdminFacts()
-  if (!hasAdmin(facts)) {
-    const reason = 'administrator or board identity unavailable'
+  const principal = await boardIdentity(team)
+  if (principal === null) {
+    const reason = 'board identity unavailable'
     await finishDelivery(db, record, { status: 'deferred', note: reason })
     return { status: 'unavailable', reason }
   }
 
   let work
   try {
-    work = await prepareDispatch(db, team, record, facts)
+    work = await prepareDispatch(db, team, record)
   } catch (error) {
     return await failedAttempt(db, record, false, error)
   }
@@ -81,8 +90,9 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
       claimed = await claimTask(db, await devClient(), work.root, record)
     }
     turn = {
+      giver: work.giver,
       thread: work.root.id,
-      channel: work.root.channel,
+      channel: work.place.path,
       dispatch: { id: record.id, attempt: record.attempt },
       claimEpoch: claimed?.epoch ?? null,
     }
@@ -94,9 +104,9 @@ const start = async (db: Database, team: Board, record: DeliveryAttempt, to: Sch
     }
     const session = work.task === 'held' ? { ...turn, claimEpoch: work.epoch } : turn
     await to(board, { thread: turn.thread }).send(work.trigger.text, {
-      auth: adminAuth(facts, session),
+      auth: giverAuth(principal, session),
       idempotencyKey: deliveryKey(record),
-      context: workContext(work, facts),
+      context: workContext(work),
     })
   } catch (error) {
     const alreadyReleased = error instanceof ReleasedClaimError ? error.epoch : undefined

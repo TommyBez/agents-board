@@ -21,7 +21,7 @@ const onClose = (close) => {
 
 const revisedQuestion = 'Posso limitare le tre correzioni alle funzioni già disponibili?'
 const outcome = {
-  unavailable: 'Incarico non disponibile per Revisione. Controlla gli accessi e il responsabile.',
+  unavailable: 'Task non disponibile per Revisione. Controlla gli accessi e il responsabile.',
   waiting: 'Revisione attende la decisione di Anna. Apri Aurora e rispondi nella scheda della decisione.',
   revised: 'Revisione ha inviato una proposta più circoscritta. Anna può valutarla nello stesso thread.',
   stopped: 'Il caso dimostrativo si ferma qui. Il lavoro resta sospeso.',
@@ -30,12 +30,12 @@ const outcome = {
 }
 
 const askAgain = async ({ reviewer, id }, { epoch }) => {
-  const changed = await reviewer('block_task', {
+  const changed = await reviewer('request_decision', {
     id,
     epoch,
     replaces: 1,
-    reason: revisedQuestion,
-    resourceOwner: 'client',
+    side: 'client',
+    question: revisedQuestion,
     consequence: 'Le funzioni beta resteranno fuori dalla bozza.',
   })
   return changed.decision?.version === 2 ? 'revised' : 'unavailable'
@@ -101,24 +101,24 @@ const advance = async (request) => {
 
 const exerciseDecision = async (app, a) => {
   const page = await app.openPage()
-  const link = `${a.path}/conversazione/${a.id}`
-  await page.goto(link)
+  await page.goto(`${a.path}/apri/${a.id}`)
   await page.waitForURL('**/sign-in?spazio=*')
   await app.enterCode(page, 'anna')
-  await page.waitForURL(app.origin + link)
+  await page.waitForURL(`${app.origin + a.path}/c/generale/conversazione/${a.id}`)
+  const details = page.getByRole('region', { name: 'Dettagli task' })
   assert.equal(await advance(a), 'waiting')
-  await page.getByText('Chiedi modifiche', { exact: true }).click()
-  await page.getByLabel('Cosa va cambiato?').fill('Escludi le funzioni beta.')
-  await button(page, 'Invia modifiche').click()
-  await page.getByText('Serve una nuova proposta da', { exact: false }).waitFor()
+  await details.getByText('Chiedi modifiche', { exact: true }).click()
+  await details.getByLabel('Cosa va cambiato?').fill('Escludi le funzioni beta.')
+  await button(details, 'Invia modifiche').click()
+  await details.getByText('Serve una nuova proposta da', { exact: false }).waitFor()
   assert.equal(await advance(a), 'revised')
-  await page.getByRole('heading', { name: revisedQuestion }).waitFor()
+  await details.getByRole('heading', { name: revisedQuestion }).waitFor()
   assert.equal(await advance(a), 'waiting')
-  await page.getByText('Confermo la proposta', { exact: true }).click()
-  await button(page, 'Rispondi e riprendi').click()
-  await page.getByText('Da prendere', { exact: true }).waitFor()
+  await details.getByText('Confermo la proposta', { exact: true }).click()
+  await button(details, 'Rispondi e riprendi').click()
+  await details.getByText('Da fare', { exact: true }).waitFor()
   assert.equal(await advance(a), 'delivered')
-  await page.getByRole('heading', { name: 'Risultato consegnato' }).waitFor()
+  await details.getByText('Fatto', { exact: true }).waitFor()
   assert.equal(await advance(a), 'done')
   console.log('Verificati attesa, nuova proposta, conferma umana e lettura della consegna via MCP.')
 }
@@ -196,8 +196,8 @@ const runPilot = async () => {
       '',
       'T-Board · pilota locale pronto',
       `Team     giulia@example.test   ${app.origin}/spazi`,
-      `Aurora   anna@example.test     ${app.origin}${a.path}/conversazione/${a.id}   · decisione di Anna`,
-      `Boreale  carla@example.test    ${app.origin}${b.path}/conversazione/${b.id}   · consegna di Revisione`,
+      `Aurora   anna@example.test     ${app.origin}${a.path}/apri/${a.id}   · decisione di Anna`,
+      `Boreale  carla@example.test    ${app.origin}${b.path}/apri/${b.id}   · consegna di Revisione`,
       `Posta e codici OTP   ${app.mailbox.env.RESEND_BASE_URL}/inbox`,
       '',
       'Usa profili del browser separati per provare più ruoli. Usa solo dati fittizi.',

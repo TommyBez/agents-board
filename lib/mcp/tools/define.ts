@@ -2,10 +2,7 @@ import 'server-only'
 import type { ServerContext } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
-import type { Side } from '@/lib/spaces/identity'
-import type { Space } from '@/lib/spaces/model'
-
-import type { CallableTool, Caller, Connection } from '../context'
+import type { Caller } from '../context'
 
 const asField = z
   .string()
@@ -25,7 +22,7 @@ type Args<Shape extends z.ZodRawShape> = z.infer<z.ZodObject<Shape>>
 type Run<Shape extends z.ZodRawShape> = (args: Args<Shape>, caller: Caller, ctx: ServerContext) => Promise<unknown>
 type Target<Field> = 'directory' | { channel?: Field; message?: Field; createsChannel?: true }
 
-interface Contract extends Pick<CallableTool, 'capabilities'> {
+interface Contract {
   title: string
   description: string
   write?: boolean
@@ -36,73 +33,29 @@ interface Contract extends Pick<CallableTool, 'capabilities'> {
   textOnly?: boolean
 }
 
-interface SharedContract {
-  description?: string
-  side?: Side
-}
-
-type SharedVariant<Shape extends z.ZodRawShape, Shared extends z.ZodRawShape> = SharedContract &
-  (
-    | { input?: undefined; run?: undefined }
-    | {
-        input: (input: z.ZodObject<Shape>) => z.ZodObject<Shared>
-        run?: (args: Args<Shared>, caller: Caller, space: Space) => Promise<unknown>
-      }
-  )
-
-interface ToolSpec<Shape extends z.ZodRawShape, Shared extends z.ZodRawShape> extends Contract {
+interface ToolSpec<Shape extends z.ZodRawShape> extends Contract {
   input: Shape
   target: Target<keyof Shape & string>
   avatar?: boolean
-  shared?: SharedVariant<Shape, Shared>
 }
 
-export interface Tool extends Contract, CallableTool {
+export interface Tool extends Contract {
+  name: string
   input: z.ZodObject<z.ZodRawShape>
   target: Target<string>
   run: (args: unknown, caller: Caller, ctx: ServerContext) => Promise<unknown>
-  shared?: SharedContract & {
-    input: z.ZodObject<z.ZodRawShape>
-    run?: (args: unknown, caller: Caller, space: Space) => Promise<unknown>
-  }
 }
 
-export const defineTool = <Shape extends z.ZodRawShape, Shared extends z.ZodRawShape = Shape>(
+export const defineTool = <Shape extends z.ZodRawShape>(
   name: string,
-  { input: shape, avatar = false, shared, ...contract }: ToolSpec<Shape, Shared>,
+  { input: shape, avatar = false, ...contract }: ToolSpec<Shape>,
   run: Run<Shape>
 ): Tool => {
-  const identity = { as: asField, ...(avatar ? { avatar: avatarField } : {}) }
   const input = z.object(shape)
-  const sharedVariant = (): Tool['shared'] => {
-    if (!shared?.input) {
-      return shared && { ...shared, input: input.extend(identity) }
-    }
-    const { input: narrow, run: runShared, ...sharedContract } = shared
-    const narrowed = narrow(input)
-    return {
-      ...sharedContract,
-      input: narrowed.extend(identity),
-      ...(runShared && { run: async (args, caller, space) => await runShared(narrowed.parse(args), caller, space) }),
-    }
-  }
   return {
     ...contract,
     name,
-    input: input.extend(identity),
-    shared: sharedVariant(),
+    input: input.extend({ as: asField, ...(avatar ? { avatar: avatarField } : {}) }),
     run: async (args, caller, ctx) => await run(input.parse(args), caller, ctx),
   }
 }
-
-type Permissions = Pick<Connection, 'canWrite'>
-
-const permitted = ({ write }: Tool, { canWrite }: Permissions): boolean => write !== true || canWrite
-
-export const variantIn = (space: Space, tool: Tool, permissions: Permissions): Tool['shared'] => {
-  const { shared } = tool
-  return shared && permitted(tool, permissions) && (!shared.side || shared.side === space.side) ? shared : undefined
-}
-
-export const callable = (tool: Tool, connection: Pick<Connection, 'space' | 'canWrite'>): boolean =>
-  connection.space ? variantIn(connection.space, tool, connection) !== undefined : permitted(tool, connection)

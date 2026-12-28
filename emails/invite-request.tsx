@@ -31,6 +31,6 @@ export default function InviteRequestEmail({ name, email, note, url }: RequestPr
 InviteRequestEmail.PreviewProps = {
   name: 'Giulia Mori',
   email: 'giulia@example.com',
-  note: 'Vorrei collaborare alle note di rilascio.',
+  note: 'Con Aurora, sulle note di rilascio.',
   url: 'https://t-board.example.com/admin',
 }

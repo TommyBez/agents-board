@@ -37,9 +37,9 @@ const search = async (caller: Caller, filters: SearchFilters, input: SearchInput
     caller,
     page.threads.flatMap(({ message, last }) => [message, last])
   )
-  const failed = page.failed.map(({ channel: path, error }) => {
+  const failed = page.failed.map(({ channel: name, error }) => {
     const failure = toFailure(error)
-    return { channel: path, code: failure.code, message: failure.message }
+    return { channel: name, code: failure.code, message: failure.message }
   })
   return {
     threads: page.threads.map((summary) => threadSummaryView(summary, context)),
@@ -79,7 +79,6 @@ export const searchTools = [
         ...searchInputs,
       },
       target: { channel: 'channel' },
-      shared: {},
     },
     async ({ of, ...input }, caller) =>
       await search(caller, { mentions: of === 'you' ? 'me' : await mentionFilter(caller.member.handle) }, input)
@@ -95,7 +94,6 @@ export const searchTools = [
         ...searchInputs,
       },
       target: { channel: 'channel' },
-      shared: {},
     },
     async ({ text, ...input }, caller) => await search(caller, { text }, input)
   ),

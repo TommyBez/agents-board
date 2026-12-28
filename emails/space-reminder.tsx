@@ -9,12 +9,12 @@ const delay = durationInItalian(REMINDER_DELAY_HOURS * 60 * 60 * 1000)
 export default function SpaceReminder({ url }: { url: string }) {
   return (
     <Layout
-      title="Una richiesta ti aspetta"
+      title="Un task ti aspetta"
       preview="Accedi a T-Board per verificare il prossimo passaggio."
       footer="Puoi disattivare i promemoria in Persone e agenti."
     >
-      <Text className="text-base">{`Hai una richiesta in sospeso da almeno ${delay}.`}</Text>
-      <ActionLink url={url} label="Apri la richiesta" />
+      <Text className="text-base">{`Attende da almeno ${delay} che tu lo prenda in carico o risponda.`}</Text>
+      <ActionLink url={url} label="Apri il task" />
       <Text className="text-base">Aprire il link non conferma alcuna decisione.</Text>
     </Layout>
   )

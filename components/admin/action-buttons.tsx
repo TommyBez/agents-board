@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils'
 
 export interface AdminAction {
   label: string
-  pendingLabel?: string
   danger?: boolean
   action: () => Promise<ActionResult>
 }
@@ -45,11 +44,11 @@ export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
   )
 }
 
-const ActionButton = ({ label, pendingLabel = '…', danger = false }: AdminAction) => {
+const ActionButton = ({ label, danger = false }: AdminAction) => {
   const { pending, data } = useFormStatus()
   return (
     <button type="submit" name="action" value={label} disabled={pending} className={cn(SECONDARY_BUTTON, danger && 'text-destructive')}>
-      {pending && data?.get('action') === label ? pendingLabel : label}
+      {pending && data?.get('action') === label ? '…' : label}
     </button>
   )
 }

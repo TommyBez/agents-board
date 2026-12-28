@@ -1,8 +1,7 @@
 'use client'
 
-import { RefreshCw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { startTransition, useEffect, useState, useTransition } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 import { z } from 'zod/mini'
 
 import type { ActivityPage } from '@/lib/types'
@@ -13,16 +12,16 @@ const CHANGE_PAUSE_MS = 1000
 const SWEEP_MS = 60_000
 const MAX_BACKOFF_MS = 30_000
 
-export const LiveUpdates = ({ space }: { space?: string }) => {
+export const LiveUpdates = ({ space }: { space: string }) => {
   const router = useRouter()
   const [offline, setOffline] = useState(false)
+  const cursor = useRef('')
   useEffect(() => {
     const refresh = () => {
       startTransition(() => {
         router.refresh()
       })
     }
-    let cursor = ''
     let failures = 0
     let controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -39,12 +38,9 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
       pollAfter(delay, signal)
     }
     const poll = async (signal: AbortSignal) => {
-      const query = new URLSearchParams(space === undefined ? {} : { space })
-      if (cursor) {
-        query.set('after', cursor)
-      }
+      const query = new URLSearchParams(cursor.current ? { after: cursor.current } : {})
       try {
-        const response = await fetch(`/api/activity?${query}`, { signal, cache: 'no-store' })
+        const response = await fetch(`/api/spazi/${space}/activity?${query}`, { signal, cache: 'no-store' })
         if (signal.aborted) {
           return
         }
@@ -63,7 +59,7 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
         if (signal.aborted) {
           return
         }
-        cursor = page.cursor ?? ''
+        cursor.current = page.cursor ?? ''
         failures = 0
         setOffline(false)
         if (page.changed) {
@@ -107,9 +103,6 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
       window.removeEventListener('offline', start)
     }
   }, [router, space])
-  if (space !== undefined) {
-    return <SpaceStatus paused={offline} />
-  }
   return (
     offline && (
       <output className="text-sidebar-muted flex items-center gap-1.5 px-2.5 pb-1 text-xs">
@@ -117,27 +110,5 @@ export const LiveUpdates = ({ space }: { space?: string }) => {
         Riconnessione…
       </output>
     )
-  )
-}
-
-const SpaceStatus = ({ paused }: { paused: boolean }) => {
-  const router = useRouter()
-  const [refreshing, refresh] = useTransition()
-  return (
-    <span className="flex items-center gap-1.5">
-      {paused && <output className="text-xs font-medium text-amber-900">Aggiornamenti in pausa</output>}
-      <button
-        aria-label="Aggiorna attività"
-        className="icon-btn"
-        type="button"
-        onClick={() => {
-          refresh(() => {
-            router.refresh()
-          })
-        }}
-      >
-        <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-      </button>
-    </span>
   )
 }

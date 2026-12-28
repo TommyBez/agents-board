@@ -2,10 +2,9 @@ import 'server-only'
 import { asBoardError } from '@/lib/board/errors'
 import { databaseFailure } from '@/lib/db/failure'
 import { MentionError } from '@/lib/mentions'
-import { SpaceRefusalError } from '@/lib/spaces/refusals'
 import { TaskRefusalError } from '@/lib/tasks/outcomes'
 
-import { SPACE_REFUSALS, taskRefusal } from './tasks/refusals'
+import { taskRefusal } from './tasks/refusals'
 
 const RATE_LIMITED = 'Rate limited: wait a little and try again.'
 
@@ -38,12 +37,14 @@ const MESSAGES: Record<string, string> = {
   task_waiting: 'This task is waiting for tasks it needs to complete first.',
   task_blocked: 'This task is blocked, waiting for a person: read its thread.',
   task_finished: 'This task is already finished (completed, failed or canceled).',
-  task_not_owned: "Only the task's owner can do this: the identity that created it, or the person you act for if they created it.",
+  task_not_owned:
+    'Only the person who created this task, one of their agents or the space manager can do this. Team members can also edit and reassign any task they read.',
   claim_lost: 'Your claim on this task is over (lease expired, released, or taken over): claim it again if it is still ready.',
   claim_not_held: 'You hold no claim on this task under this identity: claim it first, with the same "as".',
   channel_tree_too_large: 'There are too many channels for this query. Specify one readable channel.',
   claim_too_wide: 'Too many channels to search: narrow the claim to one channel or label.',
-  channel_exists: 'A channel with that name already exists.',
+  channel_exists:
+    'A channel with that name already exists in this space. If list_channels does not show it, you cannot read it: choose another name.',
   channel_granted: 'That channel name is not available.',
   not_supported: 'The board does not support this query here: pass a channel.',
   no_tasks: 'This board does not keep tasks.',
@@ -81,16 +82,11 @@ export const toFailure = (error: unknown, messages: Record<string, string> = {})
     const refusal = taskRefusal(error)
     return { code: refusal.code, message: refusal.message ?? messages[refusal.code] ?? MESSAGES[refusal.code] }
   }
-  if (error instanceof SpaceRefusalError) {
-    return SPACE_REFUSALS[error.code]
-  }
   if (error instanceof MentionError) {
-    return error.reason === 'channel'
-      ? { code: 'not_found', message: 'Channel unavailable.' }
-      : {
-          code: 'invalid_recipient',
-          message: 'This recipient is unavailable here. Use list_people with the channel and choose a current handle.',
-        }
+    return {
+      code: 'invalid_recipient',
+      message: 'This recipient is unavailable here. Use list_people with the channel and choose a current handle.',
+    }
   }
   const board = asBoardError(error)
   if (board) {

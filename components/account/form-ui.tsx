@@ -1,16 +1,14 @@
 import { Input } from '@ui-sdk/react/input'
 import { Check } from 'lucide-react'
-import Link from 'next/link'
 import type { ReactElement, ReactNode } from 'react'
 
 import { Brand } from '@/components/brand'
 import { PROFILE_LIMITS } from '@/lib/accounts/profile'
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { cn } from '@/lib/utils'
 
 import { WorkspacePreview } from './workspace-preview'
 
-export const FIELD_CLASS = 'field h-11 px-3 text-[15px] read-only:bg-muted read-only:text-muted-foreground'
+export const FIELD_CLASS = 'field h-11 px-3 text-[15px] [&[readonly]]:bg-muted [&[readonly]]:text-muted-foreground'
 
 export const TEXTAREA_CLASS =
   'w-full rounded-md border border-input bg-card px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20'
@@ -33,19 +31,19 @@ export const AuthCard = ({
   subtitle?: ReactElement | string
   children: ReactNode
   wide?: boolean
-  step?: 1 | 2 | 3
+  step?: 1 | 2 | 3 | 4
 }) => {
   const heading = (
     <div className="space-y-2">
       {step && (
-        <ol className="mb-6 flex items-center gap-2 text-[13px]" aria-label="Primo accesso">
-          {['Invito', 'Codice', 'Profilo'].map((label, index) => (
+        <ol className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]" aria-label="Primo accesso">
+          {['Invito', 'Codice', 'Conferma', 'Profilo'].map((label, index) => (
             <li
               key={label}
               aria-current={index + 1 === step ? 'step' : undefined}
               className={cn('flex items-center gap-1.5', index + 1 === step ? 'text-primary font-semibold' : 'text-muted-foreground')}
             >
-              {index > 0 && <span aria-hidden className="bg-input mr-0.5 h-px w-3 sm:w-5" />}
+              {index > 0 && <span aria-hidden className="bg-input mr-0.5 hidden h-px w-4 sm:block" />}
               {index + 1 < step && <Check size={14} className="text-emerald-700" aria-label="Completato" />}
               {label}
             </li>
@@ -127,14 +125,3 @@ export const FormError = ({ message }: { message?: string | null }) => {
     </p>
   )
 }
-
-export const InvalidInvite = () => (
-  <AuthCard title="Invito non valido" subtitle="L’invito è scaduto, revocato o già usato.">
-    <Link href={ACCOUNT_PATHS.requestInvite} className={PRIMARY_BUTTON}>
-      Richiedi un nuovo invito
-    </Link>
-    <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-      Ho già un account
-    </Link>
-  </AuthCard>
-)

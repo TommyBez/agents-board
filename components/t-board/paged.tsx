@@ -50,6 +50,16 @@ const load = <T,>({ url, schema, pages }: Paged<T>, after: string | undefined, k
   pages: [...pages.slice(0, keep), { after, result: fetchPage(url(after), schema) }],
 })
 
+const usePages = <T,>({ pages }: Paged<T>): Fetched<T>[] => {
+  const results: Fetched<T>[] = []
+  for (const page of pages) {
+    results.push(use(page.result))
+  }
+  return results
+}
+
+export const useItems = <T,>(list: Paged<Page<T>>): T[] => usePages(list).flatMap((result) => (result.ok ? result.page.items : []))
+
 interface PagesProps<T> {
   list: Paged<T>
   onChange: (list: Paged<T>) => void
@@ -59,10 +69,7 @@ interface PagesProps<T> {
 
 export const Pages = <T extends Page<unknown>>({ list, onChange, label, children }: PagesProps<T>) => {
   const [loading, start] = useTransition()
-  const results: Fetched<T>[] = []
-  for (const page of list.pages) {
-    results.push(use(page.result))
-  }
+  const results = usePages(list)
   const last = results.at(-1)
   const next = last?.ok === true ? last.page.next : null
   const change = (after: string | undefined, keep: number) => {

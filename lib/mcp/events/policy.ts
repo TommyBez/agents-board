@@ -70,17 +70,18 @@ const ownerAccess = async (principal: string) => {
 export const resolveFilters = async (principal: string, name: string, args: unknown): Promise<Filters | null> => {
   const filters = parseFilters(name, args)
   const access = await ownerAccess(principal)
-  if (!access || (filters.channel !== undefined && !access.canRead(filters.channel))) {
+  if (!access || (filters.channel !== undefined && !access.named(filters.channel))) {
     return null
   }
   if (filters.thread_id === undefined) {
     return filters
   }
   const root = await rootContaining(filters.thread_id, access)
-  if (!root || (filters.channel !== undefined && filters.channel !== root.channel)) {
+  if (!root) {
     return null
   }
-  return { ...filters, thread_id: root.id, channel: root.channel }
+  const { name: channel } = access.at(root.channel)
+  return filters.channel === undefined || filters.channel === channel ? { ...filters, thread_id: root.id, channel } : null
 }
 
 export const mayDeliver = async (principal: string, args: unknown, notice: PointerNotice): Promise<boolean> => {
@@ -90,14 +91,15 @@ export const mayDeliver = async (principal: string, args: unknown, notice: Point
   }
   const access = await ownerAccess(principal)
   const { channel_name, thread_id } = notice.data
-  if (access?.canRead(channel_name) !== true) {
+  const channel = access?.named(channel_name)
+  if (!access || !channel) {
     return false
   }
   if (filters.thread_id === undefined) {
     return true
   }
   const root = await rootContaining(thread_id, access)
-  return root?.id === thread_id && root.channel === channel_name
+  return root?.id === thread_id && root.channel === channel.path
 }
 
 export const eventDefinition = (name: string): ExperimentalMcpEventDefinition => {

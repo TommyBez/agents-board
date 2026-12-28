@@ -1,16 +1,16 @@
 import { CalendarClock, Paperclip } from 'lucide-react'
 import Link from 'next/link'
 
-import { channelPath, SCHEDULED_PATH, threadIn } from '@/lib/channels/routes'
 import { repeatName } from '@/lib/messages/repeats'
 import type { Schedule } from '@/lib/messages/schedules'
+import { channelPath, scheduledPath, threadIn } from '@/lib/spaces/routes'
 
 import { CancelScheduleButton } from './cancel-schedule-button'
 import { Empty } from './empty'
 import { LocalDateTime } from './local-date-time'
 import { ThreadLink } from './thread-link'
 
-export const Scheduled = ({ schedules }: { schedules: Schedule[] }) => (
+export const Scheduled = ({ space, schedules }: { space: string; schedules: Schedule[] }) => (
   <div className="scroll-pane">
     <div className="mx-auto max-w-[930px] px-4 py-5 sm:px-7">
       {schedules.length ? (
@@ -23,13 +23,13 @@ export const Scheduled = ({ schedules }: { schedules: Schedule[] }) => (
                 </span>
                 {schedule.everyMs !== null && <span className="subtle">{repeatName(schedule.everyMs)}</span>}
                 {schedule.thread === null ? (
-                  <Link className="text-primary font-medium hover:underline" href={channelPath(schedule.channel)}>
+                  <Link className="text-primary font-medium hover:underline" href={channelPath(space, schedule.channel)}>
                     #{schedule.channel}
                   </Link>
                 ) : (
                   <ThreadLink
                     id={schedule.thread}
-                    href={threadIn(SCHEDULED_PATH, schedule.thread)}
+                    href={threadIn(scheduledPath(space), schedule.thread)}
                     className="text-primary font-medium hover:underline"
                   >
                     Risposta in #{schedule.channel}

@@ -37,68 +37,78 @@ import { cn } from '@/lib/utils'
 
 import { Choice, CHOICE_POPUP, CHOICE_ROW } from './choice'
 import { localDate, tomorrow } from './format'
-import { paged, Pages } from './paged'
+import { paged, Pages, useItems } from './paged'
 import type { Paged } from './paged'
 import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
 import { tasksPage } from './tasks-page'
 
-export const FieldInputs = ({
-  fields,
-  onChange,
-  tasks,
-}: {
-  fields: TaskFields
-  onChange: (fields: Partial<TaskFields>) => void
-  tasks: ChatTask[]
-}) => {
-  const projects = [...new Set(tasks.map((task) => task.project).filter(Boolean))]
+const ProjectSuggestions = ({ list }: { list: TaskList }) => {
+  const projects = [
+    ...new Set(
+      useItems(list)
+        .map((task) => task.project)
+        .filter(Boolean)
+    ),
+  ]
   return (
-    <>
-      <Autocomplete
-        value={fields.project}
-        onValueChange={(project) => {
-          onChange({ project })
-        }}
-        openOnFocus
-      >
-        <div className="label">
-          <AutocompleteLabel>Progetto</AutocompleteLabel>
-          <AutocompleteInput className="field h-10 px-3" placeholder="Nessuno" maxLength={MAX_PROJECT} />
-        </div>
-        {projects.length > 0 && (
-          <AutocompleteContent sideOffset={6} collisionPadding={10} className={CHOICE_POPUP}>
-            <AutocompleteList className="overflow-y-auto">
-              {projects.map((name) => (
-                <AutocompleteItem className={CHOICE_ROW} key={name} value={name}>
-                  {name}
-                </AutocompleteItem>
-              ))}
-            </AutocompleteList>
-          </AutocompleteContent>
-        )}
-      </Autocomplete>
-      <Choice
-        label="Priorità"
-        showLabel
-        value={fields.priority}
-        onChange={(priority) => {
-          onChange({ priority })
-        }}
-        items={PRIORITIES.map((value) => ({
-          value,
-          label: PRIORITY_NAMES[value],
-          icon: <Flag size={14} className={cn('shrink-0', PRIORITY_TONES[value])} fill="currentColor" />,
-        }))}
-      />
-      <DueDate
-        value={fields.due}
-        onChange={(due) => {
-          onChange({ due })
-        }}
-      />
-    </>
+    projects.length > 0 && (
+      <AutocompleteContent sideOffset={6} collisionPadding={10} className={CHOICE_POPUP}>
+        <AutocompleteList className="overflow-y-auto">
+          {projects.map((name) => (
+            <AutocompleteItem className={CHOICE_ROW} key={name} value={name}>
+              {name}
+            </AutocompleteItem>
+          ))}
+        </AutocompleteList>
+      </AutocompleteContent>
+    )
   )
 }
+
+interface FieldInputsProps {
+  fields: TaskFields
+  onChange: (fields: Partial<TaskFields>) => void
+  list: TaskList
+}
+
+export const FieldInputs = ({ fields, onChange, list }: FieldInputsProps) => (
+  <>
+    <Autocomplete
+      value={fields.project}
+      onValueChange={(project) => {
+        onChange({ project })
+      }}
+      openOnFocus
+    >
+      <div className="label">
+        <AutocompleteLabel>Progetto</AutocompleteLabel>
+        <AutocompleteInput className="field h-10 px-3" placeholder="Nessuno" maxLength={MAX_PROJECT} />
+      </div>
+      <Suspense fallback={null}>
+        <ProjectSuggestions list={list} />
+      </Suspense>
+    </Autocomplete>
+    <Choice
+      label="Priorità"
+      showLabel
+      value={fields.priority}
+      onChange={(priority) => {
+        onChange({ priority })
+      }}
+      items={PRIORITIES.map((value) => ({
+        value,
+        label: PRIORITY_NAMES[value],
+        icon: <Flag size={14} className={cn('shrink-0', PRIORITY_TONES[value])} fill="currentColor" />,
+      }))}
+    />
+    <DueDate
+      value={fields.due}
+      onChange={(due) => {
+        onChange({ due })
+      }}
+    />
+  </>
+)
 
 export const NeedsInput = ({
   choices,
@@ -220,8 +230,12 @@ const DueDate = ({ value, onChange }: { value: string; onChange: (value: string)
 
 export type TaskList = Paged<TasksPage>
 
-export const taskList = (channel: string, first?: TasksPage | Promise<TasksPage>): TaskList =>
-  paged((after) => `/api/tasks?${new URLSearchParams(after === undefined ? { channel } : { channel, dopo: after })}`, tasksPage, first)
+export const taskList = (space: string, channel: string, first?: TasksPage | Promise<TasksPage>): TaskList =>
+  paged(
+    (after) => `/api/spazi/${space}/tasks?${new URLSearchParams(after === undefined ? { channel } : { channel, dopo: after })}`,
+    tasksPage,
+    first
+  )
 
 interface ChannelTasksProps {
   list: TaskList

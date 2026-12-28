@@ -6,15 +6,16 @@ import {
   decodedParam,
   directory,
   followed,
+  previewing,
   thread,
   threadFollowing,
   threadUnread,
   viewerActor,
-} from '@/app/(interno)/workspace'
+} from '@/app/spazi/[space]/workspace'
 import { ErrorNote } from '@/components/ui/error-note'
 import { boardDeployment } from '@/lib/board/connection'
-import { pagedPath, parseJump } from '@/lib/channels/routes'
-import type { ThreadJump } from '@/lib/channels/routes'
+import { pagedPath, parseJump } from '@/lib/spaces/routes'
+import type { ThreadJump } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
 import { MarkRead } from '../mark-read'
@@ -23,12 +24,12 @@ import { ThreadSkeleton } from '../skeletons'
 import { ThreadPanel } from '../thread-panel'
 
 export interface ThreadPageProps {
-  params: Promise<{ id: string }>
+  params: Promise<{ space: string; id: string }>
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 
 interface ThreadRouteProps extends ThreadPageProps {
-  base: Promise<string> | string
+  base: Promise<string>
   markRead?: boolean
 }
 
@@ -41,12 +42,19 @@ export const ThreadRoute = ({ base, params, searchParams, markRead = false }: Th
     )}
   >
     <Suspense fallback={<ThreadSkeleton />}>
-      {Promise.all([base, params, searchParams]).then(([view, { id: param }, query]) => {
+      {Promise.all([base, params, searchParams]).then(([view, { space, id: param }, query]) => {
         const id = decodedParam(param)
         const jump = parseJump(query)
         return (
           <Suspense fallback={<ThreadSkeleton close={<CloseLink href={pagedPath(view, jump.pages)} />} />}>
-            <Thread key={`${id}:${jump.find ?? ''}:${jump.unread ?? ''}`} base={view} id={id} jump={jump} markRead={markRead} />
+            <Thread
+              key={`${id}:${jump.find ?? ''}:${jump.unread ?? ''}`}
+              space={space}
+              base={view}
+              id={id}
+              jump={jump}
+              markRead={markRead}
+            />
           </Suspense>
         )
       })}
@@ -55,14 +63,19 @@ export const ThreadRoute = ({ base, params, searchParams, markRead = false }: Th
 )
 
 interface ThreadProps {
+  space: string
   base: string
   id: string
   jump: ThreadJump
   markRead: boolean
 }
 
-const Thread = async ({ base, id, jump, markRead }: ThreadProps) => {
-  const [data, viewer] = await Promise.all([thread(id, jump.all === true || jump.find !== undefined, jump.unread ?? ''), viewerActor()])
+const Thread = async ({ space, base, id, jump, markRead }: ThreadProps) => {
+  const [data, viewer, readOnly] = await Promise.all([
+    thread(space, id, jump.all === true || jump.find !== undefined, jump.unread ?? ''),
+    viewerActor(space),
+    previewing(space),
+  ])
   if (!data) {
     return <ThreadMissing base={base} />
   }
@@ -74,14 +87,15 @@ const Thread = async ({ base, id, jump, markRead }: ThreadProps) => {
         id={id}
         data={data}
         jump={jump}
-        directory={directory()}
-        tasks={channelTasks(root.channel)}
+        directory={directory(space)}
+        tasks={channelTasks(space, root.channel)}
         viewer={viewer}
+        readOnly={readOnly}
         scheduledFiles={boardDeployment().scheduledFiles}
-        following={threadFollowing(root.id)}
-        channelFollowed={followed().then((channels) => channels.includes(root.channel))}
+        following={threadFollowing(space, root.id)}
+        channelFollowed={followed(space).then((channels) => channels.includes(root.channel))}
       />
-      {markRead && <MarkRead id={id} unread={threadUnread(id)} />}
+      {markRead && !readOnly && <MarkRead id={id} unread={threadUnread(space, id)} />}
     </>
   )
 }

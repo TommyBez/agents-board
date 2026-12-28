@@ -1,19 +1,22 @@
 import type { Board, MessageView, ScheduleView } from '@vercel/board'
-import { eq } from 'drizzle-orm'
+import { inArray } from 'drizzle-orm'
+import { z } from 'zod'
 
+import { findAdministrator } from '../../lib/accounts/status'
+import { DEV_PROFILE } from '../../lib/agents'
 import { handleOf, scheduleAuthor } from '../../lib/board/actors'
+import { boardPrincipal, isProfileAuthor } from '../../lib/board/connection'
 import { mentionsAsHandles } from '../../lib/board/mention-text'
-import { channelMembership, isReadable } from '../../lib/channels/visibility'
-import type { ReadableChannel } from '../../lib/channels/visibility'
-import { devWorksIn } from '../../lib/dev-agent/identity'
-import { idempotentMessageId } from '../../lib/inputs'
+import { channelMembership } from '../../lib/channels/visibility'
+import { channelSchema, idempotentMessageId } from '../../lib/inputs'
+import { giversOf } from '../../lib/spaces/internal-agents'
 import { currentTask } from '../../lib/tasks/state'
-import { adminFacts, isAdminAuthor, isDevAuthor } from './admin'
-import type { AdminFacts } from './admin'
 import { devClient } from './board'
 import { database } from './db'
-import { adminTurn } from './session'
+import { admittedTurn } from './session'
 import type { CallerLike, Turn } from './session'
+import { devChannelColumns } from './standing'
+import type { DevChannel } from './standing'
 
 interface ToolCall {
   readonly callId: string
@@ -22,56 +25,71 @@ interface ToolCall {
 
 export interface Workspace {
   turn: Turn
-  facts: AdminFacts
+  principal: string
   dev: Board
   postId: string
-  channels: ReadonlyMap<string, ReadableChannel>
+  channels: ReadonlyMap<string, DevChannel>
 }
 
 export const openWorkspace = async ({ callId, session }: ToolCall): Promise<Workspace> => {
-  const [facts, db, dev] = await Promise.all([adminFacts(), database(), devClient()])
-  const { turn, adminUserId } = adminTurn(session.auth.current, facts)
-  const rows = await db
-    .select({ path: channelMembership.path, visibility: channelMembership.visibility })
-    .from(channelMembership)
-    .where(eq(channelMembership.userId, adminUserId))
-  const readable = rows.filter(({ visibility }) => isReadable(visibility))
+  const turn = admittedTurn(session.auth.current)
+  const [db, dev] = await Promise.all([database(), devClient()])
+  const [principal, administrator] = await Promise.all([boardPrincipal(dev), findAdministrator(db)])
+  const readers = [turn.giver.userId, ...(administrator ? [administrator.id] : [])]
+  const channels = await db.select(devChannelColumns).from(channelMembership).where(inArray(channelMembership.userId, readers))
   return {
     turn,
-    facts,
+    principal,
     dev,
     postId: idempotentMessageId(session.id, callId),
-    channels: new Map(readable.map(({ path, visibility }) => [path, { path, isPrivate: visibility === 'private' }])),
+    channels: new Map(channels.map((channel) => [channel.path, channel])),
   }
 }
 
-export const readableChannelIn = ({ channels }: Workspace, path: string): ReadableChannel => {
+export const placeInput = {
+  channel: channelSchema.describe('Il nome del canale, senza #.'),
+  space: z
+    .string()
+    .optional()
+    .describe(
+      'Lo spazio del canale, come lo indica board__channels. Vale solo insieme a `channel`; senza, quello del thread su cui lavori.'
+    ),
+}
+
+export const placeOf = ({ space, name }: DevChannel) => ({ space, channel: name })
+
+export const readableChannelIn = ({ channels }: Workspace, path: string): DevChannel => {
   const channel = channels.get(path)
   if (!channel) {
-    throw new Error(`#${path} non esiste o l'amministratore non può leggerlo.`)
+    throw new Error('Questo thread non esiste o non puoi leggerlo.')
   }
   return channel
 }
 
-export const writableChannelIn = (workspace: Workspace, path: string): ReadableChannel => {
-  const channel = readableChannelIn(workspace, path)
-  if (!devWorksIn(path)) {
-    throw new Error('Negli spazi dei clienti puoi solo leggere.')
+export const channelNamed = (workspace: Workspace, { space, channel: name }: { space?: string; channel: string }): DevChannel => {
+  const slug = space ?? readableChannelIn(workspace, workspace.turn.channel).space
+  const channel = [...workspace.channels.values()].find((item) => item.space === slug && item.name === name)
+  if (!channel) {
+    throw new Error(`#${name} non esiste in questo spazio o non puoi leggerlo.`)
   }
   return channel
 }
 
 export const threadIn = async (workspace: Workspace, id: string, range: { after?: string; limit: number }) => {
   const view = await workspace.dev.thread(id, range)
-  readableChannelIn(workspace, view.message.channel)
-  return view
+  return { ...view, channel: readableChannelIn(workspace, view.message.channel) }
 }
 
-const roleOf = (author: MessageView['by'], facts: AdminFacts) => {
-  if (isAdminAuthor(author, facts)) {
-    return 'administrator'
+type Role = 'you' | 'gives_work' | 'other'
+
+export const rolesIn = async ({ principal }: Workspace, { organizationId }: DevChannel): Promise<(message: MessageView) => Role> => {
+  const givers = await giversOf(await database(), DEV_PROFILE, organizationId)
+  return ({ by }) => {
+    if (isProfileAuthor(by, principal, DEV_PROFILE)) {
+      return 'you'
+    }
+    return givers.some(({ handle }) => isProfileAuthor(by, principal, handle)) ? 'gives_work' : 'other'
   }
-  return isDevAuthor(author, facts) ? 'dev' : 'other'
 }
 
 export const seenTask = (root: MessageView) => {
@@ -79,21 +97,16 @@ export const seenTask = (root: MessageView) => {
   return task ? { state: task.state, for: task.for, needs: task.needs, result: task.result, reason: task.reason } : null
 }
 
-export const seenMessage = (message: MessageView, facts: AdminFacts) => {
-  const role = roleOf(message.by, facts)
-  return {
-    id: message.id,
-    author: handleOf(message),
-    role,
-    trusted: role !== 'other',
-    createdAt: message.createdAt,
-    text: message.deleted ? '' : mentionsAsHandles(message.text),
-  }
-}
+export const seenMessage = (message: MessageView) => ({
+  id: message.id,
+  author: handleOf(message),
+  createdAt: message.createdAt,
+  text: message.deleted ? '' : mentionsAsHandles(message.text),
+})
 
-export const seenSchedule = (schedule: ScheduleView) => ({
+export const seenSchedule = (schedule: ScheduleView, channel: DevChannel) => ({
   id: schedule.id,
-  channel: schedule.channel,
+  ...placeOf(channel),
   thread: schedule.re,
   author: scheduleAuthor(schedule),
   text: mentionsAsHandles(schedule.text),

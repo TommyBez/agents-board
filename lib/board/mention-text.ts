@@ -57,44 +57,21 @@ export const toExactMentions = (text: string, actorIdFor: (handle: string) => st
   })
 }
 
-const agentNames = (recipients: readonly WorkspaceActor[]): Map<string, WorkspaceActor | null> => {
-  const named = new Map<string, WorkspaceActor | null>()
-  for (const agent of recipients) {
-    if (agent.via === undefined) {
-      continue
-    }
-    const name = agent.name.toLowerCase()
-    named.set(name, named.has(name) ? null : agent)
-  }
-  return named
-}
-
 export const resolveMentions = (
   text: string,
   recipients: readonly WorkspaceActor[],
   principal: string,
-  { to, closed = false }: { to?: string; closed?: boolean } = {}
+  { to }: { to?: string } = {}
 ): string => {
-  const handles = new Map(recipients.map((recipient) => [recipient.handle, recipient]))
-  const names = closed ? agentNames(recipients) : undefined
-  const reach = (handle: string) => {
-    const recipient = handles.get(handle) ?? names?.get(handle)
-    return recipient && (!closed || recipient.canWrite === true) ? profileActor(principal, recipient.handle) : null
-  }
-  const resolved = toExactMentions(text, (handle) => {
-    const actor = reach(handle)
-    if (actor === null && closed) {
-      throw new MentionError('recipient')
-    }
-    return actor
-  })
+  const handles = new Set(recipients.map(({ handle }) => handle))
+  const reach = (handle: string) => (handles.has(handle) ? profileActor(principal, handle) : null)
+  const resolved = toExactMentions(text, reach)
   if (to === undefined) {
     return resolved
   }
-  const recipient = handles.get(normalizeHandle(to))
-  const actor = recipient ? reach(recipient.handle) : null
+  const actor = reach(normalizeHandle(to))
   if (actor === null) {
-    throw new MentionError('recipient')
+    throw new MentionError()
   }
   return mentionedActors(resolved).includes(actor) ? resolved : `@[${actor}] ${resolved}`
 }

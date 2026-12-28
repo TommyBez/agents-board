@@ -1,10 +1,11 @@
 import 'server-only'
-import type { MessageView } from '@vercel/board'
+import type { ThreadSummaryView } from '@vercel/board'
 
 import { asBoardError } from '@/lib/board/errors'
 import { collectPages } from '@/lib/board/pages'
 import { claimTask } from '@/lib/tasks/commands'
-import { mayClaim, taskAssignee } from '@/lib/tasks/policy'
+import { isTaskRoot, taskPermissions } from '@/lib/tasks/permissions'
+import type { TaskRoot } from '@/lib/tasks/permissions'
 import { taskQueuePage } from '@/lib/tasks/queue'
 
 import type { Caller } from '../context'
@@ -24,6 +25,9 @@ export const claimInfo = (until: string, epoch: number) => {
 const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
   const label = key === undefined || key === '' ? undefined : [key]
   const actor = callerActor(caller)
+  const identities = await caller.identities()
+  const claimable = ({ message }: ThreadSummaryView) =>
+    isTaskRoot(message) && taskPermissions(message, actor, { identities }).claim ? [message] : []
   const direct = await taskQueuePage(
     caller.board,
     {
@@ -34,7 +38,7 @@ const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
     },
     caller.identity.profile
   )
-  const roots = direct.tasks.filter(({ message }) => mayClaim(actor, message)).map(({ message }) => message)
+  const roots = direct.tasks.flatMap(claimable)
   if (roots.length) {
     return { roots, ready: direct.tasks.length, exhausted: direct.next === null }
   }
@@ -50,8 +54,7 @@ const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
         after,
       })
       ready += page.tasks.length
-      const unassigned = page.tasks.filter(({ message }) => taskAssignee(message) === null).map(({ message }) => message)
-      return { items: unassigned, cursor: page.next }
+      return { items: page.tasks.flatMap(claimable), cursor: page.next }
     },
     { maxItems: CLAIM_ATTEMPTS, maxPages: CLAIM_SCAN_PAGES }
   )
@@ -68,10 +71,7 @@ const nothingClaimed = ({ roots, ready, exhausted }: Awaited<ReturnType<typeof c
   return ready === 0 ? 'queue_empty' : 'none_for_you'
 }
 
-const firstClaimed = async <Claimed>(
-  claim: (root: MessageView) => Promise<Claimed>,
-  candidates: MessageView[]
-): Promise<Claimed | null> => {
+const firstClaimed = async <Claimed>(claim: (root: TaskRoot) => Promise<Claimed>, candidates: TaskRoot[]): Promise<Claimed | null> => {
   const candidate = candidates.at(0)
   if (!candidate) {
     return null
@@ -90,7 +90,7 @@ const firstClaimed = async <Claimed>(
 export const claimNext = async (caller: Caller, input: { id?: string; channel?: string; label?: string; lease: number }) => {
   const { id, channel, label, lease } = input
   const actor = callerActor(caller)
-  const claim = async (root: MessageView) => ({ claimed: true as const, claim: await claimTask(actor, root, lease) })
+  const claim = async (root: TaskRoot) => ({ claimed: true as const, claim: await claimTask(actor, root, lease) })
   if (id !== undefined) {
     return await claim(await readTaskRoot(caller, id))
   }

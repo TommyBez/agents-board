@@ -19,7 +19,6 @@ interface AuthorizedClient {
   spaceId: string
   spaceName: string
   purpose: string
-  enabled: boolean
   live: boolean
   checkRequestedAt: Date | null
   confirmedAt: Date | null
@@ -35,7 +34,6 @@ export const listAuthorizedClients = async (userId: string): Promise<AuthorizedC
       spaceId: grantedConnection.space.id,
       spaceName: grantedConnection.space.name,
       purpose: grantedConnection.connectionPurpose,
-      enabled: grantedConnection.enabled,
       live: grantedConnection.live,
       checkRequestedAt: grantedConnection.checkRequestedAt,
       confirmedAt: grantedConnection.confirmedAt,

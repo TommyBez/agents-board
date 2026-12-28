@@ -1,10 +1,10 @@
 import 'server-only'
 import { board } from '@vercel/board'
-import type { Board, ChannelView } from '@vercel/board'
+import type { Board } from '@vercel/board'
 import { local } from '@vercel/board/backend-local'
 
 import { actorHandle, BOARD_CACHE, boardDeployment, sharedBoardOptions } from './board/connection'
-import { collectPages, pages } from './board/pages'
+import { pages } from './board/pages'
 import { BOARD_PATH, boardWatchers } from './board/watch'
 
 const hot = globalThis as typeof globalThis & { [BOARD_CACHE]?: Board }
@@ -35,17 +35,4 @@ export const actorNameMap = async (): Promise<Map<string, string>> => {
     }
   }
   return names
-}
-
-export const boardChannels = async (prefix?: string): Promise<ChannelView[]> => {
-  const { items } = await collectPages(async (after) => {
-    const page = await team.channels({ limit: 500, prefix, after })
-    return { items: page.channels, cursor: page.next }
-  })
-  return items
-}
-
-export const boardChannelExists = async (path: string): Promise<boolean> => {
-  const channels = await boardChannels(path)
-  return channels.some((channel) => channel.path === path)
 }
