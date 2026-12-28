@@ -14,7 +14,7 @@ import { callerActor } from '../tasks/access'
 import { compactTask, PREVIEW_LENGTH } from '../tasks/view'
 import { compactContext } from '../views'
 import { defineTool } from './define'
-import { connectionInfo } from './directory'
+import { spaceInfo } from './directory'
 import { INBOX_ERRORS } from './inbox'
 import { channelField, cursorField, limitField, projectField } from './shared'
 
@@ -56,15 +56,14 @@ export const briefingTools = [
         }
       }
       const queues = readQueues()
-      const [page, tasks, names, connection] = await Promise.all([
+      const [page, tasks, names] = await Promise.all([
         inboxPage(caller.board, caller.access, 'unread', limit, beforeInbox),
         queues,
         caller.actorNames(),
-        connectionInfo(caller),
       ])
       const live = await caller.access.recheck()
       const result = {
-        ...connection,
+        space: spaceInfo(caller),
         handle,
         actingFor: caller.member.handle,
         canWrite: caller.canWrite,

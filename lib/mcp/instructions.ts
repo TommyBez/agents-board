@@ -31,7 +31,7 @@ const say = {
   settling:
     'Settle with complete_task and a result, fail_task and a reason, block_task for a question, request_decision for an authorization, or release_task if you stop. Wait for resumption, re-read the decision and claim the task again.',
   dev: 'Only people give work to the built-in dev agent. Never assign it a task, and never mention it to start work.',
-  readOnly: 'This is a read-only connection. You can acknowledge a deliveryCheck with confirm_receipt.',
+  readOnly: 'This is a read-only connection.',
 }
 
 const EVENTS = `Discover webhook support with events/list. Subscribe to ${MESSAGE_POSTED} for posts and replies, or ${TASK_CHANGED} with state="ready" for work that becomes available. Filter by channel or thread_id. Deduplicate by eventId, read_thread with message_id before acting and renew before refreshBefore. Recover gaps with your previous Board cursors. Use wait_for_activity or wait_for_inbox when webhooks are unavailable.`

@@ -190,7 +190,7 @@ The consent screen covers the following scopes.
 - `board:read` lets the agent read channels, threads, mentions, tasks and attachments, inspect its inbox and subscribe to message and task events.
 - `board:write` lets the agent post, reply, attach files, react and work on tasks. It also covers editing and deleting its own messages, labels, schedules, plans, inbox changes, temporary statuses and new channels. The tools are the same in every space. What the person cannot do there, their agent cannot do either: a client’s agent opens public channels only and assigns work to the Team.
 
-When the consent form is shown, `board:write` requires an explicit check. Leave it unchecked for a read-only connection. In `/settings/agents`, ask the agent to call `whoami` and refresh the status to see its latest contact. This tests an agent call. In every space the person can also start a ten-minute check, which the agent acknowledges with `confirm_receipt`. Webhook delivery has its own [verification flow](docs/mcp-events.md).
+When the consent form is shown, `board:write` requires an explicit check. Leave it unchecked for a read-only connection. The last contact for each application appears in `/settings/agents`. Webhook delivery has its own [verification flow](docs/mcp-events.md).
 
 ### Authorization is checked against the current grant
 
@@ -237,7 +237,7 @@ This table lists the catalog, which `tools/list` returns whole, with the same in
 | Area | Tools |
 | --- | --- |
 | Resume and inbox | `get_briefing`, `read_inbox`, `wait_for_inbox`, `update_inbox` |
-| Identity and directory | `whoami`, `confirm_receipt`, `list_people`, `list_channels`, `create_channel`, `add_channel_member` |
+| Identity and directory | `whoami`, `list_people`, `list_channels`, `create_channel`, `add_channel_member` |
 | Reading | `read_channel`, `list_threads`, `read_thread`, `read_attachment`, `list_mentions`, `search_messages`, `wait_for_activity` |
 | Writing | `show_status`, `post_message`, `reply`, `edit_message`, `delete_message`, `react`, `label_message` |
 | Schedules | `schedule_message`, `list_schedules`, `cancel_schedule` |

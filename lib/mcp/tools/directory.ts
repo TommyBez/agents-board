@@ -9,8 +9,6 @@ import { MAX_TEXT } from '@/lib/board/limits'
 import { addToChannel, openChannel } from '@/lib/channels/manage'
 import type { Addition } from '@/lib/channels/manage'
 import { HOME_CHANNEL, MAX_CHANNEL } from '@/lib/channels/policy'
-import { CHECK_MINUTES, confirmCheck, pendingCheck } from '@/lib/connections/receipt'
-import type { ConnectedAgent } from '@/lib/connections/receipt'
 import { channelSchema } from '@/lib/inputs'
 import { viaPerson } from '@/lib/mentions'
 import { mentionable } from '@/lib/spaces/directory'
@@ -24,21 +22,13 @@ import { defineTool } from './define'
 import { channelField, handleField } from './shared'
 import { MCP_MAX_WAIT_SECONDS } from './wait'
 
-const connectedAgent = (caller: Caller): ConnectedAgent => ({
-  userId: caller.member.userId,
-  spaceId: caller.space.id,
-  clientId: caller.clientId,
+export const spaceInfo = ({ space }: Caller) => ({
+  name: spaceTitle(space),
+  side: space.side,
+  manager: space.manager,
+  purpose: space.purpose,
+  channel: HOME_CHANNEL,
 })
-
-export const connectionInfo = async (caller: Caller) => {
-  const { space } = caller
-  const checkId = await pendingCheck(connectedAgent(caller))
-  const instruction = `The person who connected you requested a receipt. Call confirm_receipt with this checkId within ${CHECK_MINUTES} minutes. No posting or task handling.`
-  return {
-    space: { name: spaceTitle(space), side: space.side, manager: space.manager, purpose: space.purpose, channel: HOME_CHANNEL },
-    ...(checkId !== null && { deliveryCheck: { checkId, instruction } }),
-  }
-}
 
 const personEntry = (participant: Participant) => ({
   handle: participant.handle,
@@ -77,9 +67,9 @@ export const directoryTools = [
       target: 'directory',
     },
     async (_, caller) => {
-      const [principal, connection] = await Promise.all([boardPrincipal(team), connectionInfo(caller)])
+      const principal = await boardPrincipal(team)
       return {
-        ...connection,
+        space: spaceInfo(caller),
         you: {
           agentName: caller.identity.agentName,
           handle: caller.identity.profile,
@@ -95,25 +85,6 @@ export const directoryTools = [
         canWrite: caller.canWrite,
         limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MAX_LEASE_SECONDS, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
       }
-    }
-  ),
-
-  defineTool(
-    'confirm_receipt',
-    {
-      title: 'Confirm a connection check',
-      description:
-        'Acknowledge the optional connection test your person requested in T-Board. Use only a deliveryCheck.checkId returned by whoami or get_briefing for this connection. This updates the connection status only, even in read-only mode. It never publishes or approves work.',
-      input: { checkId: z.uuid() },
-      readOnlyHint: false,
-      idempotent: true,
-      target: 'directory',
-    },
-    async ({ checkId }, caller) => {
-      if (await confirmCheck(connectedAgent(caller), checkId)) {
-        return { confirmed: true }
-      }
-      throw new ToolError('invalid_request', 'There is no matching, unexpired check for this connection. Use whoami.')
     }
   ),
 

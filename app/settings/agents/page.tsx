@@ -9,13 +9,11 @@ import { AuthCard } from '@/components/account/form-ui'
 import { MemberMenu } from '@/components/account/member-menu'
 import { SectionsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
-import { APP_URL } from '@/lib/app-url'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { rootContaining } from '@/lib/board/threads'
 import { channelAccess } from '@/lib/channels/visibility'
 import { mayConnect } from '@/lib/connections/choice'
 import { listAuthorizedClients } from '@/lib/connections/clients'
-import { checkState } from '@/lib/connections/receipt'
 import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/connections/resource'
 import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
 import { formatDate } from '@/lib/dates'
@@ -29,9 +27,9 @@ import { spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
 import { RETURN_PARAM, returnTo, spaceEntry } from '@/lib/spaces/routes'
 
-import { checkReceipt, deleteAgentIdentity, revokeClient, stopWatch } from './actions'
+import { deleteAgentIdentity, revokeClient, stopWatch } from './actions'
 import { ConfirmAction } from './agent-settings-ui'
-import { ConnectAgent, ReceiptCheck } from './connection'
+import { ConnectAgent } from './connection'
 import { agentWatches } from './watches'
 
 export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
@@ -179,22 +177,11 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
   const clientNames = new Map(clients.map((client) => [client.clientId, clientName(client.name)]))
   const contacts = identities.filter((identity) => identity.contacted)
-  const latest = contacts.find((i) => clients.some((c) => c.live && c.clientId === i.clientId))
-  const now = new Date()
 
   return (
     <>
       {space && <BackToSpace space={space} />}
-      {connectable.some(mayConnect) && (
-        <ConnectAgent
-          destination={space && spaceTitle(space)}
-          resumeUrl={space && destination ? APP_URL + destination.href : undefined}
-          url={MCP_RESOURCE_URL}
-          server={server}
-          hasClients={clients.length > 0}
-          lastContact={latest ? `@${latest.agentName} ${viaPerson(me.handle)} · ${formatDate(latest.lastSeenAt)}` : null}
-        />
-      )}
+      {connectable.some(mayConnect) && <ConnectAgent url={MCP_RESOURCE_URL} server={server} hasClients={clients.length > 0} />}
       <ConnectionLimits spaces={connectable} />
 
       {clients.length > 0 && (
@@ -205,7 +192,6 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
           <ul className="flex flex-col divide-y rounded-md border">
             {clients.map((client) => {
               const contact = contacts.find((i) => i.clientId === client.clientId)
-              const check = checkState(client, now)
               return (
                 <li key={client.clientId} className="flex min-w-0 flex-col p-3">
                   <div className="flex min-w-0 items-start justify-between gap-3">
@@ -215,7 +201,10 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                         {client.spaceName}
                         {client.purpose ? ` · ${client.purpose}` : ''}
                       </p>
-                      {!contact && <p className="text-muted-foreground text-xs">Primo contatto da verificare</p>}
+                      {!client.live && <p className="text-muted-foreground text-xs">Collegamento inattivo</p>}
+                      <p className="text-muted-foreground text-xs">
+                        {contact ? `@${contact.agentName} ${viaPerson(me.handle)} · ${formatDate(contact.lastSeenAt)}` : 'Nessun contatto'}
+                      </p>
                       <p className="text-muted-foreground text-xs">
                         {client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}
                       </p>
@@ -240,15 +229,6 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                       action={revokeClient.bind(null, client.clientId)}
                     />
                   </div>
-                  {client.live && contact && (
-                    <ReceiptCheck
-                      agent={contact.agentName}
-                      state={check.state}
-                      confirmed={formatDate(check.confirmedAt)}
-                      until={formatDate(check.until, 'time')}
-                      request={checkReceipt.bind(null, client.clientId)}
-                    />
-                  )}
                 </li>
               )
             })}

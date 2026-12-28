@@ -578,9 +578,6 @@ export const spaceConnection = pgTable(
       .references(() => organization.id, { onDelete: 'restrict' }),
     enabled: boolean('enabled').notNull().default(true),
     purpose: text('purpose').notNull(),
-    checkId: text('checkId'),
-    checkRequestedAt: timestamp('checkRequestedAt', { withTimezone: true }),
-    confirmedAt: timestamp('confirmedAt', { withTimezone: true }),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.clientId] }), index('connections_by_space').on(t.organizationId)]

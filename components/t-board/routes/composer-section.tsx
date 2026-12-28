@@ -27,8 +27,6 @@ const greetingIn = async (slug: string, channel: string): Promise<Greeting | nul
         kind,
         role: `${sideTitle(side, space.name)}${manager ? ' · Gestore' : ''}`,
       })),
-    mayConnect: space.canConnect,
-    mayInvite: space.manager,
   }
 }
 

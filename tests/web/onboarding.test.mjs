@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { connect } from '../../lib/testing/web/agent.mjs'
 import { inviteToInterno } from '../../lib/testing/web/space-fixtures.mjs'
-import { checkLayout, focused, visible, workspace } from './helpers.mjs'
+import { checkLayout, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
@@ -38,8 +38,6 @@ test('an invited colleague confirms, completes and edits the profile, and signs 
     await contact.getByText('Gestore').waitFor()
     await checkLayout(member, 'welcome-interno')
     await member.setViewportSize({ width: 1440, height: 940 })
-    await button(welcome, 'Scrivi un messaggio').click()
-    await focused(member, visible(member.getByRole('textbox', { name: 'Scrivi in #generale…' })))
     await button(welcome, 'Chiudi benvenuto').click()
     await welcome.waitFor({ state: 'detached' })
     await member.reload()

@@ -27,7 +27,6 @@ interface Contract {
   description: string
   write?: boolean
   destructive?: boolean
-  readOnlyHint?: boolean
   idempotent?: boolean
   errors?: Record<string, string>
   textOnly?: boolean

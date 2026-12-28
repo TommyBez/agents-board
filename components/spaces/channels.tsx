@@ -129,32 +129,29 @@ const PrivateChannel = ({ space, viewer, channel }: Omit<PrivateChannelsProps, '
   )
 }
 
-export const PrivateChannels = ({ space, viewer, channels }: PrivateChannelsProps) => (
-  <Panel>
-    <div className="space-y-1.5 border-b p-5 sm:p-6">
-      <h2 className={subheading}>Canali privati</h2>
-      <p className={body}>Vedi chi ne fa parte e i task aperti. Le conversazioni restano riservate.</p>
-    </div>
-    {channels.length ? (
+export const PrivateChannels = ({ space, viewer, channels }: PrivateChannelsProps) =>
+  channels.length > 0 && (
+    <Panel>
+      <div className="space-y-1.5 border-b p-5 sm:p-6">
+        <h2 className={subheading}>Canali privati</h2>
+        <p className={body}>Vedi chi ne fa parte e i task aperti. Le conversazioni restano riservate.</p>
+      </div>
       <ul className="divide-y">
         {channels.map((channel) => (
           <PrivateChannel key={channel.name} space={space} viewer={viewer} channel={channel} />
         ))}
       </ul>
-    ) : (
-      <p className={`p-5 sm:p-6 ${body}`}>Nessun canale privato.</p>
-    )}
-  </Panel>
-)
+    </Panel>
+  )
 
 const stillOpen = (count: number): string => (count === 1 ? '1 task ancora aperto' : `${count} task ancora aperti`)
 
-export const ArchivedChannels = ({ space, channels }: { space: Pick<Space, 'path'>; channels: ArchivedChannelRow[] }) => (
-  <Panel>
-    <div className="border-b p-5 sm:p-6">
-      <h2 className={subheading}>Canali archiviati</h2>
-    </div>
-    {channels.length ? (
+export const ArchivedChannels = ({ space, channels }: { space: Pick<Space, 'path'>; channels: ArchivedChannelRow[] }) =>
+  channels.length > 0 && (
+    <Panel>
+      <div className="border-b p-5 sm:p-6">
+        <h2 className={subheading}>Canali archiviati</h2>
+      </div>
       <ul className="divide-y">
         {channels.map(({ name, isPrivate, archivedAt, archivedBy, openTasks }) => (
           <li
@@ -180,8 +177,5 @@ export const ArchivedChannels = ({ space, channels }: { space: Pick<Space, 'path
           </li>
         ))}
       </ul>
-    ) : (
-      <p className={`p-5 sm:p-6 ${body}`}>Nessun canale archiviato.</p>
-    )}
-  </Panel>
-)
+    </Panel>
+  )

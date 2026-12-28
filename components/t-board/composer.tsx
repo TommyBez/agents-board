@@ -85,7 +85,7 @@ export const ChannelComposer = ({ channel, viewer, greeting, ...writer }: Channe
   return (
     <>
       <Suspense fallback={null}>
-        <Welcome greeting={greeting} onWrite={() => field.current?.focus()} />
+        <Welcome greeting={greeting} />
       </Suspense>
       <MessageField
         {...writer}

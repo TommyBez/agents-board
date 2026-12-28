@@ -20,8 +20,6 @@ interface AuthorizedClient {
   spaceName: string
   purpose: string
   live: boolean
-  checkRequestedAt: Date | null
-  confirmedAt: Date | null
 }
 
 export const listAuthorizedClients = async (userId: string): Promise<AuthorizedClient[]> =>
@@ -35,8 +33,6 @@ export const listAuthorizedClients = async (userId: string): Promise<AuthorizedC
       spaceName: grantedConnection.space.name,
       purpose: grantedConnection.connectionPurpose,
       live: grantedConnection.live,
-      checkRequestedAt: grantedConnection.checkRequestedAt,
-      confirmedAt: grantedConnection.confirmedAt,
     })
     .from(grantedConnection)
     .where(eq(grantedConnection.userId, userId))

@@ -1,6 +1,4 @@
-import { ArrowRight, Bot } from 'lucide-react'
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { cache, Suspense } from 'react'
 
 import { Skeleton, SkeletonStatus } from '@/components/skeleton'
@@ -12,12 +10,11 @@ import { OpenWork } from '@/components/spaces/open-work'
 import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
 import { PageHeader } from '@/components/t-board/panel-header'
 import { ViewGrid, ViewMain } from '@/components/t-board/view-frame'
-import { link, Panel, subheading } from '@/components/ui/panel'
+import { Panel, subheading } from '@/components/ui/panel'
 import { channelsForManager } from '@/lib/channels/manage'
 import { isOpen } from '@/lib/spaces/access'
 import { isShared } from '@/lib/spaces/identity'
 import type { Space } from '@/lib/spaces/model'
-import { agentSettingsPath } from '@/lib/spaces/routes'
 
 import { managedSpace } from '../../workspace'
 
@@ -118,12 +115,6 @@ const Purpose = ({ space }: { space: Space }) => (
   <Panel className="space-y-3 p-5 sm:p-6">
     <h2 className={subheading}>Scopo</h2>
     <p className="text-[15px] leading-relaxed wrap-anywhere">{space.purpose}</p>
-    {(space.status === 'active' || space.status === 'draft') && (
-      <Link className={link} href={agentSettingsPath(space.path)}>
-        <Bot size={17} />
-        Collega un agente del team <ArrowRight size={15} />
-      </Link>
-    )}
   </Panel>
 )
 

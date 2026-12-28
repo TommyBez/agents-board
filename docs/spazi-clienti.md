@@ -139,7 +139,7 @@ Per un collega la stessa schermata dice “luca@example.test entra in **Interno*
 
 **5 · Profilo**, solo la prima volta. Nome, cognome e identificativo, con la scritta “Profilo visibile in Aurora”. I pulsanti sono **Entra in Aurora** e, se l’invito lo permette, **Salva e collega un agente**.
 
-**6 · Arrivo.** Si apre **#generale di Aurora** con il benvenuto: lo scopo, chi risponde, **Scrivi un messaggio** e, se l’invito lo permette, **Collega il tuo agente**. Mai un altro spazio.
+**6 · Arrivo.** Si apre **#generale di Aurora**. Il benvenuto mostra lo scopo dello spazio e chi risponde.
 
 ### Quando qualcosa non va
 
