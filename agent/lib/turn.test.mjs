@@ -7,7 +7,7 @@ import { setLevel } from '../../lib/spaces/internal-agents.ts'
 import { devTurns } from '../../lib/testing/dev-turns.mjs'
 import { createMember, testWorkspace } from '../../lib/testing/workspace.mjs'
 
-const { db, team } = await testWorkspace({ sharedBoard: true, channels: ['prodotto'] })
+const { db, team } = await testWorkspace({ channels: ['prodotto'] })
 const admin = { userId: await createMember(db, 'admin', { manager: true }), handle: 'admin', isAdmin: true }
 const luca = { userId: await createMember(db, 'luca'), handle: 'luca', isAdmin: false }
 const { callTool, giveTask, nextTurn, write } = await devTurns(db, admin)

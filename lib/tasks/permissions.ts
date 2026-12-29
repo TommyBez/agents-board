@@ -1,31 +1,21 @@
 import type { MessageView, TaskView } from '@vercel/board'
 
-import { DEV_PROFILE, isDevActorId } from '../agents'
+import { DEV_PROFILE } from '../agents'
 import type { Identities } from '../agents'
 import { actorHandle, isProfileAuthor, namesProfile, profileOf } from '../board/connection'
 import type { Space } from '../spaces/model'
 import { decisionPhase, isOpenDecision } from './decision-state'
 import type { DecisionRecord } from './decision-state'
-import { ASSIGNEE_LABEL } from './labels'
 import { AWAITING_APPROVAL, currentTask, isFinished, isOpen } from './state'
 
 export type TaskRoot = MessageView & { task: TaskView }
 
 export const isTaskRoot = (root: MessageView): root is TaskRoot => Boolean(root.task)
 
-export const taskAssignee = (root: Pick<MessageView, 'labels' | 'task'>): string | null => {
-  const actor = root.task?.for
-  if (isDevActorId(actor)) {
-    return DEV_PROFILE
-  }
-  const profile = typeof actor === 'string' && root.task ? profileOf(actor, root.task.owner) : null
-  if (profile !== null) {
-    return profile
-  }
-  return root.labels[ASSIGNEE_LABEL] ?? null
-}
+export const taskAssignee = ({ task }: Pick<MessageView, 'task'>): string | null =>
+  typeof task?.for === 'string' ? profileOf(task.for, task.owner) : null
 
-export const isDevTask = (root: Pick<MessageView, 'labels' | 'task'>): boolean => taskAssignee(root) === DEV_PROFILE
+export const isDevTask = (root: Pick<MessageView, 'task'>): boolean => taskAssignee(root) === DEV_PROFILE
 
 export interface TaskPerson {
   userId: string

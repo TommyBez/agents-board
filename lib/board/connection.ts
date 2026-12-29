@@ -67,12 +67,7 @@ export const boardPrincipal = async (board: Board): Promise<string> => {
   return await principal
 }
 
-const LOCAL_PRINCIPAL = 'board:client'
-
-export const isLocalPrincipal = (principal: string): boolean => principal === LOCAL_PRINCIPAL
-
-export const profileActor = (principal: string, handle: string): string =>
-  isLocalPrincipal(principal) ? `${principal}:${handle}` : `${principal}+${handle}`
+export const profileActor = (principal: string, handle: string): string => `${principal}+${handle}`
 
 export const profileOf = (actor: string, principal: string): string | null => {
   const prefix = profileActor(principal, '').toLowerCase()
@@ -84,10 +79,7 @@ export const actorHandle = (actor: string): string => actor.split(/[:+/]/u).at(-
 export const sameActor = (a: string | null | undefined, b: string | null | undefined): boolean =>
   typeof a === 'string' && a !== '' && a.toLowerCase() === b?.toLowerCase()
 
-export const namesProfile = (actor: string, handle: string): boolean => {
-  const id = actor.toLowerCase()
-  return id === profileActor(LOCAL_PRINCIPAL, handle) || id.endsWith(`+${handle}`)
-}
+export const namesProfile = (actor: string, handle: string): boolean => actor.toLowerCase().endsWith(`+${handle}`)
 
 export const isProfileAuthor = (
   author: { principal: string; profile: string | null },
@@ -96,9 +88,6 @@ export const isProfileAuthor = (
 ): boolean => {
   if (principal === null || handle === null) {
     return false
-  }
-  if (isLocalPrincipal(principal)) {
-    return author.profile === null && sameActor(author.principal, profileActor(principal, handle))
   }
   return sameActor(author.principal, principal) && sameActor(author.profile, handle)
 }

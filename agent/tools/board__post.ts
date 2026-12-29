@@ -16,7 +16,7 @@ export default defineTool({
     const workspace = await openWorkspace(ctx)
     const channel = channelNamed(workspace, target)
     const { dev, postId } = workspace
-    const message = await dev.post(channel.path, { id: postId, text: await withMentions(workspace, channel, text), noSync: true })
+    const message = await dev(channel).post(channel.path, { id: postId, text: await withMentions(workspace, channel, text), noSync: true })
     return { ok: true, id: message.id }
   },
 })

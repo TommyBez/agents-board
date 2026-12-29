@@ -6,11 +6,11 @@ import { mapInBatches } from '@/lib/batches'
 import { team } from '@/lib/board'
 import { asBoardError } from '@/lib/board/errors'
 
+import { boardPrincipal, profileActor } from '../board/connection'
+import { writeIn } from '../board/grants'
 import { receiversIn } from './actor'
 import type { TaskActor } from './actor'
-import { assigneeRecord } from './assignment'
-import { assertTaskAccess, checkAssignee, checkNeeds, claimToken, followTask } from './commands'
-import { ASSIGNEE_LABEL } from './labels'
+import { assertTaskAccess, checkAssignee, claimToken, followTask } from './commands'
 import { MAX_NEEDS } from './limits'
 import { TaskRefusalError } from './outcomes'
 import { actsInPerson } from './permissions'
@@ -24,13 +24,7 @@ interface StepInput {
   noSync?: boolean
 }
 
-const assignment = async (writer: Board, assignee: string | null, labels?: Record<string, string>) => {
-  const record = await assigneeRecord(team, writer, assignee)
-  return {
-    ...(record.for === null ? {} : { for: record.for }),
-    labels: record.label === null ? labels : { ...labels, [ASSIGNEE_LABEL]: record.label },
-  }
-}
+const assignment = async (assignee: string | null) => (assignee === null ? undefined : profileActor(await boardPrincipal(team), assignee))
 
 export const planBatch = async (actor: TaskActor, channel: string, steps: StepInput[]): Promise<TaskInBatch[]> => {
   const receivers = await receiversIn(actor, channel)
@@ -41,23 +35,19 @@ export const planBatch = async (actor: TaskActor, channel: string, steps: StepIn
   if (steps.some((step) => step.needs.length > MAX_NEEDS || (step.key !== undefined && step.needs.includes(step.key)))) {
     throw new TaskRefusalError('invalid_needs')
   }
-  await checkNeeds(
-    actor,
-    channel,
-    steps.flatMap((step) => step.needs).filter((need) => !keys.has(need))
-  )
   for (const { assignee } of steps) {
     if (assignee !== null) {
       checkAssignee(receivers, assignee)
     }
   }
   return await mapInBatches(steps, 8, async (step) => {
-    const [text, assigned] = await Promise.all([actor.writeText(channel, step.text), assignment(actor.board, step.assignee, step.labels)])
+    const [text, assigned] = await Promise.all([actor.writeText(channel, step.text), assignment(step.assignee)])
     return {
       ...(step.key === undefined ? {} : { key: step.key }),
       text,
       needs: [...new Set(step.needs)].map((need) => (keys.has(need) ? { key: need } : need)),
-      ...assigned,
+      for: assigned,
+      labels: step.labels,
       ...(step.noSync === true ? { noSync: true } : {}),
     }
   })
@@ -113,20 +103,17 @@ const routing = async (actor: TaskActor, channel: string, input: NewTask) => {
   if (input.claim !== undefined && assignee === null && actor.space.side === 'client') {
     throw new TaskRefusalError('task_assigned')
   }
-  const [needs, receivers] = await Promise.all([
-    checkNeeds(actor, channel, input.needs),
-    assignee === null ? null : receiversIn(actor, channel),
-  ])
-  if (assignee !== null && receivers) {
-    checkAssignee(receivers, assignee)
+  if (assignee !== null) {
+    checkAssignee(await receiversIn(actor, channel), assignee)
   }
   if (input.claim !== undefined && assignee !== null && assignee !== actor.profile) {
     throw new TaskRefusalError('claim_assigned')
   }
   return {
-    needs,
+    needs: [...new Set(input.needs)],
     claim: input.claim === undefined ? {} : { claim: true, lease: input.claim, token: claimToken(actor) },
-    ...(await assignment(actor.board, assignee, input.labels)),
+    for: await assignment(assignee),
+    labels: input.labels,
   }
 }
 
@@ -162,7 +149,10 @@ export const promoteThread = async (actor: TaskActor, original: MessageView, id:
   }
   const route = await routing(actor, original.channel, input)
   await assertTaskAccess(actor, original.channel)
-  const created = await actor.board.tasks.create({ re: original.id }, { needs: route.needs, for: route.for, ...route.claim })
+  const created = await writeIn(actor.board, actor.profile, original.channel).tasks.create(
+    { re: original.id },
+    { needs: route.needs, for: route.for, ...route.claim }
+  )
   const devStarted = await tasksCreated(actor, [created.task])
   let labeled = true
   if (route.labels && Object.keys(route.labels).length) {

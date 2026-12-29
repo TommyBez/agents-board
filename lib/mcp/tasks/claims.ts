@@ -1,10 +1,6 @@
 import 'server-only'
-import type { ThreadSummaryView } from '@vercel/board'
-
 import { asBoardError } from '@/lib/board/errors'
-import { collectPages } from '@/lib/board/pages'
-import { claimTask } from '@/lib/tasks/commands'
-import { isTaskRoot, taskPermissions } from '@/lib/tasks/permissions'
+import { assertTaskAccess, claimToken, claimTask, taskRootOf } from '@/lib/tasks/commands'
 import type { TaskRoot } from '@/lib/tasks/permissions'
 import { taskQueuePage } from '@/lib/tasks/queue'
 
@@ -12,9 +8,6 @@ import type { Caller } from '../context'
 import { ToolError } from '../errors'
 import { callerActor, readTaskRoot } from './access'
 
-const CLAIM_SCAN_PAGES = 10
-const CLAIM_PAGE = 50
-const CLAIM_ATTEMPTS = 10
 const LOST_RACES = new Set(['task_claimed', 'task_assigned', 'task_waiting', 'task_blocked', 'task_finished'])
 
 export const claimInfo = (until: string, epoch: number) => {
@@ -22,69 +15,12 @@ export const claimInfo = (until: string, epoch: number) => {
   return { until, epoch, renewWithinSeconds: Math.floor(seconds * 0.6) }
 }
 
-const candidatesFor = async (caller: Caller, channel: string, key?: string) => {
-  const label = key === undefined || key === '' ? undefined : [key]
-  const actor = callerActor(caller)
-  const identities = await caller.identities()
-  const claimable = ({ message }: ThreadSummaryView) =>
-    isTaskRoot(message) && taskPermissions(message, actor, { identities }).claim ? [message] : []
-  const direct = await taskQueuePage(
-    caller.board,
-    {
-      channel,
-      state: 'ready',
-      label,
-      limit: CLAIM_ATTEMPTS,
-    },
-    caller.identity.profile
-  )
-  const roots = direct.tasks.flatMap(claimable)
-  if (roots.length) {
-    return { roots, ready: direct.tasks.length, exhausted: direct.next === null }
+const claimLabel = (label: string) => {
+  const separator = label.indexOf('=')
+  if (separator <= 0 || separator === label.length - 1) {
+    throw new ToolError('invalid_request', 'Use a label in the form key=value.')
   }
-
-  let ready = 0
-  const { items, next } = await collectPages(
-    async (after) => {
-      const page = await taskQueuePage(caller.board, {
-        channel,
-        state: 'ready',
-        label,
-        limit: CLAIM_PAGE,
-        after,
-      })
-      ready += page.tasks.length
-      return { items: page.tasks.flatMap(claimable), cursor: page.next }
-    },
-    { maxItems: CLAIM_ATTEMPTS, maxPages: CLAIM_SCAN_PAGES }
-  )
-  return { roots: items.slice(0, CLAIM_ATTEMPTS), ready, exhausted: next === null }
-}
-
-const nothingClaimed = ({ roots, ready, exhausted }: Awaited<ReturnType<typeof candidatesFor>>) => {
-  if (roots.length) {
-    return 'contention'
-  }
-  if (!exhausted) {
-    return 'scan_limit'
-  }
-  return ready === 0 ? 'queue_empty' : 'none_for_you'
-}
-
-const firstClaimed = async <Claimed>(claim: (root: TaskRoot) => Promise<Claimed>, candidates: TaskRoot[]): Promise<Claimed | null> => {
-  const candidate = candidates.at(0)
-  if (!candidate) {
-    return null
-  }
-  try {
-    return await claim(candidate)
-  } catch (error) {
-    const board = asBoardError(error)
-    if (!board || !LOST_RACES.has(board.code)) {
-      throw error
-    }
-  }
-  return await firstClaimed(claim, candidates.slice(1))
+  return { [label.slice(0, separator)]: label.slice(separator + 1) }
 }
 
 export const claimNext = async (caller: Caller, input: { id?: string; channel?: string; label?: string; lease: number }) => {
@@ -97,10 +33,30 @@ export const claimNext = async (caller: Caller, input: { id?: string; channel?: 
   if (channel === undefined) {
     throw new ToolError('invalid_request', 'Pass a task id or a channel.')
   }
-  const candidates = await candidatesFor(caller, caller.channel(channel), label)
-  const claimed = await firstClaimed(claim, candidates.roots)
-  if (claimed) {
-    return claimed
+  const path = caller.channel(channel)
+  const filter = label === undefined || label === '' ? {} : { labels: [label], match: claimLabel(label) }
+  const query = { channel: path, state: 'ready' as const, label: filter.labels, limit: 1 }
+  await assertTaskAccess(actor, path)
+  if (actor.space.side === 'team') {
+    const next = await actor.board.tasks.claim({ channel: path, label: filter.match, lease, token: claimToken(actor) })
+    if (next) {
+      return { claimed: true as const, claim: next }
+    }
+  } else {
+    const { tasks } = await taskQueuePage(actor.board, query, actor.profile)
+    const direct = tasks.at(0)
+    if (direct) {
+      try {
+        return await claim(taskRootOf(direct.message))
+      } catch (error) {
+        const board = asBoardError(error)
+        if (!board || !LOST_RACES.has(board.code)) {
+          throw error
+        }
+        return { claimed: false as const, task: null, reason: 'contention' }
+      }
+    }
   }
-  return { claimed: false as const, task: null, reason: nothingClaimed(candidates), readyLookedAt: candidates.ready }
+  const { tasks } = await actor.board.tasks.list(query)
+  return { claimed: false as const, task: null, reason: tasks.length ? 'none_for_you' : 'queue_empty' }
 }

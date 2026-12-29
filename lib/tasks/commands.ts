@@ -4,14 +4,12 @@ import { createHmac } from 'node:crypto'
 import type { Board, HeldTask, MessageView } from '@vercel/board'
 
 import { DEV_PROFILE, SYSTEM_HANDLE } from '@/lib/agents'
-import { mapInBatches } from '@/lib/batches'
 import { team } from '@/lib/board'
-import { actorHandle, sameActor } from '@/lib/board/connection'
-import { rootContaining } from '@/lib/board/threads'
-import { channelAccess, readableChannel } from '@/lib/channels/visibility'
+import { actorHandle, profileActor } from '@/lib/board/connection'
+import { writeIn } from '@/lib/board/grants'
+import { readableChannel } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { devTaskChanged } from '@/lib/dev-agent/app'
-import { devActor } from '@/lib/dev-agent/identity'
 import { participants, withExactMentions } from '@/lib/spaces/directory'
 import { contactOf } from '@/lib/spaces/membership'
 import type { Contact } from '@/lib/spaces/membership'
@@ -20,11 +18,9 @@ import { planReminder } from '@/lib/spaces/reminders'
 
 import { receiversIn } from './actor'
 import type { TaskActor } from './actor'
-import { assigneeRecord } from './assignment'
-import type { AssigneeRecord } from './assignment'
 import { askDecision, closeDecisions, currentDecision, withdrawDecision } from './decisions'
 import type { Decision, Proposal } from './decisions'
-import { ASSIGNEE_LABEL, FIELD_KEYS, fieldCondition, fieldLabels, invalidFieldLabels, taskFields } from './labels'
+import { FIELD_KEYS, fieldCondition, fieldLabels, invalidFieldLabels, taskFields } from './labels'
 import type { TaskFields } from './labels'
 import { DIRECT_COMPLETION_LEASE_SECONDS, MAX_NEEDS } from './limits'
 import { TaskRefusalError } from './outcomes'
@@ -134,36 +130,6 @@ export const checkAssignee = (receivers: Participant[], assignee: string) => {
   }
 }
 
-export const checkNeeds = async (actor: TaskViewer, channel: string, needs: string[], self?: string): Promise<string[]> => {
-  const unique = [...new Set(needs)]
-  if (!unique.length) {
-    return unique
-  }
-  const access = await channelAccess(db, actor.person.userId, { organizationId: actor.space.id })
-  const dependencies = await mapInBatches(unique, 8, async (id) => ({ id, dependency: await rootContaining(id, access) }))
-  for (const { id, dependency } of dependencies) {
-    if (id === self) {
-      refuse('invalid_needs')
-    }
-    if (!dependency) {
-      refuse('not_found', id)
-    }
-    if (!dependency.task) {
-      refuse('not_a_task', id)
-    }
-    if (dependency.id !== id) {
-      refuse('need_is_reply')
-    }
-    if (dependency.deleted) {
-      refuse('invalid_needs')
-    }
-    if (dependency.channel !== channel) {
-      refuse('need_in_other_channel', id)
-    }
-  }
-  return unique
-}
-
 export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: string | null, expected?: string | null, reads = true) => {
   const can = await permissionsOn(actor, root, reads)
   if (!can.assign) {
@@ -178,7 +144,7 @@ export const assignTask = async (actor: TaskActor, root: TaskRoot, assignee: str
   if (assignee === DEV_PROFILE) {
     return await handToDev(actor, root)
   }
-  const task = await recordAssignee(actor, root, await assigneeRecord(team, actor.board, assignee))
+  const task = await recordAssignee(root, assignee)
   if (isDevTask(root)) {
     await takeQuestionFromDev(actor, root)
   }
@@ -205,24 +171,17 @@ export const passQuestion = async (space: Pick<Space, 'id'>, { id, channel: path
   }
 }
 
-export const recordAssignee = async (actor: Pick<TaskActor, 'board'>, root: TaskRoot, record: AssigneeRecord): Promise<MessageView> => {
-  const label = root.labels[ASSIGNEE_LABEL] ?? null
-  if (label !== record.label) {
-    await actor.board.label(root.id, {
-      ...(record.label === null ? { unset: [ASSIGNEE_LABEL] } : { set: { [ASSIGNEE_LABEL]: record.label } }),
-      if: { [ASSIGNEE_LABEL]: label },
-    })
-  }
-  const reserved = record.for === null ? root.task.for === null : sameActor(root.task.for, record.for)
-  return reserved ? root : await team.tasks.assign(root.id, record.for)
-}
+const recordAssignee = async (root: TaskRoot, assignee: string | null): Promise<MessageView> =>
+  taskAssignee(root) === assignee
+    ? root
+    : await team.tasks.assign(root.id, assignee === null ? null : profileActor(root.task.owner, assignee))
 
 const handToDev = async (actor: TaskActor, root: TaskRoot) => {
   const current = root.task.state === 'failed' ? taskRootOf(await team.tasks.reopen(root.id)) : root
   if (stopOf(root)?.kind === 'question') {
     await actor.board.label(root.id, { set: { [ANSWERER_LABEL]: actor.person.handle } })
   }
-  const task = await recordAssignee(actor, current, { for: devActor(root.task.owner), label: null })
+  const task = await recordAssignee(current, DEV_PROFILE)
   return await changed(actor, root, task, actor.person.userId)
 }
 
@@ -261,8 +220,9 @@ export const setNeeds = async (actor: TaskActor, root: TaskRoot, needs: string[]
   if (needs.length > MAX_NEEDS) {
     refuse('invalid_needs')
   }
-  const ids = await checkNeeds(actor, root.channel, needs, root.id)
-  return await changed(actor, root, await ownerBoard(actor, root).tasks.needs(root.id, ids))
+  const owner = ownerBoard(actor, root)
+  const board = writeIn(owner, owner === team ? null : actor.profile, root.channel)
+  return await changed(actor, root, await board.tasks.needs(root.id, [...new Set(needs)]))
 }
 
 export const cancelTask = async (actor: TaskActor, root: TaskRoot, reason: string, reads = true) => {
@@ -304,7 +264,7 @@ const reopen = async (actor: TaskActor, root: TaskRoot) => {
     return await handToDev(actor, root)
   }
   const reopened = taskRootOf(await team.tasks.reopen(root.id))
-  return await changed(actor, root, await recordAssignee(actor, reopened, { for: null, label: null }))
+  return await changed(actor, root, await recordAssignee(reopened, null))
 }
 
 const refuseClaim: (actor: TaskActor, root: TaskRoot) => never = (actor, root) => {
@@ -374,8 +334,8 @@ export const completeNow = async (actor: TaskActor, root: TaskRoot, result: stri
   if (!can.complete) {
     refuse(root.task.state === 'ready' ? 'task_assigned' : stateRefusal(root.task.state))
   }
-  if (isDevTask(root) && root.task.for !== null) {
-    await changed(actor, root, await recordAssignee(actor, root, { for: null, label: DEV_PROFILE }))
+  if (isDevTask(root)) {
+    await changed(actor, root, await recordAssignee(root, actor.profile))
   }
   const claim = await actor.board.tasks.claim(root.id, { lease: DIRECT_COMPLETION_LEASE_SECONDS, token: claimToken(actor) })
   return await changed(actor, root, await claim.complete(result))

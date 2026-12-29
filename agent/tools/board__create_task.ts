@@ -2,13 +2,13 @@ import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 
 import { MAX_HANDLE_INPUT } from '../../lib/accounts/handles'
+import { profileActor } from '../../lib/board/connection'
 import { MAX_TASK_TEXT } from '../../lib/board/limits'
 import { messageIdSchema } from '../../lib/inputs'
-import { assigneeRecord } from '../../lib/tasks/assignment'
-import { ASSIGNEE_LABEL, fieldLabels, MAX_PROJECT, PRIORITIES, validFields } from '../../lib/tasks/labels'
+import { fieldLabels, MAX_PROJECT, PRIORITIES, validFields } from '../../lib/tasks/labels'
 import { MAX_NEEDS } from '../../lib/tasks/limits'
 import { assigneeIn, withMentions } from '../lib/recipients'
-import { channelNamed, openWorkspace, placeInput, threadIn } from '../lib/workspace'
+import { channelNamed, openWorkspace, placeInput } from '../lib/workspace'
 
 export default defineTool({
   description: [
@@ -34,15 +34,13 @@ export default defineTool({
   async execute({ text, assignee, needs, fields, ...target }, ctx) {
     const workspace = await openWorkspace(ctx)
     const channel = channelNamed(workspace, target)
-    const { dev, postId } = workspace
-    await Promise.all(needs.map(async (id) => await threadIn(workspace, id, { limit: 1 })))
-    const record = await assigneeRecord(dev, dev, assignee === undefined ? null : await assigneeIn(channel, assignee))
-    const { task } = await dev.tasks.create(channel.path, {
+    const { postId } = workspace
+    const { task } = await workspace.dev(channel).tasks.create(channel.path, {
       id: postId,
       text: await withMentions(workspace, channel, text),
-      for: record.for,
+      for: assignee === undefined ? undefined : profileActor(workspace.principal, await assigneeIn(channel, assignee)),
       needs,
-      labels: { ...(fields && fieldLabels(fields)), ...(record.label !== null && { [ASSIGNEE_LABEL]: record.label }) },
+      labels: fields && fieldLabels(fields),
       noSync: true,
     })
     return { ok: true, id: task.id }

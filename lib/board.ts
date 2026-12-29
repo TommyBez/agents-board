@@ -1,7 +1,6 @@
 import 'server-only'
 import { board } from '@vercel/board'
 import type { Board } from '@vercel/board'
-import { local } from '@vercel/board/backend-local'
 
 import { actorHandle, BOARD_CACHE, boardDeployment, sharedBoardOptions } from './board/connection'
 import { pages } from './board/pages'
@@ -13,7 +12,13 @@ const connect = (): Board => {
   const deployment = boardDeployment()
   const watchers = deployment.watchers ? { basePath: BOARD_PATH, watch: boardWatchers } : {}
   if (deployment.mode === 'local') {
-    return board({ backend: local(), ...watchers })
+    return board({
+      name: 'local',
+      team: 'team_local',
+      fetch: () => {
+        throw new Error('Use pnpm dev or set BOARD_URL to a local Board server.')
+      },
+    })
   }
   return board({ ...sharedBoardOptions(), ...watchers })
 }

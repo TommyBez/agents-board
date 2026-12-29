@@ -6,7 +6,7 @@ import { setLevel } from '../../lib/spaces/internal-agents.ts'
 import { addColleague, createPilot } from '../../lib/testing/spaces.mjs'
 import { createMember, grantAccess, joinChannel, makePrivate, registerChannel, testWorkspace } from '../../lib/testing/workspace.mjs'
 
-const { db, team } = await testWorkspace({ sharedBoard: true, channels: ['riservato', 'direzione'] })
+const { db, team } = await testWorkspace({ channels: ['riservato', 'direzione'] })
 const { path: aurora, space: auroraSpace, customer: giulia } = await createPilot(db)
 const luca = await addColleague(db, auroraSpace, 'luca')
 await setLevel(db, auroraSpace.id, 'dev', 'team')
@@ -278,4 +278,46 @@ test('Dev does nothing without a person who may give it work', async () => {
   const input = { threadId: 'altrove', messageId: 'altrove', channel: aurora, userId: giver.userId }
   const { status } = await prepareDispatch(db, {}, await recordMessage(db, input))
   assert.equal(status, 'refused')
+})
+
+test('Dev cannot cancel a reminder in a channel unavailable to the current principal', async () => {
+  const testRoot = await team.as('luca').post(trattativa, 'Promemoria')
+  const reminder = await run('schedule', { channel: 'trattativa', text: 'audit', in: '1h' }, askedBy(luca, testRoot))
+  const visible = await run('schedules')
+  assert.equal(
+    visible.schedules.some((s) => s.id === reminder.id),
+    false
+  )
+  await assert.rejects(run('cancel_schedule', { id: reminder.id }), /programmato tu/u)
+  assert.deepEqual(await run('cancel_schedule', { id: reminder.id }, askedBy(luca, testRoot)), { ok: true })
+})
+
+test('Dev cannot add a dependency from another readable channel', async () => {
+  const { id } = await run('create_task', { channel: 'generale', text: 'Preparare' })
+  await assert.rejects(
+    run('create_task', { channel: 'testi', text: 'Pubblicare', needs: [id] }),
+    (error) => error.status === 400 || error.status === 404
+  )
+})
+
+test('Dev can reach a channel beyond a single Board permission header', async () => {
+  const names = Array.from({ length: 130 }, (_, i) => `redazione-${i}`)
+  await Promise.all(
+    names.map(async (name) => {
+      await registerChannel(db, { path: name, name })
+    })
+  )
+  const channel = names.at(-1)
+  const { id } = await run('post', { channel, text: 'Bozza' })
+  const read = await run('read', { thread: id })
+  assert.equal(read.channel, channel)
+  await run('react', { id, emoji: 'eyes' })
+  const task = await run('create_task', { channel, text: 'Controlla' })
+  const page = await run('tasks', { channel })
+  assert.ok(page.tasks.some((row) => row.id === task.id))
+  await assert.rejects(run('tasks'), /Indica un canale/u)
+  const reminder = await run('schedule', { channel, text: 'Rileggi', in: '1h' })
+  const visible = await run('schedules')
+  assert.ok(visible.schedules.some((schedule) => schedule.id === reminder.id))
+  assert.deepEqual(await run('cancel_schedule', { id: reminder.id }), { ok: true })
 })
