@@ -9,6 +9,7 @@ import { MCP_RESOURCE_URL } from '@/lib/connections/resource'
 import { db } from '@/lib/db'
 import { workspaceId } from '@/lib/queue'
 
+import { findSpaceGrant } from '../context'
 import { checkGrant, currentGrant, tokenOf } from '../grant'
 import { eventSchemas, isEventName, matches, MESSAGE_POSTED, parseFilters } from './contract'
 import type { Filters, PointerNotice } from './contract'
@@ -16,7 +17,6 @@ import { eventsEnabled } from './source'
 
 const principalSchema = z.strictObject({
   workspace: z.string(),
-  organizationId: z.string(),
   resource: z.string(),
   userId: z.string(),
   clientId: z.string(),
@@ -44,7 +44,6 @@ export const getPrincipal = async (auth: AuthInfo) => {
   }
   return JSON.stringify({
     workspace: workspaceId(),
-    organizationId: grant.space.id,
     resource: MCP_RESOURCE_URL,
     userId: token.userId,
     clientId: token.clientId,
@@ -53,35 +52,73 @@ export const getPrincipal = async (auth: AuthInfo) => {
   })
 }
 
-const currentOwner = async (principal: string) => {
+const currentOwnerGrant = async (principal: string) => {
   const owner = eventOwner(principal)
   const grant = await currentGrant(owner.userId, owner.clientId)
-  if (!grant.ok || !grant.member.onboarded || grant.space.id !== owner.organizationId) {
+  if (!grant.ok || !grant.member.onboarded) {
     return null
   }
-  return isCurrentConsent(owner, { id: grant.consentId, updatedAt: grant.authorizedAt }) ? owner : null
+  if (!isCurrentConsent(owner, { id: grant.consentId, updatedAt: grant.authorizedAt })) {
+    return null
+  }
+  return { owner, grant }
 }
 
-const ownerAccess = async (principal: string) => {
-  const owner = await currentOwner(principal)
-  return owner ? await channelAccess(db, owner.userId, owner) : null
-}
+const accessIn = async (owner: EventOwner, organizationId: string) =>
+  await channelAccess(db, owner.userId, { organizationId, clientId: owner.clientId })
 
-export const resolveFilters = async (principal: string, name: string, args: unknown): Promise<Filters | null> => {
-  const filters = parseFilters(name, args)
-  const access = await ownerAccess(principal)
-  if (!access || (filters.channel !== undefined && !access.named(filters.channel))) {
+const finalizeInSpace = async (owner: EventOwner, space: { id: string; path: string }, filters: Filters): Promise<Filters | null> => {
+  const access = await accessIn(owner, space.id)
+  if (filters.channel !== undefined && !access.named(filters.channel)) {
     return null
   }
   if (filters.thread_id === undefined) {
-    return filters
+    return { ...filters, space: space.path }
   }
   const root = await rootContaining(filters.thread_id, access)
   if (!root) {
     return null
   }
   const { name: channel } = access.at(root.channel)
-  return filters.channel === undefined || filters.channel === channel ? { ...filters, thread_id: root.id, channel } : null
+  return filters.channel === undefined || filters.channel === channel
+    ? { ...filters, space: space.path, thread_id: root.id, channel }
+    : null
+}
+
+export const resolveFilters = async (principal: string, name: string, args: unknown): Promise<Filters | null> => {
+  const filters = parseFilters(name, args)
+  const current = await currentOwnerGrant(principal)
+  if (!current) {
+    return null
+  }
+  const { owner, grant } = current
+  if (filters.space !== undefined) {
+    const matched = findSpaceGrant(grant.spaces, filters.space)
+    return matched ? await finalizeInSpace(owner, matched.space, filters) : null
+  }
+  if (grant.spaces.length === 1) {
+    const [only] = grant.spaces
+    return await finalizeInSpace(owner, only.space, filters)
+  }
+  if (filters.thread_id === undefined) {
+    return null
+  }
+  const threadId = filters.thread_id
+  const candidates = await Promise.all(
+    grant.spaces.map(async (entry) => {
+      const access = await accessIn(owner, entry.space.id)
+      const root = await rootContaining(threadId, access).catch(() => null)
+      return root ? { space: entry.space, access, root } : null
+    })
+  )
+  const found = candidates.find((item) => item !== null)
+  if (!found) {
+    return null
+  }
+  const { name: channel } = found.access.at(found.root.channel)
+  return filters.channel === undefined || filters.channel === channel
+    ? { ...filters, space: found.space.path, thread_id: found.root.id, channel }
+    : null
 }
 
 export const mayDeliver = async (principal: string, args: unknown, notice: PointerNotice): Promise<boolean> => {
@@ -89,10 +126,18 @@ export const mayDeliver = async (principal: string, args: unknown, notice: Point
   if (!matches(filters, notice)) {
     return false
   }
-  const access = await ownerAccess(principal)
+  const current = await currentOwnerGrant(principal)
+  if (!current) {
+    return false
+  }
+  const spaceGrant = current.grant.spaces.find(({ space }) => space.path === notice.data.space)
+  if (!spaceGrant) {
+    return false
+  }
+  const access = await accessIn(current.owner, spaceGrant.space.id)
   const { channel_name, thread_id } = notice.data
-  const channel = access?.named(channel_name)
-  if (!access || !channel) {
+  const channel = access.named(channel_name)
+  if (!channel) {
     return false
   }
   if (filters.thread_id === undefined) {

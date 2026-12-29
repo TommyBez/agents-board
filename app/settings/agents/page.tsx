@@ -9,16 +9,17 @@ import { AuthCard } from '@/components/account/form-ui'
 import { MemberMenu } from '@/components/account/member-menu'
 import { SectionsSkeleton } from '@/components/account/skeletons'
 import { Skeleton } from '@/components/skeleton'
-import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { mentionsAsHandles } from '@/lib/board/mention-text'
 import { rootContaining } from '@/lib/board/threads'
 import { channelAccess } from '@/lib/channels/visibility'
 import { mayConnect } from '@/lib/connections/choice'
 import { listAuthorizedClients } from '@/lib/connections/clients'
+import type { AuthorizedClient } from '@/lib/connections/clients'
 import { MCP_RESOURCE_URL, MCP_SERVER_NAME } from '@/lib/connections/resource'
-import { MCP_WRITE_SCOPE, scopeLabel } from '@/lib/connections/scopes'
+import { scopeLabel } from '@/lib/connections/scopes'
 import { formatDate } from '@/lib/dates'
 import { db } from '@/lib/db'
+import { REPOSITORY_SLUG } from '@/lib/dev-agent/repository'
 import { listIdentitiesOf } from '@/lib/mcp/identity'
 import { viaPerson } from '@/lib/mentions'
 import { snippet } from '@/lib/messages/snippet'
@@ -26,22 +27,21 @@ import { requireOnboardedUser } from '@/lib/session'
 import { reachableSpaces } from '@/lib/spaces/access'
 import { spaceTitle } from '@/lib/spaces/model'
 import type { Space } from '@/lib/spaces/model'
-import { agentSettingsPath, RETURN_PARAM, returnTo, spaceEntry } from '@/lib/spaces/routes'
+import { RETURN_PARAM, returnTo, spaceEntry } from '@/lib/spaces/routes'
 import { cn } from '@/lib/utils'
 
 import { deleteAgentIdentity, revokeClient, stopWatch } from './actions'
 import { ConfirmAction } from './agent-settings-ui'
 import { ConnectAgent } from './connection'
+import { SpacePermissions } from './space-permissions'
 import { agentWatches } from './watches'
 
 export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
 
-type AuthorizedClient = Awaited<ReturnType<typeof listAuthorizedClients>>[number]
+const INSTALL_PLUGIN = `claude plugin marketplace add ${REPOSITORY_SLUG} && claude plugin install t-board@t-board`
+
 type OwnedIdentity = Awaited<ReturnType<typeof listIdentitiesOf>>[number]
 type AgentWatch = Awaited<ReturnType<typeof agentWatches>>[number]
-
-const belongsToClient = (entry: { clientId: string; organizationId: string }, client: AuthorizedClient) =>
-  entry.clientId === client.clientId && entry.organizationId === client.spaceId
 
 const watchedThread = cache(
   async (id: string, userId: string, organizationId: string) =>
@@ -103,6 +103,7 @@ const WatchItem = ({ watch, app, userId, showHeading = false, spaceName }: Watch
         </span>
       )}
       <span>
+        {!showHeading && spaceName !== undefined && `${spaceName} · `}
         {watch.scope} ·{' '}
         {watch.href === null ? (
           watch.target
@@ -141,33 +142,122 @@ const BackToSpace = ({ space }: { space: Space }) => (
   </Link>
 )
 
-const SpaceFilter = ({ spaces, current }: { spaces: Space[]; current?: Space }) => (
-  <nav aria-label="Filtra per spazio" className="bg-muted flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg p-1">
-    <Link
-      href={ACCOUNT_PATHS.agents}
-      aria-current={current === undefined ? 'page' : undefined}
-      className="filter-btn aria-[current=page]:text-primary max-w-full wrap-anywhere aria-[current=page]:bg-white aria-[current=page]:shadow-sm"
-    >
-      Tutti gli spazi
-    </Link>
-    {spaces.map((entry) => (
-      <Link
-        key={entry.id}
-        href={agentSettingsPath(entry.path)}
-        aria-current={current?.id === entry.id ? 'page' : undefined}
-        className="filter-btn aria-[current=page]:text-primary max-w-full wrap-anywhere aria-[current=page]:bg-white aria-[current=page]:shadow-sm"
-      >
-        {spaceTitle(entry)}
-      </Link>
-    ))}
-  </nav>
-)
-
 const ConnectionLimits = ({ spaces }: { spaces: Space[] }) => {
   if (spaces.length === 0) {
     return <output className="block text-sm">Non hai spazi attivi.</output>
   }
-  return spaces.every(({ canConnect }) => !canConnect) && <output className="block text-sm">Collegamenti disabilitati dal gestore.</output>
+  if (spaces.every(({ canConnect }) => !canConnect)) {
+    return <output className="block text-sm">Collegamenti disabilitati dal gestore.</output>
+  }
+  if (!spaces.some(mayConnect)) {
+    return <output className="block text-sm">Nessuno spazio attivo in cui collegare agenti.</output>
+  }
+  return null
+}
+
+const OriginSpaceNotice = ({ space }: { space: Space }) => {
+  if (mayConnect(space)) {
+    return null
+  }
+  const message = space.canConnect
+    ? `In ${spaceTitle(space)} non è possibile collegare agenti finché lo spazio non è attivo.`
+    : `In ${spaceTitle(space)} i collegamenti sono disabilitati dal gestore.`
+  return <output className="bg-muted text-muted-foreground block rounded-lg px-3.5 py-2.5 text-sm">{message}</output>
+}
+
+interface ClientCardProps {
+  client: AuthorizedClient
+  spaces: Space[]
+  identities: OwnedIdentity[]
+  watches: AgentWatch[]
+  handle: string
+  userId: string
+  spaceNameById: ReadonlyMap<string, string>
+}
+
+const ClientCard = ({ client, spaces, identities, watches, handle, userId, spaceNameById }: ClientCardProps) => {
+  const app = clientName(client.name)
+  const linked = identities.filter((identity) => identity.clientId === client.clientId)
+  const clientWatches = watches.filter((watch) => watch.clientId === client.clientId)
+  const configuredIds = new Set(client.spaces.map(({ spaceId }) => spaceId))
+  const reachableById = new Map(spaces.map((space) => [space.id, space]))
+  const availableSpaces = spaces
+    .filter((space) => mayConnect(space) && !configuredIds.has(space.id))
+    .map((space) => ({ spaceId: space.id, spaceName: spaceTitle(space) }))
+
+  return (
+    <li className="flex min-w-0 flex-col rounded-xl border p-4">
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="truncate text-sm font-semibold">{app}</p>
+          <p className="text-muted-foreground text-xs">
+            Autorizzata il {formatDate(client.authorizedAt)}
+            {!linked.some((identity) => identity.contacted) && ' · In attesa di contatto'}
+          </p>
+        </div>
+        <ConfirmAction
+          label="Revoca"
+          name={app}
+          title="Revocare l’accesso?"
+          consequence="L’applicazione e i suoi agenti perderanno l’accesso a tutti gli spazi. I loro invii programmati verranno annullati."
+          action={revokeClient.bind(null, client.clientId)}
+        />
+      </div>
+
+      <SpacePermissions
+        clientId={client.clientId}
+        canGrantWrite={client.canGrantWrite}
+        spaces={client.spaces.map((entry) => {
+          const reachable = reachableById.get(entry.spaceId)
+          return {
+            spaceId: entry.spaceId,
+            spaceName: spaceTitle({ id: entry.spaceId, name: entry.spaceName }),
+            spaceHref: reachable ? spaceEntry(reachable) : undefined,
+            spaceStatus: entry.spaceStatus,
+            spaceCanConnect: entry.spaceCanConnect,
+            access: entry.access,
+            enabled: entry.enabled,
+            live: entry.live,
+          }
+        })}
+        availableSpaces={availableSpaces}
+      />
+
+      {linked.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2 border-t pt-3">
+          <p className="eyebrow">Identità</p>
+          <ul className="flex flex-col divide-y">
+            {linked.map((identity) => (
+              <Identity key={identity.profile} identity={identity} handle={handle} spaceName={spaceNameById.get(identity.organizationId)} />
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {clientWatches.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2 border-t pt-3">
+          <p className="eyebrow">Notifiche</p>
+          <ul className="flex flex-col divide-y">
+            {clientWatches.map((watch) => (
+              <WatchItem key={watch.id} watch={watch} app={app} userId={userId} spaceName={spaceNameById.get(watch.organizationId)} />
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <details className="group text-muted-foreground mt-3 border-t pt-2.5 text-xs">
+        <summary className="hover:text-foreground focus-visible:outline-ring inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm pr-2 focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+          Dettagli OAuth
+        </summary>
+        <ul className="mt-1.5 list-disc pl-4">
+          {client.scopes.map((scope) => (
+            <li key={scope}>{scopeLabel(scope)}</li>
+          ))}
+        </ul>
+      </details>
+    </li>
+  )
 }
 
 const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
@@ -175,106 +265,72 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const path = query[RETURN_PARAM] ?? ''
   const destination = returnTo(path, { agents: true })
   const me = await requireOnboardedUser(destination)
-  const [spaces, allClients, allIdentities, allWatches] = await Promise.all([
+  const [spaces, clients, identities, watches] = await Promise.all([
     reachableSpaces(db, me.userId),
     listAuthorizedClients(me.userId),
     listIdentitiesOf(me.userId),
     agentWatches(me.userId),
   ])
-  const space = path ? spaces.find((s) => s.path === path) : undefined
-  if (path && !space) {
+  const originSpace = path ? spaces.find((s) => s.path === path) : undefined
+  if (path && !originSpace) {
     notFound()
   }
-  const connectable = space ? [space] : spaces
-  const clients = allClients.filter((c) => !space || c.spaceId === space.id)
-  const server = space && clients.length < allClients.length ? `${MCP_SERVER_NAME}-${space.path.slice(-8)}` : MCP_SERVER_NAME
-  const identities = allIdentities.filter((i) => !space || i.organizationId === space.id)
-  const watches = allWatches.filter((w) => !space || w.organizationId === space.id)
-  const unlinked = identities.filter((identity) => !clients.some((client) => belongsToClient(identity, client)))
-  const orphanWatches = watches.filter((watch) => !clients.some((client) => belongsToClient(watch, client)))
+  const spaceNameById = new Map(spaces.map((space) => [space.id, spaceTitle(space)]))
+  const connectableSpaces = spaces.filter(mayConnect)
+  const blockedSpaces = spaces.filter((s) => s.status === 'active' && !s.canConnect).map(spaceTitle)
+  const clientIds = new Set(clients.map(({ clientId }) => clientId))
+  const unlinked = identities.filter((identity) => !clientIds.has(identity.clientId))
+  const orphanWatches = watches.filter((watch) => !clientIds.has(watch.clientId))
+  const wantsConnect = query.collega === '1'
+
+  const connectPanel = connectableSpaces.length > 0 && (
+    <ConnectAgent
+      url={MCP_RESOURCE_URL}
+      server={MCP_SERVER_NAME}
+      pluginCommand={INSTALL_PLUGIN}
+      hasClients={clients.length > 0}
+      expanded={wantsConnect}
+      targetSpaceName={originSpace && mayConnect(originSpace) ? spaceTitle(originSpace) : undefined}
+      blockedSpaces={blockedSpaces}
+    />
+  )
+
   return (
     <>
-      {space && <BackToSpace space={space} />}
-      {(space !== undefined || spaces.length > 1) && <SpaceFilter spaces={spaces} current={space} />}
-      {connectable.some(mayConnect) && (
-        <ConnectAgent url={MCP_RESOURCE_URL} server={server} hasClients={clients.length > 0} expanded={query.collega === '1'} />
-      )}
-      <ConnectionLimits spaces={connectable} />
-      {space !== undefined && clients.length === 0 && allClients.length > 0 && (
-        <p className="text-muted-foreground text-sm">Nessuna applicazione autorizzata in {spaceTitle(space)}.</p>
-      )}
+      {originSpace && <BackToSpace space={originSpace} />}
+      {originSpace && <OriginSpaceNotice space={originSpace} />}
+
+      {(clients.length === 0 || wantsConnect) && connectPanel}
+      <ConnectionLimits spaces={spaces} />
 
       {clients.length > 0 && (
         <section aria-labelledby="clients-title" className="flex flex-col gap-3">
-          <h2 id="clients-title" className="text-base font-semibold">
-            Applicazioni autorizzate
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 id="clients-title" className="text-base font-semibold">
+              Applicazioni autorizzate
+            </h2>
+            <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs font-medium tabular-nums">
+              {clients.length}
+            </span>
+          </div>
           <ul className="flex flex-col gap-3">
-            {clients.map((client) => {
-              const app = clientName(client.name)
-              const linked = identities.filter((identity) => belongsToClient(identity, client))
-              const clientWatches = watches.filter((watch) => belongsToClient(watch, client))
-              return (
-                <li key={client.clientId} className="flex min-w-0 flex-col rounded-lg border p-3.5">
-                  <div className="flex min-w-0 items-start justify-between gap-3">
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <p className="truncate text-sm font-medium">{app}</p>
-                      <p className="text-muted-foreground text-sm wrap-anywhere">
-                        {client.spaceName}
-                        {client.purpose ? ` · ${client.purpose}` : ''}
-                      </p>
-                      {!client.live && <p className="text-muted-foreground text-xs">Collegamento inattivo</p>}
-                      {!linked.some((identity) => identity.contacted) && <p className="text-muted-foreground text-xs">Nessun contatto</p>}
-                      <p className="text-muted-foreground text-xs">
-                        {client.scopes.includes(MCP_WRITE_SCOPE) ? 'Lettura e scrittura' : 'Solo lettura'}
-                      </p>
-                      <details className="group text-muted-foreground text-xs">
-                        <summary className="hover:text-foreground focus-visible:outline-ring inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm pr-2 focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
-                          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
-                          Dettagli e permessi
-                        </summary>
-                        <p>Autorizzata il {formatDate(client.authorizedAt)}</p>
-                        <ul className="mt-1 list-disc pl-4">
-                          {client.scopes.map((scope) => (
-                            <li key={scope}>{scopeLabel(scope)}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    </div>
-                    <ConfirmAction
-                      label="Revoca"
-                      name={app}
-                      title="Revocare l’accesso?"
-                      consequence="L’applicazione e i suoi agenti perderanno l’accesso. I loro invii programmati verranno annullati."
-                      action={revokeClient.bind(null, client.clientId)}
-                    />
-                  </div>
-                  {linked.length > 0 && (
-                    <div className="mt-3 flex flex-col gap-2 border-t pt-3">
-                      <p className="eyebrow">Identità</p>
-                      <ul className="flex flex-col divide-y">
-                        {linked.map((identity) => (
-                          <Identity key={identity.profile} identity={identity} handle={me.handle} />
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {clientWatches.length > 0 && (
-                    <div className="mt-3 flex flex-col gap-2 border-t pt-3">
-                      <p className="eyebrow">Notifiche</p>
-                      <ul className="flex flex-col divide-y">
-                        {clientWatches.map((watch) => (
-                          <WatchItem key={watch.id} watch={watch} app={app} userId={me.userId} />
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </li>
-              )
-            })}
+            {clients.map((client) => (
+              <ClientCard
+                key={client.clientId}
+                client={client}
+                spaces={spaces}
+                identities={identities}
+                watches={watches}
+                handle={me.handle}
+                userId={me.userId}
+                spaceNameById={spaceNameById}
+              />
+            ))}
           </ul>
         </section>
       )}
+
+      {clients.length > 0 && !wantsConnect && connectPanel}
 
       {orphanWatches.length > 0 && (
         <section aria-labelledby="watches-title" className="flex flex-col gap-2">
@@ -283,9 +339,17 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
           </h2>
           <ul className="flex flex-col divide-y rounded-lg border px-3.5 py-2.5">
             {orphanWatches.map((watch) => {
-              const app = clientName(allClients.find((client) => client.clientId === watch.clientId)?.name)
-              const spaceName = space ? undefined : spaces.find((s) => s.id === watch.organizationId)?.name
-              return <WatchItem key={watch.id} watch={watch} app={app} userId={me.userId} showHeading spaceName={spaceName} />
+              const app = clientName(clients.find((client) => client.clientId === watch.clientId)?.name)
+              return (
+                <WatchItem
+                  key={watch.id}
+                  watch={watch}
+                  app={app}
+                  userId={me.userId}
+                  showHeading
+                  spaceName={spaceNameById.get(watch.organizationId)}
+                />
+              )
             })}
           </ul>
         </section>
@@ -308,7 +372,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
                   identity={identity}
                   handle={me.handle}
                   unlinked
-                  spaceName={space ? undefined : spaces.find((s) => s.id === identity.organizationId)?.name}
+                  spaceName={spaceNameById.get(identity.organizationId)}
                 />
               ))}
             </ul>

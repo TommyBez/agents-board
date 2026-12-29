@@ -6,7 +6,7 @@ import { readAccount } from '@/lib/accounts/membership'
 import type { Member } from '@/lib/accounts/membership'
 import { liveConnection } from '@/lib/connections/live'
 import type { LiveConnection } from '@/lib/connections/live'
-import { MCP_READ_SCOPE } from '@/lib/connections/scopes'
+import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from '@/lib/connections/scopes'
 import { db } from '@/lib/db'
 
 const tokenFacts = z.object({ userId: z.string(), clientId: z.string(), scopes: z.array(z.string()), issuedAt: z.number() })
@@ -25,7 +25,7 @@ export const currentGrant = async (userId: string, clientId: string): Promise<Gr
     return { ok: false, reason: 'The account that authorized this client is suspended.' }
   }
   if (!connection) {
-    return { ok: false, reason: 'This client is no longer authorized to use the board: connect it again.' }
+    return { ok: false, reason: 'This client is no longer authorized to use the board: check its spaces or connect it again.' }
   }
   return { ok: true, member: account.member, ...connection }
 }
@@ -45,5 +45,10 @@ export const checkGrant = async (token: TokenFacts): Promise<GrantCheck> => {
   if (!scopes.includes(MCP_READ_SCOPE)) {
     return { ok: false, reason: 'This client is no longer authorized to read the board: connect it again.' }
   }
-  return { ...grant, scopes }
+  const tokenWrites = scopes.includes(MCP_WRITE_SCOPE)
+  return {
+    ...grant,
+    scopes,
+    spaces: grant.spaces.map((entry) => ({ ...entry, canWrite: entry.canWrite && tokenWrites })),
+  }
 }

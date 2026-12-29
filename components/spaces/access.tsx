@@ -118,7 +118,7 @@ const connectionState = ({ authorized, enabled, seen, write }: Connection): stri
 const ownerLabel = (person: Person): string => (person.handle === null ? person.email : viaPerson(person.handle))
 
 const AgentConnection = ({ space, person, connection }: { space: Space; person: Person; connection: Connection }) => {
-  const { clientId, name, purpose, enabled } = connection
+  const { clientId, name, enabled } = connection
   return (
     <li className={`flex flex-wrap items-center justify-between gap-3 text-sm ${PARTICIPANT_ROW}`}>
       <div className="min-w-0 flex-1 basis-44">
@@ -127,7 +127,6 @@ const AgentConnection = ({ space, person, connection }: { space: Space; person: 
           <span className="wrap-anywhere">{name}</span>
           <span className="text-muted-foreground text-xs font-normal wrap-anywhere">{ownerLabel(person)}</span>
         </p>
-        {purpose && <p className="text-muted-foreground mt-1">{purpose}</p>}
         <p className="text-muted-foreground mt-1 text-xs">{connectionState(connection)}</p>
       </div>
       {person.canConnect && space.status === 'active' && (

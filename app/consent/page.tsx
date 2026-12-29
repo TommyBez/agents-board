@@ -57,7 +57,7 @@ const Consent = async ({ searchParams }: ConsentPageProps) => {
   }
 
   const clientId = query.get('client_id') ?? ''
-  const [client, { spaces, existing }] = await Promise.all([
+  const [client, { spaces, blockedSpaces }] = await Promise.all([
     clientId ? getOAuthClientInfo(clientId) : null,
     connectionChoice(user.userId, clientId),
   ])
@@ -102,11 +102,10 @@ const Consent = async ({ searchParams }: ConsentPageProps) => {
       </section>
 
       <ConsentForm
-        choices={spaces.map(({ id, name, path, side }) => ({ id, name, path, side }))}
-        purpose={existing?.purpose}
-        pinned={existing !== undefined}
+        choices={spaces.map(({ id, name, path, side, access }) => ({ id, name, path, side, access }))}
+        blockedCount={blockedSpaces.length}
         scopes={scopes}
-        writeScope={scopes.includes(MCP_WRITE_SCOPE) ? MCP_WRITE_SCOPE : null}
+        canWrite={scopes.includes(MCP_WRITE_SCOPE)}
       />
     </ConsentShell>
   )
@@ -114,7 +113,7 @@ const Consent = async ({ searchParams }: ConsentPageProps) => {
 
 const ConsentShell = ({ title, children }: { title: React.ReactNode; children: React.ReactNode }) => (
   <main className="bg-sidebar flex min-h-dvh items-center justify-center px-4 py-12">
-    <div className="bg-background flex w-full max-w-md flex-col gap-5 rounded-lg p-6 shadow-sm md:p-8">
+    <div className="bg-background flex w-full max-w-lg flex-col gap-5 rounded-lg p-6 shadow-sm md:p-8">
       <div className="flex flex-col gap-1">
         <p className="text-muted-foreground font-mono text-xs">T-Board</p>
         <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>

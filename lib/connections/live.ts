@@ -1,9 +1,10 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import { QueryBuilder } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 
 import type { Database } from '../db/database'
 import { mcpAgentIdentity, oauthClient, oauthConsent, spaceConnection } from '../db/schema'
+import { INTERNAL } from '../spaces/identity'
 import { activeMembership, spaceColumns } from '../spaces/membership'
 import type { Space } from '../spaces/model'
 import { MCP_RESOURCE_URL } from './resource'
@@ -28,13 +29,14 @@ export const grantedConnection = new QueryBuilder()
     userId: spaceConnection.userId,
     clientId: spaceConnection.clientId,
     organizationId: spaceConnection.organizationId,
-    connectionPurpose: sql<string>`${spaceConnection.purpose}`.as('connectionPurpose'),
+    access: spaceConnection.access,
+    connectionEnabled: spaceConnection.enabled,
     clientName: sql<string | null>`${oauthClient.name}`.as('clientName'),
     consentId: sql<string>`${oauthConsent.id}`.as('consentId'),
     scopes: oauthConsent.scopes,
     authorizedAt: oauthConsent.updatedAt,
-    canWrite: grantsWrite.as('canWrite'),
-    live: sql<boolean>`(${spaceConnection.enabled} and ${activeMembership.canConnect} and ${activeMembership.status} = 'active' and ${usableConsent})`.as(
+    canWrite: sql<boolean>`(${spaceConnection.access} = 'write' and ${grantsWrite})`.as('canWrite'),
+    live: sql<boolean>`(${spaceConnection.enabled} and ${spaceConnection.access} <> 'none' and ${activeMembership.canConnect} and ${activeMembership.status} = 'active' and ${usableConsent})`.as(
       'live'
     ),
   })
@@ -59,19 +61,39 @@ export const identityUses = ({ userId, clientId, organizationId }: ConnectionCol
 export const contacted = (connection: ConnectionColumns & { authorizedAt: AnyPgColumn }) =>
   sql<boolean>`(${identityUses(connection)} and ${mcpAgentIdentity.deletedAt} is null and ${mcpAgentIdentity.lastSeenAt} >= ${connection.authorizedAt})`
 
+export interface LiveSpaceGrant {
+  space: Space
+  canWrite: boolean
+}
+
 export interface LiveConnection {
   clientName: string | null
   scopes: string[]
   consentId: string
   authorizedAt: Date
-  space: Space
+  spaces: LiveSpaceGrant[]
 }
 
 export const liveConnection = async (db: Database, userId: string, clientId: string): Promise<LiveConnection | null> => {
-  const { clientName, scopes, consentId, authorizedAt, space } = grantedConnection
-  const [granted] = await db
-    .select({ clientName, scopes, consentId, authorizedAt, space })
+  const { clientName, scopes, consentId, authorizedAt, space, canWrite } = grantedConnection
+  const rows = await db
+    .select({ clientName, scopes, consentId, authorizedAt, space, canWrite })
     .from(grantedConnection)
     .where(and(grantedConnection.live, eq(grantedConnection.userId, userId), eq(grantedConnection.clientId, clientId)))
-  return granted ?? null
+    .orderBy(
+      desc(eq(grantedConnection.organizationId, INTERNAL)),
+      sql`lower(${grantedConnection.space.name})`,
+      grantedConnection.organizationId
+    )
+  const first = rows.at(0)
+  if (!first) {
+    return null
+  }
+  return {
+    clientName: first.clientName,
+    scopes: first.scopes,
+    consentId: first.consentId,
+    authorizedAt: first.authorizedAt,
+    spaces: rows.map((row) => ({ space: row.space, canWrite: row.canWrite })),
+  }
 }

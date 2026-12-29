@@ -222,8 +222,15 @@ const invitationsWaiting = async ({ app, db }) => {
 
 const settingsAgents = async ({ app }) => {
   const page = await app.signIn('giulia')
-  const agent = await connect(app, await page.context().newPage(), 'collaudo')
-  await agent('whoami')
+  await draft(page, 'Aurora')
+  await draft(page, 'Trift')
+  const agent = await connect(app, await page.context().newPage(), 'collaudo', {
+    spaces: [
+      { name: 'Interno', write: true },
+      { name: 'Aurora', write: false },
+    ],
+  })
+  await agent('whoami', { space: 'interno' })
   return { page, route: '/settings/agents' }
 }
 
@@ -389,9 +396,9 @@ export const screens = {
     ready: ['text="I tuoi inviti"', 'text="Accetta e continua" >> nth=1'],
   },
   'settings-agents': {
-    shows: 'Agent settings with one authorized MCP connection',
+    shows: 'Agent settings with one authorized MCP connection spanning multiple spaces with granular permissions',
     members: ['giulia'],
     seed: settingsAgents,
-    ready: ['text="Applicazioni autorizzate"', 'text="collaudo"', 'text="Lettura e scrittura"'],
+    ready: ['text="Applicazioni autorizzate"', 'text="collaudo"', 'text="Interno"', 'text="Aurora"', 'text="Aggiungi"'],
   },
 }

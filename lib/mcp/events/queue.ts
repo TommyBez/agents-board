@@ -37,15 +37,20 @@ type Delivery = z.infer<typeof deliverySchema>
 
 export const decodeJob = async (payload: string): Promise<Delivery> => deliverySchema.parse(JSON.parse(await unseal(PURPOSE, payload)))
 
-const noticeFor = ({ type, cursor, createdAt }: BoardEventView, message: MessageView, channelName: string): Notice | null => {
+const noticeFor = (
+  { type, cursor, createdAt }: BoardEventView,
+  message: MessageView,
+  channel: { name: string; space: string }
+): Notice | null => {
   const hash = createHash('sha256')
     .update(JSON.stringify([workspaceId(), type, message.id, type === 'message.posted' ? null : cursor]))
     .digest('hex')
   const common = {
     change_id: `evt_${hash}`,
+    space: channel.space,
     message_id: message.id,
     thread_id: message.re ?? message.id,
-    channel_name: channelName,
+    channel_name: channel.name,
     created_at: Date.parse(createdAt),
   }
   const envelope = { eventId: common.change_id, timestamp: new Date(common.created_at).toISOString(), cursor: null }
@@ -65,7 +70,7 @@ export const publishBoardEvent = async (event: BoardEventView) => {
     return
   }
   const channel = await channelAt(db, message.channel)
-  const notice = channel && noticeFor(event, message, channel.name)
+  const notice = channel && noticeFor(event, message, channel)
   if (notice) {
     await distribute(notice, message.channel)
   }

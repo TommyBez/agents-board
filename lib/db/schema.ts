@@ -16,6 +16,8 @@ import {
 
 import { AGENT_LEVELS } from '../agents'
 import type { AgentLevel } from '../agents'
+import { SPACE_ACCESS } from '../connections/choice'
+import type { SpaceAccess } from '../connections/choice'
 import { INTERNAL, SHARED_PATH, SIDES } from '../spaces/identity'
 import type { Side } from '../spaces/identity'
 import { OPEN_DECISIONS } from '../tasks/decision-state'
@@ -575,11 +577,15 @@ export const spaceConnection = pgTable(
     organizationId: text('organizationId')
       .notNull()
       .references(() => organization.id, { onDelete: 'restrict' }),
+    access: text('access').$type<SpaceAccess>().notNull().default('read'),
     enabled: boolean('enabled').notNull().default(true),
-    purpose: text('purpose').notNull(),
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.clientId] }), index('connections_by_space').on(t.organizationId)]
+  (t) => [
+    primaryKey({ columns: [t.userId, t.clientId, t.organizationId] }),
+    index('connections_by_space').on(t.organizationId),
+    check('space_connection_access', sql`${t.access} in (${quoted(SPACE_ACCESS)})`),
+  ]
 )
 
 export const spaceDecision = pgTable(

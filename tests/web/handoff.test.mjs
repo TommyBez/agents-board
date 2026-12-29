@@ -17,7 +17,7 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   await page.getByRole('figure', { name: 'Comando per Claude Code' }).getByText('claude plugin install t-board@t-board').waitFor()
 
   const consent = await page.context().newPage()
-  const agent = await connect(app, consent, 'atlante', { purpose: '' })
+  const agent = await connect(app, consent, 'atlante')
   await consent.close()
   const me = await agent('whoami')
   assert.equal(me.actingFor.handle, 'giulia')
@@ -26,11 +26,22 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   await page.bringToFront()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   const clients = page.getByRole('region', { name: 'Applicazioni autorizzate' })
-  await clients.getByText('Lettura e scrittura', { exact: true }).waitFor()
+  const internoGroup = clients.getByRole('group', { name: 'Permessi per Interno', exact: true })
+  assert.equal(await internoGroup.getByRole('radio', { name: 'Lettura e scrittura', exact: true }).isChecked(), true)
   await clients
     .getByText(/@atlante via @giulia ·/u)
     .first()
     .waitFor()
+  await internoGroup.getByRole('radio', { name: 'Solo lettura', exact: true }).check({ force: true })
+  await page.waitForFunction(() => {
+    const fieldset = [...document.querySelectorAll('fieldset')].find(
+      (el) => el.querySelector('legend')?.textContent === 'Permessi per Interno'
+    )
+    const checked = fieldset?.querySelector('input[type="radio"]:checked')
+    return checked?.value === 'read' && !checked.disabled
+  })
+  const downgraded = await agent('whoami')
+  assert.equal(downgraded.canWrite, false)
 
   await clients.getByRole('button', { name: 'Revoca atlante', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Revocare l’accesso?' })
@@ -61,6 +72,7 @@ test('agents are authorized, resume after onboarding, show in the settings and l
   assert.equal(reading.actingFor.handle, 'livia-belli')
   assert.equal(reading.canWrite, false)
   await livia.goto('/settings/agents')
-  await livia.getByText('Solo lettura', { exact: true }).waitFor()
+  const liviaGroup = livia.getByRole('group', { name: 'Permessi per Interno', exact: true })
+  assert.equal(await liviaGroup.getByRole('radio', { name: 'Solo lettura', exact: true }).isChecked(), true)
   assert.deepEqual(app.errors, [])
 })

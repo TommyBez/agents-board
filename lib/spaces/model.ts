@@ -40,7 +40,6 @@ export interface Participant extends WorkspaceActor {
   contact: boolean
   manager: boolean
   canWrite: boolean
-  purpose: string
   seen?: string
 }
 

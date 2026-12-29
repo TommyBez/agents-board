@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, max, ne, or, sql } from 'drizzle-orm'
 
 import { personName, suspended } from '@/lib/accounts/membership'
 import { INTERNAL_AGENTS } from '@/lib/agents'
@@ -7,13 +7,13 @@ import { auth } from '@/lib/auth'
 import { team } from '@/lib/board'
 import { HOME_CHANNEL, homePath } from '@/lib/channels/policy'
 import { connectionClient, connectionConsent, contacted, grantsWrite, usableConsent } from '@/lib/connections/live'
-import { revokeGrants } from '@/lib/connections/revoke'
 import type { GrantHolder } from '@/lib/connections/revoke'
 import { db } from '@/lib/db'
 import type { Tx } from '@/lib/db'
 import {
   channelMember,
   mcpAgentIdentity,
+  mcpEventSubscription,
   member,
   oauthClient,
   oauthConsent,
@@ -72,7 +72,7 @@ const lockSpace = async (tx: Tx, userId: string, path: string) => {
   return space
 }
 
-const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: string): Promise<GrantHolder[]> => {
+const withdraw = async (tx: Tx, spaceId: string, spacePath: string, userId?: string, clientId?: string): Promise<GrantHolder[]> => {
   const conditions = and(
     eq(spaceConnection.organizationId, spaceId),
     userId === undefined ? undefined : eq(spaceConnection.userId, userId),
@@ -83,7 +83,15 @@ const withdraw = async (tx: Tx, spaceId: string, userId?: string, clientId?: str
     .set({ enabled: false })
     .where(conditions)
     .returning({ userId: spaceConnection.userId, clientId: spaceConnection.clientId })
-  await revokeGrants(tx, affected)
+  if (affected.length > 0) {
+    const consents = tx
+      .select({ id: oauthConsent.id })
+      .from(oauthConsent)
+      .where(or(...affected.map((holder) => and(eq(oauthConsent.userId, holder.userId), eq(oauthConsent.clientId, holder.clientId)))))
+    await tx
+      .delete(mcpEventSubscription)
+      .where(and(inArray(mcpEventSubscription.consentId, consents), sql`${mcpEventSubscription.arguments}->>'space' = ${spacePath}`))
+  }
   return affected
 }
 
@@ -120,7 +128,7 @@ export const changeStatus = async (
       throw new SpaceError('Per archiviare, verifica prima lo spazio attivo.')
     }
     if (next === 'archived') {
-      await withdraw(tx, space.id)
+      await withdraw(tx, space.id, path)
       await cancelInvitations(tx, space.id)
     }
     await tx.update(organization).set({ status: next }).where(eq(organization.id, space.id))
@@ -132,7 +140,7 @@ export const setConnection = async (userId: string, path: string, target: string
   const { spaceId, withdrawn } = await db.transaction(async (tx) => {
     const space = await lockSpace(tx, userId, path)
     if (!enabled) {
-      return { spaceId: space.id, withdrawn: await withdraw(tx, space.id, target, clientId) }
+      return { spaceId: space.id, withdrawn: await withdraw(tx, space.id, path, target, clientId) }
     }
     const active = await tx
       .select()
@@ -141,10 +149,13 @@ export const setConnection = async (userId: string, path: string, target: string
     if (active.length === 0 || space.status !== 'active') {
       throw new SpaceError('Prima abilita la persona e lo spazio.')
     }
-    await tx
-      .update(spaceConnection)
-      .set({ enabled: true })
-      .where(and(eq(spaceConnection.userId, target), eq(spaceConnection.clientId, clientId), eq(spaceConnection.organizationId, space.id)))
+    const match = and(
+      eq(spaceConnection.userId, target),
+      eq(spaceConnection.clientId, clientId),
+      eq(spaceConnection.organizationId, space.id)
+    )
+    await tx.delete(spaceConnection).where(and(match, eq(spaceConnection.access, 'none')))
+    await tx.update(spaceConnection).set({ enabled: true }).where(match)
     return { spaceId: space.id, withdrawn: [] }
   })
   return await silenceAgents(spaceId, withdrawn)
@@ -187,7 +198,7 @@ export const appointLead = async (userId: string, path: string, target: string) 
 export const setCanConnect = async (userId: string, path: string, target: string, allowed: boolean): Promise<boolean> => {
   const { spaceId, withdrawn } = await changeMember(userId, path, target, async (tx, space, entry) => {
     await tx.update(member).set({ canConnect: allowed }).where(eq(member.id, entry.id))
-    return { spaceId: space.id, withdrawn: allowed ? [] : await withdraw(tx, space.id, target) }
+    return { spaceId: space.id, withdrawn: allowed ? [] : await withdraw(tx, space.id, path, target) }
   })
   return await silenceAgents(spaceId, withdrawn)
 }
@@ -199,7 +210,7 @@ const leavePrivateChannels = async (tx: Tx, spaceId: string, userId: string) => 
 
 export const removeMember = async (userId: string, path: string, target: string): Promise<boolean> => {
   const spaceId = await changeMember(userId, path, target, async (tx, space, entry) => {
-    await withdraw(tx, space.id, target)
+    await withdraw(tx, space.id, path, target)
     await tx.delete(spaceConnection).where(and(eq(spaceConnection.organizationId, space.id), eq(spaceConnection.userId, target)))
     if (space.lead === target) {
       await tx.update(organization).set({ clientLeadId: null }).where(eq(organization.id, space.id))
@@ -237,19 +248,18 @@ export const roster = async (space: Space) => {
         clientId: spaceConnection.clientId,
         client: sql<string>`coalesce(${oauthClient.name}, 'Applicazione')`,
         userId: spaceConnection.userId,
-        purpose: spaceConnection.purpose,
         enabled: spaceConnection.enabled,
         names: sql<string[]>`array_remove(array_agg(${mcpAgentIdentity.agentName} order by ${mcpAgentIdentity.createdAt}), null)`,
         seen: max(mcpAgentIdentity.lastSeenAt),
-        authorized: sql<boolean>`coalesce(${usableConsent}, false)`,
-        write: sql<boolean>`coalesce(${grantsWrite}, false)`,
+        authorized: sql<boolean>`coalesce(${usableConsent} and ${spaceConnection.access} <> 'none' and ${spaceConnection.enabled}, false)`,
+        write: sql<boolean>`coalesce(${spaceConnection.access} = 'write' and ${grantsWrite}, false)`,
       })
       .from(spaceConnection)
       .innerJoin(oauthClient, connectionClient)
       .leftJoin(oauthConsent, connectionConsent)
       .leftJoin(mcpAgentIdentity, contacted({ ...getTableColumns(spaceConnection), authorizedAt: oauthConsent.updatedAt }))
-      .where(eq(spaceConnection.organizationId, space.id))
-      .groupBy(spaceConnection.userId, spaceConnection.clientId, oauthClient.id, oauthConsent.id)
+      .where(and(eq(spaceConnection.organizationId, space.id), or(ne(spaceConnection.access, 'none'), eq(spaceConnection.enabled, false))))
+      .groupBy(spaceConnection.userId, spaceConnection.clientId, spaceConnection.organizationId, oauthClient.id, oauthConsent.id)
       .orderBy(spaceConnection.createdAt),
   ])
   return {

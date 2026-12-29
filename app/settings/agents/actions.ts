@@ -4,10 +4,13 @@ import { revalidatePath } from 'next/cache'
 
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import type { ActionResult } from '@/lib/action-result'
+import type { SpaceAccess } from '@/lib/connections/choice'
+import { setConnectionSpaceAccess, spaceAccessSchema } from '@/lib/connections/consent'
 import { cancelWatch } from '@/lib/mcp/events/watches'
 import { deleteIdentity } from '@/lib/mcp/identity'
 import { revokeAgentAccess } from '@/lib/mcp/revocation'
 import { runAction } from '@/lib/run-action'
+import { SPACES } from '@/lib/spaces/routes'
 
 const INCOMPLETE = 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.'
 
@@ -25,6 +28,7 @@ const changeAgents = async (
       const result = await change(me.userId, id)
       if (result.ok) {
         revalidatePath(ACCOUNT_PATHS.agents)
+        revalidatePath(SPACES, 'layout')
       }
       return result
     },
@@ -37,6 +41,19 @@ export const revokeClient = async (clientId: string): Promise<ActionResult> =>
     async (userId, id) => {
       await revokeAgentAccess({ userId, clientId: id })
       return { ok: true }
+    },
+    INCOMPLETE
+  )
+
+export const updateSpaceAccess = async (clientId: string, spaceId: string, access: SpaceAccess): Promise<ActionResult> =>
+  await changeAgents(
+    clientId,
+    async (userId, id) => {
+      const parsed = spaceAccessSchema.safeParse(access)
+      if (typeof spaceId !== 'string' || !spaceId || !parsed.success) {
+        return { ok: false, error: 'Richiesta non valida.' }
+      }
+      return await setConnectionSpaceAccess(userId, id, spaceId, parsed.data)
     },
     INCOMPLETE
   )
