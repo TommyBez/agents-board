@@ -67,7 +67,7 @@ const operateFromOutside = async (page) => {
 
 test('a private channel is created, shared, followed, left, archived and restored', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const [giulia, elisa] = await Promise.all([app.signIn('giulia'), app.signIn('elisa')])
+  const [giulia, elisa] = await Promise.all([app.openInterno('giulia'), app.openInterno('elisa')])
 
   await button(giulia, 'Nuovo canale').click()
   const create = giulia.getByRole('dialog', { name: 'Nuovo canale' })

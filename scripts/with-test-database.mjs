@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 
 import { localDatabase } from '../lib/testing/local-database.mjs'
+import { testShard } from '../lib/testing/shards.mjs'
 
 const waitForTheTests = () => {
   process.exitCode = 130
@@ -12,7 +13,12 @@ try {
   const url = await localDatabase((stop) => {
     stopDatabase = stop
   })
-  const tests = spawn(process.execPath, process.argv.slice(2), { stdio: 'inherit', env: { ...process.env, TEST_DATABASE_URL: url } })
+  const args = process.argv.slice(2)
+  const { TEST_SHARD } = process.env
+  const tests = spawn(process.execPath, TEST_SHARD ? testShard(args, TEST_SHARD) : args, {
+    stdio: 'inherit',
+    env: { ...process.env, TEST_DATABASE_URL: url },
+  })
   process.on('SIGTERM', () => {
     tests.kill('SIGTERM')
   })

@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - &checkout
         name: Check out
@@ -87,7 +87,7 @@ jobs:
       - name: Run the unit tests
         env:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
-          NODE_OPTIONS: --test-shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: pnpm test
 
   queues:
@@ -114,6 +114,15 @@ jobs:
       - *setup-node
       - *install
 
+      - name: Restore incremental compilation
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .next/cache/turbopack
+            .next/cache/.tsbuildinfo
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('app/**', 'agent/**/*.ts', 'lib/**/*.ts', 'emails/**', 'components/**', 'next.config.*', 'tsconfig.json', 'postcss.config.*') }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
       - name: Build
         env:
           EXPOSE_TESTING_API: '1'
@@ -139,7 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - *checkout
       - *setup-pnpm
@@ -167,7 +176,7 @@ jobs:
       - name: Run the browser tests
         env:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
-          NODE_OPTIONS: --test-shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           TEST_WEB_SKIP_BUILD: '1'
           TEST_WEB_TRACE_DIR: ${{ runner.temp }}/web-traces
         run: pnpm test:web:file --test-concurrency=2 'tests/web/*.test.mjs'

@@ -37,7 +37,7 @@ export const openNegotiation = async (studio, here) => {
 
 export const clientSpace = async (t) => {
   const app = await workspace(t, ['giulia'])
-  const studio = await app.signIn('giulia')
+  const studio = await app.memberPage('giulia')
   const aurora = await draft(studio, 'Aurora')
   const invitation = await send(app, studio, 'Aurora', 'anna@example.test')
   const client = await accept(app, db, invitation, 'anna', 'Anna', aurora)

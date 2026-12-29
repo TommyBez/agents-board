@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { board } from '@vercel/board'
+
 import { visible, workspace } from './helpers.mjs'
 
 const PAGE_SIZE = 25
@@ -8,14 +10,6 @@ const PAGE_SIZE = 25
 const button = (page, name) => visible(page.getByRole('button', { name, exact: true })).first()
 const focusReturnsTo = async (trigger) => {
   await trigger.page().waitForFunction((element) => document.activeElement === element, await trigger.elementHandle())
-}
-
-const send = async (page, channel, text) => {
-  await visible(page.getByRole('textbox', { name: `Scrivi in #${channel}…` })).fill(text)
-  await button(page, 'Invia').click()
-  await visible(page.getByText(text, { exact: true }))
-    .first()
-    .waitFor()
 }
 
 const palette = (page) => {
@@ -29,10 +23,21 @@ const palette = (page) => {
 
 test('search pages through messages, follows its scope and opens a result', { timeout: 420_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
-  const page = await app.signIn('giulia')
-  await Array.fromAsync({ length: PAGE_SIZE + 1 }, async (_, index) => {
-    await send(page, 'generale', `Nota cometa ${index + 1}`)
-  })
+  process.env.BOARD_URL = app.boardUrl
+  const author = board({}).as('giulia')
+  const notes = Array.from({ length: PAGE_SIZE }, (_, index) => `Nota cometa ${index + 1}`)
+  await Promise.all(notes.map(async (text) => await author.post('generale', { text, noSync: true })))
+  const page = await app.openInterno('giulia')
+  const last = `Nota cometa ${PAGE_SIZE + 1}`
+  await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(last)
+  await button(page, 'Invia').click()
+  await Promise.all(
+    [...notes, last].map(async (text) => {
+      await visible(page.getByText(text, { exact: true }))
+        .first()
+        .waitFor()
+    })
+  )
 
   await page.keyboard.press('ControlOrMeta+k')
   const search = palette(page)

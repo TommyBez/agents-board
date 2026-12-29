@@ -9,7 +9,7 @@ const article = (scope, text) => visible(scope.getByRole('article').filter({ has
 
 test('the audience is announced with the field and follows the chosen channel', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t, ['marta', 'pietro'])
-  const page = await app.signIn('marta')
+  const page = await app.openInterno('marta')
   await t.test('a reply and a direct message', async () => {
     const composer = visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' }))
     await described(page, composer, 'Lo legge tutto il Team')

@@ -37,7 +37,7 @@ const watchFor = async (page, selector) => {
 
 test('a member writes, edits, reacts, replies, pages back and sends direct messages', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t)
-  const page = await app.signIn('giulia')
+  const page = await app.openInterno('giulia')
   const feed = page.getByLabel('Messaggi in #generale')
   const composer = () => visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' }))
   const panel = page.getByRole('region', { name: 'Conversazione' })

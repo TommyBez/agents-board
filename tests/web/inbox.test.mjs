@@ -9,7 +9,7 @@ const MENTION = 'Ci sono novità per @giulia'
 
 test('the inbox counts mentions, marks a thread read once and keeps the thread across folders', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const [page, elisa] = await Promise.all([app.signIn('giulia'), app.signIn('elisa')])
+  const [page, elisa] = await Promise.all([app.openInterno('giulia'), app.openInterno('elisa')])
   const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
   const inbox = visible(sidebar.getByRole('link', { name: /^Posta/u })).first()
   const list = visible(page.getByRole('main'))

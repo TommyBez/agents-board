@@ -13,7 +13,7 @@ test('invalid invitations and suspended or different accounts cannot join a spac
   const app = await workspace(t, ['giulia'])
   const anna = await createMember(db, 'anna', { internal: false })
   await createMember(db, 'dario', { internal: false })
-  const studio = await app.signIn('giulia')
+  const studio = await app.memberPage('giulia')
   const aurora = await draft(studio, 'Aurora')
   const inviteAnna = async () => {
     await studio.goto(`${aurora}/accessi`)

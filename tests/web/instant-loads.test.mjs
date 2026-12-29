@@ -130,7 +130,7 @@ const loads = async (app, session, routes, { prerendered }) => {
 
 test('a hard load shows the sidebar frame and the region skeletons at once', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia', 'elisa'])
-  const page = await app.signIn('giulia')
+  const page = await app.openInterno('giulia')
   await loads(app, page, viewsOf('/spazi/interno', 'elisa', await post(page, 'Un filo da aprire')), { prerendered: true })
 
   await t.test('in the space of a client, whose links are not known at build time', async () => {

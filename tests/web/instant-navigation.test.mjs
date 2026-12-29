@@ -78,7 +78,7 @@ const follow = (space) => async (page, links) => {
 
 test('every link keeps the shared frame and shows the target skeletons at once', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t)
-  const page = await app.signIn('giulia')
+  const page = await app.openInterno('giulia')
   const { link, status, heading, panel, home, openChannel } = controls(page)
   await openChannel('/spazi/interno')
   await parallelViews(app, page, linksOf('/spazi/interno', 'elisa'), follow('/spazi/interno'))

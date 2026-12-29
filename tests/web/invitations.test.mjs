@@ -16,7 +16,7 @@ test('an account that exists confirms each invitation, and a link that does not 
   const app = await workspace(t, ['giulia'])
   await createMember(db, 'anna', { internal: false })
   const client = await app.openPage()
-  const studio = await app.signIn('giulia')
+  const studio = await app.memberPage('giulia')
   const aurora = await draft(studio, 'Aurora')
   const boreale = await draft(studio, 'Boreale')
   const inviteAnna = async (path, name) => {

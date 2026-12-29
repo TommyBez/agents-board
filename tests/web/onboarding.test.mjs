@@ -9,7 +9,7 @@ const button = (scope, name) => visible(scope.getByRole('button', { name, exact:
 
 test('an invited colleague confirms, completes and edits the profile, and signs out', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t, ['giulia'])
-  const invite = await inviteToInterno(app, await app.signIn('giulia'), 'luca@example.test')
+  const invite = await inviteToInterno(app, await app.memberPage('giulia'), 'luca@example.test')
   const member = await app.openPage()
   await member.goto(invite)
   await app.enterCode(member, 'luca')
@@ -93,7 +93,7 @@ test('an invited colleague confirms, completes and edits the profile, and signs 
 
 test('a link to a message survives sign-in and opens its thread', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t, ['olivia', 'piero'])
-  const agent = await connect(app, await app.signIn('olivia'), 'penna')
+  const agent = await connect(app, await app.memberPage('olivia'), 'penna')
   const { message: root } = await agent('post_message', { channel: 'generale', text: 'Rivediamo il listino?' })
   const { message: reply } = await agent('reply', { id: root.id, text: 'Ho corretto la terza riga.' })
   const { url } = await agent('read_thread', { id: reply.id })
