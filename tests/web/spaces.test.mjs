@@ -64,7 +64,6 @@ const manageParticipants = async (app, studio, path) => {
   await studio.getByRole('alert').filter({ hasText: 'Questa persona fa già parte dello spazio.' }).waitFor()
   assert.equal(await address.inputValue(), 'anna@example.test')
   const carla = await accept(app, db, await send(app, studio, 'Aurora', 'carla@example.test'), 'carla', 'Carla', path)
-  await carla.context().close()
   await studio.reload()
   const participant = studio
     .locator('li')
@@ -84,10 +83,21 @@ const manageParticipants = async (app, studio, path) => {
   await participant.getByText(/Referente cliente/u).waitFor()
   await manage('Disabilita collegamenti', /Revoca tutti i suoi agenti/u)
   await button(participant, 'Consenti collegamenti').waitFor()
+  await carla.goto('/settings/agents')
+  await carla.getByText('Collegamenti disabilitati dal gestore.').waitFor()
+  assert.equal(await carla.getByText('Collega il tuo primo agente').count(), 0)
   await manage('Consenti collegamenti')
   await button(participant, 'Disabilita collegamenti').waitFor()
+  await carla.reload()
+  await carla.getByText('Collega il tuo primo agente', { exact: true }).waitFor()
   await manage('Rimuovi dallo spazio', /^Rimuovi @/u, true)
   await participant.waitFor({ state: 'detached' })
+  await carla.goto('/')
+  await carla.waitForURL('**/spazi')
+  await carla.getByRole('heading', { name: 'Non hai spazi attivi' }).waitFor()
+  const { rows } = await db.$client.query(`SELECT "suspendedAt" FROM "user" WHERE email = 'carla@example.test'`)
+  assert.deepEqual(rows, [{ suspendedAt: null }])
+  await carla.context().close()
 }
 
 test('a client space from the invitation to a completed task', { timeout: 300_000 }, async (t) => {

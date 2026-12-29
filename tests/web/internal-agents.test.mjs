@@ -109,9 +109,22 @@ test('the administrator decides who gives work to Dev in a space, and takes it b
     assert.equal(await panel(client).count(), 0)
   })
 
-  await t.test('Interno has no client to give Dev to', async () => {
+  await t.test('Interno has no client to give Dev to and stays active', async () => {
     await studio.goto('/spazi/interno/accessi')
     await panel(studio).waitFor()
+    await studio.getByText('Il lavoro quotidiano del team', { exact: true }).waitFor()
+    await studio.getByText('Gestore e referente', { exact: true }).waitFor()
+    assert.equal(
+      await studio
+        .getByRole('listitem')
+        .filter({ has: studio.getByText('Gestisci accesso') })
+        .filter({ hasText: 'giulia Test' })
+        .count(),
+      0
+    )
+    await Array.fromAsync(['Sospendi spazio', 'Archivia spazio'], async (name) => {
+      assert.equal(await studio.getByRole('button', { name }).count(), 0, name)
+    })
     await level(studio).click()
     await studio.getByRole('option').first().waitFor()
     assert.equal(await studio.getByRole('option').count(), 3)
