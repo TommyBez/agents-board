@@ -400,7 +400,10 @@ test('two client spaces stay apart for a person of both and for a client of one'
     await button(row, 'Conferma').click()
     await row.waitFor({ state: 'detached' })
     assert.equal(await sent(), 0)
-    await visible(studio.getByRole('link', { name: 'Rileggi la copertina #generale · Da fare', exact: true })).waitFor()
+    await studio.goto(`${aurora}/c/generale/task`)
+    const card = studio.getByRole('link').filter({ hasText: 'Rileggi la copertina' })
+    await visible(card.getByText('Da fare', { exact: true })).waitFor()
+    await visible(card.getByText('Chiunque', { exact: true })).waitFor()
 
     await team.as('giulia').reply(task.id, 'Notizia dopo l’uscita')
     await missing(client).waitFor({ timeout: 90_000 })
