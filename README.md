@@ -97,7 +97,7 @@ pnpm test:web
 
 `pnpm test:web:file <path>` runs single journeys with the same options. With `TEST_WEB_TRACE_DIR=<dir>`, a failed journey leaves a Playwright trace for each open session in that directory.
 
-`pnpm test:web` runs the files sequentially. CI gives each property file and the longest browser journeys their own runner, then pairs larger files with smaller ones. Each browser runner uses the same production build and runs up to two files at a time. Sign-in, invitation and onboarding tests go through the UI. Other journeys can start with an existing client and sign in through the app’s email code endpoints.
+`pnpm test:web` runs the files sequentially. CI gives each property file and the longest browser journeys their own runner, then pairs larger files with smaller ones. Each browser runner uses the same production build and runs up to two files at a time. Sign-in, invitation and onboarding tests go through the UI. Other journeys can start with an existing client and sign in through the app’s email code endpoints. These sessions and the parallel navigation checks use the browser’s reduced motion preference.
 
 To reproduce a group locally, use its number from Actions.
 

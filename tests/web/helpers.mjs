@@ -83,7 +83,7 @@ export const focused = async (page, locator) => {
 export const parallelViews = async (app, page, views, visit) => {
   const storageState = await page.context().storageState()
   const check = async (group) => {
-    const tab = await app.openPage({ storageState })
+    const tab = await app.openPage({ storageState, reducedMotion: 'reduce' })
     await visit(tab, group)
     await tab.context().close()
   }

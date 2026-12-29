@@ -31,8 +31,14 @@ const controls = (page) => {
   const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
   const heading = (name) => visible(page.getByRole('heading', { name, exact: typeof name === 'string', level: 1 })).first()
   const panel = page.getByRole('region', { name: 'Conversazione' })
-  const home = async (space = '/spazi/interno') => {
-    await page.goto(`${space}/c/generale`)
+  const home = async (space = '/spazi/interno', back = false) => {
+    const path = `${space}/c/generale`
+    if (back) {
+      await page.goBack()
+      await page.waitForURL((url) => url.pathname === path)
+    } else {
+      await page.goto(path)
+    }
     await heading('generale').waitFor()
     await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).waitFor()
   }
@@ -61,8 +67,8 @@ const navigate = async (page, path) => {
 const follow = (space) => async (page, links) => {
   const { sidebar, link, status, heading, home } = controls(page)
   await page.clock.install()
-  await Array.fromAsync(links, async ({ name, path, heading: title, skeleton }) => {
-    await home(space)
+  await Array.fromAsync(links, async ({ name, path, heading: title, skeleton }, index) => {
+    await home(space, index > 0)
     await instant(page, async () => {
       await link(name).click()
       await navigate(page, path)
