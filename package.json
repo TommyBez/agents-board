@@ -3,10 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node scripts/start.mjs dev",
-    "dev:local": "node --env-file-if-exists=.env.local scripts/dev-local.mjs",
+    "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
     "build": "pnpm lint && drizzle-kit migrate && next build",
-    "start": "node scripts/start.mjs start",
+    "start": "next start",
     "test": "pnpm test:file 'lib/**/*.test.mjs' 'agent/**/*.test.mjs' 'lint/*.test.mjs'",
     "test:file": "node scripts/with-test-database.mjs --import tsx --import ./lib/testing/server-only.mjs --test",
     "email": "email dev --dir emails --port 3001",

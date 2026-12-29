@@ -47,27 +47,30 @@ Put these in `.env.local` for local development.
 | `DEV_AGENT_VERCEL_CONNECTOR` | no | The Vercel Connect connector `@dev` reads Vercel with. Default `vercel/agents-board-dev-vercel`. |
 | `DEV_AGENT_NEON_CONNECTOR` | no | The Vercel Connect connector `@dev` reads Neon with. Default `neon/agents-board-dev`. |
 | `NEON_PROJECT_ID` | on Vercel | The Neon project `@dev` may read. The Neon integration sets it. Without it, `@dev` can read every project that the Neon API key reaches. |
-| `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. Without it the local launchers start a server in `.board/shared/` on a free loopback port. |
-| `VERCEL_OIDC_TOKEN` | on Vercel / for the remote board | Authenticates to Vercel Board and to the sandbox API (`vercel env pull` writes it). If neither `VERCEL` nor `BOARD_URL` is set, the app uses a local board backend instead. |
+| `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. If unset, `pnpm dev` starts a server in `.board/shared/` on a free loopback port. |
+| `VERCEL_OIDC_TOKEN` | on Vercel / for the remote board | Authenticates to Vercel Board and to the sandbox API (`vercel env pull` writes it). `pnpm dev` clears this token for local development. |
 
 ## Setup
 
 ```bash
 pnpm install
 pnpm db:migrate # applies the pending migrations in drizzle/ (pnpm build does it too)
-pnpm dev:local  # Next.js with Emulate for Resend and a local database
-pnpm dev        # alternative with the configured Resend transport
+pnpm dev        # Next.js with Eve, local Board and an Emulate inbox
 pnpm email      # React Email template previews on port 3001
 pnpm lint       # Ultracite with types, plus the rules in lint/ (pnpm build starts with it)
 pnpm fix        # formats the code and applies the automatic lint fixes
 pnpm test       # unit tests on a temporary local PostgreSQL
 ```
 
-Locally, `pnpm dev`, `pnpm dev:local` and `pnpm start` share one Board principal across profiles. Task reservations and notifications use native Board assignments. The new directory starts empty. To share the server with a separate agent process, run `pnpm exec vb serve --dir .board/shared --port 4100 --no-open` separately and set `BOARD_URL=http://127.0.0.1:4100/api/board` for both processes.
+Next.js starts the Eve agent through `withEve`. The app and agent use the same local Board server and share one principal across profiles. To reuse an existing local server, set `BOARD_URL` to its loopback URL.
 
 ### Local email and sign-in
 
-Use a dedicated local PostgreSQL database, a development-only `BETTER_AUTH_SECRET` and a synthetic `ADMIN_EMAIL` such as `admin@example.test`. Run `pnpm dev:local` and open [T-Board](http://localhost:3000) and the [Emulate inbox](http://127.0.0.1:4008/inbox). The command starts [Emulate for Resend](https://emulate.dev/docs/resend) on loopback with a temporary inbox, passes a dummy key and local `RESEND_BASE_URL` to the Resend SDK, and starts the Next.js dev server on loopback. `PORT` and `EMULATE_PORT` override the two ports. Anyone with access to the inbox can read login codes. Keep both services private and never point this setup at a shared database. Stopping the command discards the inbox. The ordinary `pnpm dev` command uses Next.js with the configured environment. Leave `RESEND_BASE_URL` unset on Vercel.
+Use a local or remote development database, a development-only `BETTER_AUTH_SECRET` and a synthetic `ADMIN_EMAIL` such as `admin@example.test`. Run `pnpm dev` and open [T-Board](http://localhost:3000) and the [Emulate inbox](http://127.0.0.1:4008/inbox). Next.js reads `DATABASE_URL` from the environment. The app, Board and Emulate listen on loopback. Emulate uses temporary Resend credentials. Anyone with access to the inbox can read login codes. Stopping the command discards the inbox. Set `PORT` or pass `--port` to change the app port. Set `EMULATE_PORT` to change the inbox port.
+
+### Running with configured services
+
+`pnpm exec next dev` and `pnpm start` (native `next start` after a build) use the configured mail transport and Board. To run either locally, start `pnpm exec vb serve --dir .board/shared --port 4100 --no-open --no-inspect` in a separate terminal and set `BOARD_URL=http://127.0.0.1:4100/api/board` in the app environment. Leave `RESEND_BASE_URL` unset on Vercel.
 
 The five [React Email templates](emails) cover sign-in codes, invitations, invite requests, administrator access and optional private reminders. `pnpm email` renders fictional preview data. The [sender](lib/email.ts) renders HTML once and derives plain text from the same message. Avoid real keys or personal data in previews.
 
@@ -118,7 +121,7 @@ The schema is `lib/db/schema.ts`, migrated with Drizzle Kit. To change it, edit 
 ### First installation
 
 1. **Database.** On an empty database, `pnpm db:migrate` creates the whole schema. To start clean on a database that already has data, run `pnpm db:reset -- --yes`: it drops the `public` schema of `DATABASE_URL`, with every table and row in it, and Drizzle's migration log, then applies every migration again. Without `--yes` it refuses and changes nothing.
-2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. The local launchers store Board data in `.board/shared/`. To reset it, stop the app and the Board server and delete that directory. If you set `BOARD_URL`, check the directory used by that server first. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the board named by the `BOARD_NAME` environment variable; to switch boards, change it in the project's environment variables and redeploy.
+2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. By default, `pnpm dev` stores Board data in `.board/shared/`. To reset it, stop the app and the Board server and delete that directory. If you set `BOARD_URL`, check the directory used by that server first. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the board named by the `BOARD_NAME` environment variable; to switch boards, change it in the project's environment variables and redeploy.
 3. **Administrator.** Open `/sign-up/admin` and press «Sono l’amministratore». Open the invitation sent to `ADMIN_EMAIL`, request a code, enter it on T-Board, confirm and complete the profile. This account manages Interno. The link lasts one hour. The page sends one only while that address is not in Interno, at most once every five minutes.
 4. **Team members** receive an invitation from **Accessi** in Interno or from `/admin`. Anyone can ask for one at `/request-invite`: the administrator chooses the space and the side when approving. Open the latest invitation, enter the code sent to the locked address and confirm. Review the permanent handle, then enter the space or connect an agent. Never give the code to an agent.
 5. **Clients** receive an invitation to their own space, from `/spazi` → **Nuovo spazio** → **Accessi** or from `/admin`. A new or existing account must explicitly accept. Someone with several invitations finds them under **I tuoi inviti** in `/spazi`. They can write in the space without connecting an agent.
