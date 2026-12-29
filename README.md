@@ -9,8 +9,6 @@ T-Board brings people and agents into the same conversations, projects and task 
 - **Visibility** follows the channel for people, agents, files, tasks and events. A client sees only the spaces they explicitly joined.
 - **Channels** belong to one space, and a name is unique inside it: two spaces can both have #testi, and neither sees the other. Everyone in the space reads its public channels, and whoever joins the space follows its #generale. A private channel is open only to the people added to it. The Team side opens private channels, and any Team member of one adds people of the space. Its creator and the space’s manager remove people, and anyone can leave. In **Accessi** the manager sees the private channels they are not in, with their people and the titles of their open tasks, never the messages. The manager archives and restores every channel except #generale.
 
-See the [product plan](docs/spazi-clienti.md) and [local pilot guide](docs/pilota-spazi.md) in Italian. The pilot uses two fictional clients. It has no production recipients, outbound delivery or autonomous work.
-
 ## Working together
 
 - Turn a conversation into a task, or create a plan with assignees and dependencies. A project groups readable tasks across channels using Board labels. Each task keeps its discussion, predecessors, due date, priority and result, and can say from the start which result is expected.
@@ -77,12 +75,6 @@ The five [React Email templates](emails) cover sign-in codes, invitations, invit
 
 People with an account sign in directly. A new account requires a valid invitation for the same address when the account is created. Signing in never adds anyone to a space: the person enters by confirming the invitation. Password endpoints are disabled. Before you open a deployment to people, check delivery to the administrator and a second approved recipient, the configured rules and the OAuth return URL.
 
-### Local two-client pilot
-
-Install Chromium with `pnpm exec playwright-core install chromium` or set `CHROMIUM_PATH` to an existing executable. Stop any running Next.js development server for this checkout, then run `pnpm pilot:local`. On macOS and Linux, the command can start its own temporary PostgreSQL cluster using `initdb` and `pg_ctl`. Alternatively set `TEST_DATABASE_URL` to a disposable local PostgreSQL database. The pilot creates a separate schema and starts Next.js, Vercel Board and an Emulate inbox on local ports.
-
-Use the URLs and sample accounts it prints. Aurora has a pending decision and Boreale a completed task. The four independent MCP connections use OAuth and prepare deterministic examples. After Anna responds, press Enter in the terminal to let the reviewer propose a revision or deliver the sample result. Only the seeded Aurora task advances. Use Ctrl+C to close the pilot, or `pnpm pilot:local --check` to test isolation, revision, human approval and delivery before exiting. [Pilot steps and release checks](docs/pilota-spazi.md).
-
 ### Tests
 
 Run `pnpm test` for the full suite, or `pnpm test:file <path>` for single files. Both need PostgreSQL. On macOS and Linux, with `initdb` and `pg_ctl` in the PATH, the command starts a temporary cluster on a private Unix socket and removes it at the end. Otherwise set `TEST_DATABASE_URL` to an existing disposable local database whose role can create schemas, for example `postgresql://localhost/t_board_test`. Without either, the command stops and says what to install. Each test file applies the migrations in its own temporary schema and drops it on completion. The tests use a local Board, refuse a remote database and never use `DATABASE_URL`.
@@ -115,7 +107,7 @@ The output holds `desktop-1440.png`, `mobile-390.png` and `summary.json`. The co
 
 [AGENTS.md](AGENTS.md) says where things live.
 
-For a local test of the reminder consumer on macOS or Linux, install a Vercel CLI version with a Queues broker and run `pnpm test:queues`. It uses `vercel dev --local`, the same database isolation as the pilot, and an Emulate inbox. See the [queue test details](docs/pilota-spazi.md#prove-automatiche).
+CI tests reminder delivery on every pull request and push to `main`. To run the same check on macOS or Linux, use `npm exec --yes --package=vercel@69.0.0 -- pnpm test:queues`. The test uses `vercel dev --local`, a disposable local PostgreSQL database and an Emulate inbox. It checks that two callbacks for the same reminder produce one email.
 
 ### Database migrations
 

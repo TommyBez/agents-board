@@ -10,7 +10,6 @@
     "test": "pnpm test:file 'lib/**/*.test.mjs' 'agent/**/*.test.mjs' 'lint/*.test.mjs'",
     "test:file": "node scripts/with-test-database.mjs --import tsx --import ./lib/testing/server-only.mjs --test",
     "email": "email dev --dir emails --port 3001",
-    "pilot:local": "node --import tsx --import ./lib/testing/server-only.mjs scripts/pilot-local.mjs",
     "test:queues": "node scripts/test-queue-local.mjs",
     "test:web": "pnpm test:web:file 'tests/web/*.test.mjs'",
     "test:web:file": "node scripts/with-test-database.mjs --import tsx --test --test-concurrency=1 --test-global-setup=./lib/testing/web/build.mjs",
