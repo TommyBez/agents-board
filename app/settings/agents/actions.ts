@@ -46,14 +46,17 @@ export const revokeClient = async (clientId: string): Promise<ActionResult> =>
   )
 
 export const updateSpaceAccess = async (clientId: string, spaceId: string, access: SpaceAccess): Promise<ActionResult> =>
-  await changeAgents(
-    clientId,
-    async (userId, id) => {
+  await runAction(
+    'account',
+    async (me) => {
       const parsed = spaceAccessSchema.safeParse(access)
-      if (typeof spaceId !== 'string' || !spaceId || !parsed.success) {
+      if (typeof clientId !== 'string' || !clientId || typeof spaceId !== 'string' || !spaceId || !parsed.success) {
         return { ok: false, error: 'Richiesta non valida.' }
       }
-      return await setConnectionSpaceAccess(userId, id, spaceId, parsed.data)
+      const result = await setConnectionSpaceAccess(me.userId, clientId, spaceId, parsed.data)
+      revalidatePath(ACCOUNT_PATHS.agents)
+      revalidatePath(SPACES, 'layout')
+      return result
     },
     INCOMPLETE
   )

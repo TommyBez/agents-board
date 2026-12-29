@@ -83,6 +83,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
   )
   const [busySpace, setBusySpace] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [retry, setRetry] = useState<{ spaceId: string; access: SpaceAccess } | null>(null)
   const [query, setQuery] = useState('')
   const [nextSpaceId, setNextSpaceId] = useState('')
   const [nextAccess, setNextAccess] = useState<ActiveSpaceAccess>('read')
@@ -96,6 +97,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
 
   const applyAccess = (spaceId: string, access: SpaceAccess, resetPicker = false) => {
     setError(null)
+    setRetry(null)
     setBusySpace(spaceId)
     startTransition(async () => {
       setOptimisticAccess({ spaceId, access })
@@ -103,6 +105,10 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
       setBusySpace(null)
       if (!result.ok) {
         setError(result.error)
+        if (access !== 'write') {
+          setRetry({ spaceId, access })
+        }
+        router.refresh()
         return
       }
       if (resetPicker) {
@@ -272,9 +278,21 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
       )}
 
       {error !== null && (
-        <p role="alert" className="text-destructive text-xs">
-          {error}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <p className="text-destructive">{error}</p>
+          {retry !== null && (
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => {
+                applyAccess(retry.spaceId, retry.access)
+              }}
+              className="button small"
+            >
+              Riprova
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

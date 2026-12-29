@@ -1,9 +1,9 @@
 import 'server-only'
-import { and, eq, notInArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { db } from '@/lib/db'
-import { mcpEventSubscription, oauthClient, oauthConsent, spaceConnection } from '@/lib/db/schema'
+import { mcpEventSubscription, oauthClient, oauthConsent, organization, spaceConnection } from '@/lib/db/schema'
 import { silenceAgents } from '@/lib/spaces/departure'
 import { spacesOf } from '@/lib/spaces/membership'
 
@@ -11,6 +11,8 @@ import { ACTIVE_SPACE_ACCESS, mayConnect, SPACE_ACCESS } from './choice'
 import type { SpaceAccess } from './choice'
 import { usableConsent } from './live'
 import { MCP_WRITE_SCOPE } from './scopes'
+
+const INCOMPLETE = 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.'
 
 export const spaceGrantSchema = z.object({
   spaceId: z.string().min(1),
@@ -63,8 +65,19 @@ export const bindConnection = async (userId: string, clientId: string, { spaces:
   if (requested.some(({ spaceId }) => !allowed.has(spaceId))) {
     return false
   }
+  const requestedBySpace = new Map(requested.map(({ spaceId, access }) => [spaceId, access]))
   const selectedIds = [...uniqueIds]
-  return await db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
+    const previous = await tx
+      .select({
+        organizationId: spaceConnection.organizationId,
+        access: spaceConnection.access,
+        spacePath: organization.slug,
+      })
+      .from(spaceConnection)
+      .innerJoin(organization, eq(organization.id, spaceConnection.organizationId))
+      .where(and(eq(spaceConnection.userId, userId), eq(spaceConnection.clientId, clientId)))
+      .for('update')
     const boundAll = await Array.fromAsync(
       requested,
       async ({ spaceId, access }) =>
@@ -79,7 +92,7 @@ export const bindConnection = async (userId: string, clientId: string, { spaces:
           .returning({ organizationId: spaceConnection.organizationId })
     )
     if (boundAll.some((rows) => rows.length === 0)) {
-      return false
+      return null
     }
     const deselected = and(
       eq(spaceConnection.userId, userId),
@@ -91,8 +104,35 @@ export const bindConnection = async (userId: string, clientId: string, { spaces:
       .update(spaceConnection)
       .set({ access: 'none' })
       .where(and(deselected, eq(spaceConnection.enabled, false)))
-    return true
+
+    const removedPaths = previous
+      .filter((row) => row.access !== 'none' && !requestedBySpace.has(row.organizationId))
+      .map((row) => row.spacePath)
+    if (removedPaths.length > 0) {
+      const consents = tx
+        .select({ id: oauthConsent.id })
+        .from(oauthConsent)
+        .where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)))
+      await tx
+        .delete(mcpEventSubscription)
+        .where(
+          and(
+            inArray(mcpEventSubscription.consentId, consents),
+            inArray(sql<string>`${mcpEventSubscription.arguments}->>'space'`, removedPaths)
+          )
+        )
+    }
+
+    const silenced = previous
+      .filter((row) => row.access !== 'none' && requestedBySpace.get(row.organizationId) !== 'write')
+      .map((row) => row.organizationId)
+    return { silenced }
   })
+  if (!outcome) {
+    return false
+  }
+  await Promise.all(outcome.silenced.map(async (spaceId) => await silenceAgents(spaceId, [{ userId, clientId }])))
+  return true
 }
 
 export const setConnectionSpaceAccess = async (
@@ -143,7 +183,7 @@ export const setConnectionSpaceAccess = async (
       await tx
         .delete(mcpEventSubscription)
         .where(and(eq(mcpEventSubscription.consentId, consent.id), sql`${mcpEventSubscription.arguments}->>'space' = ${space.path}`))
-      return { ok: true as const, silence: current !== undefined && current.access !== 'none' }
+      return { ok: true as const }
     }
     if (current && !current.enabled) {
       return { ok: false as const, error: 'Questo collegamento è stato disabilitato dal gestore dello spazio.' }
@@ -156,14 +196,17 @@ export const setConnectionSpaceAccess = async (
         set: { access },
         setWhere: eq(spaceConnection.enabled, true),
       })
-    return { ok: true as const, silence: current?.access === 'write' && access === 'read' }
+    return { ok: true as const }
   })
 
   if (!outcome.ok) {
     return outcome
   }
-  if (outcome.silence) {
-    await silenceAgents(spaceId, [{ userId, clientId }])
+  if (access !== 'write') {
+    const confirmed = await silenceAgents(spaceId, [{ userId, clientId }])
+    if (!confirmed) {
+      return { ok: false, error: INCOMPLETE }
+    }
   }
   return { ok: true }
 }
