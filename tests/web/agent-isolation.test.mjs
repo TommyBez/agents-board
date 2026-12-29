@@ -57,8 +57,9 @@ test('search, mentions, inbox, files and agents of Boreale never show Aurora', {
   const agents = await Promise.all([connect(app, guestConsent, 'atlante'), connect(app, studioConsent, 'revisione', { space: 'Boreale' })])
   const [inside, outside] = await Promise.all([write(guest, boreale, 'Boreale'), write(client, aurora, 'Aurora')])
 
-  await Promise.all(
-    [guest, studio].map(async (page) => {
+  const attachment = new URL(outside.file, app.origin).searchParams.get('file')
+  await Promise.all([
+    ...[guest, studio].map(async (page) => {
       await changeAddress(page, `${boreale}/c/testi`)
       await article(page, 'Albatros per Boreale').waitFor()
       assert.doesNotMatch(await foundBy(page, 'Albatros'), /Aurora|anna/iu)
@@ -68,18 +69,8 @@ test('search, mentions, inbox, files and agents of Boreale never show Aurora', {
         .first()
         .waitFor()
       assert.equal(await page.getByText('Albatros per Aurora').count(), 0)
-    })
-  )
-  await article(studio, 'Albatros per Boreale').waitFor()
-  const downloads = await Promise.all([inside, outside].map(async ({ file }) => await guest.request.get(file)))
-  assert.deepEqual(
-    downloads.map((response) => response.status()),
-    [200, 404]
-  )
-
-  const attachment = new URL(outside.file, app.origin).searchParams.get('file')
-  await Promise.all(
-    agents.map(async (agent) => {
+    }),
+    ...agents.map(async (agent) => {
       const { threads } = await agent('search_messages', { text: 'Albatros' })
       assert.deepEqual(
         threads.map(({ root }) => root.id),
@@ -97,6 +88,12 @@ test('search, mentions, inbox, files and agents of Boreale never show Aurora', {
         refusals.map(({ error }) => error.code),
         ['not_found', 'not_found']
       )
-    })
+    }),
+  ])
+  await article(studio, 'Albatros per Boreale').waitFor()
+  const downloads = await Promise.all([inside, outside].map(async ({ file }) => await guest.request.get(file)))
+  assert.deepEqual(
+    downloads.map((response) => response.status()),
+    [200, 404]
   )
 })

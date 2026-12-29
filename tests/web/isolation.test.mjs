@@ -25,14 +25,12 @@ test('two client spaces stay apart for a person of both and for a client of one'
     const conversation = new URL(studio.url()).pathname.slice(boreale.length)
     const id = conversation.split('/').at(-1)
 
-    await studio.goto(aurora + conversation)
+    await Promise.all([studio.goto(aurora + conversation), client.goto(aurora + conversation)])
     await panel.getByText('Conversazione non disponibile.', { exact: true }).waitFor()
     assert.equal(await studio.getByText(SECRET).count(), 0)
+    await visible(client.getByText('Conversazione non disponibile.', { exact: true })).waitFor()
     await studio.goto(`${aurora}/apri/${id}`)
     await missing(studio).waitFor()
-
-    await client.goto(aurora + conversation)
-    await visible(client.getByText('Conversazione non disponibile.', { exact: true })).waitFor()
     await Array.fromAsync([boreale + conversation, there, '/spazi/interno/c/generale'], async (address) => {
       await client.goto(address)
       await missing(client).waitFor()
@@ -41,8 +39,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
   })
 
   await t.test('a client reads and writes on the common screens of their space', async () => {
-    await openChannelListening(studio, aurora)
-    await client.goto(here)
+    await Promise.all([openChannelListening(studio, aurora), client.goto(here)])
     await post(client, 'Anna scrive in Aurora')
     await visible(studio.getByText('Anna scrive in Aurora', { exact: true }))
       .first()

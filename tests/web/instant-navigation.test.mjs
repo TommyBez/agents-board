@@ -119,8 +119,17 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   const page = await app.openInterno('giulia')
   const { home, openChannel, status, heading, panel } = controls(page)
   await openChannel('/spazi/interno')
+  const aurora = await draft(page, 'Aurora')
+  await home(aurora)
+  await openChannel(aurora)
 
-  await Promise.all([parallelViews(app, page, linksOf('/spazi/interno', 'elisa'), follow('/spazi/interno')), channelNavigation(page)])
+  await Promise.all([
+    parallelViews(app, page, linksOf('/spazi/interno', 'elisa'), follow('/spazi/interno')),
+    t.test('in the space of a client', async () => {
+      await parallelViews(app, page, linksOf(aurora, 'giulia'), follow(aurora))
+    }),
+    channelNavigation(page),
+  ])
 
   await home()
   await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill('Un filo da seguire')
@@ -151,11 +160,5 @@ test('every link keeps the shared frame and shows the target skeletons at once',
   await visible(panel.getByText('Un filo da seguire')).first().waitFor()
   assert.equal(await visible(folders.getByRole('link', { name: /^Da leggere/u })).getAttribute('aria-current'), 'page')
 
-  await t.test('in the space of a client', async () => {
-    const aurora = await draft(page, 'Aurora')
-    await home(aurora)
-    await openChannel(aurora)
-    await parallelViews(app, page, linksOf(aurora, 'giulia'), follow(aurora))
-  })
   assert.deepEqual(app.errors, [])
 })

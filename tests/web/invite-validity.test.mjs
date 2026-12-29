@@ -14,11 +14,8 @@ test('invalid invitations and suspended or different accounts cannot join a spac
   const anna = await createMember(db, 'anna', { internal: false })
   await createMember(db, 'dario', { internal: false })
   const studio = await app.memberPage('giulia')
-  const aurora = await draft(studio, 'Aurora')
-  const inviteAnna = async () => {
-    await studio.goto(`${aurora}/accessi`)
-    return await send(app, studio, 'Aurora', 'anna@example.test')
-  }
+  await draft(studio, 'Aurora')
+  const inviteAnna = async () => await send(app, studio, 'Aurora', 'anna@example.test')
   const row = studio.getByRole('listitem').filter({ hasText: 'anna@example.test' })
   const first = await inviteAnna()
 
@@ -50,6 +47,7 @@ test('invalid invitations and suspended or different accounts cannot join a spac
     await refuseInvitation(client, second, ended)
     await checkLayout(client, 'invitation-ended')
     await client.setViewportSize(DESKTOP)
+    await button(studio, 'Invita un’altra persona').click()
     const third = await inviteAnna()
     await expireInvitation(db, 'anna@example.test')
     await refuseInvitation(client, third, ended)
