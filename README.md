@@ -97,7 +97,16 @@ pnpm test:web
 
 `pnpm test:web:file <path>` runs single journeys with the same options. With `TEST_WEB_TRACE_DIR=<dir>`, a failed journey leaves a Playwright trace for each open session in that directory.
 
-`pnpm test:web` runs the files sequentially. CI gives each property file and the longest browser journeys their own runner, then distributes all remaining files across the other runners. Each browser runner uses the same production build and runs up to two files at a time. To reproduce a group locally, use `TEST_SHARD=1/11 pnpm test` or `TEST_SHARD=1/20 pnpm test:web` with the group number from Actions. Property tests divide each fixed seed into consecutive fast-check replay paths. Each worker gets its own database schema and Board, and the test checks the combined coverage of all 200 sequences.
+`pnpm test:web` runs the files sequentially. CI gives each property file and the longest browser journeys their own runner, then pairs larger files with smaller ones. Each browser runner uses the same production build and runs up to two files at a time. Sign-in, invitation and onboarding tests go through the UI. Other journeys can start with an existing client and sign in through the app’s email code endpoints.
+
+To reproduce a group locally, use its number from Actions.
+
+```bash
+TEST_SHARD=1/11 pnpm test
+TEST_SHARD=1/20 pnpm test:web:file --test-concurrency=2 'tests/web/*.test.mjs'
+```
+
+Property tests divide each fixed seed into consecutive fast-check replay paths. Each worker gets its own database schema and Board, and the test checks the combined coverage of all 200 sequences.
 
 To look at one screen, run `pnpm verify:screen <scenario>`. It starts a temporary database, Board, inbox and app, seeds the scenario, opens the screen at 1440 and 390 pixels, and closes everything.
 

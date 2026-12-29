@@ -129,13 +129,13 @@ jobs:
         run: pnpm exec next build
 
       - name: Pack the build with its symlinks
-        run: tar -czf next-build.tar.gz --exclude=.next/cache .next
+        run: tar -I 'zstd -1 -T0' -cf next-build.tar.zst --exclude=.next/cache .next
 
       - name: Upload the build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: next-build
-          path: next-build.tar.gz
+          path: next-build.tar.zst
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
@@ -162,7 +162,7 @@ jobs:
           name: next-build
 
       - name: Unpack the build
-        run: tar -xzf next-build.tar.gz
+        run: tar --zstd -xf next-build.tar.zst
 
       - name: Cache Chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

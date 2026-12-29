@@ -5,7 +5,7 @@ import { board } from '@vercel/board'
 
 import { boardPrincipal, profileActor } from '../../lib/board/connection.ts'
 import { toExactMentions } from '../../lib/board/mention-text.ts'
-import { visible, workspace } from './helpers.mjs'
+import { inboxPair, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
@@ -13,7 +13,7 @@ const MENTION = 'Ci sono novità per @giulia'
 
 test('a thread stays unread when it is marked while open and is read when it opens again', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const [page, elisa] = await Promise.all([app.openInterno('giulia'), app.openInterno('elisa')])
+  const { page, elisa } = await inboxPair(app)
   const main = visible(page.getByRole('main'))
   const row = main.getByRole('article').filter({ hasText: 'Ci sono novità per' })
   const markRead = row.getByRole('button', { name: 'Segna come letto', exact: true })
@@ -44,7 +44,6 @@ test('a thread stays unread when it is marked while open and is read when it ope
   await visible(elisa.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(MENTION)
   await button(elisa, 'Invia').click()
   await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
-  await page.clock.install()
   await page.goto('/spazi/interno/posta')
   await markRead.click()
   await isRead()

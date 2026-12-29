@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { toast, visible, workspace } from './helpers.mjs'
+import { inboxPair, toast, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
@@ -9,7 +9,7 @@ const MENTION = 'Ci sono novità per @giulia'
 
 test('the inbox counts mentions, marks a thread read once and keeps the thread across folders', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const [page, elisa] = await Promise.all([app.openInterno('giulia'), app.openInterno('elisa')])
+  const { page, elisa } = await inboxPair(app)
   const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
   const inbox = visible(sidebar.getByRole('link', { name: /^Posta/u })).first()
   const list = visible(page.getByRole('main'))
@@ -54,7 +54,6 @@ test('the inbox counts mentions, marks a thread read once and keeps the thread a
   await row.getByRole('button', { name: 'Segna come letto', exact: true }).waitFor()
   await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
   await page.clock.runFor(2000)
-  await page.clock.install()
   await page.goto('/spazi/interno/posta')
   await row.getByRole('button', { name: 'Segna come letto', exact: true }).waitFor()
   assert.equal(reads.length, 1, 'Marking the open thread unread sticks')

@@ -1,4 +1,4 @@
-import { accept, button as namedButton, draft, openChannel, send } from '../../lib/testing/web/space-fixtures.mjs'
+import { button as namedButton, draft, openChannel, seedClient } from '../../lib/testing/web/space-fixtures.mjs'
 import { db, visible, workspace } from './helpers.mjs'
 
 export const DESKTOP = { width: 1440, height: 940 }
@@ -39,9 +39,11 @@ export const clientSpace = async (t) => {
   const app = await workspace(t, ['giulia'])
   const studio = await app.memberPage('giulia')
   const aurora = await draft(studio, 'Aurora')
-  const invitation = await send(app, studio, 'Aurora', 'anna@example.test')
-  const client = await accept(app, db, invitation, 'anna', 'Anna', aurora)
-  return { app, studio, aurora, client, here: `${aurora}/c/generale` }
+  await seedClient(app, db, aurora, 'anna', 'Anna')
+  const client = await app.memberPage('anna')
+  const here = `${aurora}/c/generale`
+  await client.goto(here)
+  return { app, studio, aurora, client, here }
 }
 
 export const button = (scope, name) => visible(namedButton(scope, name)).first()

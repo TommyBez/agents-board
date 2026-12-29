@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { instant } from '@next/playwright'
 
-import { accept, draft, send } from '../../lib/testing/web/space-fixtures.mjs'
+import { draft, seedClient } from '../../lib/testing/web/space-fixtures.mjs'
 import { checkLayout, db, parallelViews, visible, workspace } from './helpers.mjs'
 
 const viewsOf = (space, person, thread) => [
@@ -135,7 +135,7 @@ test('a hard load shows the sidebar frame and the region skeletons at once', { t
 
   await t.test('in the space of a client, whose links are not known at build time', async () => {
     const aurora = await draft(page, 'Aurora')
-    await accept(app, db, await send(app, page, 'Aurora', 'anna@example.test'), 'anna', 'Anna', aurora)
+    await seedClient(app, db, aurora, 'anna', 'Anna')
     await page.goto(`${aurora}/c/generale`)
     await loads(app, page, viewsOf(aurora, 'anna', await post(page, 'Un filo da aprire')), { prerendered: false })
   })

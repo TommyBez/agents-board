@@ -9,7 +9,7 @@ const button = (page, name) => visible(page.getByRole('button', { name, exact: t
 const sidebarState = async (page) => await page.evaluate(() => document.documentElement.dataset.sidebar)
 
 const collapses = async (app) => {
-  const page = await app.signIn('giulia', { viewport: { width: 1440, height: 940 } })
+  const page = await app.openInterno('giulia')
   const navigation = page.getByRole('navigation', { name: 'Navigazione' })
   const show = button(page, 'Mostra navigazione')
   const hide = button(page, 'Comprimi navigazione')
@@ -58,7 +58,7 @@ const collapses = async (app) => {
 }
 
 const countsOtherSpaces = async (app) => {
-  const [giulia, elisa] = await Promise.all([app.signIn('giulia'), app.signIn('elisa')])
+  const [giulia, elisa] = await Promise.all([app.memberPage('giulia'), app.memberPage('elisa')])
   const link = (name) => visible(elisa.getByRole('link', { name, exact: true }))
   const write = async (text) => {
     await visible(giulia.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(text)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { accept, button, draft, link, send } from '../../lib/testing/web/space-fixtures.mjs'
+import { button, draft, link, seedClient } from '../../lib/testing/web/space-fixtures.mjs'
 import { joinSpace } from '../../lib/testing/workspace.mjs'
 import { checkLayout, db, visible, workspace } from './helpers.mjs'
 
@@ -42,11 +42,11 @@ const devIn = (texts) => texts.some((text) => text.includes(DEV))
 
 test('the administrator decides who gives work to Dev in a space, and takes it back', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia', 'luca'])
-  const [studio, luca] = await Promise.all([app.openInterno('giulia'), app.openInterno('luca')])
+  const [studio, luca] = await Promise.all([app.memberPage('giulia'), app.memberPage('luca')])
   const path = await draft(studio, 'Aurora')
-  const { rows } = await db.$client.query('SELECT id FROM organization WHERE slug = $1', [path.split('/').at(-1)])
-  await joinSpace(db, 'user-luca', rows[0].id, 'team')
-  const client = await accept(app, db, await send(app, studio, 'Aurora', 'anna@example.test'), 'anna', 'Anna', path)
+  const spaceId = await seedClient(app, db, path, 'anna', 'Anna')
+  await joinSpace(db, 'user-luca', spaceId, 'team')
+  const client = await app.memberPage('anna')
   let task = ''
 
   await t.test('no one finds Dev until the administrator gives it to the Team', async () => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { connect } from '../../lib/testing/web/agent.mjs'
-import { accept, draft, openChannel, send } from '../../lib/testing/web/space-fixtures.mjs'
+import { draft, openChannel, seedClient } from '../../lib/testing/web/space-fixtures.mjs'
 import { article, changeAddress, clientSpace, composer, openNegotiation, post } from './client-space.mjs'
 import { db, visible } from './helpers.mjs'
 
@@ -51,7 +51,8 @@ test('search, mentions, inbox, files and agents of Boreale never show Aurora', {
   const { app, studio, client, aurora, here } = await clientSpace(t)
   await openNegotiation(studio, here)
   const boreale = await draft(studio, 'Boreale')
-  const guest = await accept(app, db, await send(app, studio, 'Boreale', 'berto@example.test'), 'berto', 'Berto', boreale)
+  await seedClient(app, db, boreale, 'berto', 'Berto')
+  const guest = await app.memberPage('berto')
   const [guestConsent, studioConsent] = await Promise.all([guest.context().newPage(), studio.context().newPage()])
   const agents = await Promise.all([connect(app, guestConsent, 'atlante'), connect(app, studioConsent, 'revisione', { space: 'Boreale' })])
   const [inside, outside] = await Promise.all([write(guest, boreale, 'Boreale'), write(client, aurora, 'Aurora')])

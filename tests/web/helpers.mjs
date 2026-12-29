@@ -34,6 +34,23 @@ export const workspace = async (t, members = ['giulia', 'elisa']) => {
 
 export const visible = (locator) => locator.filter({ visible: true })
 
+export const openChannelListening = async (page, space) => {
+  await Promise.all([
+    page.waitForRequest((request) => {
+      const { pathname, searchParams } = new URL(request.url())
+      return pathname === `/api${space}/activity` && searchParams.has('after')
+    }),
+    page.goto(`${space}/c/generale`),
+  ])
+}
+
+export const inboxPair = async (app) => {
+  const [page, elisa] = await Promise.all([app.memberPage('giulia'), app.openInterno('elisa')])
+  await page.clock.install()
+  await openChannelListening(page, '/spazi/interno')
+  return { page, elisa }
+}
+
 export const toast = (page, title) => visible(page.getByRole('region', { name: 'Notifications' }).getByText(title, { exact: true }))
 
 export const checkLayout = async (page, name) => {

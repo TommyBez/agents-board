@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { button, draft } from '../../lib/testing/web/space-fixtures.mjs'
 import { article, changeAddress, clientSpace, composer, DESKTOP, missing, post } from './client-space.mjs'
-import { checkLayout, visible } from './helpers.mjs'
+import { checkLayout, openChannelListening, visible } from './helpers.mjs'
 
 const SECRET = 'Listino riservato di Boreale'
 const DRAFT = 'Bozza per Aurora'
@@ -41,9 +41,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
   })
 
   await t.test('a client reads and writes on the common screens of their space', async () => {
-    const listening = studio.waitForResponse((response) => new URL(response.url()).pathname === `/api${aurora}/activity` && response.ok())
-    await studio.goto(here)
-    await listening
+    await openChannelListening(studio, aurora)
     await client.goto(here)
     await post(client, 'Anna scrive in Aurora')
     await visible(studio.getByText('Anna scrive in Aurora', { exact: true }))
@@ -81,12 +79,7 @@ test('two client spaces stay apart for a person of both and for a client of one'
   })
 
   await t.test('going back to a space shows at once what was written there meanwhile', async () => {
-    const listening = studio.waitForRequest((request) => {
-      const { pathname, searchParams } = new URL(request.url())
-      return pathname === `/api${aurora}/activity` && searchParams.has('after')
-    })
-    await studio.goto(here)
-    await listening
+    await openChannelListening(studio, aurora)
     await changeAddress(studio, there)
     await article(studio, SECRET).waitFor()
     await post(client, 'Scritto mentre eri in Boreale')

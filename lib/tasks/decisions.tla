@@ -1,7 +1,7 @@
 ---- MODULE decisions ----
 EXTENDS Naturals
 
-CONSTANTS disabled, answers, statuses
+CONSTANTS disabled, answers, openStatuses, closedStatuses
 VARIABLE s
 
 Init ==
@@ -15,7 +15,7 @@ Init ==
        forgotTheUnblock |-> FALSE]
 
 guard(rule) == rule # disabled
-isOpen(status) == status \in {"preparing", "waiting", "answered"}
+isOpen(status) == status \in openStatuses
 matches == s.task = "blocked" /\ s.taskEpoch = 1 /\ s.taskText = s.decisionText
 isFrozen == s.task = "blocked" /\ ((isOpen(s.status) /\ ~s.expired) \/ isOpen(s.nextStatus))
 locked == guard("locksTheAnswer") /\ \E d \in {"first", "second"} : s.steps[d] \in {"unblocking", "recording"}
@@ -195,6 +195,7 @@ Next ==
 
 resuming == s.task = "blocked" /\ \E d \in {"first", "second"} : s.steps[d] = "unblocking"
 
+statuses == {"absent"} \cup openStatuses \cup closedStatuses
 knownStatuses == s.status \in statuses /\ s.nextStatus \in statuses
 keepsOneOpenDecision == ~(isOpen(s.status) /\ isOpen(s.nextStatus))
 neverAcceptsALateOrForeignAnswer == ~s.answeredWrongly
