@@ -95,7 +95,12 @@ const expandLabel = (isExpanded: boolean, hiddenCount: number) => {
   return hiddenCount === 1 ? 'Mostra un altro' : `Mostra altri ${hiddenCount}`
 }
 
-const emptyDetail = (activeSpace: SpaceOption | null, activeTab: TriageTab, totalItems: number): string | null => {
+const emptyDetail = (activeSpace: SpaceOption | null, activeTab: TriageTab, totalItems: number, moreUnread: boolean): string | null => {
+  if (activeTab === 'unread' && moreUnread) {
+    return activeSpace === null
+      ? 'Nessun altro messaggio in questa pagina: puoi caricare i messaggi precedenti.'
+      : `Nessun messaggio in questa pagina per ${spaceTitle(activeSpace)}: puoi caricare i messaggi precedenti.`
+  }
   if (activeSpace !== null) {
     return `Nessuna attività in ${TAB_LABELS[activeTab].toLowerCase()} per ${spaceTitle(activeSpace)}.`
   }
@@ -186,7 +191,7 @@ const HomeTaskRow = ({ row, unread, emphasize }: { row: TaskRow; unread: boolean
 
 interface HomeMessageRowProps {
   row: MessageRow
-  onDismiss: (id: string) => void
+  onDismiss: (id: string, version: number) => void
   onRestore: (id: string) => void
 }
 
@@ -196,7 +201,7 @@ const HomeMessageRow = ({ row, onDismiss, onRestore }: HomeMessageRowProps) => {
   const kind = reasonLabel(row)
 
   const runChange = (input: InboxChange, label: string, undo: InboxChange) => {
-    onDismiss(row.id)
+    onDismiss(row.id, row.version)
     start(async () => {
       const result = await attempt(async () => await updateInbox({ space: row.space.path, ...input }))
       if (!result.ok) {
@@ -211,7 +216,7 @@ const HomeMessageRow = ({ row, onDismiss, onRestore }: HomeMessageRowProps) => {
             onRestore(row.id)
             const outcome = await attempt(async () => await updateInbox({ space: row.space.path, ...undo }))
             if (!outcome.ok) {
-              onDismiss(row.id)
+              onDismiss(row.id, row.version)
               toast(outcome.error)
             }
           },
@@ -307,7 +312,7 @@ const HomeMessageRow = ({ row, onDismiss, onRestore }: HomeMessageRowProps) => {
 interface SpaceFilterBarProps {
   spaces: SpaceOption[]
   data: Overview
-  dismissed: ReadonlySet<string>
+  dismissed: ReadonlyMap<string, number>
   selectedSpace: string | null
   onSelect: (space: string | null) => void
 }
@@ -418,7 +423,7 @@ interface TriageBodyProps {
   moreUnread: boolean
   depth: number
   onToggleExpand: () => void
-  onDismiss: (id: string) => void
+  onDismiss: (id: string, version: number) => void
   onRestore: (id: string) => void
 }
 
@@ -436,11 +441,18 @@ const TriageBody = ({
 }: TriageBodyProps) => {
   const currentCount = view[activeTab].length
   if (currentCount === 0) {
-    const detail = emptyDetail(activeSpace, activeTab, totalItems)
+    const detail = emptyDetail(activeSpace, activeTab, totalItems, moreUnread)
     return (
       <Panel className="px-4 py-8 text-center">
         <Empty icon={CircleCheckBig} title={totalItems === 0 ? 'Tutto in pari' : 'Nessun elemento in questa scheda'} />
         {detail !== null && <p className="text-muted-foreground mx-auto max-w-sm text-sm">{detail}</p>}
+        {activeTab === 'unread' && moreUnread && (
+          <div className="mt-4 flex justify-center">
+            <Link scroll={false} prefetch={false} className="button small" href={`/spazi?letture=${depth + 1}`}>
+              Carica altri messaggi
+            </Link>
+          </div>
+        )}
       </Panel>
     )
   }
@@ -450,7 +462,7 @@ const TriageBody = ({
   const showLoadMore = activeTab === 'unread' && moreUnread && (hiddenCount === 0 || isExpanded)
 
   return (
-    <Panel className="overflow-hidden">
+    <Panel aria-label={TAB_LABELS[activeTab]} className="overflow-hidden">
       <ul className="divide-y">
         {activeTab === 'unread'
           ? view.unread.slice(0, limit).map((row) => <HomeMessageRow key={row.id} row={row} onDismiss={onDismiss} onRestore={onRestore} />)
@@ -488,7 +500,7 @@ export const HomeTriage = ({ spaces, data, depth }: HomeTriageProps) => {
   const router = useRouter()
   const lastRefresh = useRef(0)
   const [selectedSpace, setSelectedSpace] = useState<string | null>(null)
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
+  const [dismissed, setDismissed] = useState<ReadonlyMap<string, number>>(() => new Map())
   const [expanded, setExpanded] = useState<Partial<Record<TriageTab, boolean>>>({})
   const [preferredTab, setPreferredTab] = useState<TriageTab | null>(null)
   const [markingAll, startMarkAll] = useTransition()
@@ -520,33 +532,41 @@ export const HomeTriage = ({ spaces, data, depth }: HomeTriageProps) => {
 
   const activeSpace = selectedSpace === null ? null : (spaces.find((space) => space.path === selectedSpace) ?? null)
 
-  const dismiss = (id: string) => {
-    setDismissed((current) => new Set([...current, id]))
+  const dismiss = (id: string, version: number) => {
+    setDismissed((current) => new Map([...current, [id, version]]))
   }
 
   const restore = (id: string) => {
     setDismissed((current) => {
-      const next = new Set(current)
+      const next = new Map(current)
       next.delete(id)
       return next
     })
   }
 
   const markVisibleRead = () => {
-    const ids = view.unread.map((row) => row.id)
-    const targetSpaces = [...new Set(view.unread.map((row) => row.space.path))]
+    const rows = view.unread
+    const targetSpaces = [...new Set(rows.map((row) => row.space.path))]
     if (!targetSpaces.length) {
       return
     }
-    setDismissed((current) => new Set([...current, ...ids]))
+    setDismissed((current) => {
+      const next = new Map(current)
+      for (const row of rows) {
+        next.set(row.id, row.version)
+      }
+      return next
+    })
     startMarkAll(async () => {
       const results = await Promise.all(targetSpaces.map(async (space) => await attempt(async () => await markAllInboxRead({ space }))))
       const failed = results.find((result) => !result.ok)
       if (failed && !failed.ok) {
         setDismissed((current) => {
-          const next = new Set(current)
-          for (const id of ids) {
-            next.delete(id)
+          const next = new Map(current)
+          for (const row of rows) {
+            if (next.get(row.id) === row.version) {
+              next.delete(row.id)
+            }
           }
           return next
         })

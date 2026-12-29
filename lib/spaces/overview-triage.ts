@@ -13,7 +13,7 @@ export interface DeduplicatedOverview {
   mergedCount: number
 }
 
-export const triageOverview = (data: Overview, space: string | null, dismissed: ReadonlySet<string>): DeduplicatedOverview => {
+export const triageOverview = (data: Overview, space: string | null, dismissed: ReadonlyMap<string, number>): DeduplicatedOverview => {
   const inSpace = <T extends { space: { path: string } }>(rows: T[]) =>
     space === null ? rows : rows.filter((row) => row.space.path === space)
 
@@ -21,7 +21,7 @@ export const triageOverview = (data: Overview, space: string | null, dismissed: 
   const assigned = inSpace(data.assigned)
   const follow = inSpace(data.follow)
   const completed = inSpace(data.completed)
-  const unreadInSpace = inSpace(data.unread.rows).filter((row) => !dismissed.has(row.id))
+  const unreadInSpace = inSpace(data.unread.rows).filter((row) => dismissed.get(row.id) !== row.version)
 
   const taskIds = new Set<string>()
   for (const row of waiting) {

@@ -58,6 +58,7 @@ export interface TaskRow {
 
 export interface MessageRow {
   id: string
+  version: number
   thread: string
   space: SpaceOption
   channel: string
@@ -121,29 +122,32 @@ const readSpace = async (member: SessionMember, space: Space, unread: UnreadItem
     const task = projectTask(message, context, replies)
     return task ? [{ space, task, title: taskTitle(message), version: message.version, href: openPath(space.path, task.id) }] : []
   })
-  const messages = unread.map(({ channel, item: { first, last, message, thread, unreadFrom, reasons, unreadTask, at } }): MessageRow => {
-    const firstText = first.deleted ? '' : withoutExpectedResult(mentionsAsHandles(first.text))
-    const lastText = last.deleted ? '' : withoutExpectedResult(mentionsAsHandles(last.text))
-    const fromReply = last.id !== first.id && lastText.trim() !== ''
-    const contextText = fromReply ? snippet(firstText) : ''
-    return {
-      id: message ?? thread,
-      thread,
-      space,
-      channel: channel.name,
-      author: context.author(handleOf(fromReply ? last : first)),
-      text: fromReply ? lastText : firstText,
-      context: contextText || null,
-      reasons,
-      unreadTask,
-      at,
-      href: threadIn(
-        inboxPath(space.path, 'all'),
-        message ?? thread,
-        message === null && unreadFrom !== null ? { unread: unreadFrom } : undefined
-      ),
+  const messages = unread.map(
+    ({ channel, item: { first, last, message, thread, unreadFrom, reasons, unreadTask, version, at } }): MessageRow => {
+      const firstText = first.deleted ? '' : withoutExpectedResult(mentionsAsHandles(first.text))
+      const lastText = last.deleted ? '' : withoutExpectedResult(mentionsAsHandles(last.text))
+      const fromReply = last.id !== first.id && lastText.trim() !== ''
+      const contextText = fromReply ? snippet(firstText) : ''
+      return {
+        id: message ?? thread,
+        version,
+        thread,
+        space,
+        channel: channel.name,
+        author: context.author(handleOf(fromReply ? last : first)),
+        text: fromReply ? lastText : firstText,
+        context: contextText || null,
+        reasons,
+        unreadTask,
+        at,
+        href: threadIn(
+          inboxPath(space.path, 'all'),
+          message ?? thread,
+          message === null && unreadFrom !== null ? { unread: unreadFrom } : undefined
+        ),
+      }
     }
-  })
+  )
   return { tasks, messages }
 }
 
