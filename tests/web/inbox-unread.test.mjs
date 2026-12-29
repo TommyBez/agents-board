@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { visible, workspace } from './helpers.mjs'
+import { board } from '@vercel/board'
+
+import { boardPrincipal, profileActor } from '../../lib/board/connection.ts'
+import { toExactMentions } from '../../lib/board/mention-text.ts'
+import { inboxPair, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 
@@ -9,8 +13,7 @@ const MENTION = 'Ci sono novità per @giulia'
 
 test('a thread stays unread when it is marked while open and is read when it opens again', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const page = await app.signIn('giulia')
-  const elisa = await app.signIn('elisa')
+  const { page, elisa } = await inboxPair(app)
   const main = visible(page.getByRole('main'))
   const row = main.getByRole('article').filter({ hasText: 'Ci sono novità per' })
   const markRead = row.getByRole('button', { name: 'Segna come letto', exact: true })
@@ -19,7 +22,7 @@ test('a thread stays unread when it is marked while open and is read when it ope
   const folders = page.getByRole('navigation', { name: 'Filtra posta' })
   const inbox = visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /^Posta/u })).first()
   const staysUnread = async (step) => {
-    await page.waitForTimeout(1000)
+    await page.clock.runFor(1000)
     await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
     assert.equal(await markRead.count(), 1, `${step}: the thread was marked read again`)
   }
@@ -86,15 +89,27 @@ test('a thread stays unread when it is marked while open and is read when it ope
     await unread.waitFor({ state: 'detached' })
   })
   await t.test('the spaces overview expands and collapses unread messages after the first twenty', async () => {
-    const field = visible(elisa.getByRole('textbox', { name: 'Scrivi in #generale…' }))
-    await Array.fromAsync({ length: 21 }, async (_, index) => {
-      const text = `Aggiornamento ${index + 1} per`
-      await field.fill(`${text} @giulia`)
-      await button(elisa, 'Invia').click()
-      await visible(elisa.getByRole('article').filter({ hasText: text }))
-        .first()
-        .waitFor()
-    })
+    process.env.BOARD_URL = app.boardUrl
+    const team = board({})
+    const principal = await boardPrincipal(team)
+    const author = team.as('elisa')
+    const updates = Array.from({ length: 20 }, (_, index) => `Aggiornamento ${index + 1} per`)
+    await Promise.all(
+      updates.map(async (message) => {
+        const text = toExactMentions(`${message} @giulia`, (handle) => profileActor(principal, handle))
+        return await author.post('generale', { text, noSync: true })
+      })
+    )
+    const last = 'Aggiornamento 21 per'
+    await visible(elisa.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(`${last} @giulia`)
+    await button(elisa, 'Invia').click()
+    await Promise.all(
+      [...updates, last].map(async (text) => {
+        await visible(elisa.getByRole('article').filter({ hasText: text }))
+          .first()
+          .waitFor()
+      })
+    )
     await page.goto('/spazi')
     const unread = page.getByRole('region', { name: 'Da leggere' })
     const rows = unread.getByRole('listitem')

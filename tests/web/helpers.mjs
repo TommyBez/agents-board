@@ -34,6 +34,26 @@ export const workspace = async (t, members = ['giulia', 'elisa']) => {
 
 export const visible = (locator) => locator.filter({ visible: true })
 
+export const openChannelListening = async (page, space) => {
+  await Promise.all([
+    page.waitForRequest((request) => {
+      const { pathname, searchParams } = new URL(request.url())
+      return pathname === `/api${space}/activity` && searchParams.has('after')
+    }),
+    page.goto(`${space}/c/generale`),
+  ])
+}
+
+export const inboxPair = async (app) => {
+  const [page, elisa] = await Promise.all([app.memberPage('giulia'), app.openInterno('elisa')])
+  await page.clock.install()
+  await openChannelListening(page, '/spazi/interno')
+  return { page, elisa }
+}
+
+export const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
+export const article = (scope, text) => visible(scope.getByRole('article').filter({ hasText: text })).first()
+
 export const toast = (page, title) => visible(page.getByRole('region', { name: 'Notifications' }).getByText(title, { exact: true }))
 
 export const checkLayout = async (page, name) => {
@@ -58,4 +78,24 @@ export const described = async (page, field, description) => {
 export const focused = async (page, locator) => {
   await locator.waitFor()
   await page.waitForFunction((element) => element.contains(document.activeElement), await locator.elementHandle())
+}
+
+export const parallelViews = async (app, page, views, visit) => {
+  const storageState = await page.context().storageState()
+  const check = async (group) => {
+    const tab = await app.openPage({ storageState, reducedMotion: 'reduce' })
+    await visit(tab, group)
+    await tab.context().close()
+  }
+  const middle = Math.ceil(views.length / 2)
+  await Promise.all([check(views.slice(0, middle)), check(views.slice(middle))])
+}
+
+export const threadUrl = (view) => (location) => new RegExp(`^${view}/conversazione/[^/]+$`, 'u').test(location.pathname)
+
+export const composeTask = async (page, text) => {
+  const composer = page.getByRole('dialog', { name: 'Nuovo task' })
+  await composer.waitFor()
+  await composer.getByLabel('Cosa c’è da fare?').fill(text)
+  return composer
 }

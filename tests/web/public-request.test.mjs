@@ -55,10 +55,12 @@ test('a public request opens the one space the administrator chooses, and never 
   await visitor.getByText('@anna-de-rossi è disponibile.').waitFor()
   await button(visitor, 'Entra in Aurora').click()
   await visitor.waitForURL(`**${aurora}/c/generale`)
+  await visitor.getByRole('region', { name: 'Benvenuto' }).getByRole('heading', { name: 'Ciao Anna', exact: true }).waitFor()
   await visitor.goto('/spazi/interno/c/generale')
   await visible(visitor.getByRole('heading', { name: 'Pagina non disponibile', exact: true })).waitFor()
   await visitor.goto('/')
   await visitor.waitForURL(`${app.origin + aurora}/c/generale`)
+  await visible(visitor.getByRole('textbox', { name: 'Scrivi in #generale…' })).waitFor()
   const { rows } = await db.$client.query(
     `SELECT o.name, m.side FROM member m JOIN organization o ON o.id = m."organizationId" JOIN "user" u ON u.id = m."userId" WHERE u.email = $1`,
     [email]

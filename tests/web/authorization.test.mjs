@@ -3,18 +3,44 @@ import { test } from 'node:test'
 
 import { link } from '../../lib/testing/web/space-fixtures.mjs'
 import { createMember } from '../../lib/testing/workspace.mjs'
-import { db, visible, workspace } from './helpers.mjs'
+import { db, production, visible, workspace } from './helpers.mjs'
 
 test('visitors sign in, clients and non-admins stay out, the admin changes access', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
   await createMember(db, 'cliente', { internal: false })
 
   const visitor = await app.openPage()
+  await visitor.clock.install()
   await visitor.goto('/spazi/interno/c/generale')
   await visitor.waitForURL((url) => url.pathname === '/sign-in')
-  await visitor.getByRole('button', { name: 'Invia il codice', exact: true }).waitFor()
+  const send = visitor.getByRole('button', { name: 'Invia il codice', exact: true })
+  await send.waitFor()
 
   const client = await app.openPage()
+  if (production) {
+    await t.test('one visitor reaches the code limit and sees the retry countdown, other visitors can still sign in', async () => {
+      const path = '/api/auth/email-otp/send-verification-otp'
+      const email = 'visitor@example.test'
+      const request = async (page) => {
+        const response = await page.request.post(path, { data: { email, type: 'sign-in' }, headers: { origin: app.origin } })
+        assert.equal(response.status(), 200)
+      }
+      await Array.fromAsync({ length: 3 }, async () => {
+        await request(visitor)
+      })
+      await visitor.locator('#email').fill(email)
+      const [limited] = await Promise.all([visitor.waitForResponse((response) => response.url().endsWith(path)), send.click()])
+      assert.equal(limited.status(), 429)
+      const retry = Number(limited.headers()['retry-after'])
+      assert.ok(retry > 0)
+      assert.equal(retry, Number(limited.headers()['x-retry-after']))
+      const countdown = visitor.getByRole('button', { name: /Riprova tra \d+ s/u })
+      assert.ok(await countdown.isDisabled())
+      await visitor.clock.fastForward((retry + 1) * 1000)
+      assert.ok(await send.isEnabled())
+      await request(client)
+    })
+  }
   await client.goto('/sign-in')
   await app.enterCode(client, 'cliente')
   await client.waitForURL((url) => url.pathname === '/spazi')

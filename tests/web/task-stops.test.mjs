@@ -22,8 +22,9 @@ const choose = async (details, option, detail, submit) => {
 
 test('a stopped task waits for the person it names', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia', 'elisa'])
-  const [manager, colleague] = [await app.signIn('giulia'), await app.signIn('elisa')]
+  const [manager, colleague] = await Promise.all([app.memberPage('giulia'), app.memberPage('elisa')])
   const agent = await connect(app, await colleague.context().newPage(), 'collaudo')
+  await Promise.all([manager.clock.install(), colleague.clock.install()])
 
   await t.test('the manager answers a decision asked by an agent in Interno', async () => {
     const { task, claim } = await agent('create_task', { channel: 'generale', text: 'Pubblicare il listino', claim: true })
@@ -36,7 +37,7 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
       consequence: 'Li leggono tutti.',
     })
 
-    const atColleague = await openTask(colleague, id)
+    const [atColleague, atManager] = await Promise.all([openTask(colleague, id), openTask(manager, id)])
     await atColleague.getByText('Attende decisione da @giulia', { exact: true }).waitFor()
     assert.equal(await atColleague.getByRole('radio').count(), 0)
     assert.equal(await button(atColleague, 'Sblocca').count(), 0)
@@ -45,7 +46,6 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
     assert.equal(await menuItem(colleague, 'Modifica dettagli').count(), 0)
     await colleague.keyboard.press('Escape')
 
-    const atManager = await openTask(manager, id)
     await atManager.getByText('Decidi tu', { exact: true }).waitFor()
     await atManager.getByRole('heading', { name: 'Pubblico anche i prezzi?', exact: true }).waitFor()
     await checkLayout(manager, 'interno-decision')
@@ -53,6 +53,7 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
     await choose(atManager, 'Procedi con limiti', { label: 'Quali limiti?', text: 'Solo i totali' }, 'Rispondi e riprendi')
     await toast(manager, 'Risposta registrata. Il task può ripartire.').waitFor()
     await atManager.getByText('Da fare', { exact: true }).waitFor()
+    await colleague.clock.fastForward(1000)
     await atColleague.getByText('Da fare', { exact: true }).waitFor()
     await colleague.getByText('Procedi solo entro questi limiti — Solo i totali').first().waitFor()
 
@@ -69,9 +70,11 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
     await button(request, 'Chiedi e sospendi il task').click()
     await request.waitFor({ state: 'hidden' })
     await toast(colleague, 'Task fermo fino alla decisione.').waitFor()
+    await manager.clock.fastForward(1000)
     await atManager.getByRole('heading', { name: 'Lo pubblico oggi?', exact: true }).waitFor()
     await choose(atManager, 'Chiedi modifiche', { label: 'Cosa va cambiato?', text: 'Meglio lunedì' }, 'Richiedi modifiche')
     await toast(manager, 'Modifiche richieste. Il task resta fermo.').waitFor()
+    await colleague.clock.fastForward(1000)
     await atColleague.getByText('Serve una nuova proposta', { exact: true }).waitFor()
     await button(atColleague, 'Opzioni task').click()
     await menuItem(colleague, 'Presenta un’altra versione').click()
@@ -79,6 +82,7 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
     assert.equal(await revision.getByLabel('Domanda').inputValue(), 'Lo pubblico oggi?')
     await revision.getByLabel('Domanda').fill('Lo pubblico lunedì?')
     await button(revision, 'Invia nuova proposta').click()
+    await manager.clock.fastForward(1000)
     await atManager.getByRole('heading', { name: 'Lo pubblico lunedì?', exact: true }).waitFor()
     await button(atColleague, 'Ritira la richiesta').click()
     await atColleague.getByRole('checkbox', { name: 'Il task torna da fare, senza una decisione.' }).check()
@@ -86,6 +90,7 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
     await toast(colleague, 'Richiesta ritirata. Il task è di nuovo da fare.').waitFor()
     await atColleague.getByText('Da fare', { exact: true }).waitFor()
 
+    await manager.clock.fastForward(1000)
     await button(atManager, 'Prendi in carico').click()
     await button(atManager, 'Opzioni task').click()
     await menuItem(manager, 'Fai una domanda').waitFor()
@@ -119,6 +124,7 @@ test('a stopped task waits for the person it names', { timeout: 300_000 }, async
     await atColleague.getByText('Attende risposta da @giulia', { exact: true }).first().waitFor()
     const atManager = await openTask(manager, id)
     await button(atManager, 'Sblocca').click()
+    await colleague.clock.fastForward(1000)
     await atColleague.getByText('Da fare', { exact: true }).waitFor()
   })
 

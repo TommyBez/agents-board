@@ -2,30 +2,20 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { connect } from '../../lib/testing/web/agent.mjs'
-import { openChannel } from '../../lib/testing/web/space-fixtures.mjs'
-import { checkLayout, described, visible, workspace } from './helpers.mjs'
+import { checkLayout, composeTask, threadUrl, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
-const threadUrl = (view) => (url) => new RegExp(`^${view}/conversazione/[^/]+$`, 'u').test(url.pathname)
-
 const listed = (url) => url.pathname === '/api/spazi/interno/tasks'
-
-const compose = async (page, text) => {
-  const composer = page.getByRole('dialog', { name: 'Nuovo task' })
-  await composer.waitFor()
-  await composer.getByLabel('Cosa c’è da fare?').fill(text)
-  return composer
-}
 
 test('tasks are planned, edited, canceled, retried, converted and completed from their dialogs', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia', 'elisa'])
-  const page = await app.signIn('giulia')
+  const [page, elisa] = await Promise.all([app.openInterno('giulia'), app.memberPage('elisa')])
   const details = page.getByRole('region', { name: 'Dettagli task' })
   const taskTab = visible(page.getByRole('link', { name: /^Task/u })).first()
 
   await button(page, 'Nuovo canale').waitFor()
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
-  let composer = await compose(page, 'Preparare la demo')
+  let composer = await composeTask(page, 'Preparare la demo')
   await composer.getByRole('combobox', { name: 'Canale' }).filter({ hasText: 'generale' }).waitFor()
   await composer.getByText('Altre opzioni', { exact: true }).click()
   await composer.getByLabel('Risultato atteso (facoltativo)').fill('Un video di due minuti')
@@ -45,7 +35,7 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
     await route.continue()
   })
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
-  composer = await compose(page, 'Registrare il video')
+  composer = await composeTask(page, 'Registrare il video')
   const pickerRequest = await picker
   assert.equal(new URL(pickerRequest.url()).searchParams.get('channel'), 'generale')
   await composer.getByRole('combobox', { name: 'Assegna a' }).click()
@@ -103,7 +93,7 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await details.getByText('Annullato', { exact: true }).waitFor()
   await visible(page.getByRole('link', { name: /^Task\s*1$/u })).waitFor()
 
-  const agent = await connect(app, await app.signIn('elisa'), 'collaudo')
+  const agent = await connect(app, elisa, 'collaudo')
   const { claim } = await agent('claim_task', { id: first })
   await agent('fail_task', { id: first, epoch: claim.epoch, reason: 'Manca il materiale' })
   await page.goto(`/spazi/interno/c/generale/task/conversazione/${first}`)
@@ -112,7 +102,7 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await details.getByText('Da fare', { exact: true }).waitFor()
 
   await button(page, 'Nuovo task').click()
-  composer = await compose(page, 'Bozza da recuperare')
+  composer = await composeTask(page, 'Bozza da recuperare')
   await checkLayout(page, 'task-composer')
   await button(composer, 'Elimina bozza').click()
   await composer.waitFor({ state: 'hidden' })
@@ -191,26 +181,5 @@ test('tasks are planned, edited, canceled, retried, converted and completed from
   await page.getByRole('button', { name: /Rimuovi filtro .*Da assegnare/u }).waitFor()
   await reset.click()
   assert.equal(await reset.count(), 0)
-  assert.deepEqual(app.errors, [])
-})
-
-test('the audience is announced with the field and follows the chosen channel', { timeout: 240_000 }, async (t) => {
-  const app = await workspace(t, ['marta', 'pietro'])
-  const page = await app.signIn('marta')
-  await openChannel(page, 'riservato', { isPrivate: true })
-  await page.goto('/spazi/interno/c/generale/task')
-  await button(page, 'Nuovo task').click()
-  const composer = await compose(page, 'Rileggere la guida')
-  const field = composer.getByLabel('Cosa c’è da fare?')
-  await described(page, field, 'Lo legge tutto il Team')
-  await composer.getByRole('combobox', { name: 'Canale' }).click()
-  await page.getByRole('option', { name: '#riservato' }).click()
-  await described(page, field, 'Privato · marta')
-  await field.press('End')
-  await field.press('Shift+Enter')
-  assert.equal(await field.inputValue(), 'Rileggere la guida\n')
-  await field.press('Enter')
-  await page.waitForURL(threadUrl('/spazi/interno/c/generale/task'))
-  await visible(page.getByRole('region', { name: 'Dettagli task' }).getByText('Da fare', { exact: true })).waitFor()
   assert.deepEqual(app.errors, [])
 })

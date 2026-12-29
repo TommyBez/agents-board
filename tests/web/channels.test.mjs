@@ -67,8 +67,7 @@ const operateFromOutside = async (page) => {
 
 test('a private channel is created, shared, followed, left, archived and restored', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const giulia = await app.signIn('giulia')
-  const elisa = await app.signIn('elisa')
+  const [giulia, elisa] = await Promise.all([app.openInterno('giulia'), app.memberPage('elisa')])
 
   await button(giulia, 'Nuovo canale').click()
   const create = giulia.getByRole('dialog', { name: 'Nuovo canale' })
@@ -81,9 +80,7 @@ test('a private channel is created, shared, followed, left, archived and restore
   await sidebarLink(giulia).getByLabel('Privato').waitFor()
   assert.equal(await sidebarLink(giulia).getAttribute('aria-current'), 'page')
 
-  await refused(elisa)
-
-  await button(giulia, 'Segui il canale in posta').click()
+  await Promise.all([refused(elisa), button(giulia, 'Segui il canale in posta').click()])
   await toast(giulia, `Ora segui #${CHANNEL}`).waitFor()
   await giulia.reload()
   assert.equal(await button(giulia, 'Non seguire più il canale').getAttribute('aria-pressed'), 'true')
@@ -108,11 +105,8 @@ test('a private channel is created, shared, followed, left, archived and restore
   await button(dialog, 'Esci').click()
   await confirm(elisa, `Uscire da #${CHANNEL}?`, 'Esci dal canale')
   await elisa.waitForURL(home)
-  await heading(elisa, 'generale').waitFor()
-  await refused(elisa)
-
-  await giulia.reload()
-  await button(giulia, `Membri di #${CHANNEL} (1)`).waitFor()
+  await Promise.all([heading(elisa, 'generale').waitFor(), giulia.reload()])
+  await Promise.all([refused(elisa), button(giulia, `Membri di #${CHANNEL} (1)`).waitFor()])
   await button(giulia, `Archivia #${CHANNEL}`).click()
   await confirm(giulia, `Archiviare #${CHANNEL}?`, 'Archivia canale')
   await giulia.waitForURL(home)
@@ -136,20 +130,17 @@ test('a private channel is created, shared, followed, left, archived and restore
   await button(dialog, 'Esci').click()
   await confirm(giulia, `Uscire da #${CHANNEL}?`, 'Esci dal canale')
   await giulia.waitForURL(home)
-  await refused(giulia)
-  await elisa.goto(`/spazi/interno/c/${CHANNEL}`)
+  await Promise.all([refused(giulia), elisa.goto(`/spazi/interno/c/${CHANNEL}`), openTasksOf(app)])
   dialog = await members(elisa, 1)
   await button(dialog, 'Esci').waitFor()
   assert.equal(await dialog.getByText('Creatore', { exact: true }).count(), 0)
 
-  await openTasksOf(app)
   await operateFromOutside(giulia)
   await button(giulia, 'Rimuovi @elisa').click()
   await giulia.getByText(`Rimuovi @elisa da #${CHANNEL}`, { exact: true }).waitFor()
   await button(giulia, 'Conferma').click()
   await giulia.getByText('Nessuno ne fa parte.', { exact: true }).waitFor()
-  await refused(elisa)
-  await button(giulia, 'Archivia canale').click()
+  await Promise.all([refused(elisa), button(giulia, 'Archivia canale').click()])
   await giulia.getByText(`Archivia #${CHANNEL}`, { exact: true }).waitFor()
   await button(giulia, 'Conferma').click()
   await giulia.getByRole('heading', { name: 'Canali privati', exact: true }).waitFor({ state: 'detached' })

@@ -9,21 +9,20 @@ const button = (page, name) => visible(page.getByRole('button', { name, exact: t
 const sidebarState = async (page) => await page.evaluate(() => document.documentElement.dataset.sidebar)
 
 const collapses = async (app) => {
-  const page = await app.signIn('giulia', { viewport: { width: 1440, height: 940 } })
+  const page = await app.signIn('giulia')
   const navigation = page.getByRole('navigation', { name: 'Navigazione' })
   const show = button(page, 'Mostra navigazione')
   const hide = button(page, 'Comprimi navigazione')
+  const transition = async () =>
+    await navigation.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return { property: style.transitionProperty, duration: style.transitionDuration }
+    })
 
   await navigation.waitFor()
   assert.equal(await sidebarState(page), 'expanded')
   assert.equal(await show.isVisible(), false)
-  assert.deepEqual(
-    await navigation.evaluate((node) => {
-      const style = getComputedStyle(node)
-      return { property: style.transitionProperty, duration: style.transitionDuration }
-    }),
-    { property: 'width', duration: '0.2s' }
-  )
+  assert.deepEqual(await transition(), { property: 'width', duration: '0.2s' })
 
   await hide.click()
   await navigation.waitFor({ state: 'hidden' })
@@ -48,6 +47,8 @@ const collapses = async (app) => {
   assert.equal(await navigation.isVisible(), true)
   assert.equal(await sidebarState(page), 'expanded')
 
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.deepEqual(await transition(), { property: 'none', duration: '0s' })
   await hide.click()
   await navigation.waitFor({ state: 'hidden' })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -58,8 +59,7 @@ const collapses = async (app) => {
 }
 
 const countsOtherSpaces = async (app) => {
-  const giulia = await app.signIn('giulia')
-  const elisa = await app.signIn('elisa')
+  const [giulia, elisa] = await Promise.all([app.memberPage('giulia'), app.memberPage('elisa')])
   const link = (name) => visible(elisa.getByRole('link', { name, exact: true }))
   const write = async (text) => {
     await visible(giulia.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(text)

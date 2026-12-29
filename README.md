@@ -84,9 +84,9 @@ Run `pnpm test` for the full suite, or `pnpm test:file <path>` for single files.
 
 Local Board watchers feed the event tests. They exercise the Eve channel through authorization and claim, and the MCP server through an AI SDK client and an independent JSON-RPC client that verifies Standard Webhooks signatures. The suite substitutes the managed Board API, queue transport, external callback network and model send. See [local event delivery](docs/mcp-events.md#local-development) to use the Vercel CLI broker.
 
-Two protocols span PostgreSQL and another service: the formal decision on a task and the delivery of work to `@dev`. The `*.property.test.mjs` files run random sequences on the real code. The decision also has a `*.model.ts` file that describes it for [tla](https://www.tla-ts.com/), and its model test visits every reachable state: when you change that protocol, change its model first. The [statecharts](docs/statecharts.md) show what a person sees.
+Formal decisions and delivery of work to `@dev` span PostgreSQL and another service. The `*.property.test.mjs` files run random sequences on the real code. When changing the decision protocol, update [its TLA+ model](lib/tasks/decisions.tla) first. Run `pnpm exec tla lib/tasks/decisions.tla` to check every reachable state. The [model tests](lib/tasks/decisions.model.test.mjs) also remove each guard and check the counterexamples. The [statecharts](docs/statecharts.md) show what a person sees.
 
-For the browser suite, stop any local T-Board dev server first. The suite builds the app once per run with `EXPOSE_TESTING_API=1 next build`, which exposes the [`instant()` testing API](https://nextjs.org/docs/app/guides/testing/playwright#testing-instant-navigations) to the test server and runs no migrations. Each journey then starts its own `next start`, Board and Emulate instances, and Chromium receives real rendered codes from the emulated Resend API. Journeys run sequentially and live in `tests/web`, with shared steps in `tests/web/helpers.mjs`.
+For the browser suite, stop any local T-Board dev server first. The suite builds the app once per run with `EXPOSE_TESTING_API=1 next build`, which exposes the [`instant()` testing API](https://nextjs.org/docs/app/guides/testing/playwright#testing-instant-navigations) to the test server and runs no migrations. Each journey then starts its own `next start`, Board and Emulate instances, and Chromium receives real rendered codes from the emulated Resend API. Each browser context has a separate test IP so the sign-in rate limit applies per visitor. Journeys live in `tests/web`, with shared steps in `tests/web/helpers.mjs`.
 
 ```bash
 pnpm exec playwright-core install --only-shell chromium
@@ -96,6 +96,17 @@ pnpm test:web
 `CHROMIUM_PATH` selects an existing Chromium executable. `TEST_WEB_DEV=1` runs the journeys against `next dev` instead, without a build, and fails a journey when the dev server prints a message that links to `nextjs.org/docs/messages`, such as an Instant Navigation validation insight. Each test creates and removes its own schema.
 
 `pnpm test:web:file <path>` runs single journeys with the same options. With `TEST_WEB_TRACE_DIR=<dir>`, a failed journey leaves a Playwright trace for each open session in that directory.
+
+`pnpm test:web` runs the files sequentially. CI gives each property file and the longest browser journeys their own runner, then pairs larger files with smaller ones. Each browser runner uses the same production build and runs up to two files at a time. Sign-in, invitation and onboarding tests go through the UI. Other journeys can start with an existing client and sign in through the app’s email code endpoints. These sessions and the parallel navigation checks use the browser’s reduced motion preference.
+
+To reproduce a group locally, use its number from Actions.
+
+```bash
+TEST_SHARD=1/13 pnpm test
+TEST_SHARD=1/20 node --run test:web:file -- --test-concurrency=2 'tests/web/*.test.mjs'
+```
+
+Property tests divide each fixed seed into consecutive fast-check replay paths. Each worker gets its own database schema and Board, and the test checks the combined coverage of all 200 sequences.
 
 To look at one screen, run `pnpm verify:screen <scenario>`. It starts a temporary database, Board, inbox and app, seeds the scenario, opens the screen at 1440 and 390 pixels, and closes everything.
 
