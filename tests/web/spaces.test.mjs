@@ -230,18 +230,17 @@ test('a client space from the invitation to a completed task', { timeout: 300_00
   })
 
   await t.test('the manager changes who takes part, and archives only without open tasks', async () => {
-    await newTask(studio, `${path}/c/generale`, { text: 'Approva la copertina', expected: 'Un sì o un no', assignee: /@anna/u })
+    const task = await newTask(studio, `${path}/c/generale`, {
+      text: 'Approva la copertina',
+      expected: 'Un sì o un no',
+      assignee: /@anna/u,
+    })
     await manageParticipants(app, studio, path)
     assert.equal(await studio.getByRole('button', { name: 'Archivia spazio' }).count(), 0)
-    await studio.getByText('Per archiviare, concludi o annulla il task aperto.', { exact: false }).waitFor()
-    await link(studio, 'Vedi i task aperti').click()
-    await studio.getByText('Assegnati (1)', { exact: true }).click()
-    const open = link(studio, /Approva la copertina.*@anna/u)
-    await open.waitFor()
+    await studio.getByText('Per archiviare, concludi o annulla il task aperto.', { exact: true }).waitFor()
     await checkLayout(studio, 'space-access')
     await studio.setViewportSize(DESKTOP)
-    await open.click()
-    await studio.waitForURL((url) => url.pathname.startsWith(`${path}/c/generale/conversazione/`))
+    await studio.goto(task)
     const cancel = await chooseOption(studio, 'Annulla task')
     await button(cancel, 'Annulla task').click()
     await details(studio).getByText('Annullato', { exact: true }).waitFor()

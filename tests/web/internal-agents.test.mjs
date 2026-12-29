@@ -47,6 +47,7 @@ test('the administrator decides who gives work to Dev in a space, and takes it b
   const { rows } = await db.$client.query('SELECT id FROM organization WHERE slug = $1', [path.split('/').at(-1)])
   await joinSpace(db, 'user-luca', rows[0].id, 'team')
   const client = await accept(app, db, await send(app, studio, 'Aurora', 'anna@example.test'), 'anna', 'Anna', path)
+  let task = ''
 
   await t.test('no one finds Dev until the administrator gives it to the Team', async () => {
     await luca.goto(`${path}/persone`)
@@ -77,9 +78,8 @@ test('the administrator decides who gives work to Dev in a space, and takes it b
     await dialog.getByLabel('Cosa c’è da fare?').fill(TITLE)
     await button(dialog, 'Crea task').click()
     await luca.waitForURL(/\/task\/conversazione\/[^/]+$/u)
-    await studio.reload()
-    await studio.getByText('Da fare · @dev').waitFor({ state: 'attached' })
-    assert.equal(await studio.getByRole('heading', { name: 'Senza responsabile' }).count(), 0)
+    task = luca.url()
+    await luca.getByText('Dev', { exact: true }).first().waitFor()
   })
 
   await t.test('the client does not find Dev, and reads who can give it work', async () => {
@@ -99,11 +99,8 @@ test('the administrator decides who gives work to Dev in a space, and takes it b
 
   await t.test('disabling Dev leaves its task without assignee', async () => {
     await setLevel(studio, 'Disabilitato')
-    await studio.getByRole('heading', { name: 'Senza responsabile' }).waitFor()
-    await studio
-      .getByRole('link', { name: new RegExp(TITLE, 'u') })
-      .first()
-      .waitFor()
+    await luca.goto(task)
+    await luca.getByText('Chiunque', { exact: true }).first().waitFor()
     await client.goto(`${path}/persone`)
     await client.getByText('@anna · Referente', { exact: true }).waitFor()
     assert.equal(await panel(client).count(), 0)

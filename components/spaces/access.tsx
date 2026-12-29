@@ -1,7 +1,7 @@
 import { Archive, ArrowRight, Bot, ChevronRight, Eye, Pause, UserPlus } from 'lucide-react'
 
 import { ActionForm } from '@/components/ui/action-form'
-import { body, link, Panel, subheading } from '@/components/ui/panel'
+import { body, Panel, subheading } from '@/components/ui/panel'
 import { formatDate } from '@/lib/dates'
 import { viaPerson } from '@/lib/mentions'
 import { appointContact, removeParticipant, setAgentConnection, setMayConnect, startPreview } from '@/lib/spaces/actions'
@@ -13,7 +13,6 @@ import type { Space } from '@/lib/spaces/model'
 import { InvitationEntry } from './invitation-entry'
 import { InviteForm } from './invite'
 import { PARTICIPANT_ROW } from './layouts'
-import { OPEN_WORK } from './open-work'
 import { PersonLine } from './person-line'
 import { StatusForm } from './status-form'
 
@@ -60,12 +59,7 @@ const OpenSpaceControls = ({ path, openTasks }: { path: string; openTasks: numbe
       )}
     </div>
     {openTasks > 0 && (
-      <p className={body}>
-        Per archiviare, concludi o annulla {openTasks === 1 ? 'il task aperto' : `i ${openTasks} task aperti`}.{' '}
-        <a className={link} href={`#${OPEN_WORK}`}>
-          Vedi i task aperti
-        </a>
-      </p>
+      <p className={body}>Per archiviare, concludi o annulla {openTasks === 1 ? 'il task aperto' : `i ${openTasks} task aperti`}.</p>
     )}
   </>
 )
