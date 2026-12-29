@@ -24,13 +24,12 @@ const setVisibility = async (page, state) => {
 
 test('messages, typing, reconnection and space updates reach the viewer without a reload', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const giulia = await app.openPage()
+  const [giulia, elisa] = await Promise.all([app.memberPage('giulia'), app.openInterno('elisa')])
   const status = (label) => visible(giulia.getByText(label, { exact: true }))
   const polled = async (space = '/spazi/interno') =>
     await giulia.waitForResponse((response) => new URL(response.url()).pathname === `/api${space}/activity` && response.ok())
   await giulia.clock.install()
-  await giulia.goto('/sign-in')
-  const [elisa] = await Promise.all([app.signIn('elisa'), polled(), app.enterCode(giulia, 'giulia')])
+  await Promise.all([polled(), giulia.goto('/spazi/interno/c/generale')])
   await giulia.waitForURL('**/c/generale')
   await giulia.getByRole('heading', { name: 'generale' }).first().waitFor()
   await giulia.evaluate(() => Object.assign(window, { notReloaded: true }))
