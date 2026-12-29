@@ -26,7 +26,7 @@ test(
 
     const returnFromSpaces = async () => {
       await page.waitForURL((url) => url.pathname === '/spazi')
-      await visible(page.getByRole('main').getByRole('link', { name: /^Interno/u })).click()
+      await visible(sidebar.getByRole('link', { name: /^Interno/u })).click()
       await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
       await heading('generale').waitFor()
       await visible(page.getByRole('article').filter({ hasText: 'Prima prova del giorno' })).waitFor()

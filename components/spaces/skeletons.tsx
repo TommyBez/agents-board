@@ -1,9 +1,13 @@
+import { LayoutGrid } from 'lucide-react'
+
 import { Skeleton, SkeletonList, SkeletonRow, SkeletonStatus } from '@/components/skeleton'
+import { PanelHeader } from '@/components/t-board/panel-header'
+import { SidebarSkeleton } from '@/components/t-board/sidebar'
+import { WorkspaceFrame } from '@/components/t-board/workspace-frame'
 import { Panel } from '@/components/ui/panel'
 import { cn } from '@/lib/utils'
 
-import { Frame, TopBarSkeleton } from './frame'
-import { PARTICIPANT_ROW, SPACE_ROW, WideAsideLayout } from './layouts'
+import { PARTICIPANT_ROW } from './layouts'
 
 export const ParticipantsSkeleton = () => (
   <Panel>
@@ -25,43 +29,33 @@ export const ParticipantsSkeleton = () => (
 
 export const OverviewSkeleton = () => (
   <SkeletonStatus label="Caricamento delle tue attività…">
-    <Panel>
-      <div className="px-5 py-4 sm:px-6">
-        <Skeleton className="h-[22px] w-24" />
-      </div>
-      <SkeletonList count={4}>
-        {(index) => (
-          <div className="space-y-2.5 border-t px-5 py-3.5 sm:px-6">
-            <Skeleton className="h-3 w-36" />
-            <Skeleton className={index % 2 ? 'h-4 w-3/4' : 'h-4 w-1/2'} />
-            <Skeleton className="h-3 w-44" />
-          </div>
-        )}
-      </SkeletonList>
-    </Panel>
+    <div className="space-y-4">
+      <Skeleton className="h-4 w-56" />
+      <Skeleton className="h-10 w-80 max-w-full rounded-lg" />
+      <Panel>
+        <SkeletonList count={4}>
+          {(index) => (
+            <div className={cn('space-y-2.5 px-4 py-3.5 sm:px-5', index > 0 && 'border-t')}>
+              <Skeleton className="h-3 w-36" />
+              <Skeleton className={index % 2 ? 'h-4 w-3/4' : 'h-4 w-1/2'} />
+              <Skeleton className="h-3 w-44" />
+            </div>
+          )}
+        </SkeletonList>
+      </Panel>
+    </div>
   </SkeletonStatus>
 )
 
 export const SpacesSkeleton = () => (
-  <Frame header={<TopBarSkeleton />}>
-    <Skeleton className="mb-7 h-9 w-52" />
-    <WideAsideLayout
-      aside={
-        <SkeletonStatus label="Caricamento degli spazi…">
-          <Panel className="divide-y">
-            <SkeletonList count={3}>
-              {() => (
-                <SkeletonRow className={SPACE_ROW} avatar="size-10 rounded-xl">
-                  <Skeleton className="w-36" />
-                  <Skeleton className="h-3 w-24" />
-                </SkeletonRow>
-              )}
-            </SkeletonList>
-          </Panel>
-        </SkeletonStatus>
-      }
-    >
-      <OverviewSkeleton />
-    </WideAsideLayout>
-  </Frame>
+  <WorkspaceFrame banner={null} sidebar={<SidebarSkeleton />}>
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PanelHeader title="Home" icon={LayoutGrid} />
+      <div className="scroll-pane">
+        <div className="mx-auto w-full max-w-[920px] px-4 py-5 sm:px-7 sm:py-6">
+          <OverviewSkeleton />
+        </div>
+      </div>
+    </main>
+  </WorkspaceFrame>
 )

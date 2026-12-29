@@ -101,7 +101,7 @@ const countsOtherSpaces = async (app) => {
   const unread = elisa.getByRole('region', { name: 'Da leggere' }).getByRole('listitem')
   await unread.filter({ hasText: 'Seconda bozza della guida' }).waitFor()
   assert.equal(await unread.count(), 2)
-  await visible(elisa.getByRole('main').getByRole('link', { name: /^Aurora.* 2 non letti$/u })).waitFor()
+  await visible(elisa.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /^Aurora.* 2 non letti$/u })).waitFor()
   await checkLayout(elisa, 'spaces-overview')
 
   await elisa.goto('/spazi/interno/c/generale')

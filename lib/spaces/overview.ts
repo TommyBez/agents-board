@@ -11,7 +11,9 @@ import { channelAccess } from '@/lib/channels/visibility'
 import type { Channel } from '@/lib/channels/visibility'
 import { db } from '@/lib/db'
 import { collectInbox } from '@/lib/inbox/board'
+import { snippet } from '@/lib/messages/snippet'
 import type { SessionMember } from '@/lib/session'
+import { withoutExpectedResult } from '@/lib/tasks/expected-result'
 import { compareTasks } from '@/lib/tasks/overview'
 import { projectTask, taskContext } from '@/lib/tasks/queries'
 import { taskQueuePage } from '@/lib/tasks/queue'
@@ -36,6 +38,11 @@ export interface SpaceUnread {
   more: boolean
 }
 
+export interface SpaceAttention {
+  count: number
+  failed: boolean
+}
+
 interface UnreadItem {
   channel: Channel
   item: InboxItemView
@@ -50,10 +57,16 @@ export interface TaskRow {
 }
 
 export interface MessageRow {
+  id: string
+  version: number
+  thread: string
   space: SpaceOption
   channel: string
   author: ChatAuthor
   text: string
+  context: string | null
+  reasons: string[]
+  unreadTask: 'assigned' | 'ready' | null
   at: string
   href: string
 }
@@ -109,18 +122,32 @@ const readSpace = async (member: SessionMember, space: Space, unread: UnreadItem
     const task = projectTask(message, context, replies)
     return task ? [{ space, task, title: taskTitle(message), version: message.version, href: openPath(space.path, task.id) }] : []
   })
-  const messages = unread.map(({ channel, item: { last, message, thread, unreadFrom, at } }): MessageRow => ({
-    space,
-    channel: channel.name,
-    author: context.author(handleOf(last)),
-    text: last.deleted ? '' : mentionsAsHandles(last.text),
-    at,
-    href: threadIn(
-      inboxPath(space.path, 'all'),
-      message ?? thread,
-      message === null && unreadFrom !== null ? { unread: unreadFrom } : undefined
-    ),
-  }))
+  const messages = unread.map(
+    ({ channel, item: { first, last, message, thread, unreadFrom, reasons, unreadTask, version, at } }): MessageRow => {
+      const firstText = first.deleted ? '' : withoutExpectedResult(mentionsAsHandles(first.text))
+      const lastText = last.deleted ? '' : withoutExpectedResult(mentionsAsHandles(last.text))
+      const fromReply = last.id !== first.id && lastText.trim() !== ''
+      const contextText = fromReply ? snippet(firstText) : ''
+      return {
+        id: message ?? thread,
+        version,
+        thread,
+        space,
+        channel: channel.name,
+        author: context.author(handleOf(fromReply ? last : first)),
+        text: fromReply ? lastText : firstText,
+        context: contextText || null,
+        reasons,
+        unreadTask,
+        at,
+        href: threadIn(
+          inboxPath(space.path, 'all'),
+          message ?? thread,
+          message === null && unreadFrom !== null ? { unread: unreadFrom } : undefined
+        ),
+      }
+    }
+  )
   return { tasks, messages }
 }
 
@@ -145,7 +172,7 @@ const groupFor =
       : null
   }
 
-export const overview = async (member: SessionMember, depth = 1): Promise<Overview> => {
+const cachedOverview = cache(async (member: SessionMember, depth: number): Promise<Overview> => {
   const [spaces, { items, more }] = await Promise.all([openSpaces(db, member.userId), unreadInbox(member, depth)])
   const read = await mapInBatches(
     spaces,
@@ -168,4 +195,19 @@ export const overview = async (member: SessionMember, depth = 1): Promise<Overvi
     completed: delivered.slice(0, DELIVERIES),
     follow: inGroup('follow'),
   }
+})
+
+export const overview = async (member: SessionMember, depth = 1): Promise<Overview> => await cachedOverview(member, depth)
+
+export const waitingBySpace = async (member: SessionMember, depth = 1): Promise<ReadonlyMap<string, SpaceAttention>> => {
+  const { waiting } = await cachedOverview(member, depth)
+  const attention = new Map<string, SpaceAttention>()
+  for (const { space, task } of waiting) {
+    const current = attention.get(space.path)
+    attention.set(space.path, {
+      count: (current?.count ?? 0) + 1,
+      failed: (current?.failed ?? false) || task.state === 'failed',
+    })
+  }
+  return attention
 }
