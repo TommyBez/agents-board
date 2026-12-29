@@ -290,7 +290,12 @@ export const screens = {
     shows: 'The page of all the spaces of Anna, with a decision that waits for her',
     members: ['giulia'],
     seed: spacesOverview,
-    ready: ['text="Richiedono attenzione"', 'text=Controlla le note della versione 2.4 >> nth=0', 'text="I tuoi spazi"'],
+    ready: [
+      'text="Attenzione"',
+      'text=Controlla le note della versione 2.4 >> nth=0',
+      'text=Includiamo anche le funzioni beta?',
+      'text="I tuoi spazi"',
+    ],
   },
   'space-question': {
     shows: 'Aurora task where an agent of the team asks Anna a question',
