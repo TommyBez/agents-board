@@ -3,7 +3,7 @@ import { QueryBuilder } from 'drizzle-orm/pg-core'
 
 import { grantedConnection } from '../connections/live'
 import type { Database } from '../db/database'
-import { archivedChannel, channelMember, privateChannel, spaceChannel } from '../db/schema'
+import { archivedChannel, channelMember, organization, privateChannel, spaceChannel } from '../db/schema'
 import { activeMembership } from '../spaces/membership'
 
 export interface Channel {
@@ -85,10 +85,14 @@ export const readableChannel = async (db: Database, path: string, userId: string
   return channels.at(0) ?? null
 }
 
-export const channelAt = async (db: Database, path: string): Promise<{ name: string; organizationId: string } | undefined> => {
+export const channelAt = async (
+  db: Database,
+  path: string
+): Promise<{ name: string; organizationId: string; space: string } | undefined> => {
   const [channel] = await db
-    .select({ name: spaceChannel.name, organizationId: spaceChannel.organizationId })
+    .select({ name: spaceChannel.name, organizationId: spaceChannel.organizationId, space: organization.slug })
     .from(spaceChannel)
+    .innerJoin(organization, eq(organization.id, spaceChannel.organizationId))
     .where(eq(spaceChannel.path, path))
   return channel
 }

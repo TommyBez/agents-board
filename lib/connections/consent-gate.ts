@@ -5,6 +5,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/a
 import { z } from 'zod'
 
 import { bindConnection, consentChoiceSchema } from './consent'
+import { MCP_WRITE_SCOPE } from './scopes'
 
 const acceptanceSchema = z.object({ accept: z.literal(true) })
 const signedRequestSchema = z.object({ oauth_query: z.string() })
@@ -22,10 +23,18 @@ export const consentGate = () =>
             if (!session || !request.success || !(await verifyOAuthQueryParams(request.data.oauth_query, ctx.context.secret))) {
               throw APIError.fromStatus('FORBIDDEN', { message: 'Autorizzazione non valida.' })
             }
-            const client = new URLSearchParams(request.data.oauth_query).get('client_id')
+            const params = new URLSearchParams(request.data.oauth_query)
+            const client = params.get('client_id')
+            const requestedScopes = (params.get('scope') ?? '').split(' ').filter(Boolean)
+            const allowsWrite = requestedScopes.includes(MCP_WRITE_SCOPE)
             const choice = consentChoiceSchema.safeParse(ctx.body)
-            if (client === null || !choice.success || !(await bindConnection(session.user.id, client, choice.data))) {
-              throw APIError.fromStatus('FORBIDDEN', { message: 'Spazio non disponibile per questa applicazione.' })
+            if (
+              client === null ||
+              !choice.success ||
+              (!allowsWrite && choice.data.spaces.some(({ access }) => access === 'write')) ||
+              !(await bindConnection(session.user.id, client, choice.data))
+            ) {
+              throw APIError.fromStatus('FORBIDDEN', { message: 'Spazi non disponibili per questa applicazione.' })
             }
           }),
         },

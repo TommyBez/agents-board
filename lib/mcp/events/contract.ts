@@ -11,6 +11,7 @@ export const TASK_CHANGED = 't-board.task.changed'
 type EventName = typeof MESSAGE_POSTED | typeof TASK_CHANGED
 
 const scope = {
+  space: z.string().trim().min(1).optional().describe('Space slug from whoami. Required when connected to more than one space.'),
   channel: channelSchema.optional().describe('Exact channel without #. Omit for all readable channels.'),
   thread_id: messageIdSchema.optional().describe('Root or reply ID. A reply is resolved to the thread root.'),
 }
@@ -22,6 +23,7 @@ const taskFilters = z.strictObject({ ...scope, state: state.optional().describe(
 
 const common = {
   change_id: z.string().min(1).max(256),
+  space: z.string().min(1),
   channel_name: channelSchema,
   thread_id: messageIdSchema.describe('Root message ID in T-Board.'),
   message_id: messageIdSchema.describe('Pass this ID to read_thread.'),
@@ -64,6 +66,9 @@ export const parseFilters = (name: string, args: unknown): Filters => {
 
 export const matches = (filters: Filters, notice: PointerNotice): boolean => {
   const { data } = notice
+  if (filters.space !== undefined && filters.space !== data.space) {
+    return false
+  }
   if (filters.channel !== undefined && filters.channel !== data.channel_name) {
     return false
   }
@@ -84,6 +89,7 @@ export const prefilter = (notice: PointerNotice) => {
   const { data } = notice
   return sql.join(
     [
+      sql`(${filters}->>'space' is null or ${filters}->>'space' = ${data.space})`,
       sql`(${filters}->>'channel' is null or ${filters}->>'channel' = ${data.channel_name})`,
       sql`(${filters}->>'thread_id' is null or ${filters}->>'thread_id' = ${data.thread_id})`,
       notice.name === MESSAGE_POSTED && notice.data.is_root ? sql`true` : sql`${filters}->>'roots_only' is distinct from 'true'`,

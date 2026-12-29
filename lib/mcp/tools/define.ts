@@ -2,13 +2,22 @@ import 'server-only'
 import type { ServerContext } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
-import type { Caller } from '../context'
+import type { Caller, Connection } from '../context'
 
 const asField = z
   .string()
   .optional()
   .describe(
     'Your agent name, e.g. "claude" or "reviewer". You write as "<name> via @<person>". Use the same name on every call: it is your identity, and task claims belong to it. Defaults to the name your client registered with.'
+  )
+
+const spaceField = z
+  .string()
+  .trim()
+  .min(1)
+  .optional()
+  .describe(
+    'Space slug from whoami (e.g. "interno"). Optional when this connection has access to one space; pass it when connected to several spaces.'
   )
 
 const avatarField = z
@@ -36,6 +45,7 @@ interface ToolSpec<Shape extends z.ZodRawShape> extends Contract {
   input: Shape
   target: Target<keyof Shape & string>
   avatar?: boolean
+  connectionFallback?: (connection: Connection) => Promise<unknown>
 }
 
 export interface Tool extends Contract {
@@ -43,6 +53,7 @@ export interface Tool extends Contract {
   input: z.ZodObject<z.ZodRawShape>
   target: Target<string>
   run: (args: unknown, caller: Caller, ctx: ServerContext) => Promise<unknown>
+  connectionFallback?: (connection: Connection) => Promise<unknown>
 }
 
 export const defineTool = <Shape extends z.ZodRawShape>(
@@ -54,7 +65,7 @@ export const defineTool = <Shape extends z.ZodRawShape>(
   return {
     ...contract,
     name,
-    input: input.extend({ as: asField, ...(avatar ? { avatar: avatarField } : {}) }),
+    input: input.extend({ as: asField, space: spaceField, ...(avatar ? { avatar: avatarField } : {}) }),
     run: async (args, caller, ctx) => await run(input.parse(args), caller, ctx),
   }
 }

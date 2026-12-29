@@ -50,7 +50,7 @@ export const participants = async (
   const people = new Map(
     members.map(({ userId, handle, name, firstName, side, contact, manager }): [string, Participant] => [
       userId,
-      { handle, name, firstName, kind: 'human', side, canWrite: true, purpose: '', contact, manager },
+      { handle, name, firstName, kind: 'human', side, canWrite: true, contact, manager },
     ])
   )
   const builtIn = INTERNAL_AGENTS.filter(({ handle }) => agents?.has(handle) === true).map((agent): Participant => ({
@@ -58,7 +58,6 @@ export const participants = async (
     firstName: agent.name,
     side: 'team',
     canWrite: true,
-    purpose: '',
     contact: false,
     manager: false,
   }))
@@ -76,7 +75,6 @@ export const participants = async (
         manager: false,
         side: person.side,
         canWrite: identity.canWrite,
-        purpose: identity.purpose,
         seen: identity.lastSeenAt.toISOString(),
       },
     ]

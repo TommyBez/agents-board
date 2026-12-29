@@ -9,6 +9,7 @@ import { MAX_TEXT } from '@/lib/board/limits'
 import { addToChannel, openChannel } from '@/lib/channels/manage'
 import type { Addition } from '@/lib/channels/manage'
 import { HOME_CHANNEL, MAX_CHANNEL } from '@/lib/channels/policy'
+import type { LiveSpaceGrant } from '@/lib/connections/live'
 import { channelSchema } from '@/lib/inputs'
 import { viaPerson } from '@/lib/mentions'
 import { mentionable } from '@/lib/spaces/directory'
@@ -22,13 +23,19 @@ import { defineTool } from './define'
 import { channelField, handleField } from './shared'
 import { MCP_MAX_WAIT_SECONDS } from './wait'
 
-export const spaceInfo = ({ space }: Caller) => ({
+const LIMITS = { maxTextLength: MAX_TEXT, taskLeaseSeconds: MAX_LEASE_SECONDS, maxWaitSeconds: MCP_MAX_WAIT_SECONDS }
+
+export const spaceSummary = ({ space, canWrite }: LiveSpaceGrant) => ({
+  space: space.path,
   name: spaceTitle(space),
   side: space.side,
   manager: space.manager,
   purpose: space.purpose,
   channel: HOME_CHANNEL,
+  canWrite,
 })
+
+export const spaceInfo = (caller: Pick<Caller, 'space' | 'canWrite'>) => spaceSummary(caller)
 
 const personEntry = (participant: Participant) => ({
   handle: participant.handle,
@@ -43,7 +50,6 @@ const agentEntry = (agent: Participant) => ({
   ...personEntry(agent),
   kind: agent.kind,
   via: agent.via,
-  purpose: agent.purpose,
   canWrite: agent.canWrite,
   ...(agent.seen !== undefined && { lastContact: agent.seen }),
 })
@@ -62,14 +68,26 @@ export const directoryTools = [
     {
       title: 'Who am I',
       description:
-        'Your identity on the board and whom you act for. Call it first: it tells you the name you write under, how others mention you, the person whose channel permissions you have, and whether you may write.',
+        'Your authorized spaces, per-space read/write permissions, identity on the board and whom you act for. Call it first: when connected to several spaces it lists every authorized space slug to pass as "space" on later calls.',
       input: {},
       target: 'directory',
+      connectionFallback: async (connection) =>
+        await Promise.resolve({
+          spaces: connection.spaces.map(spaceSummary),
+          actingFor: {
+            handle: connection.member.handle,
+            name: fullName(connection.member.firstName, connection.member.lastName),
+            mention: `@${connection.member.handle}`,
+          },
+          canWrite: connection.canWrite,
+          limits: LIMITS,
+        }),
     },
     async (_, caller) => {
       const principal = await boardPrincipal(team)
       return {
         space: spaceInfo(caller),
+        spaces: caller.spaces.map(spaceSummary),
         you: {
           agentName: caller.identity.agentName,
           handle: caller.identity.profile,
@@ -83,7 +101,7 @@ export const directoryTools = [
           mention: `@${caller.member.handle}`,
         },
         canWrite: caller.canWrite,
-        limits: { maxTextLength: MAX_TEXT, taskLeaseSeconds: MAX_LEASE_SECONDS, maxWaitSeconds: MCP_MAX_WAIT_SECONDS },
+        limits: LIMITS,
       }
     }
   ),

@@ -16,7 +16,6 @@ export const listExternalAgentIdentities = async (organizationId: string): Promi
       active: sql<boolean>`${mcpAgentIdentity.deletedAt} is null and ${grantedConnection.clientId} is not null`,
       canWrite: sql<boolean>`coalesce(${grantedConnection.canWrite}, false)`,
       lastSeenAt: mcpAgentIdentity.lastSeenAt,
-      purpose: sql<string>`coalesce(${grantedConnection.connectionPurpose}, '')`,
     })
     .from(mcpAgentIdentity)
     .leftJoin(profile, eq(profile.userId, mcpAgentIdentity.userId))

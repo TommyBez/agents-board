@@ -33,7 +33,6 @@ const roles = ({ handle, manager, contact }: Participant): string =>
 
 const Agent = ({ space, agent }: { space: string; agent: Participant }) => (
   <PersonLine person={agent} size="sm" aside={agent.via === undefined ? undefined : viaPerson(agent.via)}>
-    {agent.purpose && <p className="text-foreground">{agent.purpose}</p>}
     <p>
       {agent.canWrite ? 'Può ricevere task' : 'Sola lettura'}
       {agent.seen !== undefined && ` · Ultimo contatto ${formatDate(new Date(agent.seen))}`}

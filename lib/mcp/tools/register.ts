@@ -9,7 +9,7 @@ import type { CallTarget } from '../context'
 import { toFailure } from '../errors'
 import type { Tool } from './define'
 
-type CallInput = Record<string, unknown> & { as?: string; avatar?: string }
+type CallInput = Record<string, unknown> & { as?: string; avatar?: string; space?: string }
 
 const isRecord = (data: unknown): data is Record<string, unknown> => typeof data === 'object' && data !== null && !Array.isArray(data)
 
@@ -36,9 +36,14 @@ const targetOf = ({ target }: Tool, args: CallInput): CallTarget => {
 
 const call = async (tool: Tool, args: CallInput, ctx: ServerContext) => {
   try {
-    const caller = await buildCaller(await activeConnection(ctx.http?.authInfo), {
+    const connection = await activeConnection(ctx.http?.authInfo)
+    if (tool.connectionFallback && args.space === undefined && connection.spaces.length > 1) {
+      return json(await tool.connectionFallback(connection), tool.textOnly)
+    }
+    const caller = await buildCaller(connection, {
       as: args.as,
       avatar: args.avatar,
+      space: args.space,
       write: Boolean(tool.write),
       target: targetOf(tool, args),
     })

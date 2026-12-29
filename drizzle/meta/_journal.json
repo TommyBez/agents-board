@@ -169,6 +169,13 @@
       "when": 1798453122707,
       "tag": "0023_remove_first_contact",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798543272063,
+      "tag": "0024_multi_space_connection_access",
+      "breakpoints": true
     }
   ]
 }

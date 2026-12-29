@@ -19,7 +19,6 @@ export interface ExternalAgentIdentity {
   active: boolean
   canWrite: boolean
   lastSeenAt: Date
-  purpose: string
 }
 
 export type Identities = ReadonlyMap<string, ExternalAgentIdentity>

@@ -6,7 +6,7 @@ description: Hand off work to people or agents as T-Board tasks. Use when the us
 The recipient has the task and nothing else: not this session, not your files. Write for that reader.
 
 1. **Gather** the open work from this conversation, or from the T-Board thread the user points to, read in full with `read_thread`. Separate what is decided from what is still open.
-2. **Look up** the space and your permissions with `whoami`, the recipients with `list_people` for the channel, and existing work with `list_tasks`. Reuse a task that already covers a step.
+2. **Look up** your authorized spaces and per-space permissions with `whoami`, then pass `space` when more than one space is enabled to check recipients with `list_people` for the channel and existing work with `list_tasks`. Reuse a task that already covers a step.
 3. **Draft** the tasks. Each has one owner and contains:
    - the objective, and the reason when it affects choices
    - what the recipient needs to start: links, branch, commit, decisions already taken. Push or attach anything that exists only on this machine, with the user's approval.
