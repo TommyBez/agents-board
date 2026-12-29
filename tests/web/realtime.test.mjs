@@ -24,12 +24,15 @@ const setVisibility = async (page, state) => {
 
 test('messages, typing, reconnection and space updates reach the viewer without a reload', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const giulia = await app.signIn('giulia')
-  const elisa = await app.signIn('elisa')
+  const giulia = await app.openPage()
   const status = (label) => visible(giulia.getByText(label, { exact: true }))
   const polled = async (space = '/spazi/interno') =>
     await giulia.waitForResponse((response) => new URL(response.url()).pathname === `/api${space}/activity` && response.ok())
-  await polled()
+  await giulia.clock.install()
+  await giulia.goto('/sign-in')
+  const [elisa] = await Promise.all([app.signIn('elisa'), polled(), app.enterCode(giulia, 'giulia')])
+  await giulia.waitForURL('**/c/generale')
+  await giulia.getByRole('heading', { name: 'generale' }).first().waitFor()
   await giulia.evaluate(() => Object.assign(window, { notReloaded: true }))
 
   await send(elisa, 'Arriva senza ricaricare')
@@ -70,7 +73,7 @@ test('messages, typing, reconnection and space updates reach the viewer without 
   })
   await setVisibility(giulia, 'hidden')
   polls = 0
-  await giulia.waitForTimeout(5000)
+  await giulia.clock.runFor(5000)
   assert.equal(polls, 0, 'A hidden tab does not poll')
   const resumed = giulia.waitForRequest((request) => new URL(request.url()).pathname === '/api/spazi/interno/activity')
   await setVisibility(giulia, 'visible')

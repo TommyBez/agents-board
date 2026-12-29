@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { instant } from '@next/playwright'
 
 import { accept, draft, send } from '../../lib/testing/web/space-fixtures.mjs'
-import { checkLayout, db, visible, workspace } from './helpers.mjs'
+import { checkLayout, db, parallelViews, visible, workspace } from './helpers.mjs'
 
 const viewsOf = (space, person, thread) => [
   { path: `${space}/c/generale`, link: 'generale', skeletons: ['Caricamento dei messaggi…'], heading: 'generale' },
@@ -85,53 +85,59 @@ const post = async (page, text) => {
   return thread
 }
 
-const loads = async (page, views, { prerendered }) => {
-  const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
-  const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
-  const heading = (name) => visible(page.getByRole('heading', { name, exact: true, level: 1 })).first()
-  const link = (name) => visible(sidebar.getByRole('link', { name, exact: typeof name === 'string' }))
-  const newChannel = visible(sidebar.getByRole('button', { name: 'Nuovo canale', exact: true }))
-  const conversation = page.getByRole('region', { name: 'Conversazione' })
+const loads = async (app, session, routes, { prerendered }) => {
+  await parallelViews(app, session, routes, async (page, views) => {
+    const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
+    const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
+    const heading = (name) => visible(page.getByRole('heading', { name, exact: true, level: 1 })).first()
+    const link = (name) => visible(sidebar.getByRole('link', { name, exact: typeof name === 'string' }))
+    const newChannel = visible(sidebar.getByRole('button', { name: 'Nuovo canale', exact: true }))
+    const conversation = page.getByRole('region', { name: 'Conversazione' })
 
-  await Array.fromAsync(views, async ({ path, link: current, shellHeading, skeletons, heading: title }) => {
-    await instant(page, async () => {
-      await page.goto(path)
-      await sidebar.waitFor()
-      if (prerendered) {
-        await Promise.all(FRAME.map((name) => link(name).waitFor()))
-        await newChannel.waitFor()
+    await Array.fromAsync(views, async ({ path, link: current, shellHeading, skeletons, heading: title }) => {
+      await instant(
+        page,
+        async () => {
+          await page.goto(path)
+          await sidebar.waitFor()
+          if (prerendered) {
+            await Promise.all(FRAME.map((name) => link(name).waitFor()))
+            await newChannel.waitFor()
+          }
+          await status('Caricamento dei canali…').waitFor()
+          await status('Caricamento dell’account…').waitFor()
+          await (shellHeading ? heading(shellHeading) : visible(page.getByRole('heading', { level: 1 })).first()).waitFor()
+          await Promise.all(skeletons.map((skeleton) => status(skeleton).waitFor()))
+        },
+        { baseURL: app.origin }
+      )
+      await heading(title).waitFor()
+      await link('generale').waitFor()
+      await Promise.all(FRAME.map((name) => link(name).waitFor()))
+      await newChannel.waitFor()
+      assert.equal(await link(current).getAttribute('aria-current'), 'page', path)
+      await visible(sidebar.getByRole('button', { name: 'Menu account' })).waitFor()
+      assert.equal(await status('Caricamento dei canali…').count(), 0, path)
+      await Promise.all(skeletons.map((skeleton) => status(skeleton).waitFor({ state: 'detached' })))
+      if (path.includes('/conversazione/')) {
+        await visible(conversation.getByText('Un filo da aprire')).waitFor()
       }
-      await status('Caricamento dei canali…').waitFor()
-      await status('Caricamento dell’account…').waitFor()
-      await (shellHeading ? heading(shellHeading) : visible(page.getByRole('heading', { level: 1 })).first()).waitFor()
-      await Promise.all(skeletons.map((skeleton) => status(skeleton).waitFor()))
+      await checkLayout(page, `instant-load${path.replaceAll('/', '-')}`)
+      await page.setViewportSize({ width: 1440, height: 940 })
     })
-    await heading(title).waitFor()
-    await link('generale').waitFor()
-    await Promise.all(FRAME.map((name) => link(name).waitFor()))
-    await newChannel.waitFor()
-    assert.equal(await link(current).getAttribute('aria-current'), 'page', path)
-    await visible(sidebar.getByRole('button', { name: 'Menu account' })).waitFor()
-    assert.equal(await status('Caricamento dei canali…').count(), 0, path)
-    await Promise.all(skeletons.map((skeleton) => status(skeleton).waitFor({ state: 'detached' })))
-    if (path.includes('/conversazione/')) {
-      await visible(conversation.getByText('Un filo da aprire')).waitFor()
-    }
-    await checkLayout(page, `instant-load${path.replaceAll('/', '-')}`)
-    await page.setViewportSize({ width: 1440, height: 940 })
   })
 }
 
 test('a hard load shows the sidebar frame and the region skeletons at once', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia', 'elisa'])
   const page = await app.signIn('giulia')
-  await loads(page, viewsOf('/spazi/interno', 'elisa', await post(page, 'Un filo da aprire')), { prerendered: true })
+  await loads(app, page, viewsOf('/spazi/interno', 'elisa', await post(page, 'Un filo da aprire')), { prerendered: true })
 
   await t.test('in the space of a client, whose links are not known at build time', async () => {
     const aurora = await draft(page, 'Aurora')
     await accept(app, db, await send(app, page, 'Aurora', 'anna@example.test'), 'anna', 'Anna', aurora)
     await page.goto(`${aurora}/c/generale`)
-    await loads(page, viewsOf(aurora, 'anna', await post(page, 'Un filo da aprire')), { prerendered: false })
+    await loads(app, page, viewsOf(aurora, 'anna', await post(page, 'Un filo da aprire')), { prerendered: false })
   })
   assert.deepEqual(app.errors, [])
 })

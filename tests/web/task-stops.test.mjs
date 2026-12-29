@@ -22,7 +22,7 @@ const choose = async (details, option, detail, submit) => {
 
 test('a stopped task waits for the person it names', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia', 'elisa'])
-  const [manager, colleague] = [await app.signIn('giulia'), await app.signIn('elisa')]
+  const [manager, colleague] = await Promise.all([app.signIn('giulia'), app.signIn('elisa')])
   const agent = await connect(app, await colleague.context().newPage(), 'collaudo')
 
   await t.test('the manager answers a decision asked by an agent in Interno', async () => {

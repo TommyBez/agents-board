@@ -9,8 +9,7 @@ const MENTION = 'Ci sono novità per @giulia'
 
 test('a thread stays unread when it is marked while open and is read when it opens again', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const page = await app.signIn('giulia')
-  const elisa = await app.signIn('elisa')
+  const [page, elisa] = await Promise.all([app.signIn('giulia'), app.signIn('elisa')])
   const main = visible(page.getByRole('main'))
   const row = main.getByRole('article').filter({ hasText: 'Ci sono novità per' })
   const markRead = row.getByRole('button', { name: 'Segna come letto', exact: true })
@@ -19,7 +18,7 @@ test('a thread stays unread when it is marked while open and is read when it ope
   const folders = page.getByRole('navigation', { name: 'Filtra posta' })
   const inbox = visible(page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: /^Posta/u })).first()
   const staysUnread = async (step) => {
-    await page.waitForTimeout(1000)
+    await page.clock.runFor(1000)
     await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
     assert.equal(await markRead.count(), 1, `${step}: the thread was marked read again`)
   }
@@ -41,6 +40,7 @@ test('a thread stays unread when it is marked while open and is read when it ope
   await visible(elisa.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(MENTION)
   await button(elisa, 'Invia').click()
   await inbox.filter({ hasText: /1\s*non letti/u }).waitFor()
+  await page.clock.install()
   await page.goto('/spazi/interno/posta')
   await markRead.click()
   await isRead()

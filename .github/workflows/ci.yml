@@ -63,9 +63,13 @@ jobs:
         run: pnpm exec tsc --noEmit
 
   unit:
-    name: Unit tests
+    name: Unit tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - &checkout
         name: Check out
@@ -81,6 +85,9 @@ jobs:
         run: printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -n 1 >> "$GITHUB_PATH"
 
       - name: Run the unit tests
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
+          NODE_OPTIONS: --test-shard=${{ matrix.shard }}/${{ strategy.job-total }}
         run: pnpm test
 
   queues:
@@ -125,14 +132,14 @@ jobs:
           if-no-files-found: error
 
   web:
-    name: Browser tests (${{ matrix.shard }}/4)
+    name: Browser tests (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: build-web
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     steps:
       - *checkout
       - *setup-pnpm
@@ -155,13 +162,15 @@ jobs:
           key: chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Chromium
-        run: pnpm exec playwright-core install --with-deps --only-shell chromium
+        run: pnpm exec playwright-core install --only-shell chromium
 
       - name: Run the browser tests
         env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
+          NODE_OPTIONS: --test-shard=${{ matrix.shard }}/${{ strategy.job-total }}
           TEST_WEB_SKIP_BUILD: '1'
           TEST_WEB_TRACE_DIR: ${{ runner.temp }}/web-traces
-        run: pnpm test:web:file --test-shard=${{ matrix.shard }}/4 'tests/web/*.test.mjs'
+        run: pnpm test:web:file --test-concurrency=2 'tests/web/*.test.mjs'
 
       - name: Upload the failure traces
         if: failure()

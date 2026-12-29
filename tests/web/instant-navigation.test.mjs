@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 
 import { instant } from '@next/playwright'
 
 import { draft } from '../../lib/testing/web/space-fixtures.mjs'
-import { production, visible, workspace } from './helpers.mjs'
+import { parallelViews, production, visible, workspace } from './helpers.mjs'
 
 const CHANNEL = 'lancio'
 
@@ -24,9 +25,7 @@ const linksOf = (space, person) => [
   },
 ]
 
-test('every link keeps the shared frame and shows the target skeletons at once', { timeout: 300_000 }, async (t) => {
-  const app = await workspace(t)
-  const page = await app.signIn('giulia')
+const controls = (page) => {
   const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
   const link = (name) => visible(sidebar.getByRole('link', { name, exact: typeof name === 'string' })).first()
   const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
@@ -44,26 +43,45 @@ test('every link keeps the shared frame and shows the target skeletons at once',
     await page.waitForURL((url) => url.pathname === `${space}/c/${CHANNEL}`)
     await heading(CHANNEL).waitFor()
   }
-  const follow = async (space, person) => {
-    await Array.fromAsync(linksOf(space, person), async ({ name, path, heading: title, skeleton }) => {
-      await home(space)
-      await instant(page, async () => {
-        await link(name).click()
-        await page.waitForURL((url) => url.pathname === path)
-        await sidebar.waitFor()
-        assert.equal(await link(name).getAttribute('aria-current'), 'page', path)
-        if (title) {
-          await heading(title).waitFor()
-        }
-        await status(skeleton).waitFor()
-      })
-      await heading(title ?? CHANNEL).waitFor()
-      await status(skeleton).waitFor({ state: 'detached' })
-    })
-  }
+  return { sidebar, link, status, heading, panel, home, openChannel }
+}
 
+const follow = (space) => async (page, links) => {
+  const { sidebar, link, status, heading, home } = controls(page)
+  await page.clock.install()
+  const navigate = async (path) => {
+    const arrived = page.waitForURL((url) => url.pathname === path).then(() => true)
+    const advancePrefetchRetries = async () => {
+      if (!(await Promise.race([arrived, delay(100, false)]))) {
+        await page.clock.fastForward(2000)
+        await advancePrefetchRetries()
+      }
+    }
+    await advancePrefetchRetries()
+  }
+  await Array.fromAsync(links, async ({ name, path, heading: title, skeleton }) => {
+    await home(space)
+    await instant(page, async () => {
+      await link(name).click()
+      await navigate(path)
+      await sidebar.waitFor()
+      assert.equal(await link(name).getAttribute('aria-current'), 'page', path)
+      if (title) {
+        await heading(title).waitFor()
+      }
+      await status(skeleton).waitFor()
+    })
+    await heading(title ?? CHANNEL).waitFor()
+    await status(skeleton).waitFor({ state: 'detached' })
+  })
+}
+
+test('every link keeps the shared frame and shows the target skeletons at once', { timeout: 300_000 }, async (t) => {
+  const app = await workspace(t)
+  const page = await app.signIn('giulia')
+  const { link, status, heading, panel, home, openChannel } = controls(page)
   await openChannel('/spazi/interno')
-  await follow('/spazi/interno', 'elisa')
+  await parallelViews(app, page, linksOf('/spazi/interno', 'elisa'), follow('/spazi/interno'))
 
   if (production) {
     await home()
@@ -129,7 +147,7 @@ test('every link keeps the shared frame and shows the target skeletons at once',
     const aurora = await draft(page, 'Aurora')
     await home(aurora)
     await openChannel(aurora)
-    await follow(aurora, 'giulia')
+    await parallelViews(app, page, linksOf(aurora, 'giulia'), follow(aurora))
   })
   assert.deepEqual(app.errors, [])
 })

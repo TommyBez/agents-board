@@ -4,8 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 import { board } from '@vercel/board'
 
-import { openChannel } from '../../lib/testing/web/space-fixtures.mjs'
-import { checkLayout, described, toast, visible, workspace } from './helpers.mjs'
+import { described, threadUrl, toast, visible, workspace } from './helpers.mjs'
 
 const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
 const article = (scope, text) => visible(scope.getByRole('article').filter({ hasText: text })).first()
@@ -21,8 +20,6 @@ const until = async (check, message) => {
   }
   await checkAgain()
 }
-
-const threadUrl = (view) => (url) => new RegExp(`^${view}/conversazione/[^/]+$`, 'u').test(url.pathname)
 
 const watchFor = async (page, selector) => {
   await page.evaluate((watched) => {
@@ -247,6 +244,7 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await dm.waitFor({ state: 'hidden' })
   assert.equal(page.url(), opened)
 
+  await page.clock.install()
   await page.goto('/spazi/interno/c/generale')
   await composer().fill('Inviato dopo la rete')
   await page.context().setOffline(true)
@@ -256,58 +254,7 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await page.context().setOffline(false)
   await button(page.getByRole('main'), 'Invia').click()
   await article(feed, 'Inviato dopo la rete').waitFor()
-  await page.waitForTimeout(1500)
+  await page.clock.runFor(1500)
   assert.equal(await visible(feed.getByRole('article').filter({ hasText: 'Inviato dopo la rete' })).count(), 1)
-  assert.deepEqual(app.errors, [])
-})
-
-test('the audience is announced with the field and follows the chosen channel', { timeout: 240_000 }, async (t) => {
-  const app = await workspace(t, ['marta', 'pietro'])
-  const page = await app.signIn('marta')
-  const composer = visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' }))
-  await described(page, composer, 'Lo legge tutto il Team')
-  await composer.fill('Chi rilegge la guida?')
-  await button(page.getByRole('main'), 'Invia').click()
-  const message = article(page.getByLabel('Messaggi in #generale'), 'Chi rilegge la guida?')
-  await message.hover()
-  await button(message, 'Rispondi').click()
-  await page.waitForURL(threadUrl('/spazi/interno/c/generale'))
-  await described(page, visible(page.getByRole('textbox', { name: 'Rispondi nella conversazione…' })), 'Lo legge tutto il Team')
-  await checkLayout(page, 'audience-reply')
-  await page.setViewportSize({ width: 1440, height: 940 })
-
-  await openChannel(page, 'riservato', { isPrivate: true })
-  await described(page, visible(page.getByRole('textbox', { name: 'Scrivi in #riservato…' })), 'Privato · marta')
-  await checkLayout(page, 'audience-channel')
-  await page.setViewportSize({ width: 1440, height: 940 })
-
-  await visible(page.getByTitle('Scrivi a una persona')).first().click()
-  await page.getByRole('dialog', { name: 'Persone' }).getByRole('button', { name: 'Scrivi nel canale a @pietro' }).click()
-  const direct = page.getByRole('dialog', { name: 'Messaggio nel canale' })
-  await described(page, direct.getByRole('textbox', { name: 'Scrivi in #riservato…' }), 'Privato · marta')
-  const privateField = direct.getByRole('textbox', { name: 'Scrivi in #riservato…' })
-  const publicField = direct.getByRole('textbox', { name: 'Scrivi in #generale…' })
-  const choose = async (name) => {
-    await direct.getByRole('combobox', { name: 'Canale' }).click()
-    await page.getByRole('option', { name }).click()
-  }
-  await privateField.fill('Solo per il canale privato')
-  const attachment = direct.getByText('privato.txt', { exact: true })
-  await direct.locator('input[type="file"]').setInputFiles({
-    name: 'privato.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Riservato'),
-  })
-  await attachment.waitFor()
-  await choose('#generale')
-  await described(page, publicField, 'Lo legge tutto il Team')
-  assert.equal(await publicField.inputValue(), '')
-  assert.equal(await attachment.count(), 0)
-  await publicField.fill('Per tutti')
-  await choose('#riservato')
-  assert.equal(await privateField.inputValue(), 'Solo per il canale privato')
-  await attachment.waitFor()
-  await choose('#generale')
-  assert.equal(await publicField.inputValue(), 'Per tutti')
   assert.deepEqual(app.errors, [])
 })

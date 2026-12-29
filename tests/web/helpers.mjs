@@ -59,3 +59,23 @@ export const focused = async (page, locator) => {
   await locator.waitFor()
   await page.waitForFunction((element) => element.contains(document.activeElement), await locator.elementHandle())
 }
+
+export const parallelViews = async (app, page, views, visit) => {
+  const storageState = await page.context().storageState()
+  const check = async (group) => {
+    const tab = await app.openPage({ storageState })
+    await visit(tab, group)
+    await tab.context().close()
+  }
+  const middle = Math.ceil(views.length / 2)
+  await Promise.all([check(views.slice(0, middle)), check(views.slice(middle))])
+}
+
+export const threadUrl = (view) => (location) => new RegExp(`^${view}/conversazione/[^/]+$`, 'u').test(location.pathname)
+
+export const composeTask = async (page, text) => {
+  const composer = page.getByRole('dialog', { name: 'Nuovo task' })
+  await composer.waitFor()
+  await composer.getByLabel('Cosa c’è da fare?').fill(text)
+  return composer
+}

@@ -58,8 +58,7 @@ const collapses = async (app) => {
 }
 
 const countsOtherSpaces = async (app) => {
-  const giulia = await app.signIn('giulia')
-  const elisa = await app.signIn('elisa')
+  const [giulia, elisa] = await Promise.all([app.signIn('giulia'), app.signIn('elisa')])
   const link = (name) => visible(elisa.getByRole('link', { name, exact: true }))
   const write = async (text) => {
     await visible(giulia.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(text)
