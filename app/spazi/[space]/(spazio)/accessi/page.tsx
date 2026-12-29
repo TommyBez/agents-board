@@ -7,7 +7,6 @@ import { ClientPreview, ConnectedAgents, Invitations, Participants, SpaceState }
 import { ArchivedChannels, PrivateChannels } from '@/components/spaces/channels'
 import { InternalAgents } from '@/components/spaces/internal-agents'
 import { SPACE_PAGE } from '@/components/spaces/layouts'
-import { OpenWork } from '@/components/spaces/open-work'
 import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
 import { PageHeader } from '@/components/t-board/panel-header'
 import { ViewGrid, ViewMain } from '@/components/t-board/view-frame'
@@ -24,7 +23,7 @@ export const metadata: Metadata = { title: 'Accessi — T-Board' }
 
 const managedWork = cache(async (slug: string) => {
   const session = await managedSpace(slug)
-  return isOpen(session.space) ? await channelsForManager(session) : { closed: [], archived: [], work: [] }
+  return isOpen(session.space) ? await channelsForManager(session) : { closed: [], archived: [], openTasks: 0 }
 })
 
 const spaceRoster = cache(async (slug: string) => {
@@ -130,9 +129,11 @@ const Access = async ({ slug, query }: { slug: string; query: Promise<{ invita?:
           <Channels slug={slug} />
         </Suspense>
       )}
-      {isOpen(space) && (
+      {isShared(space) && isOpen(space) && (
         <Suspense fallback={null}>
-          <Management slug={slug} />
+          <AccessGroup id="gruppo-gestione" title="Gestione">
+            <State slug={slug} />
+          </AccessGroup>
         </Suspense>
       )}
     </>
@@ -160,8 +161,8 @@ const Agents = async ({ slug }: { slug: string }) => {
 }
 
 const State = async ({ slug }: { slug: string }) => {
-  const [{ space }, { work }] = await Promise.all([managedSpace(slug), managedWork(slug)])
-  return <SpaceState key={space.status} space={space} openTasks={work.reduce((sum, { tasks }) => sum + tasks.length, 0)} />
+  const [{ space }, { openTasks }] = await Promise.all([managedSpace(slug), managedWork(slug)])
+  return <SpaceState key={space.status} space={space} openTasks={openTasks} />
 }
 
 const Channels = async ({ slug }: { slug: string }) => {
@@ -173,20 +174,6 @@ const Channels = async ({ slug }: { slug: string }) => {
     <AccessGroup id="gruppo-canali" title="Canali">
       <PrivateChannels space={space} viewer={member.handle} channels={closed} />
       <ArchivedChannels space={space} channels={archived} />
-    </AccessGroup>
-  )
-}
-
-const Management = async ({ slug }: { slug: string }) => {
-  const [{ space, member }, { work }] = await Promise.all([managedSpace(slug), managedWork(slug)])
-  const showState = isShared(space)
-  if (!work.length && !showState) {
-    return null
-  }
-  return (
-    <AccessGroup id="gruppo-gestione" title="Gestione">
-      <OpenWork space={space} viewer={member.handle} work={work} />
-      {showState && <SpaceState key={space.status} space={space} openTasks={work.reduce((sum, { tasks }) => sum + tasks.length, 0)} />}
     </AccessGroup>
   )
 }

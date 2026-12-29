@@ -315,7 +315,7 @@ export const screens = {
     seed: spaceAccess,
     ready: [
       'text="Chi partecipa"',
-      'text="Task aperti" >> nth=0',
+      'text="Task aperti"',
       'text="Inviti"',
       'text="#aurora-team"',
       'text="Preparare il preventivo"',
@@ -332,14 +332,12 @@ export const screens = {
     ready: ['text="Agenti interni"', 'text="@dev · Sviluppatore"', 'role=combobox[name="Chi può dare lavoro a Dev"]'],
   },
   'interno-access': {
-    shows:
-      'Interno access page as its manager, with a colleague, an agent, an invitation, an unassigned task, a private channel and an archived one',
+    shows: 'Interno access page as its manager, with a colleague, an agent, an invitation, a private channel and an archived one',
     members: ['giulia', 'elisa'],
     seed: internoAccess,
     ready: [
       'text="Chi partecipa"',
       'text="collaudo"',
-      'text="Senza responsabile"',
       'text="Il lavoro quotidiano del team"',
       'text="Inviato · Team"',
       'text="#colloqui"',
