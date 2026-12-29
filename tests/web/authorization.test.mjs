@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { link } from '../../lib/testing/web/space-fixtures.mjs'
 import { createMember } from '../../lib/testing/workspace.mjs'
 import { db, visible, workspace } from './helpers.mjs'
 
@@ -21,6 +22,10 @@ test('visitors sign in, clients and non-admins stay out, the admin changes acces
   await visible(client.getByRole('heading', { name: 'Pagina non disponibile', exact: true })).waitFor()
 
   const elisa = await app.signIn('elisa')
+  await visible(link(elisa, 'generale')).first().waitFor()
+  assert.equal(await link(elisa, 'Accessi').count(), 0)
+  await elisa.goto('/spazi/interno/accessi')
+  await visible(elisa.getByText('Questa pagina non è disponibile.', { exact: true })).waitFor()
   await elisa.goto('/admin')
   await elisa.getByRole('heading', { name: 'Pagina non disponibile' }).waitFor()
   assert.equal(await elisa.getByRole('heading', { name: /^Account/u }).count(), 0)
