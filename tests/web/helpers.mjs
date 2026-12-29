@@ -51,6 +51,9 @@ export const inboxPair = async (app) => {
   return { page, elisa }
 }
 
+export const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
+export const article = (scope, text) => visible(scope.getByRole('article').filter({ hasText: text })).first()
+
 export const toast = (page, title) => visible(page.getByRole('region', { name: 'Notifications' }).getByText(title, { exact: true }))
 
 export const checkLayout = async (page, name) => {

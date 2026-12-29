@@ -103,7 +103,7 @@ To reproduce a group locally, use its number from Actions.
 
 ```bash
 TEST_SHARD=1/11 pnpm test
-TEST_SHARD=1/20 pnpm test:web:file --test-concurrency=2 'tests/web/*.test.mjs'
+TEST_SHARD=1/22 node --run test:web:file -- --test-concurrency=2 'tests/web/*.test.mjs'
 ```
 
 Property tests divide each fixed seed into consecutive fast-check replay paths. Each worker gets its own database schema and Board, and the test checks the combined coverage of all 200 sequences.

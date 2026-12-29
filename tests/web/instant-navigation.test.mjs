@@ -46,24 +46,26 @@ const controls = (page) => {
   return { sidebar, link, status, heading, panel, home, openChannel }
 }
 
+const navigate = async (page, path) => {
+  const arrived = page.waitForURL((url) => url.pathname === path).then(() => true)
+  const advancePrefetchRetries = async (remaining) => {
+    if (remaining > 0 && !(await Promise.race([arrived, delay(75, false)]))) {
+      await page.clock.fastForward(2000)
+      await advancePrefetchRetries(remaining - 1)
+    }
+  }
+  await advancePrefetchRetries(12)
+  await arrived
+}
+
 const follow = (space) => async (page, links) => {
   const { sidebar, link, status, heading, home } = controls(page)
   await page.clock.install()
-  const navigate = async (path) => {
-    const arrived = page.waitForURL((url) => url.pathname === path).then(() => true)
-    const advancePrefetchRetries = async () => {
-      if (!(await Promise.race([arrived, delay(100, false)]))) {
-        await page.clock.fastForward(2000)
-        await advancePrefetchRetries()
-      }
-    }
-    await advancePrefetchRetries()
-  }
   await Array.fromAsync(links, async ({ name, path, heading: title, skeleton }) => {
     await home(space)
     await instant(page, async () => {
       await link(name).click()
-      await navigate(path)
+      await navigate(page, path)
       await sidebar.waitFor()
       assert.equal(await link(name).getAttribute('aria-current'), 'page', path)
       if (title) {
@@ -77,16 +79,18 @@ const follow = (space) => async (page, links) => {
 }
 
 const channelNavigation = async (page) => {
-  const { link, status, heading, panel, home } = controls(page)
+  const { link, status, heading, home } = controls(page)
+  await page.clock.install()
   if (production) {
     await home()
-    const prefetched = page.waitForResponse((response) => new URL(response.url()).pathname === `/spazi/interno/c/${CHANNEL}`)
-    await link(CHANNEL).hover()
-    await prefetched
-    await page.waitForTimeout(500)
+    const [prefetched] = await Promise.all([
+      page.waitForResponse((response) => new URL(response.url()).pathname === `/spazi/interno/c/${CHANNEL}`),
+      link(CHANNEL).hover(),
+    ])
+    await prefetched.finished()
     await instant(page, async () => {
       await link(CHANNEL).click()
-      await page.waitForURL((url) => url.pathname === `/spazi/interno/c/${CHANNEL}`)
+      await navigate(page, `/spazi/interno/c/${CHANNEL}`)
       await heading(CHANNEL).waitFor()
       await status('Caricamento dei messaggi…').waitFor()
     })
@@ -97,7 +101,7 @@ const channelNavigation = async (page) => {
     await visible(page.getByRole('link', { name: /^Task/u }))
       .first()
       .click()
-    await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale/task')
+    await navigate(page, '/spazi/interno/c/generale/task')
     await heading('generale').waitFor()
     assert.equal(
       await visible(page.getByRole('link', { name: /^Task/u }))
@@ -108,6 +112,15 @@ const channelNavigation = async (page) => {
     await status('Caricamento dei task…').waitFor()
   })
   await visible(page.getByRole('searchbox', { name: 'Filtra task' })).waitFor()
+}
+
+test('every link keeps the shared frame and shows the target skeletons at once', { timeout: 300_000 }, async (t) => {
+  const app = await workspace(t)
+  const page = await app.openInterno('giulia')
+  const { home, openChannel, status, heading, panel } = controls(page)
+  await openChannel('/spazi/interno')
+
+  await Promise.all([parallelViews(app, page, linksOf('/spazi/interno', 'elisa'), follow('/spazi/interno')), channelNavigation(page)])
 
   await home()
   await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill('Un filo da seguire')
@@ -119,7 +132,7 @@ const channelNavigation = async (page) => {
   await message.hover()
   await instant(page, async () => {
     await visible(message.getByRole('button', { name: 'Rispondi', exact: true })).click()
-    await page.waitForURL((url) => url.pathname === `/spazi/interno/c/generale/conversazione/${id}`)
+    await navigate(page, `/spazi/interno/c/generale/conversazione/${id}`)
     await visible(page.getByLabel('Messaggi in #generale')).waitFor()
     await message.waitFor()
     await status('Caricamento della conversazione…').waitFor()
@@ -130,22 +143,13 @@ const channelNavigation = async (page) => {
   const folders = page.getByRole('navigation', { name: 'Filtra posta' })
   await instant(page, async () => {
     await visible(folders.getByRole('link', { name: /^Da leggere/u })).click()
-    await page.waitForURL((url) => url.pathname === `/spazi/interno/posta/da-leggere/conversazione/${id}`)
+    await navigate(page, `/spazi/interno/posta/da-leggere/conversazione/${id}`)
     await heading('Posta').waitFor()
     await status('Caricamento della posta…').waitFor()
     await status('Caricamento della conversazione…').waitFor()
   })
   await visible(panel.getByText('Un filo da seguire')).first().waitFor()
   assert.equal(await visible(folders.getByRole('link', { name: /^Da leggere/u })).getAttribute('aria-current'), 'page')
-}
-
-test('every link keeps the shared frame and shows the target skeletons at once', { timeout: 300_000 }, async (t) => {
-  const app = await workspace(t)
-  const page = await app.openInterno('giulia')
-  const { home, openChannel } = controls(page)
-  await openChannel('/spazi/interno')
-
-  await Promise.all([parallelViews(app, page, linksOf('/spazi/interno', 'elisa'), follow('/spazi/interno')), channelNavigation(page)])
 
   await t.test('in the space of a client', async () => {
     const aurora = await draft(page, 'Aurora')

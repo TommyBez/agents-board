@@ -9,7 +9,7 @@ const listed = (url) => url.pathname === '/api/spazi/interno/tasks'
 
 test('tasks are planned, edited, canceled, retried, converted and completed from their dialogs', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia', 'elisa'])
-  const [page, elisa] = await Promise.all([app.openInterno('giulia'), app.openInterno('elisa')])
+  const [page, elisa] = await Promise.all([app.openInterno('giulia'), app.memberPage('elisa')])
   const details = page.getByRole('region', { name: 'Dettagli task' })
   const taskTab = visible(page.getByRole('link', { name: /^Task/u })).first()
 

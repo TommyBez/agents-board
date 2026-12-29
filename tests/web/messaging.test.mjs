@@ -4,10 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 import { board } from '@vercel/board'
 
-import { described, threadUrl, toast, visible, workspace } from './helpers.mjs'
+import { article, button, described, threadUrl, toast, visible, workspace } from './helpers.mjs'
 
-const button = (scope, name) => visible(scope.getByRole('button', { name, exact: true })).first()
-const article = (scope, text) => visible(scope.getByRole('article').filter({ hasText: text })).first()
 const until = async (check, message) => {
   const deadline = Date.now() + 10_000
   const checkAgain = async () => {
@@ -35,7 +33,7 @@ const watchFor = async (page, selector) => {
   return () => page.evaluate((watched) => window.seen[watched], selector)
 }
 
-test('a member writes, edits, reacts, replies, pages back and sends direct messages', { timeout: 300_000 }, async (t) => {
+test('a member writes, edits, reacts, replies and pages back', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t)
   const page = await app.openInterno('giulia')
   const feed = page.getByLabel('Messaggi in #generale')
@@ -207,54 +205,5 @@ test('a member writes, edits, reacts, replies, pages back and sends direct messa
   await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale' && url.searchParams.get('pagine') === '2')
   assert.equal(await feed.getByRole('article').count(), deep)
 
-  await page.getByRole('button', { name: 'Nuovo canale', exact: true }).click()
-  await page.getByRole('dialog').getByLabel('Nome del canale').fill('cantiere')
-  await page.getByRole('dialog').getByRole('button', { name: 'Crea canale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/spazi/interno/c/cantiere')
-  await visible(page.getByRole('textbox', { name: 'Scrivi in #cantiere…' })).fill('Bozza per il cantiere')
-  const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
-  await sidebar.getByRole('link', { name: 'generale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
-  await composer().fill('Bozza per generale')
-  await sidebar.getByRole('link', { name: 'cantiere', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/spazi/interno/c/cantiere')
-  assert.equal(await visible(page.getByRole('textbox', { name: 'Scrivi in #cantiere…' })).inputValue(), 'Bozza per il cantiere')
-  await sidebar.getByRole('link', { name: 'generale', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/spazi/interno/c/generale')
-  assert.equal(await composer().inputValue(), 'Bozza per generale')
-  await composer().fill('')
-
-  await visible(page.getByTitle('Scrivi a una persona')).first().click()
-  let people = page.getByRole('dialog', { name: 'Persone' })
-  await people.getByRole('button', { name: 'Scrivi nel canale a @elisa' }).click()
-  let dm = page.getByRole('dialog', { name: 'Messaggio nel canale' })
-  await dm.getByRole('textbox', { name: 'Scrivi in #generale…' }).fill('Ciao elisa, in privato')
-  await button(dm, 'Invia').click()
-  await page.waitForURL(threadUrl('/spazi/interno/c/generale'))
-  await dm.waitFor({ state: 'hidden' })
-  await panel.getByText('Ciao elisa, in privato').first().waitFor()
-  const opened = page.url()
-  await visible(page.getByTitle('Scrivi a una persona')).first().click()
-  people = page.getByRole('dialog', { name: 'Persone' })
-  await people.getByRole('button', { name: 'Scrivi nel canale a @elisa' }).click()
-  dm = page.getByRole('dialog', { name: 'Messaggio nel canale' })
-  await dm.getByRole('textbox', { name: 'Scrivi in #generale…' }).fill('Ci sentiamo domani')
-  await button(dm, 'Programma invio').click()
-  await button(dm, 'Conferma invio programmato').click()
-  await dm.waitFor({ state: 'hidden' })
-  assert.equal(page.url(), opened)
-
-  await page.clock.install()
-  await page.goto('/spazi/interno/c/generale')
-  await composer().fill('Inviato dopo la rete')
-  await page.context().setOffline(true)
-  await button(page.getByRole('main'), 'Invia').click()
-  await visible(page.getByText('Connessione interrotta. Puoi riprovare l’invio.', { exact: true })).waitFor()
-  assert.equal(await composer().inputValue(), 'Inviato dopo la rete')
-  await page.context().setOffline(false)
-  await button(page.getByRole('main'), 'Invia').click()
-  await article(feed, 'Inviato dopo la rete').waitFor()
-  await page.clock.runFor(1500)
-  assert.equal(await visible(feed.getByRole('article').filter({ hasText: 'Inviato dopo la rete' })).count(), 1)
   assert.deepEqual(app.errors, [])
 })

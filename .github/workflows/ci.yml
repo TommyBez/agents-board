@@ -110,9 +110,33 @@ jobs:
     timeout-minutes: 15
     steps:
       - *checkout
-      - *setup-pnpm
-      - *setup-node
-      - *install
+      - &web-node
+        name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - &web-packages
+        name: Restore installed browser test dependencies
+        id: packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            node_modules
+            !node_modules/.cache
+            !node_modules/.nitro
+          key: web-node24-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml') }}
+
+      - &web-pnpm
+        name: Set up pnpm on a cache miss
+        if: steps.packages.outputs.cache-hit != 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - &web-install
+        name: Install browser test dependencies
+        if: steps.packages.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile
 
       - name: Restore incremental compilation
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -126,7 +150,7 @@ jobs:
       - name: Build
         env:
           EXPOSE_TESTING_API: '1'
-        run: pnpm exec next build
+        run: node_modules/.bin/next build
 
       - name: Pack the build with its symlinks
         run: tar -I 'zstd -1 -T0' -cf next-build.tar.zst --exclude=.next/cache .next
@@ -148,12 +172,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
     steps:
       - *checkout
-      - *setup-pnpm
-      - *setup-node
-      - *install
+      - *web-node
+      - *web-packages
+      - *web-pnpm
+      - *web-install
       - *postgres
 
       - name: Download the build
@@ -171,7 +196,7 @@ jobs:
           key: chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Chromium
-        run: pnpm exec playwright-core install --only-shell chromium
+        run: node_modules/.bin/playwright-core install --only-shell chromium
 
       - name: Run the browser tests
         env:
@@ -179,7 +204,7 @@ jobs:
           TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           TEST_WEB_SKIP_BUILD: '1'
           TEST_WEB_TRACE_DIR: ${{ runner.temp }}/web-traces
-        run: pnpm test:web:file --test-concurrency=2 'tests/web/*.test.mjs'
+        run: node --run test:web:file -- --test-concurrency=2 'tests/web/*.test.mjs'
 
       - name: Upload the failure traces
         if: failure()
