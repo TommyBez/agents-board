@@ -46,7 +46,7 @@ export default defineTool({
   async execute({ channel, space, thread, text, ...timing }, ctx) {
     const workspace = await openWorkspace(ctx)
     const { channel: target, to } = await destination(workspace, { space, channel, thread })
-    const schedule = await workspace.dev.schedule(to, {
+    const schedule = await workspace.dev(target).schedule(to, {
       ...timing,
       text: await withMentions(workspace, target, text),
       noSync: true,

@@ -6,6 +6,8 @@ import { findAdministrator } from '../../lib/accounts/status'
 import { DEV_PROFILE } from '../../lib/agents'
 import { handleOf, scheduleAuthor } from '../../lib/board/actors'
 import { boardPrincipal, isProfileAuthor } from '../../lib/board/connection'
+import { asBoardError } from '../../lib/board/errors'
+import { permissionGroups, write, writeIn } from '../../lib/board/grants'
 import { mentionsAsHandles } from '../../lib/board/mention-text'
 import { channelMembership } from '../../lib/channels/visibility'
 import { channelSchema, idempotentMessageId } from '../../lib/inputs'
@@ -26,7 +28,8 @@ interface ToolCall {
 export interface Workspace {
   turn: Turn
   principal: string
-  dev: Board
+  dev: (channel: DevChannel) => Board
+  boards: Board[]
   postId: string
   channels: ReadonlyMap<string, DevChannel>
 }
@@ -37,12 +40,14 @@ export const openWorkspace = async ({ callId, session }: ToolCall): Promise<Work
   const [principal, administrator] = await Promise.all([boardPrincipal(dev), findAdministrator(db)])
   const readers = [turn.giver.userId, ...(administrator ? [administrator.id] : [])]
   const channels = await db.select(devChannelColumns).from(channelMembership).where(inArray(channelMembership.userId, readers))
+  const visible = new Map(channels.map((channel) => [channel.path, channel]))
   return {
     turn,
     principal,
-    dev,
+    dev: (channel) => writeIn(dev, DEV_PROFILE, channel.path),
+    boards: Array.from(permissionGroups(visible.keys(), write), (can) => dev.as(DEV_PROFILE, { can })),
     postId: idempotentMessageId(session.id, callId),
-    channels: new Map(channels.map((channel) => [channel.path, channel])),
+    channels: visible,
   }
 }
 
@@ -75,8 +80,27 @@ export const channelNamed = (workspace: Workspace, { space, channel: name }: { s
   return channel
 }
 
+export const findInBoards = async <T>(boards: Board[], lookup: (board: Board) => Promise<T>): Promise<T> => {
+  const [first, ...rest] = boards
+  try {
+    return await lookup(first)
+  } catch (error) {
+    if (!rest.length || asBoardError(error)?.status !== 404) {
+      throw error
+    }
+    return await findInBoards(rest, lookup)
+  }
+}
+
+export const unreadableThread = (error: unknown): never => {
+  if (asBoardError(error)?.status === 404) {
+    throw new Error('Questo thread non esiste o non puoi leggerlo.', { cause: error })
+  }
+  throw error
+}
+
 export const threadIn = async (workspace: Workspace, id: string, range: { after?: string; limit: number }) => {
-  const view = await workspace.dev.thread(id, range)
+  const view = await findInBoards(workspace.boards, async (board) => await board.thread(id, range)).catch(unreadableThread)
   return { ...view, channel: readableChannelIn(workspace, view.message.channel) }
 }
 

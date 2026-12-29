@@ -33,7 +33,7 @@ const rootIdOf = async (workspace: Workspace, id: string): Promise<string> => {
 
 const recentThreads = async (workspace: Workspace, channel: DevChannel, page: { before?: string; limit: number }) => {
   const [{ threads, older }, seen] = await Promise.all([
-    workspace.dev.threads({ channel: channel.path, ...page }),
+    workspace.dev(channel).threads({ channel: channel.path, ...page }),
     seenWithRole(workspace, channel),
   ])
   return {

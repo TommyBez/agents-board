@@ -2,7 +2,6 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 
 import { normalizeHandle } from '../../lib/accounts/handles'
 import { fullName } from '../../lib/accounts/profile'
-import { boardPrincipal } from '../../lib/board/connection'
 import { resolveMentions } from '../../lib/board/mention-text'
 import { audienceLine } from '../../lib/channels/audience'
 import { channelMembership } from '../../lib/channels/visibility'
@@ -72,11 +71,11 @@ export const withReaders = async (db: Database, channels: DevChannel[]): Promise
   })
 }
 
-export const withMentions = async ({ dev }: Pick<Workspace, 'dev'>, channel: Channel, text: string): Promise<string> => {
+export const withMentions = async ({ principal }: Pick<Workspace, 'principal'>, channel: Channel, text: string): Promise<string> => {
   if (!text.includes('@')) {
     return text
   }
-  const [recipients, principal] = await Promise.all([recipientsIn(channel), boardPrincipal(dev)])
+  const recipients = await recipientsIn(channel)
   return resolveMentions(text, recipients, principal)
 }
 

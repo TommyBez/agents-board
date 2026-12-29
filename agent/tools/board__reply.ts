@@ -21,7 +21,7 @@ export default defineTool({
     const workspace = await openWorkspace(ctx)
     const { turn, dev, postId } = workspace
     const { message: root, channel } = await threadIn(workspace, thread ?? turn.thread, { limit: 1 })
-    const message = await dev.reply(root.id, { id: postId, text: await withMentions(workspace, channel, text), noSync: true })
+    const message = await dev(channel).reply(root.id, { id: postId, text: await withMentions(workspace, channel, text), noSync: true })
     if (root.id === turn.thread) {
       await showActivity(root.id)
     }

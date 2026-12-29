@@ -9,9 +9,10 @@ export default defineTool({
   inputSchema: z.object({ channel: placeInput.channel.optional(), space: placeInput.space }),
   async execute({ channel, space }, ctx) {
     const workspace = await openWorkspace(ctx)
-    const schedules = await workspace.dev.schedules(
-      channel === undefined ? {} : { channel: channelNamed(workspace, { space, channel }).path }
-    )
+    const target = channel === undefined ? undefined : channelNamed(workspace, { space, channel })
+    const boards = target ? [workspace.dev(target)] : workspace.boards
+    const groups = await Promise.all(boards.map(async (board) => await board.schedules({ channel: target?.path })))
+    const schedules = groups.flat()
     return {
       schedules: schedules.flatMap((schedule) => {
         const where = workspace.channels.get(schedule.channel)

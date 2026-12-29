@@ -4,10 +4,7 @@ import type { Board, ThreadSummaryView } from '@vercel/board'
 
 import { team } from '@/lib/board'
 
-import { assigneeRecord } from './assignment'
-import type { AssigneeRecord } from './assignment'
-import { assigneeFilter } from './labels'
-import { taskAssignee } from './permissions'
+import { boardPrincipal, profileActor } from '../board/connection'
 import { isFinished, needsReview, TASK_STATES } from './state'
 import type { TaskState } from './state'
 
@@ -21,22 +18,12 @@ interface Filters {
   limit: number
 }
 
-const assigneeRoute = (record: AssigneeRecord, label: string[] = []) => {
-  if (record.for !== null) {
-    return { for: record.for }
-  }
-  return record.label === null ? {} : { label: [...label, assigneeFilter(record.label)] }
-}
-
 export const taskQueuePage = async (board: Board, query: Filters, assignee?: string) => {
-  const { after, limit, ...filters } = query
-  const record = await assigneeRecord(team, board, assignee ?? null)
-  const route = assigneeRoute(record, query.label)
-  const { tasks, cursor } = await board.tasks.list({ ...filters, ...route, after, limit })
-  return {
-    tasks: assignee === undefined ? tasks : tasks.filter(({ message }) => taskAssignee(message) === assignee),
-    next: tasks.length === limit ? cursor : null,
-  }
+  const { tasks, cursor } = await board.tasks.list({
+    ...query,
+    for: assignee === undefined ? undefined : profileActor(await boardPrincipal(team), assignee),
+  })
+  return { tasks, next: tasks.length === query.limit ? cursor : null }
 }
 
 const finished = TASK_STATES.filter(isFinished)

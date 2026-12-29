@@ -8,7 +8,7 @@ import { testWorkspace } from '../../lib/testing/workspace.mjs'
 import { activityLabel, hideActivity, keepActivity, showActivity, stopActivity } from './activity.ts'
 
 const CHANNEL = 'design'
-const { team } = await testWorkspace({ sharedBoard: true, channels: [CHANNEL] })
+const { team } = await testWorkspace({ channels: [CHANNEL] })
 
 test('a label always fits the status that Board accepts', () => {
   assert.equal(activityLabel('Legge', 'typing.tsx'), 'Legge typing.tsx')

@@ -12,7 +12,7 @@ import { archivedChannel, spaceChannel } from '@/lib/db/schema'
 import { takeFromDev } from '@/lib/dev-agent/app'
 import { lastGiver } from '@/lib/dev-agent/records'
 import { listExternalAgentIdentities, profilesOf } from '@/lib/external-agents'
-import { claimToken, passQuestion, recordAssignee } from '@/lib/tasks/commands'
+import { claimToken, passQuestion } from '@/lib/tasks/commands'
 import { closeDecisions, latestDecisions, withdrawDecision } from '@/lib/tasks/decisions'
 import { isStopped, mayAnswer, stoppedTasks } from '@/lib/tasks/permissions'
 import { taskQueuePage } from '@/lib/tasks/queue'
@@ -74,7 +74,7 @@ const handBack = async ({ root, epoch, claimedBy, assignee }: TaskSnapshot, { le
       .release()
   }
   if (leaves(assignee)) {
-    await recordAssignee({ board: team }, root, { for: null, label: null })
+    await team.tasks.assign(root.id, null)
   }
 }
 

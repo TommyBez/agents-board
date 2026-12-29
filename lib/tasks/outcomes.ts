@@ -17,8 +17,6 @@ export type TaskRefusalCode =
   | 'task_finished'
   | 'task_not_failed'
   | 'invalid_needs'
-  | 'need_is_reply'
-  | 'need_in_other_channel'
   | 'duplicate_key'
   | 'stale_epoch'
   | 'claim_not_held'

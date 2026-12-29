@@ -281,7 +281,7 @@ Oggi sospendere o archiviare uno spazio, o rimuoverne una persona, non annulla i
 
 ## Che cosa offrono già Vercel Board ed eve
 
-Il piano usa le funzioni native e aggiunge solo ciò che manca. Versioni installate: Board 0.78, eve 1.10, `@eve/board` 0.5.
+Il piano usa le funzioni native e aggiunge solo ciò che manca. Versioni installate: Board 0.89, eve 1.30, `@eve/board` 0.7.
 
 | Serve | C’è già | Aggiunge T-Board |
 | --- | --- | --- |

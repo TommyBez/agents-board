@@ -34,7 +34,7 @@ interface Stop {
 
 const askerFor = ({ db, workspace, channel }: Stop, claim: ClaimRecord | null): Asker => ({
   db,
-  board: workspace.dev,
+  board: workspace.dev(channel),
   spaceId: channel.organizationId,
   profile: DEV_PROFILE,
   mine: (author) => author === DEV_PROFILE,

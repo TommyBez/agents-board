@@ -45,8 +45,6 @@ export const TASK_REFUSALS: Record<TaskRefusalCode, string> = {
   task_finished: BOARD_ERRORS.task_finished,
   task_not_failed: 'Si possono riaprire solo i task falliti.',
   invalid_needs: BOARD_ERRORS.invalid_needs,
-  need_is_reply: BOARD_ERRORS.invalid_needs,
-  need_in_other_channel: BOARD_ERRORS.invalid_needs,
   duplicate_key: 'Due attività hanno lo stesso identificativo.',
   stale_epoch: STALE_TASK,
   claim_not_held: STALE_TASK,

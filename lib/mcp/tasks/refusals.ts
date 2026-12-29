@@ -16,8 +16,6 @@ const fieldIssue = (key?: string): string | undefined => {
   return field && FIELD_ISSUES[field]
 }
 
-const SAME_CHANNEL = (id?: string) => `Task ${id} is in another channel: a task can only wait for tasks of its own channel.`
-
 const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: string) => string | undefined }> = {
   not_found: { code: 'not_found', message: (id) => `Message "${id}" not found, or not readable by the person you act for.` },
   channel_unavailable: { code: 'not_found', message: () => 'Channel unavailable.' },
@@ -54,8 +52,6 @@ const REFUSALS: Record<TaskRefusalCode, { code: string; message?: (subject?: str
   task_finished: { code: 'task_finished' },
   task_not_failed: { code: 'task_not_failed', message: () => 'Only failed tasks can be reopened.' },
   invalid_needs: { code: 'invalid_needs' },
-  need_is_reply: { code: 'invalid_needs', message: () => 'Pass the root id of the task, not a reply.' },
-  need_in_other_channel: { code: 'invalid_needs', message: SAME_CHANNEL },
   duplicate_key: { code: 'invalid_needs', message: () => 'Each key must be unique within the plan.' },
   stale_epoch: { code: 'claim_lost', message: () => 'This lease is over. Read the thread before doing anything with a newer claim.' },
   claim_not_held: {

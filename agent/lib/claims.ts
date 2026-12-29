@@ -1,7 +1,7 @@
 import type { Board, MessageView } from '@vercel/board'
 
 import { isDevActorId } from '../../lib/agents'
-import { sameActor } from '../../lib/board/connection'
+import { boardPrincipal, sameActor } from '../../lib/board/connection'
 import { asBoardError } from '../../lib/board/errors'
 import { readableChannel } from '../../lib/channels/visibility'
 import type { Database } from '../../lib/db/database'
@@ -164,7 +164,7 @@ export const askQuestion = async (turn: Turn, question: string): Promise<boolean
   await tellAnswerer('message', async () => {
     const channel = await readableChannel(db, turn.channel, giver.userId, {})
     if (channel) {
-      const text = await withMentions({ dev }, channel, `@${giver.handle} ${question}`)
+      const text = await withMentions({ principal: await boardPrincipal(dev) }, channel, `@${giver.handle} ${question}`)
       await dev.reply(turn.thread, { text, noSync: true })
     }
   })

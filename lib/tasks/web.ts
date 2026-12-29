@@ -101,8 +101,6 @@ export const planTasks = async (input: PlanInput, session: SpaceSession): Promis
       invalid_needs: 'Puoi scegliere solo altre attività dello stesso canale.',
       not_found: 'Puoi scegliere solo altre attività dello stesso canale.',
       not_a_task: 'Puoi scegliere solo altre attività dello stesso canale.',
-      need_is_reply: 'Puoi scegliere solo altre attività dello stesso canale.',
-      need_in_other_channel: 'Puoi scegliere solo altre attività dello stesso canale.',
     },
     async () => {
       const batch = await planBatch(

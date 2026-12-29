@@ -18,8 +18,13 @@ export default defineTool({
   }),
   async execute({ channel, space, state, after, limit }, ctx) {
     const workspace = await openWorkspace(ctx)
-    const { tasks, cursor } = await workspace.dev.tasks.list({
-      ...(channel === undefined ? {} : { channel: channelNamed(workspace, { space, channel }).path }),
+    const target = channel === undefined ? undefined : channelNamed(workspace, { space, channel })
+    if (!target && workspace.boards.length > 1) {
+      throw new Error('Troppi canali. Indica un canale con channel.')
+    }
+    const board = target ? workspace.dev(target) : workspace.boards[0]
+    const { tasks, cursor } = await board.tasks.list({
+      channel: target?.path,
       state,
       after,
       limit,
