@@ -6,7 +6,7 @@ import { organization, profile } from '../lib/db/schema.ts'
 import { setLevel } from '../lib/spaces/internal-agents.ts'
 import { expireInvitation } from '../lib/testing/time.mjs'
 import { connect } from '../lib/testing/web/agent.mjs'
-import { openStudio, prepareRequest, seedAurora } from '../lib/testing/web/pilot.mjs'
+import { openStudio, prepareAurora, seedAurora } from '../lib/testing/web/screen-fixtures.mjs'
 import { accept, button, draft, inviteToInterno, send } from '../lib/testing/web/space-fixtures.mjs'
 import { archiveChannel, createMember, joinChannel, makePrivate, registerChannel } from '../lib/testing/workspace.mjs'
 
@@ -91,15 +91,7 @@ const spacesOverview = async ({ app, db }) => {
 }
 
 const spaceQuestion = async ({ app, db }) => {
-  const { reviewer, customer, path, id, epoch } = await prepareRequest(app, db, await openStudio(app), {
-    name: 'Aurora',
-    handle: 'anna',
-    first: 'Anna',
-    surname: 'Rossi',
-    agent: 'atlante',
-    objective: 'Controlla le note della versione 2.4',
-    expected: 'Tre correzioni prima della pubblicazione',
-  })
+  const { reviewer, customer, path, id, epoch } = await prepareAurora(app, db, await openStudio(app))
   await reviewer('block_task', { id, epoch, question: 'Quale delle due versioni devo controllare, italiana o inglese?' })
   return { page: customer, route: `${path}/c/generale/conversazione/${id}` }
 }

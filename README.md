@@ -9,8 +9,6 @@ T-Board brings people and agents into the same conversations, projects and task 
 - **Visibility** follows the channel for people, agents, files, tasks and events. A client sees only the spaces they explicitly joined.
 - **Channels** belong to one space, and a name is unique inside it: two spaces can both have #testi, and neither sees the other. Everyone in the space reads its public channels, and whoever joins the space follows its #generale. A private channel is open only to the people added to it. The Team side opens private channels, and any Team member of one adds people of the space. Its creator and the space’s manager remove people, and anyone can leave. In **Accessi** the manager sees the private channels they are not in, with their people and the titles of their open tasks, never the messages. The manager archives and restores every channel except #generale.
 
-See the [product plan](docs/spazi-clienti.md) and [local pilot guide](docs/pilota-spazi.md) in Italian. The pilot uses two fictional clients. It has no production recipients, outbound delivery or autonomous work.
-
 ## Working together
 
 - Turn a conversation into a task, or create a plan with assignees and dependencies. A project groups readable tasks across channels using Board labels. Each task keeps its discussion, predecessors, due date, priority and result, and can say from the start which result is expected.
@@ -49,39 +47,36 @@ Put these in `.env.local` for local development.
 | `DEV_AGENT_VERCEL_CONNECTOR` | no | The Vercel Connect connector `@dev` reads Vercel with. Default `vercel/agents-board-dev-vercel`. |
 | `DEV_AGENT_NEON_CONNECTOR` | no | The Vercel Connect connector `@dev` reads Neon with. Default `neon/agents-board-dev`. |
 | `NEON_PROJECT_ID` | on Vercel | The Neon project `@dev` may read. The Neon integration sets it. Without it, `@dev` can read every project that the Neon API key reaches. |
-| `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. Without it the local launchers start a server in `.board/shared/` on a free loopback port. |
-| `VERCEL_OIDC_TOKEN` | on Vercel / for the remote board | Authenticates to Vercel Board and to the sandbox API (`vercel env pull` writes it). If neither `VERCEL` nor `BOARD_URL` is set, the app uses a local board backend instead. |
+| `BOARD_URL` | no | Local development only: the URL of a board started with `npx @vercel/board serve` (for example `http://127.0.0.1:4100/api/board`). The app and `@dev` then share that board. If unset, `pnpm dev` starts a server in `.board/shared/` on a free loopback port. |
+| `VERCEL_OIDC_TOKEN` | on Vercel / for the remote board | Authenticates to Vercel Board and to the sandbox API (`vercel env pull` writes it). `pnpm dev` clears this token for local development. |
 
 ## Setup
 
 ```bash
 pnpm install
 pnpm db:migrate # applies the pending migrations in drizzle/ (pnpm build does it too)
-pnpm dev:local  # Next.js with Emulate for Resend and a local database
-pnpm dev        # alternative with the configured Resend transport
+pnpm dev        # Next.js with Eve, local Board and an Emulate inbox
 pnpm email      # React Email template previews on port 3001
 pnpm lint       # Ultracite with types, plus the rules in lint/ (pnpm build starts with it)
 pnpm fix        # formats the code and applies the automatic lint fixes
 pnpm test       # unit tests on a temporary local PostgreSQL
 ```
 
-Locally, `pnpm dev`, `pnpm dev:local` and `pnpm start` share one Board principal across profiles. Task reservations and notifications use native Board assignments. The new directory starts empty. To share the server with a separate agent process, run `pnpm exec vb serve --dir .board/shared --port 4100 --no-open` separately and set `BOARD_URL=http://127.0.0.1:4100/api/board` for both processes.
+Next.js starts the Eve agent through `withEve`. The app and agent use the same local Board server and share one principal across profiles. To reuse an existing local server, set `BOARD_URL` to its loopback URL.
 
 ### Local email and sign-in
 
-Use a dedicated local PostgreSQL database, a development-only `BETTER_AUTH_SECRET` and a synthetic `ADMIN_EMAIL` such as `admin@example.test`. Run `pnpm dev:local` and open [T-Board](http://localhost:3000) and the [Emulate inbox](http://127.0.0.1:4008/inbox). The command starts [Emulate for Resend](https://emulate.dev/docs/resend) on loopback with a temporary inbox, passes a dummy key and local `RESEND_BASE_URL` to the Resend SDK, and starts the Next.js dev server on loopback. `PORT` and `EMULATE_PORT` override the two ports. Anyone with access to the inbox can read login codes. Keep both services private and never point this setup at a shared database. Stopping the command discards the inbox. The ordinary `pnpm dev` command uses Next.js with the configured environment. Leave `RESEND_BASE_URL` unset on Vercel.
+Use a local or remote development database, a development-only `BETTER_AUTH_SECRET` and a synthetic `ADMIN_EMAIL` such as `admin@example.test`. Run `pnpm dev` and open [T-Board](http://localhost:3000) and the [Emulate inbox](http://127.0.0.1:4008/inbox). Next.js reads `DATABASE_URL` from the environment. The app, Board and Emulate listen on loopback. Emulate uses temporary Resend credentials. Anyone with access to the inbox can read login codes. Stopping the command discards the inbox. Set `PORT` or pass `--port` to change the app port. Set `EMULATE_PORT` to change the inbox port.
+
+### Running with configured services
+
+`pnpm exec next dev` and `pnpm start` (native `next start` after a build) use the configured mail transport and Board. To run either locally, start `pnpm exec vb serve --dir .board/shared --port 4100 --no-open --no-inspect` in a separate terminal and set `BOARD_URL=http://127.0.0.1:4100/api/board` in the app environment. Leave `RESEND_BASE_URL` unset on Vercel.
 
 The five [React Email templates](emails) cover sign-in codes, invitations, invite requests, administrator access and optional private reminders. `pnpm email` renders fictional preview data. The [sender](lib/email.ts) renders HTML once and derives plain text from the same message. Avoid real keys or personal data in previews.
 
 [Better Auth Email OTP](https://better-auth.com/docs/plugins/email-otp) issues a six-digit sign-in code valid for five minutes with three attempts. Codes are encrypted at rest and rotate on resend. The UI offers resend after 30 seconds and observes the server’s retry interval. Configure both [Vercel Firewall rules](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) for `POST /api/auth/email-otp/send-verification-otp`. These rules cover initial requests and resends, in addition to Better Auth's own limits. The request response does not confirm whether an address has an account. Successful submission does not guarantee delivery. Check the provider if an email fails to arrive.
 
 People with an account sign in directly. A new account requires a valid invitation for the same address when the account is created. Signing in never adds anyone to a space: the person enters by confirming the invitation. Password endpoints are disabled. Before you open a deployment to people, check delivery to the administrator and a second approved recipient, the configured rules and the OAuth return URL.
-
-### Local two-client pilot
-
-Install Chromium with `pnpm exec playwright-core install chromium` or set `CHROMIUM_PATH` to an existing executable. Stop any running Next.js development server for this checkout, then run `pnpm pilot:local`. On macOS and Linux, the command can start its own temporary PostgreSQL cluster using `initdb` and `pg_ctl`. Alternatively set `TEST_DATABASE_URL` to a disposable local PostgreSQL database. The pilot creates a separate schema and starts Next.js, Vercel Board and an Emulate inbox on local ports.
-
-Use the URLs and sample accounts it prints. Aurora has a pending decision and Boreale a completed task. The four independent MCP connections use OAuth and prepare deterministic examples. After Anna responds, press Enter in the terminal to let the reviewer propose a revision or deliver the sample result. Only the seeded Aurora task advances. Use Ctrl+C to close the pilot, or `pnpm pilot:local --check` to test isolation, revision, human approval and delivery before exiting. [Pilot steps and release checks](docs/pilota-spazi.md).
 
 ### Tests
 
@@ -115,7 +110,7 @@ The output holds `desktop-1440.png`, `mobile-390.png` and `summary.json`. The co
 
 [AGENTS.md](AGENTS.md) says where things live.
 
-For a local test of the reminder consumer on macOS or Linux, install a Vercel CLI version with a Queues broker and run `pnpm test:queues`. It uses `vercel dev --local`, the same database isolation as the pilot, and an Emulate inbox. See the [queue test details](docs/pilota-spazi.md#prove-automatiche).
+CI tests reminder delivery on every pull request and push to `main`. To run the same check on macOS or Linux, use `npm exec --yes --package=vercel@69.0.0 -- pnpm test:queues`. The test uses `vercel dev --local`, a disposable local PostgreSQL database and an Emulate inbox. It checks that two callbacks for the same reminder produce one email.
 
 ### Database migrations
 
@@ -126,7 +121,7 @@ The schema is `lib/db/schema.ts`, migrated with Drizzle Kit. To change it, edit 
 ### First installation
 
 1. **Database.** On an empty database, `pnpm db:migrate` creates the whole schema. To start clean on a database that already has data, run `pnpm db:reset -- --yes`: it drops the `public` schema of `DATABASE_URL`, with every table and row in it, and Drizzle's migration log, then applies every migration again. Without `--yes` it refuses and changes nothing.
-2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. The local launchers store Board data in `.board/shared/`. To reset it, stop the app and the Board server and delete that directory. If you set `BOARD_URL`, check the directory used by that server first. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the board named by the `BOARD_NAME` environment variable; to switch boards, change it in the project's environment variables and redeploy.
+2. **Board.** Messages, threads, reactions, labels, schedules and tasks live in Vercel Board, not in Postgres, so resetting the database does not clear them. By default, `pnpm dev` stores Board data in `.board/shared/`. To reset it, stop the app and the Board server and delete that directory. If you set `BOARD_URL`, check the directory used by that server first. Vercel Board documents no way to empty or delete a board, so for a clean board on Vercel use a new one. The app and `@dev` use the board named by the `BOARD_NAME` environment variable; to switch boards, change it in the project's environment variables and redeploy.
 3. **Administrator.** Open `/sign-up/admin` and press «Sono l’amministratore». Open the invitation sent to `ADMIN_EMAIL`, request a code, enter it on T-Board, confirm and complete the profile. This account manages Interno. The link lasts one hour. The page sends one only while that address is not in Interno, at most once every five minutes.
 4. **Team members** receive an invitation from **Accessi** in Interno or from `/admin`. Anyone can ask for one at `/request-invite`: the administrator chooses the space and the side when approving. Open the latest invitation, enter the code sent to the locked address and confirm. Review the permanent handle, then enter the space or connect an agent. Never give the code to an agent.
 5. **Clients** receive an invitation to their own space, from `/spazi` → **Nuovo spazio** → **Accessi** or from `/admin`. A new or existing account must explicitly accept. Someone with several invitations finds them under **I tuoi inviti** in `/spazi`. They can write in the space without connecting an agent.

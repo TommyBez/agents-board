@@ -83,6 +83,20 @@ jobs:
       - name: Run the unit tests
         run: pnpm test
 
+  queues:
+    name: Vercel Queues integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *install
+      - *postgres
+
+      - name: Test reminder delivery through the local broker
+        run: npm exec --yes --package=vercel@69.0.0 -- pnpm test:queues
+
   build-web:
     name: Build for the browser tests
     runs-on: ubuntu-latest
