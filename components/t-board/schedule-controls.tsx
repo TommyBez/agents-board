@@ -25,8 +25,8 @@ export const ScheduleControls = ({ schedule }: { schedule: Schedule }) => {
       <button
         type="button"
         className="icon-btn"
-        title="Modifica invio"
-        aria-label="Modifica invio"
+        title="Edit scheduled message"
+        aria-label="Edit scheduled message"
         onClick={() => {
           setNow(false)
           dialog.handleShow()
@@ -37,8 +37,8 @@ export const ScheduleControls = ({ schedule }: { schedule: Schedule }) => {
       <button
         type="button"
         className="icon-btn"
-        title="Invia ora"
-        aria-label="Invia ora"
+        title="Send now"
+        aria-label="Send now"
         onClick={() => {
           setNow(true)
           dialog.handleShow()
@@ -49,10 +49,10 @@ export const ScheduleControls = ({ schedule }: { schedule: Schedule }) => {
       {dialog.open && (
         <FormDialog
           key={dialog.key}
-          title={now ? `Inviare ora in #${channel}?` : `Modifica invio in #${channel}`}
+          title={now ? `Send now in #${channel}?` : `Edit scheduled message in #${channel}`}
           open={dialog.open}
           onClose={dialog.handleClose}
-          submit={now ? 'Invia ora' : 'Salva'}
+          submit={now ? 'Send now' : 'Save'}
           action={async (form) => {
             if (now) {
               return await updateScheduledMessage(space, id, next, { now: true })
@@ -60,7 +60,7 @@ export const ScheduleControls = ({ schedule }: { schedule: Schedule }) => {
             const date = form.get('at')
             const every = form.get('every')
             if (typeof date !== 'string' || !date) {
-              return { ok: false, error: 'Scegli una data e un’ora.' }
+              return { ok: false, error: 'Choose a date and time.' }
             }
             const at = date === localInput(new Date(next)) ? next : new Date(date).toISOString()
             return await updateScheduledMessage(space, id, next, {
@@ -71,29 +71,29 @@ export const ScheduleControls = ({ schedule }: { schedule: Schedule }) => {
             })
           }}
           onSuccess={() => {
-            toast(now ? 'Messaggio inviato' : 'Invio aggiornato')
+            toast(now ? 'Message sent' : 'Scheduled message updated')
           }}
         >
           {now ? (
             <>
               <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>
-              {everyMs !== null && <p>Le ripetizioni future verranno annullate.</p>}
+              {everyMs !== null && <p>Future repeats will be canceled.</p>}
             </>
           ) : (
             <>
               <label className="label">
-                Messaggio
+                Message
                 <textarea name="text" className="field min-h-32" required maxLength={MAX_TEXT} defaultValue={text} />
               </label>
               <label className="label">
-                Data e ora dell’invio
+                Send date and time
                 <input name="at" className="field" type="datetime-local" required defaultValue={localInput(new Date(next))} />
               </label>
               <label className="label">
-                Ripetizione
+                Repeat
                 <select name="every" className="field" defaultValue={custom ? 'keep' : (repeat ?? '')}>
-                  <option value="">Una volta</option>
-                  {custom && <option value="keep">Mantieni intervallo attuale</option>}
+                  <option value="">Once</option>
+                  {custom && <option value="keep">Keep current interval</option>}
                   {REPEATS.map((item) => (
                     <option key={item.every} value={item.every}>
                       {item.name}

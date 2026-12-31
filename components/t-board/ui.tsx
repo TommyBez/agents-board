@@ -11,7 +11,7 @@ export const copyWithNotice = async (text: string, done: string, failed: string)
 }
 
 export const copyLink = async (path: string) => {
-  await copyWithNotice(new URL(path, window.location.origin).href, 'Link copiato', 'Copia del link non riuscita.')
+  await copyWithNotice(new URL(path, window.location.origin).href, 'Link copied', 'Could not copy the link.')
 }
 
 interface Option {

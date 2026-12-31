@@ -97,7 +97,7 @@ const boardQuery = (filters: TaskFilters, mode: TaskBoardMode) => {
 const useBoardMatches = (query: string, page: TasksPage) => {
   const space = useSpace()
   const [result, setResult] = useState<{ url: string; page: TasksPage; ids: Set<string> } | null>(null)
-  const url = query ? `/api/spazi/${space}/tasks/matches?${query}` : ''
+  const url = query ? `/api/spaces/${space}/tasks/matches?${query}` : ''
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -133,7 +133,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, directory }: TaskBo
   const [preferred, setPreferred] = useState<TaskLayout | null>(null)
   const defaults: TaskFilters = { ...NO_FILTERS, status: personal ? 'open' : 'all' }
   const [filters, setFilters] = useState(defaults)
-  const emptyTitle = personal ? 'Sei in pari' : 'Nessun task'
+  const emptyTitle = personal ? 'You’re all caught up' : 'No tasks'
   const filtering = isFiltering(filters, defaults.status)
   const [expanded, setExpanded] = useState(false)
   const change = (patch: Partial<TaskFilters>) => {
@@ -193,7 +193,7 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, directory }: TaskBo
       )}
       {!visible.length && (
         <div className="pt-[5vh]">
-          <Empty icon={CircleCheckBig} title={filtering ? 'Nessun task corrispondente' : emptyTitle} />
+          <Empty icon={CircleCheckBig} title={filtering ? 'No matching tasks' : emptyTitle} />
         </div>
       )}
     </>
@@ -206,10 +206,10 @@ export const TaskBoard = ({ mode, base, tasks: page, viewer, directory }: TaskBo
           <section aria-labelledby={allTasksHeadingId} className={cn('space-y-4', projects.length > 0 && 'border-t pt-6')}>
             <div className="flex items-baseline gap-2">
               <h2 id={allTasksHeadingId} className="text-[15px] font-semibold tracking-[-.015em]">
-                Tutti i task
+                All tasks
               </h2>
               <span className="text-muted-foreground text-xs font-medium tabular-nums">
-                {filtering ? `${visible.length} di ${tasks.length}` : tasks.length}
+                {filtering ? `${visible.length} of ${tasks.length}` : tasks.length}
               </span>
             </div>
             {boardContent}
@@ -236,7 +236,7 @@ const BoardOverview = ({ mode, tasks, projects }: BoardOverviewProps) => {
     return <ProjectCards projects={projects} />
   }
   if (mode.kind === 'person' && mode.actor.canWrite === false) {
-    return <p className="subtle">Agente in sola lettura</p>
+    return <p className="subtle">Read-only agent</p>
   }
   return null
 }
@@ -276,7 +276,7 @@ const Kanban = ({ tasks, base, showChannel, showProject, nested }: TaskResultsPr
             {items.length ? (
               items.map((task) => <TaskCard key={task.id} task={task} base={base} showChannel={showChannel} showProject={showProject} />)
             ) : (
-              <p className="text-muted-foreground rounded-xl border border-dashed py-5 text-center text-xs">Nessun task</p>
+              <p className="text-muted-foreground rounded-xl border border-dashed py-5 text-center text-xs">No tasks</p>
             )}
           </section>
         )

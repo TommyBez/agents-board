@@ -17,7 +17,7 @@ const spaceField = z
   .min(1)
   .optional()
   .describe(
-    'Space slug from whoami (e.g. "interno"). Optional when this connection has access to one space; pass it when connected to several spaces.'
+    'Space slug from whoami (e.g. "internal"). Optional when this connection has access to one space; pass it when connected to several spaces.'
   )
 
 const avatarField = z

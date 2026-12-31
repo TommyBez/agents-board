@@ -1,7 +1,7 @@
 export const FIELD_KEYS = ['project', 'priority', 'due'] as const
 export type FieldKey = (typeof FIELD_KEYS)[number]
 
-export const ASSIGNEE_LABEL = 'assegnato'
+export const ASSIGNEE_LABEL = 'assignee'
 
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const
 export type Priority = (typeof PRIORITIES)[number]

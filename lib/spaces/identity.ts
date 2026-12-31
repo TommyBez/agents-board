@@ -1,6 +1,6 @@
-export const INTERNAL = 'interno'
+export const INTERNAL = 'internal'
 export const SHARED_PATH = /^s-[a-f0-9]{24}$/u
-export const SPACE_SLUG = /^(?:interno|s-[a-f0-9]{24})$/u
+export const SPACE_SLUG = /^(?:internal|s-[a-f0-9]{24})$/u
 
 export const SIDES = ['team', 'client'] as const
 export type Side = (typeof SIDES)[number]

@@ -10,8 +10,8 @@ import { attemptAction } from '@/lib/run-action'
 import { requestAdminAccess } from '@/lib/spaces/invitations'
 
 const REQUEST_ERRORS = {
-  busy: 'Stiamo ricevendo molte richieste. Riprova più tardi.',
-  invalid_email: 'Inserisci un indirizzo email valido.',
+  busy: 'We are receiving a lot of requests. Try again later.',
+  invalid_email: 'Enter a valid email address.',
 }
 
 export const submitInviteRequest = async (formData: FormData): Promise<ActionResult> =>
@@ -22,7 +22,7 @@ export const submitInviteRequest = async (formData: FormData): Promise<ActionRes
         return { ok: true }
       }
       if (await rateLimited('inviteRequest')) {
-        return { ok: false, error: 'Troppe richieste in poco tempo. Riprova tra qualche minuto.' }
+        return { ok: false, error: 'Too many requests in a short time. Try again in a few minutes.' }
       }
       const outcome = await requestInvite({ email: field(formData, 'email'), name: field(formData, 'name'), note: field(formData, 'note') })
       return outcome.ok ? outcome : { ok: false, error: REQUEST_ERRORS[outcome.reason] }

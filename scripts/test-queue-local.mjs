@@ -73,7 +73,7 @@ try {
   try {
     const success = await Promise.race([completed.promise, exited.then(() => false)])
     if (!success) {
-      throw new Error('Il collaudo locale delle code non è riuscito.')
+      throw new Error('The local queue test failed.')
     }
   } finally {
     clearTimeout(timer)

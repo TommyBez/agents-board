@@ -36,7 +36,7 @@ const Commands = ({ actors, directory, readOnly }: CommandsProps) => {
     closeNavigation()
     search()
   }
-  useShortcut('mod+k', openSearch, { description: 'Cerca in T-Board' })
+  useShortcut('mod+k', openSearch, { description: 'Search T-Board' })
   return (
     <>
       <SearchTrigger hint={hint} onClick={openSearch} />
@@ -49,7 +49,7 @@ const Commands = ({ actors, directory, readOnly }: CommandsProps) => {
 }
 
 const TaskShortcut = ({ readOnly, onCreate }: { readOnly: Promise<boolean>; onCreate: () => void }) => {
-  useShortcut(use(readOnly) ? null : 'mod+shift+enter', onCreate, { description: 'Crea un task' })
+  useShortcut(use(readOnly) ? null : 'mod+shift+enter', onCreate, { description: 'Create a task' })
   return null
 }
 
@@ -70,7 +70,7 @@ const SearchTrigger = ({ hint, onClick }: SearchTriggerProps) => (
     )}
   >
     <SearchIcon size={16} />
-    <span>Cerca</span>
+    <span>Search</span>
     {hint && (
       <kbd className="kbd ml-auto" aria-hidden>
         {hint.text}

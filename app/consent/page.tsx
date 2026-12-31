@@ -16,7 +16,7 @@ import { getSessionUser } from '@/lib/session'
 
 import { ConsentForm } from './consent-form'
 
-export const metadata: Metadata = { title: 'Autorizza un agente — T-Board' }
+export const metadata: Metadata = { title: 'Authorize an agent — T-Board' }
 
 interface ConsentPageProps {
   searchParams: Promise<PageParams>
@@ -41,10 +41,8 @@ const Consent = async ({ searchParams }: ConsentPageProps) => {
   const { query: signed } = await readAuthorization(await searchParams)
   if (signed === null) {
     return (
-      <ConsentShell title="Richiesta non valida">
-        <p className="text-muted-foreground text-sm leading-relaxed">
-          Link scaduto o non valido. Riavvia la connessione dall’applicazione.
-        </p>
+      <ConsentShell title="Invalid request">
+        <p className="text-muted-foreground text-sm leading-relaxed">Link expired or invalid. Restart the connection from the app.</p>
       </ConsentShell>
     )
   }
@@ -67,24 +65,22 @@ const Consent = async ({ searchParams }: ConsentPageProps) => {
   const personName = fullName(user.firstName, user.lastName)
 
   return (
-    <ConsentShell title="Autorizzi questo agente?">
+    <ConsentShell title="Authorize this agent?">
       <section aria-labelledby="client-title" className="bg-card flex flex-col gap-1.5 rounded-md border p-4">
         <h2 id="client-title" className="text-base font-semibold wrap-anywhere">
           {clientName(client?.name)}
         </h2>
-        <p className="text-muted-foreground text-xs leading-relaxed">
-          Nome non verificato. Prosegui solo se hai avviato tu la connessione.
-        </p>
+        <p className="text-muted-foreground text-xs leading-relaxed">Name not verified. Continue only if you started the connection.</p>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
           {clientIdHost && (
             <>
-              <dt className="text-muted-foreground">Identificata da</dt>
+              <dt className="text-muted-foreground">Identified by</dt>
               <dd className="font-mono break-all">{clientIdHost}</dd>
             </>
           )}
           {redirectHost && (
             <>
-              <dt className="text-muted-foreground">Tornerà a</dt>
+              <dt className="text-muted-foreground">Will return to</dt>
               <dd className="font-mono break-all">{redirectHost}</dd>
             </>
           )}
@@ -93,7 +89,7 @@ const Consent = async ({ searchParams }: ConsentPageProps) => {
 
       <section aria-labelledby="account-title" className="flex flex-col gap-1">
         <h2 id="account-title" className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-          Agirà per
+          Will act for
         </h2>
         <p className="text-sm">
           <span className="font-medium">{personName}</span> <span className="text-muted-foreground font-mono">@{user.handle}</span>

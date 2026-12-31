@@ -26,7 +26,7 @@ export const ChannelTabs = ({ channel, taskCount, people }: ChannelTabsProps) =>
     <div className="flex items-center gap-6 px-4 sm:px-6">
       <Link href={channelPath(space, channel)} scroll={false} className="tab" aria-current={tasks ? undefined : 'page'}>
         <MessageSquare />
-        Messaggi
+        Messages
       </Link>
       <Link href={channelTasksPath(space, channel)} scroll={false} className="tab" aria-current={tasks ? 'page' : undefined}>
         <ListChecks />
@@ -47,11 +47,11 @@ export const ChannelTaskButton = ({ channel, directory }: { channel: string; dir
       directory={directory}
       base={tasks ? channelTasksPath(space, channel) : channelPath(space, channel)}
       className="button primary ml-1.5 px-2.5 @md:ml-3 @md:px-3"
-      aria-label="Nuovo task"
-      title="Nuovo task"
+      aria-label="New task"
+      title="New task"
     >
       <Plus />
-      <span className="hidden @md:inline">Nuovo task</span>
+      <span className="hidden @md:inline">New task</span>
     </NewTaskButton>
   )
 }

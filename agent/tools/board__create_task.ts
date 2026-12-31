@@ -12,23 +12,28 @@ import { channelNamed, openWorkspace, placeInput } from '../lib/workspace'
 
 export default defineTool({
   description: [
-    'Crea un task in un canale, per una persona, per un agente o per chi vuole prenderlo.',
-    'Scrivi il testo per chi non sa nulla: che cosa fare, che cosa resta fuori e come si capisce che è finito.',
-    'Non puoi assegnarlo a te: i tuoi task li crea chi può darti lavoro.',
+    'Creates a task in a channel, for a person, for an agent, or for whoever wants to take it.',
+    'Write the text for someone who knows nothing: what to do, what is out of scope, and how to tell it is finished.',
+    'You cannot assign it to yourself: your tasks are created by whoever can give you work.',
   ].join(' '),
-  label: { start: ({ channel }) => `Crea un task in #${channel}` },
+  label: { start: ({ channel }) => `Creates a task in #${channel}` },
   inputSchema: z.object({
     ...placeInput,
     text: z.string().trim().min(1).max(MAX_TASK_TEXT),
-    assignee: z.string().min(1).max(MAX_HANDLE_INPUT).optional().describe('Il nome da board__actors. Senza, il task è libero.'),
-    needs: z.array(messageIdSchema).max(MAX_NEEDS).default([]).describe('Gli ID dei task dello stesso canale da finire prima.'),
+    assignee: z
+      .string()
+      .min(1)
+      .max(MAX_HANDLE_INPUT)
+      .optional()
+      .describe('The name from board__actors. Without it, the task is unassigned.'),
+    needs: z.array(messageIdSchema).max(MAX_NEEDS).default([]).describe('The IDs of tasks in the same channel to finish first.'),
     fields: z
       .object({
         project: z.string().trim().max(MAX_PROJECT).default(''),
         priority: z.enum(PRIORITIES).default('normal'),
-        due: z.string().max(10).default('').describe('La scadenza, come AAAA-MM-GG.'),
+        due: z.string().max(10).default('').describe('The due date, as YYYY-MM-DD.'),
       })
-      .refine(validFields, 'Progetto, priorità o scadenza non validi.')
+      .refine(validFields, 'Project, priority or due date is invalid.')
       .optional(),
   }),
   async execute({ text, assignee, needs, fields, ...target }, ctx) {

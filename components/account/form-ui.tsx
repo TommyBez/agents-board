@@ -36,15 +36,15 @@ export const AuthCard = ({
   const heading = (
     <div className="space-y-2">
       {step && (
-        <ol className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]" aria-label="Primo accesso">
-          {['Invito', 'Codice', 'Conferma', 'Profilo'].map((label, index) => (
+        <ol className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]" aria-label="First sign-in">
+          {['Invitation', 'Code', 'Confirm', 'Profile'].map((label, index) => (
             <li
               key={label}
               aria-current={index + 1 === step ? 'step' : undefined}
               className={cn('flex items-center gap-1.5', index + 1 === step ? 'text-primary font-semibold' : 'text-muted-foreground')}
             >
               {index > 0 && <span aria-hidden className="bg-input mr-0.5 hidden h-px w-4 sm:block" />}
-              {index + 1 < step && <Check size={14} className="text-emerald-700" aria-label="Completato" />}
+              {index + 1 < step && <Check size={14} className="text-emerald-700" aria-label="Done" />}
               {label}
             </li>
           ))}
@@ -82,14 +82,14 @@ export const AuthCard = ({
 export const FieldLabel = ({ htmlFor, children, optional = false }: { htmlFor: string; children: ReactNode; optional?: boolean }) => (
   <label htmlFor={htmlFor} className="text-sm font-medium">
     {children}
-    {optional && <span className="text-muted-foreground font-normal"> (facoltativo)</span>}
+    {optional && <span className="text-muted-foreground font-normal"> (optional)</span>}
   </label>
 )
 
 export const NameFields = ({ firstName, lastName }: { firstName?: string; lastName?: string }) => (
   <>
     <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor="firstName">Nome</FieldLabel>
+      <FieldLabel htmlFor="firstName">First name</FieldLabel>
       <Input
         id="firstName"
         name="firstName"
@@ -101,7 +101,7 @@ export const NameFields = ({ firstName, lastName }: { firstName?: string; lastNa
       />
     </div>
     <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor="lastName">Cognome</FieldLabel>
+      <FieldLabel htmlFor="lastName">Last name</FieldLabel>
       <Input
         id="lastName"
         name="lastName"

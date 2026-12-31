@@ -54,7 +54,7 @@ export const Modal = ({ open, title, children, onClose, className, busy = false 
     <DialogContent className={cn('modal surface', className)}>
       <div className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
         <DialogTitle className="text-[17px] font-semibold tracking-tight">{title}</DialogTitle>
-        <DialogClose aria-label="Chiudi" className="icon-btn" disabled={busy}>
+        <DialogClose aria-label="Close" className="icon-btn" disabled={busy}>
           <X />
         </DialogClose>
       </div>
@@ -80,7 +80,7 @@ export interface FormDialogProps {
 export const FormDialog = ({
   children,
   submit,
-  cancel = 'Annulla',
+  cancel = 'Cancel',
   danger = false,
   disabled = false,
   audience,

@@ -40,14 +40,14 @@ export const openChannelListening = async (page, space) => {
       const { pathname, searchParams } = new URL(request.url())
       return pathname === `/api${space}/activity` && searchParams.has('after')
     }),
-    page.goto(`${space}/c/generale`),
+    page.goto(`${space}/c/general`),
   ])
 }
 
 export const inboxPair = async (app) => {
-  const [page, elisa] = await Promise.all([app.memberPage('giulia'), app.openInterno('elisa')])
+  const [page, elisa] = await Promise.all([app.memberPage('giulia'), app.openInternal('elisa')])
   await page.clock.install()
-  await openChannelListening(page, '/spazi/interno')
+  await openChannelListening(page, '/spaces/internal')
   return { page, elisa }
 }
 
@@ -91,11 +91,11 @@ export const parallelViews = async (app, page, views, visit) => {
   await Promise.all([check(views.slice(0, middle)), check(views.slice(middle))])
 }
 
-export const threadUrl = (view) => (location) => new RegExp(`^${view}/conversazione/[^/]+$`, 'u').test(location.pathname)
+export const threadUrl = (view) => (location) => new RegExp(`^${view}/conversation/[^/]+$`, 'u').test(location.pathname)
 
 export const composeTask = async (page, text) => {
-  const composer = page.getByRole('dialog', { name: 'Nuovo task' })
+  const composer = page.getByRole('dialog', { name: 'New task' })
   await composer.waitFor()
-  await composer.getByLabel('Cosa c’è da fare?').fill(text)
+  await composer.getByLabel('What needs to be done?').fill(text)
   return composer
 }

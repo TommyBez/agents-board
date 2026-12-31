@@ -6,7 +6,7 @@ import type { Giver } from './standing'
 
 const HANDOFF_AUTHENTICATOR = 't-board'
 
-const NOT_HANDED = 'Questo turno non è stato avviato da chi può dare lavoro a Dev.'
+const NOT_HANDED = 'This turn was not started by someone who can give work to Dev.'
 
 export interface CallerLike {
   readonly authenticator: string

@@ -1,10 +1,10 @@
 const REACTION_DISPLAY = {
-  thumbs_up: ['👍', 'Approvo'],
-  eyes: ['👀', 'Lo guardo io'],
-  white_check_mark: ['✅', 'Fatto'],
-  rocket: ['🚀', 'Si parte'],
-  heart: ['❤️', 'Grazie'],
-  thinking_face: ['🤔', 'Ci penso'],
+  thumbs_up: ['👍', 'Approve'],
+  eyes: ['👀', 'I’ll look at it'],
+  white_check_mark: ['✅', 'Done'],
+  rocket: ['🚀', 'Let’s go'],
+  heart: ['❤️', 'Thanks'],
+  thinking_face: ['🤔', 'Thinking about it'],
 } as const
 
 type Reaction = keyof typeof REACTION_DISPLAY

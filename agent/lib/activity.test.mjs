@@ -11,12 +11,12 @@ const CHANNEL = 'design'
 const { team } = await testWorkspace({ channels: [CHANNEL] })
 
 test('a label always fits the status that Board accepts', () => {
-  assert.equal(activityLabel('Legge', 'typing.tsx'), 'Legge typing.tsx')
-  assert.equal(activityLabel('Legge', 'a'.repeat(200)).length, MAX_STATUS)
+  assert.equal(activityLabel('Reads', 'typing.tsx'), 'Reads typing.tsx')
+  assert.equal(activityLabel('Reads', 'a'.repeat(200)).length, MAX_STATUS)
 })
 
 test('the activity of a turn that ends without a reply disappears', async () => {
-  const { id } = await team.as('admin').post(CHANNEL, 'Ci sei?')
+  const { id } = await team.as('admin').post(CHANNEL, 'Are you there?')
   const active = async () => await team.listTyping({ channel: CHANNEL })
   await showActivity(id)
   const [shown] = await active()
@@ -32,16 +32,16 @@ test('the activity of a turn that ends without a reply disappears', async () => 
 })
 
 test('a reply already ended the activity, so the end of the turn does not show it again', async () => {
-  const { id } = await team.as('admin').post(CHANNEL, 'Tutto bene?')
+  const { id } = await team.as('admin').post(CHANNEL, 'All good?')
   await showActivity(id)
-  await team.as(DEV_PROFILE).reply(id, 'Sì')
+  await team.as(DEV_PROFILE).reply(id, 'Yes')
   await hideActivity({ thread: id, channel: CHANNEL })
   assert.deepEqual(await team.listTyping({ channel: CHANNEL }), [])
 })
 
 test('a step longer than the lease stays visible until it ends', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] })
-  const { id } = await team.as('admin').post(CHANNEL, 'Quanto manca?')
+  const { id } = await team.as('admin').post(CHANNEL, 'How much is left?')
   const dev = team.as(DEV_PROFILE)
   const statusBecomes = async (status, within = 5000) => {
     for await (const [shown] of team.listTyping({ channel: CHANNEL }, { signal: AbortSignal.timeout(within) })) {
@@ -52,14 +52,14 @@ test('a step longer than the lease stays visible until it ends', async (t) => {
     return false
   }
 
-  await keepActivity('call', id, 'Esegue un comando')
-  assert.ok(await statusBecomes('Esegue un comando'))
-  await dev.typing(id, 'In scadenza')
+  await keepActivity('call', id, 'Runs a command')
+  assert.ok(await statusBecomes('Runs a command'))
+  await dev.typing(id, 'Expiring')
   t.mock.timers.tick(ACTIVITY_REPEAT_MS)
-  assert.ok(await statusBecomes('Esegue un comando'))
+  assert.ok(await statusBecomes('Runs a command'))
 
   stopActivity('call')
-  await dev.reply(id, 'Sì')
+  await dev.reply(id, 'Yes')
   t.mock.timers.tick(ACTIVITY_REPEAT_MS)
-  assert.equal(await statusBecomes('Esegue un comando', 1000), false)
+  assert.equal(await statusBecomes('Runs a command', 1000), false)
 })

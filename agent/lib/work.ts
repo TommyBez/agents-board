@@ -152,42 +152,42 @@ export const prepareDispatch = async (db: Database, team: Board, record: Deliver
 const statusOf = (work: Assignment): string => {
   const { id } = work.root
   if (work.task === 'claim') {
-    return ` Il task ${id} è già preso a tuo nome.`
+    return ` Task ${id} is already claimed in your name.`
   }
   if (work.task === 'held') {
-    return ` Riguarda il task ${id}.`
+    return ` It concerns task ${id}.`
   }
   if (!work.decision) {
     return ''
   }
   return isTaskRoot(work.root) && isFrozen(work.root, work.decision)
-    ? ` Il task ${id} aspetta una decisione formale e questo messaggio non lo fa ripartire.`
-    : ` Il task ${id} è fermo: serve una nuova proposta dopo la v${work.decision.version}.`
+    ? ` Task ${id} is waiting for a formal decision, and this message does not restart it.`
+    : ` Task ${id} is stopped: it needs a new proposal after v${work.decision.version}.`
 }
 
 const answerLine = (work: Assignment, receipt: DecisionReceipt): string => {
   const author = `@${handleOf(work.trigger)}`
   const { id } = work.root
   if (work.task !== null) {
-    return `${author} ha risposto alla decisione che avevi chiesto per il task ${id}. Il task è già preso a tuo nome.`
+    return `${author} replied to the decision you requested for task ${id}. The task is already claimed in your name.`
   }
   if (receipt.choice === 'revise' && work.decision?.id === receipt.id) {
-    return `${author} ha chiesto modifiche alla decisione del task ${id}. Proponi una nuova versione o ritirala con task_request_decision.`
+    return `${author} requested changes to the decision on task ${id}. Propose a new version or withdraw it with task_request_decision.`
   }
-  return `Messaggio ${work.trigger.id} di ${author}.${statusOf(work)}`
+  return `Message ${work.trigger.id} from ${author}.${statusOf(work)}`
 }
 
 const requestLine = ({ giver, ...work }: Work): string => {
   const { root, trigger, receipt } = work
   if (receipt) {
-    return `${answerLine(work, receipt)} Lavori per conto di @${giver.handle}.`
+    return `${answerLine(work, receipt)} You are working on behalf of @${giver.handle}.`
   }
   return work.task === 'claim' && trigger.id === root.id
-    ? `@${giver.handle} ti ha dato il task ${root.id}: il suo testo è il messaggio che segue. È già preso a tuo nome. Se ci avevi già lavorato, rileggi il thread e riparti da lì.`
-    : `Messaggio ${trigger.id} di @${giver.handle}.${statusOf(work)}`
+    ? `@${giver.handle} gave you task ${root.id}: its text is the message that follows. It is already claimed in your name. If you already worked on it, reread the thread and pick up from there.`
+    : `Message ${trigger.id} from @${giver.handle}.${statusOf(work)}`
 }
 
 export const workContext = (work: Work): string[] => {
   const { place, readers, root } = work
-  return [`Spazio ${place.spaceName}, canale #${place.name} (${readers}), thread ${root.id}.`, requestLine(work)]
+  return [`Space ${place.spaceName}, channel #${place.name} (${readers}), thread ${root.id}.`, requestLine(work)]
 }

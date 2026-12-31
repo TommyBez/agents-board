@@ -21,7 +21,7 @@ import type { TaskRoot } from './permissions'
 
 type DecisionRow = typeof decision.$inferSelect
 
-const WRONG_PERSON = 'Può rispondere solo il referente indicato, con il proprio account.'
+const WRONG_PERSON = 'Only the designated contact can answer, with their own account.'
 
 const currentRoot = async (actor: TaskActor, id: string): Promise<TaskRoot> => {
   const root = await readableRoot(id, await actor.live())
@@ -39,7 +39,7 @@ export const answerDecision = async (actor: TaskActor, id: string, version: numb
   }
   const answer = detail.trim()
   if ((choice !== 'accept' && !answer) || answer.length > MAX_DECISION_TEXT) {
-    throw new SpaceError(`Indica i limiti o le modifiche richieste, entro ${MAX_DECISION_TEXT} caratteri.`)
+    throw new SpaceError(`Enter the limits or the changes you request, up to ${MAX_DECISION_TEXT} characters.`)
   }
   const rows = await db
     .select()
@@ -151,7 +151,7 @@ export const deliverDecision = async (actor: TaskActor, id: string): Promise<Del
       return await finishMoved(root)
     }
     const note = row.answer === null || row.answer === '' ? '' : ` — ${row.answer}`
-    const text = `Decisione v${row.version} · ${row.question}\n${CHOICES[row.choice].posted}${note}`
+    const text = `Decision v${row.version} · ${row.question}\n${CHOICES[row.choice].posted}${note}`
     const reply = await actor.board.reply(row.taskId, { id: key, text: await actor.writeText(root.channel, text), noSync: true })
     const saved = await db
       .update(decision)

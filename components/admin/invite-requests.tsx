@@ -33,7 +33,7 @@ export const InviteRequests = ({ requests, choices, reject }: InviteRequestsProp
       {requests.length > 0 && (
         <section aria-labelledby="requests-title" className="flex flex-col gap-3">
           <h2 id="requests-title" className="text-lg font-semibold">
-            Richieste di invito <span className="text-muted-foreground font-normal">({requests.length})</span>
+            Invitation requests <span className="text-muted-foreground font-normal">({requests.length})</span>
           </h2>
           <ul className="divide-border border-border flex flex-col divide-y rounded-md border">
             {requests.map((request) => (
@@ -70,7 +70,7 @@ interface RequestProps {
 }
 
 const Request = ({ request: { id, name, email, note, createdAt }, choices, reject, open, toggle, onSent }: RequestProps) => {
-  const person = `richiesta-${id}`
+  const person = `request-${id}`
   return (
     <li className={cn('grid gap-3 p-3', open ? 'sm:grid-cols-2 sm:gap-5' : 'sm:grid-cols-[minmax(0,1fr)_auto]')}>
       <div className="flex min-w-0 flex-col gap-0.5 text-sm wrap-anywhere">
@@ -78,7 +78,7 @@ const Request = ({ request: { id, name, email, note, createdAt }, choices, rejec
           {name === null ? email : `${name} · ${email}`}
         </p>
         {note !== null && <p className="text-secondary-foreground leading-relaxed whitespace-pre-line">{note}</p>}
-        <p className="text-muted-foreground text-xs">Richiesta il {formatDate(createdAt)}</p>
+        <p className="text-muted-foreground text-xs">Requested on {formatDate(createdAt)}</p>
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <fieldset aria-labelledby={person} className="flex min-w-0 flex-wrap items-start gap-2">
@@ -90,9 +90,9 @@ const Request = ({ request: { id, name, email, note, createdAt }, choices, rejec
               toggle(!open)
             }}
           >
-            Approva
+            Approve
           </button>
-          <ActionButtons actions={[{ label: 'Rifiuta', danger: true, action: reject }]} />
+          <ActionButtons actions={[{ label: 'Decline', danger: true, action: reject }]} />
         </fieldset>
         {open && <InviteForm choices={choices} email={email} request={id} onSent={onSent} />}
       </div>

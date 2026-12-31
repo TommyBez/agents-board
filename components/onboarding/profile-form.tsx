@@ -40,11 +40,11 @@ export const ProfileForm = ({ handle, save, fields }: { handle: string; save: Fo
       <FormError message={shown?.ok === false ? shown.error : undefined} />
       {shown?.ok === true && (
         <p aria-live="polite" aria-atomic="true" className="text-primary text-sm">
-          Profilo salvato.
+          Profile saved.
         </p>
       )}
       <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-        {isPending ? 'Salvataggio…' : 'Salva profilo'}
+        {isPending ? 'Saving…' : 'Save profile'}
       </button>
     </form>
   )
@@ -66,7 +66,7 @@ const EditableFields = ({ fields, values }: { fields: ProfileFields; values: For
         rows={3}
         maxLength={PROFILE_LIMITS.bio}
         defaultValue={values.bio ?? fields.bio ?? undefined}
-        placeholder="Di cosa ti occupi, su cosa puoi aiutare"
+        placeholder="What you do and what you can help with"
         className={TEXTAREA_CLASS}
       />
     </div>
@@ -85,13 +85,13 @@ const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1.5 text-sm font-medium">
-        Link personali <span className="text-muted-foreground font-normal">(facoltativi, massimo {PROFILE_LIMITS.links})</span>
+        Personal links <span className="text-muted-foreground font-normal">(optional, up to {PROFILE_LIMITS.links})</span>
       </legend>
       {rows.map((row, index) => (
         <div key={row.id} className="flex items-start gap-2">
           <Input
             name="linkLabel"
-            aria-label={`Etichetta del link ${index + 1}`}
+            aria-label={`Link label ${index + 1}`}
             placeholder="GitHub"
             maxLength={PROFILE_LIMITS.label}
             value={row.label}
@@ -103,7 +103,7 @@ const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
           <Input
             name="linkUrl"
             type="url"
-            aria-label={`Indirizzo del link ${index + 1}`}
+            aria-label={`Link address ${index + 1}`}
             placeholder="https://…"
             maxLength={PROFILE_LIMITS.url}
             pattern="https?://.+"
@@ -118,7 +118,7 @@ const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
             onClick={() => {
               setRows((current) => current.filter((r) => r.id !== row.id))
             }}
-            aria-label={`Rimuovi il link ${index + 1}`}
+            aria-label={`Remove link ${index + 1}`}
             className="text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-ring flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-2"
           >
             <X className="size-4" aria-hidden />
@@ -136,7 +136,7 @@ const LinksField = ({ initial }: { initial: ProfileLink[] }) => {
           className={cn(SECONDARY_BUTTON, 'self-start')}
         >
           <Plus className="size-3.5" aria-hidden />
-          Aggiungi un link
+          Add a link
         </button>
       )}
     </fieldset>

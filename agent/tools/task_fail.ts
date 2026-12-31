@@ -4,9 +4,9 @@ import { z } from 'zod'
 import { settleTask, taskAnswer } from '../lib/task-tools'
 
 export default defineTool({
-  description: 'Chiude come fallito il task di questo thread, con il motivo. Usalo quando non puoi farlo.',
-  label: { start: () => 'Chiude il task' },
-  inputSchema: z.object({ reason: taskAnswer.describe('Il motivo, in una riga.') }),
+  description: 'Marks the task of this thread as failed, with the reason. Use it when you cannot do the work.',
+  label: { start: () => 'Closes the task' },
+  inputSchema: z.object({ reason: taskAnswer.describe('The reason, in one line.') }),
   async execute({ reason }, ctx) {
     return await settleTask(ctx.session.auth.current, { action: 'fail', text: reason })
   },

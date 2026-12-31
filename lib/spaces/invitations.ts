@@ -42,7 +42,7 @@ export interface Invitation {
   state: InvitationState
 }
 
-export const UNKNOWN_INVITATION = 'Invito non trovato. Apri il link dell’ultima email.'
+export const UNKNOWN_INVITATION = 'Invitation not found. Open the link in the latest email.'
 
 const newer = aliasedTable(invitation, 'newer')
 const waiting = and(eq(invitation.status, 'pending'), gt(invitation.expiresAt, sql`now()`))
@@ -113,15 +113,15 @@ export const invitationProblem = ({ state: current, space, inviter }: Invitation
     return null
   }
   if (current === 'replaced') {
-    return 'C’è un invito più recente. Apri l’ultima email.'
+    return 'There is a newer invitation. Open the latest email.'
   }
   const name = spaceTitle(space)
   if (current === 'paused') {
-    return `${name} è sospeso.`
+    return `${name} is suspended.`
   }
   return inviter
-    ? `L’invito in ${name} non è più valido. Chiedi a ${inviter.firstName} di inviarne un altro.`
-    : 'Il link di accesso non è più valido. Chiedine un altro.'
+    ? `The invitation to ${name} is no longer valid. Ask ${inviter.firstName} to send another one.`
+    : 'The sign-in link is no longer valid. Ask for another one.'
 }
 
 export const invitationDraft = z.object({
@@ -140,7 +140,7 @@ const pendingRequest = async (reader: Database, requestId: string, lock: boolean
     .where(and(eq(inviteRequest.id, requestId), eq(inviteRequest.status, 'pending')))
   const [found] = lock ? await query.for('update') : await query
   if (found === undefined) {
-    throw new SpaceError('Richiesta non trovata o già gestita.')
+    throw new SpaceError('Request not found or already handled.')
   }
   return normalizeEmail(found.email)
 }
@@ -148,25 +148,25 @@ const pendingRequest = async (reader: Database, requestId: string, lock: boolean
 const addressed = async (reader: Database, userId: string, draft: InvitationDraft, lock = false) => {
   const email = normalizeEmail(draft.email)
   if (!isValidEmail(email)) {
-    throw new SpaceError('Controlla l’indirizzo email.')
+    throw new SpaceError('Check the email address.')
   }
   const space = await managedSpace(reader, userId, draft.space)
   if (space?.status !== 'active') {
-    throw new SpaceError('Per invitare qualcuno, attiva prima lo spazio.')
+    throw new SpaceError('To invite someone, activate the space first.')
   }
   const side = isShared(space) ? draft.side : 'team'
   if (side === undefined) {
-    throw new SpaceError('Indica se la persona entra come Team o come Cliente.')
+    throw new SpaceError('Choose whether the person joins as Team or as Client.')
   }
   if (draft.request !== undefined && (await pendingRequest(reader, draft.request, lock)) !== email) {
-    throw new SpaceError('L’indirizzo email non corrisponde alla richiesta di invito.')
+    throw new SpaceError('The email address does not match the invitation request.')
   }
   const account = await accountByEmail(reader, email)
   if (account?.suspended === true) {
-    throw new SpaceError('Questa persona è sospesa da T-Board.')
+    throw new SpaceError('This person is suspended from T-Board.')
   }
   if (account && (await belongsTo(reader, account.id, space.id))) {
-    throw new SpaceError('Questa persona fa già parte dello spazio.')
+    throw new SpaceError('This person is already part of the space.')
   }
   return { space, email, side }
 }
@@ -264,7 +264,7 @@ const ofManagedSpace = async (userId: string, path: string, id: string) => {
         .where(and(eq(invitation.id, id), eq(invitation.organizationId, space.id)))
     : []
   if (found === undefined) {
-    throw new SpaceError('Invito non trovato.')
+    throw new SpaceError('Invitation not found.')
   }
   return found
 }
@@ -292,7 +292,7 @@ export const revokeInvitation = async (userId: string, path: string, id: string)
   const { organizationId } = await ofManagedSpace(userId, path, id)
   const revoked = await cancel(db, organizationId, eq(invitation.id, id))
   if (revoked.length === 0) {
-    throw new SpaceError('L’invito non è più in attesa. Aggiorna la pagina.')
+    throw new SpaceError('The invitation is no longer pending. Refresh the page.')
   }
 }
 

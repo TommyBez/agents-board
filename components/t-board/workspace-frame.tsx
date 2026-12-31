@@ -24,7 +24,7 @@ export const WorkspaceFrame = ({ banner, sidebar, children }: WorkspaceFrameProp
       <nav
         id={NAVIGATION}
         popover="auto"
-        aria-label="Navigazione"
+        aria-label="Navigation"
         className={cn(
           'bg-sidebar inset-y-0 left-0 h-dvh w-[min(88vw,320px)] flex-col overflow-visible text-inherit',
           'backdrop:bg-[#11162c]/30 open:flex md:relative md:flex md:h-auto md:w-[226px] md:shrink-0 md:overflow-hidden xl:w-[248px]',

@@ -34,13 +34,13 @@ const BlockedSpacesNotice = ({ spaces }: { spaces: string[] }) => {
     return null
   }
   if (spaces.length <= 2) {
-    return <p className="text-muted-foreground text-xs leading-relaxed">Collegamenti disabilitati dal gestore in {spaces.join(' e ')}.</p>
+    return <p className="text-muted-foreground text-xs leading-relaxed">Connections disabled by the manager in {spaces.join(' and ')}.</p>
   }
   return (
     <details className="group/blocked text-muted-foreground text-xs">
       <summary className="hover:text-foreground inline-flex min-h-6 cursor-pointer list-none items-center gap-1 rounded-sm [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/blocked:rotate-90" aria-hidden />
-        Collegamenti disabilitati dal gestore in {spaces.length} spazi
+        Connections disabled by the manager in {spaces.length} spaces
       </summary>
       <p className="mt-1 pl-4 leading-relaxed wrap-anywhere">{spaces.join(', ')}</p>
     </details>
@@ -55,25 +55,25 @@ export const ConnectAgent = ({ url, server, pluginCommand, hasClients, expanded,
     {
       client: 'Claude Code',
       command: pluginCommand,
-      label: 'Comando per Claude Code',
-      add: '1. Installa il plugin da terminale',
-      authorize: `2. In Claude Code scegli ${server}`,
+      label: 'Claude Code command',
+      add: '1. Install the plugin from the terminal',
+      authorize: `2. In Claude Code, choose ${server}`,
       login: '/mcp',
     },
     {
       client: 'Codex',
       command: `codex mcp add ${server} --url ${url}`,
-      label: 'Comando per Codex',
-      add: '1. Aggiungi il server da terminale',
-      authorize: '2. Accedi da terminale',
+      label: 'Codex command',
+      add: '1. Add the server from the terminal',
+      authorize: '2. Sign in from the terminal',
       login: `codex mcp login ${server}`,
     },
     {
-      client: 'MCP manuale',
+      client: 'Manual MCP',
       command: url,
-      label: 'Indirizzo MCP',
-      add: 'Server MCP remoto (HTTP)',
-      note: 'Aggiungi questo indirizzo nel client MCP: al primo accesso si aprirà il browser per scegliere gli spazi e i permessi.',
+      label: 'MCP address',
+      add: 'Remote MCP server (HTTP)',
+      note: 'Add this address to the MCP client: the first time you connect, the browser opens so you can choose the spaces and permissions.',
       manual: true,
     },
   ]
@@ -82,12 +82,12 @@ export const ConnectAgent = ({ url, server, pluginCommand, hasClients, expanded,
     <div id={panelId} className="flex min-w-0 flex-col gap-4 text-sm leading-relaxed">
       <div className="space-y-1.5">
         <p className="text-muted-foreground text-[13px] leading-relaxed">
-          Collega T-Board una sola volta: sceglierai gli spazi e i permessi (solo lettura o scrittura) durante l’autorizzazione nel browser
-          e potrai modificarli qui in qualsiasi momento.
+          Connect T-Board once: you will choose the spaces and permissions (read only or read and write) during authorization in the browser
+          and you can change them here at any time.
           {targetSpaceName !== undefined && (
             <>
               {' '}
-              Quando si apre il browser, abilita <strong className="text-foreground font-medium">{targetSpaceName}</strong>.
+              When the browser opens, enable <strong className="text-foreground font-medium">{targetSpaceName}</strong>.
             </>
           )}
         </p>
@@ -95,7 +95,7 @@ export const ConnectAgent = ({ url, server, pluginCommand, hasClients, expanded,
       </div>
 
       <Tabs defaultValue="Claude Code">
-        <TabsList aria-label="Applicazione" className="bg-muted flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg p-1">
+        <TabsList aria-label="Application" className="bg-muted flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg p-1">
           {commands.map(({ client, manual }) => (
             <TabsTab
               key={client}
@@ -118,7 +118,7 @@ export const ConnectAgent = ({ url, server, pluginCommand, hasClients, expanded,
             {login !== undefined && (
               <>
                 <p className="mt-4 font-semibold wrap-anywhere">{authorize}</p>
-                <CopyField label={`Accesso · ${client}`} value={login} />
+                <CopyField label={`Sign in · ${client}`} value={login} />
               </>
             )}
           </TabsPanel>
@@ -128,7 +128,7 @@ export const ConnectAgent = ({ url, server, pluginCommand, hasClients, expanded,
   )
 
   return (
-    <section aria-label="Collegamento" className="flex min-w-0 flex-col">
+    <section aria-label="Connection" className="flex min-w-0 flex-col">
       {hasClients ? (
         <div className="bg-muted/25 rounded-xl border">
           <button
@@ -142,7 +142,7 @@ export const ConnectAgent = ({ url, server, pluginCommand, hasClients, expanded,
           >
             <span className="inline-flex items-center gap-2">
               <Plus className="text-primary size-4 shrink-0" aria-hidden />
-              Collega un altro agente
+              Connect another agent
             </span>
             <ChevronDown className={cn('text-muted-foreground size-4 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden />
           </button>
@@ -150,7 +150,7 @@ export const ConnectAgent = ({ url, server, pluginCommand, hasClients, expanded,
         </div>
       ) : (
         <div className="bg-muted/25 flex min-w-0 flex-col gap-3 rounded-xl border p-4">
-          <h2 className="text-base font-semibold">Collega il tuo primo agente</h2>
+          <h2 className="text-base font-semibold">Connect your first agent</h2>
           {body}
         </div>
       )}

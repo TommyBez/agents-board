@@ -22,7 +22,7 @@ export const TaskPerson = ({ task }: { task: ChatTask }) => {
         <span className="border-input grid size-5 place-items-center rounded-full border border-dashed">
           <UserRound size={12} />
         </span>
-        Chiunque
+        Anyone
       </span>
     )
   }
@@ -47,13 +47,13 @@ export const TaskMeta = ({ task, className }: { task: ChatTask; className?: stri
     )}
     {task.due && <TaskDue task={task} due={task.due} />}
     {task.needs.length > 0 && (
-      <span className="inline-flex items-center gap-1" title="Dipendenze">
+      <span className="inline-flex items-center gap-1" title="Dependencies">
         <GitBranch size={13} />
         {task.needs.length}
       </span>
     )}
     {task.replies > 0 && (
-      <span className="inline-flex items-center gap-1" title="Risposte">
+      <span className="inline-flex items-center gap-1" title="Replies">
         <MessageSquare size={13} />
         {task.replies}
       </span>
@@ -146,10 +146,10 @@ export const TaskChip = ({ root, task, href }: TaskChipProps) => {
         'text-secondary-foreground hover:border-primary/40 hover:text-primary'
       )}
     >
-      <span className="sr-only">Apri task · {snippet(withoutExpectedResult(root.text)).slice(0, 100)} · </span>
+      <span className="sr-only">Open task · {snippet(withoutExpectedResult(root.text)).slice(0, 100)} · </span>
       <TaskStateBadge {...task} />
       {assignee?.listed === true && <Avatar {...assignee} size="xs" />}
-      <span className="min-w-0 truncate">{assignee ? assignee.name : 'Da assegnare'}</span>
+      <span className="min-w-0 truncate">{assignee ? assignee.name : 'Unassigned'}</span>
       {task.project && (
         <span className="text-muted-foreground hidden max-w-[13em] truncate border-l pl-2 text-[12px] font-normal sm:block">
           {task.project}

@@ -8,7 +8,7 @@ export const valid = [
   `test('an update to the task will set a new deadline')`,
   `test('Update the draft, set the title and insert into the plan')`,
   `test('Insert into the list the values that are missing')`,
-  `test('Elimina un messaggio, aggiorna il canale e inserisci il testo')`,
+  `test('Delete a message, update the channel and insert the text')`,
   `button('Delete')`,
   'assert.match(query, /insert into member/iu)',
 ]

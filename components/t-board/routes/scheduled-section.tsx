@@ -1,5 +1,5 @@
 import 'server-only'
-import { schedules } from '@/app/spazi/[space]/workspace'
+import { schedules } from '@/app/spaces/[space]/workspace'
 
 import { Scheduled } from '../scheduled'
 

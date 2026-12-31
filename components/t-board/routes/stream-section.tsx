@@ -1,7 +1,7 @@
 import 'server-only'
 import { Suspense } from 'react'
 
-import { channelThreads, directory, previewing, viewerActor } from '@/app/spazi/[space]/workspace'
+import { channelThreads, directory, previewing, viewerActor } from '@/app/spaces/[space]/workspace'
 import { channelPath } from '@/lib/spaces/routes'
 
 import { ChannelMessages } from '../channel-messages'

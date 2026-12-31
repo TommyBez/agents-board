@@ -44,7 +44,7 @@ export const LiveUpdates = ({ space, inboxCursor }: { space: string; inboxCursor
         query.set('feed', 'inbox')
       }
       try {
-        const response = await fetch(`/api/spazi/${space}/activity?${query}`, { signal, cache: 'no-store' })
+        const response = await fetch(`/api/spaces/${space}/activity?${query}`, { signal, cache: 'no-store' })
         if (signal.aborted) {
           return
         }
@@ -114,7 +114,7 @@ export const LiveUpdates = ({ space, inboxCursor }: { space: string; inboxCursor
     offline && (
       <output className="text-sidebar-muted flex items-center gap-1.5 px-2.5 pb-1 text-xs">
         <span className="size-1.5 rounded-full bg-amber-500" />
-        Riconnessione…
+        Reconnecting…
       </output>
     )
   )

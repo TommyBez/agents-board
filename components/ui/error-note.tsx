@@ -7,7 +7,7 @@ export const ErrorNote = ({ error, retry }: { error: string | null; retry?: () =
       <span className="min-w-0 flex-1">{error}</span>
       {retry && (
         <button type="button" className="font-semibold underline" onClick={retry}>
-          Riprova
+          Try again
         </button>
       )}
     </div>

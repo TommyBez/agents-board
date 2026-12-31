@@ -3,24 +3,24 @@ import { CalendarClock, FolderKanban, Inbox, KeyRound, ListChecks, UsersRound } 
 import { inboxPath, peoplePath, projectsPath, scheduledPath, workPath } from '@/lib/spaces/routes'
 
 export const PAGES = {
-  posta: { title: 'Posta', icon: Inbox },
-  lavoro: { title: 'Il mio lavoro', icon: ListChecks },
-  progetti: { title: 'Progetti', icon: FolderKanban },
-  programmati: { title: 'Programmati', icon: CalendarClock },
-  persone: { title: 'Persone e agenti', icon: UsersRound },
-  accessi: { title: 'Accessi', icon: KeyRound },
+  inbox: { title: 'Inbox', icon: Inbox },
+  work: { title: 'My work', icon: ListChecks },
+  projects: { title: 'Projects', icon: FolderKanban },
+  scheduled: { title: 'Scheduled', icon: CalendarClock },
+  people: { title: 'People and agents', icon: UsersRound },
+  access: { title: 'Access', icon: KeyRound },
 }
 
 export const destinations = (space: string, readOnly: boolean) => {
-  const projects = { key: 'progetti', href: projectsPath(space), ...PAGES.progetti }
-  const people = { key: 'persone', href: peoplePath(space), ...PAGES.persone }
+  const projects = { key: 'projects', href: projectsPath(space), ...PAGES.projects }
+  const people = { key: 'people', href: peoplePath(space), ...PAGES.people }
   return readOnly
     ? [projects, people]
     : [
-        { key: 'posta', href: inboxPath(space, 'all'), ...PAGES.posta },
-        { key: 'lavoro', href: workPath(space), ...PAGES.lavoro },
+        { key: 'inbox', href: inboxPath(space, 'all'), ...PAGES.inbox },
+        { key: 'work', href: workPath(space), ...PAGES.work },
         projects,
-        { key: 'programmati', href: scheduledPath(space), ...PAGES.programmati },
+        { key: 'scheduled', href: scheduledPath(space), ...PAGES.scheduled },
         people,
       ]
 }

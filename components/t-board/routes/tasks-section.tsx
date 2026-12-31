@@ -1,5 +1,5 @@
 import 'server-only'
-import { channelTasks, directory, personalSession, workspaceSession, workspaceTasks } from '@/app/spazi/[space]/workspace'
+import { channelTasks, directory, personalSession, workspaceSession, workspaceTasks } from '@/app/spaces/[space]/workspace'
 import { channelTasksPath, personPath, projectPath, projectsPath, workPath } from '@/lib/spaces/routes'
 import { taskList } from '@/lib/tasks/queries'
 

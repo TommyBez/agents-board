@@ -36,7 +36,7 @@ export const Scheduled = ({ space, schedules }: { space: string; schedules: Sche
                     href={threadIn(scheduledPath(space), schedule.thread)}
                     className="text-primary font-medium hover:underline"
                   >
-                    Risposta in #{schedule.channel}
+                    Reply in #{schedule.channel}
                   </ThreadLink>
                 )}
               </div>
@@ -56,7 +56,7 @@ export const Scheduled = ({ space, schedules }: { space: string; schedules: Sche
         ))
       ) : (
         <div className="pt-[12vh]">
-          <Empty icon={CalendarClock} title="Nessun invio in programma" />
+          <Empty icon={CalendarClock} title="No scheduled messages" />
         </div>
       )}
     </div>

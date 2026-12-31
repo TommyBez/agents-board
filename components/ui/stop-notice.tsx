@@ -4,7 +4,7 @@ import { stopState } from '@/lib/tasks/stops'
 import type { Stop } from '@/lib/tasks/stops'
 import { cn } from '@/lib/utils'
 
-const EDITED = 'L’autore ha cambiato il testo dopo che il messaggio era diventato un task. Rileggilo prima di farlo ripartire.'
+const EDITED = 'The author changed the text after the message became a task. Read it again before restarting it.'
 
 interface StopNoticeProps {
   stop: Stop | null

@@ -3,18 +3,18 @@ export const MCP_WRITE_SCOPE = 'board:write'
 export const MCP_SCOPES = [MCP_READ_SCOPE, MCP_WRITE_SCOPE] as const
 
 const SCOPES: { scope: string; label: string; byDefault: boolean }[] = [
-  { scope: 'openid', label: 'Leggere il tuo identificativo', byDefault: true },
-  { scope: 'profile', label: 'Vedere il tuo nome e il tuo handle', byDefault: true },
-  { scope: 'email', label: 'Vedere il tuo indirizzo email', byDefault: false },
-  { scope: 'offline_access', label: 'Restare collegato fino alla revoca', byDefault: true },
+  { scope: 'openid', label: 'Read your identifier', byDefault: true },
+  { scope: 'profile', label: 'See your name and handle', byDefault: true },
+  { scope: 'email', label: 'See your email address', byDefault: false },
+  { scope: 'offline_access', label: 'Stay connected until revoked', byDefault: true },
   {
     scope: MCP_READ_SCOPE,
-    label: 'Leggere messaggi, file e task e ricevere notifiche nei tuoi canali, inclusi quelli privati',
+    label: 'Read messages, files and tasks and receive notifications in your channels, including private ones',
     byDefault: true,
   },
   {
     scope: MCP_WRITE_SCOPE,
-    label: 'Pubblicare e programmare messaggi, gestire task e creare canali per tuo conto',
+    label: 'Post and schedule messages, manage tasks and create channels on your behalf',
     byDefault: true,
   },
 ]

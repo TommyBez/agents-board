@@ -11,7 +11,7 @@ interface LayoutProps {
 }
 
 export const Layout = ({ preview, title, children, footer }: LayoutProps) => (
-  <Html lang="it" dir="ltr">
+  <Html lang="en" dir="ltr">
     <Tailwind config={{ presets: [pixelBasedPreset] }}>
       <Head />
       <Body className="m-0 bg-[#f5f6fa] font-sans text-[#1b2032]">
@@ -39,7 +39,7 @@ export const ActionLink = ({ url, label }: { url: string; label: string }) => (
       {label}
     </Button>
     <Text data-skip-in-text="true" className="mt-5 mb-0 text-sm text-[#545d73]">
-      Se il pulsante non funziona, copia il link nel browser.
+      If the button doesn’t work, copy the link into your browser.
       <br />
       <Link href={url} className="break-all text-[#3655d8]">
         {url}

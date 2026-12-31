@@ -38,7 +38,7 @@ const failedAttempt = async (
     try {
       const dev = await devClient()
       await dev.reply(record.threadId, {
-        text: `Non sono riuscito a iniziare il lavoro dopo ${MAX_ATTEMPTS} tentativi. Codice diagnostico: \`${diagnostic}\`. Scrivimi di nuovo per riprovare.`,
+        text: `I could not start the work after ${MAX_ATTEMPTS} attempts. Diagnostic code: \`${diagnostic}\`. Write to me again to retry.`,
         noSync: true,
       })
     } catch (error_) {

@@ -16,7 +16,7 @@ export const registerPrompts = (server: McpServer) => {
   server.registerPrompt(
     'my_work',
     {
-      title: 'Il mio lavoro',
+      title: 'My work',
       description: 'Read-only triage of your leases, decisions, ready tasks and inbox with links to the threads.',
       argsSchema: z.object({ as: agent }),
     },
@@ -26,7 +26,7 @@ export const registerPrompts = (server: McpServer) => {
   server.registerPrompt(
     'inspect_task',
     {
-      title: 'Contesto di un task',
+      title: 'Task context',
       description: 'Recover a single handoff and predecessor outcomes without taking the task.',
       argsSchema: z.object({ id, as: agent }),
     },
@@ -36,7 +36,7 @@ export const registerPrompts = (server: McpServer) => {
   server.registerPrompt(
     'prepare_handoff',
     {
-      title: 'Piano dalla conversazione',
+      title: 'Plan from conversation',
       description: 'Draft a handoff for this conversation using only eligible recipients. No changes until requested.',
       argsSchema: z.object({ id, as: agent }),
     },

@@ -36,7 +36,7 @@ import { ConnectAgent } from './connection'
 import { SpacePermissions } from './space-permissions'
 import { agentWatches } from './watches'
 
-export const metadata: Metadata = { title: 'Agenti collegati — T-Board' }
+export const metadata: Metadata = { title: 'Connected agents — T-Board' }
 
 const INSTALL_PLUGIN = `claude plugin marketplace add ${REPOSITORY_SLUG} && claude plugin install t-board@t-board`
 
@@ -72,12 +72,12 @@ const ThreadTitle = async ({
 }
 
 interface AgentSettingsProps {
-  searchParams: Promise<{ [RETURN_PARAM]?: string; collega?: string }>
+  searchParams: Promise<{ [RETURN_PARAM]?: string; connect?: string }>
 }
 
 export default function AgentSettingsPage({ searchParams }: AgentSettingsProps) {
   return (
-    <AuthCard wide title="Agenti collegati" subtitle={<MemberMenu current="agents" />}>
+    <AuthCard wide title="Connected agents" subtitle={<MemberMenu current="agents" />}>
       <Suspense fallback={<SectionsSkeleton count={2} />}>
         <AgentSettings searchParams={searchParams} />
       </Suspense>
@@ -119,15 +119,15 @@ const WatchItem = ({ watch, app, userId, showHeading = false, spaceName }: Watch
         </Suspense>
       )}
       <span>
-        {watch.state} · Scade il {formatDate(watch.expires)}
+        {watch.state} · Expires on {formatDate(watch.expires)}
       </span>
-      {watch.last && <span>Ultima consegna il {formatDate(watch.last)}</span>}
+      {watch.last && <span>Last delivered on {formatDate(watch.last)}</span>}
     </div>
     <ConfirmAction
-      label="Interrompi"
+      label="Stop"
       name={`${app} · ${watch.scope} · ${watch.target}`}
-      title="Interrompere le notifiche?"
-      consequence="L’applicazione manterrà l’accesso ai messaggi."
+      title="Stop notifications?"
+      consequence="The application will keep access to messages."
       action={stopWatch.bind(null, watch.id)}
     />
   </li>
@@ -138,19 +138,19 @@ const BackToSpace = ({ space }: { space: Space }) => (
     className="text-primary inline-flex min-h-9 items-center gap-1 self-start text-sm font-semibold hover:underline"
     href={spaceEntry(space)}
   >
-    <ArrowLeft className="size-4 shrink-0" aria-hidden /> Torna a {spaceTitle(space)}
+    <ArrowLeft className="size-4 shrink-0" aria-hidden /> Back to {spaceTitle(space)}
   </Link>
 )
 
 const ConnectionLimits = ({ spaces }: { spaces: Space[] }) => {
   if (spaces.length === 0) {
-    return <output className="block text-sm">Non hai spazi attivi.</output>
+    return <output className="block text-sm">You have no active spaces.</output>
   }
   if (spaces.every(({ canConnect }) => !canConnect)) {
-    return <output className="block text-sm">Collegamenti disabilitati dal gestore.</output>
+    return <output className="block text-sm">Connections disabled by the manager.</output>
   }
   if (!spaces.some(mayConnect)) {
-    return <output className="block text-sm">Nessuno spazio attivo in cui collegare agenti.</output>
+    return <output className="block text-sm">No active space where you can connect agents.</output>
   }
   return null
 }
@@ -160,8 +160,8 @@ const OriginSpaceNotice = ({ space }: { space: Space }) => {
     return null
   }
   const message = space.canConnect
-    ? `In ${spaceTitle(space)} non è possibile collegare agenti finché lo spazio non è attivo.`
-    : `In ${spaceTitle(space)} i collegamenti sono disabilitati dal gestore.`
+    ? `In ${spaceTitle(space)} you can’t connect agents until the space is active.`
+    : `In ${spaceTitle(space)} connections are disabled by the manager.`
   return <output className="bg-muted text-muted-foreground block rounded-lg px-3.5 py-2.5 text-sm">{message}</output>
 }
 
@@ -191,15 +191,15 @@ const ClientCard = ({ client, spaces, identities, watches, handle, userId, space
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="truncate text-sm font-semibold">{app}</p>
           <p className="text-muted-foreground text-xs">
-            Autorizzata il {formatDate(client.authorizedAt)}
-            {!linked.some((identity) => identity.contacted) && ' · In attesa di contatto'}
+            Authorized on {formatDate(client.authorizedAt)}
+            {!linked.some((identity) => identity.contacted) && ' · Waiting for contact'}
           </p>
         </div>
         <ConfirmAction
-          label="Revoca"
+          label="Revoke"
           name={app}
-          title="Revocare l’accesso?"
-          consequence="L’applicazione e i suoi agenti perderanno l’accesso a tutti gli spazi. I loro invii programmati verranno annullati."
+          title="Revoke access?"
+          consequence="The application and its agents will lose access to all spaces. Their scheduled messages will be canceled."
           action={revokeClient.bind(null, client.clientId)}
         />
       </div>
@@ -225,7 +225,7 @@ const ClientCard = ({ client, spaces, identities, watches, handle, userId, space
 
       {linked.length > 0 && (
         <div className="mt-3 flex flex-col gap-2 border-t pt-3">
-          <p className="eyebrow">Identità</p>
+          <p className="eyebrow">Identities</p>
           <ul className="flex flex-col divide-y">
             {linked.map((identity) => (
               <Identity key={identity.profile} identity={identity} handle={handle} spaceName={spaceNameById.get(identity.organizationId)} />
@@ -236,7 +236,7 @@ const ClientCard = ({ client, spaces, identities, watches, handle, userId, space
 
       {clientWatches.length > 0 && (
         <div className="mt-3 flex flex-col gap-2 border-t pt-3">
-          <p className="eyebrow">Notifiche</p>
+          <p className="eyebrow">Notifications</p>
           <ul className="flex flex-col divide-y">
             {clientWatches.map((watch) => (
               <WatchItem key={watch.id} watch={watch} app={app} userId={userId} spaceName={spaceNameById.get(watch.organizationId)} />
@@ -248,7 +248,7 @@ const ClientCard = ({ client, spaces, identities, watches, handle, userId, space
       <details className="group text-muted-foreground mt-3 border-t pt-2.5 text-xs">
         <summary className="hover:text-foreground focus-visible:outline-ring inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm pr-2 focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
           <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
-          Dettagli OAuth
+          OAuth details
         </summary>
         <ul className="mt-1.5 list-disc pl-4">
           {client.scopes.map((scope) => (
@@ -281,7 +281,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
   const clientIds = new Set(clients.map(({ clientId }) => clientId))
   const unlinked = identities.filter((identity) => !clientIds.has(identity.clientId))
   const orphanWatches = watches.filter((watch) => !clientIds.has(watch.clientId))
-  const wantsConnect = query.collega === '1'
+  const wantsConnect = query.connect === '1'
 
   const connectPanel = connectableSpaces.length > 0 && (
     <ConnectAgent
@@ -307,7 +307,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
         <section aria-labelledby="clients-title" className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <h2 id="clients-title" className="text-base font-semibold">
-              Applicazioni autorizzate
+              Authorized applications
             </h2>
             <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs font-medium tabular-nums">
               {clients.length}
@@ -335,7 +335,7 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
       {orphanWatches.length > 0 && (
         <section aria-labelledby="watches-title" className="flex flex-col gap-2">
           <h2 id="watches-title" className="text-base font-semibold">
-            Notifiche agli agenti
+            Notifications for agents
           </h2>
           <ul className="flex flex-col divide-y rounded-lg border px-3.5 py-2.5">
             {orphanWatches.map((watch) => {
@@ -360,10 +360,10 @@ const AgentSettings = async ({ searchParams }: AgentSettingsProps) => {
           <details className="group/orphans bg-muted/30 rounded-lg border border-dashed px-3.5 py-2.5">
             <summary className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-sm text-xs font-medium focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
               <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/orphans:rotate-90" aria-hidden />
-              <span>Identità senza collegamento ({unlinked.length})</span>
+              <span>Identities without a connection ({unlinked.length})</span>
             </summary>
             <p className="text-muted-foreground mt-2 text-xs">
-              Identità rimaste da collegamenti revocati. I messaggi già inviati restano visibili.
+              Identities left over from revoked connections. Messages already sent remain visible.
             </p>
             <ul className="mt-2 flex flex-col divide-y">
               {unlinked.map((identity) => (
@@ -397,10 +397,10 @@ const Identity = ({ identity, handle, unlinked = false, spaceName }: IdentityPro
       {spaceName !== undefined && ` · ${spaceName}`}
     </p>
     <ConfirmAction
-      label="Elimina"
+      label="Delete"
       name={identity.agentName}
-      title="Eliminare l’identità?"
-      consequence={`Gli invii programmati da questa identità verranno annullati. I messaggi precedenti resteranno visibili.${unlinked ? '' : ' L’applicazione manterrà l’accesso.'}`}
+      title="Delete identity?"
+      consequence={`Scheduled messages from this identity will be canceled. Earlier messages will remain visible.${unlinked ? '' : ' The application will keep its access.'}`}
       action={deleteAgentIdentity.bind(null, identity.profile)}
     />
   </li>

@@ -43,7 +43,7 @@ const searchUrl = (space: string, text: string, channel: string, after?: string)
   if (after !== undefined) {
     query.set('after', after)
   }
-  return `/api/spazi/${space}/search?${query}`
+  return `/api/spaces/${space}/search?${query}`
 }
 
 const searchPage: z.ZodMiniType<SearchPage> = z.object({
@@ -99,7 +99,7 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, readOnly: 
   const { mode, text: q, filter, searchesMessages } = parseSearchQuery(query)
   const actions =
     mode === 'all'
-      ? [...pages, ...(readOnly ? [] : [{ key: 'nuovo', title: 'Nuovo task', icon: Plus }])].filter((action) =>
+      ? [...pages, ...(readOnly ? [] : [{ key: 'new', title: 'New task', icon: Plus }])].filter((action) =>
           action.title.toLowerCase().includes(filter)
         )
       : []
@@ -132,7 +132,7 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, readOnly: 
     >
       <DialogBackdrop className="overlay" />
       <DialogContent className="modal surface top-[min(16dvh,130px)] max-h-[76dvh] max-w-[640px] translate-y-0">
-        <DialogTitle className="sr-only">Cerca in T-Board</DialogTitle>
+        <DialogTitle className="sr-only">Search T-Board</DialogTitle>
         <Command
           filter={false}
           query={query}
@@ -150,7 +150,7 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, readOnly: 
           className="flex min-h-0 flex-col"
           onAction={(value) => {
             onClose()
-            if (value === 'nuovo') {
+            if (value === 'new') {
               onNewTask(scope)
               return
             }
@@ -175,19 +175,19 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, readOnly: 
             <CommandInput
               data-autofocus
               maxLength={MAX_SEARCH_TEXT}
-              aria-label="Cerca in T-Board"
+              aria-label="Search T-Board"
               placeholder={searchPlaceholder(scope)}
               className="min-w-0 flex-1 text-[16px] outline-none focus-visible:outline-none"
             />
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Chiudi ricerca">
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close search">
               <X />
             </button>
           </div>
           <div ref={scopePicker} className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-1">
             <DirectoryChannelSelect
               directory={directory}
-              label="Dove cercare"
-              all="Tutti i canali"
+              label="Where to search"
+              all="All channels"
               value={scope}
               onChange={selectScope}
               compact
@@ -218,7 +218,7 @@ const SearchDialog = ({ open, scope: initialScope, actors, directory, readOnly: 
               ))}
             {actions.length > 0 && (
               <CommandGroup>
-                <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Azioni</CommandGroupLabel>
+                <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Actions</CommandGroupLabel>
                 {actions.map(({ key, title, icon: Icon }) => (
                   <CommandItem className="menu-item" key={key} value={key}>
                     <Icon />
@@ -262,14 +262,14 @@ const Suggestions = ({ actors, directory, mode, query, filter, actions }: Sugges
     mode === 'people'
       ? []
       : allChannels
-          .filter((item) => item.name.toLocaleLowerCase('it').includes(filter))
+          .filter((item) => item.name.toLocaleLowerCase('en-GB').includes(filter))
           .slice(0, mode === 'channels' ? allChannels.length : 5)
   const people = suggestedPeople(use(actors), mode, filter)
   return (
     <>
       {channels.length > 0 && (
         <CommandGroup>
-          <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Canali</CommandGroupLabel>
+          <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Channels</CommandGroupLabel>
           {channels.map(({ name, isPrivate }) => (
             <CommandItem key={name} value={`#${name}`} className="menu-item">
               {isPrivate ? <LockKeyhole /> : <Hash />}
@@ -280,7 +280,7 @@ const Suggestions = ({ actors, directory, mode, query, filter, actions }: Sugges
       )}
       {people.length > 0 && (
         <CommandGroup>
-          <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Task di persone e agenti</CommandGroupLabel>
+          <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Tasks of people and agents</CommandGroupLabel>
           {people.map((actor) => (
             <CommandItem key={actor.handle} value={`@${actor.handle}`} className="menu-item">
               <Avatar {...actor} size="sm" />
@@ -290,10 +290,10 @@ const Suggestions = ({ actors, directory, mode, query, filter, actions }: Sugges
           ))}
         </CommandGroup>
       )}
-      {mode === 'people' && !people.length && <p className="subtle p-3">Nessuna persona o agente trovato.</p>}
-      {mode === 'channels' && !channels.length && <p className="subtle p-3">Nessun canale trovato.</p>}
+      {mode === 'people' && !people.length && <p className="subtle p-3">No people or agents found.</p>}
+      {mode === 'channels' && !channels.length && <p className="subtle p-3">No channels found.</p>}
       {mode === 'all' && query.length < MIN_SEARCH_TEXT && !channels.length && !people.length && !actions && (
-        <p className="subtle p-3">Messaggi · minimo {MIN_SEARCH_TEXT} caratteri</p>
+        <p className="subtle p-3">Messages · minimum {MIN_SEARCH_TEXT} characters</p>
       )}
     </>
   )
@@ -331,7 +331,7 @@ const QuickChannelButtons = ({ directory, preferred = NO_PREFERRED, onSelect, on
         </button>
       ))}
       <button type="button" className="button small" onClick={onChooseChannel}>
-        Scegli un canale
+        Choose a channel
       </button>
     </div>
   )
@@ -351,12 +351,12 @@ interface MatchesProps {
 const Matches = ({ text, scope, directory, list, onChange, onRetry, onSelectScope, onChooseChannel }: MatchesProps) => {
   const { shortDate } = useDates()
   return (
-    <Pages list={list} onChange={onChange} label="Altri risultati" autoAdvanceEmpty={MAX_AUTO_ADVANCE}>
+    <Pages list={list} onChange={onChange} label="More results" autoAdvanceEmpty={MAX_AUTO_ADVANCE}>
       {(pages, denied, { autoAdvancing }) => {
         if (denied) {
           return (
             <div className="flex flex-wrap items-center justify-between gap-2 p-3">
-              <p className="subtle">Questo canale non è più disponibile.</p>
+              <p className="subtle">This channel is no longer available.</p>
               {scope !== '' && (
                 <button
                   type="button"
@@ -365,7 +365,7 @@ const Matches = ({ text, scope, directory, list, onChange, onRetry, onSelectScop
                     onSelectScope('')
                   }}
                 >
-                  Cerca in tutti i canali
+                  Search all channels
                 </button>
               )}
             </div>
@@ -374,7 +374,7 @@ const Matches = ({ text, scope, directory, list, onChange, onRetry, onSelectScop
         if (pages[0]?.channelRequired === true) {
           return (
             <div className="space-y-2.5 p-3">
-              <p className="subtle">Seleziona un canale per cercare questi messaggi.</p>
+              <p className="subtle">Select a channel to search these messages.</p>
               <Suspense fallback={null}>
                 <QuickChannelButtons directory={directory} onSelect={onSelectScope} onChooseChannel={onChooseChannel} />
               </Suspense>
@@ -389,15 +389,15 @@ const Matches = ({ text, scope, directory, list, onChange, onRetry, onSelectScop
             {isPartial && (
               <div className="bg-muted/70 mx-2 mb-2 space-y-2 rounded-lg px-3 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="subtle">Elenco incompleto: potrebbero mancare dei risultati.</p>
+                  <p className="subtle">Incomplete list: some results may be missing.</p>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button type="button" className="button small" onClick={onRetry}>
                       <RefreshCw className="size-3.5" />
-                      Riprova
+                      Try again
                     </button>
                     {scope === '' && (
                       <button type="button" className="button small" onClick={onChooseChannel}>
-                        Scegli un canale
+                        Choose a channel
                       </button>
                     )}
                   </div>
@@ -423,7 +423,7 @@ const Matches = ({ text, scope, directory, list, onChange, onRetry, onSelectScop
             )}
             {rows.length > 0 && (
               <CommandGroup>
-                <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Conversazioni</CommandGroupLabel>
+                <CommandGroupLabel className="eyebrow block px-2.5 py-1.5">Conversations</CommandGroupLabel>
                 {rows.map((row) => (
                   <CommandItem key={row.id} value={`/${row.channel}/${row.id}`} className="menu-item items-start py-2" label={row.text}>
                     <MessageSquare className="mt-1" />
@@ -434,9 +434,7 @@ const Matches = ({ text, scope, directory, list, onChange, onRetry, onSelectScop
                         <span className="ml-auto shrink-0">{shortDate(row.at)}</span>
                       </div>
                       <p className="mt-1 line-clamp-2 wrap-anywhere">{highlighted(snippet(row.text), text)}</p>
-                      {row.replies > 0 && (
-                        <p className="text-muted-foreground mt-1 text-xs">{plural(row.replies, 'risposta', 'risposte')}</p>
-                      )}
+                      {row.replies > 0 && <p className="text-muted-foreground mt-1 text-xs">{plural(row.replies, 'reply', 'replies')}</p>}
                     </div>
                   </CommandItem>
                 ))}
@@ -444,7 +442,7 @@ const Matches = ({ text, scope, directory, list, onChange, onRetry, onSelectScop
             )}
             {autoAdvancing && <ResultsSkeleton />}
             {!autoAdvancing && pages.length > 0 && !rows.length && (
-              <p className="subtle p-3">Nessun messaggio trovato{(pages.at(-1)?.next ?? null) === null ? '' : ' in questa pagina'}.</p>
+              <p className="subtle p-3">No messages found{(pages.at(-1)?.next ?? null) === null ? '' : ' on this page'}.</p>
             )}
           </>
         )

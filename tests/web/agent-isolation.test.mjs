@@ -11,13 +11,13 @@ const attach = async (page, name, text) => {
     .getByRole('main')
     .locator('input[type="file"]')
     .setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })
-  await visible(page.getByRole('list', { name: 'Allegati' }).getByText(name)).waitFor()
+  await visible(page.getByRole('list', { name: 'Attachments' }).getByText(name)).waitFor()
 }
 
 const foundBy = async (page, text) => {
   await page.keyboard.press('ControlOrMeta+k')
-  const search = page.getByRole('dialog', { name: 'Cerca in T-Board' })
-  await search.getByPlaceholder('Cerca messaggi, canali, persone…').fill(text)
+  const search = page.getByRole('dialog', { name: 'Search T-Board' })
+  await search.getByPlaceholder('Search messages, channels, people…').fill(text)
   await search.getByRole('option').filter({ hasText: text }).first().waitFor()
   const results = await search.getByRole('listbox').textContent()
   await page.keyboard.press('Escape')
@@ -27,51 +27,51 @@ const foundBy = async (page, text) => {
 }
 
 const mentionable = async (page) => {
-  await visible(page.getByRole('main').getByRole('button', { name: 'Menziona qualcuno', exact: true })).click()
-  const people = page.getByRole('listbox', { name: 'Persone e agenti da menzionare' })
+  await visible(page.getByRole('main').getByRole('button', { name: 'Mention someone', exact: true })).click()
+  const people = page.getByRole('listbox', { name: 'People and agents to mention' })
   await people.getByRole('option').first().waitFor()
   const names = await people.textContent()
   await page.keyboard.press('Escape')
   await people.waitFor({ state: 'hidden' })
-  await composer(page, 'testi').fill('')
+  await composer(page, 'copy').fill('')
   return names
 }
 
 const write = async (page, space, name) => {
-  await page.goto(`${space}/c/generale`)
-  await openChannel(page, 'testi')
-  await attach(page, 'bozza.txt', `Solo per ${name}`)
-  await post(page, `Albatros per ${name}, vero @giulia?`, 'testi')
-  const message = article(page, `Albatros per ${name}`)
-  const file = await message.getByRole('link', { name: /bozza\.txt/u }).getAttribute('href')
+  await page.goto(`${space}/c/general`)
+  await openChannel(page, 'copy')
+  await attach(page, 'draft.txt', `Only for ${name}`)
+  await post(page, `Albatross for ${name}, right @giulia?`, 'copy')
+  const message = article(page, `Albatross for ${name}`)
+  const file = await message.getByRole('link', { name: /draft\.txt/u }).getAttribute('href')
   return { id: await message.getAttribute('data-message-id'), file }
 }
 
-test('search, mentions, inbox, files and agents of Boreale never show Aurora', { timeout: 240_000 }, async (t) => {
+test('search, mentions, inbox, files and agents of Borealis never show Aurora', { timeout: 240_000 }, async (t) => {
   const { app, studio, client, aurora, here } = await clientSpace(t)
   await openNegotiation(studio, here)
-  const boreale = await draft(studio, 'Boreale')
-  await seedClient(app, db, boreale, 'berto', 'Berto')
+  const borealis = await draft(studio, 'Borealis')
+  await seedClient(app, db, borealis, 'berto', 'Berto')
   const guest = await app.memberPage('berto')
   const [guestConsent, studioConsent] = await Promise.all([guest.context().newPage(), studio.context().newPage()])
-  const agents = await Promise.all([connect(app, guestConsent, 'atlante'), connect(app, studioConsent, 'revisione', { space: 'Boreale' })])
-  const [inside, outside] = await Promise.all([write(guest, boreale, 'Boreale'), write(client, aurora, 'Aurora')])
+  const agents = await Promise.all([connect(app, guestConsent, 'atlas'), connect(app, studioConsent, 'review', { space: 'Borealis' })])
+  const [inside, outside] = await Promise.all([write(guest, borealis, 'Borealis'), write(client, aurora, 'Aurora')])
 
   const attachment = new URL(outside.file, app.origin).searchParams.get('file')
   await Promise.all([
     ...[guest, studio].map(async (page) => {
-      await changeAddress(page, `${boreale}/c/testi`)
-      await article(page, 'Albatros per Boreale').waitFor()
-      assert.doesNotMatch(await foundBy(page, 'Albatros'), /Aurora|anna/iu)
+      await changeAddress(page, `${borealis}/c/copy`)
+      await article(page, 'Albatross for Borealis').waitFor()
+      assert.doesNotMatch(await foundBy(page, 'Albatross'), /Aurora|anna/iu)
       assert.doesNotMatch(await mentionable(page), /anna/iu)
-      await page.goto(`${boreale}/posta`)
-      await visible(page.getByRole('heading', { name: 'Posta', exact: true }))
+      await page.goto(`${borealis}/inbox`)
+      await visible(page.getByRole('heading', { name: 'Inbox', exact: true }))
         .first()
         .waitFor()
-      assert.equal(await page.getByText('Albatros per Aurora').count(), 0)
+      assert.equal(await page.getByText('Albatross for Aurora').count(), 0)
     }),
     ...agents.map(async (agent) => {
-      const { threads } = await agent('search_messages', { text: 'Albatros' })
+      const { threads } = await agent('search_messages', { text: 'Albatross' })
       assert.deepEqual(
         threads.map(({ root }) => root.id),
         [inside.id]
@@ -82,7 +82,7 @@ test('search, mentions, inbox, files and agents of Boreale never show Aurora', {
         ['list_people', 'list_channels', 'read_inbox', 'list_mentions', 'get_briefing'],
         async (tool) => await agent(tool)
       )
-      assert.doesNotMatch(JSON.stringify(answers), /Aurora|anna|trattativa/iu)
+      assert.doesNotMatch(JSON.stringify(answers), /Aurora|anna|negotiation/iu)
       const refusals = [await agent('read_thread', { id: outside.id }), await agent('read_attachment', { message: outside.id, attachment })]
       assert.deepEqual(
         refusals.map(({ error }) => error.code),
@@ -90,7 +90,7 @@ test('search, mentions, inbox, files and agents of Boreale never show Aurora', {
       )
     }),
   ])
-  await article(studio, 'Albatros per Boreale').waitFor()
+  await article(studio, 'Albatross for Borealis').waitFor()
   const downloads = await Promise.all([inside, outside].map(async ({ file }) => await guest.request.get(file)))
   assert.deepEqual(
     downloads.map((response) => response.status()),

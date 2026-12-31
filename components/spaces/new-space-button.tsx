@@ -24,16 +24,16 @@ export const NewSpaceButton = ({ defaultOpen = false, iconOnly = false, classNam
       <button
         type="button"
         className={cn(iconOnly ? 'icon-btn size-7' : 'button small', className)}
-        aria-label={iconOnly ? 'Nuovo spazio' : undefined}
-        title={iconOnly ? 'Nuovo spazio' : undefined}
+        aria-label={iconOnly ? 'New space' : undefined}
+        title={iconOnly ? 'New space' : undefined}
         onClick={() => {
           setOpen(true)
         }}
       >
         <Plus aria-hidden />
-        {!iconOnly && 'Nuovo spazio'}
+        {!iconOnly && 'New space'}
       </button>
-      <Modal open={open} title="Nuovo spazio" onClose={close}>
+      <Modal open={open} title="New space" onClose={close}>
         <div className="scroll-pane p-5">
           <SpaceDraftForm focused />
         </div>

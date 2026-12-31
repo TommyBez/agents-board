@@ -11,7 +11,7 @@ import {
   threadNotificationState,
   threadUnread,
   viewerActor,
-} from '@/app/spazi/[space]/workspace'
+} from '@/app/spaces/[space]/workspace'
 import { ErrorNote } from '@/components/ui/error-note'
 import { boardDeployment } from '@/lib/board/connection'
 import { pagedPath, parseJump } from '@/lib/spaces/routes'
@@ -35,7 +35,7 @@ interface ThreadRouteProps extends ThreadPageProps {
 
 export const ThreadRoute = ({ base, params, searchParams, markRead = false }: ThreadRouteProps) => (
   <section
-    aria-label="Conversazione"
+    aria-label="Conversation"
     className={cn(
       'bg-card z-10 col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col border-l',
       'lg:col-start-2 lg:w-[clamp(390px,35vw,590px)]'
@@ -103,11 +103,11 @@ const Thread = async ({ space, base, id, jump, markRead }: ThreadProps) => {
 const ThreadMissing = ({ base }: { base: string }) => (
   <>
     <div className="panel-header gap-2 sm:px-4">
-      <h2 className="min-w-0 flex-1 text-[16px] font-semibold tracking-tight">Conversazione</h2>
+      <h2 className="min-w-0 flex-1 text-[16px] font-semibold tracking-tight">Conversation</h2>
       <CloseLink href={base} />
     </div>
     <div className="p-5">
-      <ErrorNote error="Conversazione non disponibile." />
+      <ErrorNote error="Conversation not available." />
     </div>
   </>
 )

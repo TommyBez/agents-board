@@ -30,9 +30,9 @@ export interface ChatDraftTarget {
 export const chatDraftKey = ({ space, channel, re, to }: ChatDraftTarget): string =>
   JSON.stringify([space, channel, re ?? null, to ?? null])
 
-export const SCHEDULE_FILES_NOTICE = 'Gli invii programmati non supportano allegati.'
-export const FILES_REQUIRE_IMMEDIATE_NOTICE = 'Gli allegati sono disponibili solo per l’invio immediato.'
-export const SCHEDULE_REQUIRES_NO_FILES_NOTICE = 'Per programmare il messaggio, rimuovi gli allegati.'
+export const SCHEDULE_FILES_NOTICE = 'Scheduled messages don’t support attachments.'
+export const FILES_REQUIRE_IMMEDIATE_NOTICE = 'Attachments are only available for messages sent right away.'
+export const SCHEDULE_REQUIRES_NO_FILES_NOTICE = 'To schedule the message, remove the attachments.'
 
 export const composerScheduleRestriction = ({
   scheduledFiles,

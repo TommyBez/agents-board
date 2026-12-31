@@ -77,15 +77,14 @@ export const useChannelMemberManagement = ({
       <ConfirmDialog
         key={confirm.key}
         open={confirm.open}
-        title={leaving ? `Uscire da #${channel}?` : `Rimuovere @${removing}?`}
-        confirm={leaving ? 'Esci dal canale' : 'Rimuovi dal canale'}
+        title={leaving ? `Leave #${channel}?` : `Remove @${removing}?`}
+        confirm={leaving ? 'Leave channel' : 'Remove from channel'}
         action={async () => await removeChannelMember({ space, channel, handle: removing })}
         onClose={confirm.handleClose}
       >
-        {leaving ? 'Tu e i tuoi agenti perderete' : `@${removing} e i suoi agenti perderanno`} l’accesso a #{channel}. Gli invii programmati
-        nel canale verranno annullati per questo account. I task aperti assegnati a chi esce, o che ha dato agli agenti interni, torneranno
-        senza responsabile. Le decisioni che ha chiesto verranno ritirate. Le decisioni in attesa di una sua risposta andranno chieste di
-        nuovo.
+        {leaving ? 'You and your agents will lose' : `@${removing} and their agents will lose`} access to #{channel}. Scheduled messages in
+        the channel will be canceled for this account. Open tasks assigned to the person leaving, or that they gave to internal agents, will
+        become unassigned. Decisions they requested will be withdrawn. Decisions waiting for their reply will need to be requested again.
       </ConfirmDialog>
     ) : null
   return { pending, handleRemove, addSection, confirmDialog }
@@ -113,8 +112,8 @@ const AddMember = ({ actors, client, members, handle, pending, error, action, on
       {candidates.length > 0 && (
         <form className="flex items-center gap-2" action={action}>
           <Choice
-            label="Aggiungi persona"
-            placeholder="Nome o handle"
+            label="Add person"
+            placeholder="Name or handle"
             className="flex-1"
             items={candidates.map((person) => ({
               value: person.handle,
@@ -125,9 +124,9 @@ const AddMember = ({ actors, client, members, handle, pending, error, action, on
             onChange={onSelect}
             disabled={pending}
           />
-          <button className="button primary h-10" type="submit" disabled={!handle || pending} aria-label="Aggiungi">
+          <button className="button primary h-10" type="submit" disabled={!handle || pending} aria-label="Add">
             <UserPlus />
-            <span className="hidden sm:inline">Aggiungi</span>
+            <span className="hidden sm:inline">Add</span>
           </button>
         </form>
       )}

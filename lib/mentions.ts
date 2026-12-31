@@ -61,7 +61,7 @@ export const rankActors = <T extends Mentionable>(candidates: readonly T[], quer
 export const mentionItemScore = (item: { label: string; keywords?: readonly string[] }, query: string): number =>
   mentionScore({ handle: item.label, name: item.keywords?.[0] ?? item.label }, query)
 
-const byName = (a: WorkspaceActor, b: WorkspaceActor) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' })
+const byName = (a: WorkspaceActor, b: WorkspaceActor) => a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' })
 
 export const mentionCandidates = (data: PeopleResponse, viewer: string): WorkspaceActor[] => {
   const seen = new Set([viewer])
@@ -96,5 +96,5 @@ export const unresolvedMentionsNotice = (handles: readonly string[] | undefined)
     return null
   }
   const names = list.map((handle) => `@${handle}`).join(', ')
-  return list.length === 1 ? `${names} non corrisponde a nessuno nel canale.` : `${names} non corrispondono a nessuno nel canale.`
+  return list.length === 1 ? `${names} does not match anyone in this channel.` : `${names} do not match anyone in this channel.`
 }

@@ -39,10 +39,10 @@ export const sendMessage = async ({ space, ...input }: z.input<typeof messageSch
   await runInSpace(space, async (session): Promise<SendResult> => {
     const parsed = messageSchema.safeParse(input)
     if (!parsed.success) {
-      return { ok: false, error: 'Richiesta non valida.' }
+      return { ok: false, error: 'Invalid request.' }
     }
     const { channel, re, clientId, at, every, files, to, noSync } = parsed.data
-    const attachmentsOnly = files.length === 1 ? 'Allegato' : 'Allegati'
+    const attachmentsOnly = files.length === 1 ? 'Attachment' : 'Attachments'
     const text = parsed.data.text || (files.length ? attachmentsOnly : '')
     const target = re === undefined ? { channel } : { thread: re }
     if (at !== undefined) {
@@ -60,11 +60,11 @@ export const sendMessage = async ({ space, ...input }: z.input<typeof messageSch
 export const toggleReaction = async (input: { space: string; id: string; emoji: string; remove: boolean }): Promise<ActionResult> =>
   await runInSpace(input.space, async ({ member, access }) => {
     if (!REACTIONS.some((emoji) => emoji === input.emoji)) {
-      return { ok: false, error: 'Reazione non supportata.' }
+      return { ok: false, error: 'Reaction not supported.' }
     }
     const root = await rootContaining(input.id, access)
     if (!root) {
-      return { ok: false, error: 'Messaggio non trovato.' }
+      return { ok: false, error: 'Message not found.' }
     }
     await scopedBoard(access, member.handle, true, root.channel).react(input.id, input.emoji, { remove: input.remove })
     refresh()
@@ -75,15 +75,15 @@ export const editMessage = async (input: { space: string; id: string; revision: 
   await runInSpace(input.space, async ({ member, space, access, agents }) => {
     const text = input.text.trim()
     if (!text || text.length > MAX_TEXT || !Number.isSafeInteger(input.revision)) {
-      return { ok: false, error: 'Modifica non valida.' }
+      return { ok: false, error: 'Invalid edit.' }
     }
     const root = await rootContaining(input.id, access)
     if (!root) {
-      return { ok: false, error: 'Messaggio non disponibile.' }
+      return { ok: false, error: 'Message unavailable.' }
     }
     const message = await findMessage(team, root, input.id)
     if (!message || !mayEditMessage({ person: member, agents }, message, await boardPrincipal(team))) {
-      return { ok: false, error: 'Puoi modificare solo i tuoi messaggi.' }
+      return { ok: false, error: 'You can only edit your own messages.' }
     }
     if (await isUnderEvaluation(db, space.id, message)) {
       throw new TaskRefusalError('proposal_frozen')
@@ -99,11 +99,11 @@ export const cancelScheduledMessage = async ({ space, id }: { space: string; id:
     const schedules = await ownSchedules(access, member.handle)
     const schedule = schedules.find((item) => item.id === id)
     if (!schedule) {
-      return { ok: false, error: 'Invio non disponibile.' }
+      return { ok: false, error: 'Scheduled message unavailable.' }
     }
     const { canceled } = await scopedBoard(access, member.handle, true, schedule.channel).cancelSchedule(id)
     if (!canceled) {
-      return { ok: false, error: 'Invio già concluso.' }
+      return { ok: false, error: 'Scheduled message already sent.' }
     }
     refresh()
     return { ok: true }
@@ -122,7 +122,7 @@ export const updateScheduledMessage = async (space: string, id: string, next: st
   await runInSpace(space, async (session) => {
     const parsed = scheduleChange.safeParse(input)
     if (!parsed.success) {
-      return { ok: false, error: 'Controlla il messaggio e la data di invio.' }
+      return { ok: false, error: 'Check the message and the send date.' }
     }
     await changeSchedule(session, id, next, parsed.data)
     refresh()

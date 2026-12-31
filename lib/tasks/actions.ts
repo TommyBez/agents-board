@@ -28,7 +28,7 @@ const changeTask = async (
   await runAction('onboarded', async (me) => {
     const found = await taskFor(me, id)
     if (!found || !isTaskRoot(found.root)) {
-      return { ok: false, error: 'Task non trovato.' }
+      return { ok: false, error: 'Task not found.' }
     }
     return await refreshed(change(found.actor, found.root, found.reads))
   })

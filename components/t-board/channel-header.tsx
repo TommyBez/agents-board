@@ -2,7 +2,7 @@ import 'server-only'
 import { Hash, Search } from 'lucide-react'
 import { Suspense } from 'react'
 
-import { actors, directory, previewing } from '@/app/spazi/[space]/workspace'
+import { actors, directory, previewing } from '@/app/spaces/[space]/workspace'
 import { Skeleton } from '@/components/skeleton'
 import { RegionError } from '@/components/ui/region-error'
 
@@ -41,14 +41,14 @@ export const ChannelHeader = ({ place }: { place: Promise<{ space: string; chann
               actors={actors(space)}
               directory={directory(space)}
               className="icon-btn"
-              title="Cerca nel canale"
-              aria-label="Cerca nel canale"
+              title="Search in channel"
+              aria-label="Search in channel"
             >
               <Search />
             </SearchButton>
           ))}
         </Suspense>
-        <RegionError label="le azioni del canale">
+        <RegionError label="the channel actions">
           <Suspense fallback={<ChannelActionsSkeleton />}>
             {place.then(({ space, channel }) => (
               <OutsidePreview space={space}>

@@ -24,10 +24,10 @@ export const ReassignForm = ({ id, assignee, people, client }: ReassignFormProps
       {(values) => (
         <>
           <label className="label">
-            Assegna a
+            Assign to
             <select key={values.to} name="to" required defaultValue={values.to ?? ''} className="field min-h-11">
               <option value="" disabled>
-                Scegli il responsabile
+                Choose the assignee
               </option>
               {people.map((person) => (
                 <option key={person.handle} value={person.handle}>
@@ -37,7 +37,7 @@ export const ReassignForm = ({ id, assignee, people, client }: ReassignFormProps
             </select>
           </label>
           <button type="submit" className="button small">
-            Riassegna
+            Reassign
           </button>
         </>
       )}

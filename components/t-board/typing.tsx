@@ -19,7 +19,7 @@ const typingActors: z.ZodMiniType<TypingActor[]> = z.array(
 
 const NOBODY: TypingActor[] = []
 
-const typingUrl = (space: string, channel: string) => `/api/spazi/${space}/channels/${channel}/typing`
+const typingUrl = (space: string, channel: string) => `/api/spaces/${space}/channels/${channel}/typing`
 
 let last = { thread: '', at: 0 }
 
@@ -73,7 +73,7 @@ const activity = ({ kind, status }: TypingActor) => {
   if (status !== null) {
     return ` · ${status}`
   }
-  return kind === 'agent' ? ' sta lavorando…' : ' sta scrivendo…'
+  return kind === 'agent' ? ' is working…' : ' is typing…'
 }
 
 export const TypingStatus = ({ items, thread }: { items: TypingActor[]; thread: string }) => {

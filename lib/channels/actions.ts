@@ -13,15 +13,15 @@ import type { Addition, Opening } from './manage'
 import { CHANNEL_PATTERN, HOME_CHANNEL } from './policy'
 
 const OPENING_REFUSALS: Record<Extract<Opening, { ok: false }>['reason'], string> = {
-  name_taken: 'Questo nome è già in uso.',
-  team_only: 'Solo il Team può aprire canali privati.',
+  name_taken: 'This name is already in use.',
+  team_only: 'Only the Team can open private channels.',
 }
 
 const additionRefusals = (handle: string): Record<Extract<Addition, { ok: false }>['reason'], string> => ({
-  not_found: 'Canale non trovato.',
-  team_only: 'Solo le persone del Team che fanno parte del canale possono aggiungerne altre.',
-  not_in_space: `Nessuna persona con handle ${handle} in questo spazio.`,
-  already_in: `${handle} è già nel canale.`,
+  not_found: 'Channel not found.',
+  team_only: 'Only Team members who are in the channel can add others.',
+  not_in_space: `No one with handle ${handle} in this space.`,
+  already_in: `${handle} is already in the channel.`,
 })
 
 const arrive = (path: string): never => {
@@ -32,7 +32,7 @@ const arrive = (path: string): never => {
 const leave = (space: string, stopped: boolean): never => arrive(stopped ? channelPath(space, HOME_CHANNEL) : schedulesNoticePath(space))
 
 const settled = (stopped: boolean, done: string): ActionResult =>
-  stopped ? { ok: true } : { ok: true, warning: `${done} Alcuni messaggi programmati potrebbero ancora partire.` }
+  stopped ? { ok: true } : { ok: true, warning: `${done} Some scheduled messages may still go out.` }
 
 interface ChannelTarget {
   space: string
@@ -45,7 +45,7 @@ export const createChannel = async (input: { space: string; name: string; isPriv
   await runInSpace(input.space, async ({ member: { userId }, space }) => {
     const name = input.name.trim().toLowerCase().replace(/^#/u, '')
     if (!CHANNEL_PATTERN.test(name)) {
-      return { ok: false, error: 'Usa lettere minuscole, numeri e trattini.' }
+      return { ok: false, error: 'Use lowercase letters, numbers and hyphens.' }
     }
     const opening = await channels.openChannel(space, name, { userId, isPrivate: input.isPrivate })
     return opening.ok ? arrive(channelPath(space.path, name)) : { ok: false, error: OPENING_REFUSALS[opening.reason] }
@@ -69,7 +69,7 @@ export const removeChannelMember = async (input: MemberTarget): Promise<ActionRe
       return leave(input.space, stopped)
     }
     refresh()
-    return settled(stopped, 'Accesso rimosso.')
+    return settled(stopped, 'Access removed.')
   })
 
 export const archiveChannel = async ({ space, channel, leaving = false }: ChannelTarget & { leaving?: boolean }): Promise<ActionResult> =>
@@ -79,7 +79,7 @@ export const archiveChannel = async ({ space, channel, leaving = false }: Channe
       return leave(space, stopped)
     }
     revalidatePath('/', 'layout')
-    return settled(stopped, 'Canale archiviato.')
+    return settled(stopped, 'Channel archived.')
   })
 
 export const restoreChannel = async ({ space, channel }: ChannelTarget): Promise<ActionResult> =>

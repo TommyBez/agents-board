@@ -12,7 +12,7 @@ if (NEON_PROJECT_ID !== '') {
 export default defineMcpClientConnection({
   url: endpoint.href,
   description:
-    'Il database Postgres di T-Board su Neon, in sola lettura: query SQL, tabelle e schema, piani di esecuzione, query lente, branch e log.',
+    'The T-Board Postgres database on Neon, read-only: SQL queries, tables and schema, execution plans, slow queries, branches and logs.',
   auth: connect({ connector: NEON_CONNECTOR, principalType: 'app' }),
   tools: {
     allow: [

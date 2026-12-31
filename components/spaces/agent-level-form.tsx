@@ -8,10 +8,10 @@ import type { AgentLevel } from '@/lib/agents'
 import { setAgentLevel } from '@/lib/spaces/actions'
 
 const LABELS: Record<AgentLevel, string> = {
-  disabled: 'Disabilitato',
-  administrator: 'Solo amministratore',
+  disabled: 'Disabled',
+  administrator: 'Admin only',
   team: 'Team',
-  everyone: 'Team e Cliente',
+  everyone: 'Team and client',
 }
 
 interface AgentLevelProps {
@@ -29,20 +29,18 @@ export const AgentLevelForm = ({ space, handle, name, levels, current }: AgentLe
     <ActionForm key={selected} action={setAgentLevel.bind(null, { space, agent: handle })} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="level" value={selected} />
       <Choice
-        label={`Chi può dare lavoro a ${name}`}
+        label={`Who can assign work to ${name}`}
         value={selected}
         onChange={setSelected}
         items={levels.map((value) => ({ value, label: LABELS[value] }))}
       />
       {selected !== current && (
         <button className="button primary" type="submit">
-          Salva
+          Save
         </button>
       )}
       {reduced && (
-        <output className="basis-full text-sm text-amber-800">
-          I task di chi perde il permesso si fermeranno e torneranno senza responsabile.
-        </output>
+        <output className="basis-full text-sm text-amber-800">Tasks of anyone who loses permission will stop and return unassigned.</output>
       )}
     </ActionForm>
   )

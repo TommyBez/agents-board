@@ -74,10 +74,7 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
   }
   const { can } = task
   const change = (action: ClaimChange) => {
-    run(
-      async () => await taskWork({ id: task.id, epoch: task.epoch, action }),
-      action === 'renew' ? 'Presa in carico rinnovata' : undefined
-    )
+    run(async () => await taskWork({ id: task.id, epoch: task.epoch, action }), action === 'renew' ? 'Claim renewed' : undefined)
   }
   const menu = [
     can.needs && {
@@ -103,7 +100,7 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
         },
       },
     can.held && {
-      title: 'Rilascia task',
+      title: 'Release task',
       icon: Hand,
       handleSelect: () => {
         change('release')
@@ -119,12 +116,12 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
     },
   ]
   return (
-    <section className="mx-4 mb-4 space-y-3 rounded-xl border bg-[#fafbfe] p-3.5 text-sm" aria-label="Dettagli task">
+    <section className="mx-4 mb-4 space-y-3 rounded-xl border bg-[#fafbfe] p-3.5 text-sm" aria-label="Task details">
       <div className="flex items-center gap-2">
         <TaskStateBadge {...task} />
         {menu.some(Boolean) && (
           <div className="ml-auto">
-            <Options items={menu} title="Opzioni task" disabled={pending}>
+            <Options items={menu} title="Task options" disabled={pending}>
               <Ellipsis />
             </Options>
           </div>
@@ -133,7 +130,7 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
       <StopNotice stop={task.stop} question={task.blocked?.reason}>
         {can.answerInThread && (
           <button type="button" className="button small mt-2" onClick={onAnswer}>
-            Rispondi a Dev
+            Reply to Dev
           </button>
         )}
       </StopNotice>
@@ -158,7 +155,7 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
       />
       {task.result !== null && (
         <div className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
-          <h3 className="mb-1 text-[12px] font-semibold">Risultato</h3>
+          <h3 className="mb-1 text-[12px] font-semibold">Result</h3>
           <MessageBody text={task.result} />
         </div>
       )}
@@ -181,7 +178,7 @@ export const TaskDetails = ({ task, base, dependencies, decisions, directory, ta
         }}
       />
       <p className="subtle text-[12px]">
-        Creato da {task.creator.name}
+        Created by {task.creator.name}
         {task.creator.via !== undefined && ` ${viaPerson(task.creator.via)}`}
       </p>
       <ExpectedText expected={task.expected} />
@@ -206,14 +203,14 @@ const ExpectedText = ({ expected }: Pick<ChatTask, 'expected'>) =>
   expected &&
   !expected.inBody && (
     <div>
-      <h3 className="mb-1 text-[12px] font-semibold">Risultato atteso</h3>
+      <h3 className="mb-1 text-[12px] font-semibold">Expected result</h3>
       <MessageBody text={expected.text} />
     </div>
   )
 
 const TaskDependencies = ({ dependencies, base }: Pick<TaskDetailsProps, 'dependencies' | 'base'>) => (
   <div className="space-y-1.5">
-    <h3 className="eyebrow">Dipende da</h3>
+    <h3 className="eyebrow">Depends on</h3>
     {dependencies.map((item) => (
       <ThreadLink
         key={item.id}
@@ -255,7 +252,7 @@ const Lease = ({ until }: { until: string }) => {
   return (
     <p className="subtle flex items-center gap-1.5 text-[12px] tabular-nums" title={fullDate(until)}>
       <Clock size={13} />
-      {s ? `Presa in carico per altri ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min` : 'Presa in carico scaduta'}
+      {s ? `Claimed for another ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min` : 'Claim expired'}
     </p>
   )
 }
@@ -268,27 +265,27 @@ const TaskMetadata = ({ task, tasks, onAssign }: Pick<TaskDetailsProps, 'task' |
     <div className="space-y-2.5 border-t pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <span className="text-muted-foreground block text-[11px] font-medium">Responsabile</span>
+          <span className="text-muted-foreground block text-[11px] font-medium">Assignee</span>
           <div className="mt-0.5">
             <TaskPerson task={task} />
           </div>
         </div>
         {can.assign && (
-          <button type="button" className="button small" onClick={onAssign} title="Cambia responsabile">
-            Cambia responsabile
+          <button type="button" className="button small" onClick={onAssign} title="Change assignee">
+            Change assignee
           </button>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
         <div className="min-w-0 flex-1">
-          <span className="text-muted-foreground block text-[11px] font-medium">Progetto, priorità e scadenza</span>
+          <span className="text-muted-foreground block text-[11px] font-medium">Project, priority and due date</span>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
             {task.project ? (
               <Link className="text-primary max-w-full truncate font-medium hover:underline" href={projectPath(space, task.project)}>
                 {task.project}
               </Link>
             ) : (
-              <span className="text-muted-foreground text-[12px]">Nessun progetto</span>
+              <span className="text-muted-foreground text-[12px]">No project</span>
             )}
             <span className={cn('inline-flex items-center gap-1 text-[12px] font-medium', PRIORITY_TONES[task.priority])}>
               <Flag size={12} fill="currentColor" />
@@ -299,7 +296,7 @@ const TaskMetadata = ({ task, tasks, onAssign }: Pick<TaskDetailsProps, 'task' |
                 <TaskDue task={task} due={task.due} />
               </span>
             ) : (
-              <span className="text-muted-foreground text-[12px]">Nessuna scadenza</span>
+              <span className="text-muted-foreground text-[12px]">No due date</span>
             )}
           </div>
         </div>
@@ -308,12 +305,12 @@ const TaskMetadata = ({ task, tasks, onAssign }: Pick<TaskDetailsProps, 'task' |
             className="button small"
             type="button"
             aria-expanded={fieldsOpen}
-            title="Modifica progetto, priorità e scadenza"
+            title="Edit project, priority and due date"
             onClick={() => {
               setFieldsOpen(!fieldsOpen)
             }}
           >
-            {fieldsOpen ? 'Chiudi' : 'Modifica'}
+            {fieldsOpen ? 'Close' : 'Edit'}
           </button>
         )}
       </div>

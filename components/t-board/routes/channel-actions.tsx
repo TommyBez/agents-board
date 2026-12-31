@@ -1,7 +1,7 @@
 import 'server-only'
 import { Users } from 'lucide-react'
 
-import { actors, boardExternalSync, channelMembers, directory, followed, workspaceSession } from '@/app/spazi/[space]/workspace'
+import { actors, boardExternalSync, channelMembers, directory, followed, workspaceSession } from '@/app/spaces/[space]/workspace'
 import { boardDeployment } from '@/lib/board/connection'
 
 import { ArchiveChannelButton } from '../archive-channel-button'
@@ -25,7 +25,7 @@ export const ChannelPeopleAction = async ({ space, channel }: ChannelActionProps
   }
   if (!members.isPrivate) {
     return (
-      <PeopleButton {...common} aria-label="Persone e agenti nel canale" title="Persone e agenti nel canale" className="icon-btn">
+      <PeopleButton {...common} aria-label="People and agents in the channel" title="People and agents in the channel" className="icon-btn">
         <Users />
       </PeopleButton>
     )
@@ -35,8 +35,8 @@ export const ChannelPeopleAction = async ({ space, channel }: ChannelActionProps
     <PeopleButton
       {...common}
       management={{ client: place.name, data: members, viewer: member.handle, actors: actors(space) }}
-      aria-label={`Membri di #${channel} (${count})`}
-      title="Membri e agenti nel canale"
+      aria-label={`Members of #${channel} (${count})`}
+      title="Members and agents in the channel"
       className="button small text-muted-foreground"
     >
       <Users />

@@ -4,9 +4,9 @@ import { z } from 'zod'
 import { settleTask, taskAnswer } from '../lib/task-tools'
 
 export default defineTool({
-  description: 'Completa il task di questo thread con un risultato di una riga. Usalo quando il lavoro chiesto è finito.',
-  label: { start: () => 'Chiude il task' },
-  inputSchema: z.object({ result: taskAnswer.describe('Il risultato, in una riga.') }),
+  description: 'Completes the task of this thread with a one-line result. Use it when the requested work is done.',
+  label: { start: () => 'Closes the task' },
+  inputSchema: z.object({ result: taskAnswer.describe('The result, in one line.') }),
   async execute({ result }, ctx) {
     return await settleTask(ctx.session.auth.current, { action: 'complete', text: result })
   },

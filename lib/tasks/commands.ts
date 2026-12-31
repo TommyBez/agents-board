@@ -417,7 +417,7 @@ export const askForDecision = async (
       holds: (current) => holdsClaim(actor, current),
       async hold(current) {
         const claim = await heldTask(actor, current, current.task.epoch)
-        await claim.block('In attesa del referente.', { kind: AWAITING_APPROVAL })
+        await claim.block('Waiting for the contact.', { kind: AWAITING_APPROVAL })
       },
       async writeText(channel, text) {
         await assertTaskAccess(actor, channel)

@@ -6,7 +6,7 @@ import { VERCEL_CONNECTOR } from '../../lib/dev-agent/repository'
 export default defineMcpClientConnection({
   url: 'https://mcp.vercel.com',
   description:
-    'Vercel in sola lettura: deploy e log di build, log ed errori di produzione, esecuzioni di Dev, domini e statistiche di T-Board. Gli ID del team e del progetto si trovano con list_teams e poi list_deployments.',
+    'Vercel, read-only: deployments and build logs, production logs and errors, Dev runs, domains and T-Board statistics. Team and project IDs come from list_teams, then list_deployments.',
   auth: connect({ connector: VERCEL_CONNECTOR, principalType: 'app' }),
   tools: {
     allow: [

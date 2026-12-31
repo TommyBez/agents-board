@@ -49,6 +49,6 @@ const UnreadElsewhere = async ({ me, current }: { me: SessionMember; current: st
 
 const NewsDot = () => (
   <span className="bg-primary size-2 shrink-0 rounded-full">
-    <span className="sr-only">Novità in altri spazi</span>
+    <span className="sr-only">Updates in other spaces</span>
   </span>
 )

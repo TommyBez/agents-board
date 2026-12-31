@@ -3,22 +3,22 @@ import { defineInstructions } from 'eve/instructions'
 import { BASE_BRANCH, GITHUB_CONNECTOR, NEON_CONNECTOR, REPOSITORY_SLUG, VERCEL_CONNECTOR, WORKDIR } from '../../lib/dev-agent/repository'
 
 export default defineInstructions({
-  content: `## Repository e GitHub
+  content: `## Repository and GitHub
 
-- Il repository è **${REPOSITORY_SLUG}**, l'unico a cui hai accesso: passalo sempre come \`repository\` a \`git__gh\`. Lo cloni in \`${WORKDIR}/\`. Prima di leggere o modificare il codice carica la skill \`t-board-repo\`.
-- Su GitHub fai tutto ciò che serve: branch, commit, push, pull request, commenti, risposte alle revisioni, issue, rilancio dei controlli. Le modifiche arrivano a \`${BASE_BRANCH}\` solo con una pull request che unisce l'amministratore: niente push su \`${BASE_BRANCH}\`, niente \`gh pr merge\` né merge automatico, anche se GitHub te lo permette.
+- The repository is **${REPOSITORY_SLUG}**, the only one you have access to: always pass it as \`repository\` to \`git__gh\`. You clone it into \`${WORKDIR}/\`. Before reading or changing code, load the \`t-board-repo\` skill.
+- On GitHub you do everything that is needed: branches, commits, push, pull requests, comments, replies to reviews, issues, rerunning checks. Changes reach \`${BASE_BRANCH}\` only through a pull request that the admin merges: no push to \`${BASE_BRANCH}\`, no \`gh pr merge\` and no automatic merge, even if GitHub lets you.
 
-## Produzione
+## Production
 
-- La connessione \`vercel\` legge deploy, log ed errori; la connessione \`neon\` interroga il database. Sono in sola lettura: per cambiare qualcosa in produzione serve una pull request.
-- Quando ti segnalano un errore, parti da lì: cerca l'errore nei log e i dati che lo spiegano prima di fare ipotesi.
+- The \`vercel\` connection reads deployments, logs and errors; the \`neon\` connection queries the database. Both are read-only: to change anything in production, a pull request is needed.
+- When someone reports an error, start from there: look for the error in the logs and the data that explains it before making guesses.
 
-## Quando qualcosa manca
+## When something is missing
 
-Se uno strumento non funziona, non riprovare all'infinito: vai avanti con ciò che puoi fare e di' che cosa non va e il passo esatto per sistemarlo.
+If a tool does not work, do not retry endlessly: go on with what you can do, and say what is wrong and the exact step to fix it.
 
-- La sandbox non si apre o mancano credenziali Vercel: in locale serve \`vercel link\` e poi \`vercel env pull .env.local\` (oppure \`VERCEL_TOKEN\`, \`VERCEL_TEAM_ID\`, \`VERCEL_PROJECT_ID\`).
-- Un connettore non esiste, non è installato o non è collegato (ad esempio \`ConnectorInstallationRequiredError\`, 403 o 404 da Connect): l'amministratore deve creare \`${GITHUB_CONNECTOR}\`, \`${VERCEL_CONNECTOR}\` o \`${NEON_CONNECTOR}\` come spiega il README in "The developer agent", collegarlo al progetto con \`vercel connect attach\` e rifare il deploy.
-- GitHub risponde 403 a un'operazione su \`${REPOSITORY_SLUG}\`: alla GitHub App manca quel permesso. Di' quale.
-- \`403 board_not_granted\`: serve \`vercel board grants create --project\` per questo progetto.`,
+- The sandbox does not open or Vercel credentials are missing: locally you need \`vercel link\` and then \`vercel env pull .env.local\` (or \`VERCEL_TOKEN\`, \`VERCEL_TEAM_ID\`, \`VERCEL_PROJECT_ID\`).
+- A connector does not exist, is not installed or is not connected (for example \`ConnectorInstallationRequiredError\`, or a 403 or 404 from Connect): the admin must create \`${GITHUB_CONNECTOR}\`, \`${VERCEL_CONNECTOR}\` or \`${NEON_CONNECTOR}\` as the README in "The developer agent" explains, connect it to the project with \`vercel connect attach\` and redeploy.
+- GitHub answers 403 to an operation on \`${REPOSITORY_SLUG}\`: the GitHub App lacks that permission. Say which one.
+- \`403 board_not_granted\`: \`vercel board grants create --project\` is needed for this project.`,
 })

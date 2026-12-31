@@ -29,7 +29,7 @@ const Count = async ({ me, space, depth }: UnreadCountProps) => {
   return (
     <span className="bg-primary min-w-5 shrink-0 rounded-md px-1.5 text-center text-xs leading-5 font-semibold text-white">
       <span aria-hidden>{shown}</span>
-      <span className="sr-only">{shown === '1' ? '1 non letto' : `${shown} non letti`}</span>
+      <span className="sr-only">{`${shown} unread`}</span>
     </span>
   )
 }

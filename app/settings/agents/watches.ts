@@ -4,39 +4,39 @@ import { channelPath, openPath } from '@/lib/spaces/routes'
 import type { TaskState } from '@/lib/tasks/state'
 
 const TASK_SCOPES: Record<TaskState, string> = {
-  ready: 'Task pronti',
-  waiting: 'Task in attesa',
-  claimed: 'Task in corso',
-  blocked: 'Task bloccati',
-  completed: 'Task completati',
-  canceled: 'Task annullati',
-  failed: 'Task falliti',
+  ready: 'Ready tasks',
+  waiting: 'Waiting tasks',
+  claimed: 'Tasks in progress',
+  blocked: 'Blocked tasks',
+  completed: 'Completed tasks',
+  canceled: 'Canceled tasks',
+  failed: 'Failed tasks',
 }
 
 type Watch = Awaited<ReturnType<typeof listWatches>>[number]
 
 const messageScope = ({ thread_id, roots_only }: Watch['filters']) => {
   if (thread_id !== undefined) {
-    return 'Discussione'
+    return 'Conversation'
   }
-  return roots_only === true ? 'Nuove discussioni' : 'Messaggi e risposte'
+  return roots_only === true ? 'New conversations' : 'Messages and replies'
 }
 
-const taskScope = ({ state }: Watch['filters']) => (state ? TASK_SCOPES[state] : 'Aggiornamenti task')
+const taskScope = ({ state }: Watch['filters']) => (state ? TASK_SCOPES[state] : 'Task updates')
 
 const watchState = ({ readable, suspended, failing }: Watch) => {
   if (!readable || suspended) {
-    return 'In pausa'
+    return 'Paused'
   }
-  return failing ? 'Consegna fallita' : 'Attiva'
+  return failing ? 'Delivery failed' : 'Active'
 }
 
 const watchedChannel = ({ channel, filters: { thread_id }, readable }: Watch) => {
   if (!readable) {
-    return { target: 'Canale non accessibile', href: null }
+    return { target: 'Channel not accessible', href: null }
   }
   if (channel === undefined) {
-    return { target: 'Tutti i canali accessibili', href: null }
+    return { target: 'All accessible channels', href: null }
   }
   const { name, space } = channel
   const target = `#${name}`

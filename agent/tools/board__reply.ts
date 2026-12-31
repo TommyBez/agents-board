@@ -9,12 +9,12 @@ import { openWorkspace, threadIn } from '../lib/workspace'
 
 export default defineTool({
   description: [
-    'Scrive una risposta in un thread: senza `thread`, un breve aggiornamento in quello su cui stai lavorando.',
-    'Lì la risposta finale viene pubblicata da sola: non ripeterla qui.',
+    'Writes a reply in a thread: without `thread`, a short update in the one you are working on.',
+    'There, the final answer is posted on its own: do not repeat it here.',
   ].join(' '),
-  label: { start: () => 'Scrive un aggiornamento' },
+  label: { start: () => 'Posts an update' },
   inputSchema: z.object({
-    thread: messageIdSchema.optional().describe('Un altro thread, da un ID qualsiasi dei suoi messaggi.'),
+    thread: messageIdSchema.optional().describe('Another thread, from any ID of its messages.'),
     text: z.string().trim().min(1).max(MAX_TEXT),
   }),
   async execute({ thread, text }, ctx) {

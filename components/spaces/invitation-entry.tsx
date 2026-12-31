@@ -42,7 +42,7 @@ export const InvitationEntry = ({ space, invitation, email, detail, expiry, rese
         )}
         {revocable && (
           <button type="submit" name="action" value="revoke" className="button small" aria-describedby={addressId}>
-            Revoca invito
+            Revoke invitation
           </button>
         )}
       </ActionForm>

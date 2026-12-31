@@ -12,7 +12,7 @@ interface SignOutButtonProps {
   destination?: string
 }
 
-export const SignOutButton = ({ className, label = 'Esci', icon, destination }: SignOutButtonProps) => {
+export const SignOutButton = ({ className, label = 'Sign out', icon, destination }: SignOutButtonProps) => {
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -43,11 +43,11 @@ export const SignOutButton = ({ className, label = 'Esci', icon, destination }: 
         className={className}
       >
         {icon}
-        {isSigningOut ? 'Uscita…' : label}
+        {isSigningOut ? 'Signing out…' : label}
       </button>
       {failed && (
         <span role="alert" className="text-destructive text-sm">
-          Uscita non riuscita. Riprova.
+          Sign-out failed. Try again.
         </span>
       )}
     </>

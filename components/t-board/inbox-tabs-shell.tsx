@@ -5,9 +5,9 @@ import type { InboxView } from '@/lib/inbox/model'
 import { inboxPath, threadIn } from '@/lib/spaces/routes'
 
 export const FOLDERS = [
-  { view: 'all', segment: '(tutte)', title: 'Tutti' },
-  { view: 'unread', segment: 'da-leggere', title: 'Da leggere' },
-  { view: 'snoozed', segment: 'posticipate', title: 'Posticipati' },
+  { view: 'all', segment: '(all)', title: 'All' },
+  { view: 'unread', segment: 'unread', title: 'Unread' },
+  { view: 'snoozed', segment: 'snoozed', title: 'Snoozed' },
 ] as const satisfies { view: InboxView; segment: string; title: string }[]
 
 interface InboxTabsShellProps {
@@ -18,7 +18,7 @@ interface InboxTabsShellProps {
 }
 
 export const InboxTabsShell = ({ space, current, open, unreadCount }: InboxTabsShellProps) => (
-  <nav className="bg-muted inline-flex rounded-lg p-1" aria-label="Filtra posta">
+  <nav className="bg-muted inline-flex rounded-lg p-1" aria-label="Filter inbox">
     {FOLDERS.map(({ view, title }) => (
       <Link
         key={view}

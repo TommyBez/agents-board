@@ -21,12 +21,12 @@ interface Refused {
   error: string
 }
 
-const onboarded = (me: SessionUser): SessionMember | string => (me.onboarded ? me : 'Completa prima il tuo profilo.')
+const onboarded = (me: SessionUser): SessionMember | string => (me.onboarded ? me : 'Complete your profile first.')
 
 const admitted: { [G in Gate]: (me: SessionUser) => Gates[G] | string } = {
   account: (me) => me,
   onboarded,
-  administrator: (me) => (me.isAdmin ? onboarded(me) : 'Operazione riservata all’amministratore.'),
+  administrator: (me) => (me.isAdmin ? onboarded(me) : 'Only the admin can do this.'),
 }
 
 export const attemptAction = async <Result extends ActionResult>(
@@ -52,7 +52,7 @@ export const runAction = async <Allowed extends Gate, Result extends ActionResul
 ): Promise<Result | Refused> =>
   await attemptAction<Result | Refused>(async () => {
     const me = await getSessionUser()
-    const outcome = me ? admitted[gate](me) : 'La sessione è scaduta. Accedi di nuovo.'
+    const outcome = me ? admitted[gate](me) : 'Your session has expired. Sign in again.'
     return typeof outcome === 'string' ? { ok: false, error: outcome } : await operation(outcome)
   }, failure)
 
@@ -65,7 +65,7 @@ export const runInSpace = async <Result extends ActionResult>(
     'onboarded',
     async (me) => {
       const session = await openSession(me, space)
-      return session ? await operation(session) : { ok: false, error: 'Spazio non disponibile.' }
+      return session ? await operation(session) : { ok: false, error: 'Space not available.' }
     },
     failure
   )

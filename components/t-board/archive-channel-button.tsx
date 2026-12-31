@@ -17,8 +17,8 @@ export const ArchiveChannelButton = ({ channel, className }: { channel: string; 
         type="button"
         className={cn('icon-btn', className)}
         onClick={dialog.handleShow}
-        aria-label={`Archivia #${channel}`}
-        title="Archivia canale"
+        aria-label={`Archive #${channel}`}
+        title="Archive channel"
         aria-haspopup="dialog"
       >
         <Archive />
@@ -27,12 +27,12 @@ export const ArchiveChannelButton = ({ channel, className }: { channel: string; 
         <ConfirmDialog
           key={dialog.key}
           open={dialog.open}
-          title={`Archiviare #${channel}?`}
-          confirm="Archivia canale"
+          title={`Archive #${channel}?`}
+          confirm="Archive channel"
           action={async () => await archiveChannel({ space, channel, leaving: true })}
           onClose={dialog.handleClose}
         >
-          Il canale sarà nascosto a tutti. Gli invii programmati verranno annullati.
+          The channel will be hidden from everyone. Scheduled messages will be canceled.
         </ConfirmDialog>
       )}
     </>

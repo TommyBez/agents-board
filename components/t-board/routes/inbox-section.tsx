@@ -1,5 +1,5 @@
 import 'server-only'
-import { inbox } from '@/app/spazi/[space]/workspace'
+import { inbox } from '@/app/spaces/[space]/workspace'
 import { LiveUpdates } from '@/components/ui/live-updates'
 import type { InboxView } from '@/lib/inbox/model'
 

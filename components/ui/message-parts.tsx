@@ -28,7 +28,7 @@ export const MessageAttachments = ({ message, files }: MessageAttachmentsProps) 
           </span>
           <span className="min-w-0">
             <span className="block max-w-[190px] truncate font-medium">{file.name}</span>
-            <span className="text-muted-foreground block text-xs">{formatFileSize(file.size, 'it')}</span>
+            <span className="text-muted-foreground block text-xs">{formatFileSize(file.size, 'en-GB')}</span>
           </span>
           <Download size={15} className="text-muted-foreground ml-auto shrink-0" />
         </a>

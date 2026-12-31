@@ -20,7 +20,7 @@ export const ProjectCards = ({ projects }: { projects: ProjectOverview[] }) => {
     <section aria-labelledby={headingId} className="space-y-3">
       <div className="flex items-baseline gap-2">
         <h2 id={headingId} className="text-[15px] font-semibold tracking-[-.015em]">
-          Progetti
+          Projects
         </h2>
         <span className="text-muted-foreground text-xs font-medium tabular-nums">{projects.length}</span>
       </div>
@@ -61,15 +61,15 @@ const ProjectCard = ({ project: { name, total, done, progress, blocked, nextDue 
       </span>
       <span className="text-muted-foreground flex items-center gap-2 text-[12px]">
         <span>
-          {done} di {total} completati
+          {done} of {total} completed
         </span>
         {blocked > 0 ? (
-          <span className="text-destructive ml-auto font-medium">{blocked} da verificare</span>
+          <span className="text-destructive ml-auto font-medium">{blocked} to review</span>
         ) : (
           nextDue && (
             <time
               dateTime={nextDue}
-              title="Prossima scadenza"
+              title="Next due date"
               className={cn('ml-auto inline-flex items-center gap-1', nextDue < (today ?? '') && 'text-destructive font-medium')}
             >
               <CalendarDays size={13} />
@@ -97,12 +97,12 @@ export const ProjectStatus = ({ items }: { items: ChatTask[] }) => {
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
           <span className="font-medium tabular-nums">
-            {done} di {total} completati
+            {done} of {total} completed
           </span>
-          {blocked > 0 && <span className="text-destructive font-medium">{blocked} da verificare</span>}
+          {blocked > 0 && <span className="text-destructive font-medium">{blocked} to review</span>}
         </div>
         <div className="relative">
-          <progress className="sr-only" aria-label="Avanzamento" value={progress} max={100} />
+          <progress className="sr-only" aria-label="Progress" value={progress} max={100} />
           <div className="bg-muted h-1.5 rounded-full" aria-hidden>
             <div
               className={cn('h-full rounded-full transition-[width]', progress === 100 ? 'bg-emerald-500' : 'bg-primary')}

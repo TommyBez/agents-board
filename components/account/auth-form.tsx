@@ -18,22 +18,22 @@ import {
 } from '@/lib/accounts/credentials'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { authClient } from '@/lib/auth-client'
-import { durationInItalian } from '@/lib/dates'
+import { durationInWords } from '@/lib/dates'
 
 import { AuthCard, FIELD_CLASS, FieldLabel, FormError, LINK_CLASS, PRIMARY_BUTTON } from './form-ui'
 
-const duration = durationInItalian(SIGN_IN_CODE.expiresInSeconds * 1000)
-const tooMany = 'Troppi tentativi. Attendi prima di riprovare.'
+const duration = durationInWords(SIGN_IN_CODE.expiresInSeconds * 1000)
+const tooMany = 'Too many attempts. Wait before trying again.'
 const errors: Record<string, string> = {
   [INVITE_REQUIRED.code]: INVITE_REQUIRED.message,
   [ACCOUNT_SUSPENDED.code]: ACCOUNT_SUSPENDED.message,
-  [EMAIL_UNAVAILABLE.code]: 'Al momento non possiamo inviare codici. Riprova tra poco o contatta l’amministratore.',
-  INVALID_EMAIL: 'Controlla l’indirizzo email.',
-  INVALID_OTP: 'Il codice non è valido. Controlla l’ultima email ricevuta o richiedi un nuovo codice.',
-  OTP_EXPIRED: 'Il codice è scaduto. Richiedine uno nuovo.',
-  TOO_MANY_ATTEMPTS: 'Hai esaurito i tentativi. Richiedi un nuovo codice.',
+  [EMAIL_UNAVAILABLE.code]: 'We can’t send codes right now. Try again shortly or contact the admin.',
+  INVALID_EMAIL: 'Check the email address.',
+  INVALID_OTP: 'The code isn’t valid. Check the latest email you received or request a new code.',
+  OTP_EXPIRED: 'The code has expired. Request a new one.',
+  TOO_MANY_ATTEMPTS: 'You’ve run out of attempts. Request a new code.',
   TOO_MANY_REQUESTS: tooMany,
-  invalid_signature: 'La richiesta di autorizzazione è scaduta. Riapri il collegamento dall’applicazione.',
+  invalid_signature: 'The authorization request has expired. Reopen the link from the app.',
 }
 
 type Request = 'send' | 'verify'
@@ -100,17 +100,17 @@ const useCooldown = (onElapsed: () => void) => {
 
 const emailHeading = (invite: Invite | undefined, authorizingAgent: boolean) => {
   if (!invite) {
-    return { title: authorizingAgent ? 'Accedi per collegare l’agente' : 'Accedi a T-Board' }
+    return { title: authorizingAgent ? 'Sign in to connect the agent' : 'Sign in to T-Board' }
   }
   return { step: invite.firstAccess ? (1 as const) : undefined, title: invite.title, subtitle: invite.summary }
 }
 
 const codeHeading = (email: string, invite?: Invite) => ({
   step: invite?.firstAccess === true ? (2 as const) : undefined,
-  title: 'Controlla la tua email',
+  title: 'Check your email',
   subtitle: (
     <>
-      {invite ? 'Codice inviato a ' : 'Se hai un account, riceverai un codice a '}
+      {invite ? 'Code sent to ' : 'If you have an account, you’ll receive a code at '}
       <strong className="text-foreground font-semibold wrap-anywhere">{email}</strong>.
     </>
   ),
@@ -147,7 +147,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
       setError(tooMany)
       return
     }
-    setError(errors[code] ?? 'Non è stato possibile continuare. Riprova tra poco.')
+    setError(errors[code] ?? 'We couldn’t continue. Try again shortly.')
   }
 
   const requestCode = async () => {
@@ -167,7 +167,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
     if (codeSent) {
       controller.focus()
     }
-    setNotice(codeSent ? 'Nuovo codice richiesto. Usa solo il più recente.' : '')
+    setNotice(codeSent ? 'New code requested. Use only the latest one.' : '')
     cooldown.start(SIGN_IN_CODE.resendInSeconds)
   }
 
@@ -181,7 +181,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
     try {
       await requestCode()
     } catch {
-      setError('Invio non riuscito. Controlla la connessione e riprova.')
+      setError('Sending failed. Check your connection and try again.')
     }
     setPending(null)
   }
@@ -215,7 +215,7 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
       router.replace(next)
       router.refresh()
     } catch {
-      setError('Accesso non confermato. Controlla la connessione e riprova.')
+      setError('Sign-in not confirmed. Check your connection and try again.')
       setPending(null)
     }
   }
@@ -255,17 +255,17 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
             <SubmitButton
               disabled={busy || verifyingLimited || otp.length !== SIGN_IN_CODE.length}
               pending={pending === 'verify'}
-              pendingLabel="Verifica…"
+              pendingLabel="Verifying…"
               limited={verifyingLimited}
               seconds={seconds}
             >
-              {invite || authorizingAgent ? 'Verifica e continua' : 'Accedi'}
+              {invite || authorizingAgent ? 'Verify and continue' : 'Sign in'}
             </SubmitButton>
           </>
         ) : (
           <>
             <EmailField
-              label={invite ? 'Email dell’invito' : 'Email'}
+              label={invite ? 'Invitation email' : 'Email'}
               value={email}
               readOnly={Boolean(invite) || busy}
               onChange={(value) => {
@@ -277,11 +277,11 @@ export const AuthForm = ({ next, authorizingAgent = false, invite }: AuthFormPro
             <SubmitButton
               disabled={busy || requestsLimited}
               pending={busy}
-              pendingLabel="Invio…"
+              pendingLabel="Sending…"
               limited={requestsLimited}
               seconds={seconds}
             >
-              Invia il codice
+              Send code
             </SubmitButton>
           </>
         )}
@@ -312,7 +312,7 @@ interface SubmitButtonProps {
 }
 
 const SubmitButton = ({ disabled, pending, pendingLabel, limited, seconds, children }: SubmitButtonProps) => {
-  const label = limited && seconds > 0 ? `Riprova tra ${seconds} s` : children
+  const label = limited && seconds > 0 ? `Try again in ${seconds} s` : children
   return (
     <button type="submit" disabled={disabled} className={PRIMARY_BUTTON}>
       {pending ? pendingLabel : label} <ArrowRight aria-hidden />
@@ -339,7 +339,7 @@ const EmailField = ({ label, value, readOnly, onChange }: EmailFieldProps) => (
       autoComplete="email"
       autoCapitalize="none"
       spellCheck={false}
-      placeholder="nome@azienda.it"
+      placeholder="name@company.com"
       value={value}
       readOnly={readOnly}
       onChange={(event) => {
@@ -363,10 +363,10 @@ interface CodeFieldProps {
 const CodeField = ({ value, controller, busy, invalid, onChange, onChangeEmail, children }: CodeFieldProps) => (
   <div className="flex min-w-0 flex-col gap-2.5">
     <div className="flex items-center justify-between gap-2">
-      <FieldLabel htmlFor="otp">Codice a {SIGN_IN_CODE.length} cifre</FieldLabel>
+      <FieldLabel htmlFor="otp">{SIGN_IN_CODE.length}-digit code</FieldLabel>
       {onChangeEmail && (
         <button type="button" className={`${LINK_CLASS} text-sm`} disabled={busy} onClick={onChangeEmail}>
-          Cambia email
+          Change email
         </button>
       )}
     </div>
@@ -414,17 +414,17 @@ interface ResendCodeProps {
 }
 
 const ResendCode = ({ busy, sending, seconds, onResend }: ResendCodeProps) => {
-  const label = seconds ? `Invia di nuovo tra ${seconds} s` : 'Invia un nuovo codice'
+  const label = seconds ? `Send again in ${seconds} s` : 'Send a new code'
   return (
     <div className="text-muted-foreground text-sm leading-relaxed">
-      <p id="otp-help">Il codice vale {duration}.</p>
+      <p id="otp-help">The code is valid for {duration}.</p>
       <button
         type="button"
         className={`${LINK_CLASS} disabled:text-muted-foreground min-h-9`}
         disabled={busy || seconds > 0}
         onClick={onResend}
       >
-        {sending ? 'Invio…' : label}
+        {sending ? 'Sending…' : label}
       </button>
     </div>
   )
@@ -432,9 +432,9 @@ const ResendCode = ({ busy, sending, seconds, onResend }: ResendCodeProps) => {
 
 const FirstAccess = () => (
   <p className="text-muted-foreground text-sm">
-    Non hai un invito?{' '}
+    Don’t have an invitation?{' '}
     <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
-      Richiedilo
+      Request one
     </Link>
   </p>
 )

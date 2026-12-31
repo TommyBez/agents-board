@@ -5,26 +5,26 @@ import { openChannel } from '../../lib/testing/web/space-fixtures.mjs'
 import { article, button, chooseOption, clientSpace, DESKTOP, details, heading, newTask } from './client-space.mjs'
 import { checkLayout, toast, visible } from './helpers.mjs'
 
-const QUESTION = 'Posso usare “Guida rapida”?'
+const QUESTION = 'Can I use “Quick guide”?'
 
 const ask = async (page) => {
-  await button(details(page), 'Prendi in carico').click()
-  const request = await chooseOption(page, 'Chiedi una decisione')
-  await request.getByText('Decide @anna · Aurora', { exact: true }).waitFor()
-  await request.getByLabel('Domanda').fill(QUESTION)
-  await request.getByLabel('Che cosa succede se conferma?').fill('Userò la versione concordata nella bozza.')
-  await button(request, 'Chiedi e sospendi il task').click()
+  await button(details(page), 'Claim').click()
+  const request = await chooseOption(page, 'Ask for a decision')
+  await request.getByText('@anna decides · Aurora', { exact: true }).waitFor()
+  await request.getByLabel('Question').fill(QUESTION)
+  await request.getByLabel('What happens if they confirm?').fill('I will use the version agreed in the draft.')
+  await button(request, 'Ask and pause the task').click()
   await request.waitFor({ state: 'hidden' })
 }
 
 const answerTask = async (client, studio) => {
-  await button(details(client), 'Rispondi e sblocca').click()
-  const answer = client.getByRole('dialog', { name: 'Rispondi e sblocca' })
-  await answer.getByLabel('Risposta nella conversazione').fill('No, solo in italiano.')
-  await button(answer, 'Rispondi e sblocca').click()
+  await button(details(client), 'Reply and unblock').click()
+  const answer = client.getByRole('dialog', { name: 'Reply and unblock' })
+  await answer.getByLabel('Reply in the conversation').fill('No, only in Italian.')
+  await button(answer, 'Reply and unblock').click()
   await answer.waitFor({ state: 'hidden' })
   await studio.clock.fastForward(1000)
-  await article(studio, 'No, solo in italiano.').waitFor()
+  await article(studio, 'No, only in Italian.').waitFor()
 }
 
 test(
@@ -32,53 +32,53 @@ test(
   { timeout: 240_000 },
   async (t) => {
     const { app, studio, aurora: path, client } = await clientSpace(t)
-    await openChannel(client, 'testi')
+    await openChannel(client, 'copy')
     await Promise.all([client.clock.install(), studio.clock.install()])
-    const task = await newTask(client, `${path}/c/testi`, {
-      text: 'Riscrivi il titolo della guida',
-      expected: 'Un titolo breve',
+    const task = await newTask(client, `${path}/c/copy`, {
+      text: 'Rewrite the title of the guide',
+      expected: 'A short title',
       assignee: /@giulia/u,
     })
     await studio.goto(task)
-    await visible(studio.getByText('Risultato atteso · Un titolo breve')).first().waitFor()
+    await visible(studio.getByText('Expected result · A short title')).first().waitFor()
     await ask(studio)
     await client.clock.fastForward(1000)
     await heading(client, QUESTION).waitFor()
-    await details(client).getByText('Decidi tu', { exact: true }).waitFor()
+    await details(client).getByText('You decide', { exact: true }).waitFor()
     await details(client).getByText('@anna · Aurora', { exact: true }).waitFor()
-    assert.equal(await button(client, 'Ritira la richiesta').count(), 0)
+    assert.equal(await button(client, 'Withdraw request').count(), 0)
     await checkLayout(client, 'space-decision')
     await client.setViewportSize(DESKTOP)
-    await button(details(studio), 'Ritira la richiesta').click()
-    await details(studio).getByRole('checkbox', { name: 'Il task torna da fare, senza una decisione.' }).check()
-    await button(details(studio), 'Conferma').click()
+    await button(details(studio), 'Withdraw request').click()
+    await details(studio).getByRole('checkbox', { name: 'The task returns to To do, without a decision.' }).check()
+    await button(details(studio), 'Confirm').click()
     await client.clock.fastForward(1000)
     await heading(client, QUESTION).waitFor({ state: 'detached' })
 
-    await button(details(studio), 'Prendi in carico').click()
-    const question = await chooseOption(studio, 'Fai una domanda')
-    await question.getByLabel('Che cosa ti serve sapere?').fill('Il titolo va anche in inglese?')
-    await button(question, 'Fai una domanda').click()
+    await button(details(studio), 'Claim').click()
+    const question = await chooseOption(studio, 'Ask a question')
+    await question.getByLabel('What do you need to know?').fill('Does the title also need to be in English?')
+    await button(question, 'Ask a question').click()
     await client.clock.fastForward(1000)
-    await visible(details(client).getByText('Il titolo va anche in inglese?', { exact: true }))
+    await visible(details(client).getByText('Does the title also need to be in English?', { exact: true }))
       .first()
       .waitFor()
     await answerTask(client, studio)
 
     await ask(studio)
     await client.clock.fastForward(1000)
-    await details(client).getByText('Confermo la proposta', { exact: true }).click()
-    await button(details(client), 'Rispondi e riprendi').click()
-    await toast(client, 'Risposta registrata. Il task può ripartire.').waitFor()
+    await details(client).getByText('Confirm the proposal', { exact: true }).click()
+    await button(details(client), 'Reply and resume').click()
+    await toast(client, 'Answer recorded. The task can resume.').waitFor()
     await studio.clock.fastForward(1000)
-    await button(details(studio), 'Prendi in carico').click()
-    await button(details(studio), 'Completa').click()
-    const complete = studio.getByRole('dialog', { name: 'Completa task' })
-    await complete.getByPlaceholder('Risultato o link…').fill('Titolo rivisto · Guida rapida')
-    await button(complete, 'Completa task').click()
+    await button(details(studio), 'Claim').click()
+    await button(details(studio), 'Complete').click()
+    const complete = studio.getByRole('dialog', { name: 'Complete task' })
+    await complete.getByPlaceholder('Result or link…').fill('Revised title · Quick guide')
+    await button(complete, 'Complete task').click()
     await client.clock.fastForward(1000)
-    await details(client).getByText('Fatto', { exact: true }).waitFor()
-    await details(client).getByText('Titolo rivisto · Guida rapida', { exact: true }).waitFor()
+    await details(client).getByText('Done', { exact: true }).waitFor()
+    await details(client).getByText('Revised title · Quick guide', { exact: true }).waitFor()
     await checkLayout(client, 'space-result')
     await client.setViewportSize(DESKTOP)
     assert.deepEqual(app.errors, [])

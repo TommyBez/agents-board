@@ -23,13 +23,13 @@ export const Welcome = ({ greeting }: { greeting: Promise<Greeting | null> }) =>
   const { name, purpose, contacts } = shown
   return (
     <section
-      aria-label="Benvenuto"
+      aria-label="Welcome"
       className="mx-3 mt-2 max-h-[45dvh] shrink-0 space-y-3 overflow-y-auto rounded-2xl border border-[#d6defd] bg-[#edf1ff] p-4 wrap-anywhere sm:mx-6 sm:p-5"
     >
       <header className="flex items-start justify-between gap-2">
-        <h2 className="text-lg font-semibold tracking-tight">Ciao {name}</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Hi {name}</h2>
         <ActionForm action={closeWelcome.bind(null, { space })}>
-          <button type="submit" className="icon-btn" aria-label="Chiudi benvenuto" title="Chiudi benvenuto">
+          <button type="submit" className="icon-btn" aria-label="Close welcome message" title="Close welcome message">
             <X aria-hidden />
           </button>
         </ActionForm>
@@ -37,7 +37,7 @@ export const Welcome = ({ greeting }: { greeting: Promise<Greeting | null> }) =>
       <p className="text-secondary-foreground text-[15px] leading-relaxed">{purpose}</p>
       {contacts.length > 0 && (
         <div className="space-y-2 rounded-xl bg-white/70 p-3">
-          <h3 className="text-sm font-semibold">Chi risponde</h3>
+          <h3 className="text-sm font-semibold">Who replies</h3>
           <ul className="grid gap-2 md:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
             {contacts.map((contact) => (
               <li key={contact.handle}>

@@ -82,25 +82,25 @@ export interface PlanInput {
   steps: PlanStep[]
 }
 
-const DEV_NOT_STARTED = `Attività salvate. Per avviare Dev usa «${RETRY_WITH_DEV}» appena il task è pronto.`
+const DEV_NOT_STARTED = `Tasks saved. To start Dev, use “${RETRY_WITH_DEV}” as soon as the task is ready.`
 
 export const planTasks = async (input: PlanInput, session: SpaceSession): Promise<ActionResult> => {
   const parsed = planSchema.safeParse(input)
   if (!parsed.success) {
-    return { ok: false, error: 'Controlla testo, scadenze e dipendenze del piano.' }
+    return { ok: false, error: 'Check the text, due dates and dependencies of the plan.' }
   }
   const { clientId, steps } = parsed.data
   const channel = session.access.named(parsed.data.channel)?.path
   if (channel === undefined) {
-    return { ok: false, error: 'Canale non trovato.' }
+    return { ok: false, error: 'Channel not found.' }
   }
   const actor = taskActor(session, channel)
   return await worded(
     {
-      invalid_assignee: 'Una persona o un agente non è più disponibile in questo canale.',
-      invalid_needs: 'Puoi scegliere solo altre attività dello stesso canale.',
-      not_found: 'Puoi scegliere solo altre attività dello stesso canale.',
-      not_a_task: 'Puoi scegliere solo altre attività dello stesso canale.',
+      invalid_assignee: 'A person or agent is no longer available in this channel.',
+      invalid_needs: 'You can only choose other tasks in the same channel.',
+      not_found: 'You can only choose other tasks in the same channel.',
+      not_a_task: 'You can only choose other tasks in the same channel.',
     },
     async () => {
       const batch = await planBatch(
@@ -114,7 +114,7 @@ export const planTasks = async (input: PlanInput, session: SpaceSession): Promis
   )
 }
 
-export const UNAVAILABLE = 'Conversazione non disponibile o già convertita.'
+export const UNAVAILABLE = 'Conversation unavailable or already converted.'
 
 export const convertToTask = async (
   actor: TaskActor,
@@ -123,19 +123,19 @@ export const convertToTask = async (
 ): Promise<ActionResult> => {
   const expected = input.expected.trim()
   if (expected.length > MAX_EXPECTED_LABEL) {
-    return { ok: false, error: `Scrivi il risultato atteso in un massimo di ${MAX_EXPECTED_LABEL} caratteri.` }
+    return { ok: false, error: `Write the expected result in at most ${MAX_EXPECTED_LABEL} characters.` }
   }
   return await worded(
     {
       not_a_root: UNAVAILABLE,
       already_a_task: UNAVAILABLE,
-      invalid_assignee: 'Assegnatario non disponibile.',
+      invalid_assignee: 'Assignee unavailable in this channel.',
     },
     async () => {
       const { assignee } = input
       const created = await promoteThread(actor, original, original.id, { needs: [], assignee, labels: expectedLabel(expected) })
       const startWarning = created.devStarted ? undefined : DEV_NOT_STARTED
-      const warning = created.labeled ? startWarning : 'Task creato. Verifica assegnazione e risultato atteso nel thread.'
+      const warning = created.labeled ? startWarning : 'Task created. Check the assignee and expected result in the conversation.'
       return { ok: true, id: created.task.id, ...(warning && { warning }) }
     }
   )
@@ -161,7 +161,7 @@ export const updateFields = async (
 }
 
 export const updateNeeds = async (actor: TaskActor, root: TaskRoot, needs: string[]): Promise<ActionResult> => {
-  const refused = 'Non puoi modificare le dipendenze di questo task.'
+  const refused = 'You cannot change the dependencies of this task.'
   const wording = {
     task_not_owned: refused,
     task_claimed: refused,
@@ -176,8 +176,8 @@ export const updateNeeds = async (actor: TaskActor, root: TaskRoot, needs: strin
 }
 
 export const cancel = async (actor: TaskActor, root: TaskRoot, reads?: boolean): Promise<ActionResult> =>
-  await worded({ task_not_owned: 'Solo chi ha creato il task o il gestore può annullarlo.' }, async () => {
-    await cancelTask(actor, root, `Annullato da @${actor.person.handle}.`, reads)
+  await worded({ task_not_owned: 'Only the creator of the task or the manager can cancel it.' }, async () => {
+    await cancelTask(actor, root, `Canceled by @${actor.person.handle}.`, reads)
     return { ok: true }
   })
 
@@ -225,12 +225,12 @@ const WORK_STEPS: Record<StepAction, (actor: TaskActor, root: TaskRoot, epoch: n
   },
 }
 
-const NOTICE_UNCONFIRMED = 'Task fermo. Avviso non confermato, controlla la conversazione.'
+const NOTICE_UNCONFIRMED = 'Task paused. The notice was not confirmed; check the conversation.'
 
 const sendQuestion = async (actor: TaskActor, root: TaskRoot, input: InputFor<'question'>): Promise<ActionResult> => {
   const question = input.text.trim()
   if (!question || question.length > MAX_TASK_RESULT) {
-    return { ok: false, error: `Scrivi la domanda in un massimo di ${MAX_TASK_RESULT} caratteri.` }
+    return { ok: false, error: `Write the question in at most ${MAX_TASK_RESULT} characters.` }
   }
   const { reply } = await askQuestion(actor, root, { question, epoch: input.epoch })
   return { ok: true, ...(reply === null && { warning: NOTICE_UNCONFIRMED }) }
@@ -238,8 +238,8 @@ const sendQuestion = async (actor: TaskActor, root: TaskRoot, input: InputFor<'q
 
 const ANSWERED: Record<Awaited<ReturnType<typeof unblockTask>>['outcome'], ActionResult> = {
   unblocked: { ok: true },
-  changed: { ok: true, warning: 'Risposta inviata. Il task è cambiato, verifica lo stato prima di sbloccarlo.' },
-  unconfirmed: { ok: true, warning: 'Risposta inviata. Verifica lo stato del task e, se necessario, sbloccalo.' },
+  changed: { ok: true, warning: 'Reply sent. The task has changed; check its status before unblocking it.' },
+  unconfirmed: { ok: true, warning: 'Reply sent. Check the task status and unblock it if needed.' },
 }
 
 const answerQuestion = async (actor: TaskActor, root: TaskRoot, input: InputFor<'answer'>): Promise<ActionResult> => {
@@ -248,7 +248,7 @@ const answerQuestion = async (actor: TaskActor, root: TaskRoot, input: InputFor<
   }
   const text = input.text.trim()
   if (!text || text.length > MAX_TASK_RESULT || !CLIENT_ID_PATTERN.test(input.clientId)) {
-    return { ok: false, error: 'Controlla la risposta.' }
+    return { ok: false, error: 'Check the reply.' }
   }
   const answer = { id: idempotentMessageId(actor.person.userId, input.clientId), text }
   const { outcome } = await unblockTask(actor, root, { epoch: input.epoch, answer })
@@ -256,9 +256,9 @@ const answerQuestion = async (actor: TaskActor, root: TaskRoot, input: InputFor<
 }
 
 const completeWithResult = async (actor: TaskActor, root: TaskRoot, input: InputFor<'complete'>): Promise<ActionResult> => {
-  const result = input.text.trim() || `Fatto da @${actor.person.handle}.`
+  const result = input.text.trim() || `Done by @${actor.person.handle}.`
   if (result.length > MAX_TASK_RESULT) {
-    return { ok: false, error: 'Accorcia il risultato.' }
+    return { ok: false, error: 'Shorten the result.' }
   }
   await completeNow(actor, root, result, input.epoch)
   return { ok: true }
@@ -285,7 +285,7 @@ export const workOnTask = async (actor: TaskActor, root: TaskRoot, input: WorkIn
 }
 
 const proposalSchema = z.object({
-  side: z.enum(SIDES, 'Indica a chi spetta la decisione.'),
+  side: z.enum(SIDES, 'Say who should make the decision.'),
   question: z.string(),
   consequence: z.string(),
 })
@@ -307,19 +307,19 @@ export const ask = async (
     return { ok: false, error: parsed.error.issues[0].message }
   }
   const { notified } = await askForDecision(actor, root, { ...parsed.data, epoch, replaces })
-  return notified ? { ok: true, notice: 'Task fermo fino alla decisione.' } : { ok: true, warning: NOTICE_UNCONFIRMED }
+  return notified ? { ok: true, notice: 'Task paused until the decision.' } : { ok: true, warning: NOTICE_UNCONFIRMED }
 }
 
 const DELIVERED: Record<Delivery, string> = {
-  revision: 'Modifiche richieste. Il task resta fermo.',
-  resumed: 'Risposta registrata. Il task può ripartire.',
-  answered: 'Decisione registrata · ripresa in attesa',
-  superseded: 'Il contenuto è cambiato. Serve una nuova decisione.',
-  withdrawn: 'Richiesta ritirata. Il task è di nuovo da fare.',
+  revision: 'Changes requested. The task stays paused.',
+  resumed: 'Answer recorded. The task can resume.',
+  answered: 'Decision recorded · resume pending',
+  superseded: 'The content has changed. A new decision is needed.',
+  withdrawn: 'Request withdrawn. The task is back in To do.',
 }
 
 export const withdraw = async (actor: TaskActor, root: TaskRoot, epoch: number, reads?: boolean): Promise<ActionResult> =>
-  await worded({ task_not_owned: 'Solo chi ha chiesto la decisione o il gestore può ritirarla.' }, async () => {
+  await worded({ task_not_owned: 'Only the person who asked for the decision or the manager can withdraw it.' }, async () => {
     await withdrawRequest(actor, root, epoch, reads)
     return { ok: true, notice: DELIVERED.withdrawn }
   })

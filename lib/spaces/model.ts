@@ -1,5 +1,5 @@
 import type { AuthorKind, WorkspaceActor } from '../types'
-import { INTERNAL, isShared } from './identity'
+import { isShared } from './identity'
 import type { Side } from './identity'
 
 export type SpaceStatus = 'draft' | 'active' | 'paused' | 'archived'
@@ -19,13 +19,13 @@ export interface Space {
 export type SpaceOption = Pick<Space, 'id' | 'name' | 'path' | 'side'>
 export const spaceTitle = (space: Pick<Space, 'id' | 'name'>) => {
   if (!isShared(space)) {
-    return 'Interno'
+    return 'Internal'
   }
-  return space.name.toLowerCase() === INTERNAL ? `${space.name} · Condiviso` : space.name
+  return space.name.toLowerCase() === 'internal' ? `${space.name} · Shared` : space.name
 }
-export const SIDE_NAME: Record<Side, string> = { team: 'Team', client: 'Cliente' }
+export const SIDE_NAME: Record<Side, string> = { team: 'Team', client: 'Client' }
 export const sideTitle = (side: Side, client: string): string => (side === 'client' ? client : 'Team')
-export const spaceState = { draft: 'Bozza', active: 'Attivo', paused: 'Sospeso', archived: 'Archiviato' } as const
+export const spaceState = { draft: 'Draft', active: 'Active', paused: 'Suspended', archived: 'Archived' } as const
 export class SpaceError extends Error {
   constructor(message: string) {
     super(message)

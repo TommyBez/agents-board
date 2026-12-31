@@ -31,8 +31,8 @@ import type { Channel } from './visibility'
 
 type Place = Pick<Space, 'id' | 'path' | 'side' | 'manager'>
 
-const MISSING = 'Canale non trovato.'
-const MANAGER_ONLY = 'Operazione riservata al gestore.'
+const MISSING = 'Channel not found.'
+const MANAGER_ONLY = 'Only the manager can do this.'
 
 export type Opening = { ok: true; channel: Channel } | { ok: false; reason: 'name_taken' | 'team_only' }
 
@@ -127,10 +127,10 @@ export const removeFromChannel = async (
   const { path, ownerUserId, members, isMember } = channel
   const target = members.find((person) => person.handle === handle)?.userId
   if (target === undefined) {
-    throw new SpaceError(`Nessuna persona con handle ${handle} in questo canale.`)
+    throw new SpaceError(`No one with handle ${handle} in this channel.`)
   }
   if (!mayRemoveFromChannel({ userId, manager: space.manager, isMember }, { ownerUserId, target })) {
-    throw new SpaceError('Solo chi ha creato il canale e il gestore possono rimuovere altre persone.')
+    throw new SpaceError('Only the channel creator and the manager can remove other people.')
   }
   await db.delete(channelMember).where(and(eq(channelMember.path, path), eq(channelMember.userId, target)))
   return { left: target === userId, stopped: await settleDeparture(space, target, new Set([path])) }
@@ -150,7 +150,7 @@ const managedChannel = async (space: Place, name: string): Promise<string> => {
 export const archiveChannel = async (userId: string, space: Place, name: string): Promise<{ stopped: boolean }> => {
   const path = await managedChannel(space, name)
   if (!mayArchiveChannel(space, name)) {
-    throw new SpaceError(`#${HOME_CHANNEL} non si può archiviare.`)
+    throw new SpaceError(`#${HOME_CHANNEL} can’t be archived.`)
   }
   await db.insert(archivedChannel).values({ path, archivedBy: userId }).onConflictDoNothing()
   return {
@@ -164,7 +164,7 @@ export const restoreChannel = async (space: Place, name: string): Promise<void> 
   const path = await managedChannel(space, name)
   const restored = await db.delete(archivedChannel).where(eq(archivedChannel.path, path)).returning({ path: archivedChannel.path })
   if (!restored.length) {
-    throw new SpaceError('Questo canale non è archiviato.')
+    throw new SpaceError('This channel is not archived.')
   }
 }
 

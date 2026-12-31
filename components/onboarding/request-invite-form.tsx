@@ -11,11 +11,11 @@ import type { FormAction } from '@/components/ui/action-form'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { ADMIN_ACCESS_TTL_MS, HONEYPOT, INVITE_REQUEST_LIMITS } from '@/lib/accounts/invite-limits'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
-import { durationInItalian } from '@/lib/dates'
+import { durationInWords } from '@/lib/dates'
 
 const Honeypot = () => (
   <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-    <label htmlFor={HONEYPOT}>Sito web</label>
+    <label htmlFor={HONEYPOT}>Website</label>
     <input id={HONEYPOT} name={HONEYPOT} type="text" tabIndex={-1} autoComplete="off" />
   </div>
 )
@@ -27,11 +27,11 @@ export const RequestInviteForm = ({ submit }: { submit: FormAction }) => {
   if (state?.ok === true) {
     return (
       <output className="flex flex-col gap-3 text-sm leading-relaxed">
-        <span>Richiesta ricevuta.</span>
+        <span>Request received.</span>
         <span className="text-muted-foreground">
-          In caso di approvazione riceverai l’invito via email.{' '}
+          If approved, you’ll get the invitation by email.{' '}
           <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-            Accedi
+            Sign in
           </Link>
         </span>
       </output>
@@ -54,7 +54,7 @@ export const RequestInviteForm = ({ submit }: { submit: FormAction }) => {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="name">Nome e cognome</FieldLabel>
+        <FieldLabel htmlFor="name">Full name</FieldLabel>
         <Input
           id="name"
           name="name"
@@ -67,7 +67,7 @@ export const RequestInviteForm = ({ submit }: { submit: FormAction }) => {
       </div>
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="note" optional>
-          Con chi lavori e su che cosa?
+          Who do you work with, and on what?
         </FieldLabel>
         <Textarea
           id="note"
@@ -82,7 +82,7 @@ export const RequestInviteForm = ({ submit }: { submit: FormAction }) => {
 
       <FormError message={state?.ok === false ? state.error : undefined} />
       <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-        {isPending ? 'Invio…' : 'Richiedi un invito'}
+        {isPending ? 'Sending…' : 'Request an invite'}
       </button>
     </form>
   )
@@ -93,10 +93,10 @@ export const AdminAccessRequestForm = ({ request }: { request: FormAction }) => 
   if (state?.ok === true) {
     return (
       <output className="flex flex-col gap-3 text-sm leading-relaxed text-pretty">
-        <span>Richiesta ricevuta.</span>
+        <span>Request received.</span>
         <span className="text-muted-foreground">
-          Se l’amministratore non è ancora in Interno, il link di accesso arriverà via email. Scade dopo{' '}
-          {durationInItalian(ADMIN_ACCESS_TTL_MS)}.
+          If the admin isn’t in the Internal space yet, the access link will arrive by email. It expires after{' '}
+          {durationInWords(ADMIN_ACCESS_TTL_MS)}.
         </span>
       </output>
     )
@@ -105,7 +105,7 @@ export const AdminAccessRequestForm = ({ request }: { request: FormAction }) => 
     <form action={formAction} className="flex flex-col gap-4">
       <Honeypot />
       <button type="submit" disabled={isPending} className={PRIMARY_BUTTON}>
-        {isPending ? 'Invio…' : 'Sono l’amministratore'}
+        {isPending ? 'Sending…' : 'I’m the admin'}
       </button>
     </form>
   )

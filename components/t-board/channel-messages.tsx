@@ -70,7 +70,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer,
       <div
         className="scroll-pane [overflow-anchor:none]"
         ref={stick.ref}
-        aria-label={`Messaggi in #${channel}`}
+        aria-label={`Messages in #${channel}`}
         onScroll={(event) => {
           stick.handleScroll(event)
           const following = stick.isFollowing()
@@ -91,11 +91,11 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer,
                 stick.holdPosition(pages)
               }}
             >
-              Carica messaggi precedenti
+              Load earlier messages
               <LoadingHint />
             </Link>
           )}
-          {threads.length === 0 && <Empty icon={Hash} title={`Nessun messaggio in #${channel}`} />}
+          {threads.length === 0 && <Empty icon={Hash} title={`No messages in #${channel}`} />}
           {threads.map((row, index) => (
             <Fragment key={row.root.id}>
               <DayBreak at={row.root.createdAt} previous={threads[index - 1]?.root.createdAt} />
@@ -108,7 +108,7 @@ export const ChannelMessages = ({ channel, page, pages, directory, base, viewer,
         <div className="relative flex justify-center">
           <button type="button" className="button primary small absolute bottom-2 z-10 rounded-full shadow-md" onClick={bottom}>
             <ArrowDown />
-            Nuovi messaggi
+            New messages
           </button>
         </div>
       )}

@@ -16,7 +16,7 @@ import { invitingSpaces } from '@/lib/spaces/access'
 
 import { changeAccess, rejectInviteRequest } from './actions'
 
-export const metadata: Metadata = { title: 'Amministrazione — T-Board' }
+export const metadata: Metadata = { title: 'Admin — T-Board' }
 
 interface SectionProps<Row> {
   id: string
@@ -61,7 +61,7 @@ export default function AdminPage() {
     <main className="bg-sidebar min-h-dvh px-4 py-8 md:py-12">
       <div className="bg-background mx-auto flex w-full max-w-3xl flex-col gap-8 rounded-lg p-6 shadow-sm md:p-8">
         <header className="flex flex-col gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Amministrazione</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
           <AccountMenu isAdmin current="admin" />
         </header>
         <Suspense fallback={<ListSkeleton />}>
@@ -69,7 +69,7 @@ export default function AdminPage() {
             <InviteRequests requests={await pendingRequests()} choices={await choices} reject={rejectInviteRequest} />
           ))}
         </Suspense>
-        <Section id="invite-title" title="Invita una persona" rows={choices} counted={false}>
+        <Section id="invite-title" title="Invite a person" rows={choices} counted={false}>
           {(spaces) => (
             <div className="border-border rounded-md border p-4">
               <InviteForm choices={spaces} />

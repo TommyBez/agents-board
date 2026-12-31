@@ -26,8 +26,8 @@ export default defineDynamic(() =>
     ? null
     : defineInstructions({
         content: [
-          'Questo è un server locale senza credenziali Vercel: la sandbox non si può aprire, quindi non puoi clonare il repository né eseguire comandi.',
-          'Puoi comunque rispondere a domande con ciò che sai e leggere il board. Se ti chiedono di lavorare sul codice, rispondi che in locale serve prima `vercel link` e `vercel env pull .env.local` (poi riavviare `pnpm exec next dev` con `BOARD_URL` configurato), oppure provare sul deploy.',
+          'This is a local server without Vercel credentials: the sandbox cannot be opened, so you cannot clone the repository or run commands.',
+          'You can still answer questions with what you know and read the board. If you are asked to work on the code, reply that locally you first need `vercel link` and `vercel env pull .env.local` (then restart `pnpm exec next dev` with `BOARD_URL` configured), or try it on the deployment.',
         ].join(' '),
       })
 )

@@ -162,7 +162,7 @@ export const matchesProject = (task: ChatTask, project: string) => {
 }
 
 const matchesQuery = (task: ChatTask, query: string) => {
-  const needle = query.trim().toLocaleLowerCase('it')
+  const needle = query.trim().toLocaleLowerCase('en-GB')
   if (!needle) {
     return true
   }
@@ -177,7 +177,7 @@ const matchesQuery = (task: ChatTask, query: string) => {
     task.result,
     task.blocked?.reason,
     task.channel,
-  ].some((value) => value?.toLocaleLowerCase('it').includes(needle) === true)
+  ].some((value) => value?.toLocaleLowerCase('en-GB').includes(needle) === true)
 }
 
 export const matchesFilters = (task: ChatTask, filters: TaskFilters, perspective: FilterPerspective) =>
@@ -207,7 +207,7 @@ export const involvedPeople = (tasks: readonly ChatTask[]): Map<string, ChatAuth
   return people
 }
 
-const byName = (a: ChatAuthor, b: ChatAuthor) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' })
+const byName = (a: ChatAuthor, b: ChatAuthor) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
 
 const countMatching = (tasks: readonly ChatTask[], predicate: (task: ChatTask) => boolean) => tasks.filter(predicate).length
 
@@ -258,7 +258,7 @@ const channelOptions = (tasks: readonly ChatTask[], active: string, hidden: bool
   if (active) {
     channelSet.add(active)
   }
-  const channels = [...channelSet].toSorted((a, b) => a.localeCompare(b, 'it'))
+  const channels = [...channelSet].toSorted((a, b) => a.localeCompare(b, 'en-GB'))
   return { channels, showChannel: !hidden && (active !== '' || channels.length > 1) }
 }
 
@@ -267,7 +267,7 @@ const projectOptions = (tasks: readonly ChatTask[], active: string, hidden: bool
   if (active && active !== NO_PROJECT) {
     projectSet.add(active)
   }
-  const names = [...projectSet].toSorted((a, b) => a.localeCompare(b, 'it'))
+  const names = [...projectSet].toSorted((a, b) => a.localeCompare(b, 'en-GB'))
   const hasNone =
     active === NO_PROJECT ||
     narrows(

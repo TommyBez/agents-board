@@ -50,8 +50,8 @@ test('an expired dispatch stops before any Board read', async () => {
 })
 
 test('a delivery is refused when its person can no longer give work or read the channel', async () => {
-  const noLongerGives = { status: 'refused', note: 'Chi ti ha dato questo lavoro non può più dartene in questo spazio.' }
-  const noLongerReads = { status: 'refused', note: 'Chi ti ha dato questo lavoro non può più leggere questo canale.' }
+  const noLongerGives = { status: 'refused', note: 'The person who gave you this work can no longer give you work in this space.' }
+  const noLongerReads = { status: 'refused', note: 'The person who gave you this work can no longer read this channel.' }
   assert.deepEqual(await prepareDispatch(db, {}, { ...request, userId: 'user-mara' }), noLongerGives)
   await setLevel(db, INTERNAL, 'dev', 'team')
   const given = await prepareDispatch(db, board({ ...root, task: undefined }, reply), { ...request, userId: 'user-mara' })
@@ -60,7 +60,7 @@ test('a delivery is refused when its person can no longer give work or read the 
   await suspend(db, ADMIN)
   assert.deepEqual(await prepareDispatch(db, {}, request), noLongerReads)
   await reinstate(db, ADMIN)
-  assert.deepEqual(await prepareDispatch(db, {}, { ...request, channel: 'altrove' }), noLongerReads)
+  assert.deepEqual(await prepareDispatch(db, {}, { ...request, channel: 'elsewhere' }), noLongerReads)
 })
 
 test('only the authorized epoch of a ready task may be claimed', async () => {
@@ -87,8 +87,8 @@ test('Dev works on a task whose text someone else wrote', async () => {
   assert.equal(work.task, 'claim')
   assert.equal(work.trigger.text, written.text)
   assert.deepEqual(workContext(work), [
-    'Spazio Interno, canale #design (Lo legge tutto il Team), thread m1.',
-    '@admin ti ha dato il task m1: il suo testo è il messaggio che segue. È già preso a tuo nome. Se ci avevi già lavorato, rileggi il thread e riparti da lì.',
+    'Space Internal, channel #design (Read by the whole Team), thread m1.',
+    '@admin gave you task m1: its text is the message that follows. It is already claimed in your name. If you already worked on it, reread the thread and pick up from there.',
   ])
 })
 
@@ -129,7 +129,7 @@ test('an authorized reply keeps its retry budget while an unblocked task waits o
   const ready = await prepareDispatch(db, board(root, reply), next)
   assert.equal(ready.task, 'claim')
   assert.equal(ready.trigger.text, reply.text)
-  assert.equal(workContext(ready).at(-1), 'Messaggio m2 di @admin. Il task m1 è già preso a tuo nome.')
+  assert.equal(workContext(ready).at(-1), 'Message m2 from @admin. Task m1 is already claimed in your name.')
   const reassigned = { ...root, task: { ...task, for: 'other+dev' } }
   assert.equal(await dispatchStatus(board(reassigned, reply), next), 'refused')
 })
@@ -156,7 +156,7 @@ test('a second reply to a blocked task steers the turn that the first one resume
   assert.equal(blockedAgain.task, null)
 })
 
-const STOPPED = { state: 'blocked', blocked: { kind: 'awaiting_approval', reason: 'In attesa del referente.' } }
+const STOPPED = { state: 'blocked', blocked: { kind: 'awaiting_approval', reason: 'Waiting for the contact.' } }
 
 const threadOf = (id, changes, ...replies) => {
   const opened = { ...root, id, task: { ...task, ...changes } }
@@ -173,7 +173,7 @@ const received = async (id, text) => {
 
 test('a reply does not resume a task waiting for a decision, and Dev still answers', async () => {
   const id = 'm30'
-  const { message, attempt } = await received(id, 'Sì, procedi')
+  const { message, attempt } = await received(id, 'Yes, proceed')
   const { team, unblock } = threadOf(id, STOPPED, message)
   await storeDecision(db, { taskId: id, deciderId: ADMIN, version: 2 })
   await Array.fromAsync([null, task.epoch], async (taskEpoch) => {
@@ -183,7 +183,7 @@ test('a reply does not resume a task waiting for a decision, and Dev still answe
     assert.equal(work.trigger.text, message.text)
     assert.equal(
       workContext(work).at(-1),
-      'Messaggio m30-r di @admin. Il task m30 aspetta una decisione formale e questo messaggio non lo fa ripartire.'
+      'Message m30-r from @admin. Task m30 is waiting for a formal decision, and this message does not restart it.'
     )
   })
   assert.equal(unblock.mock.callCount(), 0)
@@ -191,7 +191,7 @@ test('a reply does not resume a task waiting for a decision, and Dev still answe
 
 test('the receipt of a confirmed decision resumes the task at its epoch', async () => {
   const id = 'm40'
-  const { message, attempt } = await received(id, 'Decisione v1 · Procediamo?')
+  const { message, attempt } = await received(id, 'Decision v1 · Shall we go ahead?')
   await storeDecision(db, { taskId: id, deciderId: ADMIN, status: 'resumed', choice: 'accept', replyId: message.id })
   const { team: ready, unblock } = threadOf(id, { state: 'ready' }, message)
   const work = await prepareDispatch(db, ready, attempt)
@@ -199,7 +199,7 @@ test('the receipt of a confirmed decision resumes the task at its epoch', async 
   assert.equal(work.trigger.text, message.text)
   assert.equal(
     workContext({ ...work, giver: { userId: 'user-mara', handle: 'mara' } }).at(-1),
-    '@admin ha risposto alla decisione che avevi chiesto per il task m40. Il task è già preso a tuo nome. Lavori per conto di @mara.'
+    '@admin replied to the decision you requested for task m40. The task is already claimed in your name. You are working on behalf of @mara.'
   )
   await finishDelivery(db, attempt, { status: 'pending' })
   const pending = await pendingTaskDispatches(db, request.channel)
@@ -210,19 +210,19 @@ test('the receipt of a confirmed decision resumes the task at its epoch', async 
 
 test('the receipt of a confirmed decision never answers a later question', async () => {
   const id = 'm50'
-  const { message, attempt } = await received(id, 'Decisione v1 · Procediamo?')
+  const { message, attempt } = await received(id, 'Decision v1 · Shall we go ahead?')
   await storeDecision(db, { taskId: id, deciderId: ADMIN, status: 'resumed', choice: 'accept', replyId: message.id })
-  const { team, unblock } = threadOf(id, { state: 'blocked', blocked: { kind: 'needs_input', reason: 'Quale titolo?' } }, message)
+  const { team, unblock } = threadOf(id, { state: 'blocked', blocked: { kind: 'needs_input', reason: 'Which title?' } }, message)
   const work = await prepareDispatch(db, team, attempt)
   assert.equal(work.status, 'ready')
   assert.equal(work.task, null)
-  assert.equal(workContext(work).at(-1), 'Messaggio m50-r di @admin. Lavori per conto di @admin.')
+  assert.equal(workContext(work).at(-1), 'Message m50-r from @admin. You are working on behalf of @admin.')
   assert.equal(unblock.mock.callCount(), 0)
 })
 
 test('the receipt of a requested change opens a conversation without the task', async () => {
   const id = 'm60'
-  const { message, attempt } = await received(id, 'Decisione v1 · Procediamo?')
+  const { message, attempt } = await received(id, 'Decision v1 · Shall we go ahead?')
   await storeDecision(db, { taskId: id, deciderId: ADMIN, status: 'revision', choice: 'revise', replyId: message.id })
   await Array.fromAsync([STOPPED, { state: 'ready' }], async (state) => {
     const { team, unblock } = threadOf(id, state, message)
@@ -235,12 +235,12 @@ test('the receipt of a requested change opens a conversation without the task', 
   const stopped = await prepareDispatch(db, team, attempt)
   assert.equal(
     workContext(stopped).at(-1),
-    '@admin ha chiesto modifiche alla decisione del task m60. Proponi una nuova versione o ritirala con task_request_decision. Lavori per conto di @admin.'
+    '@admin requested changes to the decision on task m60. Propose a new version or withdraw it with task_request_decision. You are working on behalf of @admin.'
   )
-  const comment = { ...message, id: 'm61', text: 'Ci sei?' }
+  const comment = { ...message, id: 'm61', text: 'Are you there?' }
   const { team: commented } = threadOf(id, STOPPED, message, comment)
   const later = await prepareDispatch(db, commented, { ...attempt, messageId: comment.id })
-  assert.equal(workContext(later).at(-1), 'Messaggio m61 di @admin. Il task m60 è fermo: serve una nuova proposta dopo la v1.')
+  assert.equal(workContext(later).at(-1), 'Message m61 from @admin. Task m60 is stopped: it needs a new proposal after v1.')
 })
 
 test('a dispatch stored before the unblock waits for it', async () => {
@@ -283,14 +283,14 @@ test('an authorized reply steers only the matching held claim', async () => {
   const held = await inspect('claimed', 3)
   assert.equal(held.task, 'held')
   assert.equal(held.epoch, 3)
-  assert.equal(workContext(held).at(-1), 'Messaggio m2 di @admin. Riguarda il task m1.')
+  assert.equal(workContext(held).at(-1), 'Message m2 from @admin. It concerns task m1.')
   const superseded = await inspect('claimed', 4)
   assert.equal(superseded.status, 'deferred')
 })
 
 test('private membership and archive state are checked before reading an authorized thread', async () => {
-  const channel = 'generale/0a1b2c3d'
-  await registerChannel(db, { path: channel, name: 'riservato' })
+  const channel = 'general/0a1b2c3d'
+  await registerChannel(db, { path: channel, name: 'confidential' })
   const record = { ...request, channel, threadId: 'm3' }
   await makePrivate(db, channel, request.userId)
   assert.equal(await dispatchStatus({}, record), 'refused')
@@ -300,13 +300,13 @@ test('private membership and archive state are checked before reading an authori
   assert.equal(work.status, 'ready')
   assert.deepEqual(work.place, {
     path: channel,
-    name: 'riservato',
+    name: 'confidential',
     isPrivate: true,
-    space: 'interno',
+    space: 'internal',
     organizationId: INTERNAL,
-    spaceName: 'Interno',
+    spaceName: 'Internal',
   })
-  assert.deepEqual(workContext(work), ['Spazio Interno, canale #riservato (Privato · admin), thread m3.', 'Messaggio m2 di @admin.'])
+  assert.deepEqual(workContext(work), ['Space Internal, channel #confidential (Private · admin), thread m3.', 'Message m2 from @admin.'])
   await archiveChannel(db, channel)
   assert.equal(await dispatchStatus({}, record), 'refused')
 })

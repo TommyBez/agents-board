@@ -3,7 +3,7 @@ import type { DecisionRecord } from './decision-state'
 import { isStopped } from './permissions'
 import type { TaskRoot } from './permissions'
 
-export const ANSWERER_LABEL = 'attende'
+export const ANSWERER_LABEL = 'answerer'
 
 export type Stop =
   | { kind: 'question'; waitsFor: string | null }
@@ -38,11 +38,11 @@ const AMBER = 'bg-amber-50 text-amber-900'
 const RED = 'bg-[#ffebe9] text-[#ae3732]'
 
 const STOPS: Record<Stop['kind'], { label: string; tone: string }> = {
-  question: { label: 'Attende risposta', tone: AMBER },
-  decision: { label: 'Attende decisione', tone: AMBER },
-  delivery: { label: 'Ripresa in attesa', tone: AMBER },
-  proposal: { label: 'Serve una nuova proposta', tone: RED },
-  edited: { label: 'Testo modificato', tone: RED },
+  question: { label: 'Waiting for an answer', tone: AMBER },
+  decision: { label: 'Waiting for a decision', tone: AMBER },
+  delivery: { label: 'Resume pending', tone: AMBER },
+  proposal: { label: 'New proposal needed', tone: RED },
+  edited: { label: 'Text edited', tone: RED },
 }
 
 export const stopState = (stop: Stop, waitsForYou = false): { label: string; tone: string } => {
@@ -50,13 +50,13 @@ export const stopState = (stop: Stop, waitsForYou = false): { label: string; ton
   if (stop.waitsFor === null) {
     return { label, tone }
   }
-  return { label: stop.kind === 'decision' && waitsForYou ? 'Decidi tu' : `${label} da @${stop.waitsFor}`, tone }
+  return { label: stop.kind === 'decision' && waitsForYou ? 'You decide' : `${label} from @${stop.waitsFor}`, tone }
 }
 
 export const QUESTION_TEXT = {
-  title: 'Fai una domanda',
-  label: 'Che cosa ti serve sapere?',
-  hint: 'La domanda arriva in posta a chi deve rispondere. Il task si ferma fino alla risposta.',
+  title: 'Ask a question',
+  label: 'What do you need to know?',
+  hint: 'The question goes to the inbox of the person who must answer. The task stays paused until they reply.',
 }
 
-export const ANSWER_TEXT = { title: 'Rispondi e sblocca', label: 'Risposta nella conversazione' }
+export const ANSWER_TEXT = { title: 'Reply and unblock', label: 'Reply in the conversation' }

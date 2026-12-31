@@ -29,7 +29,7 @@ export const ReminderSwitch = ({ space, title, enabled }: ReminderSwitchProps) =
         setError(result.error)
         return
       }
-      setAnnouncement(next ? `Promemoria email attivi per ${title}.` : `Promemoria email disattivati per ${title}.`)
+      setAnnouncement(next ? `Email reminders on for ${title}.` : `Email reminders off for ${title}.`)
     })
   }
 
@@ -41,7 +41,7 @@ export const ReminderSwitch = ({ space, title, enabled }: ReminderSwitchProps) =
         </label>
         <div className="flex shrink-0 items-center gap-2.5">
           <span aria-hidden className="text-muted-foreground text-xs">
-            {optimistic ? 'Attivi' : 'Disattivi'}
+            {optimistic ? 'On' : 'Off'}
           </span>
           <Switch
             id={switchId}
@@ -49,7 +49,7 @@ export const ReminderSwitch = ({ space, title, enabled }: ReminderSwitchProps) =
             onCheckedChange={handleCheckedChange}
             disabled={pending}
             aria-busy={pending || undefined}
-            aria-label={`Promemoria email per ${title}`}
+            aria-label={`Email reminders for ${title}`}
             className="bg-input data-checked:bg-primary focus-visible:outline-ring relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
           >
             <SwitchThumb className="pointer-events-none block size-5 rounded-full bg-white shadow-sm transition-transform data-checked:translate-x-5 data-unchecked:translate-x-0" />

@@ -17,23 +17,23 @@ import { PRIORITY_NAMES, PRIORITY_TONES } from './task-labels'
 export type TaskLayout = 'list' | 'kanban'
 
 export const STATUS_LABELS: Record<StatusFilter, string> = {
-  all: 'Tutti',
-  open: 'Aperti',
+  all: 'All',
+  open: 'Open',
   ready: TASK_STATE.ready.plural,
   claimed: TASK_STATE.claimed.plural,
   waiting: TASK_STATE.waiting.plural,
   blocked: TASK_STATE.blocked.plural,
-  decision: 'Da decidere',
+  decision: 'To decide',
   failed: TASK_STATE.failed.plural,
-  done: 'Chiusi',
+  done: 'Closed',
 }
 
 const DUE_LABELS: Record<ActiveDueFilter, string> = {
-  overdue: 'In ritardo',
-  today: 'Oggi',
-  week: 'Entro 7 giorni',
-  scheduled: 'Con scadenza',
-  none: 'Senza scadenza',
+  overdue: 'Overdue',
+  today: 'Today',
+  week: 'Within 7 days',
+  scheduled: 'With due date',
+  none: 'No due date',
 }
 
 interface ActiveChip {
@@ -45,13 +45,13 @@ interface ActiveChip {
 
 const personName = (value: string, viewer: string, people: readonly ChatAuthor[]) => {
   if (value === viewer) {
-    return 'Assegnati a me'
+    return 'Assigned to me'
   }
   if (value === MY_AGENTS) {
-    return 'I miei agenti'
+    return 'My agents'
   }
   if (value === UNASSIGNED) {
-    return 'Da assegnare'
+    return 'Unassigned'
   }
   const actor = people.find((item) => item.handle === value)
   return actor ? nameVia(actor) : `@${value}`
@@ -62,7 +62,7 @@ const activeChipsOf = (filters: TaskFilters, options: ContextualFilterOptions, v
     if (key === 'person') {
       return {
         key,
-        label: 'Responsabile',
+        label: 'Assignee',
         value: personName(filters.person, viewer, options.people.others),
         clear: { person: '' },
       }
@@ -70,7 +70,7 @@ const activeChipsOf = (filters: TaskFilters, options: ContextualFilterOptions, v
     if (key === 'priority') {
       return {
         key,
-        label: 'Priorità',
+        label: 'Priority',
         value: filters.priority ? PRIORITY_NAMES[filters.priority] : '',
         clear: { priority: '' },
       }
@@ -78,7 +78,7 @@ const activeChipsOf = (filters: TaskFilters, options: ContextualFilterOptions, v
     if (key === 'due') {
       return {
         key,
-        label: 'Scadenza',
+        label: 'Due date',
         value: filters.due ? DUE_LABELS[filters.due] : '',
         clear: { due: '' },
       }
@@ -86,15 +86,15 @@ const activeChipsOf = (filters: TaskFilters, options: ContextualFilterOptions, v
     if (key === 'channel') {
       return {
         key,
-        label: 'Canale',
+        label: 'Channel',
         value: `#${filters.channel}`,
         clear: { channel: '' },
       }
     }
     return {
       key,
-      label: 'Progetto',
-      value: filters.project === NO_PROJECT ? 'Senza progetto' : filters.project,
+      label: 'Project',
+      value: filters.project === NO_PROJECT ? 'No project' : filters.project,
       clear: { project: '' },
     }
   })
@@ -135,8 +135,8 @@ export const TaskFilterBar = ({ statusItems, onReset, expanded, onToggle, layout
           <input
             className="min-w-0 flex-1 text-[13px] outline-none focus-visible:outline-none"
             type="search"
-            aria-label="Filtra task"
-            placeholder="Filtra task…"
+            aria-label="Filter tasks"
+            placeholder="Filter tasks…"
             value={filters.query}
             onChange={(e) => {
               onChange({ query: e.target.value })
@@ -144,7 +144,7 @@ export const TaskFilterBar = ({ statusItems, onReset, expanded, onToggle, layout
           />
         </label>
         <Choice
-          label="Stato"
+          label="Status"
           value={filters.status}
           onChange={(status) => {
             onChange({ status })
@@ -158,8 +158,8 @@ export const TaskFilterBar = ({ statusItems, onReset, expanded, onToggle, layout
             type="button"
             className={cn('button h-full gap-1.5 px-3', (showExpanded || activeCount > 0) && 'border-primary/25 bg-accent text-primary')}
             aria-pressed={showExpanded}
-            aria-label="Altri filtri"
-            title="Altri filtri"
+            aria-label="More filters"
+            title="More filters"
             onClick={onToggle}
           >
             <SlidersHorizontal />
@@ -174,8 +174,8 @@ export const TaskFilterBar = ({ statusItems, onReset, expanded, onToggle, layout
           <button
             type="button"
             className="filter-btn"
-            title="Elenco"
-            aria-label="Elenco"
+            title="List"
+            aria-label="List"
             aria-pressed={layout === 'list'}
             onClick={() => {
               onLayout('list')
@@ -208,7 +208,7 @@ export const TaskFilterBar = ({ statusItems, onReset, expanded, onToggle, layout
                 onClick={() => {
                   onChange(chip.clear)
                 }}
-                aria-label={`Rimuovi filtro ${chip.label}: ${chip.value}`}
+                aria-label={`Remove filter ${chip.label}: ${chip.value}`}
                 className="border-primary/20 bg-accent/70 text-primary hover:bg-accent inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium pointer-coarse:min-h-9"
               >
                 <span className="text-primary/75 font-normal">{chip.label}:</span>
@@ -217,9 +217,9 @@ export const TaskFilterBar = ({ statusItems, onReset, expanded, onToggle, layout
               </button>
             ))}
           {onReset && (
-            <button type="button" onClick={onReset} className="filter-btn ml-auto" aria-label="Azzera filtri">
+            <button type="button" onClick={onReset} className="filter-btn ml-auto" aria-label="Clear filters">
               <X />
-              Azzera filtri
+              Clear filters
             </button>
           )}
         </div>
@@ -244,13 +244,13 @@ const MoreFilters = ({ filters, options, viewer, directory, onChange }: MoreFilt
       <Choice
         compact
         className="min-w-36 flex-1 @2xl:max-w-[200px]"
-        label="Filtra per priorità"
+        label="Filter by priority"
         value={filters.priority}
         onChange={(priority) => {
           onChange({ priority })
         }}
         items={[
-          { value: '', label: 'Tutte le priorità' },
+          { value: '', label: 'All priorities' },
           ...options.priorities.map((priority) => ({
             value: priority,
             label: PRIORITY_NAMES[priority],
@@ -263,13 +263,13 @@ const MoreFilters = ({ filters, options, viewer, directory, onChange }: MoreFilt
       <Choice
         compact
         className="min-w-40 flex-1 @2xl:max-w-[210px]"
-        label="Filtra per scadenza"
+        label="Filter by due date"
         value={filters.due}
         onChange={(due) => {
           onChange({ due })
         }}
         items={[
-          { value: '', label: 'Tutte le scadenze' },
+          { value: '', label: 'All due dates' },
           ...options.dues.map((due) => ({
             value: due,
             label: DUE_LABELS[due],
@@ -292,14 +292,14 @@ const MoreFilters = ({ filters, options, viewer, directory, onChange }: MoreFilt
       <Choice
         compact
         className="min-w-40 flex-1 @2xl:max-w-[230px]"
-        label="Filtra per progetto"
+        label="Filter by project"
         value={filters.project}
         onChange={(project) => {
           onChange({ project })
         }}
         items={[
-          { value: '', label: 'Tutti i progetti' },
-          ...(options.projects.hasNone ? [{ value: NO_PROJECT, label: 'Senza progetto' }] : []),
+          { value: '', label: 'All projects' },
+          ...(options.projects.hasNone ? [{ value: NO_PROJECT, label: 'No project' }] : []),
           ...options.projects.names.map((name) => ({ value: name, label: name })),
         ]}
       />
@@ -323,8 +323,8 @@ const ContextualChannelFilter = ({ directory, channels, value, onChange }: Conte
           channels={plain}
           compact
           className="min-w-40 flex-1 @2xl:max-w-[220px]"
-          label="Filtra per canale"
-          all="Tutti i canali"
+          label="Filter by channel"
+          all="All channels"
           value={value}
           onChange={onChange}
         />
@@ -346,8 +346,8 @@ const ResolvedChannelFilter = ({ directory, channels, value, onChange }: Context
       channels={channels.map((name) => ({ name, isPrivate: privateNames.has(name), audience: '' }))}
       compact
       className="min-w-40 flex-1 @2xl:max-w-[220px]"
-      label="Filtra per canale"
-      all="Tutti i canali"
+      label="Filter by channel"
+      all="All channels"
       value={value}
       onChange={onChange}
     />
@@ -362,25 +362,25 @@ interface PersonFilterProps {
 }
 
 const PersonFilter = ({ value, viewer, options, onChange }: PersonFilterProps) => {
-  const items: ChoiceItem[] = [{ value: '', label: 'Tutti i responsabili' }]
+  const items: ChoiceItem[] = [{ value: '', label: 'All assignees' }]
   if (options.hasMe) {
     items.push({
       value: viewer,
-      label: 'Assegnati a me',
+      label: 'Assigned to me',
       icon: options.me ? <Avatar {...options.me} size="xs" /> : <UserRound size={14} className="text-muted-foreground shrink-0" />,
     })
   }
   if (options.hasMyAgents) {
     items.push({
       value: MY_AGENTS,
-      label: 'I miei agenti',
+      label: 'My agents',
       icon: <Bot size={14} className="text-muted-foreground shrink-0" />,
     })
   }
   if (options.hasUnassigned) {
     items.push({
       value: UNASSIGNED,
-      label: 'Da assegnare',
+      label: 'Unassigned',
       icon: <UserRound size={14} className="text-muted-foreground shrink-0" />,
     })
   }
@@ -398,7 +398,7 @@ const PersonFilter = ({ value, viewer, options, onChange }: PersonFilterProps) =
     <Choice
       compact
       className="min-w-44 flex-1 @2xl:max-w-[240px]"
-      label="Filtra per responsabile"
+      label="Filter by assignee"
       value={value}
       onChange={onChange}
       items={items}

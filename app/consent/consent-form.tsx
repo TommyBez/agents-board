@@ -25,9 +25,9 @@ interface ConsentFormProps {
 
 const selectedCountLabel = (count: number): string => {
   if (count === 0) {
-    return 'Scegli almeno uno spazio'
+    return 'Choose at least one space'
   }
-  return count === 1 ? '1 spazio selezionato' : `${count} spazi selezionati`
+  return count === 1 ? '1 space selected' : `${count} spaces selected`
 }
 
 const accessOptionTone = (active: boolean, value: SpaceAccess): string => {
@@ -38,9 +38,9 @@ const accessOptionTone = (active: boolean, value: SpaceAccess): string => {
 }
 
 const ACCESS_OPTIONS: { value: SpaceAccess; label: string }[] = [
-  { value: 'none', label: 'Disabilitato' },
-  { value: 'read', label: 'Solo lettura' },
-  { value: 'write', label: 'Lettura e scrittura' },
+  { value: 'none', label: 'Disabled' },
+  { value: 'read', label: 'Read only' },
+  { value: 'write', label: 'Read and write' },
 ]
 
 const initialAccess = (choices: ConsentSpaceChoice[], canWrite: boolean): Record<string, SpaceAccess> => {
@@ -86,7 +86,7 @@ export const ConsentForm = ({ scopes, canWrite, choices, blockedCount }: Consent
     if (response && !response.error) {
       return
     }
-    setError('Non è stato possibile completare l’autorizzazione. Avvia di nuovo la connessione dall’applicazione.')
+    setError('The authorization could not be completed. Start the connection again from the app.')
     setPending(null)
   }
 
@@ -96,7 +96,7 @@ export const ConsentForm = ({ scopes, canWrite, choices, blockedCount }: Consent
         <section className="flex flex-col gap-2.5 text-sm" aria-labelledby="spaces-title">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="spaces-title" className="font-semibold">
-              Spazi e permessi
+              Spaces and permissions
             </h2>
             <span className="text-muted-foreground text-xs tabular-nums">{selectedCountLabel(selected.length)}</span>
           </div>
@@ -106,8 +106,8 @@ export const ConsentForm = ({ scopes, canWrite, choices, blockedCount }: Consent
               <Search size={15} className="text-muted-foreground shrink-0" aria-hidden />
               <input
                 type="search"
-                aria-label="Cerca spazio"
-                placeholder="Cerca spazio…"
+                aria-label="Search spaces"
+                placeholder="Search spaces…"
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value)
@@ -125,7 +125,7 @@ export const ConsentForm = ({ scopes, canWrite, choices, blockedCount }: Consent
                 <li key={space.id} className="flex flex-col gap-2 p-3">
                   <span className="text-sm font-medium wrap-anywhere">{title}</span>
                   <fieldset className="bg-muted flex gap-1 rounded-lg p-1">
-                    <legend className="sr-only">Permessi per {title}</legend>
+                    <legend className="sr-only">Permissions for {title}</legend>
                     {options.map((option) => {
                       const active = current === option.value
                       return (
@@ -156,25 +156,25 @@ export const ConsentForm = ({ scopes, canWrite, choices, blockedCount }: Consent
                 </li>
               )
             })}
-            {visibleChoices.length === 0 && <li className="text-muted-foreground p-3 text-center text-xs">Nessuno spazio trovato.</li>}
+            {visibleChoices.length === 0 && <li className="text-muted-foreground p-3 text-center text-xs">No spaces found.</li>}
           </ul>
 
           <p className="text-muted-foreground text-xs leading-relaxed">
-            Potrai aggiungere spazi o modificare questi permessi in qualsiasi momento da I miei agenti.
+            You can add spaces or change these permissions at any time from My agents.
           </p>
         </section>
       ) : (
         <p role="alert" className="bg-muted rounded-md p-3 text-sm">
           {blockedCount > 0
-            ? 'Collegamento disabilitato dal gestore. Contatta il gestore dello spazio.'
-            : 'Nessuno spazio abilitato. Apri l’invito o contatta il gestore.'}
+            ? 'Connection disabled by the manager. Contact the space manager.'
+            : 'No spaces enabled. Open the invitation or contact the manager.'}
         </p>
       )}
 
       {selected.length > 0 && (
         <section aria-labelledby="scopes-title" className="flex flex-col gap-2">
           <h2 id="scopes-title" className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            Negli spazi abilitati potrà
+            In the enabled spaces, it will be able to
           </h2>
           <ul className="text-muted-foreground flex flex-col gap-1.5 text-xs leading-relaxed">
             {scopes
@@ -198,7 +198,7 @@ export const ConsentForm = ({ scopes, canWrite, choices, blockedCount }: Consent
           disabled={pending !== null}
           className="hover:bg-muted focus-visible:outline-ring inline-flex h-10 items-center justify-center rounded-md border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
         >
-          {pending === 'deny' ? 'Rifiuto…' : 'Rifiuta'}
+          {pending === 'deny' ? 'Declining…' : 'Decline'}
         </button>
         <button
           type="button"
@@ -208,7 +208,7 @@ export const ConsentForm = ({ scopes, canWrite, choices, blockedCount }: Consent
           disabled={pending !== null || !scopes.length || selected.length === 0}
           className={PRIMARY_BUTTON}
         >
-          {pending === 'accept' ? 'Autorizzo…' : 'Autorizza'}
+          {pending === 'accept' ? 'Authorizing…' : 'Authorize'}
         </button>
       </div>
 

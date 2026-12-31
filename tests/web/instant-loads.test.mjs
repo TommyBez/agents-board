@@ -7,77 +7,77 @@ import { draft, seedClient } from '../../lib/testing/web/space-fixtures.mjs'
 import { checkLayout, db, parallelViews, visible, workspace } from './helpers.mjs'
 
 const viewsOf = (space, person, thread) => [
-  { path: `${space}/c/generale`, link: 'generale', skeletons: ['Caricamento dei messaggi…'], heading: 'generale' },
-  { path: `${space}/c/generale/task`, link: 'generale', skeletons: ['Caricamento dei task…'], heading: 'generale' },
+  { path: `${space}/c/general`, link: 'general', skeletons: ['Loading messages…'], heading: 'general' },
+  { path: `${space}/c/general/task`, link: 'general', skeletons: ['Loading tasks…'], heading: 'general' },
   {
-    path: `${space}/c/generale/conversazione/${thread}`,
-    link: 'generale',
-    skeletons: ['Caricamento dei messaggi…', 'Caricamento della conversazione…'],
-    heading: 'generale',
+    path: `${space}/c/general/conversation/${thread}`,
+    link: 'general',
+    skeletons: ['Loading messages…', 'Loading conversation…'],
+    heading: 'general',
   },
   {
-    path: `${space}/posta`,
-    link: /^Posta/u,
-    shellHeading: 'Posta',
-    skeletons: ['Caricamento della posta…'],
-    heading: 'Posta',
+    path: `${space}/inbox`,
+    link: /^Inbox/u,
+    shellHeading: 'Inbox',
+    skeletons: ['Loading inbox…'],
+    heading: 'Inbox',
   },
   {
-    path: `${space}/posta/da-leggere`,
-    link: /^Posta/u,
-    shellHeading: 'Posta',
-    skeletons: ['Caricamento della posta…'],
-    heading: 'Posta',
+    path: `${space}/inbox/unread`,
+    link: /^Inbox/u,
+    shellHeading: 'Inbox',
+    skeletons: ['Loading inbox…'],
+    heading: 'Inbox',
   },
   {
-    path: `${space}/lavoro`,
-    link: 'Il mio lavoro',
-    shellHeading: 'Il mio lavoro',
-    skeletons: ['Caricamento dei task…'],
-    heading: 'Il mio lavoro',
+    path: `${space}/work`,
+    link: 'My work',
+    shellHeading: 'My work',
+    skeletons: ['Loading tasks…'],
+    heading: 'My work',
   },
   {
-    path: `${space}/progetti`,
-    link: 'Progetti',
-    shellHeading: 'Progetti',
-    skeletons: ['Caricamento dei task…'],
-    heading: 'Progetti',
+    path: `${space}/projects`,
+    link: 'Projects',
+    shellHeading: 'Projects',
+    skeletons: ['Loading tasks…'],
+    heading: 'Projects',
   },
   {
-    path: `${space}/persone/${person}`,
+    path: `${space}/people/${person}`,
     link: new RegExp(`^${person}`, 'iu'),
-    shellHeading: /^Task di/u,
-    skeletons: ['Caricamento dei task…'],
-    heading: /^Task di/u,
+    shellHeading: /^Tasks of/u,
+    skeletons: ['Loading tasks…'],
+    heading: /^Tasks of/u,
   },
   {
-    path: `${space}/programmati`,
-    link: 'Programmati',
-    shellHeading: 'Programmati',
-    skeletons: ['Caricamento degli invii programmati…'],
-    heading: 'Programmati',
+    path: `${space}/scheduled`,
+    link: 'Scheduled',
+    shellHeading: 'Scheduled',
+    skeletons: ['Loading scheduled messages…'],
+    heading: 'Scheduled',
   },
   {
-    path: `${space}/persone`,
-    link: 'Persone e agenti',
-    shellHeading: 'Persone e agenti',
-    skeletons: ['Caricamento di persone e agenti…'],
-    heading: 'Persone e agenti',
+    path: `${space}/people`,
+    link: 'People and agents',
+    shellHeading: 'People and agents',
+    skeletons: ['Loading people and agents…'],
+    heading: 'People and agents',
   },
   {
-    path: `${space}/accessi`,
-    link: 'Accessi',
-    shellHeading: 'Accessi',
-    skeletons: ['Caricamento degli accessi…'],
-    heading: 'Accessi',
+    path: `${space}/access`,
+    link: 'Access',
+    shellHeading: 'Access',
+    skeletons: ['Loading access…'],
+    heading: 'Access',
   },
 ]
 
-const FRAME = [/^Posta/u, 'Il mio lavoro', 'Progetti', 'Programmati', 'Persone e agenti']
+const FRAME = [/^Inbox/u, 'My work', 'Projects', 'Scheduled', 'People and agents']
 
 const post = async (page, text) => {
-  await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(text)
-  await visible(page.getByRole('button', { name: 'Invia', exact: true })).click()
+  await visible(page.getByRole('textbox', { name: 'Write in #general…' })).fill(text)
+  await visible(page.getByRole('button', { name: 'Send', exact: true })).click()
   const message = visible(page.getByRole('article').filter({ hasText: text })).first()
   await message.waitFor()
   const thread = await message.getAttribute('data-message-id')
@@ -87,12 +87,12 @@ const post = async (page, text) => {
 
 const loads = async (app, session, routes, { prerendered }) => {
   await parallelViews(app, session, routes, async (page, views) => {
-    const sidebar = page.getByRole('navigation', { name: 'Navigazione' })
+    const sidebar = page.getByRole('navigation', { name: 'Navigation' })
     const status = (name) => visible(page.getByRole('status', { name, exact: true })).first()
     const heading = (name) => visible(page.getByRole('heading', { name, exact: true, level: 1 })).first()
     const link = (name) => visible(sidebar.getByRole('link', { name, exact: typeof name === 'string' }))
-    const newChannel = visible(sidebar.getByRole('button', { name: 'Nuovo canale', exact: true }))
-    const conversation = page.getByRole('region', { name: 'Conversazione' })
+    const newChannel = visible(sidebar.getByRole('button', { name: 'New channel', exact: true }))
+    const conversation = page.getByRole('region', { name: 'Conversation' })
 
     await Array.fromAsync(views, async ({ path, link: current, shellHeading, skeletons, heading: title }) => {
       await instant(
@@ -104,23 +104,23 @@ const loads = async (app, session, routes, { prerendered }) => {
             await Promise.all(FRAME.map((name) => link(name).waitFor()))
             await newChannel.waitFor()
           }
-          await status('Caricamento dei canali…').waitFor()
-          await status('Caricamento dell’account…').waitFor()
+          await status('Loading channels…').waitFor()
+          await status('Loading account…').waitFor()
           await (shellHeading ? heading(shellHeading) : visible(page.getByRole('heading', { level: 1 })).first()).waitFor()
           await Promise.all(skeletons.map((skeleton) => status(skeleton).waitFor()))
         },
         { baseURL: app.origin }
       )
       await heading(title).waitFor()
-      await link('generale').waitFor()
+      await link('general').waitFor()
       await Promise.all(FRAME.map((name) => link(name).waitFor()))
       await newChannel.waitFor()
       assert.equal(await link(current).getAttribute('aria-current'), 'page', path)
-      await visible(sidebar.getByRole('button', { name: 'Menu account' })).waitFor()
-      assert.equal(await status('Caricamento dei canali…').count(), 0, path)
+      await visible(sidebar.getByRole('button', { name: 'Account menu' })).waitFor()
+      assert.equal(await status('Loading channels…').count(), 0, path)
       await Promise.all(skeletons.map((skeleton) => status(skeleton).waitFor({ state: 'detached' })))
-      if (path.includes('/conversazione/')) {
-        await visible(conversation.getByText('Un filo da aprire')).waitFor()
+      if (path.includes('/conversation/')) {
+        await visible(conversation.getByText('A thread to open')).waitFor()
       }
       await checkLayout(page, `instant-load${path.replaceAll('/', '-')}`)
       await page.setViewportSize({ width: 1440, height: 940 })
@@ -130,14 +130,14 @@ const loads = async (app, session, routes, { prerendered }) => {
 
 test('a hard load shows the sidebar frame and the region skeletons at once', { timeout: 300_000 }, async (t) => {
   const app = await workspace(t, ['giulia', 'elisa'])
-  const page = await app.openInterno('giulia')
-  await loads(app, page, viewsOf('/spazi/interno', 'elisa', await post(page, 'Un filo da aprire')), { prerendered: true })
+  const page = await app.openInternal('giulia')
+  await loads(app, page, viewsOf('/spaces/internal', 'elisa', await post(page, 'A thread to open')), { prerendered: true })
 
   await t.test('in the space of a client, whose links are not known at build time', async () => {
     const aurora = await draft(page, 'Aurora')
     await seedClient(app, db, aurora, 'anna', 'Anna')
-    await page.goto(`${aurora}/c/generale`)
-    await loads(app, page, viewsOf(aurora, 'anna', await post(page, 'Un filo da aprire')), { prerendered: false })
+    await page.goto(`${aurora}/c/general`)
+    await loads(app, page, viewsOf(aurora, 'anna', await post(page, 'A thread to open')), { prerendered: false })
   })
   assert.deepEqual(app.errors, [])
 })

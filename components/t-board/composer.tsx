@@ -91,7 +91,7 @@ export const ChannelComposer = ({ channel, viewer, greeting, ...writer }: Channe
         {...writer}
         composer={composer}
         field={field}
-        placeholder={`Scrivi in #${composer.channel}…`}
+        placeholder={`Write in #${composer.channel}…`}
         className="sm:px-6"
         echo={{ place: 'feed', author: viewer }}
       />
@@ -116,7 +116,7 @@ export const ReplyComposer = ({ channel, thread, field, viewer, onPosted, ...wri
       {...writer}
       composer={composer}
       field={field}
-      placeholder="Rispondi nella conversazione…"
+      placeholder="Reply in the conversation…"
       className="sm:px-4"
       echo={{ place: 'thread', author: viewer }}
       onType={(text) => {
@@ -142,19 +142,19 @@ export const DirectMessageDialog = ({ open, actor, channel, base, onClose, ...wr
   const space = useSpace()
   const composer = useDraft({ channel, to: actor.handle })
   return (
-    <Modal open={open} title="Messaggio nel canale" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
+    <Modal open={open} title="Message in channel" onClose={onClose} busy={composer.pending} className="max-w-[570px]">
       <div className="scroll-pane">
         <div className="space-y-3 px-4 pt-4 pb-1 sm:px-5">
           <DirectoryChannelSelect
             directory={writer.directory}
-            label="Canale"
+            label="Channel"
             showLabel
             value={composer.channel}
             disabled={composer.pending}
             onChange={(destination) => {
               composer.setDestination(destination)
             }}
-            placeholder="Scegli un canale"
+            placeholder="Choose a channel"
           />
           <div className="flex items-center gap-2 text-sm">
             <Avatar {...actor} size="sm" />
@@ -195,14 +195,14 @@ const DirectMessageField = ({ recipient, composer, onSent, ...writer }: DirectMe
     <>
       {!available && (
         <div className="px-4 pb-1 sm:px-5">
-          <ErrorNote error="Destinatario non disponibile in questo canale." />
+          <ErrorNote error="Recipient unavailable in this channel." />
         </div>
       )}
       <MessageField
         {...writer}
         composer={composer}
         field={field}
-        placeholder={`Scrivi in #${composer.channel}…`}
+        placeholder={`Write in #${composer.channel}…`}
         className="px-4 sm:px-5"
         autoFocus
         available={available}
@@ -366,9 +366,9 @@ const MessageField = ({
             toast(notice)
           }
         } else {
-          toast('Messaggio programmato', {
+          toast('Message scheduled', {
             action: {
-              label: 'Vedi',
+              label: 'View',
               onAction: () => {
                 router.push(scheduledPath(space))
               },
@@ -379,8 +379,8 @@ const MessageField = ({
       } catch {
         setError(
           at === null
-            ? 'Connessione interrotta. Puoi riprovare l’invio.'
-            : 'Connessione interrotta. Controlla gli invii programmati prima di riprovare.'
+            ? 'Connection lost. You can try sending again.'
+            : 'Connection lost. Check your scheduled messages before trying again.'
         )
       }
     })
@@ -408,7 +408,7 @@ const MessageField = ({
           maxSize={MAX_FILE_BYTES}
           minSize={1}
           onReject={() => {
-            setError(`Allegato non valido. Massimo ${MAX_FILES} file non vuoti, ${MAX_FILES_SIZE} totali.`)
+            setError(`Invalid attachment. Up to ${MAX_FILES} non-empty files, ${MAX_FILES_SIZE} in total.`)
           }}
           onValueChange={(next, details) => {
             const problem = fileProblem(next)
@@ -426,14 +426,14 @@ const MessageField = ({
           >
             {at !== null && <ScheduleBar at={at} every={every} disabled={pending} scheduledFiles={scheduledFiles} onChange={change} />}
             {files.length > 0 && (
-              <FileInputList className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Allegati">
+              <FileInputList className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Attachments">
                 <FileInputItem className="bg-muted flex min-w-0 items-center gap-1.5 rounded-lg border py-1 pr-1 pl-2 text-xs">
                   {({ file }) => (
                     <>
                       <FileText className="text-primary size-4 shrink-0" />
                       <span className="max-w-40 truncate">{file.name}</span>
-                      <span className="text-muted-foreground shrink-0">{formatFileSize(file.size, 'it')}</span>
-                      <FileInputItemRemove className="icon-btn size-6" aria-label={`Rimuovi ${file.name}`}>
+                      <span className="text-muted-foreground shrink-0">{formatFileSize(file.size, 'en-GB')}</span>
+                      <FileInputItemRemove className="icon-btn size-6" aria-label={`Remove ${file.name}`}>
                         <X />
                       </FileInputItemRemove>
                     </>
@@ -480,7 +480,7 @@ const MessageField = ({
                 className="[field-sizing:content] max-h-[min(26dvh,240px)] min-h-14 w-full shrink-0 resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed outline-none placeholder:text-[#858da2] focus-visible:outline-none"
               />
             </MentionMenu>
-            {noSync && <span className="subtle text-primary px-4 pb-1">Solo su T-Board</span>}
+            {noSync && <span className="subtle text-primary px-4 pb-1">Only on T-Board</span>}
             <div className="@container flex flex-wrap items-center gap-0.5 px-2 pb-2">
               {filesBlocked ? (
                 <button
@@ -488,7 +488,7 @@ const MessageField = ({
                   className="icon-btn opacity-50"
                   aria-disabled="true"
                   title={FILES_REQUIRE_IMMEDIATE_NOTICE}
-                  aria-label="Allega file"
+                  aria-label="Attach file"
                   disabled={pending}
                   onClick={() => {
                     setError(FILES_REQUIRE_IMMEDIATE_NOTICE)
@@ -497,7 +497,7 @@ const MessageField = ({
                   <Paperclip />
                 </button>
               ) : (
-                <FileInputTrigger className="icon-btn" title={`Allega file (${MAX_FILES_SIZE} in totale)`} aria-label="Allega file">
+                <FileInputTrigger className="icon-btn" title={`Attach file (${MAX_FILES_SIZE} in total)`} aria-label="Attach file">
                   <Paperclip />
                 </FileInputTrigger>
               )}
@@ -546,8 +546,8 @@ const NoSyncButton = ({ noSync, disabled, onToggle }: NoSyncButtonProps) => (
   <button
     type="button"
     className="icon-btn"
-    aria-label="Solo su T-Board"
-    title="Escludi dalle sincronizzazioni esterne"
+    aria-label="Only on T-Board"
+    title="Exclude from external syncs"
     aria-pressed={noSync}
     disabled={disabled}
     onClick={onToggle}
@@ -589,7 +589,7 @@ const ScheduleBar = ({ at, every, disabled, scheduledFiles, onChange }: Schedule
   <div className="bg-accent/70 text-primary flex flex-wrap items-center gap-1.5 border-b px-3 py-2 text-sm">
     <CalendarClock className="size-4 shrink-0" />
     <input
-      aria-label="Data e ora dell’invio"
+      aria-label="Send date and time"
       type="datetime-local"
       value={at}
       required
@@ -600,12 +600,12 @@ const ScheduleBar = ({ at, every, disabled, scheduledFiles, onChange }: Schedule
       }}
     />
     <Choice
-      label="Ripetizione"
+      label="Repeat"
       compact
       className="w-[165px]"
       disabled={disabled}
       value={every}
-      items={[{ value: '', label: 'Una volta' }, ...REPEATS.map((repeat) => ({ value: repeat.every, label: repeat.name }))]}
+      items={[{ value: '', label: 'Once' }, ...REPEATS.map((repeat) => ({ value: repeat.every, label: repeat.name }))]}
       onChange={(value) => {
         onChange({ every: value })
       }}
@@ -613,7 +613,7 @@ const ScheduleBar = ({ at, every, disabled, scheduledFiles, onChange }: Schedule
     <button
       type="button"
       className="icon-btn"
-      aria-label="Rimuovi programmazione"
+      aria-label="Remove schedule"
       disabled={disabled}
       onClick={() => {
         onChange({ at: null, every: '' })
@@ -626,9 +626,9 @@ const ScheduleBar = ({ at, every, disabled, scheduledFiles, onChange }: Schedule
 )
 
 const FORMATS = [
-  ['**', Bold, 'Grassetto'],
-  ['_', Italic, 'Corsivo'],
-  ['`', Code2, 'Codice'],
+  ['**', Bold, 'Bold'],
+  ['_', Italic, 'Italic'],
+  ['`', Code2, 'Code'],
 ] as const
 
 const FormatButtons = ({ disabled, onFormat }: { disabled: boolean; onFormat: (marker: string) => void }) =>
@@ -669,8 +669,8 @@ const SendControls = ({ draft, pending, canSend, scheduleBlocked, onChange, onSc
       <button
         type="button"
         className={cn('icon-btn', scheduleBlocked && 'opacity-50')}
-        title={scheduleBlocked ? SCHEDULE_REQUIRES_NO_FILES_NOTICE : 'Programma invio'}
-        aria-label="Programma invio"
+        title={scheduleBlocked ? SCHEDULE_REQUIRES_NO_FILES_NOTICE : 'Schedule message'}
+        aria-label="Schedule message"
         aria-pressed={at !== null}
         aria-disabled={scheduleBlocked || undefined}
         disabled={pending}
@@ -688,8 +688,8 @@ const SendControls = ({ draft, pending, canSend, scheduleBlocked, onChange, onSc
         type="submit"
         className="bg-primary grid size-9 place-items-center rounded-[10px] text-white enabled:hover:bg-[#2946c5] disabled:bg-[#dfe4f8] disabled:text-[#6a7fc6]"
         disabled={!canSend}
-        aria-label={at === null ? 'Invia' : 'Conferma invio programmato'}
-        title={at === null ? 'Invia' : 'Conferma invio programmato'}
+        aria-label={at === null ? 'Send' : 'Confirm scheduled message'}
+        title={at === null ? 'Send' : 'Confirm scheduled message'}
       >
         {pending ? <LoaderCircle size={17} className="animate-spin" /> : sendIcon}
       </button>
@@ -713,7 +713,7 @@ const SendingRows = ({ messages, place, author }: Echo & { messages: Sending[] }
           <div className="min-w-0 flex-1">
             <p className="mb-1 flex min-h-5 items-center gap-2">
               <span className="truncate text-[15px] leading-5 font-semibold tracking-[-.01em]">{actor.name}</span>
-              <span className="text-muted-foreground text-[12px]">Invio in corso…</span>
+              <span className="text-muted-foreground text-[12px]">Sending…</span>
             </p>
             <MessageBody text={text} />
             {files.length > 0 && <p className="subtle mt-1 truncate">{files.join(', ')}</p>}

@@ -37,13 +37,13 @@ export const WriteButton = ({ actor, ...writer }: WriteButtonProps) => {
       <button
         type="button"
         className="button max-sm:px-2.5"
-        aria-label={`Scrivi nel canale a @${actor.handle}`}
-        title="Scrivi nel canale"
+        aria-label={`Message @${actor.handle} in the channel`}
+        title="Message in channel"
         aria-haspopup="dialog"
         onClick={writing.handleShow}
       >
         <MessageSquarePlus />
-        <span className="hidden sm:inline">Scrivi nel canale</span>
+        <span className="hidden sm:inline">Message in channel</span>
       </button>
       {writing.key > 0 && (
         <DirectMessageDialog

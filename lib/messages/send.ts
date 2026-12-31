@@ -35,7 +35,7 @@ export const checkContent = (text: string, files: File[]) => {
     throw new MessageRefusalError(problem)
   }
   if (!text || text.length > MAX_TEXT) {
-    throw new MessageRefusalError(`Il messaggio deve avere tra 1 e ${MAX_TEXT} caratteri.`)
+    throw new MessageRefusalError(`The message must be between 1 and ${MAX_TEXT} characters.`)
   }
 }
 
@@ -43,7 +43,7 @@ const placeFor = async ({ member, access }: SpaceSession, target: MessageTarget)
   const root = 'thread' in target ? await rootContaining(target.thread, access) : null
   const channel = 'thread' in target ? root && access.at(root.channel) : access.named(target.channel)
   if (!channel) {
-    throw new MessageRefusalError('Canale non trovato.')
+    throw new MessageRefusalError('Channel not found.')
   }
   return { channel, root, board: scopedBoard(access, member.handle, true, channel.path) }
 }
@@ -58,7 +58,7 @@ const upload = async ({ access }: SpaceSession, board: Board, { path }: Channel,
   const attachments = await Promise.all(files.map(async (file) => await board.upload({ name: file.name, data: file })))
   const live = await access.recheck()
   if (!live.canRead(path)) {
-    throw new MessageRefusalError('Canale non disponibile.')
+    throw new MessageRefusalError('Channel unavailable.')
   }
   return { attachments }
 }
@@ -88,11 +88,11 @@ export const scheduleMessage = async (
     throw new MessageRefusalError(late)
   }
   if (content.files.length && !boardDeployment().scheduledFiles) {
-    throw new MessageRefusalError('Per programmare il messaggio, rimuovi gli allegati.')
+    throw new MessageRefusalError('To schedule the message, remove the attachments.')
   }
   const text = await exactText(session, channel, content)
   if (await startsDev(devAuthor(session), text, root)) {
-    throw new MessageRefusalError('Per avviare Dev invia subito il messaggio.')
+    throw new MessageRefusalError('To start Dev, send the message right away.')
   }
   const payload = { text, noSync: content.noSync, ...(await upload(session, board, channel, content.files)) }
   return await board.schedule('thread' in target ? { re: target.thread } : channel.path, { ...payload, ...when })
@@ -107,7 +107,7 @@ export const changeSchedule = async (session: SpaceSession, id: string, next: st
   const own = await ownSchedules(access, member.handle)
   const original = own.find((item) => item.id === id)
   if (!original || original.next !== next || !isFuture(next)) {
-    throw new MessageRefusalError('Invio già eseguito o modificato.')
+    throw new MessageRefusalError('This message was already sent or changed.')
   }
   const target = original.re === null ? { channel: access.at(original.channel).name } : { thread: original.re }
   const { channel, root, board } = await placeFor(session, target)
@@ -121,7 +121,7 @@ export const changeSchedule = async (session: SpaceSession, id: string, next: st
   if (change.now) {
     const { canceled, schedule } = await board.cancelSchedule(id)
     if (!canceled || schedule.sent !== original.sent) {
-      throw new MessageRefusalError('Invio già eseguito. Verifica le ripetizioni.')
+      throw new MessageRefusalError('Already sent. Check the recurrence.')
     }
     const immediate = { ...payload, id: idempotentMessageId(member.userId, original.id) }
     let message
@@ -148,13 +148,13 @@ export const changeSchedule = async (session: SpaceSession, id: string, next: st
   const text =
     change.text === mentionsAsHandles(original.text) ? original.text : await exactText(session, channel, { text: change.text, files: [] })
   if (await startsDev(devAuthor(session), text, root)) {
-    throw new MessageRefusalError('Per avviare Dev invia subito il messaggio.')
+    throw new MessageRefusalError('To start Dev, send the message right away.')
   }
   const replacement = await board.schedule(destination, { ...payload, text, at: change.at, ...repetition(original, change.every) })
   try {
     const { canceled, schedule } = await board.cancelSchedule(id)
     if (!canceled || schedule.sent !== original.sent) {
-      throw new MessageRefusalError('Invio già eseguito. Verifica le ripetizioni.')
+      throw new MessageRefusalError('Already sent. Check the recurrence.')
     }
   } catch (error) {
     await board.cancelSchedule(replacement.id)

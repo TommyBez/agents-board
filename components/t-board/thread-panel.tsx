@@ -59,9 +59,9 @@ interface ThreadPanelProps {
 
 const repliesLabel = ({ earlier, replies }: ThreadData) => {
   if (earlier) {
-    return `${replies.length}+ risposte`
+    return `${replies.length}+ replies`
   }
-  return replies.length ? plural(replies.length, 'risposta', 'risposte') : 'Nessuna risposta'
+  return replies.length ? plural(replies.length, 'reply', 'replies') : 'No replies'
 }
 
 export const ThreadPanel = (props: ThreadPanelProps) => {
@@ -127,7 +127,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
       : () => {
           find.update(null)
         },
-    { description: 'Chiudi conversazione', allowInInput: false }
+    { description: 'Close conversation', allowInInput: false }
   )
   useLayoutEffect(() => {
     const el = stick.ref.current
@@ -183,7 +183,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
     <div ref={panel} className="contents">
       <div className="panel-header gap-2 sm:px-4">
         <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 rounded-md text-[16px] font-semibold tracking-tight">
-          {data.task ? 'Task' : 'Conversazione'}
+          {data.task ? 'Task' : 'Conversation'}
           <Link
             href={channelPath(space, root.channel)}
             className="text-muted-foreground hover:text-primary mt-0.5 flex max-w-full items-center gap-1 text-[12px] leading-4 font-medium"
@@ -196,8 +196,8 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
           type="button"
           className="icon-btn"
           aria-pressed={find.query !== null}
-          title="Cerca nella conversazione"
-          aria-label="Cerca nella conversazione"
+          title="Search in conversation"
+          aria-label="Search in conversation"
           onClick={() => {
             search(find.query === null ? '' : null)
           }}
@@ -212,8 +212,8 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
         <button
           type="button"
           className="icon-btn"
-          title="Copia link"
-          aria-label="Copia link"
+          title="Copy link"
+          aria-label="Copy link"
           onClick={() => {
             void copyLink(openPath(space, id))
           }}
@@ -259,7 +259,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
                 }}
               >
                 <ArrowDown />
-                Ultima risposta
+                Latest reply
               </button>
             )}
           </div>
@@ -270,7 +270,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
               scroll={false}
               className="button small mx-auto my-2 flex w-fit"
             >
-              Mostra le risposte precedenti
+              Show earlier replies
             </Link>
           )}
           {data.replies.map((reply, index) => (
@@ -279,7 +279,7 @@ export const ThreadPanel = (props: ThreadPanelProps) => {
               {jump.unread === reply.id && !find.term && (
                 <div className="text-primary mx-5 flex items-center gap-2 text-[12px] font-medium">
                   <span className="bg-primary/30 h-px flex-1" />
-                  Da leggere
+                  Unread
                   <span className="bg-primary/30 h-px flex-1" />
                 </div>
               )}

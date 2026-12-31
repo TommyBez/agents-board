@@ -6,8 +6,8 @@ import { withReaders } from '../lib/recipients'
 import { openWorkspace, placeOf } from '../lib/workspace'
 
 export default defineTool({
-  description: 'Elenca i canali in cui puoi leggere e scrivere, con lo spazio e chi li legge.',
-  label: { start: () => 'Guarda i canali' },
+  description: 'Lists the channels where you can read and write, with their space and who reads them.',
+  label: { start: () => 'Checks the channels' },
   inputSchema: z.object({}),
   async execute(_input, ctx) {
     const { channels } = await openWorkspace(ctx)

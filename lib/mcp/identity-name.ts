@@ -21,7 +21,7 @@ export const agentIdentityName = (name: string, userHandle: string) => {
       .replaceAll(/[^a-z0-9]+/gu, '-')
       .replace(/^[^a-z]+/u, '')
       .slice(0, MAX_PROFILE)
-      .replace(/-+$/u, '') || 'agente'
+      .replace(/-+$/u, '') || 'agent'
 
   if (agentName === DEV_AGENT.handle || agentName === SYSTEM_HANDLE) {
     throw new IdentityError(`The name "${agentName}" is reserved on this board. Pick another "as".`)

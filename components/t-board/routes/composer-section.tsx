@@ -1,5 +1,5 @@
 import 'server-only'
-import { actors, channelExternalSync, directory, spaceSession, viewerActor } from '@/app/spazi/[space]/workspace'
+import { actors, channelExternalSync, directory, spaceSession, viewerActor } from '@/app/spaces/[space]/workspace'
 import { boardDeployment } from '@/lib/board/connection'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
 import { sideTitle } from '@/lib/spaces/model'
@@ -25,7 +25,7 @@ const greetingIn = async (slug: string, channel: string): Promise<Greeting | nul
         handle,
         name,
         kind,
-        role: `${sideTitle(side, space.name)}${manager ? ' · Gestore' : ''}`,
+        role: `${sideTitle(side, space.name)}${manager ? ' · Manager' : ''}`,
       })),
   }
 }

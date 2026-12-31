@@ -93,20 +93,18 @@ export const removeIncompatibleFromSteps = (steps: readonly PlanStep[], context:
 
 export const stepProblem = (step: PlanStep, steps: readonly PlanStep[], context: CompatibilityContext): string | null => {
   if (step.needs.length > MAX_NEEDS) {
-    return `massimo ${MAX_NEEDS} dipendenze`
+    return `at most ${MAX_NEEDS} dependencies`
   }
   const room = assignmentRoom(step.text, step.expected)
   if (step.expected.trim() && room < 0) {
-    return `accorcia il testo di ${-room} caratteri`
+    return `shorten the text by ${-room} ${room === -1 ? 'character' : 'characters'}`
   }
   if (step.assignee !== null && isAssigneeIncompatible(step.assignee, context.assignable)) {
-    return `@${step.assignee} non è disponibile in #${context.channel}`
+    return `@${step.assignee} is not available in #${context.channel}`
   }
   const badNeeds = incompatibleNeedsOf(step, steps, context.channel, context.needOrigins)
   if (badNeeds.length > 0) {
-    return badNeeds.length === 1
-      ? '1 dipendenza appartiene a un altro canale'
-      : `${badNeeds.length} dipendenze appartengono a un altro canale`
+    return badNeeds.length === 1 ? '1 dependency belongs to another channel' : `${badNeeds.length} dependencies belong to another channel`
   }
   return null
 }

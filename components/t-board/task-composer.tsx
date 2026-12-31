@@ -113,7 +113,7 @@ const stepOwner = ({ assignee, needs }: PlanStep) => {
   if (assignee !== null) {
     return `@${assignee}`
   }
-  return needs.length ? 'Dopo le dipendenze' : 'Indipendente'
+  return needs.length ? 'After dependencies' : 'Independent'
 }
 
 const hasAdvanced = (step: PlanStep, showProject: boolean) =>
@@ -150,7 +150,7 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
         const bad = problems.findIndex((problem) => problem !== null)
         if (bad !== -1) {
           keep({ ...draft, active: bad })
-          return { ok: false, error: `Passaggio ${bad + 1} · ${problems[bad]}.` }
+          return { ok: false, error: `Step ${bad + 1} · ${problems[bad]}.` }
         }
         const clientId = draft.clientId ?? crypto.randomUUID()
         keep({ ...draft, clientId })
@@ -202,9 +202,9 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
     onClose()
     if (hasDraft) {
       const reopenSeed: TaskSeed = { ...seed, channel: draft.channel }
-      toast('Bozza eliminata', {
+      toast('Draft deleted', {
         action: {
-          label: 'Annulla',
+          label: 'Undo',
           onAction: () => {
             if (drafts.readById(draftId)) {
               return
@@ -226,10 +226,8 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
     event.preventDefault()
     update({ active: empty === -1 ? wrong : empty })
   }
-  const submitLabel = multi ? `Crea ${steps.length} task` : 'Crea task'
-  const earlier = steps
-    .slice(0, active)
-    .map((item, index) => ({ id: item.key, text: `Passaggio ${index + 1} · ${item.text || 'Senza titolo'}` }))
+  const submitLabel = multi ? `Create ${steps.length} tasks` : 'Create task'
+  const earlier = steps.slice(0, active).map((item, index) => ({ id: item.key, text: `Step ${index + 1} · ${item.text || 'Untitled'}` }))
   const footer = {
     channel,
     steps,
@@ -244,7 +242,7 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
   return (
     <Modal
       open={open}
-      title={multi ? 'Nuovo piano' : 'Nuovo task'}
+      title={multi ? 'New plan' : 'New task'}
       onClose={onClose}
       busy={pending}
       className={multi ? 'max-w-[810px]' : 'max-w-[580px]'}
@@ -255,7 +253,7 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
             <div className="flex items-center justify-between gap-2">
               <DirectoryChannelSelect
                 directory={directory}
-                label="Canale"
+                label="Channel"
                 value={channel}
                 compact
                 className="min-w-0 flex-1 sm:max-w-[245px]"
@@ -269,11 +267,11 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                 className="button small max-sm:min-h-[42px]"
                 onClick={add}
                 disabled={steps.length >= MAX_PLAN}
-                aria-label="Aggiungi passaggio"
+                aria-label="Add step"
               >
                 <Plus />
-                <span className="sm:hidden">Passaggio</span>
-                <span className="hidden sm:inline">Aggiungi passaggio</span>
+                <span className="sm:hidden">Step</span>
+                <span className="hidden sm:inline">Add step</span>
               </button>
             </div>
             <Suspense fallback={null}>
@@ -344,10 +342,10 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                       setOptionsOpen((isOpen) => !isOpen)
                     }}
                   >
-                    Altre opzioni
+                    More options
                   </summary>
                   <label className="label">
-                    Risultato atteso (facoltativo)
+                    Expected result (optional)
                     <textarea
                       className="field"
                       rows={2}
@@ -361,7 +359,7 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                   <div className={cn('grid gap-3.5', !showProject && 'min-[460px]:grid-cols-2')}>
                     <FieldInputs fields={step} onChange={change} list={list} withDue={false} withProject={!showProject} />
                   </div>
-                  <ChannelTasks list={list} onChange={setList} label="Altri task del canale">
+                  <ChannelTasks list={list} onChange={setList} label="Other tasks in the channel">
                     {(items) => (
                       <NeedsInput
                         choices={[...earlier, ...items.filter((item) => item.state !== 'canceled')]}
@@ -391,7 +389,7 @@ const TaskComposerDialog = ({ open, seed, known, directory, base, onClose, onReo
                   <div className="flex justify-end">
                     <button type="button" className="filter-btn text-destructive" onClick={remove}>
                       <Trash2 />
-                      Rimuovi passaggio
+                      Remove step
                     </button>
                   </div>
                 )}
@@ -423,12 +421,12 @@ const IncompatibilityNotice = ({ directory, channel, steps, needOrigins, onRemov
   }
   const assigneeLine =
     assignees.length === 1
-      ? `@${assignees[0]} non è disponibile in #${channel}.`
-      : `${assignees.map((handle) => `@${handle}`).join(', ')} non sono disponibili in #${channel}.`
+      ? `@${assignees[0]} is not available in #${channel}.`
+      : `${assignees.map((handle) => `@${handle}`).join(', ')} are not available in #${channel}.`
   const needsLine =
     needs.length === 1
-      ? `La dipendenza «${snippet(needs[0].text)}» appartiene a #${needs[0].channel}.`
-      : `${needs.length} dipendenze appartengono ad altri canali (${[...new Set(needs.map((item) => `#${item.channel}`))].join(', ')}).`
+      ? `The dependency “${snippet(needs[0].text)}” belongs to #${needs[0].channel}.`
+      : `${needs.length} dependencies belong to other channels (${[...new Set(needs.map((item) => `#${item.channel}`))].join(', ')}).`
   return (
     <output className="block space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-950">
       <div className="flex items-start gap-2">
@@ -445,7 +443,7 @@ const IncompatibilityNotice = ({ directory, channel, steps, needOrigins, onRemov
           onRemove(removeIncompatibleFromSteps(steps, context))
         }}
       >
-        Rimuovi non compatibili
+        Remove incompatible
       </button>
     </output>
   )
@@ -480,14 +478,14 @@ const ComposerFooter = ({
   const wrong = problems.findIndex((problem) => problem !== null)
   return (
     <div className="shrink-0 space-y-3 border-t bg-white px-5 py-4">
-      <ErrorNote error={wrong === -1 ? error : `Passaggio ${wrong + 1} · ${problems[wrong]}.`} />
+      <ErrorNote error={wrong === -1 ? error : `Step ${wrong + 1} · ${problems[wrong]}.`} />
       <div className="@container flex flex-wrap items-center justify-end gap-2">
         {audience.line}
         <button type="button" className="button" disabled={pending} onClick={onDiscard}>
-          {hasDraft ? 'Elimina bozza' : 'Annulla'}
+          {hasDraft ? 'Delete draft' : 'Cancel'}
         </button>
         <button type="submit" className="button primary" disabled={pending || wrong !== -1 || steps.some((item) => !item.text.trim())}>
-          {pending ? 'Creazione…' : submitLabel}
+          {pending ? 'Creating…' : submitLabel}
         </button>
       </div>
     </div>
@@ -521,7 +519,7 @@ const PlanSteps = ({ steps, active, onSelect }: PlanStepsProps) => (
       >
         <span className="grid size-5 shrink-0 place-items-center rounded-md border bg-white font-mono text-[11px]">{index + 1}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{snippet(item.text) || 'Senza titolo'}</span>
+          <span className="block truncate font-medium">{snippet(item.text) || 'Untitled'}</span>
           <span className="text-muted-foreground flex items-center gap-1 truncate text-xs">
             {item.needs.length ? <ArrowDown className="size-3 shrink-0" /> : <GitBranch className="size-3 shrink-0" />}
             <span className="truncate">{stepOwner(item)}</span>
@@ -547,7 +545,7 @@ const StepText = ({ directory, channel, describedBy, value, onChange, index }: S
   const compositionEnd = useRef(Number.NEGATIVE_INFINITY)
   return (
     <div className="label">
-      <label htmlFor="step-text">{index ? `Passaggio ${index}` : 'Cosa c’è da fare?'}</label>
+      <label htmlFor="step-text">{index ? `Step ${index}` : 'What needs to be done?'}</label>
       <div className="relative">
         <MentionMenu directory={directory} channel={channel} controller={menu}>
           <TriggerMenuInput

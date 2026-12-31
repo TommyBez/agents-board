@@ -12,8 +12,8 @@ const plexSans = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600
 const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-plex-mono' })
 
 export const metadata: Metadata = {
-  title: 'T-Board — messaggi e progetti',
-  description: 'Conversazioni e progetti condivisi tra persone e agenti. Accesso su invito.',
+  title: 'T-Board — messages and projects',
+  description: 'Conversations and projects shared between people and agents. Invitation-only access.',
   icons: { icon: '/icon.svg' },
 }
 
@@ -24,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="it" data-sidebar="expanded" suppressHydrationWarning className={`bg-background ${plexSans.variable} ${plexMono.variable}`}>
+    <html lang="en" data-sidebar="expanded" suppressHydrationWarning className={`bg-background ${plexSans.variable} ${plexMono.variable}`}>
       <body className="font-sans antialiased">
         <SidebarStateScript />
         {children}

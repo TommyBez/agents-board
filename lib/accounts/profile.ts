@@ -24,10 +24,10 @@ export const parseName = (formData: FormData): Parsed<PersonName> => {
   const firstName = field(formData, 'firstName')
   const lastName = field(formData, 'lastName')
   if (!firstName || !lastName) {
-    return { ok: false, error: 'Nome e cognome sono obbligatori.' }
+    return { ok: false, error: 'First and last name are required.' }
   }
   if (firstName.length > PROFILE_LIMITS.name || lastName.length > PROFILE_LIMITS.name) {
-    return { ok: false, error: `Nome e cognome possono avere al massimo ${PROFILE_LIMITS.name} caratteri.` }
+    return { ok: false, error: `First and last name can have at most ${PROFILE_LIMITS.name} characters.` }
   }
   return { ok: true, value: { firstName, lastName } }
 }
@@ -39,7 +39,7 @@ export const parseProfile = (formData: FormData): Parsed<ProfileFields> => {
   }
   const bio = field(formData, 'bio')
   if (bio.length > PROFILE_LIMITS.bio) {
-    return { ok: false, error: `La bio può avere al massimo ${PROFILE_LIMITS.bio} caratteri.` }
+    return { ok: false, error: `The bio can have at most ${PROFILE_LIMITS.bio} characters.` }
   }
 
   const labels = trimmedAll(formData, 'linkLabel')
@@ -52,18 +52,18 @@ export const parseProfile = (formData: FormData): Parsed<ProfileFields> => {
       continue
     }
     if (!label || !url) {
-      return { ok: false, error: 'Ogni link ha bisogno sia di un’etichetta sia di un indirizzo.' }
+      return { ok: false, error: 'Each link needs both a label and an address.' }
     }
     if (label.length > PROFILE_LIMITS.label) {
-      return { ok: false, error: `L’etichetta di un link può avere al massimo ${PROFILE_LIMITS.label} caratteri.` }
+      return { ok: false, error: `A link label can have at most ${PROFILE_LIMITS.label} characters.` }
     }
     if (!isHttpUrl(url)) {
-      return { ok: false, error: `“${label}”: l’indirizzo deve iniziare con http:// o https://.` }
+      return { ok: false, error: `“${label}”: the address must start with http:// or https://.` }
     }
     links.push({ label, url })
   }
   if (links.length > PROFILE_LIMITS.links) {
-    return { ok: false, error: `Puoi aggiungere al massimo ${PROFILE_LIMITS.links} link.` }
+    return { ok: false, error: `You can add at most ${PROFILE_LIMITS.links} links.` }
   }
   return { ok: true, value: { ...name.value, bio: bio || null, links } }
 }

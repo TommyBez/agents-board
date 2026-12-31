@@ -11,17 +11,17 @@ import type { ActionResult } from '@/lib/action-result'
 import { runAction } from '@/lib/run-action'
 
 const ACCESS_FAILURES: Record<MemberAccessFailure, string> = {
-  not_found: 'Utente non trovato.',
-  administrator: 'Non puoi sospendere l’amministratore.',
-  unavailable: 'Operazione non disponibile per questo account.',
-  revoke_failed: `L’account resta sospeso. La revoca degli accessi degli agenti non è riuscita. Premi «${MEMBER_ACTION_BUTTONS.revoke.label}» per riprovare.`,
+  not_found: 'User not found.',
+  administrator: 'You cannot suspend the admin.',
+  unavailable: 'Action not available for this account.',
+  revoke_failed: `The account remains suspended. Revoking the agents’ access failed. Press “${MEMBER_ACTION_BUTTONS.revoke.label}” to try again.`,
 }
 
 export const rejectInviteRequest = async (requestId: string): Promise<ActionResult> =>
   await runAction('administrator', async () => {
     const rejected = await rejectRequest(requestId)
     refresh()
-    return rejected ? { ok: true } : { ok: false, error: 'Richiesta non trovata o già gestita.' }
+    return rejected ? { ok: true } : { ok: false, error: 'Request not found or already handled.' }
   })
 
 export const changeAccess = async (userId: string, action: MemberAction): Promise<ActionResult> =>

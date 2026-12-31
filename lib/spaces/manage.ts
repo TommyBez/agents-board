@@ -37,14 +37,14 @@ import { isContact } from './membership'
 import { SpaceError } from './model'
 import type { Space, SpaceStatus } from './model'
 
-const missing = 'Spazio non disponibile.'
+const missing = 'Space not available.'
 
 export const createSpace = async (viewer: Pick<SessionMember, 'userId' | 'isAdmin'>, name: string, purpose: string) => {
   if (!viewer.isAdmin) {
     throw new SpaceError(missing)
   }
   if (!name.trim() || name.length > MAX_SPACE_NAME || !purpose.trim() || purpose.length > MAX_SPACE_PURPOSE) {
-    throw new SpaceError('Indica il nome del cliente e lo scopo della collaborazione.')
+    throw new SpaceError('Enter the client name and the purpose of the collaboration.')
   }
   const slug = newSharedPath()
   const space = await auth.api.createOrganization({
@@ -95,7 +95,7 @@ const withdraw = async (tx: Tx, spaceId: string, spacePath: string, userId?: str
   return affected
 }
 
-const counted = ({ name, archived, tasks }: ChannelWork): string => `#${name}${archived ? ', archiviato' : ''} (${tasks.length})`
+const counted = ({ name, archived, tasks }: ChannelWork): string => `#${name}${archived ? ', archived' : ''} (${tasks.length})`
 
 export const changeStatus = async (
   userId: string,
@@ -109,7 +109,7 @@ export const changeStatus = async (
   if (next === 'archived' && space.status === 'active') {
     const work = await openWork(space.id)
     if (work.length) {
-      throw new SpaceError(`Prima concludi o annulla i task aperti: ${work.map(counted).join(', ')}.`)
+      throw new SpaceError(`Finish or cancel the open tasks first: ${work.map(counted).join(', ')}.`)
     }
   }
   const opened = space.status === 'draft' && next === 'active'
@@ -119,13 +119,13 @@ export const changeStatus = async (
   await db.transaction(async (tx) => {
     const current = await lockSpace(tx, userId, path)
     if (space.status !== current.status) {
-      throw new SpaceError('Lo stato è cambiato. Aggiorna la pagina.')
+      throw new SpaceError('The status has changed. Refresh the page.')
     }
     if (current.status === next) {
       return
     }
     if (next !== 'active' && current.status !== 'active') {
-      throw new SpaceError('Per archiviare, verifica prima lo spazio attivo.')
+      throw new SpaceError('To archive it, activate the space first.')
     }
     if (next === 'archived') {
       await withdraw(tx, space.id, path)
@@ -147,7 +147,7 @@ export const setConnection = async (userId: string, path: string, target: string
       .from(member)
       .where(and(eq(member.userId, target), eq(member.organizationId, space.id), eq(member.canConnect, true)))
     if (active.length === 0 || space.status !== 'active') {
-      throw new SpaceError('Prima abilita la persona e lo spazio.')
+      throw new SpaceError('Enable the person and the space first.')
     }
     const match = and(
       eq(spaceConnection.userId, target),
@@ -246,7 +246,7 @@ export const roster = async (space: Space) => {
     db
       .select({
         clientId: spaceConnection.clientId,
-        client: sql<string>`coalesce(${oauthClient.name}, 'Applicazione')`,
+        client: sql<string>`coalesce(${oauthClient.name}, 'Application')`,
         userId: spaceConnection.userId,
         enabled: spaceConnection.enabled,
         names: sql<string[]>`array_remove(array_agg(${mcpAgentIdentity.agentName} order by ${mcpAgentIdentity.createdAt}), null)`,

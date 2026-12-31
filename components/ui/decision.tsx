@@ -12,14 +12,14 @@ import { ContactRecoveryNotice, DecisionForm, RetryForm, WithdrawForm } from './
 import { body, Panel, subheading } from './panel'
 
 const TITLES: Record<DecisionPhase, string> = {
-  preparing: 'Decisione in attesa',
-  waiting: 'Decisione in attesa',
-  answered: 'Decisione registrata · ripresa in attesa',
-  resumed: 'Decisione in attesa',
-  revision: 'Modifiche richieste',
-  expired: 'Serve una nuova proposta',
-  superseded: 'Serve una nuova proposta',
-  withdrawn: 'Serve una nuova proposta',
+  preparing: 'Waiting for a decision',
+  waiting: 'Waiting for a decision',
+  answered: 'Decision recorded · resumption pending',
+  resumed: 'Waiting for a decision',
+  revision: 'Changes requested',
+  expired: 'A new proposal is needed',
+  superseded: 'A new proposal is needed',
+  withdrawn: 'A new proposal is needed',
 }
 
 interface TaskDecisionsProps extends RecoveryPermissions {
@@ -71,7 +71,7 @@ const DecisionCard = ({
     <Panel className="space-y-4 border-amber-200 bg-amber-50/60 p-5 sm:p-6">
       <div className="flex items-start gap-2 text-sm font-semibold text-amber-950">
         <CircleHelp size={18} className="mt-0.5 shrink-0" />
-        {next.kind === 'answer' ? 'Serve una tua risposta' : TITLES[phase]}
+        {next.kind === 'answer' ? 'Your reply is needed' : TITLES[phase]}
         <span className="ml-auto shrink-0 font-mono text-xs">v{record.version}</span>
       </div>
       <div>
@@ -80,27 +80,27 @@ const DecisionCard = ({
       </div>
       <dl className="grid grid-cols-2 gap-3 border-y border-amber-200 py-3 text-sm sm:grid-cols-3">
         <div>
-          <dt className="text-muted-foreground text-xs">Chi chiede</dt>
+          <dt className="text-muted-foreground text-xs">Requested by</dt>
           <dd>{who}</dd>
         </div>
         <div>
-          <dt className="text-muted-foreground text-xs">Chi decide</dt>
+          <dt className="text-muted-foreground text-xs">Who decides</dt>
           <dd>
             @{record.handle} · {sideTitle(record.side, client)}
           </dd>
         </div>
         <div>
-          <dt className="text-muted-foreground text-xs">Entro il</dt>
+          <dt className="text-muted-foreground text-xs">Due by</dt>
           <dd>{formatDate(record.expiresAt)}</dd>
         </div>
       </dl>
       {(phase === 'expired' || phase === 'superseded' || phase === 'withdrawn') && (
-        <p className={body}>Task fermo fino alla nuova proposta.</p>
+        <p className={body}>Task on hold until a new proposal.</p>
       )}
-      {phase === 'answered' && <p className={body}>Risposta salvata. Consegna non confermata.</p>}
+      {phase === 'answered' && <p className={body}>Reply saved. Delivery not confirmed.</p>}
       {phase === 'revision' && (
         <p className={body}>
-          Serve una nuova proposta da {who}. {record.answer}
+          A new proposal is needed from {who}. {record.answer}
         </p>
       )}
       {next.kind === 'answer' && (
@@ -129,7 +129,7 @@ const DecisionCard = ({
           {askTitle(true)}
         </button>
       )}
-      {can.frozen && <p className={body}>Il task non si può modificare finché la proposta è in valutazione.</p>}
+      {can.frozen && <p className={body}>The task cannot be changed while the proposal is under review.</p>}
       {can.withdraw && <WithdrawForm id={id} epoch={epoch} />}
     </Panel>
   )
