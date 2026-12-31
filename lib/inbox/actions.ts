@@ -23,18 +23,18 @@ export const updateInbox = async ({ space, ...input }: InboxChange & { space: st
   await runInSpace(space, async ({ member, access }) => {
     const parsed = changeSchema.safeParse(input)
     if (!parsed.success) {
-      return { ok: false, error: 'Richiesta non valida.' }
+      return { ok: false, error: 'Invalid request.' }
     }
     const change = parsed.data
     const ofChannel = 'channel' in change
     const root = ofChannel ? null : await rootContaining(change.id, access)
     const path = ofChannel ? access.named(change.channel)?.path : root?.channel
     if (path === undefined) {
-      return { ok: false, error: ofChannel ? 'Canale non disponibile.' : 'Conversazione non disponibile.' }
+      return { ok: false, error: ofChannel ? 'Channel unavailable.' : 'Conversation not available.' }
     }
     const outcome = await changeInbox(scopedBoard(access, member.handle, false, path), ofChannel ? { ...change, channel: path } : change)
     if (!outcome.ok) {
-      return { ok: false, error: 'Scegli una data futura.' }
+      return { ok: false, error: 'Choose a future date.' }
     }
     refresh()
     return outcome

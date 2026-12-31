@@ -47,16 +47,16 @@ export const CopyField = ({ label, value }: { label: string; value: string }) =>
             void copy()
           }}
           className={SMALL_BUTTON}
-          aria-label={`${copied ? 'Copiato' : 'Copia'} · ${label}`}
+          aria-label={`${copied ? 'Copied' : 'Copy'} · ${label}`}
         >
           {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-          <span className="hidden sm:inline">{copied ? 'Copiato' : 'Copia'}</span>
+          <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy'}</span>
         </button>
       </div>
-      <output className="sr-only">{copied ? 'Copiato negli appunti' : ''}</output>
+      <output className="sr-only">{copied ? 'Copied to clipboard' : ''}</output>
       {status === 'failed' && (
         <p role="alert" className="text-destructive text-xs">
-          Copia non riuscita.
+          Copy failed.
         </p>
       )}
     </div>

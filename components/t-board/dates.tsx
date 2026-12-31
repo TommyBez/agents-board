@@ -29,10 +29,10 @@ export const useLocalDay = () =>
     () => null
   )
 
-const hour = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' })
-const day = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' })
-const year = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })
-const dateTime = new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeStyle: 'short' })
+const hour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+const year = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const dateTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 
 const iso = (value: string) => new Date(value).toISOString()
 
@@ -47,10 +47,10 @@ const formats = (today: string | null) => {
       return key
     }
     if (key === today) {
-      return 'Oggi'
+      return 'Today'
     }
     if (yesterday && key === localDate(yesterday)) {
-      return 'Ieri'
+      return 'Yesterday'
     }
     return (key.slice(0, 4) === today.slice(0, 4) ? day : year).format(new Date(value))
   }

@@ -52,12 +52,12 @@ export const openWorkspace = async ({ callId, session }: ToolCall): Promise<Work
 }
 
 export const placeInput = {
-  channel: channelSchema.describe('Il nome del canale, senza #.'),
+  channel: channelSchema.describe('The channel name, without #.'),
   space: z
     .string()
     .optional()
     .describe(
-      'Lo spazio del canale, come lo indica board__channels. Vale solo insieme a `channel`; senza, quello del thread su cui lavori.'
+      'The channel’s space, as board__channels shows it. Only valid together with `channel`; without it, the space of the thread you are working on.'
     ),
 }
 
@@ -66,7 +66,7 @@ export const placeOf = ({ space, name }: DevChannel) => ({ space, channel: name 
 export const readableChannelIn = ({ channels }: Workspace, path: string): DevChannel => {
   const channel = channels.get(path)
   if (!channel) {
-    throw new Error('Questo thread non esiste o non puoi leggerlo.')
+    throw new Error('This thread does not exist or you cannot read it.')
   }
   return channel
 }
@@ -75,7 +75,7 @@ export const channelNamed = (workspace: Workspace, { space, channel: name }: { s
   const slug = space ?? readableChannelIn(workspace, workspace.turn.channel).space
   const channel = [...workspace.channels.values()].find((item) => item.space === slug && item.name === name)
   if (!channel) {
-    throw new Error(`#${name} non esiste in questo spazio o non puoi leggerlo.`)
+    throw new Error(`#${name} does not exist in this space or you cannot read it.`)
   }
   return channel
 }
@@ -94,7 +94,7 @@ export const findInBoards = async <T>(boards: Board[], lookup: (board: Board) =>
 
 export const unreadableThread = (error: unknown): never => {
   if (asBoardError(error)?.status === 404) {
-    throw new Error('Questo thread non esiste o non puoi leggerlo.', { cause: error })
+    throw new Error('This thread does not exist or you cannot read it.', { cause: error })
   }
   throw error
 }

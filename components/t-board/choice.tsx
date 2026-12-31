@@ -105,12 +105,12 @@ export const Choice = <Value extends string>({
               <div className="mx-1.5 mb-1 flex shrink-0 items-center gap-2 border-b px-1.5">
                 <Search size={15} className="text-muted-foreground shrink-0" />
                 <SelectInput
-                  aria-label={`Cerca · ${label}`}
-                  placeholder="Cerca…"
+                  aria-label={`Search · ${label}`}
+                  placeholder="Search…"
                   className="h-10 min-w-0 flex-1 text-sm outline-none focus-visible:outline-none"
                 />
               </div>
-              <SelectEmpty className="subtle px-3 py-4 text-center empty:p-0">Nessun risultato</SelectEmpty>
+              <SelectEmpty className="subtle px-3 py-4 text-center empty:p-0">No results</SelectEmpty>
             </>
           )}
           <SelectList className="min-h-0 overflow-y-auto overscroll-contain">

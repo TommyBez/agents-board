@@ -45,21 +45,21 @@ const GROUP_LIMIT = 20
 const REFRESH_AFTER_MS = 15_000
 
 const REASONS = [
-  ['mention', 'Menzione'],
-  ['added', 'Salvato'],
+  ['mention', 'Mention'],
+  ['added', 'Saved'],
   ['task', 'Task'],
-  ['thread', 'Risposta'],
-  ['channel', 'Canale seguito'],
+  ['thread', 'Reply'],
+  ['channel', 'Followed channel'],
 ] as const
 
-const UNREAD_TASKS = { ready: 'Pronto per te', assigned: 'Assegnato a te' }
+const UNREAD_TASKS = { ready: 'Ready for you', assigned: 'Assigned to you' }
 
 const TAB_LABELS: Record<TriageTab, string> = {
-  waiting: 'Attenzione',
-  assigned: 'Assegnati',
-  unread: 'Da leggere',
-  follow: 'Da seguire',
-  completed: 'Completati',
+  waiting: 'Attention',
+  assigned: 'Assigned',
+  unread: 'Unread',
+  follow: 'To follow',
+  completed: 'Completed',
 }
 
 const reasonLabel = ({ unreadTask, reasons }: Pick<MessageRow, 'unreadTask' | 'reasons'>) =>
@@ -67,13 +67,13 @@ const reasonLabel = ({ unreadTask, reasons }: Pick<MessageRow, 'unreadTask' | 'r
 
 const attentionAction = ({ task }: TaskRow): { label: string; tone: string } | null => {
   if (task.stop?.kind === 'decision' && task.waitsForYou) {
-    return { label: 'Decidi', tone: 'border-[#f0cf80] bg-[#fff8e6] text-[#8d5705]' }
+    return { label: 'Decide', tone: 'border-[#f0cf80] bg-[#fff8e6] text-[#8d5705]' }
   }
   if (task.stop?.kind === 'question' && task.waitsForYou) {
-    return { label: 'Rispondi', tone: 'border-[#f0cf80] bg-[#fff8e6] text-[#8d5705]' }
+    return { label: 'Reply', tone: 'border-[#f0cf80] bg-[#fff8e6] text-[#8d5705]' }
   }
   if (task.state === 'failed') {
-    return { label: 'Riprova', tone: 'border-[#f2bfba] bg-[#fff5f4] text-[#ae3732]' }
+    return { label: 'Try again', tone: 'border-[#f2bfba] bg-[#fff5f4] text-[#ae3732]' }
   }
   return null
 }
@@ -90,22 +90,22 @@ const accentFor = ({ task }: TaskRow, emphasize: boolean) => {
 
 const expandLabel = (isExpanded: boolean, hiddenCount: number) => {
   if (isExpanded) {
-    return 'Mostra meno'
+    return 'Show less'
   }
-  return hiddenCount === 1 ? 'Mostra un altro' : `Mostra altri ${hiddenCount}`
+  return hiddenCount === 1 ? 'Show one more' : `Show ${hiddenCount} more`
 }
 
 const emptyDetail = (activeSpace: SpaceOption | null, activeTab: TriageTab, totalItems: number, moreUnread: boolean): string | null => {
   if (activeTab === 'unread' && moreUnread) {
     return activeSpace === null
-      ? 'Nessun altro messaggio in questa pagina: puoi caricare i messaggi precedenti.'
-      : `Nessun messaggio in questa pagina per ${spaceTitle(activeSpace)}: puoi caricare i messaggi precedenti.`
+      ? 'No more messages on this page: you can load earlier messages.'
+      : `No messages on this page for ${spaceTitle(activeSpace)}: you can load earlier messages.`
   }
   if (activeSpace !== null) {
-    return `Nessuna attività in ${TAB_LABELS[activeTab].toLowerCase()} per ${spaceTitle(activeSpace)}.`
+    return `Nothing in the “${TAB_LABELS[activeTab]}” tab for ${spaceTitle(activeSpace)}.`
   }
   if (totalItems === 0) {
-    return 'Quando arrivano decisioni, domande, task assegnati o menzioni li trovi qui.'
+    return 'Decisions, questions, assigned tasks and mentions will show up here.'
   }
   return null
 }
@@ -113,15 +113,15 @@ const emptyDetail = (activeSpace: SpaceOption | null, activeTab: TriageTab, tota
 const summaryText = (view: DeduplicatedOverview) => {
   const parts: string[] = []
   if (view.waiting.length > 0) {
-    parts.push(view.waiting.length === 1 ? '1 richiede attenzione' : `${view.waiting.length} richiedono attenzione`)
+    parts.push(view.waiting.length === 1 ? '1 needs attention' : `${view.waiting.length} need attention`)
   }
   if (view.assigned.length > 0) {
-    parts.push(view.assigned.length === 1 ? '1 assegnato' : `${view.assigned.length} assegnati`)
+    parts.push(view.assigned.length === 1 ? '1 assigned' : `${view.assigned.length} assigned`)
   }
   if (view.unread.length > 0) {
-    parts.push(view.unread.length === 1 ? '1 da leggere' : `${view.unread.length} da leggere`)
+    parts.push(view.unread.length === 1 ? '1 unread' : `${view.unread.length} unread`)
   }
-  return parts.length > 0 ? parts.join(' · ') : 'Tutto in pari.'
+  return parts.length > 0 ? parts.join(' · ') : 'All caught up.'
 }
 
 const SpacePlace = ({ space, channel, unread = false }: { space: SpaceOption; channel: string; unread?: boolean }) => (
@@ -131,8 +131,8 @@ const SpacePlace = ({ space, channel, unread = false }: { space: SpaceOption; ch
     <span aria-hidden>·</span>
     <span className="truncate">#{channel}</span>
     {unread && (
-      <span className="bg-primary size-1.5 shrink-0 rounded-full" title="Contiene messaggi non letti">
-        <span className="sr-only">Non letto</span>
+      <span className="bg-primary size-1.5 shrink-0 rounded-full" title="Contains unread messages">
+        <span className="sr-only">Unread</span>
       </span>
     )}
   </span>
@@ -211,7 +211,7 @@ const HomeMessageRow = ({ row, onDismiss, onRestore }: HomeMessageRowProps) => {
       }
       toast(label, {
         action: {
-          label: 'Annulla',
+          label: 'Undo',
           onAction: async () => {
             onRestore(row.id)
             const outcome = await attempt(async () => await updateInbox({ space: row.space.path, ...undo }))
@@ -226,7 +226,7 @@ const HomeMessageRow = ({ row, onDismiss, onRestore }: HomeMessageRowProps) => {
   }
 
   const snooze = (date: Date) => {
-    runChange({ action: 'snooze', id: row.id, until: date.toISOString() }, 'Conversazione posticipata', { action: 'unsnooze', id: row.id })
+    runChange({ action: 'snooze', id: row.id, until: date.toISOString() }, 'Conversation snoozed', { action: 'unsnooze', id: row.id })
   }
 
   return (
@@ -240,7 +240,7 @@ const HomeMessageRow = ({ row, onDismiss, onRestore }: HomeMessageRowProps) => {
           </time>
         </span>
         <span className="group-hover:text-primary line-clamp-2 text-[14.5px] leading-snug font-semibold wrap-anywhere">
-          {snippet(row.text) || 'Messaggio rimosso'}
+          {snippet(row.text) || 'Message removed'}
         </span>
         <span className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
           <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -255,34 +255,34 @@ const HomeMessageRow = ({ row, onDismiss, onRestore }: HomeMessageRowProps) => {
           type="button"
           className="icon-btn"
           disabled={pending}
-          title="Segna come letto"
-          aria-label="Segna come letto"
+          title="Mark as read"
+          aria-label="Mark as read"
           onClick={() => {
-            runChange({ action: 'read', id: row.id }, 'Segnato come letto', { action: 'unread', id: row.id })
+            runChange({ action: 'read', id: row.id }, 'Marked as read', { action: 'unread', id: row.id })
           }}
         >
           <MailOpen />
         </button>
         <Options
           disabled={pending}
-          title="Posticipa"
+          title="Snooze"
           items={[
             {
-              title: 'Tra un’ora',
+              title: 'In an hour',
               icon: Clock,
               handleSelect: () => {
                 snooze(new Date(Date.now() + 3_600_000))
               },
             },
             {
-              title: 'Domani alle 9',
+              title: 'Tomorrow at 9',
               icon: CalendarDays,
               handleSelect: () => {
                 snooze(tomorrow())
               },
             },
             {
-              title: 'Tra una settimana',
+              title: 'In a week',
               icon: CalendarClock,
               handleSelect: () => {
                 snooze(new Date(Date.now() + 7 * 86_400_000))
@@ -296,10 +296,10 @@ const HomeMessageRow = ({ row, onDismiss, onRestore }: HomeMessageRowProps) => {
           type="button"
           className="icon-btn"
           disabled={pending}
-          title="Rimuovi dalla posta"
-          aria-label="Rimuovi dalla posta"
+          title="Remove from inbox"
+          aria-label="Remove from inbox"
           onClick={() => {
-            runChange({ action: 'remove', id: row.id }, 'Rimosso dalla posta', { action: 'add', id: row.id })
+            runChange({ action: 'remove', id: row.id }, 'Removed from inbox', { action: 'add', id: row.id })
           }}
         >
           <Archive />
@@ -318,7 +318,7 @@ interface SpaceFilterBarProps {
 }
 
 const SpaceFilterBar = ({ spaces, data, dismissed, selectedSpace, onSelect }: SpaceFilterBarProps) => (
-  <fieldset className="flex flex-wrap items-center gap-1.5 border-0 p-0" aria-label="Filtra per spazio">
+  <fieldset className="flex flex-wrap items-center gap-1.5 border-0 p-0" aria-label="Filter by space">
     <button
       type="button"
       className={cn(
@@ -332,7 +332,7 @@ const SpaceFilterBar = ({ spaces, data, dismissed, selectedSpace, onSelect }: Sp
         onSelect(null)
       }}
     >
-      Tutti gli spazi
+      All spaces
     </button>
     {spaces.map((space) => {
       const active = selectedSpace === space.path
@@ -376,7 +376,7 @@ interface TriageTabsProps {
 
 const TriageTabs = ({ tabs, activeTab, view, markingAll, onSelect, onMarkAllRead }: TriageTabsProps) => (
   <div className="flex flex-wrap items-center justify-between gap-2">
-    <div className="bg-muted inline-flex max-w-full flex-wrap gap-0.5 rounded-lg p-1" role="tablist" aria-label="Attività">
+    <div className="bg-muted inline-flex max-w-full flex-wrap gap-0.5 rounded-lg p-1" role="tablist" aria-label="Activity">
       {tabs.map((tab) => {
         const count = view[tab].length
         const selected = activeTab === tab
@@ -408,7 +408,7 @@ const TriageTabs = ({ tabs, activeTab, view, markingAll, onSelect, onMarkAllRead
     {activeTab === 'unread' && view.unread.length > 0 && (
       <button type="button" className="button small" disabled={markingAll} onClick={onMarkAllRead}>
         <CheckCheck aria-hidden />
-        Segna tutto come letto
+        Mark all as read
       </button>
     )}
   </div>
@@ -444,12 +444,12 @@ const TriageBody = ({
     const detail = emptyDetail(activeSpace, activeTab, totalItems, moreUnread)
     return (
       <Panel className="px-4 py-8 text-center">
-        <Empty icon={CircleCheckBig} title={totalItems === 0 ? 'Tutto in pari' : 'Nessun elemento in questa scheda'} />
+        <Empty icon={CircleCheckBig} title={totalItems === 0 ? 'All caught up' : 'Nothing in this tab'} />
         {detail !== null && <p className="text-muted-foreground mx-auto max-w-sm text-sm">{detail}</p>}
         {activeTab === 'unread' && moreUnread && (
           <div className="mt-4 flex justify-center">
-            <Link scroll={false} prefetch={false} className="button small" href={`/spazi?letture=${depth + 1}`}>
-              Carica altri messaggi
+            <Link scroll={false} prefetch={false} className="button small" href={`/spaces?reads=${depth + 1}`}>
+              Load more messages
             </Link>
           </div>
         )}
@@ -480,8 +480,8 @@ const TriageBody = ({
             </button>
           )}
           {showLoadMore && (
-            <Link scroll={false} prefetch={false} className="button small" href={`/spazi?letture=${depth + 1}`}>
-              Carica altri messaggi
+            <Link scroll={false} prefetch={false} className="button small" href={`/spaces?reads=${depth + 1}`}>
+              Load more messages
             </Link>
           )}
         </div>
@@ -586,7 +586,7 @@ export const HomeTriage = ({ spaces, data, depth }: HomeTriageProps) => {
         <p className="text-muted-foreground text-sm">{summaryText(view)}</p>
         {activeSpace !== null && (
           <Link href={spaceEntry(activeSpace)} className="button small primary">
-            Entra in {spaceTitle(activeSpace)}
+            Open {spaceTitle(activeSpace)}
             <ArrowRight aria-hidden />
           </Link>
         )}
@@ -608,8 +608,8 @@ export const HomeTriage = ({ spaces, data, depth }: HomeTriageProps) => {
       {activeTab === 'unread' && view.mergedCount > 0 && (
         <p className="text-muted-foreground bg-muted/70 rounded-xl border px-3.5 py-2 text-[13px]">
           {view.mergedCount === 1
-            ? '1 notifica è già inclusa nei task sopra per evitare duplicati.'
-            : `${view.mergedCount} notifiche sono già incluse nei task sopra per evitare duplicati.`}
+            ? '1 notification is already included in the tasks above to avoid duplicates.'
+            : `${view.mergedCount} notifications are already included in the tasks above to avoid duplicates.`}
         </p>
       )}
 

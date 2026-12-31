@@ -1,5 +1,5 @@
 import 'server-only'
-import { channelTasks } from '@/app/spazi/[space]/workspace'
+import { channelTasks } from '@/app/spaces/[space]/workspace'
 import { isFinished } from '@/lib/tasks/state'
 
 export const TaskCount = async ({ space, channel }: { space: string; channel: string }) => {

@@ -28,7 +28,7 @@ export const ParticipantsSkeleton = () => (
 )
 
 export const OverviewSkeleton = () => (
-  <SkeletonStatus label="Caricamento delle tue attività…">
+  <SkeletonStatus label="Loading your activity…">
     <div className="space-y-4">
       <Skeleton className="h-4 w-56" />
       <Skeleton className="h-10 w-80 max-w-full rounded-lg" />

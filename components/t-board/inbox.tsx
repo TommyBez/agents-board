@@ -2,7 +2,7 @@ import 'server-only'
 import { Search } from 'lucide-react'
 import { Suspense } from 'react'
 
-import { unread } from '@/app/spazi/[space]/workspace'
+import { unread } from '@/app/spaces/[space]/workspace'
 import { Skeleton } from '@/components/skeleton'
 import { RegionError } from '@/components/ui/region-error'
 import { HOME_CHANNEL } from '@/lib/channels/policy'
@@ -32,7 +32,7 @@ const InboxUnreadCount = async ({ space }: { space: string }) => {
     <span className="bg-primary min-w-5 rounded-md px-1.5 text-center text-xs leading-5 font-semibold text-white tabular-nums">
       {summary.count}
       {summary.more && '+'}
-      <span className="sr-only"> non letti</span>
+      <span className="sr-only"> unread</span>
     </span>
   )
 }
@@ -47,8 +47,8 @@ const InboxMarkAllRead = async ({ space }: { space: string }) => {
 
 export const InboxHeader = ({ space, actors, directory }: InboxHeaderProps) => (
   <>
-    <PanelHeader {...PAGES.posta}>
-      <SearchButton scope="" channel={HOME_CHANNEL} actors={actors} directory={directory} className="icon-btn ml-auto" aria-label="Cerca">
+    <PanelHeader {...PAGES.inbox}>
+      <SearchButton scope="" channel={HOME_CHANNEL} actors={actors} directory={directory} className="icon-btn ml-auto" aria-label="Search">
         <Search />
       </SearchButton>
     </PanelHeader>

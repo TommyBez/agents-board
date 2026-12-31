@@ -5,10 +5,12 @@ import { recipientsIn } from '../lib/recipients'
 import { channelNamed, openWorkspace, placeInput, readableChannelIn } from '../lib/workspace'
 
 export default defineTool({
-  description: 'Elenca le persone e gli agenti che leggono un canale, da menzionare con @nome o a cui assegnare un task.',
-  label: { start: () => 'Guarda chi c’è' },
+  description: 'Lists the people and agents who read a channel, to mention with @name or assign a task to.',
+  label: { start: () => 'Checks who is here' },
   inputSchema: z.object({
-    channel: placeInput.channel.optional().describe('Il nome del canale, senza #. Senza, quello del thread su cui lavori.'),
+    channel: placeInput.channel
+      .optional()
+      .describe('The channel name, without #. Without it, the channel of the thread you are working on.'),
     space: placeInput.space,
   }),
   async execute({ channel, space }, ctx) {

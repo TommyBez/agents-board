@@ -19,23 +19,23 @@ export const decisionPhase = ({ status, expiresAt }: DecisionRecord, now = new D
   status === 'waiting' && expiresAt <= now ? 'expired' : status
 
 export const CHOICES: Record<Choice, { option: string; posted: string; outcome: string; detail: string }> = {
-  accept: { option: 'Confermo la proposta', posted: 'Confermo la proposta', outcome: 'Confermata', detail: 'Nota (facoltativa)' },
-  limit: { option: 'Procedi con limiti', posted: 'Procedi solo entro questi limiti', outcome: 'Con limiti', detail: 'Quali limiti?' },
-  revise: { option: 'Chiedi modifiche', posted: 'Chiedo modifiche', outcome: 'Modifiche richieste', detail: 'Cosa va cambiato?' },
+  accept: { option: 'Confirm the proposal', posted: 'I confirm the proposal', outcome: 'Confirmed', detail: 'Note (optional)' },
+  limit: { option: 'Proceed with limits', posted: 'Proceed only within these limits', outcome: 'With limits', detail: 'Which limits?' },
+  revise: { option: 'Request changes', posted: 'I request changes', outcome: 'Changes requested', detail: 'What needs to change?' },
 }
 
-export const askTitle = (stopped: boolean): string => (stopped ? 'Presenta un’altra versione' : 'Chiedi una decisione')
+export const askTitle = (stopped: boolean): string => (stopped ? 'Submit another version' : 'Ask for a decision')
 
 export const isChoice = (value: string): value is Choice => Object.hasOwn(CHOICES, value)
 
 export const decisionOutcome = ({ choice, status }: { choice: Choice | null; status: DecisionStatus }): string => {
   if (status === 'withdrawn') {
-    return 'Ritirata'
+    return 'Withdrawn'
   }
   if (choice) {
     return CHOICES[choice].outcome
   }
-  return status === 'superseded' ? 'Superata' : 'In attesa'
+  return status === 'superseded' ? 'Superseded' : 'Waiting'
 }
 
 export interface ContactSide {
@@ -133,13 +133,13 @@ export const decisionNextStep = ({
 export const decisionHistoryView = <T extends { status: DecisionStatus }>(
   history: readonly T[],
   stopped: boolean
-): { card: T | null; past: readonly T[]; title: 'Versioni precedenti' | 'Storico decisioni' } => {
+): { card: T | null; past: readonly T[]; title: 'Earlier versions' | 'Decision history' } => {
   const current = history.at(0)
   if (!current) {
-    return { card: null, past: [], title: 'Storico decisioni' }
+    return { card: null, past: [], title: 'Decision history' }
   }
   const showCard = stopped || current.status === 'answered'
   return showCard
-    ? { card: current, past: history.slice(1), title: 'Versioni precedenti' }
-    : { card: null, past: history, title: 'Storico decisioni' }
+    ? { card: current, past: history.slice(1), title: 'Earlier versions' }
+    : { card: null, past: history, title: 'Decision history' }
 }

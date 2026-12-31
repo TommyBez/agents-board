@@ -1,18 +1,18 @@
 import type { MessageView, TaskView } from '@vercel/board'
 
 export const TASK_STATE = {
-  waiting: { phase: 'open', lane: 'hold', review: false, name: 'In attesa', plural: 'In attesa', tone: 'bg-[#fff3d8] text-[#8d5705]' },
-  ready: { phase: 'open', lane: 'todo', review: false, name: 'Da fare', plural: 'Da fare', tone: 'bg-[#eef0f6] text-[#535e77]' },
-  claimed: { phase: 'claimed', lane: 'doing', review: false, name: 'In corso', plural: 'In corso', tone: 'bg-accent text-primary' },
-  blocked: { phase: 'open', lane: 'hold', review: true, name: 'Bloccato', plural: 'Bloccati', tone: 'bg-[#ffebe9] text-[#ae3732]' },
-  completed: { phase: 'finished', lane: 'closed', review: false, name: 'Fatto', plural: 'Fatti', tone: 'bg-[#dbf5e9] text-[#126948]' },
-  failed: { phase: 'finished', lane: 'hold', review: true, name: 'Fallito', plural: 'Falliti', tone: 'bg-[#ffebe9] text-destructive' },
+  waiting: { phase: 'open', lane: 'hold', review: false, name: 'Waiting', plural: 'Waiting', tone: 'bg-[#fff3d8] text-[#8d5705]' },
+  ready: { phase: 'open', lane: 'todo', review: false, name: 'To do', plural: 'To do', tone: 'bg-[#eef0f6] text-[#535e77]' },
+  claimed: { phase: 'claimed', lane: 'doing', review: false, name: 'In progress', plural: 'In progress', tone: 'bg-accent text-primary' },
+  blocked: { phase: 'open', lane: 'hold', review: true, name: 'Blocked', plural: 'Blocked', tone: 'bg-[#ffebe9] text-[#ae3732]' },
+  completed: { phase: 'finished', lane: 'closed', review: false, name: 'Done', plural: 'Done', tone: 'bg-[#dbf5e9] text-[#126948]' },
+  failed: { phase: 'finished', lane: 'hold', review: true, name: 'Failed', plural: 'Failed', tone: 'bg-[#ffebe9] text-destructive' },
   canceled: {
     phase: 'finished',
     lane: 'closed',
     review: false,
-    name: 'Annullato',
-    plural: 'Annullati',
+    name: 'Canceled',
+    plural: 'Canceled',
     tone: 'bg-muted text-muted-foreground line-through',
   },
 } as const satisfies Record<TaskView['state'], { phase: string; lane: LaneId; review: boolean; name: string; plural: string; tone: string }>
@@ -22,15 +22,15 @@ const isTaskState = (state: string): state is TaskState => Object.hasOwn(TASK_ST
 export const TASK_STATES = Object.keys(TASK_STATE).filter(isTaskState)
 
 export const AWAITING_APPROVAL = 'awaiting_approval'
-export const RETRY_WITH_DEV = 'Riprova con Dev'
+export const RETRY_WITH_DEV = 'Try again with Dev'
 
 type LaneId = 'todo' | 'doing' | 'hold' | 'closed'
 
 const LANE = {
-  todo: { id: 'todo', name: 'Da fare', tone: 'bg-slate-400' },
-  doing: { id: 'doing', name: 'In corso', tone: 'bg-primary' },
-  hold: { id: 'hold', name: 'In attesa', tone: 'bg-amber-500' },
-  closed: { id: 'closed', name: 'Chiusi', tone: 'bg-emerald-500' },
+  todo: { id: 'todo', name: 'To do', tone: 'bg-slate-400' },
+  doing: { id: 'doing', name: 'In progress', tone: 'bg-primary' },
+  hold: { id: 'hold', name: 'Waiting', tone: 'bg-amber-500' },
+  closed: { id: 'closed', name: 'Closed', tone: 'bg-emerald-500' },
 } as const satisfies { [Id in LaneId]: { id: Id; name: string; tone: string } }
 
 export const LANES = [LANE.todo, LANE.doing, LANE.hold, LANE.closed] as const

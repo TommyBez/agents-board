@@ -38,7 +38,7 @@ const TaskText = ({ task }: Pick<TaskDialogProps, 'task'>) => (
 )
 
 const TaskDialog = ({ task, children, ...form }: Pick<TaskDialogProps, 'task'> & Omit<FormDialogProps, 'cancel'>) => (
-  <FormDialog {...form} cancel="Indietro">
+  <FormDialog {...form} cancel="Back">
     <TaskText task={task} />
     {children}
   </FormDialog>
@@ -76,7 +76,7 @@ const AssignDialog = ({ open, task, directory, onClose }: TaskDialogProps) => {
     <TaskDialog
       task={task}
       title={TASK_EDITS.assign.title}
-      submit="Salva"
+      submit="Save"
       action={async () => await assignTask({ id: task.id, assignee, expected: current })}
       open={open}
       onClose={onClose}
@@ -105,10 +105,10 @@ export const EditFields = ({ task, tasks, onClose }: Pick<TaskDialogProps, 'task
       </ChannelTasks>
       <div className="flex justify-end gap-2">
         <button type="button" className="button small" onClick={onClose}>
-          Annulla
+          Cancel
         </button>
         <button type="submit" className="button small primary">
-          Salva
+          Save
         </button>
       </div>
     </ActionForm>
@@ -122,7 +122,7 @@ const NeedsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
     <TaskDialog
       task={task}
       title={TASK_EDITS.needs.title}
-      submit="Salva"
+      submit="Save"
       action={async () => await setTaskNeeds({ id: task.id, needs })}
       open={open}
       onClose={onClose}
@@ -133,7 +133,7 @@ const NeedsDialog = ({ open, task, tasks, onClose }: TaskDialogProps) => {
           return (
             <>
               <NeedsInput choices={choices} value={needs} onChange={setNeeds} />
-              {loaded && !choices.length && !needs.length && <p className="subtle">Non ci sono altri task disponibili in questo canale.</p>}
+              {loaded && !choices.length && !needs.length && <p className="subtle">There are no other tasks available in this channel.</p>}
             </>
           )
         }}
@@ -215,7 +215,7 @@ const CompleteDialog = ({ open, task, directory, onClose }: TaskDialogProps) => 
       open={open}
       onClose={onClose}
     >
-      <Note label="Risultato del lavoro" describedBy={audience.id} placeholder="Risultato o link…" value={text} onChange={setText} />
+      <Note label="Result of the work" describedBy={audience.id} placeholder="Result or link…" value={text} onChange={setText} />
     </TaskDialog>
   )
 }
@@ -232,7 +232,7 @@ const CancelDialog = ({ open, task, onClose }: TaskDialogProps) => {
       open={open}
       onClose={onClose}
     >
-      <p className="subtle">Il lavoro si interromperà. I task dipendenti resteranno in attesa.</p>
+      <p className="subtle">The work will stop. Dependent tasks will keep waiting.</p>
     </TaskDialog>
   )
 }
@@ -261,7 +261,7 @@ const AnswerDialog = ({ open, task, directory, question, onClose }: AnswerDialog
       <Note
         label={ANSWER_TEXT.label}
         describedBy={audience.id}
-        hint="Solo su T-Board"
+        hint="Only on T-Board"
         required
         value={text}
         onChange={(value) => {
@@ -276,13 +276,13 @@ const AnswerDialog = ({ open, task, directory, question, onClose }: AnswerDialog
 export type TaskEdit = 'assign' | 'needs' | 'question' | 'decision' | 'complete' | 'cancel'
 
 export const TASK_EDITS = {
-  assign: { title: 'Assegna task', Dialog: AssignDialog },
+  assign: { title: 'Assign task', Dialog: AssignDialog },
 
-  needs: { title: 'Modifica dipendenze', Dialog: NeedsDialog },
+  needs: { title: 'Edit dependencies', Dialog: NeedsDialog },
   question: { title: QUESTION_TEXT.title, Dialog: QuestionDialog },
   decision: { Dialog: DecisionDialog },
-  complete: { title: 'Completa task', Dialog: CompleteDialog },
-  cancel: { title: 'Annulla task', Dialog: CancelDialog },
+  complete: { title: 'Complete task', Dialog: CompleteDialog },
+  cancel: { title: 'Cancel task', Dialog: CancelDialog },
 } satisfies Record<TaskEdit, { title?: string; Dialog: ComponentType<TaskDialogProps> }>
 
 export type OpenEdit = { task: ChatTask } & (
@@ -315,8 +315,8 @@ export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }:
   const audience = useAudience({ directory, channel: message.channel })
   return (
     <FormDialog
-      title="Trasforma in task"
-      submit="Crea task"
+      title="Turn into task"
+      submit="Create task"
       audience={audience}
       action={async () => await convertToTask({ id: message.id, assignee, expected })}
       onSuccess={() => {
@@ -330,7 +330,7 @@ export const ConvertToTaskDialog = ({ open, message, directory, base, onClose }:
       <p className="bg-muted line-clamp-5 rounded-xl p-3 text-sm wrap-anywhere">{snippet(message.text)}</p>
       <AssigneeSelect directory={directory} channel={message.channel} value={assignee} onChange={setAssignee} />
       <label className="label">
-        Risultato atteso (facoltativo)
+        Expected result (optional)
         <textarea
           aria-describedby={audience.id}
           className="field"

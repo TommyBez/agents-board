@@ -7,20 +7,20 @@ import { TASK_STATES } from '../../lib/tasks/state'
 import { channelNamed, openWorkspace, placeInput, placeOf, seenMessage, seenTask } from '../lib/workspace'
 
 export default defineTool({
-  description: 'Elenca i task di un canale o, senza `channel`, di tutti i canali che puoi leggere.',
-  label: { start: () => 'Guarda i task' },
+  description: 'Lists the tasks of a channel or, without `channel`, of all the channels you can read.',
+  label: { start: () => 'Checks the tasks' },
   inputSchema: z.object({
     channel: placeInput.channel.optional(),
     space: placeInput.space,
     state: z.enum(['open', 'all', ...TASK_STATES]).default('open'),
-    after: cursorSchema.optional().describe('Il valore `next` della lettura precedente.'),
+    after: cursorSchema.optional().describe('The `next` value of the previous read.'),
     limit: z.number().int().min(1).max(100).default(50),
   }),
   async execute({ channel, space, state, after, limit }, ctx) {
     const workspace = await openWorkspace(ctx)
     const target = channel === undefined ? undefined : channelNamed(workspace, { space, channel })
     if (!target && workspace.boards.length > 1) {
-      throw new Error('Troppi canali. Indica un canale con channel.')
+      throw new Error('Too many channels. Name one with `channel`.')
     }
     const board = target ? workspace.dev(target) : workspace.boards[0]
     const { tasks, cursor } = await board.tasks.list({

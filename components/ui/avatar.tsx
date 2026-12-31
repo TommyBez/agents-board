@@ -5,8 +5,8 @@ import type { AuthorKind } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const KINDS = {
-  agent: { name: 'Agente', tone: 'bg-agent-soft text-agent-foreground' },
-  'external-agent': { name: 'Agente esterno', tone: 'bg-[#ece7fc] text-[#6640a5]' },
+  agent: { name: 'Agent', tone: 'bg-agent-soft text-agent-foreground' },
+  'external-agent': { name: 'External agent', tone: 'bg-[#ece7fc] text-[#6640a5]' },
 } as const
 
 export const KindBadge = ({ kind, className }: { kind: AuthorKind; className?: string }) => {

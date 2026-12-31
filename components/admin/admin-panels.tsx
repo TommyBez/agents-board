@@ -13,10 +13,10 @@ type ChangeAccess = (userId: string, action: MemberAction) => Promise<ActionResu
 const memberLabel = ({ name, email }: MemberRow): string => (name === '' ? email : name)
 
 const suspendConfirmation = (member: MemberRow) => ({
-  title: `Sospendere ${memberLabel(member)}?`,
+  title: `Suspend ${memberLabel(member)}?`,
   detail:
-    'Chiude subito le sessioni attive, revoca gli accessi degli agenti in tutti gli spazi e annulla i messaggi programmati. L’account non potrà accedere finché non lo riattivi.',
-  submit: 'Sospendi account',
+    'Ends active sessions now, revokes agent access in all spaces and cancels scheduled messages. The account can’t sign in until you reactivate it.',
+  submit: 'Suspend account',
 })
 
 const memberActions = (member: MemberRow, changeAccess: ChangeAccess): AdminAction[] =>
@@ -32,15 +32,15 @@ export const MemberList = ({ members, viewerId, changeAccess }: { members: Membe
       <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-            {member.name === '' ? 'Profilo da completare' : member.name}
+            {member.name === '' ? 'Profile to complete' : member.name}
             {member.handle !== null && <span className="text-muted-foreground font-mono text-xs">@{member.handle}</span>}
-            {member.isAdmin && <span className="bg-secondary rounded-sm px-1.5 py-0.5 text-xs font-medium">Amministratore</span>}
+            {member.isAdmin && <span className="bg-secondary rounded-sm px-1.5 py-0.5 text-xs font-medium">Admin</span>}
             {member.suspended && (
-              <span className="bg-destructive/10 text-destructive rounded-sm px-1.5 py-0.5 text-xs font-medium">Sospeso</span>
+              <span className="bg-destructive/10 text-destructive rounded-sm px-1.5 py-0.5 text-xs font-medium">Suspended</span>
             )}
           </p>
           <p className="text-muted-foreground text-xs wrap-anywhere">
-            {member.email} · creato il {formatDate(member.createdAt)}
+            {member.email} · created on {formatDate(member.createdAt)}
           </p>
         </div>
         {!member.isAdmin && member.id !== viewerId && <ActionButtons actions={memberActions(member, changeAccess)} />}

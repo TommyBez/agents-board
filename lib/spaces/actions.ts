@@ -46,13 +46,13 @@ const checked = async <Allowed extends Gate, Schema extends z.ZodType>(
   await runAction<Allowed, ActionResult>(
     gate,
     async (me) => {
-      const parsed = schema.safeParse(input, { error: () => 'Richiesta non valida.' })
+      const parsed = schema.safeParse(input, { error: () => 'Invalid request.' })
       if (!parsed.success) {
         return { ok: false, error: parsed.error.issues[0].message }
       }
       return { ok: true, ...(await operation(me, parsed.data)) }
     },
-    'Operazione non confermata. Controlla lo stato e riprova.'
+    'Action not confirmed. Check the status and try again.'
   )
 
 const spaceAction = async <Allowed extends Gate, Schema extends z.ZodType>(
@@ -101,7 +101,7 @@ export const createActiveSpace = async (form: FormData): Promise<SpaceCreationRe
   await runAction<'onboarded', SpaceCreationResult>(
     'onboarded',
     async (me) => {
-      const parsed = activeSpaceSchema.safeParse(withFields({}, form), { error: () => 'Richiesta non valida.' })
+      const parsed = activeSpaceSchema.safeParse(withFields({}, form), { error: () => 'Invalid request.' })
       if (!parsed.success) {
         return { ok: false, error: parsed.error.issues[0].message }
       }
@@ -110,17 +110,17 @@ export const createActiveSpace = async (form: FormData): Promise<SpaceCreationRe
       runAfterResponse(followHome(me.handle, path))
       const created = await managedSpace(db, me.userId, path)
       if (!created) {
-        throw new SpaceError('Spazio non disponibile.')
+        throw new SpaceError('Space not available.')
       }
       revalidatePath(SPACES, 'layout')
       revalidatePath(ACCOUNT_PATHS.admin)
       return {
         ok: true,
         space: { id: created.id, name: created.name, path: created.path, side: created.side },
-        notice: `Spazio ${created.name} creato.`,
+        notice: `Space ${created.name} created.`,
       }
     },
-    'Operazione non confermata. Controlla lo stato e riprova.'
+    'Action not confirmed. Check the status and try again.'
   )
 
 export const openSpaceDraft = async (form: FormData): Promise<ActionResult> =>
@@ -132,12 +132,12 @@ export const openSpaceDraft = async (form: FormData): Promise<ActionResult> =>
         await changeStatus(me.userId, path, 'active')
         runAfterResponse(followHome(me.handle, path))
       }
-      return arrive(accessPath(path) + (draft ? '' : '?invita=1'))
+      return arrive(accessPath(path) + (draft ? '' : '?invite=1'))
     })
   )
 
 const statusSchema = spaceSchema.extend({ status: z.enum(['active', 'paused', 'archived']) })
-const STATUS_NOTICE = { active: 'Spazio attivo.', paused: 'Spazio sospeso.', archived: 'Spazio archiviato.' }
+const STATUS_NOTICE = { active: 'Space active.', paused: 'Space suspended.', archived: 'Space archived.' }
 
 export const setSpaceStatus = async (input: z.infer<typeof statusSchema>): Promise<ActionResult> =>
   await spaceAction('onboarded', statusSchema, input, async ({ userId, handle }, { space, status }) => {
@@ -146,16 +146,16 @@ export const setSpaceStatus = async (input: z.infer<typeof statusSchema>): Promi
       runAfterResponse(followHome(handle, space))
     }
     const notice = STATUS_NOTICE[status]
-    return { notice, ...unconfirmed(silenced, `${notice} Alcuni messaggi programmati potrebbero ancora partire.`) }
+    return { notice, ...unconfirmed(silenced, `${notice} Some scheduled messages may still go out.`) }
   })
 
 const confirmSent = ({ delivered, email, space }: SentInvitation): Done => {
   revalidatePath(SPACES, 'layout')
   revalidatePath(ACCOUNT_PATHS.admin)
   if (!delivered) {
-    throw new SpaceError(`Invito preparato. Invio non confermato, puoi riprovare da Accessi di ${space}.`)
+    throw new SpaceError(`Invitation prepared. Sending not confirmed: you can try again from Access in ${space}.`)
   }
-  return { notice: `Invito in ${space} inviato a ${email}.` }
+  return { notice: `Invitation to ${space} sent to ${email}.` }
 }
 
 export const inviteParticipant = async (input: InvitationDraft): Promise<ActionResult> =>
@@ -172,17 +172,17 @@ export const resendInvite = async (input: InvitationTarget): Promise<ActionResul
 export const revokeInvite = async (input: InvitationTarget): Promise<ActionResult> =>
   await spaceAction('onboarded', invitationSchema, input, async ({ userId }, { space, invitation }) => {
     await revokeInvitation(userId, space, invitation)
-    return { notice: 'Invito revocato.' }
+    return { notice: 'Invitation revoked.' }
   })
 
-const STILL_SCHEDULED = 'Accesso ritirato. Alcuni messaggi programmati potrebbero ancora partire.'
+const STILL_SCHEDULED = 'Access withdrawn. Some scheduled messages may still go out.'
 
 const connectionSchema = spaceSchema.extend({ person: z.string(), client: z.string(), enabled: z.boolean() })
 
 export const setAgentConnection = async (input: z.infer<typeof connectionSchema>): Promise<ActionResult> =>
   await spaceAction('onboarded', connectionSchema, input, async ({ userId }, { space, person, client, enabled }) => {
     const confirmed = await setConnection(userId, space, person, client, enabled)
-    return { notice: enabled ? 'Collegamento abilitato.' : 'Accesso ritirato.', ...unconfirmed(confirmed, STILL_SCHEDULED) }
+    return { notice: enabled ? 'Connection enabled.' : 'Access withdrawn.', ...unconfirmed(confirmed, STILL_SCHEDULED) }
   })
 
 const personSchema = spaceSchema.extend({ person: z.string() })
@@ -191,7 +191,7 @@ type PersonTarget = z.infer<typeof personSchema>
 export const appointContact = async (input: PersonTarget): Promise<ActionResult> =>
   await spaceAction('onboarded', personSchema, input, async ({ userId }, { space, person }) => {
     await appointLead(userId, space, person)
-    return { notice: 'Permessi aggiornati.' }
+    return { notice: 'Permissions updated.' }
   })
 
 const mayConnectSchema = personSchema.extend({ allowed: z.boolean() })
@@ -199,13 +199,13 @@ const mayConnectSchema = personSchema.extend({ allowed: z.boolean() })
 export const setMayConnect = async (input: z.infer<typeof mayConnectSchema>): Promise<ActionResult> =>
   await spaceAction('onboarded', mayConnectSchema, input, async ({ userId }, { space, person, allowed }) => {
     const confirmed = await setCanConnect(userId, space, person, allowed)
-    return { notice: 'Permessi aggiornati.', ...unconfirmed(confirmed, STILL_SCHEDULED) }
+    return { notice: 'Permissions updated.', ...unconfirmed(confirmed, STILL_SCHEDULED) }
   })
 
 export const removeParticipant = async (input: PersonTarget): Promise<ActionResult> =>
   await spaceAction('onboarded', personSchema, input, async ({ userId }, { space, person }) => {
     const confirmed = await removeMember(userId, space, person)
-    return unconfirmed(confirmed, 'Accesso rimosso. Controlla i suoi task aperti: alcuni messaggi programmati potrebbero ancora partire.')
+    return unconfirmed(confirmed, 'Access removed. Check their open tasks: some scheduled messages may still go out.')
   })
 
 const agentLevelSchema = spaceSchema.extend({
@@ -213,17 +213,17 @@ const agentLevelSchema = spaceSchema.extend({
   level: z.enum(AGENT_LEVELS),
 })
 
-const STILL_ASSIGNED = 'Livello aggiornato. Controlla i task aperti di Dev: qualcuno potrebbe risultare ancora assegnato.'
+const STILL_ASSIGNED = 'Level updated. Check Dev’s open tasks: some may still be assigned.'
 
 export const setAgentLevel = async (target: SpaceTarget & { agent: string }, form: FormData): Promise<ActionResult> =>
   await spaceAction('administrator', agentLevelSchema, withFields(target, form), async ({ userId }, { space: path, agent, level }) => {
     const space = await managedSpace(db, userId, path)
     if (!space) {
-      throw new SpaceError('Spazio non disponibile.')
+      throw new SpaceError('Space not available.')
     }
     await setLevel(db, space.id, agent, level)
     const confirmed = await settleInternalAgents(space)
-    return confirmed ? { notice: 'Livello aggiornato.' } : { warning: STILL_ASSIGNED }
+    return confirmed ? { notice: 'Level updated.' } : { warning: STILL_ASSIGNED }
   })
 
 export const startPreview = async ({ space }: SpaceTarget): Promise<ActionResult> =>
@@ -251,5 +251,5 @@ export const setEmailReminders = async ({ space, enabled }: SpaceTarget & { enab
   await runInSpace(space, async (session) => {
     await setReminders(session, enabled)
     revalidatePath(ACCOUNT_PATHS.profile)
-    return { ok: true, notice: 'Preferenze aggiornate.' }
+    return { ok: true, notice: 'Preferences updated.' }
   })

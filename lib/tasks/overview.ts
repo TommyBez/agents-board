@@ -70,6 +70,6 @@ export const projectsOf = (tasks: ProjectTask[]) => {
       b.urgent - a.urgent ||
       (a.nextDue ?? NO_DATE).localeCompare(b.nextDue ?? NO_DATE) ||
       a.progress - b.progress ||
-      a.name.localeCompare(b.name, 'it')
+      a.name.localeCompare(b.name, 'en-GB')
   )
 }

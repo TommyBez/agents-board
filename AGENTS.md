@@ -31,7 +31,7 @@ pnpm test:file lib/tasks/permissions.test.mjs # one test file
 - The product is in pre-production. When something changes its name, shape or place, update every caller: no aliases, no re-exports for old importers, no support for old data.
 - Do not handle states that cannot happen, and do not add an abstraction for one caller.
 - Code has no comments. Say it with a name, a type or a test.
-- Everything in the interface is in Italian, including the errors of server actions. MCP tools, their errors and the code are in English.
+- Everything is in English: the interface, the errors of server actions, emails, MCP tools and the code.
 - Modules that `agent/` reaches, directly or through `lib/`, use relative imports with no `@/` alias and no `server-only`. Other server modules import `server-only`.
 - Tests are `*.test.mjs` files next to the module they cover. Build their data with `lib/testing/` and the product's own functions.
 - When you change anything in `plugins/t-board/`, raise `version` in both of its manifests: installed plugins update only when it changes.

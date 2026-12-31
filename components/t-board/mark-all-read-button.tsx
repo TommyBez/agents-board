@@ -27,7 +27,7 @@ export const MarkAllReadButton = ({ space }: { space: string }) => {
       }}
     >
       <CheckCheck />
-      Segna tutto come letto
+      Mark all as read
     </button>
   )
 }

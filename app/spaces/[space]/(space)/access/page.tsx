@@ -1,0 +1,179 @@
+import type { Metadata } from 'next'
+import { cache, Suspense } from 'react'
+import type { ReactNode } from 'react'
+
+import { Skeleton, SkeletonStatus } from '@/components/skeleton'
+import { ClientPreview, ConnectedAgents, Invitations, Participants, SpaceState } from '@/components/spaces/access'
+import { ArchivedChannels, PrivateChannels } from '@/components/spaces/channels'
+import { InternalAgents } from '@/components/spaces/internal-agents'
+import { SPACE_PAGE } from '@/components/spaces/layouts'
+import { ParticipantsSkeleton } from '@/components/spaces/skeletons'
+import { PageHeader } from '@/components/t-board/panel-header'
+import { ViewGrid, ViewMain } from '@/components/t-board/view-frame'
+import { channelsForManager } from '@/lib/channels/manage'
+import { isOpen } from '@/lib/spaces/access'
+import { isShared } from '@/lib/spaces/identity'
+import { roster } from '@/lib/spaces/manage'
+import { spaceTitle } from '@/lib/spaces/model'
+import type { Space } from '@/lib/spaces/model'
+
+import { managedSpace } from '../../workspace'
+
+export const metadata: Metadata = { title: 'Access — T-Board' }
+
+const managedWork = cache(async (slug: string) => {
+  const session = await managedSpace(slug)
+  return isOpen(session.space) ? await channelsForManager(session) : { closed: [], archived: [], openTasks: 0 }
+})
+
+const spaceRoster = cache(async (slug: string) => {
+  const { space } = await managedSpace(slug)
+  return await roster(space)
+})
+
+const AccessGroup = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => (
+  <div className="space-y-3">
+    <h2 id={id} className="eyebrow px-1">
+      {title}
+    </h2>
+    {children}
+  </div>
+)
+
+export default function AccessPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ space: string }>
+  searchParams: Promise<{ invite?: string }>
+}) {
+  return (
+    <ViewGrid header={<PageHeader page="access" />}>
+      <ViewMain>
+        <div className="scroll-pane">
+          <div className={`${SPACE_PAGE} space-y-6`}>
+            <Suspense
+              fallback={
+                <SkeletonStatus label="Loading access…" className="space-y-5">
+                  <Skeleton className="h-24 rounded-2xl" />
+                  <ParticipantsSkeleton />
+                </SkeletonStatus>
+              }
+            >
+              {params.then(({ space }) => (
+                <Access slug={space} query={searchParams} />
+              ))}
+            </Suspense>
+          </div>
+        </div>
+      </ViewMain>
+    </ViewGrid>
+  )
+}
+
+const Access = async ({ slug, query }: { slug: string; query: Promise<{ invite?: string }> }) => {
+  const [{ space }, { invite }] = await Promise.all([managedSpace(slug), query])
+  return (
+    <>
+      {isShared(space) && !isOpen(space) && (
+        <Suspense fallback={<Skeleton className="h-36 rounded-2xl" />}>
+          <AccessGroup id="group-management" title="Management">
+            <State slug={slug} />
+          </AccessGroup>
+        </Suspense>
+      )}
+      <Purpose space={space} />
+      <AccessGroup id="group-participants" title="Participants and invitations">
+        <Suspense
+          fallback={
+            <SkeletonStatus label="Loading participants…">
+              <ParticipantsSkeleton />
+            </SkeletonStatus>
+          }
+        >
+          <People slug={slug} inviting={invite === '1'} />
+        </Suspense>
+        <Suspense
+          fallback={
+            <SkeletonStatus label="Loading invitations…">
+              <Skeleton className="h-44 rounded-2xl" />
+            </SkeletonStatus>
+          }
+        >
+          <Invitations space={space} />
+        </Suspense>
+      </AccessGroup>
+      <AccessGroup id="group-agents" title="Agents">
+        <Suspense fallback={null}>
+          <Agents slug={slug} />
+        </Suspense>
+        <Suspense
+          fallback={
+            <SkeletonStatus label="Loading internal agents…">
+              <Skeleton className="h-32 rounded-2xl" />
+            </SkeletonStatus>
+          }
+        >
+          <InternalAgents space={space} />
+        </Suspense>
+      </AccessGroup>
+      {isOpen(space) && (
+        <Suspense
+          fallback={
+            <SkeletonStatus label="Loading channels…" className="space-y-5">
+              <Skeleton className="h-64 rounded-2xl" />
+              <Skeleton className="h-28 rounded-2xl" />
+            </SkeletonStatus>
+          }
+        >
+          <Channels slug={slug} />
+        </Suspense>
+      )}
+      {isShared(space) && isOpen(space) && (
+        <Suspense fallback={null}>
+          <AccessGroup id="group-management" title="Management">
+            <State slug={slug} />
+          </AccessGroup>
+        </Suspense>
+      )}
+    </>
+  )
+}
+
+const Purpose = ({ space }: { space: Space }) => (
+  <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+    <div className="min-w-0 flex-1 basis-52 space-y-0.5">
+      <h2 className="font-semibold wrap-anywhere">{spaceTitle(space)}</h2>
+      <p className="text-muted-foreground text-sm leading-relaxed wrap-anywhere">{space.purpose}</p>
+    </div>
+    {isShared(space) && isOpen(space) && <ClientPreview path={space.path} />}
+  </div>
+)
+
+const People = async ({ slug, inviting }: { slug: string; inviting: boolean }) => {
+  const [{ space }, { people }] = await Promise.all([managedSpace(slug), spaceRoster(slug)])
+  return <Participants space={space} people={people} inviting={inviting} />
+}
+
+const Agents = async ({ slug }: { slug: string }) => {
+  const [{ space }, { people, connections }] = await Promise.all([managedSpace(slug), spaceRoster(slug)])
+  return <ConnectedAgents space={space} people={people} connections={connections} />
+}
+
+const State = async ({ slug }: { slug: string }) => {
+  const [{ space }, { openTasks }] = await Promise.all([managedSpace(slug), managedWork(slug)])
+  return <SpaceState key={space.status} space={space} openTasks={openTasks} />
+}
+
+const Channels = async ({ slug }: { slug: string }) => {
+  const [{ space, member }, { closed, archived }] = await Promise.all([managedSpace(slug), managedWork(slug)])
+  if (!closed.length && !archived.length) {
+    return null
+  }
+  return (
+    <AccessGroup id="group-channels" title="Channels">
+      <PrivateChannels space={space} viewer={member.handle} channels={closed} />
+      <ArchivedChannels space={space} channels={archived} />
+    </AccessGroup>
+  )
+}

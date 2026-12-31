@@ -22,14 +22,14 @@ import { Options } from './ui'
 import { useSpace } from './use-space'
 
 const REASONS = [
-  ['mention', 'Menzione'],
-  ['added', 'Salvato'],
+  ['mention', 'Mention'],
+  ['added', 'Saved'],
   ['task', 'Task'],
-  ['thread', 'Risposta'],
-  ['channel', 'Canale seguito'],
+  ['thread', 'Reply'],
+  ['channel', 'Followed channel'],
 ] as const
 
-const UNREAD_TASKS = { ready: 'Pronto per te', assigned: 'Assegnato a te' }
+const UNREAD_TASKS = { ready: 'Ready for you', assigned: 'Assigned to you' }
 
 const kindOf = ({ unreadTask, reasons }: Row) =>
   unreadTask ? UNREAD_TASKS[unreadTask] : REASONS.find(([key]) => reasons.includes(key))?.[1]
@@ -62,9 +62,9 @@ export const InboxRow = ({ row, view }: InboxRowProps) => {
       if (result.ok) {
         if (input.action === 'remove' || input.action === 'snooze') {
           const removed = input.action === 'remove'
-          toast(removed ? 'Rimosso dalla posta' : 'Conversazione posticipata', {
+          toast(removed ? 'Removed from inbox' : 'Conversation snoozed', {
             action: {
-              label: removed ? 'Riaggiungi' : 'Annulla',
+              label: removed ? 'Add back' : 'Undo',
               onAction: async () => {
                 const undo: InboxChange = { id: row.id, action: removed ? 'add' : 'unsnooze' }
                 const outcome = await attempt(async () => await updateInbox({ space, ...undo }))
@@ -83,7 +83,7 @@ export const InboxRow = ({ row, view }: InboxRowProps) => {
   const snooze = (date: Date) => {
     change({ action: 'snooze', id: row.id, until: date.toISOString() })
   }
-  const title = unread ? 'Segna come letto' : 'Segna come da leggere'
+  const title = unread ? 'Mark as read' : 'Mark as unread'
   if (shown.gone) {
     return null
   }
@@ -107,7 +107,7 @@ export const InboxRow = ({ row, view }: InboxRowProps) => {
           <Avatar {...author} />
           {unread && (
             <span className="bg-primary absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-white">
-              <span className="sr-only">Da leggere</span>
+              <span className="sr-only">Unread</span>
             </span>
           )}
         </span>
@@ -124,7 +124,7 @@ export const InboxRow = ({ row, view }: InboxRowProps) => {
             </time>
           </span>
           <span className={cn('line-clamp-2 text-[15px] wrap-anywhere', unread ? 'font-semibold' : 'font-medium')}>
-            {preview.text || 'Messaggio rimosso'}
+            {preview.text || 'Message removed'}
           </span>
           <span className="text-muted-foreground truncate text-sm">
             {author.name}
@@ -155,24 +155,24 @@ export const InboxRow = ({ row, view }: InboxRowProps) => {
         {snoozed === null ? (
           <Options
             disabled={pending}
-            title="Posticipa"
+            title="Snooze"
             items={[
               {
-                title: 'Tra un’ora',
+                title: 'In an hour',
                 icon: Clock,
                 handleSelect: () => {
                   snooze(new Date(Date.now() + 3_600_000))
                 },
               },
               {
-                title: 'Domani alle 9',
+                title: 'Tomorrow at 9',
                 icon: CalendarDays,
                 handleSelect: () => {
                   snooze(tomorrow())
                 },
               },
               {
-                title: 'Tra una settimana',
+                title: 'In a week',
                 icon: CalendarClock,
                 handleSelect: () => {
                   snooze(new Date(Date.now() + 7 * 86_400_000))
@@ -187,8 +187,8 @@ export const InboxRow = ({ row, view }: InboxRowProps) => {
             type="button"
             className="icon-btn"
             disabled={pending}
-            aria-label="Riporta in posta"
-            title="Riporta in posta"
+            aria-label="Move back to inbox"
+            title="Move back to inbox"
             onClick={() => {
               change({ id: row.id, action: 'unsnooze' })
             }}
@@ -200,8 +200,8 @@ export const InboxRow = ({ row, view }: InboxRowProps) => {
           type="button"
           className="icon-btn"
           disabled={pending}
-          title="Rimuovi dalla posta"
-          aria-label="Rimuovi dalla posta"
+          title="Remove from inbox"
+          aria-label="Remove from inbox"
           onClick={() => {
             change({ id: row.id, action: 'remove' })
           }}

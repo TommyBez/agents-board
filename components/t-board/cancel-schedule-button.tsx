@@ -25,8 +25,8 @@ export const CancelScheduleButton = ({ id, next, channel, repeats }: CancelSched
       <button
         className="icon-btn"
         type="button"
-        title="Annulla invio"
-        aria-label="Annulla invio"
+        title="Cancel send"
+        aria-label="Cancel send"
         aria-haspopup="dialog"
         onClick={dialog.handleShow}
       >
@@ -36,17 +36,17 @@ export const CancelScheduleButton = ({ id, next, channel, repeats }: CancelSched
         <ConfirmDialog
           key={dialog.key}
           open={dialog.open}
-          title="Annullare l’invio?"
-          confirm="Annulla invio"
-          cancel="Indietro"
+          title="Cancel sending?"
+          confirm="Cancel send"
+          cancel="Back"
           action={async () => await cancelScheduledMessage({ space, id })}
           onSuccess={() => {
-            toast('Invio annullato')
+            toast('Send canceled')
           }}
           onClose={dialog.handleClose}
         >
-          Il messaggio previsto per il {fullDate(next)} in #{channel} verrà eliminato
-          {repeats ? ' insieme a tutte le ripetizioni future' : ''}.
+          The message scheduled for {fullDate(next)} in #{channel} will be deleted
+          {repeats ? ' along with all future repeats' : ''}.
         </ConfirmDialog>
       )}
     </>

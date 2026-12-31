@@ -16,7 +16,7 @@ const seed = async () => {
     if (messages.length) {
       return
     }
-    await team.as(SYSTEM_HANDLE).post(home, { id: 'seed-welcome', text: 'Benvenuti in T-Board.' })
+    await team.as(SYSTEM_HANDLE).post(home, { id: 'seed-welcome', text: 'Welcome to T-Board.' })
   } catch (error) {
     hot.seeded = undefined
     throw error

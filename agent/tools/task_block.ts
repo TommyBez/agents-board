@@ -7,12 +7,12 @@ import { NOT_YOURS, taskAnswer } from '../lib/task-tools'
 
 export default defineTool({
   description: [
-    'Ferma il task di questo thread con una sola domanda, pubblicata nel thread con la menzione di chi ti ha dato il lavoro.',
-    'La risposta di chiunque possa darti lavoro lo riprende.',
-    'Poi chiudi il turno con board__no_reply: la domanda è già nel thread.',
+    'Blocks the task of this thread with a single question, posted in the thread with a mention of whoever gave you the work.',
+    'The answer from anyone who can give you work resumes it.',
+    'Then end the turn with board__no_reply: the question is already in the thread.',
   ].join(' '),
-  label: { start: () => 'Fa una domanda' },
-  inputSchema: z.object({ question: taskAnswer.describe('La domanda per chi ti ha dato il lavoro.') }),
+  label: { start: () => 'Asks a question' },
+  inputSchema: z.object({ question: taskAnswer.describe('The question for whoever gave you the work.') }),
   async execute({ question }, ctx) {
     return (await askQuestion(admittedTurn(ctx.session.auth.current), question)) ? { ok: true } : NOT_YOURS
   },

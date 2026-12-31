@@ -4,15 +4,15 @@ import { HOME_CHANNEL } from '../channels/policy'
 import type { InboxView } from '../inbox/model'
 import { SPACE_SLUG } from './identity'
 
-export const SPACES = '/spazi'
-export const RETURN_PARAM = 'spazio'
+export const SPACES = '/spaces'
+export const RETURN_PARAM = 'space'
 
 const ON = '1'
-const NEW_SPACE_PARAM = 'nuovo'
-export const CONVERSATION = 'conversazione'
-const THREAD_QUERY = { find: 'cerca', unread: 'da-leggere', all: 'tutte', replies: 'risposte', pages: 'pagine' } as const
-const NOTICE = { param: 'avviso', schedules: 'programmati' } as const
-const RETURN_QUERY = { message: 'messaggio', agents: 'agenti' } as const
+const NEW_SPACE_PARAM = 'new'
+export const CONVERSATION = 'conversation'
+const THREAD_QUERY = { find: 'find', unread: 'unread', all: 'all', replies: 'replies', pages: 'pages' } as const
+const NOTICE = { param: 'notice', schedules: 'scheduled' } as const
+const RETURN_QUERY = { message: 'message', agents: 'agents' } as const
 
 type Query = Readonly<Record<string, unknown>>
 
@@ -35,9 +35,9 @@ const parameters = (values: Record<string, string | boolean | undefined>): URLSe
 
 export const spacePath = (space: string): string => `${SPACES}/${encodeURIComponent(space)}`
 
-export const peoplePath = (space: string): string => `${spacePath(space)}/persone`
+export const peoplePath = (space: string): string => `${spacePath(space)}/people`
 
-export const accessPath = (space: string): string => `${spacePath(space)}/accessi`
+export const accessPath = (space: string): string => `${spacePath(space)}/access`
 
 export const channelPath = (space: string, channel: string): string => `${spacePath(space)}/c/${channel}`
 
@@ -46,21 +46,21 @@ export const channelTasksPath = (space: string, channel: string): string => `${c
 export const schedulesNoticePath = (space: string): string =>
   withQuery(channelPath(space, HOME_CHANNEL), parameters({ [NOTICE.param]: NOTICE.schedules }).toString())
 
-const INBOX_FOLDERS = { all: '', unread: '/da-leggere', snoozed: '/posticipate' } as const satisfies Record<InboxView, string>
+const INBOX_FOLDERS = { all: '', unread: '/unread', snoozed: '/snoozed' } as const satisfies Record<InboxView, string>
 
-export const inboxPath = (space: string, view: InboxView): string => `${spacePath(space)}/posta${INBOX_FOLDERS[view]}`
+export const inboxPath = (space: string, view: InboxView): string => `${spacePath(space)}/inbox${INBOX_FOLDERS[view]}`
 
-export const workPath = (space: string): string => `${spacePath(space)}/lavoro`
+export const workPath = (space: string): string => `${spacePath(space)}/work`
 
-export const projectsPath = (space: string): string => `${spacePath(space)}/progetti`
+export const projectsPath = (space: string): string => `${spacePath(space)}/projects`
 
 export const projectPath = (space: string, project: string): string => `${projectsPath(space)}/${encodeURIComponent(project)}`
 
-export const scheduledPath = (space: string): string => `${spacePath(space)}/programmati`
+export const scheduledPath = (space: string): string => `${spacePath(space)}/scheduled`
 
 export const personPath = (space: string, handle: string): string => `${peoplePath(space)}/${encodeURIComponent(handle)}`
 
-export const openPath = (space: string, message: string): string => `${spacePath(space)}/apri/${encodeURIComponent(message)}`
+export const openPath = (space: string, message: string): string => `${spacePath(space)}/open/${encodeURIComponent(message)}`
 
 export interface ThreadJump {
   find?: string

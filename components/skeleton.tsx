@@ -9,7 +9,7 @@ export const Skeleton = ({ className }: { className?: string }) => (
 export const SkeletonStatus = ({
   className,
   children,
-  label = 'Caricamento…',
+  label = 'Loading…',
 }: {
   className?: string
   children: ReactNode

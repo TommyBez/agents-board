@@ -7,5 +7,5 @@ import { activityLabel } from '../lib/activity'
 
 export default defineTool({
   ...editFile,
-  label: { start: ({ path: file }) => activityLabel('Modifica', path.basename(file)) },
+  label: { start: ({ path: file }) => activityLabel('Edits', path.basename(file)) },
 })

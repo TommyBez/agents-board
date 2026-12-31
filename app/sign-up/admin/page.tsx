@@ -14,7 +14,7 @@ import { getSessionUser } from '@/lib/session'
 import { membership } from '@/lib/spaces/access'
 import { INTERNAL } from '@/lib/spaces/identity'
 
-export const metadata: Metadata = { title: 'Accesso amministratore — T-Board' }
+export const metadata: Metadata = { title: 'Admin access — T-Board' }
 
 const AccessForm = async () => {
   const me = await getSessionUser()
@@ -27,14 +27,14 @@ const AccessForm = async () => {
 
 export default function AdminAccessPage() {
   return (
-    <AuthCard title="Accesso amministratore" subtitle="Invito riservato all’indirizzo dell’amministratore.">
+    <AuthCard title="Admin access" subtitle="Invitation reserved for the admin’s address.">
       <Suspense fallback={<FieldsSkeleton />}>
         <AccessForm />
       </Suspense>
       <p className="text-muted-foreground text-sm">
-        Hai già creato l’account?{' '}
+        Already created your account?{' '}
         <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-          Accedi
+          Sign in
         </Link>
       </p>
     </AuthCard>

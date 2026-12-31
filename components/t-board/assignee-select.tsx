@@ -15,10 +15,10 @@ interface AssigneeSelectProps {
   onChange: (value: string | null) => void
 }
 
-const ANYONE: ChoiceItem = { value: '', label: 'Chiunque', icon: <UserRound size={15} className="text-muted-foreground shrink-0" /> }
+const ANYONE: ChoiceItem = { value: '', label: 'Anyone', icon: <UserRound size={15} className="text-muted-foreground shrink-0" /> }
 
 export const AssigneeSelect = (props: AssigneeSelectProps) => (
-  <Suspense fallback={<Choice showLabel label="Assegna a" items={[ANYONE]} value="" disabled onChange={props.onChange} />}>
+  <Suspense fallback={<Choice showLabel label="Assign to" items={[ANYONE]} value="" disabled onChange={props.onChange} />}>
     <Assignees {...props} />
   </Suspense>
 )
@@ -31,17 +31,17 @@ const Assignees = ({ directory, channel, value, onChange }: AssigneeSelectProps)
   const extra = value !== null && ![...people, ...agents].some((actor) => actor.handle === value)
   const items = [ANYONE]
   if (extra) {
-    items.push({ value, label: `@${value} · non disponibile`, disabled: true })
+    items.push({ value, label: `@${value} · unavailable`, disabled: true })
   }
   const me = people.find((person) => person.handle === viewer)
   if (me) {
-    items.push({ value: viewer, label: `Io (@${viewer})`, icon: <Avatar {...me} size="xs" /> })
+    items.push({ value: viewer, label: `Me (@${viewer})`, icon: <Avatar {...me} size="xs" /> })
   }
   for (const agent of agents) {
     items.push({
       value: agent.handle,
       label: actorLabel(agent),
-      group: 'Agenti',
+      group: 'Agents',
       icon: <Avatar {...agent} size="xs" />,
     })
   }
@@ -52,14 +52,14 @@ const Assignees = ({ directory, channel, value, onChange }: AssigneeSelectProps)
     items.push({
       value: person.handle,
       label: `${person.name} (@${person.handle})`,
-      group: 'Persone',
+      group: 'People',
       icon: <Avatar {...person} size="xs" />,
     })
   }
   return (
     <Choice
       showLabel
-      label="Assegna a"
+      label="Assign to"
       items={items}
       value={value ?? ''}
       onChange={(next) => {

@@ -84,7 +84,7 @@ export const assigneeIn = async (channel: Channel, raw: string): Promise<string>
   const recipients = await recipientsIn(channel)
   const recipient = recipients.find((actor) => actor.handle === handle)
   if (!recipient || recipient.canWrite === false) {
-    throw new Error(`@${handle} non può ricevere task in #${channel.name}: scegli tra le persone e gli agenti di board__actors.`)
+    throw new Error(`@${handle} cannot receive tasks in #${channel.name}: choose among the people and agents in board__actors.`)
   }
   return handle
 }

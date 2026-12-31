@@ -176,6 +176,13 @@
       "when": 1798543272063,
       "tag": "0024_multi_space_connection_access",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798715347895,
+      "tag": "0025_english_names",
+      "breakpoints": true
     }
   ]
 }

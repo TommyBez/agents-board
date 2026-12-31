@@ -6,8 +6,8 @@ import { REACTIONS } from '../../lib/messages/reactions'
 import { findInBoards, openWorkspace, unreadableThread } from '../lib/workspace'
 
 export default defineTool({
-  description: 'Aggiunge o toglie una tua reazione a un messaggio.',
-  label: { start: () => 'Reagisce a un messaggio' },
+  description: 'Adds or removes your reaction to a message.',
+  label: { start: () => 'Reacts to a message' },
   inputSchema: z.object({
     id: messageIdSchema,
     emoji: z.enum(REACTIONS),

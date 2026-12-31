@@ -38,28 +38,28 @@ interface SpacePermissionsProps {
 
 const inactiveStatus = ({ spaceStatus, spaceCanConnect, enabled }: ManagedSpace): string | null => {
   if (spaceStatus === 'paused') {
-    return 'Spazio in pausa'
+    return 'Space paused'
   }
   if (spaceStatus === 'archived') {
-    return 'Spazio archiviato'
+    return 'Space archived'
   }
   if (spaceStatus === 'draft') {
-    return 'Spazio in bozza'
+    return 'Draft space'
   }
   if (!spaceCanConnect) {
-    return 'Collegamenti disabilitati dal gestore'
+    return 'Connections disabled by the manager'
   }
   if (!enabled) {
-    return 'Disabilitata dal gestore dello spazio'
+    return 'Disabled by the space manager'
   }
   return null
 }
 
 const activeCountLabel = (count: number): string => {
   if (count === 0) {
-    return 'Nessuno attivo'
+    return 'None active'
   }
-  return count === 1 ? '1 attivo' : `${count} attivi`
+  return count === 1 ? '1 active' : `${count} active`
 }
 
 const accessOptionTone = (selected: boolean, value: SpaceAccess): string => {
@@ -70,9 +70,9 @@ const accessOptionTone = (selected: boolean, value: SpaceAccess): string => {
 }
 
 const ACCESS_OPTIONS: { value: SpaceAccess; label: string }[] = [
-  { value: 'none', label: 'Disabilitato' },
-  { value: 'read', label: 'Solo lettura' },
-  { value: 'write', label: 'Lettura e scrittura' },
+  { value: 'none', label: 'Disabled' },
+  { value: 'read', label: 'Read only' },
+  { value: 'write', label: 'Read and write' },
 ]
 
 export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpaces }: SpacePermissionsProps) => {
@@ -120,7 +120,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
   }
 
   const addableItems: ChoiceItem[] = [
-    { value: '', label: 'Scegli uno spazio…' },
+    { value: '', label: 'Choose a space…' },
     ...availableSpaces.map(({ spaceId, spaceName }) => ({
       value: spaceId,
       label: spaceName,
@@ -133,7 +133,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
   return (
     <div className="mt-3 flex flex-col gap-2.5 border-t pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="eyebrow">Spazi autorizzati</p>
+        <p className="eyebrow">Authorized spaces</p>
         <span className="text-muted-foreground text-xs tabular-nums">{activeCountLabel(activeCount)}</span>
       </div>
 
@@ -142,8 +142,8 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
           <Search size={14} className="text-muted-foreground shrink-0" aria-hidden />
           <input
             type="search"
-            aria-label="Filtra spazi autorizzati"
-            placeholder="Filtra spazi…"
+            aria-label="Filter authorized spaces"
+            placeholder="Filter spaces…"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value)
@@ -176,7 +176,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
 
                 {blocked === null ? (
                   <fieldset className="bg-muted flex gap-1 rounded-lg p-1">
-                    <legend className="sr-only">Permessi per {space.spaceName}</legend>
+                    <legend className="sr-only">Permissions for {space.spaceName}</legend>
                     {options.map((option) => {
                       const selected = space.access === option.value
                       return (
@@ -209,7 +209,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
                 ) : (
                   space.access !== 'none' && (
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-muted-foreground">{space.access === 'write' ? 'Lettura e scrittura' : 'Solo lettura'}</span>
+                      <span className="text-muted-foreground">{space.access === 'write' ? 'Read and write' : 'Read only'}</span>
                       <button
                         type="button"
                         disabled={disabled || isPending}
@@ -218,7 +218,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
                         }}
                         className="button small"
                       >
-                        Disabilita
+                        Disable
                       </button>
                     </div>
                   )
@@ -226,13 +226,11 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
               </li>
             )
           })}
-          {visibleSpaces.length === 0 && (
-            <li className="text-muted-foreground p-2.5 text-center text-xs">Nessuno spazio corrisponde alla ricerca.</li>
-          )}
+          {visibleSpaces.length === 0 && <li className="text-muted-foreground p-2.5 text-center text-xs">No space matches the search.</li>}
         </ul>
       ) : (
         <p className="text-muted-foreground bg-muted/30 rounded-lg border border-dashed px-3 py-2.5 text-xs leading-relaxed">
-          Nessuno spazio abilitato: aggiungi almeno uno spazio per consentire l’accesso.
+          No space is enabled: add at least one space to allow access.
         </p>
       )}
 
@@ -240,7 +238,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
         <div className="flex flex-col gap-2 pt-0.5 sm:flex-row sm:items-center">
           <Choice
             compact
-            label="Aggiungi spazio"
+            label="Add space"
             value={effectiveNextSpace}
             onChange={setNextSpaceId}
             items={addableItems}
@@ -250,13 +248,13 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
           {canGrantWrite && (
             <Choice
               compact
-              label="Permesso iniziale"
+              label="Initial permission"
               value={nextAccess}
               onChange={setNextAccess}
               disabled={isPending}
               items={[
-                { value: 'read', label: 'Solo lettura' },
-                { value: 'write', label: 'Lettura e scrittura' },
+                { value: 'read', label: 'Read only' },
+                { value: 'write', label: 'Read and write' },
               ]}
               className="w-full sm:w-44"
             />
@@ -272,7 +270,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
             className="button small justify-center"
           >
             <Plus className="size-3.5" aria-hidden />
-            Aggiungi
+            Add
           </button>
         </div>
       )}
@@ -289,7 +287,7 @@ export const SpacePermissions = ({ clientId, canGrantWrite, spaces, availableSpa
               }}
               className="button small"
             >
-              Riprova
+              Try again
             </button>
           )}
         </div>

@@ -8,19 +8,20 @@ export const SpaceUnavailable = ({ retry }: { retry?: () => void }) => (
   <main className="bg-sidebar flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10">
     <Brand />
     <section className="w-full max-w-[440px] rounded-2xl border bg-white p-6 shadow-sm sm:p-8">
-      <h1 className="text-xl font-semibold tracking-tight">{retry ? 'Connessione interrotta' : 'Pagina non disponibile'}</h1>
+      <h1 className="text-xl font-semibold tracking-tight">{retry ? 'Connection lost' : 'Page unavailable'}</h1>
       <p className="text-muted-foreground mt-3 text-[15px] leading-relaxed">
-        {retry ? 'Riprova tra poco.' : 'Controlla il link e l’account attivo.'}
+        {retry ? 'Try again shortly.' : 'Check the link and your active account.'}
       </p>
       <div className="mt-6 flex flex-wrap gap-2">
         {retry && (
           <button type="button" className="button primary" onClick={retry}>
             <RefreshCw />
-            Riprova
+            Try again
           </button>
         )}
         <Link className={retry ? 'button' : 'button primary'} href={SPACES}>
-          <ArrowLeft />I miei spazi
+          <ArrowLeft />
+          My spaces
         </Link>
       </div>
     </section>

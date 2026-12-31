@@ -12,8 +12,8 @@ export const useThreadFind = (data: ThreadData, initial?: string) => {
     if (!term) {
       return []
     }
-    const needle = term.toLocaleLowerCase('it')
-    return [data.root, ...data.replies].filter((message) => message.text.toLocaleLowerCase('it').includes(needle))
+    const needle = term.toLocaleLowerCase('en-GB')
+    return [data.root, ...data.replies].filter((message) => message.text.toLocaleLowerCase('en-GB').includes(needle))
   }, [term, data])
   const index = Math.min(position, Math.max(0, matches.length - 1))
   const target = matches[index]?.id
@@ -43,8 +43,8 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
         type="search"
         autoFocus={!find.query}
         className="min-w-0 flex-1 text-[16px] sm:text-sm"
-        aria-label="Cerca nella conversazione"
-        placeholder="Cerca nella conversazione"
+        aria-label="Search in conversation"
+        placeholder="Search in conversation"
         maxLength={MAX_SEARCH_TEXT}
         value={find.query}
         onChange={(event) => {
@@ -69,8 +69,8 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
       <button
         type="button"
         className="icon-btn"
-        aria-label="Precedente"
-        title="Precedente"
+        aria-label="Previous"
+        title="Previous"
         disabled={find.length < 2}
         onClick={() => {
           find.move(-1)
@@ -81,8 +81,8 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
       <button
         type="button"
         className="icon-btn"
-        aria-label="Successivo"
-        title="Successivo"
+        aria-label="Next"
+        title="Next"
         disabled={find.length < 2}
         onClick={() => {
           find.move(1)
@@ -93,8 +93,8 @@ export const ThreadFind = ({ find, more }: { find: ReturnType<typeof useThreadFi
       <button
         type="button"
         className="icon-btn"
-        aria-label="Chiudi ricerca"
-        title="Chiudi ricerca"
+        aria-label="Close search"
+        title="Close search"
         onClick={() => {
           find.update(null)
         }}

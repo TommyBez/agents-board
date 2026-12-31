@@ -69,8 +69,8 @@ const ProjectSuggestions = ({ list }: { list: TaskList }) => {
 export const ProjectInput = ({ value, onChange, list }: { value: string; onChange: (project: string) => void; list: TaskList }) => (
   <Autocomplete value={value} onValueChange={onChange} openOnFocus>
     <div className="label">
-      <AutocompleteLabel>Progetto</AutocompleteLabel>
-      <AutocompleteInput className="field h-10 px-3" placeholder="Nessuno" maxLength={MAX_PROJECT} />
+      <AutocompleteLabel>Project</AutocompleteLabel>
+      <AutocompleteInput className="field h-10 px-3" placeholder="None" maxLength={MAX_PROJECT} />
     </div>
     <Suspense fallback={null}>
       <ProjectSuggestions list={list} />
@@ -98,7 +98,7 @@ export const FieldInputs = ({ fields, onChange, list, withDue = true, withProjec
       />
     )}
     <Choice
-      label="Priorità"
+      label="Priority"
       showLabel
       value={fields.priority}
       onChange={(priority) => {
@@ -141,14 +141,14 @@ export const NeedsInput = ({
   return (
     <div className="space-y-2">
       <Choice
-        label="Dipendenze"
+        label="Dependencies"
         showLabel
         value=""
         disabled={!rest.length || value.length >= MAX_NEEDS}
         onChange={(next) => {
           onChange([...value, next])
         }}
-        placeholder={value.length ? 'Aggiungi dipendenza' : 'Nessuna'}
+        placeholder={value.length ? 'Add dependency' : 'None'}
         items={rest.map(({ id, text }) => ({ value: id, label: snippet(text).slice(0, 100) }))}
       />
       {value.map((id) => {
@@ -164,13 +164,13 @@ export const NeedsInput = ({
               incompatible ? 'border border-amber-300 bg-amber-50 text-amber-950' : 'bg-muted'
             )}
           >
-            <span className={cn('shrink-0', incompatible ? 'font-medium text-amber-900' : 'text-muted-foreground')}>Dopo</span>
+            <span className={cn('shrink-0', incompatible ? 'font-medium text-amber-900' : 'text-muted-foreground')}>After</span>
             <span className="min-w-0 flex-1 truncate">{name}</span>
-            {incompatible && <span className="shrink-0 text-xs text-amber-900">da #{origin.channel}</span>}
+            {incompatible && <span className="shrink-0 text-xs text-amber-900">from #{origin.channel}</span>}
             <button
               type="button"
               className="icon-btn size-7"
-              aria-label={`Rimuovi dipendenza ${name}`}
+              aria-label={`Remove dependency ${name}`}
               onClick={() => {
                 onChange(value.filter((key) => key !== id))
               }}
@@ -188,9 +188,9 @@ export const DueDate = ({ value, onChange }: { value: string; onChange: (value: 
   const id = useId()
   return (
     <div className="label">
-      <label htmlFor={id}>Scadenza</label>
+      <label htmlFor={id}>Due date</label>
       <DatePicker
-        locale="it-IT"
+        locale="en-GB"
         value={value || null}
         onValueChange={(next) => {
           onChange(typeof next === 'string' ? next : '')
@@ -200,11 +200,11 @@ export const DueDate = ({ value, onChange }: { value: string; onChange: (value: 
         <div className="field focus-within:border-ring focus-within:ring-ring/15 has-aria-invalid:border-destructive flex h-10 items-center gap-1 py-0 pr-[5px] pl-3 focus-within:ring-2">
           <DatePickerInput
             id={id}
-            aria-label="Scadenza"
-            placeholder="Nessuna"
+            aria-label="Due date"
+            placeholder="None"
             className="h-full min-w-0 flex-1 outline-none focus-visible:outline-none"
           />
-          <DatePickerTrigger className="icon-btn size-8" aria-label="Apri calendario">
+          <DatePickerTrigger className="icon-btn size-8" aria-label="Open calendar">
             <CalendarDays />
           </DatePickerTrigger>
         </div>
@@ -215,11 +215,11 @@ export const DueDate = ({ value, onChange }: { value: string; onChange: (value: 
           className="surface z-50 max-h-[var(--available-height)] w-[min(316px,calc(100vw-24px))] overflow-auto rounded-xl p-3 text-sm outline-none"
         >
           <div className="mb-2 flex items-center justify-between">
-            <CalendarPrevious className="icon-btn" aria-label="Mese precedente">
+            <CalendarPrevious className="icon-btn" aria-label="Previous month">
               <ChevronLeft />
             </CalendarPrevious>
             <CalendarHeading className="font-semibold capitalize" />
-            <CalendarNext className="icon-btn" aria-label="Mese successivo">
+            <CalendarNext className="icon-btn" aria-label="Next month">
               <ChevronRight />
             </CalendarNext>
           </div>
@@ -238,12 +238,12 @@ export const DueDate = ({ value, onChange }: { value: string; onChange: (value: 
           </CalendarGrid>
           <div className="mt-2 flex items-center gap-1 border-t pt-2">
             <DatePickerPreset className="filter-btn" value={localDate()}>
-              Oggi
+              Today
             </DatePickerPreset>
             <DatePickerPreset className="filter-btn" value={localDate(tomorrow())}>
-              Domani
+              Tomorrow
             </DatePickerPreset>
-            <DatePickerClear className="icon-btn ml-auto" aria-label="Togli scadenza" title="Togli scadenza">
+            <DatePickerClear className="icon-btn ml-auto" aria-label="Clear due date" title="Clear due date">
               <X />
             </DatePickerClear>
           </div>
@@ -257,7 +257,7 @@ export type TaskList = Paged<TasksPage>
 
 export const taskList = (space: string, channel: string, first?: TasksPage | Promise<TasksPage>): TaskList =>
   paged(
-    (after) => `/api/spazi/${space}/tasks?${new URLSearchParams(after === undefined ? { channel } : { channel, dopo: after })}`,
+    (after) => `/api/spaces/${space}/tasks?${new URLSearchParams(after === undefined ? { channel } : { channel, after })}`,
     tasksPage,
     first
   )
@@ -269,7 +269,7 @@ interface ChannelTasksProps {
   children: (tasks: ChatTask[], loaded: boolean) => ReactNode
 }
 
-export const ChannelTasks = ({ list, onChange, label = 'Carica altri', children }: ChannelTasksProps) => (
+export const ChannelTasks = ({ list, onChange, label = 'Load more', children }: ChannelTasksProps) => (
   <Suspense fallback={children([], false)}>
     <Pages list={list} onChange={onChange} label={label}>
       {(pages, denied) => (
@@ -278,7 +278,7 @@ export const ChannelTasks = ({ list, onChange, label = 'Carica altri', children 
             pages.flatMap((page) => page.items),
             true
           )}
-          {denied && <ErrorNote error="Canale non disponibile." />}
+          {denied && <ErrorNote error="Channel unavailable." />}
         </>
       )}
     </Pages>

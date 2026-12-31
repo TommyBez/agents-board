@@ -8,10 +8,9 @@ import { acceptInvite } from '@/lib/spaces/actions'
 import type { Invitation } from '@/lib/spaces/invitations'
 import { SIDE_NAME, spaceTitle } from '@/lib/spaces/model'
 
-export const invitationRole = ({ side, manager }: Invitation): string => (manager ? 'gestore' : SIDE_NAME[side])
+export const invitationRole = ({ side, manager }: Invitation): string => (manager ? 'manager' : SIDE_NAME[side])
 
-export const confirmationTitle = (invitation: Invitation): string =>
-  `Entri in ${spaceTitle(invitation.space)} come ${invitationRole(invitation)}`
+export const confirmationTitle = (invitation: Invitation): string => `Join ${spaceTitle(invitation.space)} as ${invitationRole(invitation)}`
 
 export const inviterName = ({ inviter }: Invitation): string | null => inviter && fullName(inviter.firstName, inviter.lastName)
 
@@ -22,23 +21,26 @@ export const ConfirmInvitation = ({ invitation, titleId }: { invitation: Invitat
     <div className="space-y-4 text-[15px] leading-relaxed wrap-anywhere">
       {inviter !== null && (
         <p className="text-muted-foreground">
-          Ti invita <strong className="text-foreground font-semibold">{inviter}</strong>.
+          <strong className="text-foreground font-semibold">{inviter}</strong> invites you.
         </p>
       )}
       <p className="font-medium">{space.purpose}</p>
       <div className="bg-sidebar flex items-start gap-3 rounded-xl p-4 text-sm">
         <UsersRound size={17} aria-hidden className="mt-0.5 shrink-0" />
         <div className="space-y-2">
-          <p>Vedrai i canali pubblici con tutta la cronologia. Ciò che scrivi lì è visibile a chi partecipa e agli agenti autorizzati.</p>
-          <p className="font-medium">{canConnect ? 'Puoi scrivere e collegare il tuo agente.' : 'Puoi scrivere di persona.'}</p>
+          <p>
+            You’ll see the public channels with their full history. Anything you write there is visible to participants and authorized
+            agents.
+          </p>
+          <p className="font-medium">{canConnect ? 'You can write and connect your agent.' : 'You can write yourself.'}</p>
         </div>
       </div>
       <ActionForm action={acceptInvite.bind(null, { invitation: id })} className="flex flex-col">
         <button type="submit" className={PRIMARY_BUTTON} aria-describedby={titleId}>
-          Accetta e continua <ArrowRight aria-hidden />
+          Accept and continue <ArrowRight aria-hidden />
         </button>
       </ActionForm>
-      <p className="text-muted-foreground text-xs">Scade il {formatDate(expiresAt)}</p>
+      <p className="text-muted-foreground text-xs">Expires on {formatDate(expiresAt)}</p>
     </div>
   )
 }

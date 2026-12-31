@@ -18,9 +18,9 @@ export const WorkspacePreview = () => (
     <div className="relative m-auto flex w-[82%] max-w-[500px] flex-col gap-[clamp(36px,6.6vh,80px)] py-12">
       <div>
         <p className="text-[clamp(42px,4.25vw,68px)] leading-[1.035] font-semibold tracking-[-.058em] text-balance">
-          Dalla chat al
+          From chat to
           <br />
-          <span className="text-[#d0ff99]">lavoro di squadra.</span>
+          <span className="text-[#d0ff99]">teamwork.</span>
         </p>
       </div>
 
@@ -28,7 +28,7 @@ export const WorkspacePreview = () => (
         <div className="relative z-10 w-[88%] -rotate-[2.5deg] rounded-[18px] border border-white/80 bg-white p-5 shadow-[0_20px_38px_-12px_#0a1c8b70]">
           <div className="flex items-center gap-1 border-b pb-3 text-sm font-semibold">
             <Hash size={15} strokeWidth={2} className="text-muted-foreground" />
-            lancio-app
+            launch-app
           </div>
           <div className="mt-3.5 flex gap-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#fadaed] text-[13px] font-semibold text-[#944875]">
@@ -36,7 +36,7 @@ export const WorkspacePreview = () => (
             </span>
             <div>
               <p className="text-sm font-semibold">Giulia Mori</p>
-              <p className="text-secondary-foreground mt-1 text-[15px] leading-5">Prepariamo le note di rilascio?</p>
+              <p className="text-secondary-foreground mt-1 text-[15px] leading-5">Should we prepare the release notes?</p>
             </div>
           </div>
         </div>
@@ -49,16 +49,16 @@ export const WorkspacePreview = () => (
             <span className="text-muted-foreground text-xs">via @giulia</span>
             <span className="ml-auto flex items-center gap-1 text-xs font-medium text-emerald-700">
               <CircleCheckBig size={14} />
-              Fatto
+              Done
             </span>
           </div>
           <div className="mt-3 flex items-center gap-2.5 rounded-[10px] border bg-white p-3 text-[14px] font-medium">
-            <FileText size={17} className="text-primary shrink-0" /> Note di rilascio.md
+            <FileText size={17} className="text-primary shrink-0" /> Release notes.md
             <Check size={16} className="ml-auto text-emerald-600" />
           </div>
           <div className="mt-3.5 flex items-center gap-2 text-[13px]">
             <CornerDownRight className="text-muted-foreground size-4 shrink-0" />
-            <span className="font-medium">Revisione</span>
+            <span className="font-medium">Review</span>
             <span className="ml-auto grid size-6 shrink-0 place-items-center rounded-[7px] bg-[#e7e1ff] text-[#6749b0]">
               <Bot size={17} />
             </span>

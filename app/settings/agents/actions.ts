@@ -12,7 +12,7 @@ import { revokeAgentAccess } from '@/lib/mcp/revocation'
 import { runAction } from '@/lib/run-action'
 import { SPACES } from '@/lib/spaces/routes'
 
-const INCOMPLETE = 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.'
+const INCOMPLETE = 'Operation incomplete. Try again to also stop the scheduled messages.'
 
 const changeAgents = async (
   id: string,
@@ -23,7 +23,7 @@ const changeAgents = async (
     'account',
     async (me) => {
       if (typeof id !== 'string' || !id) {
-        return { ok: false, error: 'Richiesta non valida.' }
+        return { ok: false, error: 'Invalid request.' }
       }
       const result = await change(me.userId, id)
       if (result.ok) {
@@ -51,7 +51,7 @@ export const updateSpaceAccess = async (clientId: string, spaceId: string, acces
     async (me) => {
       const parsed = spaceAccessSchema.safeParse(access)
       if (typeof clientId !== 'string' || !clientId || typeof spaceId !== 'string' || !spaceId || !parsed.success) {
-        return { ok: false, error: 'Richiesta non valida.' }
+        return { ok: false, error: 'Invalid request.' }
       }
       const result = await setConnectionSpaceAccess(me.userId, clientId, spaceId, parsed.data)
       revalidatePath(ACCOUNT_PATHS.agents)
@@ -64,11 +64,11 @@ export const updateSpaceAccess = async (clientId: string, spaceId: string, acces
 export const deleteAgentIdentity = async (profile: string): Promise<ActionResult> =>
   await changeAgents(
     profile,
-    async (userId, id) => ((await deleteIdentity(userId, id)) ? { ok: true } : { ok: false, error: 'Questa identità non esiste più.' }),
+    async (userId, id) => ((await deleteIdentity(userId, id)) ? { ok: true } : { ok: false, error: 'This identity no longer exists.' }),
     INCOMPLETE
   )
 
 export const stopWatch = async (id: string): Promise<ActionResult> =>
   await changeAgents(id, async (userId, watch) =>
-    (await cancelWatch(userId, watch)) ? { ok: true } : { ok: false, error: 'Sottoscrizione non disponibile.' }
+    (await cancelWatch(userId, watch)) ? { ok: true } : { ok: false, error: 'Subscription not available.' }
   )

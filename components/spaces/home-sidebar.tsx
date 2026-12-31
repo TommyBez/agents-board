@@ -28,7 +28,7 @@ const HideSidebar = () => (
     <button
       className="icon-btn md:hidden"
       type="button"
-      aria-label="Chiudi navigazione"
+      aria-label="Close navigation"
       popoverTarget={NAVIGATION}
       popoverTargetAction="hide"
     >
@@ -44,7 +44,7 @@ const SpaceAttentionDot = async ({ me, space, depth }: { me: SessionMember; spac
   if (!attention) {
     return null
   }
-  const label = attention.count === 1 ? '1 richiede attenzione' : `${attention.count} richiedono attenzione`
+  const label = attention.count === 1 ? '1 needs attention' : `${attention.count} need attention`
   return (
     <span title={label} className={cn('size-2 shrink-0 rounded-full', attention.failed ? 'bg-destructive' : 'bg-amber-500')}>
       <span className="sr-only">{label}</span>
@@ -79,16 +79,16 @@ export const HomeSidebar = ({ me, spaces, invitations, depth }: HomeSidebarProps
           <span className="truncate">Home</span>
           {invitations > 0 && (
             <span className="bg-primary/15 text-primary ml-auto rounded-full px-2 py-0.5 text-xs font-semibold">
-              {invitations} {invitations === 1 ? 'invito' : 'inviti'}
+              {invitations} {invitations === 1 ? 'invitation' : 'invitations'}
             </span>
           )}
         </SidebarLink>
       </div>
 
       <div className="scroll-pane space-y-5 px-3 pt-2 pb-5">
-        <section aria-label="I tuoi spazi" className="border-sidebar-border border-t pt-3">
+        <section aria-label="Your spaces" className="border-sidebar-border border-t pt-3">
           <div className="mb-1 flex h-7 items-center justify-between pl-2.5">
-            <h2 className="eyebrow">I tuoi spazi</h2>
+            <h2 className="eyebrow">Your spaces</h2>
             {me.isAdmin && <NewSpaceButton iconOnly />}
           </div>
           {active.length > 0 ? (
@@ -111,14 +111,14 @@ export const HomeSidebar = ({ me, spaces, invitations, depth }: HomeSidebarProps
               ))}
             </ul>
           ) : (
-            <p className="text-sidebar-muted px-2.5 py-2 text-[13px]">Nessuno spazio attivo</p>
+            <p className="text-sidebar-muted px-2.5 py-2 text-[13px]">No active spaces</p>
           )}
         </section>
 
         {inactive.length > 0 && (
-          <section aria-label="Bozze e archiviati" className="border-sidebar-border border-t pt-3">
+          <section aria-label="Drafts and archived" className="border-sidebar-border border-t pt-3">
             <div className="mb-1 flex h-7 items-center justify-between px-2.5">
-              <h2 className="eyebrow">Bozze e archiviati</h2>
+              <h2 className="eyebrow">Drafts and archived</h2>
               <span className="text-sidebar-muted text-xs font-medium tabular-nums">{inactive.length}</span>
             </div>
             <ul className="space-y-0.5">
@@ -144,8 +144,8 @@ export const HomeSidebar = ({ me, spaces, invitations, depth }: HomeSidebarProps
           side="top"
           align="start"
           trigger={
-            <PopoverTrigger title="Menu account" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
-              <span className="sr-only">Menu account</span>
+            <PopoverTrigger title="Account menu" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
+              <span className="sr-only">Account menu</span>
               <Avatar handle={me.handle} kind="human" name={displayName} />
               <span className="text-foreground min-w-0 flex-1 truncate text-[14px] font-semibold">{displayName}</span>
               <ChevronsUpDown />

@@ -12,18 +12,18 @@ interface RequestProps {
 export default function InviteRequestEmail({ name, email, note, url }: RequestProps) {
   return (
     <Layout
-      preview="Hai una nuova richiesta da esaminare."
-      title="Richiesta di invito"
-      footer="Nome e messaggio sono stati inseriti dalla persona che ha richiesto l’invito."
+      preview="You have a new request to review."
+      title="Invitation request"
+      footer="The name and message were entered by the person who requested the invitation."
     >
       <Text className="text-base wrap-anywhere [word-break:break-word]">
         {name !== null && <strong>{name} </strong>}
-        {name === null ? email : `(${email})`} ha chiesto di entrare in T-Board.
+        {name === null ? email : `(${email})`} asked to join T-Board.
       </Text>
       {note !== null && (
         <Text className="rounded-lg bg-[#f5f6fa] p-4 text-base wrap-anywhere [word-break:break-word] whitespace-pre-wrap">{note}</Text>
       )}
-      <ActionLink url={url} label="Gestisci le richieste" />
+      <ActionLink url={url} label="Manage requests" />
     </Layout>
   )
 }
@@ -31,6 +31,6 @@ export default function InviteRequestEmail({ name, email, note, url }: RequestPr
 InviteRequestEmail.PreviewProps = {
   name: 'Giulia Mori',
   email: 'giulia@example.com',
-  note: 'Con Aurora, sulle note di rilascio.',
+  note: 'With Aurora, on the release notes.',
   url: 'https://t-board.example.com/admin',
 }

@@ -19,7 +19,7 @@ export interface SpaceSession {
   preview: boolean
 }
 
-export const PREVIEW_COOKIE = 'anteprima'
+export const PREVIEW_COOKIE = 'preview'
 
 export const sessionIn = async (member: SessionMember, space: Space): Promise<SpaceSession> => {
   const [access, agents] = await Promise.all([

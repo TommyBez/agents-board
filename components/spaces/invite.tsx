@@ -11,7 +11,7 @@ import { ErrorNote } from '@/components/ui/error-note'
 import { focusOnMount } from '@/components/ui/focus'
 import { EMAIL_MAX_LENGTH } from '@/lib/accounts/credentials'
 import { INVITE_TTL_MS } from '@/lib/accounts/invite-limits'
-import { durationInItalian } from '@/lib/dates'
+import { durationInWords } from '@/lib/dates'
 import { inviteParticipant } from '@/lib/spaces/actions'
 import { isShared, SIDES } from '@/lib/spaces/identity'
 import type { InvitationDraft } from '@/lib/spaces/invitations'
@@ -42,7 +42,7 @@ const requestReview = async (draft: InvitationDraft) => {
     body: JSON.stringify(draft),
   })
   if (!response.ok) {
-    throw new Error(`Richiesta fallita (${response.status})`)
+    throw new Error(`Request failed (${response.status})`)
   }
   return outcomeSchema.parse(await response.json())
 }
@@ -93,7 +93,7 @@ export const InviteForm = ({ space, choices, email = '', request, onSent }: Invi
             setSent(undefined)
           }}
         >
-          Invita un’altra persona
+          Invite another person
         </button>
       </div>
     )
@@ -170,7 +170,7 @@ const useInvitationReview = (draft: InvitationDraft, ready: boolean) => {
         }
       } catch {
         if (current) {
-          setResult({ key: reviewKey, review: { ok: false, error: 'Controllo non riuscito.' }, retryable: true })
+          setResult({ key: reviewKey, review: { ok: false, error: 'Check failed.' }, retryable: true })
         }
       }
     }
@@ -228,7 +228,7 @@ const SpacePicker = ({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <label className="label">
-        Spazio
+        Space
         <select
           ref={spaceSelect}
           form={creatingSpace ? undefined : formId}
@@ -244,13 +244,13 @@ const SpacePicker = ({
             onSelect(event.target.value)
           }}
         >
-          <option value="">Scegli uno spazio</option>
+          <option value="">Choose a space</option>
           {choices.map((choice) => (
             <option key={choice.id} value={choice.path}>
               {spaceTitle(choice)}
             </option>
           ))}
-          <option value={NEW_SPACE}>+ Nuovo spazio</option>
+          <option value={NEW_SPACE}>+ New space</option>
         </select>
       </label>
       {creatingSpace && (
@@ -282,15 +282,15 @@ const AccessSummary = ({
 }) => (
   <div aria-live="polite" className="bg-sidebar space-y-1.5 rounded-xl p-3.5 text-sm wrap-anywhere">
     <h3 className="font-semibold outline-none">
-      {review.email} entra in {spaceTitle(destination)} come {SIDE_NAME[review.side]}
+      {review.email} joins {spaceTitle(destination)} as {SIDE_NAME[review.side]}
     </h3>
     <p className="text-secondary-foreground text-[13px] leading-snug">
-      {asksSide ? 'Canali pubblici' : 'Canali pubblici del team'} (con cronologia): {review.channels.join(', ')}. Esclusi canali privati e
-      altri spazi.
+      {asksSide ? 'Public channels' : 'Team public channels'} (with history): {review.channels.join(', ')}. Private channels and other
+      spaces are excluded.
     </p>
     <p className="text-muted-foreground text-[13px] leading-snug">
-      {canConnect ? 'Può scrivere e collegare il proprio agente' : 'Può scrivere, senza collegare agenti'} · Valido{' '}
-      {durationInItalian(INVITE_TTL_MS)}.
+      {canConnect ? 'Can write and connect their own agent' : 'Can write, without connecting agents'} · Valid for{' '}
+      {durationInWords(INVITE_TTL_MS)}.
     </p>
   </div>
 )
@@ -330,18 +330,18 @@ const Details = ({ draft, lockedEmail, change, choices, onSpaceCreated, asksSide
       )}
       <ActionForm
         id={formId}
-        action={async () => (review?.ok === true ? await inviteParticipant(draft) : { ok: false, error: 'Verifica i dati dell’invito.' })}
+        action={async () => (review?.ok === true ? await inviteParticipant(draft) : { ok: false, error: 'Check the invitation details.' })}
         onSuccess={({ notice = '' }) => {
           onSent(notice)
         }}
         className="flex min-w-0 flex-col gap-4"
       >
         <label className="label">
-          Indirizzo email
+          Email address
           <Input
             className={FIELD_CLASS}
             type="email"
-            placeholder="nome@azienda.it"
+            placeholder="name@company.com"
             required
             readOnly={lockedEmail}
             autoFocus={focused && !choices}
@@ -358,7 +358,7 @@ const Details = ({ draft, lockedEmail, change, choices, onSpaceCreated, asksSide
         </label>
         {asksSide && (
           <fieldset className="min-w-0">
-            <legend className="label mb-1.5">Come entra?</legend>
+            <legend className="label mb-1.5">How do they join?</legend>
             <div className="grid grid-cols-2 gap-2">
               {SIDES.map((side) => (
                 <label
@@ -393,12 +393,12 @@ const Details = ({ draft, lockedEmail, change, choices, onSpaceCreated, asksSide
               change({ canConnect: event.target.checked })
             }}
           />
-          Può collegare il proprio agente
+          Can connect their agent
         </label>
         {verifying && (
           <p aria-live="polite" className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
             <LoaderCircle aria-hidden size={14} className="animate-spin" />
-            Verifica dell’invito…
+            Checking the invitation…
           </p>
         )}
         {review && !review.ok && <ErrorNote error={review.error} retry={retryable ? retryReview : undefined} />}
@@ -407,7 +407,7 @@ const Details = ({ draft, lockedEmail, change, choices, onSpaceCreated, asksSide
         )}
         <button type="submit" disabled={blocked} className="button primary min-h-10">
           <Send aria-hidden />
-          {destination ? `Invia invito in ${spaceTitle(destination)}` : 'Invia invito'}
+          {destination ? `Send invitation to ${spaceTitle(destination)}` : 'Send invitation'}
         </button>
       </ActionForm>
     </div>

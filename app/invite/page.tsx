@@ -21,9 +21,9 @@ import type { Invitation } from '@/lib/spaces/invitations'
 import { spaceTitle } from '@/lib/spaces/model'
 import { returnTo, spaceEntry } from '@/lib/spaces/routes'
 
-export const metadata: Metadata = { title: 'Il tuo invito — T-Board', referrer: 'no-referrer' }
+export const metadata: Metadata = { title: 'Your invitation — T-Board', referrer: 'no-referrer' }
 
-const CONFIRMATION = 'conferma-invito'
+const CONFIRMATION = 'confirm-invitation'
 
 interface InvitePageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>
@@ -42,11 +42,11 @@ const Invite = async ({ searchParams }: InvitePageProps) => {
   const token = query[TOKEN_PARAM]
   const invitation = isInvitationToken(token) ? await findInvitation(token) : null
   if (!isInvitationToken(token) || !invitation) {
-    return <Refusal title="Invito non trovato" problem={UNKNOWN_INVITATION} />
+    return <Refusal title="Invitation not found" problem={UNKNOWN_INVITATION} />
   }
   const problem = invitationProblem(invitation)
   if (problem !== null) {
-    return <Refusal title="Questo invito non è attivo" problem={problem} firstAccess={invitation.inviter === null} />
+    return <Refusal title="This invitation is not active" problem={problem} firstAccess={invitation.inviter === null} />
   }
   const me = await getSessionUser()
   if (me && me.email !== invitation.email) {
@@ -80,7 +80,7 @@ const Invite = async ({ searchParams }: InvitePageProps) => {
       invite={{
         token,
         email: invitation.email,
-        title: `Hai un invito in ${spaceTitle(space)}`,
+        title: `You have an invitation to ${spaceTitle(space)}`,
         summary: <InvitationSummary invitation={invitation} />,
         firstAccess: account === null,
       }}
@@ -96,33 +96,33 @@ const InvitationSummary = ({ invitation }: { invitation: Invitation }) => {
   return (
     <div className="space-y-2 wrap-anywhere">
       {inviter === null ? (
-        <p>Entri come {role}.</p>
+        <p>You are joining as {role}.</p>
       ) : (
         <p>
-          <strong className="text-foreground font-semibold">{inviter}</strong> ti invita in {spaceTitle(space)} come {role}.
+          <strong className="text-foreground font-semibold">{inviter}</strong> invites you to {spaceTitle(space)} as {role}.
         </p>
       )}
       <p className="text-foreground">{space.purpose}</p>
-      <p className="text-sm">Vale fino al {formatDate(expiresAt, 'dayTime')}.</p>
+      <p className="text-sm">Valid until {formatDate(expiresAt, 'dayTime')}.</p>
     </div>
   )
 }
 
 const OtherAccount = ({ active, invited }: { active: string; invited: string }) => (
   <AuthCard
-    title="L’invito è per un altro indirizzo email"
+    title="The invitation is for another email address"
     subtitle={
       <p className="wrap-anywhere">
-        È stato inviato a <strong className="text-foreground font-semibold">{invited}</strong>.
+        It was sent to <strong className="text-foreground font-semibold">{invited}</strong>.
       </p>
     }
   >
     <p className="text-sm wrap-anywhere">
-      Account attivo · <strong className="font-semibold">{active}</strong>
+      Active account · <strong className="font-semibold">{active}</strong>
     </p>
-    <SignOutButton className={PRIMARY_BUTTON} label="Cambia account" />
+    <SignOutButton className={PRIMARY_BUTTON} label="Switch account" />
     <Link className={LINK_CLASS} href="/">
-      Torna a T-Board
+      Back to T-Board
     </Link>
   </AuthCard>
 )
@@ -130,7 +130,7 @@ const OtherAccount = ({ active, invited }: { active: string; invited: string }) 
 const Refusal = ({ title, problem, firstAccess = false }: { title: string; problem: string; firstAccess?: boolean }) => (
   <AuthCard title={title} subtitle={problem}>
     <Link href={firstAccess ? ACCOUNT_PATHS.adminAccess : '/'} className={LINK_CLASS}>
-      {firstAccess ? 'Ricevi il link di accesso' : 'Vai a T-Board'}
+      {firstAccess ? 'Get the sign-in link' : 'Go to T-Board'}
     </Link>
   </AuthCard>
 )

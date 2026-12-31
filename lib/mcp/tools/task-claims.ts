@@ -129,7 +129,7 @@ export const taskClaimTools = [
       input: {
         id: taskIdField,
         epoch: z.number().int().nonnegative().describe('The current epoch of the task: claim.epoch, or task.epoch once it is stopped.'),
-        side: z.enum(SIDES).optional().describe('Whose authorization is needed. Interno has only the team side.'),
+        side: z.enum(SIDES).optional().describe('Whose authorization is needed. The Internal space has only the team side.'),
         question: decisionField.optional().describe('What you ask them to authorize.'),
         consequence: decisionField.optional().describe('What happens if they confirm.'),
         replaces: z.number().int().positive().optional().describe('For a new version: the version it replaces.'),

@@ -12,7 +12,7 @@ import type { SpaceAccess } from './choice'
 import { usableConsent } from './live'
 import { MCP_WRITE_SCOPE } from './scopes'
 
-const INCOMPLETE = 'Operazione incompleta. Riprova per fermare anche i messaggi programmati.'
+const INCOMPLETE = 'Operation incomplete. Try again to stop the scheduled messages too.'
 
 export const spaceGrantSchema = z.object({
   spaceId: z.string().min(1),
@@ -151,17 +151,17 @@ export const setConnectionSpaceAccess = async (
   ])
   const consent = consents.at(0)
   if (!consent) {
-    return { ok: false, error: 'Applicazione non autorizzata.' }
+    return { ok: false, error: 'Application not authorized.' }
   }
   const space = spaces.find(({ id }) => id === spaceId)
   if (!space) {
-    return { ok: false, error: 'Spazio non disponibile.' }
+    return { ok: false, error: 'Space not available.' }
   }
   if (access === 'write' && !consent.scopes.includes(MCP_WRITE_SCOPE)) {
-    return { ok: false, error: 'Questa applicazione non dispone del permesso di scrittura.' }
+    return { ok: false, error: 'This application does not have write permission.' }
   }
   if (access !== 'none' && !mayConnect(space)) {
-    return { ok: false, error: 'Non puoi collegare agenti in questo spazio.' }
+    return { ok: false, error: 'You can’t connect agents in this space.' }
   }
 
   const outcome = await db.transaction(async (tx) => {
@@ -186,7 +186,7 @@ export const setConnectionSpaceAccess = async (
       return { ok: true as const }
     }
     if (current && !current.enabled) {
-      return { ok: false as const, error: 'Questo collegamento è stato disabilitato dal gestore dello spazio.' }
+      return { ok: false as const, error: 'This connection was disabled by the space manager.' }
     }
     await tx
       .insert(spaceConnection)

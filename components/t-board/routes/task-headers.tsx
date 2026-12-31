@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { actors, directory, viewerActor } from '@/app/spazi/[space]/workspace'
+import { actors, directory, viewerActor } from '@/app/spaces/[space]/workspace'
 import { Skeleton } from '@/components/skeleton'
 import { Avatar } from '@/components/ui/avatar'
 import { boardDeployment } from '@/lib/board/connection'
@@ -18,7 +18,7 @@ import { NewTaskButton } from '../task-composer'
 import { CopyLinkButton, WriteButton } from '../task-header-actions'
 import { OutsidePreview } from './outside-preview'
 
-const NEW_TASK = { className: 'button primary max-sm:px-2.5', 'aria-label': 'Nuovo task', title: 'Nuovo task' }
+const NEW_TASK = { className: 'button primary max-sm:px-2.5', 'aria-label': 'New task', title: 'New task' }
 
 interface HeaderProps {
   space: Promise<string>
@@ -29,13 +29,13 @@ const ACTIONS_SKELETON = <Skeleton className="h-9 w-10 rounded-lg sm:w-28" />
 export const WorkHeader = ({ space }: HeaderProps) => {
   const seed = space.then(viewerActor).then((viewer) => ({ channel: HOME_CHANNEL, assignee: viewer.handle }))
   return (
-    <PanelHeader {...PAGES.lavoro}>
+    <PanelHeader {...PAGES.work}>
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <Suspense fallback={ACTIONS_SKELETON}>
           {space.then((slug) => (
             <NewTaskButton {...NEW_TASK} seed={seed} directory={directory(slug)} base={workPath(slug)}>
               <Plus />
-              Nuovo task
+              New task
             </NewTaskButton>
           ))}
         </Suspense>
@@ -45,7 +45,7 @@ export const WorkHeader = ({ space }: HeaderProps) => {
 }
 
 export const ProjectsHeader = ({ space }: HeaderProps) => (
-  <PanelHeader {...PAGES.progetti}>
+  <PanelHeader {...PAGES.projects}>
     <div className="ml-auto flex shrink-0 items-center gap-2">
       <Suspense fallback={ACTIONS_SKELETON}>
         {space.then((slug) => (
@@ -57,7 +57,7 @@ export const ProjectsHeader = ({ space }: HeaderProps) => (
               base={projectsPath(slug)}
             >
               <Plus />
-              Nuovo task
+              New task
             </NewTaskButton>
           </OutsidePreview>
         ))}
@@ -89,8 +89,8 @@ const BackLink = ({ space, to, label }: BackLinkProps) => (
 
 export const ProjectHeader = ({ project }: { project: Promise<{ space: string; name: string }> }) => (
   <PanelHeader
-    {...PAGES.progetti}
-    lead={<BackLink space={project.then(({ space }) => space)} to={projectsPath} label="Tutti i progetti" />}
+    {...PAGES.projects}
+    lead={<BackLink space={project.then(({ space }) => space)} to={projectsPath} label="All projects" />}
     title={
       <Suspense fallback={<Skeleton className="h-5 w-36" />}>
         <span className="truncate">{project.then(({ name }) => name)}</span>
@@ -101,7 +101,7 @@ export const ProjectHeader = ({ project }: { project: Promise<{ space: string; n
       <Suspense fallback={ACTIONS_SKELETON}>
         {project.then(({ space, name }) => (
           <>
-            <CopyLinkButton href={projectPath(space, name)} label="Copia link al progetto" />
+            <CopyLinkButton href={projectPath(space, name)} label="Copy link to project" />
             <OutsidePreview space={space}>
               <NewTaskButton
                 {...NEW_TASK}
@@ -110,7 +110,7 @@ export const ProjectHeader = ({ project }: { project: Promise<{ space: string; n
                 base={projectPath(space, name)}
               >
                 <Plus />
-                <span className="hidden sm:inline">Nuovo task</span>
+                <span className="hidden sm:inline">New task</span>
               </NewTaskButton>
             </OutsidePreview>
           </>
@@ -132,10 +132,10 @@ export const PersonHeader = ({ person }: { person: Promise<{ space: string; hand
   })
   return (
     <PanelHeader
-      {...PAGES.persone}
+      {...PAGES.people}
       lead={
         <>
-          <BackLink space={space} to={peoplePath} label={PAGES.persone.title} />
+          <BackLink space={space} to={peoplePath} label={PAGES.people.title} />
           <Suspense fallback={<Skeleton className="size-6 shrink-0 rounded-full" />}>
             {actor.then((found) => (
               <Avatar {...found} size="sm" />
@@ -145,7 +145,7 @@ export const PersonHeader = ({ person }: { person: Promise<{ space: string; hand
       }
       title={
         <>
-          <span className="max-sm:sr-only">Task di </span>
+          <span className="max-sm:sr-only">Tasks of </span>
           <Suspense fallback={<Skeleton className="inline-block h-5 w-32 align-middle" />}>{actor.then((found) => found.name)}</Suspense>
         </>
       }
@@ -172,7 +172,7 @@ export const PersonHeader = ({ person }: { person: Promise<{ space: string; hand
                 base={personPath(slug, found.handle)}
               >
                 <Plus />
-                <span className="hidden sm:inline">Nuovo task</span>
+                <span className="hidden sm:inline">New task</span>
               </NewTaskButton>
             </OutsidePreview>
           ))}

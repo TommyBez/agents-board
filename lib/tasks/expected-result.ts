@@ -1,8 +1,8 @@
 import { MAX_TASK_TEXT } from '../board/limits'
 import { TaskRefusalError } from './outcomes'
 
-export const EXPECTED_LABEL = 'risultato'
-const SEPARATOR = '\n\nRisultato atteso · '
+export const EXPECTED_LABEL = 'result'
+const SEPARATOR = '\n\nExpected result · '
 
 export const MAX_EXPECTED_LABEL = 240
 export const MAX_ASSIGNMENT_INPUT = MAX_TASK_TEXT - SEPARATOR.length

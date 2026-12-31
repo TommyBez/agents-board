@@ -7,7 +7,7 @@ export const diagnosticId = (id: string): string => `dev-${id.slice(0, 8)}`
 
 type Outcome = 'paused' | 'completed' | 'failed' | 'cancelled'
 
-const LEFT_OPEN = 'Mi sono fermato senza chiudere il task: rispondi qui per farmi continuare.'
+const LEFT_OPEN = 'I stopped without closing the task: reply here and I’ll continue.'
 
 const stopsWithQuestion = (outcome: Outcome): boolean => outcome === 'paused' || outcome === 'completed'
 
@@ -23,7 +23,7 @@ export const finishTurn = async (turn: Turn, outcome: Outcome): Promise<void> =>
       await settle(turn, { action: 'release' })
       return
     }
-    const text = `Dev non è riuscito a finire il lavoro. Codice diagnostico: ${diagnostic}.`
+    const text = `Dev could not finish the work. Diagnostic code: ${diagnostic}.`
     if (await settle(turn, { action: 'fail', text })) {
       console.error(`[dev-agent] ${diagnostic} turn failed in thread ${turn.thread}: task failed`)
     }

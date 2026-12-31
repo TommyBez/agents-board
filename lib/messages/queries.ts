@@ -95,11 +95,11 @@ const threadSummary = (
   search: string,
   { access, author }: Pick<RenderContext, 'access' | 'author'>
 ) => {
-  const lower = search.toLocaleLowerCase('it')
+  const lower = search.toLocaleLowerCase('en-GB')
   const lastText = last && !last.deleted ? mentionsAsHandles(last.text) : ''
-  const source = last && lastText.toLocaleLowerCase('it').includes(lower) ? last : message
+  const source = last && lastText.toLocaleLowerCase('en-GB').includes(lower) ? last : message
   const body = source.deleted ? '' : mentionsAsHandles(source.text)
-  const position = body.toLocaleLowerCase('it').indexOf(lower)
+  const position = body.toLocaleLowerCase('en-GB').indexOf(lower)
   const offset = Math.max(0, position - 48)
   return {
     id: message.id,

@@ -72,7 +72,7 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
       throw error
     }
   })
-  const task = await assignNew(await actorIn(customer, path), studio.handle, 'Fittizio, non divulgare\nCorrezioni private')
+  const task = await assignNew(await actorIn(customer, path), studio.handle, 'Fictitious, do not disclose\nPrivate corrections')
   const { messageId } = await scheduled.promise
   assert.ok(messageId)
   assert.equal(send.mock.callCount(), 1)
@@ -88,7 +88,7 @@ test('local Vercel Queues delivers two callbacks and Emulate receives one privat
   await completed.promise
   assert.deepEqual(callbacks, [200, 200])
   const email = await mail.receive(`${studio.handle}@example.test`)
-  assert.ok(email.text.includes(`${path}/apri/${task}`))
-  assert.doesNotMatch(email.text + email.html, /Fittizio|Correzioni private/u)
+  assert.ok(email.text.includes(`${path}/open/${task}`))
+  assert.doesNotMatch(email.text + email.html, /Fictitious|Private corrections/u)
   assert.equal(await mail.count(), 1)
 })

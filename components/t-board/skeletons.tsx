@@ -16,7 +16,7 @@ interface MessagesSkeletonProps {
 }
 
 export const MessagesSkeleton = ({ place, count = 6, className }: MessagesSkeletonProps) => (
-  <SkeletonStatus className={cn('py-3', className)} label="Caricamento dei messaggi…">
+  <SkeletonStatus className={cn('py-3', className)} label="Loading messages…">
     <SkeletonList count={count}>
       {(index) => (
         <SkeletonRow className={MESSAGE_ROW[place]}>
@@ -46,7 +46,7 @@ const RowsSkeleton = ({ count = 5, label }: { count?: number; label: string }) =
 const TasksSkeleton = ({ layout }: { layout: 'list' | 'kanban' }) => {
   if (layout === 'kanban') {
     return (
-      <SkeletonStatus className={KANBAN} label="Caricamento dei task…">
+      <SkeletonStatus className={KANBAN} label="Loading tasks…">
         {LANES.map(({ id }, column) => (
           <div key={id} className={KANBAN_LANE}>
             <Skeleton className="mb-4 w-24" />
@@ -59,7 +59,7 @@ const TasksSkeleton = ({ layout }: { layout: 'list' | 'kanban' }) => {
     )
   }
   return (
-    <SkeletonStatus className={ROW_LIST} label="Caricamento dei task…">
+    <SkeletonStatus className={ROW_LIST} label="Loading tasks…">
       <SkeletonList count={6}>
         {(index) => (
           <div className={TASK_ROW}>
@@ -86,7 +86,7 @@ export const TaskBoardSkeleton = () => (
 export const InboxSkeleton = () => (
   <div className="scroll-pane">
     <div className="mx-auto max-w-[980px] px-4 py-5 sm:px-7">
-      <RowsSkeleton label="Caricamento della posta…" />
+      <RowsSkeleton label="Loading inbox…" />
     </div>
   </div>
 )
@@ -94,13 +94,13 @@ export const InboxSkeleton = () => (
 export const ScheduledSkeleton = () => (
   <div className="scroll-pane">
     <div className="mx-auto max-w-[930px] px-4 py-5 sm:px-7">
-      <RowsSkeleton count={3} label="Caricamento degli invii programmati…" />
+      <RowsSkeleton count={3} label="Loading scheduled messages…" />
     </div>
   </div>
 )
 
 export const ResultsSkeleton = () => (
-  <SkeletonStatus className="space-y-4 p-3" label="Cerco nei messaggi…">
+  <SkeletonStatus className="space-y-4 p-3" label="Searching messages…">
     <SkeletonList count={3}>
       {(index) => (
         <div className="space-y-2">
@@ -113,7 +113,7 @@ export const ResultsSkeleton = () => (
 )
 
 export const ChannelsSkeleton = () => (
-  <SkeletonStatus label="Caricamento dei canali…">
+  <SkeletonStatus label="Loading channels…">
     <SkeletonList count={3}>
       {(index) => (
         <div className="flex min-h-9 items-center px-2.5">
@@ -125,7 +125,7 @@ export const ChannelsSkeleton = () => (
 )
 
 export const PeopleSkeleton = () => (
-  <SkeletonStatus label="Caricamento dei partecipanti…">
+  <SkeletonStatus label="Loading participants…">
     <SkeletonList count={3}>
       {(index) => (
         <div className="flex min-h-9 items-center gap-2.5 px-2.5">
@@ -138,26 +138,26 @@ export const PeopleSkeleton = () => (
 )
 
 export const ChannelTabsSkeleton = () => (
-  <SkeletonStatus className="flex h-10 items-start gap-6 px-4 pt-2 sm:px-6" label="Caricamento del canale…">
+  <SkeletonStatus className="flex h-10 items-start gap-6 px-4 pt-2 sm:px-6" label="Loading channel…">
     <Skeleton className="w-24" />
     <Skeleton className="w-16" />
   </SkeletonStatus>
 )
 
 export const ChannelActionsSkeleton = () => (
-  <SkeletonStatus className="flex" label="Caricamento delle azioni del canale…">
+  <SkeletonStatus className="flex" label="Loading channel actions…">
     <Skeleton className="mx-1 size-8 rounded-lg" />
   </SkeletonStatus>
 )
 
 export const ComposerSkeleton = () => (
-  <SkeletonStatus className="safe-bottom shrink-0 px-4 sm:px-6" label="Caricamento del campo di scrittura…">
+  <SkeletonStatus className="safe-bottom shrink-0 px-4 sm:px-6" label="Loading composer…">
     <Skeleton className="h-28 rounded-xl" />
   </SkeletonStatus>
 )
 
 export const ThreadSkeleton = ({ close }: { close?: ReactNode }) => (
-  <SkeletonStatus className="flex min-h-0 flex-1 flex-col overflow-hidden" label="Caricamento della conversazione…">
+  <SkeletonStatus className="flex min-h-0 flex-1 flex-col overflow-hidden" label="Loading conversation…">
     <div className="panel-header gap-2 sm:px-4">
       <div className="min-w-0 flex-1">
         <Skeleton className="h-5 w-32" />
@@ -169,13 +169,13 @@ export const ThreadSkeleton = ({ close }: { close?: ReactNode }) => (
 )
 
 export const SpaceMenuSkeleton = () => (
-  <SkeletonStatus className="flex min-h-10 items-center px-2" label="Caricamento degli spazi…">
+  <SkeletonStatus className="flex min-h-10 items-center px-2" label="Loading spaces…">
     <Skeleton className="w-24" />
   </SkeletonStatus>
 )
 
 export const AccountSkeleton = () => (
-  <SkeletonStatus className="flex min-h-[52px] items-center gap-2.5 py-1.5 pr-3 pl-2" label="Caricamento dell’account…">
+  <SkeletonStatus className="flex min-h-[52px] items-center gap-2.5 py-1.5 pr-3 pl-2" label="Loading account…">
     <Skeleton className="size-9 shrink-0 rounded-full" />
     <Skeleton className="w-28" />
   </SkeletonStatus>

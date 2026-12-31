@@ -36,7 +36,7 @@ export const MentionMenu = ({ directory, channel, controller, children }: Mentio
         if (!state.open || !state.count) {
           return ''
         }
-        return `${plural(state.count, 'suggerimento', 'suggerimenti')}. Frecce su e giù per scegliere, Invio per inserire`
+        return `${plural(state.count, 'suggestion', 'suggestions')}. Use the up and down arrows to choose, Enter to insert`
       }}
     </TriggerMenuStatus>
     <TriggerMenuContent
@@ -47,7 +47,7 @@ export const MentionMenu = ({ directory, channel, controller, children }: Mentio
       className="bg-card text-card-foreground z-50 w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border shadow-lg outline-none"
     >
       <TriggerMenuList
-        aria-label="Persone e agenti da menzionare"
+        aria-label="People and agents to mention"
         className="max-h-80 overflow-y-auto p-1 transition-opacity aria-busy:opacity-60"
       >
         {(state) => (
@@ -94,8 +94,8 @@ interface MentionButtonProps {
 export const MentionButton = ({ controller, field }: MentionButtonProps) => (
   <button
     type="button"
-    aria-label="Menziona qualcuno"
-    title="Menziona qualcuno (@)"
+    aria-label="Mention someone"
+    title="Mention someone (@)"
     onMouseDown={(event) => {
       event.preventDefault()
     }}

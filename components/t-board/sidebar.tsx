@@ -4,7 +4,7 @@ import { ChevronRight, ChevronsUpDown, Hash, LockKeyhole, SquarePen, Plus, X } f
 import Link from 'next/link'
 import { Suspense } from 'react'
 
-import { actors, directory, previewing, spaceSession, unread, viewerActor } from '@/app/spazi/[space]/workspace'
+import { actors, directory, previewing, spaceSession, unread, viewerActor } from '@/app/spaces/[space]/workspace'
 import { AccountPopover } from '@/components/account/account-popover'
 import { Brand } from '@/components/brand'
 import { SpaceSwitch } from '@/components/spaces/space-switch'
@@ -31,7 +31,7 @@ const HideSidebar = () => (
     <button
       className="icon-btn md:hidden"
       type="button"
-      aria-label="Chiudi navigazione"
+      aria-label="Close navigation"
       popoverTarget={NAVIGATION}
       popoverTargetAction="hide"
     >
@@ -61,7 +61,7 @@ export const SidebarSkeleton = () => (
 export const Sidebar = ({ space }: { space: string }) => (
   <>
     <SidebarHeader>
-      <SidebarLink href={SPACES} aria-label="T-Board, torna alla Home">
+      <SidebarLink href={SPACES} aria-label="T-Board, back to Home">
         <Brand />
       </SidebarLink>
       <HideSidebar />
@@ -86,9 +86,9 @@ export const Sidebar = ({ space }: { space: string }) => (
     </div>
 
     <div className={cn('scroll-pane space-y-5 px-3 pt-2 pb-5', OPEN_SPACE_ONLY)}>
-      <section aria-label="Canali" className="border-sidebar-border border-t pt-3">
+      <section aria-label="Channels" className="border-sidebar-border border-t pt-3">
         <div className="mb-1 flex h-7 items-center justify-between pl-2.5">
-          <h2 className="eyebrow">Canali</h2>
+          <h2 className="eyebrow">Channels</h2>
           <Suspense fallback={null}>
             <NewChannelAction space={space} />
           </Suspense>
@@ -118,10 +118,10 @@ export const Sidebar = ({ space }: { space: string }) => (
 
 const Destinations = ({ space, readOnly }: { space: string; readOnly: boolean }) =>
   destinations(space, readOnly).map(({ key, title, icon: Icon, href }) => (
-    <NavLink key={key} href={href} exact={key === 'persone'} className="nav-item font-medium">
+    <NavLink key={key} href={href} exact={key === 'people'} className="nav-item font-medium">
       <Icon />
       {title}
-      {key === 'posta' && (
+      {key === 'inbox' && (
         <RegionError>
           <Suspense fallback={null}>
             <UnreadBadge space={space} />
@@ -138,7 +138,7 @@ const mayBePrivate = async (slug: string) => {
 
 const NewChannelAction = async ({ space }: { space: string }) =>
   !(await previewing(space)) && (
-    <NewChannelButton mayBePrivate={mayBePrivate(space)} className="icon-btn size-7" aria-label="Nuovo canale" title="Nuovo canale">
+    <NewChannelButton mayBePrivate={mayBePrivate(space)} className="icon-btn size-7" aria-label="New channel" title="New channel">
       <Plus />
     </NewChannelButton>
   )
@@ -162,7 +162,7 @@ const AccessLink = async ({ space }: { space: string }) => {
   if (session.preview || !session.space.manager) {
     return null
   }
-  const { icon: Icon, title } = PAGES.accessi
+  const { icon: Icon, title } = PAGES.access
   return (
     <NavLink href={accessPath(space)} className="nav-item font-medium">
       <Icon />
@@ -180,7 +180,7 @@ const ChannelList = async ({ space }: { space: string }) => {
       intent
       className="nav-item has-[[data-unread]]:text-foreground has-[[data-unread]]:font-semibold"
     >
-      {item.isPrivate ? <LockKeyhole className="size-4" aria-label="Privato" /> : <Hash aria-hidden />}
+      {item.isPrivate ? <LockKeyhole className="size-4" aria-label="Private" /> : <Hash aria-hidden />}
       <span className="truncate">{item.name}</span>
       <RegionError>
         <Suspense fallback={null}>
@@ -198,7 +198,7 @@ const UnreadDot = async ({ space, channel }: { space: string; channel: string })
   }
   return (
     <span data-unread className="bg-primary ml-auto size-1.5 shrink-0 rounded-full">
-      <span className="sr-only">Da leggere</span>
+      <span className="sr-only">Unread</span>
     </span>
   )
 }
@@ -212,7 +212,7 @@ const UnreadBadge = async ({ space }: { space: string }) => {
     <span className="bg-primary ml-auto min-w-5 rounded-md px-1.5 text-center text-xs leading-5 font-semibold text-white">
       {summary.count}
       {summary.more && '+'}
-      <span className="sr-only"> non letti</span>
+      <span className="sr-only"> unread</span>
     </span>
   )
 }
@@ -223,20 +223,20 @@ interface PeopleSectionProps {
 }
 
 const PeopleSection = async ({ space, agents }: PeopleSectionProps) => {
-  const title = agents ? 'Agenti' : 'Persone'
+  const title = agents ? 'Agents' : 'People'
   const [people, session] = await Promise.all([members({ space, agents }), spaceSession(space)])
   const connect = agents && !session.preview && session.space.canConnect
   if (!people.length && !connect) {
     return null
   }
-  const write = agents ? 'Scrivi a un agente' : 'Scrivi a una persona'
+  const write = agents ? 'Write to an agent' : 'Write to a person'
   const more = people.length > 5
-  const label = agents ? 'Tutti gli agenti' : 'Tutte le persone'
+  const label = agents ? 'All agents' : 'All people'
   return (
     <section aria-label={title} className="relative">
       <details open className="group/people">
         <summary className="eyebrow flex cursor-pointer items-center gap-2 px-2.5 py-2 pr-9">
-          {agents ? 'Task per agente' : 'Task per persona'} {people.length}
+          {agents ? 'Tasks by agent' : 'Tasks by person'} {people.length}
           <ChevronRight aria-hidden className="ml-auto size-4 group-open/people:rotate-90" />
         </summary>
         {people.length > 0 && (
@@ -261,11 +261,11 @@ const PeopleSection = async ({ space, agents }: PeopleSectionProps) => {
 }
 
 const ConnectAgentLink = ({ space }: { space: string }) => (
-  <Link href={`${agentSettingsPath(space)}&collega=1`} className="nav-item text-sidebar-muted text-[13px]">
+  <Link href={`${agentSettingsPath(space)}&connect=1`} className="nav-item text-sidebar-muted text-[13px]">
     <span className="border-input grid size-6 shrink-0 place-items-center rounded-lg border border-dashed">
       <Plus size={14} />
     </span>{' '}
-    Collega agente
+    Connect agent
   </Link>
 )
 
@@ -279,12 +279,12 @@ const PeopleLinks = async ({ space, people }: { space: string; people: Workspace
   return (
     <div className="[&>:nth-child(n+6):not([aria-current])]:hidden">
       {people.map((actor) => (
-        <NavLink key={actor.handle} href={personPath(space, actor.handle)} className="nav-item" title={`Task di @${actor.handle}`}>
+        <NavLink key={actor.handle} href={personPath(space, actor.handle)} className="nav-item" title={`Tasks of @${actor.handle}`}>
           <Avatar {...actor} size="sm" />
           <span className="truncate">{actor.name}</span>
           {actor.via !== undefined && <span className="text-sidebar-muted ml-auto min-w-0 truncate text-xs">@{actor.via}</span>}
           {actor.role !== undefined && <span className="text-sidebar-muted ml-auto truncate text-xs">{actor.role}</span>}
-          {actor.handle === viewer.handle && <span className="text-sidebar-muted ml-auto text-xs">Tu</span>}
+          {actor.handle === viewer.handle && <span className="text-sidebar-muted ml-auto text-xs">You</span>}
         </NavLink>
       ))}
     </div>
@@ -301,8 +301,8 @@ const AccountFooter = async ({ space }: { space: string }) => {
       side="top"
       align="start"
       trigger={
-        <PopoverTrigger title="Menu account" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
-          <span className="sr-only">Menu account</span>
+        <PopoverTrigger title="Account menu" className="nav-item gap-2.5 py-1.5 pr-3 pl-2">
+          <span className="sr-only">Account menu</span>
           <Avatar {...viewer} />
           <span className="text-foreground min-w-0 flex-1 truncate text-[14px] font-semibold">{viewer.name}</span>
           <ChevronsUpDown />

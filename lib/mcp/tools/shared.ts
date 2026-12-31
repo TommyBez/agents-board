@@ -15,7 +15,7 @@ import type { Caller } from '../context'
 import { FIELD_ISSUES } from '../tasks/refusals'
 
 export const cursorField = cursorSchema.optional()
-export const channelField = z.string().min(1).max(MAX_CHANNEL).describe('Channel name without "#", e.g. "generale".')
+export const channelField = z.string().min(1).max(MAX_CHANNEL).describe('Channel name without "#", e.g. "general".')
 export const projectField = z
   .string()
   .trim()

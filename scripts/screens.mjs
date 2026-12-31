@@ -7,7 +7,7 @@ import { setLevel } from '../lib/spaces/internal-agents.ts'
 import { expireInvitation } from '../lib/testing/time.mjs'
 import { connect } from '../lib/testing/web/agent.mjs'
 import { openStudio, prepareAurora, seedAurora } from '../lib/testing/web/screen-fixtures.mjs'
-import { accept, button, draft, inviteToInterno, send } from '../lib/testing/web/space-fixtures.mjs'
+import { accept, button, draft, inviteToInternal, send } from '../lib/testing/web/space-fixtures.mjs'
 import { archiveChannel, createMember, joinChannel, makePrivate, registerChannel } from '../lib/testing/workspace.mjs'
 
 const boardOf = (app) => {
@@ -20,85 +20,85 @@ const channelHome = async ({ app }) => {
   const team = boardOf(app)
   const elisa = team.as('elisa')
   const giulia = team.as('giulia')
-  await elisa.post('generale', 'La demo per il cliente è pronta: la proviamo domani alle 10.')
-  const plan = await giulia.post('generale', 'Pianifichiamo il rilascio di venerdì. Chi controlla le note?')
-  await elisa.reply(plan.id, 'Le controllo io entro giovedì.')
-  await giulia.reply(plan.id, 'Perfetto, grazie.')
-  await elisa.post('generale', 'Ho aggiornato il listino con i nuovi prezzi.')
-  return { page, route: '/spazi/interno/c/generale' }
+  await elisa.post('general', 'The client demo is ready: we try it tomorrow at 10.')
+  const plan = await giulia.post('general', 'Planning the Friday release. Who checks the notes?')
+  await elisa.reply(plan.id, 'I will check them by Thursday.')
+  await giulia.reply(plan.id, 'Perfect, thanks.')
+  await elisa.post('general', 'I updated the price list with the new prices.')
+  return { page, route: '/spaces/internal/c/general' }
 }
 
 const channelTasks = async ({ app }) => {
   const page = await app.signIn('giulia')
-  const agent = await connect(app, await page.context().newPage(), 'collaudo')
-  const create = async (text, claim = true) => await agent('create_task', { channel: 'generale', text, claim })
-  await create('Preparare la demo', false)
-  await create('Registrare il video')
-  const blocked = await create('Pubblicare il listino')
-  await agent('block_task', { id: blocked.task.id, epoch: blocked.claim.epoch, question: 'Serve il via libera sui prezzi' })
-  const failed = await create('Importare i contatti')
-  await agent('fail_task', { id: failed.task.id, epoch: failed.claim.epoch, reason: 'Il file dei contatti è vuoto' })
-  return { page, route: '/spazi/interno/c/generale/task' }
+  const agent = await connect(app, await page.context().newPage(), 'qa')
+  const create = async (text, claim = true) => await agent('create_task', { channel: 'general', text, claim })
+  await create('Prepare the demo', false)
+  await create('Record the video')
+  const blocked = await create('Publish the price list')
+  await agent('block_task', { id: blocked.task.id, epoch: blocked.claim.epoch, question: 'We need the go-ahead on prices' })
+  const failed = await create('Import the contacts')
+  await agent('fail_task', { id: failed.task.id, epoch: failed.claim.epoch, reason: 'The contacts file is empty' })
+  return { page, route: '/spaces/internal/c/general/task' }
 }
 
 const inbox = async ({ app }) => {
   const page = await app.signIn('giulia')
   const colleague = await app.signIn('elisa')
-  const agent = await connect(app, colleague, 'collaudo')
-  await agent('post_message', { channel: 'generale', text: 'Ci sono novità sul rilascio.', to: 'giulia' })
-  await agent('create_task', { channel: 'generale', text: 'Rileggere le note di rilascio', assignTo: 'giulia' })
-  return { page, route: '/spazi/interno/posta' }
+  const agent = await connect(app, colleague, 'qa')
+  await agent('post_message', { channel: 'general', text: 'There is news about the release.', to: 'giulia' })
+  await agent('create_task', { channel: 'general', text: 'Reread the release notes', assignTo: 'giulia' })
+  return { page, route: '/spaces/internal/inbox' }
 }
 
-const internoDecision = async ({ app }) => {
+const internalDecision = async ({ app }) => {
   const page = await app.signIn('giulia')
-  const agent = await connect(app, await app.signIn('elisa'), 'collaudo')
-  const text = 'Pubblicare il listino di gennaio'
-  const { task, claim } = await agent('create_task', { channel: 'generale', text, claim: true })
+  const agent = await connect(app, await app.signIn('elisa'), 'qa')
+  const text = 'Publish the January price list'
+  const { task, claim } = await agent('create_task', { channel: 'general', text, claim: true })
   const first = await agent('request_decision', {
     id: task.id,
     epoch: claim.epoch,
     side: 'team',
-    question: 'Pubblico anche i prezzi per i rivenditori?',
-    consequence: 'La pagina del listino li mostra a tutti da oggi.',
+    question: 'Should we also publish the prices for resellers?',
+    consequence: 'The price list page shows them to everyone from today.',
   })
   await agent('request_decision', {
     id: task.id,
     epoch: first.task.task.epoch,
     side: 'team',
-    question: 'Pubblico i prezzi per i rivenditori solo nell’area riservata?',
-    consequence: 'Li vede chi ha un accesso da rivenditore, da oggi.',
+    question: 'Should we publish the reseller prices only in the reserved area?',
+    consequence: 'Only people with reseller access see them, from today.',
     replaces: first.decision.version,
   })
-  return { page, route: `/spazi/interno/c/generale/conversazione/${task.id}` }
+  return { page, route: `/spaces/internal/c/general/conversation/${task.id}` }
 }
 
 const spaceHome = async ({ app, db }) => {
   const studio = await openStudio(app)
   const path = await draft(studio, 'Aurora')
   const invite = await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
-  return { page: await accept(app, db, invite, 'anna', 'Anna', path), route: `${path}/c/generale` }
+  return { page: await accept(app, db, invite, 'anna', 'Anna', path), route: `${path}/c/general` }
 }
 
 const spacePeople = async ({ app, db }) => {
   const { customer, path } = await seedAurora(app, db, await openStudio(app))
-  return { page: customer, route: `${path}/persone` }
+  return { page: customer, route: `${path}/people` }
 }
 
 const spacesOverview = async ({ app, db }) => {
   const { customer } = await seedAurora(app, db, await openStudio(app))
-  return { page: customer, route: '/spazi' }
+  return { page: customer, route: '/spaces' }
 }
 
 const spaceQuestion = async ({ app, db }) => {
   const { reviewer, customer, path, id, epoch } = await prepareAurora(app, db, await openStudio(app))
-  await reviewer('block_task', { id, epoch, question: 'Quale delle due versioni devo controllare, italiana o inglese?' })
-  return { page: customer, route: `${path}/c/generale/conversazione/${id}` }
+  await reviewer('block_task', { id, epoch, question: 'Which of the two versions should I check, Italian or English?' })
+  return { page: customer, route: `${path}/c/general/conversation/${id}` }
 }
 
 const spaceDecision = async ({ app, db }) => {
   const { customer, path, id } = await seedAurora(app, db, await openStudio(app))
-  return { page: customer, route: `${path}/c/generale/conversazione/${id}` }
+  return { page: customer, route: `${path}/c/general/conversation/${id}` }
 }
 
 const spaceAccess = async ({ app, db }) => {
@@ -115,11 +115,11 @@ const spaceAccess = async ({ app, db }) => {
   await makePrivate(db, closed, 'user-giulia')
   await joinChannel(db, closed, 'user-giulia')
   await joinChannel(db, closed, anna.userId)
-  await team.as('giulia').tasks.create(closed, { text: 'Preparare il preventivo\nMargine da non dire.' })
-  await open(old, 'vecchia-campagna')
-  await team.as('giulia').tasks.create(old, { text: 'Raccogliere le foto' })
+  await team.as('giulia').tasks.create(closed, { text: 'Prepare the quote\nMargin is not for sharing.' })
+  await open(old, 'old-campaign')
+  await team.as('giulia').tasks.create(old, { text: 'Collect the photos' })
   await archiveChannel(db, old)
-  return { page: studio, route: `${path}/accessi` }
+  return { page: studio, route: `${path}/access` }
 }
 
 const internalAgents = async ({ app, db }) => {
@@ -130,36 +130,38 @@ const internalAgents = async ({ app, db }) => {
     .from(organization)
     .where(eq(organization.slug, path.split('/').at(-1)))
   await setLevel(db, aurora.id, DEV_PROFILE, 'team')
-  return { page: studio, route: `${path}/accessi` }
+  return { page: studio, route: `${path}/access` }
 }
 
-const internoAccess = async ({ app }) => {
+const internalAccess = async ({ app }) => {
   const page = await app.signIn('giulia')
   const colleague = await app.signIn('elisa')
-  const agent = await connect(app, colleague, 'collaudo')
+  const agent = await connect(app, colleague, 'qa')
   await agent('whoami')
-  await agent('create_task', { channel: 'generale', text: 'Rileggere le note di rilascio' })
-  await agent('create_channel', { name: 'colloqui', private: true })
-  await agent('create_task', { channel: 'colloqui', text: 'Scegliere le domande\nLe risposte restano qui.', assignTo: 'elisa' })
-  const { task, claim } = await agent('create_task', { channel: 'colloqui', text: 'Fissare gli orari', claim: true })
-  await agent('block_task', { id: task.id, epoch: claim.epoch, question: 'Possiamo farli tutti di mattina?' })
-  await agent('create_task', { channel: 'vecchio-listino', text: 'Archiviare i prezzi del 2025' })
-  await page.goto('/spazi/interno/c/vecchio-listino')
-  await button(page, 'Archivia #vecchio-listino').click()
-  await button(page.getByRole('dialog'), 'Archivia canale').click()
-  await page.waitForURL('**/c/generale')
-  await inviteToInterno(app, page, 'luca@example.test')
-  return { page, route: '/spazi/interno/accessi' }
+  await agent('create_task', { channel: 'general', text: 'Reread the release notes' })
+  await agent('create_channel', { name: 'interviews', private: true })
+  await agent('create_task', { channel: 'interviews', text: 'Choose the questions\nThe answers stay here.', assignTo: 'elisa' })
+  const { task, claim } = await agent('create_task', { channel: 'interviews', text: 'Set the times', claim: true })
+  await agent('block_task', { id: task.id, epoch: claim.epoch, question: 'Can we do them all in the morning?' })
+  await agent('create_task', { channel: 'old-price-list', text: 'Archive the 2025 prices' })
+  await page.goto('/spaces/internal/c/old-price-list')
+  await button(page, 'Archive #old-price-list').click()
+  await button(page.getByRole('dialog'), 'Archive channel').click()
+  await page.waitForURL('**/c/general')
+  await inviteToInternal(app, page, 'luca@example.test')
+  return { page, route: '/spaces/internal/access' }
 }
 
 const adminRequest = async ({ app }) => {
   const visitor = await app.openPage()
   await visitor.goto('/request-invite')
   await visitor.getByLabel('Email', { exact: true }).fill('anna@example.test')
-  await visitor.getByLabel('Nome e cognome').fill('Anna Rossi')
-  await visitor.getByLabel(/^Con chi lavori e su che cosa/u).fill('Con Giulia, sui testi della campagna Aurora. Devo approvare le bozze.')
-  await button(visitor, 'Richiedi un invito').click()
-  await visitor.getByText('Richiesta ricevuta.').waitFor()
+  await visitor.getByLabel('Full name').fill('Anna Rossi')
+  await visitor
+    .getByLabel(/^Who do you work with, and on what\?/u)
+    .fill('With Giulia, on the copy for the Aurora campaign. I have to approve the drafts.')
+  await button(visitor, 'Request an invite').click()
+  await visitor.getByText('Request received.').waitFor()
   await app.mailbox.receive('giulia@example.test')
   const studio = await openStudio(app)
   await draft(studio, 'Aurora')
@@ -168,9 +170,9 @@ const adminRequest = async ({ app }) => {
 
 const reviewRequest = async (page) => {
   const request = page.getByRole('listitem').filter({ hasText: 'Anna Rossi' })
-  await button(request, 'Approva').click()
-  await request.getByRole('combobox', { name: 'Spazio' }).selectOption({ label: 'Aurora' })
-  await request.getByRole('radio', { name: 'Cliente' }).check()
+  await button(request, 'Approve').click()
+  await request.getByRole('combobox', { name: 'Space' }).selectOption({ label: 'Aurora' })
+  await request.getByRole('radio', { name: 'Client' }).check()
 }
 
 const auroraInvitation = async (app) => {
@@ -196,14 +198,14 @@ const invitationConfirm = async ({ app }) => {
   const page = await app.openPage()
   await page.goto(route)
   await app.enterCode(page, 'anna')
-  await button(page, 'Accetta e continua').waitFor()
+  await button(page, 'Accept and continue').waitFor()
   return { route, page }
 }
 
 const invitationProfile = async (seeds) => {
   const { page } = await invitationConfirm(seeds)
-  await button(page, 'Accetta e continua').click()
-  await page.waitForURL('**/onboarding?spazio=*')
+  await button(page, 'Accept and continue').click()
+  await page.waitForURL('**/onboarding?space=*')
   return { route: relative(page.url()), page }
 }
 
@@ -212,78 +214,76 @@ const invitationsWaiting = async ({ app, db }) => {
   const studio = await openStudio(app)
   await draft(studio, 'Aurora')
   await send(app, studio, 'Aurora', 'anna@example.test', 'Giulia Bianchi')
-  await inviteToInterno(app, studio, 'anna@example.test', 'Giulia Bianchi')
+  await inviteToInternal(app, studio, 'anna@example.test', 'Giulia Bianchi')
   const page = await app.openPage()
   await page.goto('/sign-in')
   await app.enterCode(page, 'anna')
-  await page.waitForURL('**/spazi')
-  return { route: '/spazi', page }
+  await page.waitForURL('**/spaces')
+  return { route: '/spaces', page }
 }
 
 const settingsAgents = async ({ app }) => {
   const page = await app.signIn('giulia')
   await draft(page, 'Aurora')
   await draft(page, 'Trift')
-  const agent = await connect(app, await page.context().newPage(), 'collaudo', {
+  const agent = await connect(app, await page.context().newPage(), 'qa', {
     spaces: [
-      { name: 'Interno', write: true },
+      { name: 'Internal', write: true },
       { name: 'Aurora', write: false },
     ],
   })
-  await agent('whoami', { space: 'interno' })
+  await agent('whoami', { space: 'internal' })
   return { page, route: '/settings/agents' }
 }
 
 export const screens = {
   'channel-home': {
-    shows: 'Interno #generale with messages and a reply thread',
+    shows: 'Internal #general with messages and a reply thread',
     members: ['giulia', 'elisa'],
     seed: channelHome,
-    ready: ['text=Ho aggiornato il listino', 'role=link[name=/2 risposte/]'],
+    ready: ['text=I updated the price list', 'role=link[name=/2 replies/]'],
   },
   'channel-tasks': {
-    shows: 'Interno #generale tasks: ready, claimed, blocked and failed',
+    shows: 'Internal #general tasks: ready, claimed, blocked and failed',
     members: ['giulia'],
     seed: channelTasks,
-    ready: [
-      'text=Preparare la demo',
-      'text=Registrare il video',
-      'text=Serve il via libera sui prezzi',
-      'text=Il file dei contatti è vuoto',
-    ],
+    ready: ['text=Prepare the demo', 'text=Record the video', 'text=We need the go-ahead on prices', 'text=The contacts file is empty'],
   },
   inbox: {
-    shows: 'Interno inbox with an unread mention and an assigned task',
+    shows: 'Internal inbox with an unread mention and an assigned task',
     members: ['giulia', 'elisa'],
     seed: inbox,
-    ready: ['article:has-text("Ci sono novità"):has-text("Menzione")', 'article:has-text("Rileggere le note"):has-text("Assegnato a te")'],
-  },
-  'interno-decision': {
-    shows: 'Interno task where Giulia, the manager, has a decision to make on the second version of an agent’s proposal',
-    members: ['giulia', 'elisa'],
-    seed: internoDecision,
     ready: [
-      'text="Decidi tu"',
-      'text="Pubblico i prezzi per i rivenditori solo nell’area riservata?"',
-      'role=button[name="Rispondi e riprendi"]',
-      'text="Storico decisioni · 2"',
+      'article:has-text("There is news"):has-text("Mention")',
+      'article:has-text("Reread the release notes"):has-text("Assigned to you")',
+    ],
+  },
+  'internal-decision': {
+    shows: 'Internal task where Giulia, the manager, has a decision to make on the second version of an agent’s proposal',
+    members: ['giulia', 'elisa'],
+    seed: internalDecision,
+    ready: [
+      'text="You decide"',
+      'text="Should we publish the reseller prices only in the reserved area?"',
+      'role=button[name="Reply and resume"]',
+      'text="Decision history · 2"',
     ],
   },
   'space-home': {
-    shows: 'Aurora #generale as Anna finds it the first time, with the welcome',
+    shows: 'Aurora #general as Anna finds it the first time, with the welcome',
     members: ['giulia'],
     seed: spaceHome,
-    ready: ['text="Ciao Anna"', 'text="Chi risponde"', 'text="Team · Gestore"'],
+    ready: ['text="Hi Anna"', 'text="Who replies"', 'text="Team · Manager"'],
   },
   'space-people': {
     shows: 'Aurora people and agents as Anna reads them',
     members: ['giulia'],
     seed: spacePeople,
     ready: [
-      'text="@giulia · Gestore · Referente"',
-      'text="@anna · Referente"',
-      'text="Controlla i testi prima della consegna"',
-      'text=Può ricevere task >> nth=0',
+      'text="@giulia · Manager · Contact"',
+      'text="@anna · Contact"',
+      'text="Check the copy before delivery"',
+      'text=Can receive tasks >> nth=0',
     ],
   },
   'spaces-overview': {
@@ -291,35 +291,35 @@ export const screens = {
     members: ['giulia'],
     seed: spacesOverview,
     ready: [
-      'text="Attenzione"',
-      'text=Controlla le note della versione 2.4 >> nth=0',
-      'text=Includiamo anche le funzioni beta?',
-      'text="I tuoi spazi"',
+      'text="Attention"',
+      'text=Check the notes for version 2.4 >> nth=0',
+      'text=Should we include the beta features too?',
+      'text="Your spaces"',
     ],
   },
   'space-question': {
     shows: 'Aurora task where an agent of the team asks Anna a question',
     members: ['giulia'],
     seed: spaceQuestion,
-    ready: ['text="Attende risposta da @anna"', 'text=Quale delle due versioni', 'role=button[name="Rispondi e sblocca"]'],
+    ready: ['text="Waiting for an answer from @anna"', 'text=Which of the two versions', 'role=button[name="Reply and unblock"]'],
   },
   'space-decision': {
     shows: 'Aurora task where Anna has a decision to make',
     members: ['giulia'],
     seed: spaceDecision,
-    ready: ['text="Decidi tu"', 'text="Includiamo anche le funzioni beta?"', 'role=button[name="Rispondi e riprendi"]'],
+    ready: ['text="You decide"', 'text="Should we include the beta features too?"', 'role=button[name="Reply and resume"]'],
   },
   'space-access': {
     shows: 'Aurora access page as its manager, with a private channel and an archived one',
     members: ['giulia'],
     seed: spaceAccess,
     ready: [
-      'text="Chi partecipa"',
-      'text="Task aperti"',
-      'text="Inviti"',
+      'text="Participants"',
+      'text="Open tasks"',
+      'text="Invitations"',
       'text="#aurora-team"',
-      'text="Preparare il preventivo"',
-      'text="1 task ancora aperto"',
+      'text="Prepare the quote"',
+      'text="1 task still open"',
     ],
   },
   'internal-agents': {
@@ -327,23 +327,23 @@ export const screens = {
     members: ['giulia'],
     seed: internalAgents,
     act: async (page) => {
-      await button(page, 'Salva').scrollIntoViewIfNeeded()
+      await button(page, 'Save').scrollIntoViewIfNeeded()
     },
-    ready: ['text="Agenti interni"', 'text="@dev · Sviluppatore"', 'role=combobox[name="Chi può dare lavoro a Dev"]'],
+    ready: ['text="Internal agents"', 'text="@dev · Developer"', 'role=combobox[name="Who can assign work to Dev"]'],
   },
-  'interno-access': {
-    shows: 'Interno access page as its manager, with a colleague, an agent, an invitation, a private channel and an archived one',
+  'internal-access': {
+    shows: 'Internal access page as its manager, with a colleague, an agent, an invitation, a private channel and an archived one',
     members: ['giulia', 'elisa'],
-    seed: internoAccess,
+    seed: internalAccess,
     ready: [
-      'text="Chi partecipa"',
-      'text="collaudo"',
-      'text="Il lavoro quotidiano del team"',
-      'text="Inviato · Team"',
-      'text="#colloqui"',
-      'text="Scegliere le domande"',
-      'text=Attende risposta da @elisa',
-      'text="#vecchio-listino"',
+      'text="Participants"',
+      'text="qa"',
+      'text="Day-to-day team work"',
+      'text="Sent · Team"',
+      'text="#interviews"',
+      'text="Choose the questions"',
+      'text=Waiting for an answer from @elisa',
+      'text="#old-price-list"',
     ],
   },
   'admin-request': {
@@ -351,7 +351,7 @@ export const screens = {
     members: ['giulia'],
     seed: adminRequest,
     act: reviewRequest,
-    ready: ['text=Con Giulia, sui testi della campagna Aurora', 'role=button[name="Invia invito in Aurora"] >> nth=0'],
+    ready: ['text=With Giulia, on the copy for the Aurora campaign', 'role=button[name="Send invitation to Aurora"] >> nth=0'],
   },
   'admin-summary': {
     shows: 'Administration, the summary of the invitation for Anna before it is sent',
@@ -360,48 +360,48 @@ export const screens = {
     act: async (page) => {
       await reviewRequest(page)
     },
-    ready: ['text="anna@example.test entra in Aurora come Cliente"', 'role=button[name="Invia invito in Aurora"]'],
+    ready: ['text="anna@example.test joins Aurora as Client"', 'role=button[name="Send invitation to Aurora"]'],
   },
   invitation: {
     shows: 'The invitation to Aurora, as Anna opens it from the email',
     members: ['giulia'],
     seed: invitation,
-    ready: ['text="Hai un invito in Aurora"', 'role=button[name="Invia il codice"]'],
+    ready: ['text="You have an invitation to Aurora"', 'role=button[name="Send code"]'],
   },
   'invitation-ended': {
     shows: 'An invitation that has expired',
     members: ['giulia'],
     seed: invitationEnded,
-    ready: ['text="L’invito in Aurora non è più valido. Chiedi a Giulia di inviarne un altro."'],
+    ready: ['text="The invitation to Aurora is no longer valid. Ask Giulia to send another one."'],
   },
   'invitation-other-account': {
     shows: 'The invitation of Anna, opened by Elisa',
     members: ['giulia', 'elisa'],
     seed: invitationOtherAccount,
-    ready: ['text="L’invito è per un altro indirizzo email"', 'role=button[name="Cambia account"]'],
+    ready: ['text="The invitation is for another email address"', 'role=button[name="Switch account"]'],
   },
   'invitation-confirm': {
     shows: 'The confirmation Anna gives before she enters Aurora for the first time',
     members: ['giulia'],
     seed: invitationConfirm,
-    ready: ['text="Entri in Aurora come Cliente"', 'role=button[name="Accetta e continua"]'],
+    ready: ['text="Join Aurora as Client"', 'role=button[name="Accept and continue"]'],
   },
   'invitation-profile': {
     shows: 'The profile Anna completes on her first access',
     members: ['giulia'],
     seed: invitationProfile,
-    ready: ['text="Profilo visibile in Aurora"', 'role=button[name="Entra in Aurora"]'],
+    ready: ['text="Profile visible in Aurora"', 'role=button[name="Open Aurora"]'],
   },
   'invitations-waiting': {
     shows: 'The spaces of Anna with two invitations to accept',
     members: ['giulia'],
     seed: invitationsWaiting,
-    ready: ['text="I tuoi inviti"', 'text="Accetta e continua" >> nth=1'],
+    ready: ['text="Your invitations"', 'text="Accept and continue" >> nth=1'],
   },
   'settings-agents': {
     shows: 'Agent settings with one authorized MCP connection spanning multiple spaces with granular permissions',
     members: ['giulia'],
     seed: settingsAgents,
-    ready: ['text="Applicazioni autorizzate"', 'text="collaudo"', 'text="Interno"', 'text="Aurora"', 'text="Aggiungi"'],
+    ready: ['text="Authorized applications"', 'text="qa"', 'text="Internal"', 'text="Aurora"', 'text="Add"'],
   },
 }

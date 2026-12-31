@@ -21,7 +21,7 @@ export const consentGate = () =>
             const request = signedRequestSchema.safeParse(ctx.body)
             const session = await getSessionFromCtx(ctx)
             if (!session || !request.success || !(await verifyOAuthQueryParams(request.data.oauth_query, ctx.context.secret))) {
-              throw APIError.fromStatus('FORBIDDEN', { message: 'Autorizzazione non valida.' })
+              throw APIError.fromStatus('FORBIDDEN', { message: 'Invalid authorization.' })
             }
             const params = new URLSearchParams(request.data.oauth_query)
             const client = params.get('client_id')
@@ -34,7 +34,7 @@ export const consentGate = () =>
               (!allowsWrite && choice.data.spaces.some(({ access }) => access === 'write')) ||
               !(await bindConnection(session.user.id, client, choice.data))
             ) {
-              throw APIError.fromStatus('FORBIDDEN', { message: 'Spazi non disponibili per questa applicazione.' })
+              throw APIError.fromStatus('FORBIDDEN', { message: 'Spaces not available for this application.' })
             }
           }),
         },

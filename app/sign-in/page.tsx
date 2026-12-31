@@ -11,7 +11,7 @@ import { nextStep } from '@/lib/accounts/entry'
 import { getSessionUser } from '@/lib/session'
 import { spaceReturn } from '@/lib/spaces/routes'
 
-export const metadata: Metadata = { title: 'Accedi — T-Board' }
+export const metadata: Metadata = { title: 'Sign in — T-Board' }
 
 export default function SignInPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   return (
@@ -26,10 +26,9 @@ const SignIn = async ({ searchParams }: { searchParams: Promise<PageParams> }) =
   const authorization = await readAuthorization(params)
   if (authorization.state === 'invalid') {
     return (
-      <AuthCard title="Richiesta scaduta">
+      <AuthCard title="Request expired">
         <p className="text-muted-foreground text-sm leading-relaxed">
-          Il link di autorizzazione è scaduto o è stato modificato. Torna all’applicazione che vuoi collegare e avvia di nuovo la
-          connessione.
+          The authorization link has expired or was changed. Go back to the application you want to connect and start the connection again.
         </p>
       </AuthCard>
     )

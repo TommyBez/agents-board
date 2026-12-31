@@ -7,7 +7,7 @@ import { setLevel } from '../../lib/spaces/internal-agents.ts'
 import { devTurns } from '../../lib/testing/dev-turns.mjs'
 import { createMember, testWorkspace } from '../../lib/testing/workspace.mjs'
 
-const { db, team } = await testWorkspace({ channels: ['prodotto'] })
+const { db, team } = await testWorkspace({ channels: ['product'] })
 const admin = { userId: await createMember(db, 'admin', { manager: true }), handle: 'admin', isAdmin: true }
 const luca = { userId: await createMember(db, 'luca'), handle: 'luca', isAdmin: false }
 const { callTool, giveTask, nextTurn, write } = await devTurns(db, admin)
@@ -29,54 +29,54 @@ const isMentioned = async (handle, id) => {
 }
 
 test('a paused turn asks a free question that mentions who gave the work', async () => {
-  const { id, turn } = await giveTask('prodotto', 'Scrivi le note')
+  const { id, turn } = await giveTask('product', 'Write the notes')
   await finishTurn(authorizedTurn(turn.auth), 'paused')
   const { task, labels, replies } = await threadOf(id)
-  const text = 'Mi sono fermato senza chiudere il task: rispondi qui per farmi continuare.'
+  const text = 'I stopped without closing the task: reply here and I’ll continue.'
   assert.equal(task.state, 'blocked')
   assert.deepEqual(task.blocked, { kind: 'needs_input', reason: text })
-  assert.equal(labels.attende, 'admin')
+  assert.equal(labels.answerer, 'admin')
   assert.deepEqual(replies, [`@admin ${text}`])
   assert.equal(await isMentioned('admin', id), true)
 
-  await write(id, 'Continua pure')
+  await write(id, 'Go on, then')
   const resumed = await nextTurn()
-  assert.equal(resumed.text, 'Continua pure')
+  assert.equal(resumed.text, 'Go on, then')
   assert.equal(resumed.auth.attributes.claimEpoch, '2')
 })
 
 test('a question of Dev mentions who gave the work, and any person who may give work restarts it by replying, in a turn of their own', async () => {
   await setLevel(db, INTERNAL, 'dev', 'team')
-  const { id, turn } = await giveTask('prodotto', 'Prepara il listino')
-  assert.deepEqual(await callTool('task_block', { question: 'Con quali prezzi?' }, turn), { ok: true })
+  const { id, turn } = await giveTask('product', 'Prepare the price list')
+  assert.deepEqual(await callTool('task_block', { question: 'Which prices?' }, turn), { ok: true })
   const { replies } = await threadOf(id)
-  assert.deepEqual(replies, ['@admin Con quali prezzi?'])
-  await write(id, 'Con quelli di gennaio', luca)
+  assert.deepEqual(replies, ['@admin Which prices?'])
+  await write(id, 'The January ones', luca)
   const resumed = await nextTurn()
-  assert.equal(resumed.text, 'Con quelli di gennaio')
+  assert.equal(resumed.text, 'The January ones')
   assert.equal(resumed.auth.principalId, turn.auth.principalId.replace(/admin$/u, 'luca'))
   assert.equal(resumed.auth.attributes.userId, luca.userId)
   assert.match(resumed.context.join(' '), /@luca/u)
-  assert.deepEqual(await callTool('task_block', { question: 'Con o senza IVA?' }, resumed), { ok: true })
+  assert.deepEqual(await callTool('task_block', { question: 'With or without VAT?' }, resumed), { ok: true })
   const { labels, replies: later } = await threadOf(id)
-  assert.equal(labels.attende, 'luca')
-  assert.equal(later.at(-1), '@luca Con o senza IVA?')
+  assert.equal(labels.answerer, 'luca')
+  assert.equal(later.at(-1), '@luca With or without VAT?')
   await setLevel(db, INTERNAL, 'dev', 'administrator')
 })
 
 test('a reply of someone who cannot give work leaves the task stopped and says who must answer', async () => {
-  const { id, turn } = await giveTask('prodotto', 'Scegli la copertina')
-  await callTool('task_block', { question: 'Quale colore?' }, turn)
-  await write(id, 'Blu', luca)
+  const { id, turn } = await giveTask('product', 'Choose the cover')
+  await callTool('task_block', { question: 'Which color?' }, turn)
+  await write(id, 'Blue', luca)
   assert.deepEqual(await openDispatches(db, { limit: 10 }), [])
   const { task, labels, replies } = await threadOf(id)
   assert.equal(task.state, 'blocked')
-  assert.equal(labels.attende, 'admin')
-  assert.deepEqual(replies, ['@admin Quale colore?', 'Blu'])
+  assert.equal(labels.answerer, 'admin')
+  assert.deepEqual(replies, ['@admin Which color?', 'Blue'])
 })
 
 test('a cancelled turn gives its task back without a word', async () => {
-  const { id, turn } = await giveTask('prodotto', 'Riordina le note')
+  const { id, turn } = await giveTask('product', 'Reorder the notes')
   await finishTurn(authorizedTurn(turn.auth), 'cancelled')
   const { task, replies } = await threadOf(id)
   assert.equal(task.state, 'ready')
@@ -84,21 +84,21 @@ test('a cancelled turn gives its task back without a word', async () => {
 })
 
 test('the question of Dev is posted once, and the end of its turn adds nothing', async () => {
-  const { id, turn } = await giveTask('prodotto', 'Scegli il titolo')
-  assert.deepEqual(await callTool('task_block', { question: 'Quale dei due?' }, turn), { ok: true })
-  const again = await callTool('task_block', { question: 'Quale dei due?' }, turn)
+  const { id, turn } = await giveTask('product', 'Choose the title')
+  assert.deepEqual(await callTool('task_block', { question: 'Which of the two?' }, turn), { ok: true })
+  const again = await callTool('task_block', { question: 'Which of the two?' }, turn)
   assert.equal(again.ok, false)
   await finishTurn(authorizedTurn(turn.auth), 'completed')
   const { task, replies } = await threadOf(id)
-  assert.equal(task.blocked.reason, 'Quale dei due?')
-  assert.deepEqual(replies, ['@admin Quale dei due?'])
+  assert.equal(task.blocked.reason, 'Which of the two?')
+  assert.deepEqual(replies, ['@admin Which of the two?'])
 })
 
 test('a turn without a task asks nothing when it ends', async () => {
-  const { id } = await team.as('admin').post('prodotto', 'Come va?')
-  await write(id, '@dev che cosa manca?')
+  const { id } = await team.as('admin').post('product', 'How is it going?')
+  await write(id, '@dev what is missing?')
   const { auth } = await nextTurn()
   await finishTurn(authorizedTurn(auth), 'completed')
   const { labels, replies } = await threadOf(id)
-  assert.deepEqual([labels, replies], [{}, ['@dev che cosa manca?']])
+  assert.deepEqual([labels, replies], [{}, ['@dev what is missing?']])
 })

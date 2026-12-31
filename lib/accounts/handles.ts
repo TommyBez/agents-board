@@ -14,13 +14,13 @@ export const PERSON_HANDLE_INPUT = {
   pattern: String.raw`(?!.*${EXTERNAL_AGENT_SEPARATOR})[a-z][a-z0-9\-]*[a-z0-9]`,
 }
 const personPattern = new RegExp(`^${PERSON_HANDLE_INPUT.pattern}$`, 'u')
-export const PERSON_HANDLE_RULES = `Usa da ${PERSON_HANDLE_INPUT.minLength} a ${PERSON_HANDLE_INPUT.maxLength} lettere minuscole, numeri o trattini singoli. Inizia con una lettera e termina con una lettera o un numero.`
+export const PERSON_HANDLE_RULES = `Use ${PERSON_HANDLE_INPUT.minLength} to ${PERSON_HANDLE_INPUT.maxLength} lowercase letters, numbers or single hyphens. Start with a letter and end with a letter or number.`
 
 export type HandleIssue = 'invalid' | 'reserved' | 'taken'
 
 export const HANDLE_PROBLEMS: Record<HandleIssue, string> = {
-  taken: 'Questo identificativo è già in uso. Scegline un altro.',
-  reserved: 'Questo nome è riservato.',
+  taken: 'This handle is already taken. Choose another one.',
+  reserved: 'This name is reserved.',
   invalid: PERSON_HANDLE_RULES,
 }
 

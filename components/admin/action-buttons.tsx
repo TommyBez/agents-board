@@ -91,7 +91,7 @@ export const ActionButtons = ({ actions }: { actions: AdminAction[] }) => {
             <ErrorNote error={shown?.ok === false ? shown.error : null} />
             <div className="flex flex-wrap items-center justify-end gap-2">
               <button type="button" className="button" disabled={pending} onClick={close}>
-                Annulla
+                Cancel
               </button>
               <button type="submit" className={cn('button', active.danger === true ? 'danger' : 'primary')} disabled={pending}>
                 {pending ? '…' : active.confirm.submit}

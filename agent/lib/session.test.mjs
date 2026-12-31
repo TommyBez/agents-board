@@ -22,7 +22,7 @@ const turn = {
   dispatch: { id: '00000000-0000-4000-8000-000000000001', attempt: '2026-01-02 12:34:56.123456+00' },
   claimEpoch: 7,
 }
-const NOT_HANDED = 'Questo turno non è stato avviato da chi può dare lavoro a Dev.'
+const NOT_HANDED = 'This turn was not started by someone who can give work to Dev.'
 
 test('the handoff preserves the person, the precise delivery attempt and any held claim', () => {
   for (const claimEpoch of [7, null]) {
@@ -35,7 +35,7 @@ test('the handoff preserves the person, the precise delivery attempt and any hel
 
 test('a turn is admitted for the person who asked, and denied as soon as the level excludes them', async () => {
   const caller = giverAuth(app, turn)
-  const excluded = { ok: false, reason: 'Chi ti ha dato questo lavoro non può più dartene in questo spazio.' }
+  const excluded = { ok: false, reason: 'The person who gave you this work can no longer give you work in this space.' }
   assert.deepEqual(await admit(caller), excluded)
   await setLevel(db, INTERNAL, 'dev', 'team')
   const admission = await admit(caller)
@@ -56,7 +56,7 @@ test('a turn stops at the next model request after the level goes down', async (
   assert.deepEqual(cancelled, [])
   await setLevel(db, INTERNAL, 'dev', 'administrator')
   await hook.events['model.requested']({}, ctx)
-  assert.deepEqual(cancelled, ['Chi ti ha dato questo lavoro non può più dartene in questo spazio.'])
+  assert.deepEqual(cancelled, ['The person who gave you this work can no longer give you work in this space.'])
 })
 
 test('no tool runs once the person who asked can no longer give work', async () => {
@@ -68,7 +68,7 @@ test('no tool runs once the person who asked can no longer give work', async () 
   await setLevel(db, INTERNAL, 'dev', 'administrator')
   assert.deepEqual(await decide(caller), {
     type: 'denied',
-    reason: 'Chi ti ha dato questo lavoro non può più dartene in questo spazio.',
+    reason: 'The person who gave you this work can no longer give you work in this space.',
   })
   assert.deepEqual(await decide(null), { type: 'denied', reason: NOT_HANDED })
 })

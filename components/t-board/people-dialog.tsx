@@ -98,11 +98,11 @@ interface PeopleDialogProps {
   onAssign: (handle: string) => void
 }
 
-const SCOPE_TITLES = { agents: 'Agenti', people: 'Persone' }
+const SCOPE_TITLES = { agents: 'Agents', people: 'People' }
 
 const dialogTitle = (management: ChannelManagement | undefined, people: PeopleScope, channel: string) => {
   if (management) {
-    return `Membri di #${channel}`
+    return `Members of #${channel}`
   }
   return people.scope === 'channel' ? `In #${channel}` : SCOPE_TITLES[people.scope]
 }
@@ -168,8 +168,8 @@ const SearchRow = ({ query, onQuery, first, count, onView }: SearchRowProps) => 
       onChange={(event) => {
         onQuery(event.target.value)
       }}
-      aria-label="Cerca partecipanti"
-      placeholder="Nome o @utente"
+      aria-label="Search participants"
+      placeholder="Name or @handle"
       className="h-12 min-w-0 flex-1 text-[16px] outline-none focus-visible:outline-none"
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !event.nativeEvent.isComposing && first) {
@@ -180,7 +180,7 @@ const SearchRow = ({ query, onQuery, first, count, onView }: SearchRowProps) => 
     {count !== undefined && (
       <span className="text-muted-foreground text-xs tabular-nums" aria-live="polite">
         {count}
-        <span className="sr-only"> risultati</span>
+        <span className="sr-only">{count === 1 ? ' result' : ' results'}</span>
       </span>
     )}
   </div>
@@ -232,23 +232,23 @@ const PeopleResults = ({
                   <button
                     type="button"
                     className="hover:bg-muted flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left sm:px-3"
-                    title={`Task di @${actor.handle}`}
+                    title={`Tasks of @${actor.handle}`}
                     onClick={() => {
                       onView(actor)
                     }}
                   >
                     <Avatar {...actor} />
                     <span className="min-w-0 flex-1">
-                      <span className="sr-only">Task di </span>
+                      <span className="sr-only">Tasks of </span>
                       <span className="flex items-baseline gap-2">
                         <span className="truncate text-sm font-medium">{actor.name}</span>
-                        {isOwner && <span className="subtle shrink-0 text-xs">Creatore</span>}
+                        {isOwner && <span className="subtle shrink-0 text-xs">Creator</span>}
                       </span>
                       <span className="text-muted-foreground block truncate text-xs">
                         @{actor.handle}
                         {management && clientSide(privateMember?.side, management.client)}
-                        {isViewer && ' · Tu'}
-                        {actor.canWrite === false && ' · Sola lettura'}
+                        {isViewer && ' · You'}
+                        {actor.canWrite === false && ' · Read only'}
                       </span>
                     </span>
                   </button>
@@ -256,8 +256,8 @@ const PeopleResults = ({
                     <button
                       type="button"
                       className="icon-btn size-9 sm:size-10"
-                      title={`Scrivi nel canale a @${actor.handle}`}
-                      aria-label={`Scrivi nel canale a @${actor.handle}`}
+                      title={`Message @${actor.handle} in the channel`}
+                      aria-label={`Message @${actor.handle} in the channel`}
                       onClick={() => {
                         onWrite(actor)
                       }}
@@ -269,8 +269,8 @@ const PeopleResults = ({
                     <button
                       type="button"
                       className="icon-btn size-9 sm:size-10"
-                      title={`Nuovo task per @${actor.handle}`}
-                      aria-label={`Nuovo task per @${actor.handle}`}
+                      title={`New task for @${actor.handle}`}
+                      aria-label={`New task for @${actor.handle}`}
                       onClick={() => {
                         onAssign(actor.handle)
                       }}
@@ -286,9 +286,9 @@ const PeopleResults = ({
                       onClick={() => {
                         onRemove(actor.handle)
                       }}
-                      aria-label={isViewer ? 'Esci' : `Rimuovi @${actor.handle}`}
+                      aria-label={isViewer ? 'Leave' : `Remove @${actor.handle}`}
                     >
-                      {isViewer ? 'Esci' : 'Rimuovi'}
+                      {isViewer ? 'Leave' : 'Remove'}
                     </button>
                   )}
                 </li>
@@ -296,7 +296,7 @@ const PeopleResults = ({
             })}
           </ul>
         ) : (
-          <p className="subtle p-5 text-center">Nessun risultato</p>
+          <p className="subtle p-5 text-center">No results</p>
         )}
       </div>
     </>

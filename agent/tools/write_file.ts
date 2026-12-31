@@ -7,5 +7,5 @@ import { activityLabel } from '../lib/activity'
 
 export default defineTool({
   ...writeFile,
-  label: { start: ({ filePath }) => activityLabel('Scrive', path.basename(filePath)) },
+  label: { start: ({ filePath }) => activityLabel('Writes', path.basename(filePath)) },
 })

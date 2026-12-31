@@ -35,14 +35,14 @@ export const WithdrawForm = ({ id, epoch, title }: { id: string; epoch: number; 
     action={withdrawDecision.bind(null, { id, epoch })}
     onSuccess={announce}
     className="space-y-2"
-    confirm="Il task torna da fare, senza una decisione."
+    confirm="The task returns to To do, without a decision."
   >
     <button
       type="submit"
       className={cn('button', title !== undefined && 'small')}
-      aria-label={title === undefined ? undefined : `Ritira la richiesta di ${title}`}
+      aria-label={title === undefined ? undefined : `Withdraw the request for ${title}`}
     >
-      Ritira la richiesta
+      Withdraw request
     </button>
   </ActionForm>
 )
@@ -50,7 +50,7 @@ export const WithdrawForm = ({ id, epoch, title }: { id: string; epoch: number; 
 export const RetryForm = ({ id, decision, primary = false }: { id: string; decision: string; primary?: boolean }) => (
   <ActionForm action={retryDecisionDelivery.bind(null, { id, decision })} onSuccess={announce}>
     <button type="submit" className={cn('button', primary && 'primary')}>
-      Riprova consegna
+      Try delivery again
     </button>
   </ActionForm>
 )
@@ -64,21 +64,21 @@ interface ContactRecoveryNoticeProps {
 }
 
 export const ContactRecoveryNotice = ({ recovery, client, space, channel, primary = false }: ContactRecoveryNoticeProps) => {
-  const sideLabel = recovery.side === 'team' ? 'Il Team' : sideTitle(recovery.side, client)
+  const sideLabel = recovery.side === 'team' ? 'The Team' : sideTitle(recovery.side, client)
   if (recovery.kind === 'add-to-channel') {
     const { handle } = recovery
     return (
       <div className="space-y-2">
-        <p className={body}>Il referente @{handle} non legge questo canale privato.</p>
+        <p className={body}>The contact @{handle} can’t see this private channel.</p>
         <ActionForm
           action={async () => await addChannelMember({ space, channel, handle })}
           onSuccess={() => {
-            toast(`@${handle} aggiunto al canale`)
+            toast(`@${handle} added to the channel`)
           }}
         >
           <button type="submit" className={primary ? 'button primary' : 'button small'}>
             <UserPlus />
-            Aggiungi @{handle} al canale
+            Add @{handle} to the channel
           </button>
         </ActionForm>
       </div>
@@ -87,23 +87,22 @@ export const ContactRecoveryNotice = ({ recovery, client, space, channel, primar
   if (recovery.kind === 'ask-team-to-add') {
     return (
       <p className={body}>
-        Il referente @{recovery.handle} non legge questo canale privato. Per chiedergli una decisione, una persona del Team deve
-        aggiungerlo.
+        The contact @{recovery.handle} can’t see this private channel. To ask them for a decision, someone on the Team must add them.
       </p>
     )
   }
   if (recovery.kind === 'appoint-in-access') {
     return (
       <div className="space-y-2">
-        <p className={body}>{sideLabel} non ha ancora un referente.</p>
+        <p className={body}>{sideLabel} doesn’t have a contact yet.</p>
         <Link href={accessPath(space)} className={primary ? 'button primary' : 'button small'}>
-          Nomina in Accessi
+          Appoint in Access
           <ArrowRight />
         </Link>
       </div>
     )
   }
-  return <p className={body}>{sideLabel} non ha ancora un referente. Il gestore può nominarlo in Accessi.</p>
+  return <p className={body}>{sideLabel} doesn’t have a contact yet. A manager can appoint one in Access.</p>
 }
 
 export const DecisionForm = ({ answer, audience }: { answer: DecisionAnswer; audience?: Audience }) => {
@@ -113,7 +112,7 @@ export const DecisionForm = ({ answer, audience }: { answer: DecisionAnswer; aud
       {(values) => (
         <>
           <fieldset className="space-y-2">
-            <legend className="sr-only">La tua decisione</legend>
+            <legend className="sr-only">Your decision</legend>
             {Object.keys(CHOICES)
               .filter(isChoice)
               .map((value) => (
@@ -155,13 +154,13 @@ export const DecisionForm = ({ answer, audience }: { answer: DecisionAnswer; aud
           )}
           {selected && selected !== 'revise' && (
             <p className="text-muted-foreground text-xs leading-relaxed">
-              Solo per questo task. Sono esclusi pubblicazioni, spese e nuovi accessi.
+              For this task only. Publishing, spending and new access are excluded.
             </p>
           )}
           <div className="@container flex flex-wrap items-center justify-end gap-3">
             {audience?.line}
             <button type="submit" className="button primary min-h-10" disabled={!selected}>
-              {selected === 'revise' ? 'Richiedi modifiche' : 'Rispondi e riprendi'} <ArrowRight />
+              {selected === 'revise' ? 'Request changes' : 'Reply and resume'} <ArrowRight />
             </button>
           </div>
         </>
@@ -189,9 +188,9 @@ interface SideSelectProps {
 
 const SideSelect = ({ sides, client, value = '' }: SideSelectProps) => (
   <label className="label">
-    Chi decide
+    Who decides
     <select key={value} name="side" className="field" required defaultValue={value}>
-      <option value="">Scegli il referente</option>
+      <option value="">Choose the contact</option>
       {sides.map(({ side }) => (
         <option key={side} value={side}>
           {sideTitle(side, client)}
@@ -262,19 +261,19 @@ export const DecisionRequestForm = ({
         >
           {(values) => (
             <>
-              {previous && <p className={body}>Sostituisce la versione {previous.version}.</p>}
+              {previous && <p className={body}>Replaces version {previous.version}.</p>}
               {askable.length > 1 ? (
                 <SideSelect sides={askable} client={client} value={values.side ?? previous?.side} />
               ) : (
                 <>
                   <input type="hidden" name="side" value={askable[0].side} />
                   <p className={body}>
-                    Decide @{askable[0].contact.handle} · {sideTitle(askable[0].side, client)}
+                    @{askable[0].contact.handle} decides · {sideTitle(askable[0].side, client)}
                   </p>
                 </>
               )}
               <label className="label">
-                Domanda
+                Question
                 <textarea
                   defaultValue={values.question ?? previous?.question}
                   name="question"
@@ -286,7 +285,7 @@ export const DecisionRequestForm = ({
                 />
               </label>
               <label className="label">
-                Che cosa succede se conferma?
+                What happens if they confirm?
                 <textarea
                   defaultValue={values.consequence ?? previous?.consequence}
                   name="consequence"
@@ -299,7 +298,7 @@ export const DecisionRequestForm = ({
               <div className="@container flex flex-wrap items-center justify-end gap-2">
                 {audience?.line}
                 <button type="submit" className="button primary">
-                  {previous ? 'Invia nuova proposta' : 'Chiedi e sospendi il task'}
+                  {previous ? 'Send new proposal' : 'Ask and pause the task'}
                 </button>
               </div>
             </>

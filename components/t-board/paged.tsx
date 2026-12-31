@@ -122,7 +122,7 @@ export const Pages = <T extends Page<unknown>>({ list, onChange, label, autoAdva
         results.some((result) => !result.ok && result.denied),
         { retry, loading, autoAdvancing }
       )}
-      {last && !last.ok && !last.denied && <ErrorNote error="Aggiornamento non riuscito." retry={retry} />}
+      {last && !last.ok && !last.denied && <ErrorNote error="Update failed." retry={retry} />}
       {next !== null && !autoAdvancing && (
         <>
           <button

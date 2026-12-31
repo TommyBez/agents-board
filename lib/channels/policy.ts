@@ -1,7 +1,7 @@
 import { INTERNAL } from '../spaces/identity'
 import type { Side } from '../spaces/identity'
 
-export const HOME_CHANNEL = 'generale'
+export const HOME_CHANNEL = 'general'
 export const MAX_CHANNEL = 32
 export const CHANNEL_PATTERN = new RegExp(`^[a-z0-9][a-z0-9-]{0,${MAX_CHANNEL - 1}}$`, 'u')
 

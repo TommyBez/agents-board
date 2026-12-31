@@ -13,10 +13,10 @@ import { screens } from './screens.mjs'
 
 const USAGE = 'pnpm verify:screen <scenario | --list> [--mode=dev|prod] [--out=<dir>] [--trace] [--video] [--route=<path>]'
 const VIEWPORTS = { desktop: { width: 1440, height: 940 }, mobile: { width: 390, height: 844 } }
-const SKELETON = 'output[aria-label^="Caricamento"], .bg-foreground\\/8.animate-pulse'
+const SKELETON = 'output[aria-label^="Loading"], .bg-foreground\\/8.animate-pulse'
 const OUTPUT = /^(?:desktop-1440\.png|mobile-390\.png|summary\.json|trace(?:-\d+)?\.zip|video\.webm|page@.+\.webm)$/u
 const FAILURE_PAGES =
-  /^(?:Pagina non disponibile|Connessione interrotta|Questa pagina non è disponibile\.|Il canale non è più disponibile\.|Qualcosa non ha funzionato\.)$/u
+  /^(?:Page unavailable|Connection lost|This page is not available\.|This channel is no longer available\.|Something went wrong\.)$/u
 
 const scenarioList = () =>
   Object.entries(screens)

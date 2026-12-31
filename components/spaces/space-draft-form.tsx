@@ -16,12 +16,12 @@ import type { SpaceCreationResult } from '@/lib/spaces/actions'
 import { MAX_SPACE_NAME, MAX_SPACE_PURPOSE } from '@/lib/spaces/limits'
 import type { SpaceOption } from '@/lib/spaces/model'
 
-const CONNECTION_LOST = 'Connessione interrotta. Verifica gli aggiornamenti prima di riprovare.'
+const CONNECTION_LOST = 'Connection lost. Check for updates before trying again.'
 
 const SpaceFields = ({ focused, values }: { focused: boolean; values: FormValues }) => (
   <>
     <label className="label">
-      Nome del cliente
+      Client name
       <Input
         className={FIELD_CLASS}
         name="name"
@@ -32,7 +32,7 @@ const SpaceFields = ({ focused, values }: { focused: boolean; values: FormValues
       />
     </label>
     <label className="label">
-      Su cosa lavorerete?
+      What will you work on?
       <textarea className="field" rows={3} name="purpose" required maxLength={MAX_SPACE_PURPOSE} defaultValue={values.purpose} />
     </label>
   </>
@@ -44,10 +44,10 @@ export const SpaceDraftForm = ({ focused }: { focused: boolean }) => (
       <>
         <SpaceFields focused={focused} values={values} />
         <button type="submit" className={PRIMARY_BUTTON}>
-          Crea spazio <ArrowRight />
+          Create space <ArrowRight />
         </button>
         <button type="submit" className="button" name="draft" value="1">
-          Salva bozza
+          Save draft
         </button>
       </>
     )}
@@ -79,15 +79,15 @@ export const InlineSpaceForm = ({ onCreated, onCancel }: InlineSpaceFormProps) =
   )
   return (
     <form action={formAction} className="bg-sidebar border-border space-y-3 rounded-xl border p-4" aria-busy={pending}>
-      <p className="text-sm font-semibold">Nuovo spazio</p>
+      <p className="text-sm font-semibold">New space</p>
       <fieldset disabled={pending} className="flex min-w-0 flex-col gap-3 disabled:opacity-70">
         <SpaceFields focused values={state?.ok === false ? (state.values ?? {}) : {}} />
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="button primary">
-            {pending ? 'Creazione…' : 'Crea spazio'}
+            {pending ? 'Creating…' : 'Create space'}
           </button>
           <button type="button" className="button" onClick={onCancel}>
-            Annulla
+            Cancel
           </button>
         </div>
       </fieldset>

@@ -122,17 +122,17 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
   const mine = new Set(reactions.shown.filter((row) => row.mine).map((row) => row.emoji))
   const choices = REACTIONS.map((emoji) => ({ emoji, ...reactionDisplay(emoji) }))
   const quick = [
-    onReply && { title: 'Rispondi', icon: MessageSquare, handleSelect: onReply },
+    onReply && { title: 'Reply', icon: MessageSquare, handleSelect: onReply },
     message.re === null &&
       !message.task && {
-        title: 'Trasforma in task',
+        title: 'Turn into task',
         icon: ListPlus,
         handleSelect: () => {
           open('convert')
         },
       },
     {
-      title: 'Salva in posta',
+      title: 'Save to inbox',
       icon: BookmarkPlus,
       handleSelect: () => {
         saveToInbox(id)
@@ -180,12 +180,12 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
           </time>
           {message.editedAt !== null && (
             <span className="text-muted-foreground text-[11px]" title={fullDate(message.editedAt)}>
-              modificato
+              edited
             </span>
           )}
         </header>
         {message.deleted ? (
-          <p className="subtle italic">Messaggio rimosso</p>
+          <p className="subtle italic">Message removed</p>
         ) : (
           <>
             <MessageBody text={text} match={match} />
@@ -220,10 +220,10 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
               <div className={cn('absolute top-1.5 right-2 z-10 flex items-center', HOVER_TOOLBAR)}>
                 <div className="desktop:contents hidden">
                   <Popover open={showReactions} onOpenChange={setShowReactions}>
-                    <PopoverTrigger title="Aggiungi reazione" aria-label="Aggiungi reazione" className="icon-btn" disabled={pending}>
+                    <PopoverTrigger title="Add reaction" aria-label="Add reaction" className="icon-btn" disabled={pending}>
                       <SmilePlus />
                     </PopoverTrigger>
-                    <PopoverContent className="surface z-50 flex rounded-xl p-1" side="top" sideOffset={6} aria-label="Reazioni">
+                    <PopoverContent className="surface z-50 flex rounded-xl p-1" side="top" sideOffset={6} aria-label="Reactions">
                       {choices.map(({ emoji, glyph, name }) => (
                         <button
                           key={emoji}
@@ -256,10 +256,10 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                   ))}
                 </div>
                 <Options
-                  title="Altre azioni"
+                  title="More actions"
                   disabled={pending}
                   header={
-                    <MenuGroup className="desktop:hidden mb-1.5 flex border-b pb-1.5" aria-label="Reazioni">
+                    <MenuGroup className="desktop:hidden mb-1.5 flex border-b pb-1.5" aria-label="Reactions">
                       {choices.map(({ emoji, glyph, name }) => (
                         <MenuItem
                           key={emoji}
@@ -281,14 +281,14 @@ const MessageRow = ({ message, place, highlight, match, base, onReply, children,
                   items={[
                     ...quick.map((item) => ({ ...item, className: 'desktop:hidden' })),
                     {
-                      title: 'Copia link',
+                      title: 'Copy link',
                       icon: Copy,
                       handleSelect: () => {
                         void copyLink(openPath(space, id))
                       },
                     },
                     message.viewerMayEdit && {
-                      title: 'Modifica messaggio',
+                      title: 'Edit message',
                       icon: Pencil,
                       handleSelect: () => {
                         open('edit')
@@ -346,7 +346,7 @@ const RepliesLink = ({ summary, href }: { summary: ChatThread; href: string }) =
       className="text-primary inline-flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-2 text-[13px] hover:underline"
     >
       {last ? <Avatar {...last.author} size="xs" /> : <MessageSquare size={14} />}
-      <span className="shrink-0 font-semibold">{plural(replies, 'risposta', 'risposte')}</span>
+      <span className="shrink-0 font-semibold">{plural(replies, 'reply', 'replies')}</span>
       {last && (
         <span className="text-muted-foreground min-w-0 truncate">
           {last.author.name} · {snippet(last.text)}
@@ -370,15 +370,15 @@ const EditMessageDialog = ({ open, message, directory, onClose }: EditMessageDia
   return (
     <FormDialog
       open={open}
-      title="Modifica messaggio"
-      submit="Salva"
+      title="Edit message"
+      submit="Save"
       disabled={!text.trim() || text === message.text}
       audience={audience}
       action={async () => await editMessage({ space, id: message.id, revision: message.revision, text })}
       onClose={onClose}
     >
       <textarea
-        aria-label="Testo del messaggio"
+        aria-label="Message text"
         aria-describedby={audience.id}
         className="field min-h-32"
         data-autofocus
@@ -400,9 +400,9 @@ export const useSaveToInbox = () => {
     start(async () => {
       const result = await attempt(async () => await updateInbox({ space, id, action: 'add' }))
       if (result.ok) {
-        toast('Salvato in posta', {
+        toast('Saved to inbox', {
           action: {
-            label: 'Apri',
+            label: 'Open',
             onAction: () => {
               router.push(inboxPath(space, 'all'))
             },
@@ -429,8 +429,8 @@ const AuthorAvatar = ({ author }: { author: ChatMessage['author'] }) => {
     <Link
       href={personPath(space, author.handle)}
       className="mt-0.5 inline-flex shrink-0 self-start rounded-lg"
-      aria-label={`Task di @${author.handle}`}
-      title={`Task di @${author.handle}`}
+      aria-label={`Tasks of @${author.handle}`}
+      title={`Tasks of @${author.handle}`}
     >
       <Avatar {...author} />
     </Link>

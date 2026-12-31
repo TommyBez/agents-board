@@ -41,29 +41,29 @@ export const threadNotificationView = (
 } => {
   if (state === 'followed') {
     return {
-      label: 'Notifiche conversazione: seguita',
-      status: 'Segui questa conversazione',
+      label: 'Conversation notifications: followed',
+      status: 'Following this conversation',
       choices: [
         channelFollowed
-          ? { action: 'unfollow', title: 'Silenzia conversazione', notice: 'Conversazione silenziata' }
-          : { action: 'unfollow', title: 'Smetti di seguire', notice: 'Non segui più la conversazione' },
+          ? { action: 'unfollow', title: 'Mute conversation', notice: 'Conversation muted' }
+          : { action: 'unfollow', title: 'Stop following', notice: 'You no longer follow this conversation' },
       ],
     }
   }
   if (state === 'inherited') {
     return {
-      label: `Notifiche conversazione: dal canale #${channel}`,
-      status: `Notifiche dal canale #${channel}`,
+      label: `Conversation notifications: from channel #${channel}`,
+      status: `Notifications from channel #${channel}`,
       choices: [
-        { action: 'follow', title: 'Segui conversazione', notice: 'Ora segui la conversazione' },
-        { action: 'unfollow', title: 'Silenzia conversazione', notice: 'Conversazione silenziata' },
+        { action: 'follow', title: 'Follow conversation', notice: 'You now follow this conversation' },
+        { action: 'unfollow', title: 'Mute conversation', notice: 'Conversation muted' },
       ],
     }
   }
   return {
-    label: channelFollowed ? 'Notifiche conversazione: silenziata' : 'Notifiche conversazione: disattivate',
-    status: channelFollowed ? 'Conversazione silenziata' : 'Notifiche disattivate',
-    choices: [{ action: 'follow', title: 'Segui conversazione', notice: 'Ora segui la conversazione' }],
+    label: channelFollowed ? 'Conversation notifications: muted' : 'Conversation notifications: off',
+    status: channelFollowed ? 'Conversation muted' : 'Notifications off',
+    choices: [{ action: 'follow', title: 'Follow conversation', notice: 'You now follow this conversation' }],
   }
 }
 

@@ -15,7 +15,7 @@ import { ErrorNote } from './error-note'
 export type ActionDone = Extract<ActionResult, { ok: true }>
 export type FormAction = (form: FormData) => Promise<ActionResult>
 
-const CONNECTION_LOST = 'Connessione interrotta. Verifica gli aggiornamenti prima di riprovare.'
+const CONNECTION_LOST = 'Connection lost. Check for updates before trying again.'
 
 export const attempt = async (call: () => Promise<ActionResult>, form?: FormData): Promise<ActionResult> => {
   try {
@@ -100,7 +100,7 @@ export const ActionForm = ({ id, action, onSuccess, confirm, effects, acknowledg
       {pending && (
         <span aria-live="polite" aria-atomic="true" className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
           <LoaderCircle aria-hidden size={14} className="animate-spin" />
-          Un momento…
+          One moment…
         </span>
       )}
       {shown?.ok === true && shown.notice !== undefined && !pending && (
@@ -155,10 +155,10 @@ const Confirmation = ({
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="submit" className="button small danger" disabled={acknowledge && !approved}>
-          Conferma
+          Confirm
         </button>
         <button type="button" className="button small" onClick={back}>
-          Indietro
+          Back
         </button>
       </div>
     </div>

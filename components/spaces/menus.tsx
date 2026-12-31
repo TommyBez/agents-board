@@ -30,7 +30,7 @@ export const SpaceMenu = ({ items, current, news, invitations, className }: Spac
   return (
     <Popover {...menu.popover}>
       <PopoverTrigger className={cn('flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold', className)}>
-        <span className="sr-only">Cambia spazio</span>
+        <span className="sr-only">Switch space</span>
         <span className="truncate">{spaceTitle(current)}</span>
         {news}
         <ChevronsUpDown size={15} aria-hidden className="text-muted-foreground ml-auto shrink-0" />
@@ -40,14 +40,14 @@ export const SpaceMenu = ({ items, current, news, invitations, className }: Spac
         side="bottom"
         align="start"
         sideOffset={6}
-        aria-label="I tuoi spazi"
+        aria-label="Your spaces"
       >
         <Link href={SPACES} className="menu-item" {...leaving}>
           <LayoutGrid />
           Home
           {invitations > 0 && (
             <span className="bg-accent text-primary ml-auto rounded-full px-2 py-0.5 text-xs font-medium">
-              {invitations} {invitations === 1 ? 'invito' : 'inviti'}
+              {invitations} {invitations === 1 ? 'invitation' : 'invitations'}
             </span>
           )}
         </Link>
@@ -78,7 +78,7 @@ export const ProfileMenu = ({ handle, name, admin, settings }: { handle: string;
     trigger={
       <PopoverTrigger
         className="hover:bg-muted flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl pr-1 pl-1.5"
-        aria-label="Menu account"
+        aria-label="Account menu"
       >
         <Avatar name={name} kind="human" handle={handle} size="sm" />
         <ChevronDown size={14} className="hidden sm:block" aria-hidden />

@@ -7,5 +7,5 @@ import { activityLabel } from '../lib/activity'
 
 export default defineTool({
   ...readFile,
-  label: { start: ({ filePath }) => activityLabel('Legge', path.basename(filePath)) },
+  label: { start: ({ filePath }) => activityLabel('Reads', path.basename(filePath)) },
 })

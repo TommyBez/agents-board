@@ -30,13 +30,13 @@ const handleCheck = z.object({ issue: z.nullable(z.enum(['invalid', 'reserved', 
 const findHandleIssue = async (handle: string, signal: AbortSignal): Promise<HandleIssue | null> => {
   const response = await fetch(`/api/handles?handle=${encodeURIComponent(handle)}`, { signal })
   if (!response.ok) {
-    throw new Error(`Richiesta fallita (${response.status})`)
+    throw new Error(`Request failed (${response.status})`)
   }
   return handleCheck.parse(await response.json()).issue
 }
 
 export const OnboardingForm = ({ email, save, suggestedName, continueAuthorization, destination }: OnboardingFormProps) => {
-  const entry = continueAuthorization ? 'Continua all’autorizzazione' : `Entra in ${destination}`
+  const entry = continueAuthorization ? 'Continue to authorization' : `Open ${destination}`
   const suggested = splitFullName(suggestedName)
   const [name, setName] = useState(fullName(suggested.firstName, suggested.lastName).trim())
   const [customHandle, setCustomHandle] = useState<string | null>(null)
@@ -52,10 +52,10 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
     const verify = async () => {
       try {
         const issue = await findHandleIssue(handle, controller.signal)
-        setResult(issue ? { ok: false, error: HANDLE_PROBLEMS[issue], handle } : { ok: true, notice: `@${handle} è disponibile.`, handle })
+        setResult(issue ? { ok: false, error: HANDLE_PROBLEMS[issue], handle } : { ok: true, notice: `@${handle} is available.`, handle })
       } catch {
         if (!controller.signal.aborted) {
-          setResult({ ok: false, error: 'Impossibile verificare ora la disponibilità.', handle })
+          setResult({ ok: false, error: 'We can’t check availability right now.', handle })
         }
       }
     }
@@ -84,7 +84,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
     >
       <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-sm">
         <CheckCircle2 size={16} aria-hidden className="shrink-0 text-emerald-700" />
-        <span className="wrap-anywhere">{email} · verificata</span>
+        <span className="wrap-anywhere">{email} · verified</span>
       </div>
       <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
         <div
@@ -102,7 +102,7 @@ export const OnboardingForm = ({ email, save, suggestedName, continueAuthorizati
       </fieldset>
       <FormError message={state !== dismissed && state?.ok === false ? state.error : undefined} />
       <button type="submit" className={PRIMARY_BUTTON} disabled={busy}>
-        {busy ? 'Salvataggio…' : entry}
+        {busy ? 'Saving…' : entry}
         <ArrowRight aria-hidden />
       </button>
     </form>
@@ -117,7 +117,7 @@ interface HandleFieldProps {
 
 const HandleField = ({ handle, check, change }: HandleFieldProps) => (
   <div className="flex min-w-0 flex-col gap-1.5">
-    <FieldLabel htmlFor="handle">Identificativo</FieldLabel>
+    <FieldLabel htmlFor="handle">Handle</FieldLabel>
     <div className="border-input bg-card focus-within:border-primary focus-within:ring-primary/20 flex items-center rounded-lg border focus-within:ring-2">
       <span aria-hidden className="text-muted-foreground pl-3">
         @
@@ -143,7 +143,7 @@ const HandleField = ({ handle, check, change }: HandleFieldProps) => (
       {check?.ok === true && <CheckCircle2 className="mr-3 shrink-0 text-emerald-700" size={17} aria-hidden />}
     </div>
     <p id="handle-hint" className="subtle">
-      Dopo il salvataggio non potrai cambiarlo.
+      You won’t be able to change it after saving.
     </p>
     <p id="handle-status" aria-live="polite" className={cn('text-destructive text-sm', (!check || check.ok) && 'sr-only')}>
       {check?.ok === true ? check.notice : check?.error}

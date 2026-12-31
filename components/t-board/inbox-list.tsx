@@ -16,9 +16,9 @@ import { ROW_LIST } from './row-layout'
 import { useSpace } from './use-space'
 
 const EMPTY_TITLES: Record<InboxView, string> = {
-  all: 'Posta vuota',
-  unread: 'Hai letto tutto',
-  snoozed: 'Nessuna conversazione posticipata',
+  all: 'Inbox empty',
+  unread: 'You’re all caught up',
+  snoozed: 'No snoozed conversations',
 }
 
 interface InboxListProps {
@@ -56,7 +56,7 @@ export const InboxList = ({ view, rows, next, feed }: InboxListProps) => {
       }
       const fetchPage = async (after = cursor) => {
         const query = new URLSearchParams({ view, after })
-        const response = await fetch(`/api/spazi/${space}/inbox?${query}`, { cache: 'no-store', signal })
+        const response = await fetch(`/api/spaces/${space}/inbox?${query}`, { cache: 'no-store', signal })
         if (!response.ok) {
           throw new Error('Inbox unavailable', { cause: response })
         }
@@ -85,11 +85,11 @@ export const InboxList = ({ view, rows, next, feed }: InboxListProps) => {
       }
       const status = error_ instanceof Error && error_.cause instanceof Response ? error_.cause.status : null
       if (status === 400) {
-        setError({ message: 'L’elenco è cambiato. Ricarica per continuare.', stale: true })
+        setError({ message: 'The list has changed. Reload to continue.', stale: true })
       } else if (status === 401 || status === 403 || status === 404) {
-        setError({ message: 'Posta non disponibile.', stale: false, denied: true })
+        setError({ message: 'Inbox unavailable.', stale: false, denied: true })
       } else {
-        setError({ message: 'Aggiornamento non riuscito.', stale: false })
+        setError({ message: 'Update failed.', stale: false })
       }
     })
     return () => {
@@ -145,10 +145,10 @@ export const InboxList = ({ view, rows, next, feed }: InboxListProps) => {
                 setDepth(depth + 1)
               }}
             >
-              {loading ? 'Caricamento…' : 'Carica altre conversazioni'}
+              {loading ? 'Loading…' : 'Load more conversations'}
             </button>
             {loading && (
-              <SkeletonStatus className="mt-3 space-y-2.5 px-4 py-2" label="Caricamento della posta…">
+              <SkeletonStatus className="mt-3 space-y-2.5 px-4 py-2" label="Loading inbox…">
                 <Skeleton className="w-2/3" />
                 <Skeleton className="w-1/2" />
               </SkeletonStatus>

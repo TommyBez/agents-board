@@ -15,7 +15,7 @@ export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY?.trim())
 
 export const sendEmail = async ({ to, subject, template }: EmailMessage, idempotencyKey?: string): Promise<void> => {
   if (!emailConfigured()) {
-    throw new Error('RESEND_API_KEY non configurata. Impossibile inviare email.')
+    throw new Error('RESEND_API_KEY is not set. Cannot send email.')
   }
   const html = await render(template)
   const text = toPlainText(html)
@@ -25,6 +25,6 @@ export const sendEmail = async ({ to, subject, template }: EmailMessage, idempot
     idempotencyKey === undefined ? undefined : { idempotencyKey }
   )
   if (error) {
-    throw new Error(`Invio email non riuscito: ${error.name}`)
+    throw new Error(`Sending email failed: ${error.name}`)
   }
 }

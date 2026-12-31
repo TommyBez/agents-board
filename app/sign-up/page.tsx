@@ -9,7 +9,7 @@ import { nextStep } from '@/lib/accounts/entry'
 import { ACCOUNT_PATHS } from '@/lib/accounts/routes'
 import { getSessionUser } from '@/lib/session'
 
-export const metadata: Metadata = { title: 'Registrati — T-Board' }
+export const metadata: Metadata = { title: 'Sign up — T-Board' }
 
 export default function SignUpPage() {
   return (
@@ -26,25 +26,25 @@ const SignUp = async () => {
     redirect(href)
   }
   return (
-    <AuthCard title="T-Board è solo su invito">
+    <AuthCard title="T-Board is invite only">
       <div className="flex flex-col gap-2 text-sm leading-relaxed">
         <p>
-          Non hai un invito?{' '}
+          Don’t have an invitation?{' '}
           <Link href={ACCOUNT_PATHS.requestInvite} className={LINK_CLASS}>
-            Richiedilo qui
+            Request one here
           </Link>
-          . Ti scriveremo quando sarà approvato.
+          . We’ll email you once it is approved.
         </p>
         <p>
-          Hai già un account?{' '}
+          Already have an account?{' '}
           <Link href={ACCOUNT_PATHS.signIn} className={LINK_CLASS}>
-            Accedi
+            Sign in
           </Link>
         </p>
         <p className="text-muted-foreground">
-          Sei l’amministratore?{' '}
+          Are you the admin?{' '}
           <Link href={ACCOUNT_PATHS.adminAccess} className={LINK_CLASS}>
-            Ricevi il link di accesso
+            Get the sign-in link
           </Link>
         </p>
       </div>

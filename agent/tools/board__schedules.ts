@@ -4,8 +4,8 @@ import { z } from 'zod'
 import { channelNamed, openWorkspace, placeInput, seenSchedule } from '../lib/workspace'
 
 export default defineTool({
-  description: 'Elenca i messaggi programmati in un canale o, senza `channel`, in tutti i canali che puoi leggere.',
-  label: { start: () => 'Guarda i messaggi programmati' },
+  description: 'Lists the scheduled messages in a channel or, without `channel`, in all the channels you can read.',
+  label: { start: () => 'Checks the scheduled messages' },
   inputSchema: z.object({ channel: placeInput.channel.optional(), space: placeInput.space }),
   async execute({ channel, space }, ctx) {
     const workspace = await openWorkspace(ctx)

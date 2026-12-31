@@ -19,8 +19,8 @@ const segments = (text: string, match = '') => {
     return [{ text, start: 0, matches: false }]
   }
   const found: Segment[] = []
-  const lower = text.toLocaleLowerCase('it')
-  const needle = match.toLocaleLowerCase('it')
+  const lower = text.toLocaleLowerCase('en-GB')
+  const needle = match.toLocaleLowerCase('en-GB')
   let start = 0
   let index = lower.indexOf(needle)
   while (index >= 0) {
@@ -106,7 +106,7 @@ const components: Components = {
   img: ({ src, alt = '' }) =>
     typeof src === 'string' && src ? (
       <a href={src} target="_blank" rel="noreferrer">
-        {alt === '' ? 'Apri immagine' : alt}
+        {alt === '' ? 'Open image' : alt}
       </a>
     ) : (
       <span>{alt}</span>

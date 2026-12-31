@@ -77,14 +77,14 @@ export const signInGate = () =>
           handler: createAuthMiddleware(async (ctx) => {
             const { success, data } = codeRequest.safeParse(ctx.body)
             if (!success) {
-              throw APIError.fromStatus('BAD_REQUEST', { message: 'Richiesta non valida.' })
+              throw APIError.fromStatus('BAD_REQUEST', { message: 'Invalid request.' })
             }
             const email = normalizeEmail(data.email)
             if (!emailConfigured()) {
               throw APIError.from('SERVICE_UNAVAILABLE', EMAIL_UNAVAILABLE)
             }
             if ((await rateLimited('verificationIp')) || (await rateLimited('verificationEmail', email))) {
-              throw APIError.fromStatus('TOO_MANY_REQUESTS', { message: 'Troppi invii. Riprova tra qualche minuto.' })
+              throw APIError.fromStatus('TOO_MANY_REQUESTS', { message: 'Too many requests. Try again in a few minutes.' })
             }
             const token = inviteTokenOf(ctx.body)
             const allowed = await mayReceiveCode(email, token)

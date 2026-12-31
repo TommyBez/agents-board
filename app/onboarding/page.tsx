@@ -16,7 +16,7 @@ import { spaceReturn } from '@/lib/spaces/routes'
 
 import { completeOnboarding } from './actions'
 
-export const metadata: Metadata = { title: 'Benvenuto — T-Board' }
+export const metadata: Metadata = { title: 'Welcome — T-Board' }
 
 export default function OnboardingPage({ searchParams }: { searchParams: Promise<PageParams> }) {
   return (
@@ -34,7 +34,7 @@ const Onboarding = async ({ searchParams }: { searchParams: Promise<PageParams> 
   const step = await nextStep(me, { authorization: authorization.query, target })
   if (step.kind === 'authorize') {
     return (
-      <AuthCard title="Collega un agente">
+      <AuthCard title="Connect an agent">
         <ContinueAuthorization />
       </AuthCard>
     )
@@ -44,10 +44,14 @@ const Onboarding = async ({ searchParams }: { searchParams: Promise<PageParams> 
   }
 
   return (
-    <AuthCard step={4} title="Come vuoi presentarti?" subtitle={step.space ? `Profilo visibile in ${spaceTitle(step.space)}` : undefined}>
+    <AuthCard
+      step={4}
+      title="How do you want to introduce yourself?"
+      subtitle={step.space ? `Profile visible in ${spaceTitle(step.space)}` : undefined}
+    >
       {authorization.state === 'invalid' && (
         <output className="bg-secondary block rounded-md px-3 py-2 text-sm leading-relaxed">
-          Richiesta di collegamento scaduta. Riconnetti l’agente dopo la registrazione.
+          Connection request expired. Reconnect the agent after signing up.
         </output>
       )}
       <OnboardingForm

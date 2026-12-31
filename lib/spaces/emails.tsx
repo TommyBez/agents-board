@@ -12,7 +12,7 @@ import type { Space } from './model'
 
 export const reminderEmail = (to: string, url: string): EmailMessage => ({
   to,
-  subject: 'Un promemoria da T-Board',
+  subject: 'A reminder from T-Board',
   template: <SpaceReminder url={url} />,
 })
 
@@ -26,7 +26,7 @@ interface InvitationContents {
 
 export const invitationEmail = (to: string, { inviter, space, side, url, expiresAt }: InvitationContents): EmailMessage => ({
   to,
-  subject: `${inviter.firstName} ti invita in ${spaceTitle(space)} su T-Board`,
+  subject: `${inviter.firstName} invites you to ${spaceTitle(space)} on T-Board`,
   template: (
     <InvitationEmail
       inviter={fullName(inviter.firstName, inviter.lastName)}

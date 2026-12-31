@@ -29,7 +29,7 @@ export const TaskActions = ({ task: { can, blocked, stop }, pending, onEdit, onA
         }}
       >
         <Play />
-        Prendi in carico
+        Claim
       </button>
     )}
     {can.complete && (
@@ -42,7 +42,7 @@ export const TaskActions = ({ task: { can, blocked, stop }, pending, onEdit, onA
         }}
       >
         <Check />
-        Completa
+        Complete
       </button>
     )}
     {can.held && (
@@ -55,7 +55,7 @@ export const TaskActions = ({ task: { can, blocked, stop }, pending, onEdit, onA
         disabled={pending}
       >
         <Clock />
-        Rinnova
+        Renew
       </button>
     )}
     {can.unblock && (
@@ -80,14 +80,14 @@ export const TaskActions = ({ task: { can, blocked, stop }, pending, onEdit, onA
           }}
           disabled={pending}
         >
-          Sblocca
+          Unblock
         </button>
       </>
     )}
     {(can.reopen || can.redispatch) && (
       <button type="button" className="button small" disabled={pending} onClick={onRetry}>
         <RotateCw />
-        {can.redispatch ? RETRY_WITH_DEV : 'Riapri'}
+        {can.redispatch ? RETRY_WITH_DEV : 'Reopen'}
       </button>
     )}
   </div>

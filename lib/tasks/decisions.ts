@@ -257,7 +257,7 @@ const openDecision = async (asker: Asker, prepared: DecisionRow): Promise<TaskRo
 }
 
 const postProposal = async ({ board, writeText }: Asker, root: TaskRoot, asked: Decision): Promise<boolean> => {
-  const note = `@${asked.handle} serve la tua decisione · v${asked.version}\n${asked.question}\nSe confermi: ${asked.consequence}`
+  const note = `@${asked.handle} your decision is needed · v${asked.version}\n${asked.question}\nIf you confirm: ${asked.consequence}`
   try {
     await board.reply(root.id, { id: `proposal-${asked.id}`, text: await writeText(root.channel, note), noSync: true })
     return true
@@ -267,7 +267,7 @@ const postProposal = async ({ board, writeText }: Asker, root: TaskRoot, asked: 
   }
 }
 
-const referenteFor = async ({ db, spaceId, profile: author }: Asker, channel: string, side: Side): Promise<Contact> => {
+const decidingContact = async ({ db, spaceId, profile: author }: Asker, channel: string, side: Side): Promise<Contact> => {
   const sides = await decisionSides(db, spaceId, channel)
   const asked = sides.find((candidate) => candidate.side === side)
   if (!asked?.contact) {
@@ -289,7 +289,7 @@ export const askDecision = async (
 ): Promise<{ decision: Decision; notified: boolean; root: TaskRoot }> => {
   const { db, spaceId } = asker
   const valid = validProposal(proposal)
-  const { userId: deciderId } = await referenteFor(asker, root.channel, valid.side)
+  const { userId: deciderId } = await decidingContact(asker, root.channel, valid.side)
   const prepared = await prepareDecision(asker, root, { ...valid, deciderId })
   const latest = prepared.status === 'preparing' ? await openDecision(asker, prepared) : root
   const asked = await currentDecision(db, spaceId, root.id)

@@ -31,19 +31,19 @@ const NewChannel = ({ mayBePrivate, open, onClose }: { mayBePrivate: Promise<boo
   return (
     <FormDialog
       open={open}
-      title="Nuovo canale"
-      submit="Crea canale"
+      title="New channel"
+      submit="Create channel"
       action={async () => await createChannel({ space, name, isPrivate })}
       onClose={onClose}
     >
       <label className="label">
-        Nome del canale
+        Channel name
         <input
           className="field"
           data-autofocus
           required
           maxLength={MAX_CHANNEL}
-          placeholder="es. lancio-app"
+          placeholder="e.g. app-launch"
           value={name}
           onChange={(event) => {
             setName(event.target.value)
@@ -68,8 +68,8 @@ const PrivateChoice = ({ allowed, checked, onChange }: PrivateChoiceProps) =>
     <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm">
       <LockKeyhole size={17} className="mt-0.5 shrink-0" />
       <span className="min-w-0 flex-1">
-        <strong className="font-semibold">Canale privato</strong>
-        <span className="subtle mt-1 block">{checked ? 'Solo invitati e relativi agenti' : 'Visibile a tutti'}</span>
+        <strong className="font-semibold">Private channel</strong>
+        <span className="subtle mt-1 block">{checked ? 'Only invited people and their agents' : 'Visible to everyone'}</span>
       </span>
       <input
         type="checkbox"

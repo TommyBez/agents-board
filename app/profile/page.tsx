@@ -16,7 +16,7 @@ import { remindersAvailable } from '@/lib/spaces/reminders'
 import { saveProfile } from './actions'
 import { ReminderSwitch } from './reminder-switch'
 
-export const metadata: Metadata = { title: 'Il tuo profilo — T-Board' }
+export const metadata: Metadata = { title: 'Your profile — T-Board' }
 
 const Profile = async () => {
   const me = await requireOnboardedUser()
@@ -28,10 +28,10 @@ const Profile = async () => {
         <section aria-labelledby="reminders-title" className="space-y-3 border-t pt-5">
           <div className="space-y-1">
             <h2 id="reminders-title" className="text-base font-semibold">
-              Promemoria email
+              Email reminders
             </h2>
             <p className="text-muted-foreground text-sm">
-              Un avviso dopo {REMINDER_DELAY_HOURS} ore, quando un task o una risposta aspetta te.
+              A reminder after {REMINDER_DELAY_HOURS} hours, when a task or a reply is waiting for you.
             </p>
           </div>
           <ul className="divide-y rounded-lg border">
@@ -49,8 +49,8 @@ const Profile = async () => {
 
 export default function ProfilePage() {
   return (
-    <AuthCard wide title="Il tuo profilo" subtitle={<MemberMenu current="profile" />}>
-      <Suspense fallback={<FieldsSkeleton count={4} label="Caricamento del profilo…" />}>
+    <AuthCard wide title="Your profile" subtitle={<MemberMenu current="profile" />}>
+      <Suspense fallback={<FieldsSkeleton count={4} label="Loading profile…" />}>
         <Profile />
       </Suspense>
     </AuthCard>

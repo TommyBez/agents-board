@@ -19,7 +19,7 @@ export const boardClient = async (): Promise<Board | null> => {
 export const appClient = async (): Promise<Board> => {
   const team = await boardClient()
   if (!team) {
-    throw new Error('Il board non è raggiungibile.')
+    throw new Error('The board is not reachable.')
   }
   return team
 }

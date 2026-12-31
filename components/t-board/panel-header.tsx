@@ -9,7 +9,7 @@ import { NAVIGATION } from './workspace-frame'
 
 export const NavigationButton = () => (
   <>
-    <button type="button" className="icon-btn -ml-1 md:hidden" popoverTarget={NAVIGATION} aria-label="Apri navigazione">
+    <button type="button" className="icon-btn -ml-1 md:hidden" popoverTarget={NAVIGATION} aria-label="Open navigation">
       <Menu className="size-5" />
     </button>
     <ExpandSidebarButton />
@@ -35,7 +35,7 @@ export const PanelHeader = ({ title, icon: Icon, lead, children }: PanelHeaderPr
 export const PageHeader = ({ page }: { page: keyof typeof PAGES }) => <PanelHeader {...PAGES[page]} />
 
 export const CloseLink = ({ href }: { href: string }) => (
-  <Link href={href} replace scroll={false} className="icon-btn" aria-label="Chiudi conversazione" title="Chiudi (Esc)">
+  <Link href={href} replace scroll={false} className="icon-btn" aria-label="Close conversation" title="Close (Esc)">
     <X className="size-[18px]" />
   </Link>
 )

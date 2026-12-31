@@ -2,7 +2,7 @@ import { namesProfile } from './board/connection'
 
 export const MAX_PROFILE = 32
 export const DEV_PROFILE = 'dev'
-export const DEV_AGENT = { handle: DEV_PROFILE, name: 'Dev', role: 'Sviluppatore', kind: 'agent' } as const
+export const DEV_AGENT = { handle: DEV_PROFILE, name: 'Dev', role: 'Developer', kind: 'agent' } as const
 export const INTERNAL_AGENTS = [DEV_AGENT] as const
 export const AGENT_LEVELS = ['disabled', 'administrator', 'team', 'everyone'] as const
 export type AgentLevel = (typeof AGENT_LEVELS)[number]

@@ -10,8 +10,8 @@ const article = (page, text) => visible(page.getByRole('article').filter({ hasTe
 const button = (page, name) => visible(page.getByRole('button', { name, exact: true })).first()
 
 const send = async (page, text) => {
-  await visible(page.getByRole('textbox', { name: 'Scrivi in #generale…' })).fill(text)
-  await button(page, 'Invia').click()
+  await visible(page.getByRole('textbox', { name: 'Write in #general…' })).fill(text)
+  await button(page, 'Send').click()
   await article(page, text).waitFor()
 }
 
@@ -24,23 +24,23 @@ const setVisibility = async (page, state) => {
 
 test('messages, typing, reconnection and space updates reach the viewer without a reload', { timeout: 240_000 }, async (t) => {
   const app = await workspace(t)
-  const [giulia, elisa] = await Promise.all([app.memberPage('giulia'), app.openInterno('elisa')])
+  const [giulia, elisa] = await Promise.all([app.memberPage('giulia'), app.openInternal('elisa')])
   const status = (label) => visible(giulia.getByText(label, { exact: true }))
-  const polled = async (space = '/spazi/interno') =>
+  const polled = async (space = '/spaces/internal') =>
     await giulia.waitForResponse((response) => new URL(response.url()).pathname === `/api${space}/activity` && response.ok())
   await giulia.clock.install()
-  await Promise.all([polled(), giulia.goto('/spazi/interno/c/generale')])
-  await giulia.waitForURL('**/c/generale')
-  await giulia.getByRole('heading', { name: 'generale' }).first().waitFor()
+  await Promise.all([polled(), giulia.goto('/spaces/internal/c/general')])
+  await giulia.waitForURL('**/c/general')
+  await giulia.getByRole('heading', { name: 'general' }).first().waitFor()
   await giulia.evaluate(() => Object.assign(window, { notReloaded: true }))
 
-  await send(elisa, 'Arriva senza ricaricare')
-  const root = article(giulia, 'Arriva senza ricaricare')
+  await send(elisa, 'It arrives without reloading')
+  const root = article(giulia, 'It arrives without reloading')
   await root.waitFor()
 
-  await elisa.goto(`/spazi/interno/c/generale/conversazione/${await root.getAttribute('data-message-id')}`)
-  await visible(elisa.getByRole('textbox', { name: 'Rispondi nella conversazione…' })).fill('Sto per rispondere')
-  await visible(giulia.getByRole('status').filter({ hasText: /elisa.* sta scrivendo…/u })).waitFor()
+  await elisa.goto(`/spaces/internal/c/general/conversation/${await root.getAttribute('data-message-id')}`)
+  await visible(elisa.getByRole('textbox', { name: 'Reply in the conversation…' })).fill('About to reply')
+  await visible(giulia.getByRole('status').filter({ hasText: /elisa.* is typing…/u })).waitFor()
 
   process.env.BOARD_URL = app.boardUrl
   const dev = board({}).as('dev')
@@ -49,24 +49,24 @@ test('messages, typing, reconnection and space updates reach the viewer without 
     await visible(giulia.getByRole('status').filter({ hasText: text })).waitFor()
   }
   await dev.typing(rootId)
-  await showsDev('Dev sta lavorando…')
-  await dev.typing(rootId, 'Legge typing.tsx')
-  await showsDev('Dev · Legge typing.tsx')
-  await dev.reply(rootId, 'Ho finito')
+  await showsDev('Dev is working…')
+  await dev.typing(rootId, 'Reads typing.tsx')
+  await showsDev('Dev · Reads typing.tsx')
+  await dev.reply(rootId, 'Done')
   await visible(giulia.getByRole('status').filter({ hasText: 'Dev' })).waitFor({ state: 'hidden' })
 
   await giulia.context().setOffline(true)
-  await status('Riconnessione…').waitFor()
-  await send(elisa, 'Scritto mentre eri offline')
+  await status('Reconnecting…').waitFor()
+  await send(elisa, 'Written while you were offline')
   const reconnected = polled()
   await giulia.context().setOffline(false)
   await reconnected
-  await status('Riconnessione…').waitFor({ state: 'hidden' })
-  await article(giulia, 'Scritto mentre eri offline').waitFor()
+  await status('Reconnecting…').waitFor({ state: 'hidden' })
+  await article(giulia, 'Written while you were offline').waitFor()
 
   let polls = 0
   giulia.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/api/spazi/interno/activity') {
+    if (new URL(request.url()).pathname === '/api/spaces/internal/activity') {
       polls += 1
     }
   })
@@ -74,7 +74,7 @@ test('messages, typing, reconnection and space updates reach the viewer without 
   polls = 0
   await giulia.clock.runFor(5000)
   assert.equal(polls, 0, 'A hidden tab does not poll')
-  const resumed = giulia.waitForRequest((request) => new URL(request.url()).pathname === '/api/spazi/interno/activity')
+  const resumed = giulia.waitForRequest((request) => new URL(request.url()).pathname === '/api/spaces/internal/activity')
   await setVisibility(giulia, 'visible')
   await resumed
 
@@ -82,11 +82,11 @@ test('messages, typing, reconnection and space updates reach the viewer without 
 
   const path = await draft(giulia, 'Aurora')
   const polledThere = polled(path)
-  await giulia.goto(`${path}/c/generale`)
+  await giulia.goto(`${path}/c/general`)
   await polledThere
   await giulia.context().setOffline(true)
-  await status('Riconnessione…').waitFor()
+  await status('Reconnecting…').waitFor()
   await giulia.context().setOffline(false)
-  await status('Riconnessione…').waitFor({ state: 'hidden' })
+  await status('Reconnecting…').waitFor({ state: 'hidden' })
   assert.deepEqual(app.errors, [])
 })

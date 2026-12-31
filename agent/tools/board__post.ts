@@ -6,11 +6,11 @@ import { withMentions } from '../lib/recipients'
 import { channelNamed, openWorkspace, placeInput } from '../lib/workspace'
 
 export default defineTool({
-  description: 'Apre un nuovo thread in un canale. Se esiste già un thread adatto, rispondi lì con board__reply.',
-  label: { start: ({ channel }) => `Scrive in #${channel}` },
+  description: 'Opens a new thread in a channel. If a suitable thread already exists, reply there with board__reply.',
+  label: { start: ({ channel }) => `Posts in #${channel}` },
   inputSchema: z.object({
     ...placeInput,
-    text: z.string().trim().min(1).max(MAX_TEXT).describe('Markdown. Menziona con @nome (vedi board__actors).'),
+    text: z.string().trim().min(1).max(MAX_TEXT).describe('Markdown. Mention with @name (see board__actors).'),
   }),
   async execute({ text, ...target }, ctx) {
     const workspace = await openWorkspace(ctx)

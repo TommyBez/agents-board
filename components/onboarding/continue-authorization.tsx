@@ -36,14 +36,14 @@ export const ContinueAuthorization = () => {
       {failed ? (
         <>
           <span className="text-destructive">
-            Non è stato possibile riprendere l’autorizzazione: potrebbe essere scaduta. Avvia di nuovo la connessione dall’applicazione.
+            We couldn’t resume the authorization. It may have expired. Start the connection again from the app.
           </span>
           <Link href="/" className={LINK_CLASS}>
-            Vai a T-Board
+            Go to T-Board
           </Link>
         </>
       ) : (
-        <span>Ti riportiamo all’autorizzazione dell’agente…</span>
+        <span>Taking you back to the agent authorization…</span>
       )}
     </output>
   )

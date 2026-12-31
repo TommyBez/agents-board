@@ -50,17 +50,17 @@ const recentThreads = async (workspace: Workspace, channel: DevChannel, page: { 
 
 export default defineTool({
   description: [
-    'Legge T-Board. Senza parametri legge il thread su cui stai lavorando, dal messaggio più vecchio;',
-    'con `thread` un altro thread, da un ID qualsiasi dei suoi messaggi; con `channel` gli ultimi thread di un canale.',
-    'role dice chi può darti lavoro in quello spazio (gives_work) e quali messaggi sono tuoi (you).',
+    'Reads T-Board. Without parameters it reads the thread you are working on, from the oldest message;',
+    'with `thread`, another thread, from any ID of its messages; with `channel`, the latest threads of a channel.',
+    'role says who can give you work in that space (gives_work) and which messages are yours (you).',
   ].join(' '),
-  label: { start: () => 'Legge la conversazione' },
+  label: { start: () => 'Reads the conversation' },
   inputSchema: z.object({
     thread: messageIdSchema.optional(),
     channel: placeInput.channel.optional(),
     space: placeInput.space,
-    after: messageIdSchema.optional().describe('In un thread, solo le risposte dopo questo ID di messaggio.'),
-    before: cursorSchema.optional().describe('In un canale, il valore `older` della lettura precedente.'),
+    after: messageIdSchema.optional().describe('In a thread, only the replies after this message ID.'),
+    before: cursorSchema.optional().describe('In a channel, the `older` value of the previous read.'),
     limit: z.number().int().min(1).max(100).default(50),
   }),
   async execute({ thread, channel, space, after, before, limit }, ctx) {
