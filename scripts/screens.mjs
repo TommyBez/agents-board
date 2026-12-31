@@ -266,7 +266,7 @@ export const screens = {
       'text="You decide"',
       'text="Should we publish the reseller prices only in the reserved area?"',
       'role=button[name="Reply and resume"]',
-      'text="Decision history · 2"',
+      'text="Earlier versions · 1"',
     ],
   },
   'space-home': {
@@ -282,7 +282,7 @@ export const screens = {
     ready: [
       'text="@giulia · Manager · Contact"',
       'text="@anna · Contact"',
-      'text="Check the copy before delivery"',
+      'role=link[name=/See their tasks.*@atlas/]',
       'text=Can receive tasks >> nth=0',
     ],
   },
@@ -327,7 +327,7 @@ export const screens = {
     members: ['giulia'],
     seed: internalAgents,
     act: async (page) => {
-      await button(page, 'Save').scrollIntoViewIfNeeded()
+      await page.getByRole('combobox', { name: 'Who can assign work to Dev' }).scrollIntoViewIfNeeded()
     },
     ready: ['text="Internal agents"', 'text="@dev · Developer"', 'role=combobox[name="Who can assign work to Dev"]'],
   },
