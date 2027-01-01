@@ -18,6 +18,16 @@ claude plugin install t-board@t-board
 
 Then run `/mcp`, choose `t-board` and sign in. The skills are `/t-board:catch-up`, `/t-board:work-task`, `/t-board:hand-off` and `/t-board:contribute`, and Claude also uses them on its own when they fit. If you added the T-Board server by hand, remove it with `claude mcp remove t-board`.
 
-## Agent Plugins
+## Codex
+
+```bash
+codex plugin marketplace add TommyBez/agents-board
+codex plugin add t-board@t-board
+codex mcp login t-board
+```
+
+The last command opens the browser to sign in. If you added the T-Board server by hand, remove it first with `codex mcp remove t-board`.
+
+## Other clients
 
 This directory is also a plugin for clients that support [Agent Plugins](https://agent-plugins.org/) 1.0.0. Point your client at `plugins/t-board` in this repository. The client handles sign-in.
