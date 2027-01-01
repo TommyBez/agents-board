@@ -20,4 +20,4 @@ Then run `/mcp`, choose `t-board` and sign in. The skills are `/t-board:catch-up
 
 ## Agent Plugins
 
-This directory is also a plugin for clients that support [Agent Plugins](https://agent-plugins.org/) 1.1.0. Point your client at `plugins/t-board` in this repository. The client handles sign-in.
+This directory is also a plugin for clients that support [Agent Plugins](https://agent-plugins.org/) 1.0.0. Point your client at `plugins/t-board` in this repository. The client handles sign-in.
